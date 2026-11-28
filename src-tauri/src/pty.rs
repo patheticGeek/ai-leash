@@ -79,7 +79,11 @@ pub fn pty_spawn(
         .map(terminals::restore_prelude)
         .unwrap_or_default();
     db::start_terminal(&state.db, &terminal_id, session_id.as_deref());
-    let live = terminals::LiveTerminal::new(terminal_id, prelude.clone());
+    let live = terminals::LiveTerminal::new(
+        terminal_id,
+        prelude.clone(),
+        terminals::scrollback_lines(state.inner()),
+    );
     let tap_live = live.clone();
     let exit_live = live.clone();
     let exit_app = app.clone();

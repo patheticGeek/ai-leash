@@ -17,6 +17,9 @@ export const MAX_FONT_SIZE = 32;
 export const COMPOSER_MIN_ROWS = 3;
 export const DEFAULT_COMPOSER_MAX_ROWS = 6;
 export const MAX_COMPOSER_MAX_ROWS = 12;
+// Settings > Terminal's choices; Rust clamps to 100–100,000.
+export const DEFAULT_TERMINAL_SCROLLBACK = 5000;
+export const TERMINAL_SCROLLBACK_CHOICES = [1000, 5000, 10000, 50000, 100000];
 
 const SET_MUTATION_KEY = ["preferences", "set"] as const;
 

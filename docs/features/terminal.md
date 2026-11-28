@@ -92,8 +92,11 @@ and anything running in it are gone; only the output is kept. A restored tab
 keeps its last title until the new shell sets one, and a command it was
 opened with isn't typed again.
 
-Each terminal keeps about the last 256 KB of output. It's saved every few
-seconds while output arrives, when the shell ends, and when the app quits.
+Each terminal keeps the last 5,000 lines of output by default; change it in
+**Settings > Terminal > Scrollback** (1,000 to 100,000 lines). The same
+number of lines is what a terminal saves and shows again after a restart, and
+a change applies to open terminals too. Output is saved every few seconds
+while it arrives, when the shell ends, and when the app quits.
 
 Closing a terminal tab ends its shell and discards its output; it doesn't
 come back. Deleting a conversation ends its terminals the same way, and so
@@ -147,7 +150,8 @@ another one.
 ## How it works
 
 - `src-tauri/src/terminals.rs` keeps each interactive terminal's output in
-  memory (capped at `SCROLLBACK_CAP`) and writes it to the `terminals` table
+  memory (capped at the `terminalScrollbackLines` preference, and at
+  `MAX_BYTES` whatever the line count) and writes it to the `terminals` table
   (`db/terminals.rs`) every five seconds when it changed, when the shell ends
   and on app exit — never per chunk. The same one-second poller compares the
   terminal's foreground process group with the shell's pid (running vs idle)
@@ -163,7 +167,9 @@ another one.
   in the saved tab state, so after a restart the tab finds its output.
   `pty_spawn` takes that id; for a saved row it returns the old output plus
   the divider (`restore_prelude`, which also resets modes the old output left
-  on, such as the alternate screen and mouse reporting) and the last title.
+  on, such as mouse reporting, and leaves the alternate screen only if the
+  old output ended in it: leaving it otherwise jumps the cursor to the top
+  and the new prompt's erase-below wipes the restored text) and the last title.
   The new terminal writes it before the shell's output and ignores xterm's
   replies and title changes while it's parsed.
 - Titles: `terminalSessions.ts` derives the automatic title and stores it on

@@ -24,9 +24,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
-/// Output kept per terminal. Trimmed back to this from the front, at a line
-/// break, once it runs a quarter over.
-pub const SCROLLBACK_CAP: usize = 256 * 1024;
+/// A ceiling on output kept per terminal, whatever the line setting: a few
+/// very long lines (minified output, a progress bar redrawn in place) can't
+/// make one terminal's saved copy huge.
+const MAX_BYTES: usize = 16 * 1024 * 1024;
 const TICK: Duration = Duration::from_secs(1);
 /// Flush dirty scrollback every this many ticks.
 const FLUSH_EVERY: u32 = 5;
@@ -46,6 +47,10 @@ pub struct TerminalStatus {
 #[derive(Default)]
 struct LiveState {
     buf: Vec<u8>,
+    /// Line breaks in `buf`.
+    lines: usize,
+    /// Lines kept: Settings > Terminal > Scrollback, re-read every tick.
+    cap_lines: usize,
     dirty: bool,
     ended: bool,
     status: Option<TerminalStatus>,
@@ -57,19 +62,22 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
-    pub fn new(terminal_id: String, seed: Vec<u8>) -> Arc<Self> {
+    pub fn new(terminal_id: String, seed: Vec<u8>, cap_lines: usize) -> Arc<Self> {
+        let mut state = LiveState {
+            cap_lines,
+            ..Default::default()
+        };
+        append_capped(&mut state, &seed);
+        state.dirty = false;
         Arc::new(Self {
             terminal_id,
-            state: Mutex::new(LiveState {
-                buf: seed,
-                ..Default::default()
-            }),
+            state: Mutex::new(state),
         })
     }
 
     pub fn append(&self, data: &[u8]) {
         let mut s = self.state.lock().unwrap();
-        append_capped(&mut s.buf, data, SCROLLBACK_CAP);
+        append_capped(&mut s, data);
         s.dirty = true;
     }
 }
@@ -81,32 +89,97 @@ pub struct LiveTerminals {
     poller: OnceLock<()>,
 }
 
-fn append_capped(buf: &mut Vec<u8>, data: &[u8], cap: usize) {
-    buf.extend_from_slice(data);
-    if buf.len() <= cap + cap / 4 {
-        return;
+fn count_lines(data: &[u8]) -> usize {
+    data.iter().filter(|&&b| b == b'\n').count()
+}
+
+/// Appends, then trims from the front, at a line break, once the buffer runs
+/// a quarter over its line cap (or over `MAX_BYTES`), so trimming isn't paid
+/// on every chunk.
+fn append_capped(s: &mut LiveState, data: &[u8]) {
+    s.buf.extend_from_slice(data);
+    s.lines += count_lines(data);
+    let cap = s.cap_lines.max(1);
+    if s.lines > cap + cap / 4 {
+        let drop = s.lines - cap;
+        let mut seen = 0;
+        if let Some(pos) = s.buf.iter().position(|&b| {
+            if b == b'\n' {
+                seen += 1;
+            }
+            seen == drop
+        }) {
+            s.buf.drain(..=pos);
+            s.lines -= drop;
+        }
     }
-    let mut cut = buf.len() - cap;
-    // Start the kept part on a fresh line, so it doesn't open mid-sequence
-    // or mid-word, unless there's no line break anywhere near.
-    if let Some(nl) = buf[cut..].iter().take(cap / 4).position(|&b| b == b'\n') {
-        cut += nl + 1;
+    if s.buf.len() > MAX_BYTES {
+        let mut cut = s.buf.len() - MAX_BYTES;
+        if let Some(nl) = s.buf[cut..].iter().position(|&b| b == b'\n') {
+            cut += nl + 1;
+        }
+        s.buf.drain(..cut);
+        s.lines = count_lines(&s.buf);
     }
-    buf.drain(..cut);
+}
+
+/// Whether `out` ends inside the alternate screen (a full-screen program
+/// such as vim or htop was still open): the last alternate-screen switch in
+/// it turned it on.
+fn ends_in_alt_screen(out: &[u8]) -> bool {
+    const SWITCHES: [(&[u8], bool); 6] = [
+        (b"\x1b[?1049h", true),
+        (b"\x1b[?1049l", false),
+        (b"\x1b[?1047h", true),
+        (b"\x1b[?1047l", false),
+        (b"\x1b[?47h", true),
+        (b"\x1b[?47l", false),
+    ];
+    SWITCHES
+        .iter()
+        .filter_map(|(seq, on)| {
+            out.windows(seq.len())
+                .rposition(|w| w == *seq)
+                .map(|pos| (pos, *on))
+        })
+        .max_by_key(|(pos, _)| *pos)
+        .is_some_and(|(_, on)| on)
+}
+
+fn strip_all(data: &[u8], find: &[u8], with: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut i = 0;
+    while i < data.len() {
+        if data[i..].starts_with(find) {
+            out.extend_from_slice(with);
+            i += find.len();
+        } else {
+            out.push(data[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// Saved output to show above a new shell, ending in the divider; empty if
 /// nothing was saved. Undoes any mode the old output left on (alternate
 /// screen, mouse reporting, bracketed paste, colours) so the new shell
-/// starts on a clean terminal.
+/// starts on a clean terminal. The alternate screen is only left if the old
+/// output is in it: leaving it otherwise restores the saved cursor, which is
+/// the top-left corner, and the new prompt's erase-below then wipes the
+/// restored text.
 pub fn restore_prelude(saved: &db::SavedTerminal) -> Vec<u8> {
     if saved.scrollback.is_empty() {
         return Vec::new();
     }
-    let mut out = saved.scrollback.clone();
-    out.extend_from_slice(
-        b"\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[0m",
-    );
+    // Restores saved by an earlier build left the alternate screen whether
+    // or not it was on (see above); drop those, recognisable by the soft
+    // reset that followed.
+    let mut out = strip_all(&saved.scrollback, b"\x1b[?1049l\x1b[!p", b"\x1b[!p");
+    if ends_in_alt_screen(&out) {
+        out.extend_from_slice(b"\x1b[?1049l");
+    }
+    out.extend_from_slice(b"\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[0m");
     let when = chrono::DateTime::from_timestamp(saved.ended_at, 0)
         .map(|t| {
             t.with_timezone(&chrono::Local)
@@ -119,6 +192,11 @@ pub fn restore_prelude(saved: &db::SavedTerminal) -> Vec<u8> {
             .as_bytes(),
     );
     out
+}
+
+/// Settings > Terminal > Scrollback.
+pub fn scrollback_lines(state: &AppState) -> usize {
+    state.preferences.lock().unwrap().terminal_scrollback_lines as usize
 }
 
 pub fn register(app: &AppHandle, pty_id: &str, live: Arc<LiveTerminal>) {
@@ -202,6 +280,7 @@ fn poll_loop(app: AppHandle) {
         std::thread::sleep(TICK);
         tick = tick.wrapping_add(1);
         let state = app.state::<AppState>();
+        let cap_lines = scrollback_lines(&state);
         let all: Vec<(String, Arc<LiveTerminal>)> = state
             .terminals
             .by_pty
@@ -211,6 +290,7 @@ fn poll_loop(app: AppHandle) {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (pty_id, live) in all {
+            live.state.lock().unwrap().cap_lines = cap_lines;
             let Some(status) = read_status(&state, &pty_id) else {
                 continue;
             };
@@ -299,15 +379,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn caps_scrollback_at_a_line_break() {
-        let mut buf = Vec::new();
-        let line = b"0123456789\n";
-        for _ in 0..20 {
-            append_capped(&mut buf, line, 100);
+    fn caps_scrollback_by_lines() {
+        let mut s = LiveState {
+            cap_lines: 10,
+            ..Default::default()
+        };
+        for i in 0..100 {
+            append_capped(&mut s, format!("line {i}\n").as_bytes());
         }
-        assert!(buf.len() <= 125);
-        assert!(buf.len() >= 90);
-        assert!(buf.starts_with(b"0123"));
+        assert!(s.lines >= 10 && s.lines <= 12);
+        assert_eq!(s.lines, count_lines(&s.buf));
+        assert!(s.buf.starts_with(b"line "));
+        assert!(s.buf.ends_with(b"line 99\n"));
+    }
+
+    #[test]
+    fn leaves_the_alternate_screen_only_when_in_it() {
+        let saved = |bytes: &[u8]| db::SavedTerminal {
+            scrollback: bytes.to_vec(),
+            title: None,
+            ended_at: 0,
+        };
+        let plain = restore_prelude(&saved(b"$ ls\r\n"));
+        assert!(!plain.windows(7).any(|w| w == b"\x1b[?1049"));
+        let in_vim = restore_prelude(&saved(b"$ vim\r\n\x1b[?1049h~"));
+        assert!(in_vim.windows(8).any(|w| w == b"\x1b[?1049l"));
+        let after_vim = restore_prelude(&saved(b"\x1b[?1049hx\x1b[?1049l$ "));
+        assert_eq!(
+            after_vim.windows(7).filter(|w| *w == b"\x1b[?1049").count(),
+            2
+        );
     }
 
     #[test]

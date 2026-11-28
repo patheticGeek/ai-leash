@@ -77,6 +77,8 @@ export interface Preferences {
   sidebarTaskChats: "all" | "top" | "hide";
   // Sidebar chats grouped under their project, or one flat list.
   sidebarLayout: "project" | "flat";
+  // Lines a terminal keeps above its screen (and saves for a restart).
+  terminalScrollbackLines: number;
 }
 
 export interface PreferencesSnapshot {

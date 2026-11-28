@@ -14,6 +14,8 @@ pub const MIN_FONT_SIZE: f64 = 8.0;
 pub const MAX_FONT_SIZE: f64 = 32.0;
 pub const MIN_COMPOSER_ROWS: u32 = 3;
 pub const MAX_COMPOSER_ROWS: u32 = 12;
+pub const MIN_TERMINAL_SCROLLBACK: u32 = 100;
+pub const MAX_TERMINAL_SCROLLBACK: u32 = 100_000;
 
 /// Every field has a serde default, so a file written by an older build
 /// (fewer fields) still loads, and later fields can be added without a
@@ -47,6 +49,9 @@ pub struct Preferences {
     /// project, or `"flat"` one list across projects with the boards in
     /// their own section above it.
     pub sidebar_layout: String,
+    /// Lines a terminal tab keeps above its screen, also the most it saves
+    /// to restore after a restart (`terminals.rs`).
+    pub terminal_scrollback_lines: u32,
 }
 
 pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
@@ -67,6 +72,7 @@ impl Default for Preferences {
             code_font_size: 12.0,
             sidebar_task_chats: "all".to_string(),
             sidebar_layout: "project".to_string(),
+            terminal_scrollback_lines: 5000,
         }
     }
 }
@@ -88,6 +94,9 @@ impl Preferences {
         self.composer_max_rows = self
             .composer_max_rows
             .clamp(MIN_COMPOSER_ROWS, MAX_COMPOSER_ROWS);
+        self.terminal_scrollback_lines = self
+            .terminal_scrollback_lines
+            .clamp(MIN_TERMINAL_SCROLLBACK, MAX_TERMINAL_SCROLLBACK);
         if !SIDEBAR_TASK_CHATS.contains(&self.sidebar_task_chats.as_str()) {
             self.sidebar_task_chats = defaults.sidebar_task_chats;
         }

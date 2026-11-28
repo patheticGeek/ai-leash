@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { getPreferences } from "@/data/preferences";
+import { getPreferences, subscribePreferences } from "@/data/preferences";
 import { useAppStore } from "../store";
 import {
   DEFAULT_MONO_STACK,
@@ -83,6 +83,8 @@ function createSession(
     convertEol: true,
     fontSize: getPreferences().codeFontSize,
     fontFamily: fontStack(getPreferences().codeFontFamily, DEFAULT_MONO_STACK),
+    // Settings > Terminal > Scrollback; the backend saves as many lines.
+    scrollback: getPreferences().terminalScrollbackLines,
     theme: terminalTheme(container),
   });
   const fit = new FitAddon();
@@ -134,6 +136,11 @@ function createSession(
     if (ptyId && !exited) api.ptyResize(ptyId, term.cols, term.rows);
   };
   const unwatchFonts = watchTerminalFonts(term, refit);
+  const unwatchScrollback = subscribePreferences((next, prev) => {
+    if (next.terminalScrollbackLines !== prev.terminalScrollbackLines) {
+      term.options.scrollback = next.terminalScrollbackLines;
+    }
+  });
 
   (async () => {
     const spawned = await api.ptySpawn(sessionId, term.cols, term.rows, tabId);
@@ -202,6 +209,7 @@ function createSession(
     dispose: () => {
       disposed = true;
       unwatchFonts();
+      unwatchScrollback();
       for (const u of unlisten) u();
       clearTimeout(titleSaveTimer);
       useAppStore.getState().setTerminalRunning(tabId, false);
