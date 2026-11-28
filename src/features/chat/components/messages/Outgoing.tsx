@@ -1,9 +1,6 @@
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Bot, Send, SquareArrowOutUpRight } from "lucide-react";
+import { Bot, Send } from "lucide-react";
 import { useConversation, useConversations } from "@/data/conversations";
 import { type SubAgentTask, useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
@@ -11,6 +8,7 @@ import { useAppStore } from "../../../../store";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import FromChat from "./FromChat";
 import MessageLine from "./MessageLine";
+import { SubAgentName } from "./SubAgentResult";
 
 type ToolEntry = Extract<PanelEntry, { kind: "tool" }>;
 
@@ -88,13 +86,13 @@ const STATUS: Record<
 };
 
 // A `spawn_sub_agent` call as one `MessageLine` on the left per sub-agent
-// it started: "Sub-agent started · <task>", its status and Open for its
-// transcript tab; opening the line shows the task it was given. Which
+// it started: "Sub-agent started · <task>", the task linking to its
+// transcript tab, and its status; opening the line shows the task it was
+// given. Which
 // sub-agent a task became is the call's live `subtasks` (in order), or,
 // once reloaded, the one of this chat's sub-agents with its description.
 export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const openChatTab = useAppStore((s) => s.openChatTab);
   const subAgents = useSubAgents(activeSessionId);
   const tasks = spawnedTasks(entry.args);
   const failed = isToolError(entry.result);
@@ -122,27 +120,11 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
             key={id ?? `${entry.callId}:${i}`}
             isOutgoing
             icon={Bot}
-            label="Sub-agent started"
-            sender={
-              <Text type="supporting" color="secondary" maxLines={1}>
-                {`· ${task.description}`}
-              </Text>
-            }
+            label="Sub-agent started ·"
+            sender={<SubAgentName id={id} description={task.description} />}
             tag={
               tag ? (
                 <Token label={tag.label} size="sm" color={tag.color} />
-              ) : undefined
-            }
-            actions={
-              id ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Open"
-                  tooltip="Open its conversation"
-                  endContent={<Icon icon={SquareArrowOutUpRight} size="sm" />}
-                  onClick={() => openChatTab(id, task.description)}
-                />
               ) : undefined
             }
             content={task.prompt}

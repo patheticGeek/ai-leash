@@ -3,7 +3,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { useClickableContainer } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
@@ -12,6 +14,16 @@ import Markdown from "../../../../ui/Markdown";
 import { turnInset } from "./turnInset";
 
 const styles = stylex.create({
+  // A link on the line reads as part of it, in the muted text colour, until
+  // it's hovered or focused.
+  link: {
+    color: {
+      default: colorVars["--color-text-secondary"],
+      ":hover": colorVars["--color-text-primary"],
+      ":focus-visible": colorVars["--color-text-primary"],
+    },
+    minWidth: 0,
+  },
   // The whole line toggles, so it reads as clickable.
   row: { cursor: "pointer", minWidth: 0, maxWidth: "100%" },
   fixed: { flexShrink: 0 },
@@ -128,5 +140,31 @@ export default function MessageLine({
         </ChatMessageBubble>
       )}
     </VStack>
+  );
+}
+
+// A name on a `MessageLine` that opens what it names — another chat, a
+// sub-agent's tab: plain muted text, brightening when hovered, truncating
+// when the line runs out of room; `tooltip` says what clicking does.
+export function LineLink({
+  label,
+  tooltip,
+  onClick,
+}: {
+  label: string;
+  tooltip: string;
+  onClick: () => void;
+}) {
+  return (
+    <Link
+      type="supporting"
+      color="inherit"
+      maxLines={1}
+      tooltip={tooltip}
+      onClick={onClick}
+      xstyle={styles.link}
+    >
+      {label}
+    </Link>
   );
 }

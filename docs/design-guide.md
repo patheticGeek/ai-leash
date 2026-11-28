@@ -238,8 +238,11 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   the incoming text: its kind's icon in secondary text colour, which
   becomes the open/close chevron in primary colour while the line is
   hovered or its toggle has keyboard focus (it is the expand control; no
-  Show/Hide button), what it is ("Message from"), the sender as a link to its chat,
-  then at most one small `Token` tag (Done/Failed) and actions. Clicking the
+  Show/Hide button), what it is ("Message from", "Sub-agent finished"),
+  then the chat or sub-agent it names as a `LineLink` (muted text, primary
+  on hover, no arrow icon, no button) that opens it, then at most one
+  small `Token` tag (a started sub-agent's status, Not sent). A finished
+  sub-agent says how it went in its label ("errored"), not in a tag. Clicking the
   line toggles it; opened, the text shows under it in a filled bubble like
   the user's own messages.
 - Something the user did that the agent is told about (a follow event:

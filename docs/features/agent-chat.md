@@ -89,14 +89,15 @@ agent sends elsewhere shows as lines on the left, in its turn, built like
 the incoming lines (see below) and opening into a bubble: **Message to**
 and the chat it went to, for a `send_message` (tagged **Not sent** if it
 failed), and one **Sub-agent started · *task*** line per sub-agent a
-`spawn_sub_agent` call started, with its status (**Running**, **Done**,
-**Failed**) and **Open**, opening to the task it was given. Each splits the
+`spawn_sub_agent` call started, the task linking to the sub-agent's
+transcript tab, with its status (**Running**, **Done**, **Failed**),
+opening to the task it was given. Each splits the
 steps around it into separate groups and folds.
 
 A sub-agent's result, when it comes back, is a block of its own rather than
 a tool row: an incoming line on the right (see below), **Sub-agent finished
-· *task*** with a green **Done** (or red **Failed**) tag and an **Open**
-button that opens the sub-agent's transcript in a tab. Open the line to
+· *task*** (or **Sub-agent errored · *task*** if it failed), where the task
+is a link that opens the sub-agent's transcript in a tab. Open the line to
 read the result. It is never inside a group or a **Worked for** row.
 
 Once a reply is complete, everything the agent did before its closing
@@ -147,13 +148,14 @@ its icon in the muted text colour (an inbox, or a bot for a sub-agent),
 which turns into a white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
 on its next turn without one being started) and the sender, **#42 ·
-*title*** or **Project chat**. Clicking the sender opens that chat;
+*title*** or **Project chat**. The sender is a link in the same muted
+colour as the rest of the line, brightening when you hover it, with no
+arrow. Clicking it opens that chat;
 clicking anywhere else on the line opens the message
 under it in a bubble like your own messages, and clicking again closes
 it. Whether you left one open is remembered for the rest of the session.
-As the line runs out of room, the sender's title truncates with an
-ellipsis while the task number always shows; the link's tooltip has the
-full name.
+As the line runs out of room, the sender's name truncates with an
+ellipsis; the link's tooltip has the full name.
 In the project chat, the note that you started, took over or handed back a
 task it follows is a single small line on the right instead, saying what
 you did: **You started #85 · *title***, **You took over …** or **You

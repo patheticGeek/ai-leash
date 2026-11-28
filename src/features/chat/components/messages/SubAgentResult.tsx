@@ -1,13 +1,10 @@
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
-import { Token } from "@astryxdesign/core/Token";
-import { Bot, SquareArrowOutUpRight } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
 import type { PanelEntry } from "../../hooks/useChatStream";
-import MessageLine from "./MessageLine";
+import MessageLine, { LineLink } from "./MessageLine";
 
 function argString(args: unknown, key: string): string | undefined {
   if (args && typeof args === "object" && !Array.isArray(args)) {
@@ -17,9 +14,9 @@ function argString(args: unknown, key: string): string | undefined {
   return undefined;
 }
 
-// A sub-agent's finished result (`chat::record_sub_agent_result`) as an
+// A sub-agent's finished result (`chat::record_sub_agent_result`) as a
 // `MessageLine` on the right, outside any activity group or Worked-for
-// fold: "Sub-agent finished", its task, a Done/Failed tag and Open for its
+// fold: "Sub-agent finished" (or "errored") and its task, linking to its
 // transcript tab (`SubAgentChatTab`); the result shows only once the line
 // is opened.
 export default function SubAgentResult({
@@ -28,7 +25,6 @@ export default function SubAgentResult({
   entry: Extract<PanelEntry, { kind: "tool" }>;
 }) {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const openChatTab = useAppStore((s) => s.openChatTab);
   const tasks = useSubAgents(activeSessionId);
   const subSessionId = argString(entry.args, "sub_session_id");
   const description = argString(entry.args, "description") ?? "Sub-agent";
@@ -39,33 +35,36 @@ export default function SubAgentResult({
   return (
     <MessageLine
       icon={Bot}
-      label="Sub-agent finished"
-      sender={
-        <Text type="supporting" color="secondary" maxLines={1}>
-          {`· ${description}`}
-        </Text>
-      }
-      tag={
-        <Token
-          label={failed ? "Failed" : "Done"}
-          size="sm"
-          color={failed ? "red" : "green"}
-        />
-      }
-      actions={
-        subSessionId ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            label="Open"
-            tooltip="Open its conversation"
-            endContent={<Icon icon={SquareArrowOutUpRight} size="sm" />}
-            onClick={() => openChatTab(subSessionId, description)}
-          />
-        ) : undefined
-      }
+      label={failed ? "Sub-agent errored ·" : "Sub-agent finished ·"}
+      sender={<SubAgentName id={subSessionId} description={description} />}
       content={entry.result ?? ""}
       persistKey={`sub-agent-result:${entry.callId}`}
+    />
+  );
+}
+
+// A sub-agent's task on its line: a muted link to its transcript tab, or
+// plain muted text when its id isn't known.
+export function SubAgentName({
+  id,
+  description,
+}: {
+  id: string | undefined;
+  description: string;
+}) {
+  const openChatTab = useAppStore((s) => s.openChatTab);
+  if (!id) {
+    return (
+      <Text type="supporting" color="secondary" maxLines={1}>
+        {description}
+      </Text>
+    );
+  }
+  return (
+    <LineLink
+      label={description}
+      tooltip="Open its conversation"
+      onClick={() => openChatTab(id, description)}
     />
   );
 }

@@ -1,28 +1,16 @@
-import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import * as stylex from "@stylexjs/stylex";
-import { ArrowUpRight, Hand, Inbox, Play, Undo2 } from "lucide-react";
+import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
-import MessageLine from "./MessageLine";
-
-const styles = stylex.create({
-  number: { flexShrink: 0 },
-  // A task's title gives way first when the line runs out of room.
-  title: { minWidth: 0, flexShrink: 1 },
-});
+import MessageLine, { LineLink } from "./MessageLine";
 
 interface ChatSource {
   /** The whole name: "#42 · Fix login", "Project chat", a chat's title. */
   label: string;
-  /** A task chat's number, shown apart so it never truncates. */
-  taskNumber?: number;
-  /** A task chat's title, if it has one. */
-  title?: string;
 }
 
 // How a message from another conversation names its sender: the project
@@ -34,55 +22,23 @@ function useChatSource(id: string | null | undefined): ChatSource {
   if (conversation.taskNumber != null) {
     const title = conversation.title || undefined;
     const number = `#${conversation.taskNumber}`;
-    return {
-      label: title ? `${number} · ${title}` : number,
-      taskNumber: conversation.taskNumber,
-      title,
-    };
+    return { label: title ? `${number} · ${title}` : number };
   }
   return { label: conversation.title ?? "Untitled chat" };
 }
 
-// The sender of an inter-chat message, as a link to that conversation. A
-// task shows "#42 · title" with the title truncating, so the number always
-// shows; any other chat is its name, truncating. The tooltip has the full
-// name.
+// The chat a message came from or went to, as a muted link that opens it:
+// a task as "#42 · title", the project chat, or a chat's name, truncating
+// when the line runs out of room. The tooltip has the full name.
 export default function FromChat({ id }: { id: string }) {
-  const { label, taskNumber, title } = useChatSource(id);
+  const { label } = useChatSource(id);
   const openConversation = useAppStore((s) => s.openConversation);
   return (
-    <Button
-      variant="ghost"
-      size="sm"
+    <LineLink
       label={label}
       tooltip={`Open ${label}`}
-      endContent={<Icon icon={ArrowUpRight} size="sm" />}
       onClick={() => void openConversation(id)}
-    >
-      {taskNumber != null ? (
-        <HStack as="span" gap={1} vAlign="center">
-          <Text
-            type="inherit"
-            color="inherit"
-            textWrap="nowrap"
-            xstyle={styles.number}
-          >
-            {`#${taskNumber}`}
-          </Text>
-          {title && (
-            <Text
-              type="inherit"
-              color="inherit"
-              maxLines={1}
-              hasTruncateTooltip={false}
-              xstyle={styles.title}
-            >
-              {`· ${title}`}
-            </Text>
-          )}
-        </HStack>
-      ) : undefined}
-    </Button>
+    />
   );
 }
 
