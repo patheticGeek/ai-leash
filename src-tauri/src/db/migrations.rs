@@ -27,6 +27,7 @@ const MIGRATIONS: &[Migration] = &[
     v8_drop_empty_project_chats,
     v9_rate_limits,
     v10_message_attachments,
+    v11_message_notice,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -381,6 +382,14 @@ fn v9_rate_limits(conn: &Connection) {
 fn v10_message_attachments(conn: &Connection) {
     conn.execute("ALTER TABLE messages ADD COLUMN attachments TEXT", [])
         .expect("failed to add messages.attachments");
+}
+
+/// Which follow event a project chat's note records (#85): `started`,
+/// `taken_over` or `handed_back` — see `board::messaging::FollowEvent`.
+/// The UI shows those as a compact row instead of the note's text.
+fn v11_message_notice(conn: &Connection) {
+    conn.execute("ALTER TABLE messages ADD COLUMN notice TEXT", [])
+        .expect("failed to add messages.notice");
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {

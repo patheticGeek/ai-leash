@@ -141,7 +141,11 @@ truncates with an ellipsis, and once there's no room for any of it the
 title and `·` drop, leaving just **#42** (a chat that isn't a task
 truncates its name instead); the link's tooltip has the full name. Click
 **Show** to read the whole message; whether you left
-it open is remembered for the rest of the session. Local notices such as
+it open is remembered for the rest of the session. In the project chat,
+the note that you started, took over or handed back a task it follows is
+a row of the same kind that says what you did instead: **You started #85 ·
+*title***, **You took over …** or **You handed back …** (see the project board's
+following rules). Local notices such as
 **Conversation compacted** are one-line system messages too. An empty conversation (for example after
 `/clear`) says so; while a saved conversation loads, the transcript shows
 placeholder rows in the shape of messages at the bottom, where the latest

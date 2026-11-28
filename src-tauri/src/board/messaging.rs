@@ -21,7 +21,13 @@
 //! hear from each other through `send_message`, which still wakes either
 //! side. Messaging a task it isn't following doesn't make the project chat
 //! follow it again; only the task chat's "Hand back to project chat"
-//! (`set_task_engaged`) does.
+//! (`set_task_engaged`, `hand_back`) does, and the task chat is then asked
+//! to summarise its work for the project chat if it replied since the
+//! project chat last heard from it.
+//!
+//! The user starting a followed task, taking one over or handing one back
+//! is a `FollowEvent`: one note to the project chat (`announce`), tagged
+//! in `messages.notice` so its transcript shows a compact row.
 //!
 //! Agents answering each other could go on forever, so once a chat has had
 //! `MAX_AGENT_MESSAGES_IN_A_ROW` agent messages since a person last wrote
@@ -149,9 +155,22 @@ pub(crate) fn with_pending_notes(state: &AppState, session_id: &str, prompt: Str
 /// Leaves `text` in `to`'s transcript as a note from `from`: shown, and seen
 /// by the agent on its next turn, without starting one.
 pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<(), String> {
+    note_with_notice(app, to, from, text, None)
+}
+
+/// `note`, tagged with the follow event it records, which the UI shows as
+/// a compact row instead of `text` (`messages.notice`).
+fn note_with_notice(
+    app: &AppHandle,
+    to: &str,
+    from: &str,
+    text: &str,
+    notice: Option<FollowEvent>,
+) -> Result<(), String> {
     let state = app.state::<AppState>();
     let row = prepare(&state, to)?;
-    db::save_message_from(
+    let notice = notice.map(FollowEvent::key);
+    db::save_message_with_notice(
         &state.db,
         to,
         &row.project_root,
@@ -162,6 +181,7 @@ pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<
             attachments: Vec::new(),
         },
         Some(from),
+        notice,
     );
     if state
         .backends
@@ -191,7 +211,7 @@ pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<
     }
     let _ = app.emit(
         &format!("chat://{to}/board_note"),
-        json!({ "from": from, "content": text }),
+        json!({ "from": from, "content": text, "notice": notice }),
     );
     emit_conversation_changed(app, to, "message");
     Ok(())
@@ -412,22 +432,108 @@ pub(crate) fn on_user_message(app: &AppHandle, session_id: &str) {
     };
     emit_board_changed_for(app, &state, &task.project_id, Some(&task.id), "released");
     crate::acp::rate_limit::publish(app, session_id);
-    if let Some(root) = db::project_root_for_id(&state.db, &task.project_id) {
-        let project_chat = db::ensure_project_chat(&state.db, &root);
-        let _ = note(
-            app,
-            &project_chat,
-            session_id,
-            &taken_over_note(task.number),
-        );
+    announce(app, &task, FollowEvent::TakenOver);
+}
+
+/// A change to whether the project chat follows a task that the user made
+/// (not the project chat itself), which it's told about once, as a note —
+/// information for its next turn, not a wake-up. Its transcript shows it as
+/// a compact row ("You took over #70") rather than this text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FollowEvent {
+    /// The user started a task the project chat follows (not `start_task`).
+    Started,
+    /// The user took over a task chat the project chat followed.
+    TakenOver,
+    /// The user handed a task chat back. `true`: it was asked for a
+    /// summary of what it did meanwhile, which comes next.
+    HandedBack(bool),
+}
+
+impl FollowEvent {
+    /// `messages.notice`, which the UI keys its row on.
+    fn key(self) -> &'static str {
+        match self {
+            FollowEvent::Started => "started",
+            FollowEvent::TakenOver => "taken_over",
+            FollowEvent::HandedBack(_) => "handed_back",
+        }
+    }
+
+    /// What the project chat's agent reads.
+    fn text(self, number: i64, title: &str) -> String {
+        match self {
+            FollowEvent::Started => format!(
+                "The user started #{number} ({title}) themselves. You follow it: its \
+                 replies come to you when its turns end."
+            ),
+            FollowEvent::TakenOver => format!(
+                "The user took over #{number} ({title}); its replies won't be forwarded. \
+                 Use send_message to talk to it."
+            ),
+            FollowEvent::HandedBack(summary) => {
+                let mut text = format!(
+                    "The user handed #{number} ({title}) back to you. You follow it again: \
+                     its replies come to you when its turns end."
+                );
+                if summary {
+                    text.push_str(
+                        " It has been asked to summarise what it did while the user had it; \
+                         that summary comes to you next.",
+                    );
+                }
+                text
+            }
+        }
     }
 }
 
-fn taken_over_note(number: i64) -> String {
-    format!(
-        "The user took over #{number}; its replies won't be forwarded. Use send_message to \
-         talk to it."
-    )
+/// Leaves `event` about `task` in its project chat, from the task's chat.
+pub(crate) fn announce(app: &AppHandle, task: &db::Task, event: FollowEvent) {
+    let state = app.state::<AppState>();
+    let Some(task_chat) = task.conversation_id.as_deref() else {
+        return;
+    };
+    let Some(root) = db::project_root_for_id(&state.db, &task.project_id) else {
+        return;
+    };
+    let project_chat = db::ensure_project_chat(&state.db, &root);
+    let _ = note_with_notice(
+        app,
+        &project_chat,
+        task_chat,
+        &event.text(task.number, &task.title),
+        Some(event),
+    );
+}
+
+/// What a handed-back task chat is asked, when it replied since the project
+/// chat last heard from it.
+const SUMMARY_REQUEST: &str = "The user handed this task back to the project chat, which \
+     follows it again. Send the project chat a short summary of what you did while the user \
+     had it: what you changed, where the task stands now, what's left, and anything for the \
+     reviewer. Send it with send_message to \"project\", and don't start other work this turn.";
+
+/// The user hands `task` back to the project chat: it follows it again, is
+/// told so, and — if the task chat replied since the project chat last
+/// heard from it — gets a summary of that work, which the task chat is
+/// asked for (now, or once its current turn ends).
+fn hand_back(app: &AppHandle, task: &db::Task) {
+    let state = app.state::<AppState>();
+    db::set_task_engaged(&state.db, &task.id, true);
+    let Some(task_chat) = task.conversation_id.as_deref() else {
+        return;
+    };
+    let Some(root) = db::project_root_for_id(&state.db, &task.project_id) else {
+        return;
+    };
+    let project_chat = db::ensure_project_chat(&state.db, &root);
+    // Worked out before the note, which the project chat hears from it too.
+    let summarise = db::has_unreported_replies(&state.db, task_chat, &project_chat);
+    announce(app, task, FollowEvent::HandedBack(summarise));
+    if summarise {
+        let _ = wake(app, task_chat, &project_chat, SUMMARY_REQUEST.to_string());
+    }
 }
 
 fn excerpt(text: &str) -> String {
@@ -517,7 +623,17 @@ pub fn take_over_task(app: AppHandle, session_id: String) {
 pub fn set_task_engaged(app: AppHandle, task_id: String, engaged: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let task = db::get_task(&state.db, &task_id).ok_or("no such task")?;
-    db::set_task_engaged(&state.db, &task_id, engaged);
+    match (task.engaged_with_project, engaged) {
+        (false, true) => hand_back(&app, &task),
+        (true, false) => {
+            if let Some(conversation_id) = &task.conversation_id {
+                on_user_message(&app, conversation_id);
+                return Ok(());
+            }
+            db::set_task_engaged(&state.db, &task_id, false);
+        }
+        _ => {}
+    }
     emit_board_changed_for(&app, &state, &task.project_id, Some(&task_id), "engaged");
     // A followed task chat hides its limit banner (the project chat has it).
     if let Some(conversation_id) = &task.conversation_id {
@@ -645,6 +761,22 @@ mod tests {
     }
 
     #[test]
+    fn follow_events_name_the_task_and_what_changed() {
+        assert_eq!(FollowEvent::Started.key(), "started");
+        assert_eq!(FollowEvent::TakenOver.key(), "taken_over");
+        assert_eq!(FollowEvent::HandedBack(true).key(), "handed_back");
+        assert!(FollowEvent::Started
+            .text(85, "Notify")
+            .starts_with("The user started #85 (Notify) themselves."));
+        let back = FollowEvent::HandedBack(false).text(70, "Fix");
+        assert!(back.starts_with("The user handed #70 (Fix) back to you."));
+        assert!(!back.contains("summar"));
+        assert!(FollowEvent::HandedBack(true)
+            .text(70, "Fix")
+            .contains("summary comes to you next"));
+    }
+
+    #[test]
     fn taking_over_releases_a_followed_task_once() {
         // What Stop and a send with `take_over` both do.
         let (db, task, _) = board(true);
@@ -652,7 +784,9 @@ mod tests {
         assert!(!followed(&db, &task));
         assert!(release(&db, "task-chat").is_none());
         assert!(release(&db, "not-a-task").is_none());
-        assert!(taken_over_note(1).starts_with("The user took over #1;"));
+        assert!(FollowEvent::TakenOver
+            .text(1, "Fix it")
+            .starts_with("The user took over #1 (Fix it);"));
     }
 
     #[test]

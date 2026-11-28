@@ -3,8 +3,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowUpRight, Inbox } from "lucide-react";
+import { ArrowUpRight, Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
+import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import Markdown from "../../../../ui/Markdown";
 import SystemNotice from "./SystemNotice";
@@ -119,6 +120,45 @@ export function InterChatMessage({
       actions={from ? <FromChat id={from} /> : undefined}
       isOneLine
       persistKey={`${kind}:${from}:${time}`}
+    >
+      <Markdown content={content} />
+    </SystemNotice>
+  );
+}
+
+// What each follow event's row says before the task's link, and its icon.
+const FOLLOW_EVENTS: Record<
+  FollowNotice,
+  { label: string; icon: typeof Play }
+> = {
+  started: { label: "You started", icon: Play },
+  taken_over: { label: "You took over", icon: Hand },
+  handed_back: { label: "You handed back", icon: Undo2 },
+};
+
+// The project chat's note that the user started, took over or handed back
+// a task it follows (`board::messaging::FollowEvent`): one line, "You took
+// over" and the task linking to its chat, instead of the text the agent
+// got, which Show still reveals.
+export function FollowEventRow({
+  notice,
+  from,
+  content,
+  time,
+}: {
+  notice: FollowNotice;
+  from: string | null;
+  content: string;
+  time: number;
+}) {
+  const { label, icon } = FOLLOW_EVENTS[notice];
+  return (
+    <SystemNotice
+      icon={<Icon icon={icon} size="sm" />}
+      label={label}
+      actions={from ? <FromChat id={from} /> : undefined}
+      isOneLine
+      persistKey={`follow:${from}:${time}`}
     >
       <Markdown content={content} />
     </SystemNotice>

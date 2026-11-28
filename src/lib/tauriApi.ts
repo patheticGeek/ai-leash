@@ -117,7 +117,14 @@ export interface PersistedMessage {
   // from a task's chat or the project chat, or a note (`role: "event"`).
   fromConversationId: string | null;
   attachments: Attachment[];
+  // Which follow event a project chat's note records (#85), shown as a
+  // compact row instead of its text — see `FollowNotice`.
+  notice: FollowNotice | null;
 }
+
+// The user started, took over or handed back a task the project chat
+// follows (`board::messaging::FollowEvent`).
+export type FollowNotice = "started" | "taken_over" | "handed_back";
 
 // An ACP agent's "model" session config option (see
 // docs/features/agent-chat.md) — most agents don't expose one.

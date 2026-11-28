@@ -216,8 +216,27 @@ is **following** the task:
   asked about when you queue it: taking over then releases the task
   straight away, so the turn still running isn't forwarded either. Once
   you've taken a task over, nothing is
-  forwarded from it automatically. The project chat gets one note saying
-  you took it over, and the task's replies stay in its own chat.
+  forwarded from it automatically, and the task's replies stay in its own
+  chat.
+- You can **hand a task back** with **Hand back to project chat** in its
+  chat, and the project chat follows it again. If the task replied since
+  the project chat last heard from it (you worked with it after taking it
+  over), the task chat is asked to summarise that work for the project
+  chat: what changed, where the task stands, what's left and anything for
+  the reviewer. It sends the summary with `send_message`, so it shows in
+  the project chat like any other message from the task. If it's in the
+  middle of a turn, the request waits until that turn ends. If the task
+  already reported, nothing is asked.
+
+The project chat is told once each time you start a task it follows, take
+one over or hand one back. Each is a note it reads on its next turn,
+naming the task and what changed, and doesn't start a turn of its own. A
+task the project chat started with `start_task` doesn't get the "started"
+note, since the project chat already knows, and neither does one started
+without the project chat following it. In the project chat's transcript
+each note is one compact row: **You started**, **You took over** or **You
+handed back**, then the task (click it to open the task's chat). **Show**
+reveals the text the agent got.
 
 Messages sent with `send_message` always get through, whether the task is
 followed or not. A task can still message the project chat, which wakes

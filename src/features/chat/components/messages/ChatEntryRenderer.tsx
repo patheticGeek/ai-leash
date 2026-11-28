@@ -10,7 +10,7 @@ import Markdown, { MentionBadgeContext } from "../../../../ui/Markdown";
 import { isSubAgentResult } from "../../entryGrouping";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import AttachmentChips from "./AttachmentChips";
-import { InterChatMessage } from "./FromChat";
+import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
 import MessageFooter from "./MessageFooter";
 import SubAgentResult from "./SubAgentResult";
@@ -80,7 +80,8 @@ function mentionsNotInline(content: string, mentions: string[]) {
 // Renders one transcript entry as its Astryx chat part — the counterpart to
 // `ChatEntryList.tsx`, which groups entries (`entryGrouping.ts`) and wraps
 // them in `ChatMessage`s. A user message is a filled bubble; one another
-// chat sent, and a note, is a collapsed `InterChatMessage` line; an
+// chat sent, and a note, is a collapsed `InterChatMessage` line (a follow
+// event's note, a `FollowEventRow`: "You took over #70"); an
 // assistant reply is a full-width ghost bubble; local notices and sub-agent
 // results (`SubAgentResult`) are `SystemNotice`s; a
 // lone thinking/tool entry is a one-row `ChatToolCalls` (runs of them go
@@ -102,6 +103,17 @@ function ChatEntryRenderer({
   allowRetry,
 }: ChatEntryRendererProps) {
   if (entry.kind === "info") return <InfoRow content={entry.content} />;
+
+  if (entry.kind === "note" && entry.notice) {
+    return (
+      <FollowEventRow
+        notice={entry.notice}
+        from={entry.from}
+        content={entry.content}
+        time={entry.time}
+      />
+    );
+  }
 
   if (entry.kind === "note") {
     return (

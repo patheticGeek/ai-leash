@@ -18,7 +18,7 @@ import {
   updateToolArgs,
 } from "../../../lib/chatEntries";
 import { createFrameBatcher, type FrameBatcher } from "../../../lib/frameBatch";
-import { type Attachment, api } from "../../../lib/tauriApi";
+import { type Attachment, api, type FollowNotice } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 
 export interface SubtaskThread {
@@ -344,20 +344,22 @@ export function useChatStream(
     );
     // A note another chat left without starting a turn here.
     unlistens.push(
-      listen<{ from: string; content: string }>(
-        `chat://${sessionId}/board_note`,
-        (e) => {
-          update((prev) => [
-            ...prev,
-            {
-              kind: "note",
-              from: e.payload.from,
-              content: e.payload.content,
-              time: Date.now(),
-            },
-          ]);
-        },
-      ),
+      listen<{
+        from: string;
+        content: string;
+        notice: FollowNotice | null;
+      }>(`chat://${sessionId}/board_note`, (e) => {
+        update((prev) => [
+          ...prev,
+          {
+            kind: "note",
+            from: e.payload.from,
+            content: e.payload.content,
+            time: Date.now(),
+            ...(e.payload.notice ? { notice: e.payload.notice } : {}),
+          },
+        ]);
+      }),
     );
     unlistens.push(
       listen<string>(`chat://${sessionId}/acp_session_restore_failed`, (e) => {
