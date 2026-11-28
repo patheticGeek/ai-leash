@@ -136,10 +136,12 @@ messages, since it's input to this chat's agent as well: messages from
 other chats (a task chat's message to the project chat or the other way
 round), notes another chat left, and sub-agents' results. Each is one line
 with no card or background, and none of its text shows until you open it:
-a chevron, **Message from** (or **Note from**, for context the agent reads
+its icon in the muted text colour (an inbox, or a bot for a sub-agent),
+which turns into a white open/close chevron while you hover the line,
+then **Message from** (or **Note from**, for context the agent reads
 on its next turn without one being started) and the sender, **#42 ·
 *title*** or **Project chat**. Clicking the sender opens that chat;
-clicking anywhere else on the line, or the chevron, opens the message
+clicking anywhere else on the line opens the message
 under it in a bubble like your own messages, and clicking again closes
 it. Whether you left one open is remembered for the rest of the session.
 As the line runs out of room, the sender's title truncates with an

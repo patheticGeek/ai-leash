@@ -232,8 +232,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   too, as an `IncomingLine` (`features/chat/components/messages/`). Don't
   add a new centred line, card or bubble for it.
 - An incoming line is one line with no background or border, and none of
-  the incoming text: a chevron (it is the expand control; no Show/Hide
-  button), what it is ("Message from"), the sender as a link to its chat,
+  the incoming text: its kind's icon in secondary text colour, which
+  becomes the open/close chevron in primary colour while the line is
+  hovered or its toggle has keyboard focus (it is the expand control; no
+  Show/Hide button), what it is ("Message from"), the sender as a link to its chat,
   then at most one small `Token` tag (Done/Failed) and actions. Clicking the
   line toggles it; opened, the text shows under it in a filled bubble like
   the user's own messages.

@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
-import { SquareArrowOutUpRight } from "lucide-react";
+import { Bot, SquareArrowOutUpRight } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
@@ -38,6 +38,7 @@ export default function SubAgentResult({
     (task?.status !== "done" && isToolError(entry.result));
   return (
     <IncomingLine
+      icon={Bot}
       label="Sub-agent finished"
       sender={
         <Text type="supporting" color="secondary" maxLines={1}>

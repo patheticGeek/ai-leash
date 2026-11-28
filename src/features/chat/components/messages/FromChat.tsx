@@ -4,7 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowUpRight, Hand, Play, Undo2 } from "lucide-react";
+import { ArrowUpRight, Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
@@ -106,6 +106,7 @@ export function InterChatMessage({
   const prefix = kind === "note" ? "Note from" : "Message from";
   return (
     <IncomingLine
+      icon={Inbox}
       label={from ? prefix : `${prefix} ${label}`}
       sender={from ? <FromChat id={from} /> : undefined}
       content={content}
