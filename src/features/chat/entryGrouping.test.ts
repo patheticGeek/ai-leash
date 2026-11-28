@@ -117,3 +117,34 @@ describe("toRows", () => {
     ]);
   });
 });
+
+describe("outgoing messages", () => {
+  it("are never grouped with other steps", () => {
+    expect(
+      groupActivity([tool(), tool("mcp__ai-leash__send_message"), tool()]),
+    ).toEqual([
+      { kind: "activitygroup", indices: [0] },
+      { kind: "single", index: 1 },
+      { kind: "activitygroup", indices: [2] },
+    ]);
+  });
+
+  it("stay on show in a finished turn, between its folds", () => {
+    const entries = [
+      user(),
+      tool(),
+      tool("send_message"),
+      tool("spawn_sub_agent"),
+      thinking(),
+      reply(),
+    ];
+    expect(groupEntries(entries, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: null },
+      { kind: "single", index: 2 },
+      { kind: "single", index: 3 },
+      { kind: "work", indices: [4], replyIndex: 5 },
+      { kind: "single", index: 5 },
+    ]);
+  });
+});

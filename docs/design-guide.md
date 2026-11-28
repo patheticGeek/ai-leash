@@ -224,6 +224,33 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Announce the prompt through `useAnnounce` (what is asked, and which keys
   answer it); the card is a labelled `region`.
 
+### Transcript
+
+- Left is the agent's work; right is what comes into the chat. Your own
+  messages are filled bubbles there. Anything that arrives from elsewhere
+  (another chat's message or note, a sub-agent's result) goes on the right
+  too, as a `MessageLine` (`features/chat/components/messages/`); what the
+  agent sends elsewhere (a message to another chat, a sub-agent's task) is
+  the same line on the left, in its turn, at the turn's text edge
+  (`isOutgoing`), never folded into Worked for. Don't
+  add a new centred line, card or bubble for it.
+- A message line is one line with no background or border, and none of
+  the incoming text: its kind's icon in secondary text colour, which
+  becomes the open/close chevron in primary colour while the line is
+  hovered or its toggle has keyboard focus (it is the expand control; no
+  Show/Hide button), what it is ("Message from", "Sub-agent finished"),
+  then the chat or sub-agent it names as a `LineLink` (muted text, primary
+  on hover, no arrow icon, no button) that opens it, then at most one
+  small `Token` tag (Not sent). A sub-agent's lines say how it went in
+  their label ("errored", "not started"), not in a tag. Clicking the
+  line toggles it; opened, the text shows under it in a filled bubble like
+  the user's own messages.
+- Something the user did that the agent is told about (a follow event:
+  "You took over #70") is a single muted line on the right, with no card,
+  and the agent's text in a tooltip.
+- Centred one-line `SystemNotice`s are only for the chat's own state
+  ("Conversation compacted", the system prompt).
+
 ### Motion
 
 - Only to explain cause and effect (something opened, moved, finished),

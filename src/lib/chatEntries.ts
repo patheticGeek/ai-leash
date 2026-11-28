@@ -1,5 +1,5 @@
 import { splitMentions } from "./mentions";
-import type { Attachment, PersistedMessage } from "./tauriApi";
+import type { Attachment, FollowNotice, PersistedMessage } from "./tauriApi";
 
 export interface TextEntry {
   kind: "text";
@@ -28,6 +28,9 @@ export interface NoteEntry {
   from: string | null;
   content: string;
   time: number;
+  // A follow event about the task chat `from` (started, taken over, handed
+  // back), shown as "You started #85" rather than as a note.
+  notice?: FollowNotice;
 }
 
 export interface ThinkingEntry {
@@ -210,6 +213,7 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         from: message.fromConversationId,
         content: message.content,
         time: message.createdAt * 1000,
+        ...(message.notice ? { notice: message.notice } : {}),
       });
     } else if (message.role === "thinking") {
       if (message.content) {

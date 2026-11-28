@@ -83,35 +83,42 @@ Three or more consecutive thinking and tool steps form a group, shown as its
 latest step with a muted **Show N more** under it (one or two steps in a row
 just show as their rows); click it to list the earlier steps above (the
 button becomes **Show less**). A group stays collapsed while it grows, so
-the newest step is always the one on show. Sub-agent steps are never part of
-a group: starting sub-agents (`spawn_sub_agent`) always gets a row of its
-own and splits the steps around it into separate groups.
+the newest step is always the one on show. Sub-agent steps and messages to
+other chats are never part of a group or a **Worked for** fold. What the
+agent sends elsewhere shows as lines on the left, in its turn, built like
+the incoming lines (see below) and opening into a bubble: **Message to**
+and the chat it went to, for a `send_message` (tagged **Not sent** if it
+failed), and one **Sub-agent started · *task*** line per sub-agent a
+`spawn_sub_agent` call started, the task linking to the sub-agent's
+transcript tab (**Sub-agent not started** if the call failed), opening to
+the task it was given; how it went is its result's line. Each splits the
+steps around it into separate groups and folds.
 
 A sub-agent's result, when it comes back, is a block of its own rather than
-a tool row: a one-line system message, **Sub-agent finished · *task* ·
-Done** (or **Failed**), with an **Open** button that opens the sub-agent's
-transcript in a tab, and **Show**/**Hide** for the result text (open from
-the start when the result is short, collapsed when it is long). It is
-never inside a group or a **Worked for** row.
+a tool row: an incoming line on the right (see below), **Sub-agent finished
+· *task*** (or **Sub-agent errored · *task*** if it failed), where the task
+is a link that opens the sub-agent's transcript in a tab. Open the line to
+read the result. It is never inside a group or a **Worked for** row.
 
 Once a reply is complete, everything the agent did before its closing
 message — thinking, tool calls and any text in between — folds into a single
 **Worked for** row showing how long the turn took and what it did ("1
-thought · 4 tools used · 2 messages · 3 sub-agents spawned"; only the counts
-that aren't zero, and a `spawn_sub_agent` call counts as the sub-agents it
-started rather than as a tool), so only your message and the agent's final
+thought · 4 tools used · 2 messages"; only the counts that aren't zero;
+sub-agents it started and messages it sent are lines of their own, never in
+the fold), so only your message and the agent's final
 summary stay on show. Click the row to see every step, grouped as it was
 while the agent worked, indented a little from the turn's edge (about half
 the **Worked for** label's indent) so they read as nested.
-A sub-agent result ends the fold like a message does: the steps before it
+A sub-agent result ends the fold like a message does, and so do a
+sub-agent's start and a message the agent sends: the steps before it
 fold into their own **Worked** row (once the turn is over, and without a
 time if no reply came before the result), the result sits after it, and the
 steps after it fold into the next one. For example, a finished turn
 `[you, thought, read, spawn, grep, result, edit, reply]` shows as *you ·
-Worked (1 thought · 2 tools used · 1 sub-agent spawned) · Sub-agent finished
+Worked (1 thought · 1 tool used) · Sub-agent started · Worked (1 tool used) · Sub-agent finished
 · Worked for … (1 tool used) · reply*; while it is still running, the steps
-show as groups instead: *you · [thought, read] · spawn · [grep] · Sub-agent
-finished · [edit] · reply*.
+show as groups instead: *you · [thought, read] · Sub-agent started · [grep]
+· Sub-agent finished · [edit] · reply*.
 While the agent is still working, its steps stay visible as they happen. To
 keep every step on show instead, turn off **Collapse finished turns** in
 Settings > Chat.
@@ -132,17 +139,30 @@ works, the end of its reply shows a spinner with **Working for** and the
 elapsed time (**Waiting** until it produces anything). The timing stays
 accurate if you switch to another conversation while the agent works.
 
-Messages from other chats — a task chat's message to the project chat or
-the other way round, and notes another chat left — appear collapsed, as a
-centred one-line system message: **Message from #42 · *title*** (or **from
-Project chat**; **Note from …** for a note), where the sender is a link that
-opens that chat. The line never wraps: as it narrows, the sender's title
-truncates with an ellipsis, and once there's no room for any of it the
-title and `·` drop, leaving just **#42** (a chat that isn't a task
-truncates its name instead); the link's tooltip has the full name. Click
-**Show** to read the whole message; whether you left
-it open is remembered for the rest of the session. Local notices such as
-**Conversation compacted** are one-line system messages too. An empty conversation (for example after
+Whatever comes into a chat from elsewhere sits on the right, with your own
+messages, since it's input to this chat's agent as well: messages from
+other chats (a task chat's message to the project chat or the other way
+round), notes another chat left, and sub-agents' results. Each is one line
+with no card or background, and none of its text shows until you open it:
+its icon in the muted text colour (an inbox, or a bot for a sub-agent),
+which turns into a white open/close chevron while you hover the line,
+then **Message from** (or **Note from**, for context the agent reads
+on its next turn without one being started) and the sender, **#42 ·
+*title*** or **Project chat**. The sender is a link in the same muted
+colour as the rest of the line, brightening when you hover it, with no
+arrow. Clicking it opens that chat;
+clicking anywhere else on the line opens the message
+under it in a bubble like your own messages, and clicking again closes
+it. Whether you left one open is remembered for the rest of the session.
+As the line runs out of room, the sender's name truncates with an
+ellipsis; the link's tooltip has the full name.
+In the project chat, the note that you started, took over or handed back a
+task it follows is a single small line on the right instead, saying what
+you did: **You started #85 · *title***, **You took over …** or **You
+handed back …**, with the task linking to its chat and the text the agent
+got in the tooltip (see the project board's following rules).
+Local notices such as
+**Conversation compacted** are centred one-line system messages. An empty conversation (for example after
 `/clear`) says so; while a saved conversation loads, the transcript shows
 placeholder rows in the shape of messages at the bottom, where the latest
 messages will appear, and if it can't be read, it says

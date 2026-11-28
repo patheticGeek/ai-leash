@@ -518,6 +518,7 @@ fn start_task(
             model: str_arg(args, "model").map(str::to_string),
             effort: str_arg(args, "effort").map(str::to_string),
             engaged_with_project: from_project_chat,
+            by_project_chat: from_project_chat,
             ..Default::default()
         },
     )?;

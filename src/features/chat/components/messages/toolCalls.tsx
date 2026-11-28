@@ -2,20 +2,14 @@ import { Button } from "@astryxdesign/core/Button";
 import type { ChatToolCallItem } from "@astryxdesign/core/Chat";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { Eye, SquareArrowOutUpRight } from "lucide-react";
-import { type SubAgentTask, useSubAgents } from "@/data/subAgents";
-import { formatDuration } from "@/lib/format";
-import { type Entry, isToolError } from "../../../../lib/chatEntries";
+import { Eye } from "lucide-react";
+import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
 import Markdown from "../../../../ui/Markdown";
-import { isSubAgentEntry, isSubAgentResult } from "../../entryGrouping";
-import type { PanelEntry, SubtaskThread } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../hooks/useChatStream";
 
 // How a transcript's thinking and tool entries become rows of Astryx's
 // `ChatToolCalls` (status icon, mono name, target, expandable detail). The
@@ -39,27 +33,16 @@ export function activitySummary(entries: PanelEntry[], indices: number[]) {
   let thoughts = 0;
   let tools = 0;
   let messages = 0;
-  let subAgents = 0;
   for (const i of indices) {
     const entry = entries[i];
     if (entry.kind === "thinking") thoughts++;
     else if (entry.kind === "text") messages++;
-    else if (entry.kind === "tool") {
-      // A `spawn_sub_agent` call counts the sub-agents it started (one
-      // when an older entry has no `subtasks`), not as a tool.
-      if (isSubAgentEntry(entry)) {
-        if (!isSubAgentResult(entry)) {
-          subAgents += Math.max(1, entry.subtasks?.length ?? 0);
-        }
-      } else tools++;
-    }
+    else if (entry.kind === "tool") tools++;
   }
   return [
     thoughts > 0 && plural(thoughts, "thought", "thoughts"),
     tools > 0 && plural(tools, "tool used", "tools used"),
     messages > 0 && plural(messages, "message", "messages"),
-    subAgents > 0 &&
-      plural(subAgents, "sub-agent spawned", "sub-agents spawned"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -132,94 +115,7 @@ function PreviewFileButton({ path }: { path: string }) {
   );
 }
 
-const SUB_AGENT_STATUS = {
-  running: { variant: "accent", label: "Running" },
-  done: { variant: "success", label: "Finished" },
-  error: { variant: "error", label: "Failed" },
-} as const;
-
-// The last thing a sub-agent's thread shows, as one line.
-function latestLine(entries: Entry[]): string | null {
-  const last = entries[entries.length - 1];
-  if (!last) return null;
-  if (last.kind === "tool") return last.name;
-  if (last.kind === "thinking") return last.done ? "Thought" : "Thinking…";
-  return firstLine(last.content);
-}
-
-// One sub-agent a `spawn_sub_agent` call started: status, what it was
-// asked, model and latest line, and a button that opens its own transcript
-// in a tab (`SubAgentChatTab`). The latest line comes from the store's live
-// `subAgentThreads` (the parent's `entries` only hold the thread's prompt),
-// so a sub-agent's stream re-renders just this row.
-function SubAgentThreadRow({
-  thread,
-  task,
-}: {
-  thread: SubtaskThread;
-  task: SubAgentTask | undefined;
-}) {
-  const openChatTab = useAppStore((s) => s.openChatTab);
-  const live = useAppStore((s) => s.subAgentThreads[thread.subSessionId]);
-  const status = SUB_AGENT_STATUS[task?.status ?? "running"];
-  const ranFor =
-    task && task.status !== "running" && task.endedAt
-      ? `ran for ${formatDuration((task.endedAt - task.startedAt) / 1000)}`
-      : null;
-  const description = [
-    task?.model && `${task.model}${task.effort ? ` (${task.effort})` : ""}`,
-    ranFor,
-    latestLine(live ?? thread.entries),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return (
-    <ListItem
-      label={thread.description}
-      description={description || undefined}
-      startContent={
-        <StatusDot
-          variant={status.variant}
-          label={status.label}
-          isPulsing={task?.status === "running" || !task}
-        />
-      }
-      endContent={
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="Open its conversation"
-          tooltip="Open its conversation"
-          icon={<Icon icon={SquareArrowOutUpRight} size="sm" />}
-          onClick={() => openChatTab(thread.subSessionId, thread.description)}
-        />
-      }
-    />
-  );
-}
-
-// The sub-agents a `spawn_sub_agent` call started, one compact row each.
-function SubAgentThreads({ threads }: { threads: SubtaskThread[] }) {
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const tasks = useSubAgents(activeSessionId);
-  const byId = new Map<string, SubAgentTask>(
-    tasks.map((t) => [t.subSessionId, t]),
-  );
-  return (
-    <List density="compact" edge="flush">
-      {threads.map((thread) => (
-        <SubAgentThreadRow
-          key={thread.subSessionId}
-          thread={thread}
-          task={byId.get(thread.subSessionId)}
-        />
-      ))}
-    </List>
-  );
-}
-
-// A tool call's expanded detail: its input, the sub-agents it spawned, and
-// its output (titled "Error" when the result is one).
+// A tool call's expanded detail: its input and its output (titled "Error" when the result is one).
 function ToolDetail({
   entry,
 }: {
@@ -238,9 +134,6 @@ function ToolDetail({
         maxHeight={240}
         isWrapped
       />
-      {entry.subtasks && entry.subtasks.length > 0 && (
-        <SubAgentThreads threads={entry.subtasks} />
-      )}
       {entry.result !== undefined && (
         <CodeBlock
           code={entry.result || "(no output)"}
@@ -280,16 +173,12 @@ export function toolCallFor(
   }
   if (entry.kind !== "tool") return null;
   const failed = isToolError(entry.result);
-  const threads = entry.subtasks?.length ?? 0;
   const htmlFile =
     entry.result !== undefined && !failed ? htmlFileOf(entry.args) : undefined;
   return {
     key,
     name: entry.name,
-    target:
-      threads > 0
-        ? plural(threads, "sub-agent", "sub-agents")
-        : toolTarget(entry.args),
+    target: toolTarget(entry.args),
     status:
       entry.result === undefined ? "running" : failed ? "error" : "complete",
     errorMessage: failed ? firstLine(entry.result ?? "") : undefined,

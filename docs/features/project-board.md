@@ -196,8 +196,9 @@ send messages of your own.
 The project chat and a task's chat can message each other. A task's chat
 sends progress, questions or blockers to the project chat; the project
 chat sends instructions or answers to a task by its number. A message from
-another chat shows in the transcript collapsed to one line, **Message from
-…** (click the sender to open its chat, or **Show** to read it). Ask the project chat things like "tell #12 to use the
+another chat shows on the right of the transcript as one line, **Message
+from** and its sender: click the sender to open its chat, or the rest of
+the line to read the message. Ask the project chat things like "tell #12 to use the
 new API" or "what's #9 waiting on?".
 
 What happens when a task's turn ends depends on whether the project chat
@@ -216,8 +217,30 @@ is **following** the task:
   asked about when you queue it: taking over then releases the task
   straight away, so the turn still running isn't forwarded either. Once
   you've taken a task over, nothing is
-  forwarded from it automatically. The project chat gets one note saying
-  you took it over, and the task's replies stay in its own chat.
+  forwarded from it automatically, and the task's replies stay in its own
+  chat.
+- You can **hand a task back** with **Hand back to project chat** in its
+  chat, and the project chat follows it again. If the task replied since
+  the project chat last heard from it (you worked with it after taking it
+  over), the task chat is asked for a very brief summary of that work for
+  the project chat: what changed, where the task stands, what's left and
+  anything for the reviewer, in a few short lines. It sends the summary
+  with `send_message`, so it shows in the project chat like any other
+  message from the task. If it's in the middle of a turn, the request
+  waits until that turn ends. If the task already reported, nothing is
+  asked. To skip summaries on a board, turn off **Summarise work when a
+  task is handed back** in its settings (the gear in the top bar); it's
+  on by default.
+
+The project chat is told once each time you start a task it follows, take
+one over or hand one back. Each is a note it reads on its next turn,
+naming the task and what changed, and doesn't start a turn of its own. A
+task the project chat started with `start_task` doesn't get the "started"
+note, since the project chat already knows, and neither does one started
+without the project chat following it. In the project chat's transcript
+each note is one small line on the right: **You started**, **You took
+over** or **You handed back**, then the task (click it to open the task's
+chat). Hovering the words shows the text the agent got.
 
 Messages sent with `send_message` always get through, whether the task is
 followed or not. A task can still message the project chat, which wakes

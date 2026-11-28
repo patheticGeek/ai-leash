@@ -50,6 +50,9 @@ pub struct PersistedMessage {
     /// Files attached to a user message, or images an ACP agent sent in an
     /// assistant one — see `crate::attachments`.
     pub attachments: Vec<Attachment>,
+    /// The follow event a board note records (`started`, `taken_over`,
+    /// `handed_back`), shown as a compact row — see `board::messaging`.
+    pub notice: Option<String>,
 }
 
 /// Appends one message to `conversation_id`'s history on disk. No-op for
@@ -69,6 +72,25 @@ pub fn save_message_from(
     message: &ChatMessage,
     from_conversation_id: Option<&str>,
 ) {
+    save_message_with_notice(
+        db,
+        conversation_id,
+        project_root,
+        message,
+        from_conversation_id,
+        None,
+    );
+}
+
+/// `save_message_from`, tagged with the follow event it records.
+pub fn save_message_with_notice(
+    db: &Db,
+    conversation_id: &str,
+    project_root: &str,
+    message: &ChatMessage,
+    from_conversation_id: Option<&str>,
+    notice: Option<&str>,
+) {
     if message.role == "system" {
         return;
     }
@@ -82,8 +104,8 @@ pub fn save_message_from(
     let attachments_json = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(&message.attachments).unwrap_or_default());
     let _ = conn.execute(
-        "INSERT INTO messages (conversation_id, role, content, tool_calls, created_at, from_conversation_id, attachments) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![conversation_id, message.role, message.content, tool_calls_json, ts, from_conversation_id, attachments_json],
+        "INSERT INTO messages (conversation_id, role, content, tool_calls, created_at, from_conversation_id, attachments, notice) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![conversation_id, message.role, message.content, tool_calls_json, ts, from_conversation_id, attachments_json, notice],
     );
     if message.role == "user" && from_conversation_id.is_none() {
         // A message that's only attachments is titled by its first one.
@@ -271,7 +293,7 @@ pub fn update_tool_call_args(
 pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
     let conn = db.0.lock().unwrap();
     let mut stmt = match conn.prepare(
-        "SELECT id, role, content, tool_calls, created_at, duration_seconds, from_conversation_id, attachments FROM messages WHERE conversation_id = ?1 ORDER BY id ASC",
+        "SELECT id, role, content, tool_calls, created_at, duration_seconds, from_conversation_id, attachments, notice FROM messages WHERE conversation_id = ?1 ORDER BY id ASC",
     ) {
         Ok(s) => s,
         Err(_) => return vec![],
@@ -285,6 +307,7 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
         let duration_seconds: Option<i64> = row.get(5)?;
         let from_conversation_id: Option<String> = row.get(6)?;
         let attachments_json: Option<String> = row.get(7)?;
+        let notice: Option<String> = row.get(8)?;
         let tool_calls =
             tool_calls_json.and_then(|s| serde_json::from_str::<Vec<ToolCall>>(&s).ok());
         let attachments = attachments_json
@@ -299,6 +322,7 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
             duration_seconds,
             from_conversation_id,
             attachments,
+            notice,
         })
     });
     match rows {
@@ -325,6 +349,33 @@ pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
         .flatten()
         .map(|a| a.id)
         .collect()
+}
+
+/// Whether `task_chat` has replied since `project_chat` last heard from it
+/// in any way (a forwarded update, a `send_message`, a note) — the hand-back
+/// summary's trigger in `board::messaging`. Message ids increase across
+/// conversations in write order, so they compare between the two.
+pub fn has_unreported_replies(db: &Db, task_chat: &str, project_chat: &str) -> bool {
+    let conn = db.0.lock().unwrap();
+    let last_reply: Option<i64> = conn
+        .query_row(
+            "SELECT MAX(id) FROM messages WHERE conversation_id = ?1 AND role = 'assistant'",
+            params![task_chat],
+            |row| row.get(0),
+        )
+        .unwrap_or(None);
+    let last_heard: Option<i64> = conn
+        .query_row(
+            "SELECT MAX(id) FROM messages WHERE conversation_id = ?1 AND from_conversation_id = ?2",
+            params![project_chat, task_chat],
+            |row| row.get(0),
+        )
+        .unwrap_or(None);
+    match (last_reply, last_heard) {
+        (Some(reply), Some(heard)) => reply > heard,
+        (Some(_), None) => true,
+        (None, _) => false,
+    }
 }
 
 /// How many messages in a row other agents have sent `conversation_id`
@@ -424,6 +475,33 @@ mod tests {
         update_streaming_message(&db, id, "overwritten");
         write.flush(&db, "abcde");
         assert_eq!(content_of(&db, id), "overwritten");
+    }
+
+    #[test]
+    fn unreported_replies_are_those_after_the_project_chat_last_heard() {
+        let db = temp_db();
+        // No replies yet: nothing to report.
+        assert!(!has_unreported_replies(&db, "task", "project"));
+        save_message(&db, "task", "/p", &message("assistant", "did a thing"));
+        assert!(has_unreported_replies(&db, "task", "project"));
+        // Any word from it in the project chat (here, a note) covers it.
+        save_message_with_notice(
+            &db,
+            "project",
+            "/p",
+            &message("event", "taken over"),
+            Some("task"),
+            Some("taken_over"),
+        );
+        assert!(!has_unreported_replies(&db, "task", "project"));
+        assert_eq!(
+            load_messages(&db, "project")[0].notice.as_deref(),
+            Some("taken_over")
+        );
+        // Other chats' messages don't.
+        save_message(&db, "task", "/p", &message("assistant", "more work"));
+        save_message_from(&db, "project", "/p", &message("user", "x"), Some("other"));
+        assert!(has_unreported_replies(&db, "task", "project"));
     }
 
     #[test]

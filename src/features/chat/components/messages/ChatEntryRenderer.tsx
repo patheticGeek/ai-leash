@@ -7,12 +7,17 @@ import {
   splitInlineMentions,
 } from "../../../../lib/mentions";
 import Markdown, { MentionBadgeContext } from "../../../../ui/Markdown";
-import { isSubAgentResult } from "../../entryGrouping";
+import {
+  isOutgoingMessage,
+  isSubAgentResult,
+  isSubAgentSpawn,
+} from "../../entryGrouping";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import AttachmentChips from "./AttachmentChips";
-import { InterChatMessage } from "./FromChat";
+import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
 import MessageFooter from "./MessageFooter";
+import { OutgoingMessage, SpawnedSubAgents } from "./Outgoing";
 import SubAgentResult from "./SubAgentResult";
 import SystemNotice from "./SystemNotice";
 import { toolCallFor } from "./toolCalls";
@@ -80,9 +85,12 @@ function mentionsNotInline(content: string, mentions: string[]) {
 // Renders one transcript entry as its Astryx chat part — the counterpart to
 // `ChatEntryList.tsx`, which groups entries (`entryGrouping.ts`) and wraps
 // them in `ChatMessage`s. A user message is a filled bubble; one another
-// chat sent, and a note, is a collapsed `InterChatMessage` line; an
-// assistant reply is a full-width ghost bubble; local notices and sub-agent
-// results (`SubAgentResult`) are `SystemNotice`s; a
+// chat sent, a note and a sub-agent's result (`SubAgentResult`) are
+// `MessageLine`s on the right (a follow event's note, a one-line
+// `FollowEventRow`: "You took over #70"), and what this chat sent (a
+// `send_message`, a `spawn_sub_agent`: `Outgoing.tsx`) are `MessageLine`s
+// on the left; an assistant reply is a
+// full-width ghost bubble; local notices are `SystemNotice`s; a
 // lone thinking/tool entry is a one-row `ChatToolCalls` (runs of them go
 // through `ActivityGroup`). Also reused as-is by `SubAgentChatTab.tsx` (via
 // `ChatEntryList`) with `allowRetry` off. `memo`'d: while a reply streams
@@ -102,6 +110,16 @@ function ChatEntryRenderer({
   allowRetry,
 }: ChatEntryRendererProps) {
   if (entry.kind === "info") return <InfoRow content={entry.content} />;
+
+  if (entry.kind === "note" && entry.notice) {
+    return (
+      <FollowEventRow
+        notice={entry.notice}
+        from={entry.from}
+        content={entry.content}
+      />
+    );
+  }
 
   if (entry.kind === "note") {
     return (
@@ -172,6 +190,14 @@ function ChatEntryRenderer({
 
   if (isSubAgentResult(entry) && entry.kind === "tool") {
     return <SubAgentResult entry={entry} />;
+  }
+
+  if (isOutgoingMessage(entry) && entry.kind === "tool") {
+    return <OutgoingMessage entry={entry} />;
+  }
+
+  if (isSubAgentSpawn(entry) && entry.kind === "tool") {
+    return <SpawnedSubAgents entry={entry} />;
   }
 
   const call = toolCallFor(entry, index, isLast);

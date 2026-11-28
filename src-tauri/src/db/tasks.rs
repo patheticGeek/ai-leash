@@ -702,6 +702,29 @@ pub fn set_parallel_main_checkout_tasks(db: &Db, project_root: &str, allowed: bo
     );
 }
 
+/// Whether a task chat handed back to `project_root`'s project chat is asked
+/// to summarise its work for it (`board::messaging::hand_back`). On unless
+/// turned off in the board's settings.
+pub fn handback_summaries(db: &Db, project_root: &str) -> bool {
+    let conn = db.0.lock().unwrap();
+    let project_id = ensure_project_connection(&conn, project_root);
+    conn.query_row(
+        "SELECT handback_summaries FROM projects WHERE id = ?1",
+        params![project_id],
+        |r| r.get(0),
+    )
+    .unwrap_or(true)
+}
+
+pub fn set_handback_summaries(db: &Db, project_root: &str, enabled: bool) {
+    let conn = db.0.lock().unwrap();
+    let project_id = ensure_project_connection(&conn, project_root);
+    let _ = conn.execute(
+        "UPDATE projects SET handback_summaries = ?2 WHERE id = ?1",
+        params![project_id, enabled],
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1031,6 +1054,15 @@ mod tests {
             Some("bypass")
         );
         assert!(board_agent_defaults(&db, "/other").is_empty());
+    }
+
+    #[test]
+    fn handback_summaries_are_on_until_turned_off() {
+        let db = temp_db();
+        assert!(handback_summaries(&db, "/proj"));
+        set_handback_summaries(&db, "/proj", false);
+        assert!(!handback_summaries(&db, "/proj"));
+        assert!(handback_summaries(&db, "/other"));
     }
 
     #[test]

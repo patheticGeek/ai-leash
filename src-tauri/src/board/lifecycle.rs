@@ -38,6 +38,10 @@ pub struct StartOptions {
     /// `Task::engaged_with_project`.
     #[serde(default)]
     pub engaged_with_project: bool,
+    /// The project chat's own `start_task` started it, so it isn't told the
+    /// user did (`FollowEvent::Started`). Never from the frontend.
+    #[serde(skip)]
+    pub by_project_chat: bool,
 }
 
 /// The agent a task starts with, before the app-wide fallbacks: `explicit`
@@ -261,6 +265,10 @@ pub(crate) fn start(
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
     emit_conversation_changed(app, &conversation_id, "created");
     emit_board_changed(app, &project_root, Some(task_id), "started");
+    // The user started one the project chat follows: it's told, once.
+    if options.engaged_with_project && !options.by_project_chat {
+        super::messaging::announce(app, &task, super::messaging::FollowEvent::Started);
+    }
 
     let epic = task
         .epic_id

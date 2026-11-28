@@ -117,7 +117,14 @@ export interface PersistedMessage {
   // from a task's chat or the project chat, or a note (`role: "event"`).
   fromConversationId: string | null;
   attachments: Attachment[];
+  // Which follow event a project chat's note records (#85), shown as a
+  // compact row instead of its text — see `FollowNotice`.
+  notice: FollowNotice | null;
 }
+
+// The user started, took over or handed back a task the project chat
+// follows (`board::messaging::FollowEvent`).
+export type FollowNotice = "started" | "taken_over" | "handed_back";
 
 // An ACP agent's "model" session config option (see
 // docs/features/agent-chat.md) — most agents don't expose one.
@@ -449,6 +456,9 @@ export interface Board {
   // All done tasks, including the older ones `tasks` leaves out.
   doneCount: number;
   parallelMainCheckoutTasks: boolean;
+  // Whether a task chat handed back to the project chat summarises its
+  // work for it. On by default.
+  handbackSummaries: boolean;
   // What tasks start with when they don't say otherwise.
   agentDefaults: AgentDefaults;
 }
@@ -681,6 +691,8 @@ export const api = {
     }),
   setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
+  setHandbackSummaries: (projectRoot: string, enabled: boolean) =>
+    invoke<void>("set_handback_summaries", { projectRoot, enabled }),
   deleteProjectBoard: (projectRoot: string) =>
     invoke<void>("delete_project_board", { projectRoot }),
   clearConversation: (sessionId: string) =>
