@@ -2,20 +2,28 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowUpRight, Hand, Inbox, Play, Undo2 } from "lucide-react";
+import {
+  ArrowUpRight,
+  Hand,
+  Inbox,
+  Play,
+  StickyNote,
+  Undo2,
+} from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
-import Markdown from "../../../../ui/Markdown";
-import SystemNotice from "./SystemNotice";
+import IncomingCard from "./IncomingCard";
 
-// Below this notice-row width a task's title would have room for only a
-// few characters, so the sender shows just its number ("#42").
-// StyleX compiles this at build time, so the container name is written out
-// here rather than imported from `SystemNotice` (only `.stylex.ts` exports
+// Below this header width a task's title would have room for only a few
+// characters, so the sender shows just its number ("#42"). The container is
+// `IncomingCard`'s sender slot; StyleX compiles this at build time, so its
+// name is written out here rather than imported (only `.stylex.ts` exports
 // may be imported into `stylex.create`); keep the two in step.
-const NARROW = "@container system-notice (max-width: 280px)";
+const NARROW = "@container chat-source (max-width: 200px)";
 
 const styles = stylex.create({
   number: { flexShrink: 0 },
@@ -97,9 +105,10 @@ export default function FromChat({ id }: { id: string }) {
 }
 
 // A message another chat sent (task chat ↔ project chat: a user-role
-// message with `from`, or a `board::messaging` note): one collapsed line,
-// "Message from <sender>" with the sender linking to its chat, and Show for
-// the whole body. The open state is remembered for the session.
+// message with `from`, or a `board::messaging` note): an `IncomingCard` on
+// the right, headed by its sender (linking to its chat) and, for a note,
+// a "Note" tag — a note is context this chat's agent reads on its next
+// turn, without one being started for it.
 export function InterChatMessage({
   kind,
   from,
@@ -112,21 +121,27 @@ export function InterChatMessage({
   time: number;
 }) {
   const { label } = useChatSource(from);
-  const prefix = kind === "note" ? "Note from" : "Message from";
   return (
-    <SystemNotice
-      icon={<Icon icon={Inbox} size="sm" />}
-      label={from ? prefix : `${prefix} ${label}`}
-      actions={from ? <FromChat id={from} /> : undefined}
-      isOneLine
+    <IncomingCard
+      icon={<Icon icon={kind === "note" ? StickyNote : Inbox} size="sm" />}
+      sender={
+        from ? (
+          <FromChat id={from} />
+        ) : (
+          <Text type="supporting" color="secondary">
+            {label}
+          </Text>
+        )
+      }
+      tag={kind === "note" ? <Token label="Note" size="sm" /> : undefined}
+      time={time}
+      content={content}
       persistKey={`${kind}:${from}:${time}`}
-    >
-      <Markdown content={content} />
-    </SystemNotice>
+    />
   );
 }
 
-// What each follow event's row says before the task's link, and its icon.
+// What each follow event's line says before the task's link, and its icon.
 const FOLLOW_EVENTS: Record<
   FollowNotice,
   { label: string; icon: typeof Play }
@@ -137,30 +152,28 @@ const FOLLOW_EVENTS: Record<
 };
 
 // The project chat's note that the user started, took over or handed back
-// a task it follows (`board::messaging::FollowEvent`): one line, "You took
-// over" and the task linking to its chat, instead of the text the agent
-// got, which Show still reveals.
+// a task it follows (`board::messaging::FollowEvent`): one small muted line
+// on the right, "You took over" and the task linking to its chat, in place
+// of the text the agent got (which its tooltip has).
 export function FollowEventRow({
   notice,
   from,
   content,
-  time,
 }: {
   notice: FollowNotice;
   from: string | null;
   content: string;
-  time: number;
 }) {
   const { label, icon } = FOLLOW_EVENTS[notice];
   return (
-    <SystemNotice
-      icon={<Icon icon={icon} size="sm" />}
-      label={label}
-      actions={from ? <FromChat id={from} /> : undefined}
-      isOneLine
-      persistKey={`follow:${from}:${time}`}
-    >
-      <Markdown content={content} />
-    </SystemNotice>
+    <HStack gap={1} vAlign="center" hAlign="end" width="100%">
+      <Icon icon={icon} size="sm" color="secondary" />
+      <Tooltip content={content} hasHoverIndication={false}>
+        <Text type="supporting" color="secondary" textWrap="nowrap">
+          {label}
+        </Text>
+      </Tooltip>
+      {from && <FromChat id={from} />}
+    </HStack>
   );
 }

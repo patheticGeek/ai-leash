@@ -196,8 +196,9 @@ send messages of your own.
 The project chat and a task's chat can message each other. A task's chat
 sends progress, questions or blockers to the project chat; the project
 chat sends instructions or answers to a task by its number. A message from
-another chat shows in the transcript collapsed to one line, **Message from
-…** (click the sender to open its chat, or **Show** to read it). Ask the project chat things like "tell #12 to use the
+another chat shows on the right of the transcript as an outlined card
+headed by its sender (click it to open its chat), cut to a few lines with
+**Show more** when it's long. Ask the project chat things like "tell #12 to use the
 new API" or "what's #9 waiting on?".
 
 What happens when a task's turn ends depends on whether the project chat
@@ -237,9 +238,9 @@ naming the task and what changed, and doesn't start a turn of its own. A
 task the project chat started with `start_task` doesn't get the "started"
 note, since the project chat already knows, and neither does one started
 without the project chat following it. In the project chat's transcript
-each note is one compact row: **You started**, **You took over** or **You
-handed back**, then the task (click it to open the task's chat). **Show**
-reveals the text the agent got.
+each note is one small line on the right: **You started**, **You took
+over** or **You handed back**, then the task (click it to open the task's
+chat). Hovering the words shows the text the agent got.
 
 Messages sent with `send_message` always get through, whether the task is
 followed or not. A task can still message the project chat, which wakes

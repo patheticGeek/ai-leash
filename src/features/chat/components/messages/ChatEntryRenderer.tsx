@@ -80,10 +80,10 @@ function mentionsNotInline(content: string, mentions: string[]) {
 // Renders one transcript entry as its Astryx chat part — the counterpart to
 // `ChatEntryList.tsx`, which groups entries (`entryGrouping.ts`) and wraps
 // them in `ChatMessage`s. A user message is a filled bubble; one another
-// chat sent, and a note, is a collapsed `InterChatMessage` line (a follow
-// event's note, a `FollowEventRow`: "You took over #70"); an
-// assistant reply is a full-width ghost bubble; local notices and sub-agent
-// results (`SubAgentResult`) are `SystemNotice`s; a
+// chat sent, a note and a sub-agent's result (`SubAgentResult`) are
+// outlined `IncomingCard`s on the right (a follow event's note, a one-line
+// `FollowEventRow`: "You took over #70"); an assistant reply is a
+// full-width ghost bubble; local notices are `SystemNotice`s; a
 // lone thinking/tool entry is a one-row `ChatToolCalls` (runs of them go
 // through `ActivityGroup`). Also reused as-is by `SubAgentChatTab.tsx` (via
 // `ChatEntryList`) with `allowRetry` off. `memo`'d: while a reply streams
@@ -110,7 +110,6 @@ function ChatEntryRenderer({
         notice={entry.notice}
         from={entry.from}
         content={entry.content}
-        time={entry.time}
       />
     );
   }

@@ -204,12 +204,15 @@ export function hasTurnActivity(entries: PanelEntry[]): boolean {
 }
 
 // How the grouped items become `ChatMessageList` rows: a user message is
-// its own `ChatMessage`; another chat's message, a note, a local notice or
-// a sub-agent's result its own system row; and everything the agent did in
+// its own `ChatMessage`; whatever came in from elsewhere (another chat's
+// message, a note, a follow event, a sub-agent's result) its own incoming
+// row, on the right with the user's; a local notice its own system row;
+// and everything the agent did in
 // between (activity, folded work, reply text) one assistant `ChatMessage`,
 // so a turn's tool rows, prose and footer share one left edge.
 export type Row =
   | { kind: "user"; key: string; item: RenderItem }
+  | { kind: "incoming"; key: string; item: RenderItem }
   | { kind: "system"; key: string; item: RenderItem }
   | { kind: "assistant"; key: string; items: RenderItem[] };
 
@@ -222,14 +225,18 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
         rows.push({ kind: "user", key: String(item.index), item });
         continue;
       }
-      // Another chat's message or note, a local notice, or a sub-agent's
-      // result: a line of its own, outside any agent turn.
+      // Another chat's message or note, or a sub-agent's result: a row of
+      // its own on the right, outside any agent turn.
       if (
         (entry.kind === "text" && entry.role === "user") ||
         entry.kind === "note" ||
-        entry.kind === "info" ||
         isSubAgentResult(entry)
       ) {
+        rows.push({ kind: "incoming", key: String(item.index), item });
+        continue;
+      }
+      // A local notice: a centred line of its own.
+      if (entry.kind === "info") {
         rows.push({ kind: "system", key: String(item.index), item });
         continue;
       }

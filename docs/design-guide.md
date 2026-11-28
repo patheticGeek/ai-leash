@@ -224,6 +224,23 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Announce the prompt through `useAnnounce` (what is asked, and which keys
   answer it); the card is a labelled `region`.
 
+### Transcript
+
+- Left is the agent's work; right is what comes into the chat. Your own
+  messages are filled bubbles there. Anything that arrives from elsewhere
+  (another chat's message or note, a sub-agent's result) goes on the right
+  too, as an outlined `IncomingCard` (`features/chat/components/messages/`).
+  Don't add a new centred line or bubble for it.
+- An incoming card's header: kind icon, sender (a link to its chat, or the
+  sub-agent's task), at most one small `Token` tag (**Note**, Done/Failed),
+  then actions and the muted time. Its body is Markdown, cut to four lines
+  with **Show more** when long.
+- Something the user did that the agent is told about (a follow event:
+  "You took over #70") is a single muted line on the right, with no card,
+  and the agent's text in a tooltip.
+- Centred one-line `SystemNotice`s are only for the chat's own state
+  ("Conversation compacted", the system prompt).
+
 ### Motion
 
 - Only to explain cause and effect (something opened, moved, finished),

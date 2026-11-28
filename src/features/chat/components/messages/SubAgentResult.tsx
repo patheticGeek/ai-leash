@@ -1,16 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import { Bot, SquareArrowOutUpRight } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
-import Markdown from "../../../../ui/Markdown";
 import type { PanelEntry } from "../../hooks/useChatStream";
-import SystemNotice from "./SystemNotice";
-
-// Results longer than this start collapsed.
-const LONG_RESULT_CHARS = 280;
-const LONG_RESULT_LINES = 4;
+import IncomingCard from "./IncomingCard";
 
 function argString(args: unknown, key: string): string | undefined {
   if (args && typeof args === "object" && !Array.isArray(args)) {
@@ -20,11 +17,11 @@ function argString(args: unknown, key: string): string | undefined {
   return undefined;
 }
 
-// A sub-agent's finished result (`chat::record_sub_agent_result`) as a line
-// of its own, outside any activity group or Worked-for fold: "Sub-agent
-// finished · <task> · <status>", an Open button to its transcript tab
-// (`SubAgentChatTab`), and Show for the result text — open from the start
-// unless it is long. The open state is remembered for the session.
+// A sub-agent's finished result (`chat::record_sub_agent_result`) as an
+// `IncomingCard` on the right, outside any activity group or Worked-for
+// fold: its task and a Done/Failed tag in the header, Open for its
+// transcript tab (`SubAgentChatTab`), and the result cut to a few lines with
+// Show more when long.
 export default function SubAgentResult({
   entry,
 }: {
@@ -39,16 +36,21 @@ export default function SubAgentResult({
   const failed =
     task?.status === "error" ||
     (task?.status !== "done" && isToolError(entry.result));
-  const result = entry.result?.trim() ?? "";
-  const isLong =
-    result.length > LONG_RESULT_CHARS ||
-    result.split("\n").length > LONG_RESULT_LINES;
   return (
-    <SystemNotice
+    <IncomingCard
       icon={<Icon icon={Bot} size="sm" />}
-      label={`Sub-agent finished · ${description} · ${failed ? "Failed" : "Done"}`}
-      isDefaultOpen={!isLong}
-      persistKey={`sub-agent-result:${entry.callId}`}
+      sender={
+        <Text type="supporting" color="secondary" maxLines={1}>
+          {`Sub-agent · ${description}`}
+        </Text>
+      }
+      tag={
+        <Token
+          label={failed ? "Failed" : "Done"}
+          size="sm"
+          color={failed ? "red" : "green"}
+        />
+      }
       actions={
         subSessionId ? (
           <Button
@@ -61,8 +63,8 @@ export default function SubAgentResult({
           />
         ) : undefined
       }
-    >
-      {result ? <Markdown content={result} /> : undefined}
-    </SystemNotice>
+      content={entry.result}
+      persistKey={`sub-agent-result:${entry.callId}`}
+    />
   );
 }

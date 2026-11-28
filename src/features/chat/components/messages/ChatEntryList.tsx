@@ -362,7 +362,7 @@ export default function ChatEntryList({
                     <SystemPromptRow systemPrompt={systemPrompt} />
                   )}
                   {rows.map((row, r) => {
-                    if (row.kind === "user") {
+                    if (row.kind === "user" || row.kind === "incoming") {
                       return (
                         <ChatMessage key={row.key} sender="user">
                           {renderItem(row.item)}
