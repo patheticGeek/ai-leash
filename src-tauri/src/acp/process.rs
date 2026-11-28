@@ -223,6 +223,70 @@ pub(super) fn session_ready(state: &AppState, session_id: &str) -> bool {
         .is_some_and(|s| s.ready)
 }
 
+/// Which agent `conversation_id` runs, as an opaque key to compare with
+/// another chat's: its live connection's launch command, else the one its
+/// saved backend (or the default) would launch. Chats with the same key
+/// share the agent's login, and so one usage limit. A native backend's key
+/// is its id. `None` when the backend is gone from the registry.
+fn agent_key(state: &AppState, conversation_id: &str) -> Option<String> {
+    if let Some(s) = state.acp_sessions.lock().unwrap().get(conversation_id) {
+        return Some(s.launch_command.clone());
+    }
+    let id = saved_backend_id(state, conversation_id);
+    let registry = state.backends.lock().unwrap();
+    Some(match &registry.get(&id)?.kind {
+        crate::backend::registry::BackendKind::Acp { launch_command } => launch_command.clone(),
+        _ => format!("native:{id}"),
+    })
+}
+
+fn saved_backend_id(state: &AppState, conversation_id: &str) -> String {
+    db::get_conversation(&state.db, conversation_id)
+        .and_then(|c| c.backend)
+        .unwrap_or_else(|| state.backends.lock().unwrap().default_backend_id.clone())
+}
+
+/// Whether two conversations run the same agent (so share one usage
+/// limit) — the only way code outside this file compares agents. An
+/// unknown agent never matches.
+pub(crate) fn same_agent(state: &AppState, a: &str, b: &str) -> bool {
+    match (agent_key(state, a), agent_key(state, b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// The display name of the agent `conversation_id` runs ("Claude Code",
+/// "GitHub Copilot"): the registry label of the backend whose launch command
+/// its connection runs, preferring its saved backend.
+pub(crate) fn agent_label(state: &AppState, conversation_id: &str) -> Option<String> {
+    let live = state
+        .acp_sessions
+        .lock()
+        .unwrap()
+        .get(conversation_id)
+        .map(|s| s.launch_command.clone());
+    let saved = saved_backend_id(state, conversation_id);
+    let registry = state.backends.lock().unwrap();
+    let runs_live = |b: &&crate::backend::registry::BackendConfig| match (&b.kind, &live) {
+        (crate::backend::registry::BackendKind::Acp { launch_command }, Some(live)) => {
+            launch_command == live
+        }
+        _ => live.is_none(),
+    };
+    registry
+        .get(&saved)
+        .filter(runs_live)
+        .or_else(|| {
+            registry
+                .backends
+                .iter()
+                .find(runs_live)
+                .filter(|_| live.is_some())
+        })
+        .map(|b| b.label.clone())
+}
+
 /// Source of `AcpSession::connection`.
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 

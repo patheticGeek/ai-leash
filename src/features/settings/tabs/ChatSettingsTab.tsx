@@ -3,6 +3,7 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import {
   FolderTree,
+  Hourglass,
   Keyboard,
   Lightbulb,
   ListCollapse,
@@ -47,6 +48,7 @@ export function ChatBehaviourCards() {
   const composerMaxRows = usePreference("composerMaxRows");
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const showNewThreadHints = usePreference("showNewThreadHints");
+  const autoResumeOnLimit = usePreference("autoResumeOnLimit");
   const setPreferences = useSetPreferences();
 
   return (
@@ -113,6 +115,23 @@ export function ChatBehaviourCards() {
               value={showNewThreadHints}
               onChange={(showNewThreadHints) =>
                 setPreferences({ showNewThreadHints })
+              }
+            />
+          }
+        />
+      </SettingsCard>
+      <SettingsCard title="Usage limits">
+        <SettingsRow
+          title="Resume automatically"
+          icon={Hourglass}
+          description="When an agent hits its usage limit, arm the resume straight away instead of asking. The banner still counts down to the reset, and Don't resume cancels it for that limit."
+          control={
+            <Switch
+              label="Resume automatically"
+              isLabelHidden
+              value={autoResumeOnLimit}
+              onChange={(autoResumeOnLimit) =>
+                setPreferences({ autoResumeOnLimit })
               }
             />
           }

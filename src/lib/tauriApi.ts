@@ -188,6 +188,23 @@ export interface Preferences {
   handbackSummaries: boolean;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
+  // A new usage limit arms its auto-resume without asking first.
+  autoResumeOnLimit: boolean;
+}
+
+// One usage limit a chat's banner shows — Rust's `RateLimitResume`.
+export interface RateLimit {
+  // Whose limit it is: what Resume / Don't resume act on.
+  sessionId: string;
+  message: string;
+  // The agent's name for the limit's window (`five_hour`, `monthly`, …).
+  kind: string | null;
+  resetAt: number;
+  armed: boolean;
+  // The agent that hit it ("Claude Code").
+  agent: string | null;
+  // Set when a task chat hit it: a followed task's limit in the project chat.
+  task: number | null;
 }
 
 export interface PreferencesSnapshot {
@@ -991,13 +1008,14 @@ export const api = {
   // `useDebugEventCapture`) — off, it doesn't build the inspector's JSON.
   setAcpDebugCapture: (enabled: boolean) =>
     invoke<void>("set_acp_debug_capture", { enabled }),
+  // The limits a chat's banner shows: its own, and in a project chat those
+  // of the task chats it follows on other agents.
   getRateLimitResume: (sessionId: string) =>
-    invoke<{
-      message: string;
-      kind: string | null;
-      resetAt: number;
-      armed: boolean;
-    } | null>("get_rate_limit_resume", { sessionId }),
+    invoke<RateLimit[]>("get_rate_limit_resume", { sessionId }),
+  // Every conversation stopped on a usage limit of its own → its reset time
+  // (epoch ms): the board's and sidebar's marks.
+  listRateLimitBlocks: () =>
+    invoke<Record<string, number>>("list_rate_limit_blocks"),
   armRateLimitResume: (sessionId: string) =>
     invoke<void>("arm_rate_limit_resume", { sessionId }),
   dismissRateLimitResume: (sessionId: string) =>

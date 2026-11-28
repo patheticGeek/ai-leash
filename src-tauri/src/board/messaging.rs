@@ -467,7 +467,7 @@ pub(crate) fn on_user_message(app: &AppHandle, session_id: &str) {
         return;
     };
     emit_board_changed_for(app, &state, &task.project_id, Some(&task.id), "released");
-    crate::acp::rate_limit::publish(app, session_id);
+    crate::acp::rate_limit::on_follow_changed(app, session_id);
     announce(app, &task, FollowEvent::TakenOver);
 }
 
@@ -683,9 +683,10 @@ pub fn set_task_engaged(app: AppHandle, task_id: String, engaged: bool) -> Resul
         _ => {}
     }
     emit_board_changed_for(&app, &state, &task.project_id, Some(&task_id), "engaged");
-    // A followed task chat hides its limit banner (the project chat has it).
+    // A followed task chat on the project chat's agent hands its limit to
+    // the project chat; an unfollowed one takes it back.
     if let Some(conversation_id) = &task.conversation_id {
-        crate::acp::rate_limit::publish(&app, conversation_id);
+        crate::acp::rate_limit::on_follow_changed(&app, conversation_id);
     }
     Ok(())
 }

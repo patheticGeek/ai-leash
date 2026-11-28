@@ -1135,38 +1135,81 @@ session. Built-in commands take precedence when they have the same name.
 ## Usage limits
 
 When an agent's turn fails because you've hit a usage limit (Claude Code's
-5-hour or weekly limit), the chat shows a warning banner — "Claude 5-hour
-usage limit reached" — with the time the limit resets. Choose **Yes, resume
+5-hour or weekly limit, GitHub Copilot's monthly quota), the chat shows a
+warning banner naming the agent and the limit, such as "Claude Code 5-hour
+usage limit reached", with the time the limit resets. Choose **Yes, resume
 automatically** and AI Leash sends a resume message for you once the limit
 has reset; choose **No** to handle it yourself. Once an automatic resume is
 armed, the banner counts down to it ("resuming in 1:42:07"), and **Don't
-resume** turns it off.
+resume** turns it off for that limit.
 
-The resume message tells the agent the limit has reset for this chat and for
-every other chat that uses the same agent, task chats and sub-agents
-included, so it doesn't go on believing (from its history before the limit)
-that they're still blocked and do their work itself. It names the conversation as a
-"chat", "task chat" or "sub-agent". A chat's message also says that task
-chats it follows and sub-agents that stopped on the limit don't resume on
-their own, so it should message those task chats and spawn sub-agents again
-for unfinished work.
+To skip the question, turn on **Settings > Chat > Usage limits > Resume
+automatically**. Every new limit is then armed straight away, in normal
+chats, the project chat and task chats. The banner still shows and counts
+down, and **Don't resume** still cancels that one limit. The setting is off
+by default, so the banner asks first.
 
-The limit is read from the failed prompt's ACP (JSON-RPC) error rather than
-from the wording of the message: error data with `errorKind: "rate_limit"`
-marks it, and `rateLimit.resetsAt` gives the reset time. If an agent leaves
-`resetsAt` out, the time printed after "resets" in the message is used
-instead ("12:40pm", "1am", "13:05", "Sep 17, 3:30am"). AI Leash saves the
-pending limit with the conversation, so an armed resume keeps waiting if you
-switch conversations or quit and reopen the app, and later rows in the
-transcript (the error itself, board notes) don't hide it. If the reset time
-has already passed when you open it, the banner offers **Yes, continue**
-instead. The limit ends when a message goes out — your own, a wake from the
-project chat, or the automatic resume — or when a turn completes.
+The resume message tells the agent the limit has reset on its agent (named,
+e.g. "on Claude Code"), for this chat and for every other chat that uses the
+same agent, task chats and sub-agents included. Without that, its history
+from before the limit would let it believe they're still blocked, and it
+would do their work itself. The message also says that chats on other
+agents have limits of their own, and this says nothing about them. It names
+the conversation as a "chat", "task chat" or "sub-agent". A chat's message
+also says that task chats it follows on this agent and sub-agents that
+stopped on the limit don't resume on their own, so it should message those
+task chats and spawn sub-agents again for unfinished work.
 
-The banner shows in normal chats, the project chat, and board task chats the
-project chat isn't following. A task chat the project chat is following
-doesn't show it, since the project chat handles that task; handing the task
-back to you brings the banner back.
+The limit is read from the failed prompt's ACP (JSON-RPC) error. Error data
+with `errorKind: "rate_limit"` marks it (Claude Code's adapter sends this),
+and `rateLimit.resetsAt` gives the reset time. If an agent leaves `resetsAt`
+out, the time printed after "resets" in the message is used instead
+("12:40pm", "1am", "13:05", "Sep 17, 3:30am"). An error with no `errorKind`
+at all counts as a limit only when its text reads like one ("rate limit",
+"usage limit", "quota", "too many requests", "you've hit your … limit") and
+says when it resets: a printed time, "try again in 42 minutes", or a quota
+named only by its period, where a monthly quota resets at 00:00 UTC on the
+1st and a daily one at the next 00:00 UTC. GitHub Copilot CLI (1.0.114)
+sends only the text "You have exceeded your monthly quota (Request ID: …)",
+so this fallback is what catches it. A limit-like error that gives no reset
+time can't be timed, so it shows only as the error in the chat.
+
+AI Leash saves the pending limit with the conversation, so an armed resume
+keeps waiting if you switch conversations or quit and reopen the app, and
+later rows in the transcript (the error itself, board notes) don't hide it.
+If the reset time has already passed when you open it, the banner offers
+**Yes, continue** instead. The limit ends when a message goes out (your own,
+a wake from the project chat, or the automatic resume) or when a turn
+completes. A chat stopped on a limit shows an amber hourglass on its sidebar
+row and, for a task, on its board card. The hover card and tooltip give the
+reset time.
+
+### Task chats the project chat follows
+
+A limit belongs to the agent's login, so what a followed task chat shows
+depends on whether it runs the same agent as the project chat. "Same agent"
+means the same ACP launch command (`acp::process::same_agent`).
+
+- **Same agent.** One timer runs, on the project chat. The task chat shows
+  no banner, and the project chat shows the limit ("Task 12 hit its Claude Code
+  5-hour usage limit") even if it wasn't blocked itself. Its resume message
+  tells it to message the followed task chats that stopped. If the project
+  chat hits a limit of its own, that one replaces the task's and its resume
+  covers both. The project chat's own messages and turns don't end the
+  task's limit there. It ends when it fires, when the task chat gets a
+  message or finishes a turn, or when the task is handed back to you.
+- **Different agent** (say the project chat runs Claude Code and the task
+  runs Copilot). The task chat keeps its own banner and its own timer. The
+  project chat shows the same limit in its banner ("Task 12 hit its GitHub
+  Copilot monthly usage limit"), with buttons that act on the task chat's
+  timer. When the task hits the limit, the project chat gets a note naming
+  the task, the agent and the reset time, and saying whether it will resume
+  on its own. When the task resumes, the project chat gets another note, so
+  it doesn't go on thinking the task is blocked.
+
+Handing a task back to you (or following it again) moves the limit between
+the task chat's own banner and the project chat's, keeping it armed if it
+was.
 
 ## Connection status and errors
 

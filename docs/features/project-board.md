@@ -245,6 +245,14 @@ is **following** the task:
   asked. To skip summaries, turn off **Summarise work when a task is
   handed back** in Settings > Chat; it's a global setting (every board),
   on by default.
+- A followed task that stops on a **usage limit** is handled with the
+  project chat. On the project chat's agent, the limit and its one timer
+  move to the project chat, whose resume message tells it to restart the
+  task. On a different agent, the task keeps its own timer, the project
+  chat's banner shows the task's limit too, and the project chat gets a
+  note when the task hits it and when the task resumes. The task's card
+  and sidebar row show an amber hourglass while it's stopped. See
+  [Usage limits](./agent-chat.md#task-chats-the-project-chat-follows).
 
 The project chat is told once each time you start a task it follows, take
 one over or hand one back. Each is a note it reads on its next turn,

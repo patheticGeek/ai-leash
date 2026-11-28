@@ -20,6 +20,7 @@ import {
   type AcpCommandInfo,
   type Attachment,
   api,
+  type RateLimit,
 } from "../../../../lib/tauriApi";
 import { reviewCommentsFor, useAppStore } from "../../../../store";
 import ReviewDrawer from "../../../review/ReviewDrawer";
@@ -45,7 +46,6 @@ import { useSessionElicitation } from "../../hooks/useSessionElicitation";
 import { useSessionPermissions } from "../../hooks/useSessionPermissions";
 import { useSlashCommands } from "../../hooks/useSlashCommands";
 import ChatBanners from "../banners/ChatBanners";
-import type { ClaudeRateLimit } from "../banners/ClaudeRateLimitBanner";
 import type { TranscriptNoticesProps } from "../banners/TranscriptNotices";
 import AttachmentChips, { PendingThumbnail } from "../messages/AttachmentChips";
 import ElicitationPrompt from "../popovers/ElicitationPrompt";
@@ -134,12 +134,7 @@ interface ChatComposerProps {
   session: ChatSession;
   sending: boolean;
   usage: { prompt: number; completion: number; contextLength?: number } | null;
-  claudeRateLimit: {
-    rateLimit: ClaudeRateLimit | null;
-    autoResumeArmed: boolean;
-    onArmAutoResume: () => void;
-    onDismiss: () => void;
-  };
+  rateLimits: RateLimit[];
   checkout: CheckoutBarProps;
   // The conversation's own notices (`TranscriptNotices`), sorted into the
   // banner stack by severity with the composer's own.
@@ -199,7 +194,7 @@ export default function ChatComposer({
   session,
   sending,
   usage,
-  claudeRateLimit,
+  rateLimits,
   checkout,
   notices,
   compact,
@@ -513,10 +508,9 @@ export default function ChatComposer({
       <ChatBanners
         sessionId={sessionId}
         notices={notices}
-        claudeRateLimit={claudeRateLimit.rateLimit}
-        claudeAutoResumeArmed={claudeRateLimit.autoResumeArmed}
-        onArmAutoResume={claudeRateLimit.onArmAutoResume}
-        onDismissRateLimit={claudeRateLimit.onDismiss}
+        rateLimits={rateLimits}
+        onArmAutoResume={(id) => void api.armRateLimitResume(id)}
+        onDismissRateLimit={(id) => void api.dismissRateLimitResume(id)}
         helpOpen={helpOpen}
         commands={allCommands}
         onCloseHelp={() => setHelpOpen(false)}

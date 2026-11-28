@@ -60,6 +60,9 @@ export const qk = {
   mentionSearch: (checkoutPath: string, query: string) =>
     ["mention-search", checkoutPath, query] as const,
   generating: (sessionId: string) => ["generating", sessionId] as const,
+  // Every conversation stopped on a usage limit of its own → reset time
+  // (`lib/rateLimitBlocks.ts`).
+  rateLimitBlocks: ["rate-limit-blocks"] as const,
   gitBranch: (path: string) => ["git-branch", path] as const,
   // Prefix of every `gitStatus` key — a turn ending refreshes them all.
   gitStatuses: ["git-status"] as const,

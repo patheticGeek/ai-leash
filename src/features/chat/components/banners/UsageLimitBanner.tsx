@@ -3,25 +3,27 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useEffect, useState } from "react";
 import { formatClockTime } from "@/lib/format";
+import { taskLabel } from "@/lib/taskLabel";
+import type { RateLimit } from "@/lib/tauriApi";
 
-export interface ClaudeRateLimit {
-  message: string;
-  // The agent's name for the limit's window (`five_hour`, `seven_day`, …).
-  kind: string | null;
-  resetAt: number;
+// "Claude Code 5-hour usage limit" for the windows we know, else plain.
+function limitName(rateLimit: RateLimit): string {
+  const { kind, agent } = rateLimit;
+  const window =
+    kind === "five_hour"
+      ? "5-hour "
+      : kind?.startsWith("seven_day") || kind === "weekly"
+        ? "weekly "
+        : kind === "monthly"
+          ? "monthly "
+          : kind === "daily"
+            ? "daily "
+            : "";
+  return `${agent ? `${agent} ` : ""}${window}usage limit`;
 }
 
-// "Claude 5-hour usage limit" for the windows we know, else plain.
-function limitName(kind: string | null): string {
-  if (kind === "five_hour") return "Claude 5-hour usage limit";
-  if (kind?.startsWith("seven_day") || kind === "weekly")
-    return "Claude weekly usage limit";
-  return "Claude usage limit";
-}
-
-interface ClaudeRateLimitBannerProps {
-  rateLimit: ClaudeRateLimit;
-  autoResumeArmed: boolean;
+interface UsageLimitBannerProps {
+  rateLimit: RateLimit;
   onArmAutoResume: () => void;
   onDismiss: () => void;
 }
@@ -36,21 +38,23 @@ function formatCountdown(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-// Claude's usage limit (5-hour / weekly), a warning `Banner` in the composer's stack (it
-// needs a decision). Once auto-resume is armed it counts down to the reset,
-// ticking every second; before that it only re-renders when the reset
-// time passes.
-export default function ClaudeRateLimitBanner({
+// An agent's usage limit (5-hour, weekly, a monthly quota…), a warning
+// `Banner` in the composer's stack (it needs a decision). `rateLimit.task`
+// set means it's a task chat's limit shown in the project chat ("Task 12 hit
+// its…"), and the buttons act on that task chat. Once auto-resume is armed
+// it counts down to the reset, ticking every second; before that it only
+// re-renders when the reset time passes.
+export default function UsageLimitBanner({
   rateLimit,
-  autoResumeArmed,
   onArmAutoResume,
   onDismiss,
-}: ClaudeRateLimitBannerProps) {
+}: UsageLimitBannerProps) {
+  const armed = rateLimit.armed;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const delay = rateLimit.resetAt - Date.now();
     if (delay <= 0) return;
-    if (autoResumeArmed) {
+    if (armed) {
       const timer = setInterval(() => setNow(Date.now()), 1000);
       return () => clearInterval(timer);
     }
@@ -59,12 +63,16 @@ export default function ClaudeRateLimitBanner({
       Math.min(delay, 2 ** 31 - 1),
     );
     return () => clearTimeout(timer);
-  }, [rateLimit.resetAt, autoResumeArmed]);
+  }, [rateLimit.resetAt, armed]);
   const alreadyReset = rateLimit.resetAt <= now;
   const resetsAt = formatClockTime(rateLimit.resetAt);
-  const name = limitName(rateLimit.kind);
+  const name = limitName(rateLimit);
+  // Whose turn picks up: this chat's, or the named task's.
+  const who = rateLimit.task != null ? taskLabel(rateLimit.task) : null;
+  const reached = who != null ? `${who} hit its ${name}` : `${name} reached`;
+  const turn = who != null ? `${who}'s turn` : "This turn";
 
-  if (autoResumeArmed) {
+  if (armed) {
     return (
       <Banner
         status="warning"
@@ -72,13 +80,13 @@ export default function ClaudeRateLimitBanner({
         collapsible={false}
         title={
           alreadyReset
-            ? `${name} reset · resuming now`
-            : `${name} reached · resuming in ${formatCountdown(rateLimit.resetAt - now)}`
+            ? `${name} reset · resuming${who != null ? ` ${who}` : ""} now`
+            : `${reached} · resuming in ${formatCountdown(rateLimit.resetAt - now)}`
         }
         description={
           alreadyReset
             ? `It reset at ${resetsAt}.`
-            : `Resets at ${resetsAt}. This turn picks up automatically then.`
+            : `Resets at ${resetsAt}. ${turn} picks up automatically then.`
         }
         endContent={
           <Button
@@ -91,16 +99,17 @@ export default function ClaudeRateLimitBanner({
       />
     );
   }
+  const resumeWhat = who != null ? `${who}'s turn` : "this turn";
   return (
     <Banner
       status="warning"
       elevation="low"
       collapsible={false}
-      title={alreadyReset ? `${name} has reset` : `${name} reached`}
+      title={alreadyReset ? `${name} has reset` : reached}
       description={
         alreadyReset
-          ? `It reset at ${resetsAt}. Continue this turn now?`
-          : `Resets at ${resetsAt}. Resume this turn automatically then?`
+          ? `It reset at ${resetsAt}. Continue ${resumeWhat} now?`
+          : `Resets at ${resetsAt}. Resume ${resumeWhat} automatically then?`
       }
       endContent={
         <HStack gap={1}>

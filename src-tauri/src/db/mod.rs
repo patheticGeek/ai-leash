@@ -53,8 +53,9 @@ pub use queued_messages::{
     remove_queued_message, requeue_at_head, take_queued_message, NewQueuedMessage, QueuedMessage,
 };
 pub use rate_limit::{
-    armed_rate_limit_conversations, clear_pending_rate_limit, get_pending_rate_limit,
-    set_pending_rate_limit, set_rate_limit_choice,
+    armed_rate_limit_conversations, clear_own_rate_limit, clear_pending_rate_limit,
+    clear_rate_limits_via, get_pending_rate_limit, own_rate_limits, set_pending_rate_limit,
+    set_rate_limit_choice,
 };
 pub use side_chats::{ensure_side_chat, side_chat_main, side_chats_of};
 pub use sub_agents::{

@@ -1,21 +1,35 @@
 //! Usage-limit auto-resume, ACP-generic. When a `session/prompt` request
 //! fails with JSON-RPC error data `{"errorKind": "rate_limit", "rateLimit":
 //! {"resetsAt": <unix secs>, "rateLimitType": ...}}` (Claude Code's adapter
-//! sends this), the limit is recorded per conversation in `db::rate_limit`
-//! — persisted, so the banner and an armed resume survive an app restart.
-//! It stays pending until a message goes out (typed, woken by the board, or
-//! the auto-resume itself) or a turn completes; board notes and the saved
-//! error row don't hide it. The user's answer to the banner is stored with
-//! the limit, so a newer limit is asked about afresh.
+//! sends this) — or, failing that, with an error whose text reads like a
+//! usage limit and says when it resets (`limit_from_text`; GitHub Copilot
+//! CLI sends a bare "You have exceeded your monthly quota") — the limit is
+//! recorded per conversation in `db::rate_limit`, persisted, so the banner
+//! and an armed resume survive an app restart. It stays pending until a
+//! message goes out (typed, woken by the board, or the auto-resume itself)
+//! or a turn completes; board notes and the saved error row don't hide it.
+//! The user's answer to the banner is stored with the limit, so a newer
+//! limit is asked about afresh — unless Settings > Chat's "Resume
+//! automatically" is on, which arms every new limit straight away.
+//!
+//! A limit belongs to the agent's login. A task chat the project chat
+//! follows on the *same* agent has no banner or timer of its own: its limit
+//! is mirrored onto the project chat (`via`), whose resume tells it to
+//! message the task chats that stopped. A followed task chat on a
+//! *different* agent keeps its own banner and timer; the project chat shows
+//! that limit too (naming the task) and gets a note when it's hit and when
+//! the task resumes.
 
+use super::process::{agent_label, same_agent};
 use super::AcpCommand;
 use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
-use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
+use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use regex::Regex;
 use serde::Serialize;
+use serde_json::json;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -44,32 +58,39 @@ impl ResumeKind {
 }
 
 /// The message sent when a limit resets. A limit belongs to the agent's
-/// login, so it lifts for every chat that uses the same agent, but the
-/// agent's own history still says its task chats and sub-agents were
-/// blocked too, so a bare "continue" let it conclude they still were and do
-/// their work itself. Followed task chats and sub-agents have no timer of
+/// login, so it lifts for every chat that uses the same agent — and only
+/// those: chats on other agents have limits of their own, so the prompt
+/// says so rather than telling the agent they're free. The agent's own
+/// history still says its task chats and sub-agents were blocked, so a bare
+/// "continue" let it conclude they still were and do their work itself.
+/// Followed task chats on the same agent and sub-agents have no timer of
 /// their own (the project chat / parent deals with them), so the chat that
 /// resumes is told to restart them.
-fn resume_prompt(kind: ResumeKind) -> &'static str {
+fn resume_prompt(kind: ResumeKind, agent: Option<&str>) -> String {
+    let on = agent.map(|a| format!(" on {a}")).unwrap_or_default();
+    let others = "Chats on other agents have limits of their own, and this says nothing about \
+                  them.";
     match kind {
-        ResumeKind::Chat => {
-            "The rate limit has reset, for this chat and for every other chat that uses the same \
-             agent, including task chats and sub-agents. Anything that failed or stopped because of it \
-             can run again. Task chats you follow and sub-agents that stopped on the limit don't \
-             resume on their own: message those task chats to carry on, and spawn sub-agents \
-             again for work that didn't finish. Continue as you were, delegating as usual."
-        }
-        ResumeKind::TaskChat => {
-            "The rate limit has reset, for this task chat and for every other chat that uses \
-             the same agent, including the project chat, other task chats and sub-agents. Anything that \
-             failed or stopped because of it can run again; spawn sub-agents again for work that \
-             didn't finish. Continue as you were, delegating as usual."
-        }
-        ResumeKind::SubAgent => {
-            "The rate limit has reset, for this sub-agent and for every other chat that uses \
-             the same agent, including task chats and other sub-agents. Anything that failed or stopped \
-             because of it can run again. Continue as you were."
-        }
+        ResumeKind::Chat => format!(
+            "The rate limit{on} has reset, for this chat and for every other chat that uses the \
+             same agent, including task chats and sub-agents on it. {others} Anything that \
+             failed or stopped because of it can run again. Task chats you follow on this agent \
+             and sub-agents that stopped on the limit don't resume on their own: message those \
+             task chats to carry on, and spawn sub-agents again for work that didn't finish. \
+             Continue as you were, delegating as usual."
+        ),
+        ResumeKind::TaskChat => format!(
+            "The rate limit{on} has reset, for this task chat and for every other chat that uses \
+             the same agent, including the project chat, task chats and sub-agents on it. \
+             {others} Anything that failed or stopped because of it can run again; spawn \
+             sub-agents again for work that didn't finish. Continue as you were, delegating as \
+             usual."
+        ),
+        ResumeKind::SubAgent => format!(
+            "The rate limit{on} has reset, for this sub-agent and for every other chat that uses \
+             the same agent, including task chats and other sub-agents on it. {others} Anything \
+             that failed or stopped because of it can run again. Continue as you were."
+        ),
     }
 }
 /// The agent can still report the limit for a moment after the printed
@@ -183,39 +204,144 @@ fn next_occurrence<Z: TimeZone>(
     })
 }
 
+/// Whether an error's text reads like a usage limit — the fallback for an
+/// agent that sends no `errorKind` (GitHub Copilot CLI: "You have exceeded
+/// your monthly quota (Request ID: …)").
+fn looks_like_limit(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    [
+        "rate limit",
+        "rate-limit",
+        "rate limited",
+        "ratelimit",
+        "usage limit",
+        "quota",
+        "too many requests",
+    ]
+    .iter()
+    .any(|p| t.contains(p))
+        || is_limit_notice(text)
+}
+
+fn retry_in_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)\b(?:try\s+again|retry|resets?|available\s+again)\s+(?:in|after)\s+(\d+)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)\b",
+        )
+        .unwrap()
+    })
+}
+
+/// "try again in 42 minutes", "retry after 30 seconds", "resets in 3 hours"
+/// → epoch millis.
+fn parse_retry_in_ms(text: &str, now_secs: i64) -> Option<i64> {
+    let caps = retry_in_regex().captures(text)?;
+    let n: i64 = caps[1].parse().ok()?;
+    let unit = caps[2].to_ascii_lowercase();
+    let secs = match unit.chars().next()? {
+        's' => n,
+        'm' => n * 60,
+        'h' => n * 3600,
+        'd' => n * 86_400,
+        _ => return None,
+    };
+    Some((now_secs + secs) * 1000)
+}
+
+/// A quota named only by its period, with no time: a monthly one resets at
+/// the start of next month, a daily one at the next midnight, both UTC.
+/// The window's name goes with it, as `kind`.
+fn period_reset_ms(text: &str, now_secs: i64) -> Option<(i64, &'static str)> {
+    let t = text.to_ascii_lowercase();
+    let now = Utc.timestamp_opt(now_secs, 0).single()?;
+    if t.contains("monthly") || t.contains("this month") {
+        let (y, m) = if now.month() == 12 {
+            (now.year() + 1, 1)
+        } else {
+            (now.year(), now.month() + 1)
+        };
+        let at = Utc.with_ymd_and_hms(y, m, 1, 0, 0, 0).single()?;
+        return Some((at.timestamp_millis(), "monthly"));
+    }
+    if t.contains("daily") || t.contains("today") {
+        let at = now.date_naive().succ_opt()?.and_hms_opt(0, 0, 0)?.and_utc();
+        return Some((at.timestamp_millis(), "daily"));
+    }
+    None
+}
+
 struct HitLimit {
     reset_at_ms: i64,
     kind: Option<String>,
     message: String,
 }
 
+/// "Internal error: You've hit your 5-hour limit · …" — the JSON-RPC
+/// code's stock text adds nothing to the banner.
+fn banner_text(error: &agent_client_protocol::Error) -> String {
+    let message = error.message.trim();
+    message
+        .strip_prefix("Internal error:")
+        .map(str::trim)
+        .unwrap_or(message)
+        .to_string()
+}
+
 /// Reads a failed prompt's JSON-RPC error: a usage limit when `data` is an
 /// object with `errorKind == "rate_limit"`. The reset time is
 /// `rateLimit.resetsAt` (Unix seconds), falling back to the time printed in
-/// the message.
+/// the message. Without that data, `limit_from_text` decides.
 fn limit_from_error(error: &agent_client_protocol::Error, now_secs: i64) -> Option<HitLimit> {
-    let data = error.data.as_ref()?.as_object()?;
-    if data.get("errorKind")?.as_str()? != "rate_limit" {
-        return None;
+    let Some(data) = error.data.as_ref().and_then(|d| d.as_object()) else {
+        return limit_from_text(error, now_secs);
+    };
+    match data.get("errorKind").and_then(|k| k.as_str()) {
+        Some("rate_limit") => {}
+        // Some other kind the agent named: not a limit.
+        Some(_) => return None,
+        None => return limit_from_text(error, now_secs),
     }
     let info = data.get("rateLimit").and_then(|v| v.as_object());
     let kind = info
         .and_then(|i| i.get("rateLimitType"))
         .and_then(|v| v.as_str())
         .map(str::to_string);
-    // "Internal error: You've hit your 5-hour limit · …" — the JSON-RPC
-    // code's stock text adds nothing to the banner.
-    let message = error.message.trim();
-    let message = message
-        .strip_prefix("Internal error:")
-        .map(str::trim)
-        .unwrap_or(message)
-        .to_string();
+    let message = banner_text(error);
     let reset_at_ms = info
         .and_then(|i| i.get("resetsAt"))
         .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
         .map(|secs| secs * 1000)
         .or_else(|| parse_reset_at_ms(&message, now_secs))?;
+    Some(HitLimit {
+        reset_at_ms,
+        kind,
+        message,
+    })
+}
+
+/// The generic fallback for an error with no `errorKind`: its message (and a
+/// string `data`, if any) reads like a usage limit, and says when it resets
+/// — a printed clock time, "try again in N minutes", or a monthly/daily
+/// quota. A limit with no reset time at all can't be timed, so isn't one
+/// here; the error still shows in the chat.
+fn limit_from_text(error: &agent_client_protocol::Error, now_secs: i64) -> Option<HitLimit> {
+    let message = banner_text(error);
+    let text = match error.data.as_ref().and_then(|d| d.as_str()) {
+        Some(extra) => format!("{message} {extra}"),
+        None => message.clone(),
+    };
+    if !looks_like_limit(&text) {
+        return None;
+    }
+    let (reset_at_ms, kind) = if let Some(at) = parse_reset_at_ms(&text, now_secs) {
+        (at, None)
+    } else if let Some(at) = parse_retry_in_ms(&text, now_secs) {
+        (at, None)
+    } else {
+        let (at, kind) = period_reset_ms(&text, now_secs)?;
+        (at, Some(kind.to_string()))
+    };
     Some(HitLimit {
         reset_at_ms,
         kind,
@@ -230,18 +356,53 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// `session_id` is a task chat the project chat follows.
+struct Follow {
+    task: db::Task,
+    project_chat: String,
+    /// It runs the project chat's agent, so shares its limit.
+    same_agent: bool,
+}
+
+/// The project chat of `task`'s board, if it has one.
+fn project_chat_of(db: &db::Db, task: &db::Task) -> Option<String> {
+    let root = db::project_root_for_id(db, &task.project_id)?;
+    Some(db::ensure_project_chat(db, &root))
+}
+
+fn follow(state: &AppState, session_id: &str) -> Option<Follow> {
+    let task = db::task_for_conversation(&state.db, session_id)?;
+    if !task.engaged_with_project {
+        return None;
+    }
+    let project_chat = project_chat_of(&state.db, &task)?;
+    let same_agent = same_agent(state, session_id, &project_chat);
+    Some(Follow {
+        task,
+        project_chat,
+        same_agent,
+    })
+}
+
+/// Whether the project chat holds `session_id`'s limit (a followed task
+/// chat on its agent), so it has no banner or timer of its own.
+fn held_by_project_chat(state: &AppState, session_id: &str) -> bool {
+    follow(state, session_id).is_some_and(|f| f.same_agent)
+}
+
 struct Detected {
     message: String,
     kind: Option<String>,
     reset_at: i64,
     armed: bool,
+    /// The task chat this limit stands in for (see `db::rate_limit`).
+    via: Option<String>,
 }
 
 /// `None` when there's no pending limit, the user already answered "No" /
-/// cancelled for it, or this is a task chat the project chat is following
-/// (the project chat deals with that one's limit).
-fn detect(db: &db::Db, session_id: &str) -> Option<Detected> {
-    if db::task_for_conversation(db, session_id).is_some_and(|t| t.engaged_with_project) {
+/// cancelled for it, or the project chat holds it (`held_elsewhere`).
+fn detect(db: &db::Db, session_id: &str, held_elsewhere: bool) -> Option<Detected> {
+    if held_elsewhere {
         return None;
     }
     let pending = db::get_pending_rate_limit(db, session_id)?;
@@ -253,36 +414,104 @@ fn detect(db: &db::Db, session_id: &str) -> Option<Detected> {
         kind: pending.kind,
         reset_at: pending.reset_at_ms,
         armed: pending.armed == Some(true),
+        via: pending.via,
     })
 }
 
+fn detect_in(state: &AppState, session_id: &str) -> Option<Detected> {
+    detect(
+        &state.db,
+        session_id,
+        held_by_project_chat(state, session_id),
+    )
+}
+
+/// One limit a chat's banner shows: its own, or (in the project chat) a
+/// followed task chat's.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct RateLimitResume {
+    /// The conversation whose limit this is — what Resume / Don't resume
+    /// act on.
+    session_id: String,
     message: String,
     /// The agent's own name for the limit's window, e.g. `five_hour`.
     kind: Option<String>,
     reset_at: i64,
     armed: bool,
+    /// The agent that hit it ("Claude Code").
+    agent: Option<String>,
+    /// The task number, when the limit was hit in a task chat other than
+    /// this one (a followed one, or the one a mirrored limit stands in for).
+    task: Option<i64>,
 }
 
-impl From<Detected> for RateLimitResume {
-    fn from(d: Detected) -> Self {
-        Self {
-            message: d.message,
-            kind: d.kind,
-            reset_at: d.reset_at,
-            armed: d.armed,
-        }
+fn view(state: &AppState, session_id: &str, d: Detected, task: Option<i64>) -> RateLimitResume {
+    let agent_of = d.via.as_deref().unwrap_or(session_id);
+    let task = task.or_else(|| {
+        d.via
+            .as_deref()
+            .and_then(|via| db::task_for_conversation(&state.db, via))
+            .map(|t| t.number)
+    });
+    RateLimitResume {
+        session_id: session_id.to_string(),
+        agent: agent_label(state, agent_of),
+        message: d.message,
+        kind: d.kind,
+        reset_at: d.reset_at,
+        armed: d.armed,
+        task,
     }
 }
 
-/// Tells the conversation's frontend the current pending-limit state
-/// (`null` when there is none).
-pub(crate) fn publish(app: &AppHandle, session_id: &str) {
+/// What `session_id`'s banner shows: its own limit, then — for a project
+/// chat — the limits of the task chats it follows on other agents.
+fn views(state: &AppState, session_id: &str) -> Vec<RateLimitResume> {
+    let mut out: Vec<_> = detect_in(state, session_id)
+        .map(|d| view(state, session_id, d, None))
+        .into_iter()
+        .collect();
+    let Some(row) = db::get_conversation(&state.db, session_id) else {
+        return out;
+    };
+    if row.role.as_deref() != Some("project") {
+        return out;
+    }
+    for task in db::list_tasks(&state.db, &row.project_root, None) {
+        let Some(chat) = task.conversation_id.as_deref() else {
+            continue;
+        };
+        if !task.engaged_with_project || same_agent(state, chat, session_id) {
+            continue;
+        }
+        if let Some(d) = detect(&state.db, chat, false) {
+            out.push(view(state, chat, d, Some(task.number)));
+        }
+    }
+    out
+}
+
+fn publish_one(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
-    let payload = detect(&state.db, session_id).map(RateLimitResume::from);
-    let _ = app.emit(&format!("chat://{session_id}/rate_limit"), payload);
+    let _ = app.emit(
+        &format!("chat://{session_id}/rate_limit"),
+        views(&state, session_id),
+    );
+}
+
+/// Tells the frontend the current limit state of `session_id` — its
+/// banner, and its project chat's when it's a task chat — and that the
+/// board's and sidebar's "blocked on a limit" marks may have changed.
+pub(crate) fn publish(app: &AppHandle, session_id: &str) {
+    publish_one(app, session_id);
+    let state = app.state::<AppState>();
+    if let Some(task) = db::task_for_conversation(&state.db, session_id) {
+        if let Some(project_chat) = project_chat_of(&state.db, &task) {
+            publish_one(app, &project_chat);
+        }
+    }
+    let _ = app.emit("rate_limit://blocked", json!({ "sessionId": session_id }));
 }
 
 pub(crate) fn cancel_timer(state: &AppState, session_id: &str) {
@@ -314,19 +543,33 @@ fn spawn_timer(app: &AppHandle, session_id: &str, reset_at: i64) {
     }
 }
 
+/// "5:40pm", local time.
+fn clock(ms: i64) -> String {
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|t| t.format("%-I:%M%P").to_string())
+        .unwrap_or_default()
+}
+
+fn agent_or_default(state: &AppState, session_id: &str) -> String {
+    agent_label(state, session_id).unwrap_or_else(|| "its agent".into())
+}
+
 /// Sends the resume prompt if this conversation has an armed, due limit and
 /// a live ACP connection. Called when the timer fires and again whenever the
 /// conversation's session is (re)connected, since after an app restart a due
 /// resume has no connection to use until then.
 pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
-    let Some(d) = detect(&state.db, session_id) else {
+    let Some(d) = detect_in(&state, session_id) else {
         return;
     };
     if !d.armed || d.reset_at + GRACE_MS > now_ms() {
         return;
     }
-    let prompt = resume_prompt(ResumeKind::of(&state.db, session_id));
+    let agent = agent_label(&state, session_id);
+    let prompt = resume_prompt(ResumeKind::of(&state.db, session_id), agent.as_deref());
     let sender = state
         .acp_sessions
         .lock()
@@ -341,7 +584,7 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
     db::clear_pending_rate_limit(&state.db, session_id);
     cancel_timer(&state, session_id);
     if sender
-        .send(AcpCommand::Prompt(prompt.into(), vec![], vec![], None))
+        .send(AcpCommand::Prompt(prompt.clone(), vec![], vec![], None))
         .is_err()
     {
         return;
@@ -351,23 +594,36 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
         session_id,
         ChatMessage {
             role: "user".into(),
-            content: prompt.into(),
+            content: prompt.clone(),
             tool_calls: None,
             attachments: Vec::new(),
         },
     );
-    let _ = app.emit(&format!("chat://{session_id}/user_message"), prompt);
-    let _ = app.emit(
-        &format!("chat://{session_id}/rate_limit"),
-        Option::<RateLimitResume>::None,
-    );
+    let _ = app.emit(&format!("chat://{session_id}/user_message"), &prompt);
+    // A followed task chat on another agent resumed by itself: tell the
+    // project chat, so it doesn't go on thinking the task is blocked.
+    if let Some(f) = follow(&state, session_id).filter(|f| !f.same_agent) {
+        let _ = crate::board::messaging::note(
+            app,
+            &f.project_chat,
+            session_id,
+            &format!(
+                "Task {} ({})'s usage limit on {} has reset, and it has resumed on its own. \
+                 Its update comes when its turn ends.",
+                f.task.number,
+                f.task.title,
+                agent.as_deref().unwrap_or("its agent"),
+            ),
+        );
+    }
+    publish(app, session_id);
 }
 
 /// Re-arms every resume the user had armed before the app last closed.
 pub fn rearm_all(app: &AppHandle) {
     let state = app.state::<AppState>();
     for session_id in db::armed_rate_limit_conversations(&state.db) {
-        if let Some(d) = detect(&state.db, &session_id) {
+        if let Some(d) = detect_in(&state, &session_id) {
             if d.armed {
                 spawn_timer(app, &session_id, d.reset_at);
             }
@@ -375,64 +631,187 @@ pub fn rearm_all(app: &AppHandle) {
     }
 }
 
-/// A message is going out (typed, or a board wake), ending any pending
-/// limit. Call before the prompt is sent, so its own limit error isn't
-/// wiped.
+/// A message is going out (typed, or a board wake), or a turn completed,
+/// ending `session_id`'s own pending limit — not one it holds for a
+/// followed task chat — and any the project chat holds for it. Call before
+/// the prompt is sent, so its own limit error isn't wiped.
 pub(super) fn clear(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
-    cancel_timer(&state, session_id);
-    db::clear_pending_rate_limit(&state.db, session_id);
-    publish(app, session_id);
+    let ended = db::clear_own_rate_limit(&state.db, session_id);
+    if ended {
+        cancel_timer(&state, session_id);
+    }
+    for holder in db::clear_rate_limits_via(&state.db, session_id) {
+        cancel_timer(&state, &holder);
+        publish_one(app, &holder);
+    }
+    if ended {
+        publish(app, session_id);
+    }
 }
 
 /// A turn completed successfully, so no limit is pending any more.
 pub(super) fn on_turn_completed(app: &AppHandle, session_id: &str) {
+    clear(app, session_id);
+}
+
+/// Arms `session_id`'s limit straight away when Settings > Chat's "Resume
+/// automatically" is on.
+fn auto_arm(app: &AppHandle, session_id: &str, reset_at: i64) {
     let state = app.state::<AppState>();
-    if db::get_pending_rate_limit(&state.db, session_id).is_some() {
-        clear(app, session_id);
+    if !state.preferences.lock().unwrap().auto_resume_on_limit {
+        return;
     }
+    db::set_rate_limit_choice(&state.db, session_id, true);
+    spawn_timer(app, session_id, reset_at);
+}
+
+/// A followed task chat on the project chat's agent hit `hit`: the project
+/// chat takes it on (one timer, on the login's behalf), unless it's already
+/// stopped on a limit of its own — whose resume already says to restart the
+/// task chats — or holds a later one for another task.
+fn mirror_to_project_chat(app: &AppHandle, project_chat: &str, task_chat: &str, hit: &HitLimit) {
+    let state = app.state::<AppState>();
+    if let Some(existing) = db::get_pending_rate_limit(&state.db, project_chat) {
+        if existing.via.is_none() || existing.reset_at_ms >= hit.reset_at_ms {
+            return;
+        }
+    }
+    cancel_timer(&state, project_chat);
+    db::set_pending_rate_limit(
+        &state.db,
+        project_chat,
+        hit.reset_at_ms,
+        hit.kind.as_deref(),
+        &hit.message,
+        Some(task_chat),
+    );
+    auto_arm(app, project_chat, hit.reset_at_ms);
 }
 
 /// A `session/prompt` request failed: records the limit if its JSON-RPC
-/// error says it was one.
+/// error says it was one, and passes it on to the project chat when it's a
+/// followed task chat's.
 pub(super) fn on_prompt_error(
     app: &AppHandle,
     session_id: &str,
     error: &agent_client_protocol::Error,
 ) {
     let state = app.state::<AppState>();
-    if record_error(&state.db, session_id, error, now_ms() / 1000) {
-        cancel_timer(&state, session_id);
-        publish(app, session_id);
+    let Some(hit) = record_error(&state.db, session_id, error, now_ms() / 1000) else {
+        return;
+    };
+    cancel_timer(&state, session_id);
+    match follow(&state, session_id) {
+        Some(f) if f.same_agent => {
+            mirror_to_project_chat(app, &f.project_chat, session_id, &hit);
+        }
+        Some(f) => {
+            auto_arm(app, session_id, hit.reset_at_ms);
+            let armed = state.preferences.lock().unwrap().auto_resume_on_limit;
+            let _ = crate::board::messaging::note(
+                app,
+                &f.project_chat,
+                session_id,
+                &limit_note(&f.task, &agent_or_default(&state, session_id), &hit, armed),
+            );
+        }
+        None => auto_arm(app, session_id, hit.reset_at_ms),
     }
+    publish(app, session_id);
 }
 
-/// Stores the limit `error` reports, if it is one; `true` when it was.
+/// What the project chat is told when a task chat it follows on another
+/// agent hits a limit.
+fn limit_note(task: &db::Task, agent: &str, hit: &HitLimit, armed: bool) -> String {
+    let resume = if armed {
+        "It resumes on its own then"
+    } else {
+        "The user decides from its banner whether it resumes on its own then"
+    };
+    format!(
+        "Task {} ({}) stopped on a usage limit on {agent}: {}. It resets at {}. {resume}; \
+         you'll get a note when it does. Your own agent isn't affected, but leave the task's \
+         work to it rather than doing it yourself.",
+        task.number,
+        task.title,
+        hit.message.trim_end_matches('.'),
+        clock(hit.reset_at_ms),
+    )
+}
+
+/// The project chat started or stopped following `session_id`'s task: the
+/// limit moves between the task chat's own banner and timer and the project
+/// chat's.
+pub(crate) fn on_follow_changed(app: &AppHandle, session_id: &str) {
+    let state = app.state::<AppState>();
+    for holder in db::clear_rate_limits_via(&state.db, session_id) {
+        cancel_timer(&state, &holder);
+    }
+    if let Some(pending) = db::get_pending_rate_limit(&state.db, session_id) {
+        match follow(&state, session_id) {
+            Some(f) if f.same_agent => {
+                cancel_timer(&state, session_id);
+                let hit = HitLimit {
+                    reset_at_ms: pending.reset_at_ms,
+                    kind: pending.kind,
+                    message: pending.message,
+                };
+                mirror_to_project_chat(app, &f.project_chat, session_id, &hit);
+                if pending.armed == Some(true) {
+                    let held = db::get_pending_rate_limit(&state.db, &f.project_chat)
+                        .is_some_and(|p| p.via.as_deref() == Some(session_id));
+                    if held {
+                        db::set_rate_limit_choice(&state.db, &f.project_chat, true);
+                        spawn_timer(app, &f.project_chat, pending.reset_at_ms);
+                    }
+                }
+            }
+            _ => match pending.armed {
+                Some(true) => spawn_timer(app, session_id, pending.reset_at_ms),
+                None => auto_arm(app, session_id, pending.reset_at_ms),
+                Some(false) => {}
+            },
+        }
+    }
+    publish(app, session_id);
+}
+
+/// Stores the limit `error` reports, if it is one, as `session_id`'s own.
 fn record_error(
     db: &db::Db,
     session_id: &str,
     error: &agent_client_protocol::Error,
     now_secs: i64,
-) -> bool {
-    let Some(hit) = limit_from_error(error, now_secs) else {
-        return false;
-    };
+) -> Option<HitLimit> {
+    let hit = limit_from_error(error, now_secs)?;
     db::set_pending_rate_limit(
         db,
         session_id,
         hit.reset_at_ms,
         hit.kind.as_deref(),
         &hit.message,
+        None,
     );
-    true
+    Some(hit)
 }
 
 #[tauri::command]
 pub fn get_rate_limit_resume(
     state: State<'_, AppState>,
     session_id: String,
-) -> Option<RateLimitResume> {
-    detect(&state.db, &session_id).map(Into::into)
+) -> Vec<RateLimitResume> {
+    views(&state, &session_id)
+}
+
+/// Every conversation stopped on a usage limit of its own, with when it
+/// resets — the board's and sidebar's marks. Refetched on
+/// `rate_limit://blocked`.
+#[tauri::command]
+pub fn list_rate_limit_blocks(
+    state: State<'_, AppState>,
+) -> std::collections::HashMap<String, i64> {
+    db::own_rate_limits(&state.db).into_iter().collect()
 }
 
 #[tauri::command]
@@ -441,7 +820,7 @@ pub fn arm_rate_limit_resume(
     state: State<'_, AppState>,
     session_id: String,
 ) -> Result<(), String> {
-    let d = detect(&state.db, &session_id).ok_or("No usage limit is pending.")?;
+    let d = detect_in(&state, &session_id).ok_or("No usage limit is pending.")?;
     db::set_rate_limit_choice(&state.db, &session_id, true);
     spawn_timer(&app, &session_id, d.reset_at);
     publish(&app, &session_id);
@@ -519,9 +898,13 @@ mod tests {
 
     #[test]
     fn other_errors_are_not_limits() {
+        // Without `errorKind`, only the text fallback can call it a limit.
         let plain = agent_client_protocol::Error::new(-32603, "Internal error")
-            .data(json!("You've hit your 5-hour limit · resets 1am"));
+            .data(json!("Something went wrong at 1am"));
         assert!(limit_from_error(&plain, 0).is_none());
+        let notice = agent_client_protocol::Error::new(-32603, "Internal error")
+            .data(json!("You've hit your 5-hour limit · resets 1am"));
+        assert!(limit_from_error(&notice, 0).is_some());
         let other = agent_client_protocol::Error::new(-32603, "Internal error")
             .data(json!({ "errorKind": "overloaded" }));
         assert!(limit_from_error(&other, 0).is_none());
@@ -651,9 +1034,9 @@ mod tests {
     fn later_rows_do_not_hide_a_pending_limit() {
         let db = temp_db();
         say(&db, "conv", "user", "do the thing");
-        assert!(detect(&db, "conv").is_none());
+        assert!(detect(&db, "conv", false).is_none());
 
-        assert!(record_error(&db, "conv", &real_limit_error(), 0));
+        assert!(record_error(&db, "conv", &real_limit_error(), 0).is_some());
         // The saved error row and a board note land after the notice.
         say(
             &db,
@@ -662,13 +1045,13 @@ mod tests {
             "Error: You've hit your 5-hour limit",
         );
         say(&db, "conv", "event", "Task 3 finished its turn.");
-        let d = detect(&db, "conv").expect("still pending");
+        let d = detect(&db, "conv", false).expect("still pending");
         assert_eq!(d.reset_at, 1_795_590_600_000);
         assert_eq!(d.kind.as_deref(), Some("five_hour"));
         assert!(!d.armed);
 
         db::set_rate_limit_choice(&db, "conv", true);
-        assert!(detect(&db, "conv").unwrap().armed);
+        assert!(detect(&db, "conv", false).unwrap().armed);
         assert_eq!(db::armed_rate_limit_conversations(&db), vec!["conv"]);
     }
 
@@ -678,8 +1061,8 @@ mod tests {
         record_error(&db, "conv", &real_limit_error(), 0);
         // What `clear` does when `AcpBackend::send` pushes the message.
         db::clear_pending_rate_limit(&db, "conv");
-        say(&db, "conv", "user", resume_prompt(ResumeKind::Chat));
-        assert!(detect(&db, "conv").is_none());
+        say(&db, "conv", "user", &resume_prompt(ResumeKind::Chat, None));
+        assert!(detect(&db, "conv", false).is_none());
         assert!(db::armed_rate_limit_conversations(&db).is_empty());
     }
 
@@ -688,35 +1071,110 @@ mod tests {
         let db = temp_db();
         record_error(&db, "conv", &real_limit_error(), 0);
         db::set_rate_limit_choice(&db, "conv", false);
-        assert!(detect(&db, "conv").is_none());
+        assert!(detect(&db, "conv", false).is_none());
 
         record_error(&db, "conv", &real_limit_error(), 0);
-        let second = detect(&db, "conv").expect("a newer limit is asked about afresh");
+        let second = detect(&db, "conv", false).expect("a newer limit is asked about afresh");
         assert!(!second.armed);
     }
 
     #[test]
-    fn a_followed_task_chat_gets_none() {
+    fn a_limit_held_by_the_project_chat_shows_nowhere_else() {
         let db = temp_db();
-        let task = db::create_task(
-            &db,
-            "/proj",
-            db::NewTask {
-                title: "t".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        say(&db, "task-chat", "user", "go");
-        db::set_task_conversation(&db, &task.id, Some("task-chat"), true);
         record_error(&db, "task-chat", &real_limit_error(), 0);
-        assert!(detect(&db, "task-chat").is_none());
-
-        db::set_task_engaged(&db, &task.id, false);
+        assert!(detect(&db, "task-chat", true).is_none());
         assert!(
-            detect(&db, "task-chat").is_some(),
-            "unfollowed task chats show it"
+            detect(&db, "task-chat", false).is_some(),
+            "a task chat that isn't held shows it"
         );
+    }
+
+    #[test]
+    fn a_mirrored_limit_outlives_the_project_chats_own_messages() {
+        let db = temp_db();
+        db::set_pending_rate_limit(&db, "project", 5_000, None, "limit", Some("task-chat"));
+        assert_eq!(
+            detect(&db, "project", false).unwrap().via.as_deref(),
+            Some("task-chat")
+        );
+        // The project chat sends or finishes a turn: not its own limit.
+        assert!(!db::clear_own_rate_limit(&db, "project"));
+        assert!(detect(&db, "project", false).is_some());
+        assert!(db::own_rate_limits(&db).is_empty());
+        // The task chat's limit ends: so does the one held for it.
+        assert_eq!(db::clear_rate_limits_via(&db, "task-chat"), vec!["project"]);
+        assert!(detect(&db, "project", false).is_none());
+    }
+
+    #[test]
+    fn its_own_limit_replaces_a_mirrored_one() {
+        let db = temp_db();
+        db::set_pending_rate_limit(&db, "project", 5_000, None, "limit", Some("task-chat"));
+        record_error(&db, "project", &real_limit_error(), 0);
+        assert_eq!(detect(&db, "project", false).unwrap().via, None);
+        assert!(db::clear_rate_limits_via(&db, "task-chat").is_empty());
+        assert_eq!(
+            db::own_rate_limits(&db),
+            vec![("project".to_string(), 1_795_590_600_000)]
+        );
+    }
+
+    /// Message 765 from a real database: GitHub Copilot CLI 1.0.114 out of
+    /// premium requests. The error has no `data` at all.
+    #[test]
+    fn reads_copilots_monthly_quota_from_the_text() {
+        let error = agent_client_protocol::Error::new(
+            -32603,
+            "You have exceeded your monthly quota (Request ID: 1558:35AE6F:6147FC0:749D152:6AB929A9)",
+        );
+        let now = Utc
+            .with_ymd_and_hms(2026, 11, 28, 9, 0, 0)
+            .unwrap()
+            .timestamp();
+        let hit = limit_from_error(&error, now).expect("a quota");
+        assert_eq!(
+            hit.reset_at_ms,
+            Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0)
+                .unwrap()
+                .timestamp_millis()
+        );
+        assert_eq!(hit.kind.as_deref(), Some("monthly"));
+        let december = Utc
+            .with_ymd_and_hms(2026, 12, 15, 0, 0, 0)
+            .unwrap()
+            .timestamp();
+        assert_eq!(
+            limit_from_error(&error, december).unwrap().reset_at_ms,
+            Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0)
+                .unwrap()
+                .timestamp_millis()
+        );
+    }
+
+    #[test]
+    fn reads_a_retry_delay_from_the_text() {
+        let error = agent_client_protocol::Error::new(
+            -32603,
+            "Internal error: Rate limit exceeded. Please try again in 42 minutes.",
+        );
+        let hit = limit_from_error(&error, 1_000).unwrap();
+        assert_eq!(hit.reset_at_ms, (1_000 + 42 * 60) * 1000);
+        assert_eq!(
+            hit.message,
+            "Rate limit exceeded. Please try again in 42 minutes."
+        );
+    }
+
+    #[test]
+    fn the_text_fallback_needs_limit_wording_and_a_reset() {
+        let plain = agent_client_protocol::Error::new(-32603, "Connection reset at 5pm");
+        assert!(limit_from_error(&plain, 0).is_none());
+        let no_time = agent_client_protocol::Error::new(-32603, "Rate limit exceeded.");
+        assert!(limit_from_error(&no_time, 0).is_none());
+        // Another errorKind the agent named isn't second-guessed by the text.
+        let other = agent_client_protocol::Error::new(-32603, "quota resets in 5 minutes")
+            .data(json!({ "errorKind": "overloaded" }));
+        assert!(limit_from_error(&other, 0).is_none());
     }
 
     #[test]
@@ -741,23 +1199,31 @@ mod tests {
     }
 
     #[test]
-    fn every_resume_prompt_says_other_chats_are_free() {
+    fn every_resume_prompt_is_scoped_to_its_agent() {
         for (kind, noun) in [
             (ResumeKind::Chat, "for this chat "),
             (ResumeKind::TaskChat, "for this task chat "),
             (ResumeKind::SubAgent, "for this sub-agent "),
         ] {
-            let p = resume_prompt(kind);
-            assert!(p.starts_with("The rate limit has reset, "), "{kind:?}");
+            let p = resume_prompt(kind, Some("GitHub Copilot"));
+            assert!(
+                p.starts_with("The rate limit on GitHub Copilot has reset, "),
+                "{kind:?}"
+            );
             assert!(p.contains(noun), "{kind:?}");
             assert!(
                 p.contains("every other chat that uses the same agent"),
                 "{kind:?}"
             );
+            assert!(p.contains("Chats on other agents have limits of their own"));
             assert!(p.contains("task chats"), "{kind:?}");
             assert!(p.contains("sub-agents"), "{kind:?}");
             assert!(p.contains("Continue as you were"), "{kind:?}");
+            assert!(resume_prompt(kind, None).starts_with("The rate limit has reset, "));
         }
-        assert!(resume_prompt(ResumeKind::Chat).contains("don't resume on their own"));
+        assert!(resume_prompt(ResumeKind::Chat, None).contains("don't resume on their own"));
+        assert!(
+            resume_prompt(ResumeKind::Chat, None).contains("Task chats you follow on this agent")
+        );
     }
 }
