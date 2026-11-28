@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
 import { LS_KEYS } from "../lib/localStorageKeys";
+import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -36,7 +37,20 @@ export interface WorkspaceTab {
   html?: string;
   /** File preview tabs: the session whose checkout `path` is read from. */
   sessionId?: string;
+  /** The fallback title: "Terminal 2", a file's name, an Action's name. */
   label: string;
+  /** Terminal tabs: the title the shell or a program set, else what
+   * `TerminalPanel` derived (running program, opening command, cwd). Kept so
+   * a restored tab shows it until the new shell sets its own. */
+  title?: string;
+  /** Terminal tabs: the name the user gave it, over any other title. */
+  userTitle?: string;
+}
+
+/** What a tab shows as its title: the user's name for it, then the title its
+ * terminal set, then its label. */
+export function tabTitle(tab: WorkspaceTab): string {
+  return tab.userTitle || tab.title || tab.label;
 }
 
 // What `openPreviewTab` opens: a ```html block's own HTML, or an `.html`
@@ -230,8 +244,28 @@ export interface PanelSlice {
   // activates it where it is.
   openPanelTab: (
     kind: PanelTabKind,
-    opts?: { path?: string; label?: string; command?: string },
+    opts?: {
+      path?: string;
+      label?: string;
+      command?: string;
+      /** Terminals: reopen this closed terminal (its saved output comes
+       * back above a new shell) instead of starting a new one. */
+      terminalId?: string;
+      title?: string;
+    },
   ) => void;
+  // A terminal's own title (from its shell, or derived — see
+  // `TerminalPanel`), and the user's name for a tab (`null` clears it,
+  // bringing the automatic title back).
+  setTabTitle: (id: string, title: string | undefined) => void;
+  renameTab: (id: string, userTitle: string | null) => void;
+  // Terminal tab id → a program is running in it (not idle at a prompt).
+  // In memory only; `TerminalPanel` keeps it current.
+  terminalRunning: Record<string, boolean>;
+  setTerminalRunning: (id: string, running: boolean) => void;
+  // The tab whose rename dialog is open (`TerminalRenameDialog`).
+  renamingTabId: string | null;
+  setRenamingTabId: (id: string | null) => void;
   // Same, for a sub-agent's transcript, opening in the centre area.
   openChatTab: (subSessionId: string, label: string) => void;
   // Same, for an HTML preview (a ```html block or an `.html` file), opening
@@ -323,7 +357,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const id =
       kind === "file" || kind === "action"
         ? panelTabIdFor(kind, opts?.path)
-        : panelTabIdFor(kind);
+        : kind === "terminal" && opts?.terminalId
+          ? opts.terminalId
+          : panelTabIdFor(kind);
     if (tabAreaOf(get(), id)) {
       get().activateTab(id);
       return;
@@ -346,6 +382,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       path: opts?.path,
       command: opts?.command,
       label: opts?.label ?? defaultLabels[kind],
+      title: opts?.title,
     };
     set((s) => {
       const next = {
@@ -480,9 +517,54 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   },
 
   closeTab: (id) => {
+    // Closing a terminal on purpose sends it to Recent terminals; one that
+    // only unmounts (a conversation switch) keeps its place.
+    if (tabAreaOf(get(), id) && id.startsWith("terminal:")) {
+      void api.terminalClose(id);
+    }
     set((s) => withoutTabs(s, (t) => t.id === id));
     get().persistActiveSessionTabState();
   },
+
+  setTabTitle: (id, title) => {
+    const update = (tabs: WorkspaceTab[]) =>
+      tabs.some((t) => t.id === id && t.title !== title)
+        ? tabs.map((t) => (t.id === id ? { ...t, title } : t))
+        : tabs;
+    const s = get();
+    const chatTabs = update(s.chatTabs);
+    const panelTabs = update(s.panelTabs);
+    if (chatTabs === s.chatTabs && panelTabs === s.panelTabs) return;
+    set({ chatTabs, panelTabs });
+    get().persistActiveSessionTabState();
+  },
+
+  renameTab: (id, userTitle) => {
+    const name = userTitle?.trim() || undefined;
+    const update = (tabs: WorkspaceTab[]) =>
+      tabs.map((t) => (t.id === id ? { ...t, userTitle: name } : t));
+    set((s) => ({
+      chatTabs: update(s.chatTabs),
+      panelTabs: update(s.panelTabs),
+    }));
+    get().persistActiveSessionTabState();
+    const s = get();
+    const tab = [...s.chatTabs, ...s.panelTabs].find((t) => t.id === id);
+    if (tab?.kind === "terminal") void api.terminalSetTitle(id, tabTitle(tab));
+  },
+
+  terminalRunning: {},
+  setTerminalRunning: (id, running) =>
+    set((s) => {
+      if (!!s.terminalRunning[id] === running) return s;
+      const next = { ...s.terminalRunning };
+      if (running) next[id] = true;
+      else delete next[id];
+      return { terminalRunning: next };
+    }),
+
+  renamingTabId: null,
+  setRenamingTabId: (id) => set({ renamingTabId: id }),
 
   moveTab: (id, area, index) => {
     set((s) => {

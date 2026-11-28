@@ -11,7 +11,7 @@ import {
   watchTerminalFonts,
 } from "../../../lib/fontPreferences";
 import { terminalKeyFilter } from "../../../lib/shortcuts";
-import { api } from "../../../lib/tauriApi";
+import { api, type TerminalStatus } from "../../../lib/tauriApi";
 import { terminalStyles, terminalTheme } from "../../../lib/terminalTheme";
 import { useAppStore } from "../../../store";
 
@@ -29,9 +29,40 @@ function typeAhead(command: string): string {
   return command.includes("\n") ? `\x1b[200~${command}\x1b[201~` : command;
 }
 
+// A tab title from a command: its first line, trimmed.
+function commandTitle(command: string): string {
+  return command.trim().split("\n")[0].trim();
+}
+
+const TITLE_SAVE_DELAY_MS = 1000;
+
+// The tab's automatic title, most specific first: what the shell or a
+// program set (OSC 0/2), the program running now, the title the tab had
+// before a restore (until the new shell says otherwise), the command it was
+// opened with, then the cwd.
+function autoTitle(t: {
+  osc: string | null;
+  status: TerminalStatus | null;
+  restored: string | null;
+  command: string | null;
+}): string | undefined {
+  return (
+    t.osc ||
+    (t.status?.running ? t.status.program : null) ||
+    t.restored ||
+    t.command ||
+    t.status?.cwd ||
+    undefined
+  );
+}
+
 export default function TerminalPanel({
+  tabId,
   initialCommand,
 }: {
+  /** The tab's id: its output and title are kept under it across sessions
+   * (see `terminals.rs`). */
+  tabId: string;
   /** Put at the prompt once the shell starts, without running it. */
   initialCommand?: string;
 }) {
@@ -70,18 +101,84 @@ export default function TerminalPanel({
     let exited = false;
     let unlistenData: (() => void) | undefined;
     let unlistenExit: (() => void) | undefined;
+    let unlistenStatus: (() => void) | undefined;
+    let replaying = false;
+
+    const titleParts = {
+      osc: null as string | null,
+      status: null as TerminalStatus | null,
+      restored: null as string | null,
+      command: initialCommand ? commandTitle(initialCommand) || null : null,
+    };
+    let titleSaveTimer: ReturnType<typeof setTimeout> | undefined;
+    let saveTitle: (() => void) | null = null;
+    // The tab shows the new title at once; the saved copy (for a restore and
+    // Recent terminals) waits until it settles, since shells retitle on every
+    // prompt.
+    const retitle = () => {
+      const { setTabTitle } = useAppStore.getState();
+      setTabTitle(tabId, autoTitle(titleParts));
+      clearTimeout(titleSaveTimer);
+      saveTitle = () => {
+        saveTitle = null;
+        const state = useAppStore.getState();
+        const tab = [...state.chatTabs, ...state.panelTabs].find(
+          (t) => t.id === tabId,
+        );
+        const title = tab?.userTitle || autoTitle(titleParts);
+        if (title) api.terminalSetTitle(tabId, title);
+      };
+      titleSaveTimer = setTimeout(() => saveTitle?.(), TITLE_SAVE_DELAY_MS);
+    };
 
     (async () => {
-      const id = await api.ptySpawn(sessionId, term.cols, term.rows);
+      const spawned = await api.ptySpawn(
+        sessionId,
+        term.cols,
+        term.rows,
+        tabId,
+        initialCommand,
+      );
+      const id = spawned.id;
       if (disposed) {
         api.ptyKill(id);
         return;
       }
       ptyId = id;
-      if (initialCommand) api.ptyWrite(id, typeAhead(initialCommand));
+      if (spawned.restored) {
+        // Queued ahead of the new shell's output (xterm writes in order).
+        // Until it's parsed, replies xterm makes to the old output's queries
+        // and titles the old output set are dropped (`replaying`).
+        replaying = true;
+        term.write(base64ToBytes(spawned.restored), () => {
+          replaying = false;
+        });
+        titleParts.restored = spawned.title;
+        retitle();
+      } else if (initialCommand) {
+        // Only on a new terminal: a restored one already typed it once.
+        api.ptyWrite(id, typeAhead(initialCommand));
+      }
+      // Empty titles don't count: the last real one stays.
+      term.onTitleChange((title) => {
+        const trimmed = title.trim();
+        if (replaying || !trimmed) return;
+        titleParts.osc = trimmed;
+        titleParts.restored = null;
+        retitle();
+      });
       unlistenData = await listen<string>(`pty://${id}/data`, (e) => {
         term.write(base64ToBytes(e.payload));
       });
+      unlistenStatus = await listen<TerminalStatus>(
+        `pty://${id}/status`,
+        (e) => {
+          titleParts.status = e.payload;
+          if (e.payload.running) titleParts.restored = null;
+          useAppStore.getState().setTerminalRunning(tabId, e.payload.running);
+          retitle();
+        },
+      );
       // Previously unlistened-to anywhere, so the shell dying (crash, `exit`
       // typed by the user, killed externally) just went silent with no
       // indication anything happened — see `pty.rs`'s `exit_event` doc
@@ -89,10 +186,11 @@ export default function TerminalPanel({
       // never reaches this handler.
       unlistenExit = await listen(`pty://${id}/exit`, () => {
         exited = true;
+        useAppStore.getState().setTerminalRunning(tabId, false);
         term.write("\r\n\x1b[90m[process exited]\x1b[0m\r\n");
       });
       term.onData((data) => {
-        if (!exited) api.ptyWrite(id, data);
+        if (!exited && !replaying) api.ptyWrite(id, data);
       });
     })();
 
@@ -110,6 +208,10 @@ export default function TerminalPanel({
       unwatchFonts();
       unlistenData?.();
       unlistenExit?.();
+      unlistenStatus?.();
+      clearTimeout(titleSaveTimer);
+      saveTitle?.();
+      useAppStore.getState().setTerminalRunning(tabId, false);
       if (ptyId) api.ptyKill(ptyId);
       term.dispose();
     };

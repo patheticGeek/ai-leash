@@ -277,6 +277,7 @@ mod tests {
             conversation_roots: Mutex::new(HashMap::new()),
             sub_agent_parents: Mutex::new(HashMap::new()),
             ptys: Mutex::new(HashMap::new()),
+            terminals: Default::default(),
             chat_sessions: Mutex::new(HashMap::new()),
             pending_permissions: Mutex::new(HashMap::new()),
             pending_elicitations: Mutex::new(HashMap::new()),

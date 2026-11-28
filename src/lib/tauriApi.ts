@@ -3,6 +3,35 @@ import { invoke } from "@tauri-apps/api/core";
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
 // Staged (copied into the app's attachments folder) as soon as it's added in
 // the composer; the message is sent with the ids.
+export interface PtySpawned {
+  id: string;
+  /** Base64 saved output plus the "restored from …" divider. */
+  restored: string | null;
+  /** The tab's last saved title. */
+  title: string | null;
+}
+
+/** `pty://{id}/status`: what an interactive terminal's shell is doing. */
+export interface TerminalStatus {
+  /** A program other than the shell is in the foreground. */
+  running: boolean;
+  /** Its command line (Linux only). */
+  program: string | null;
+  /** The shell's cwd, `~`-shortened (Linux only). */
+  cwd: string | null;
+}
+
+/** A terminal tab the user closed, in Recent terminals. */
+export interface ClosedTerminal {
+  id: string;
+  title: string | null;
+  cwd: string | null;
+  command: string | null;
+  lastCommand: string | null;
+  endedAt: number | null;
+  closedAt: number;
+}
+
 export type AttachmentKind = "image" | "text" | "binary";
 
 export interface Attachment {
@@ -602,8 +631,27 @@ export const api = {
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.
-  ptySpawn: (sessionId: string | null, cols: number, rows: number) =>
-    invoke<string>("pty_spawn", { sessionId, cols, rows }),
+  // `terminalId` (the tab's id) keeps its output across sessions; a tab
+  // that had saved output gets it back in `restored` (see `terminals.rs`).
+  ptySpawn: (
+    sessionId: string | null,
+    cols: number,
+    rows: number,
+    terminalId?: string,
+    command?: string,
+  ) =>
+    invoke<PtySpawned>("pty_spawn", {
+      sessionId,
+      cols,
+      rows,
+      terminalId,
+      command,
+    }),
+  terminalSetTitle: (terminalId: string, title: string) =>
+    invoke<void>("terminal_set_title", { terminalId, title }),
+  terminalClose: (terminalId: string) =>
+    invoke<void>("terminal_close", { terminalId }),
+  terminalListClosed: () => invoke<ClosedTerminal[]>("terminal_list_closed"),
   ptyWrite: (id: string, data: string) =>
     invoke<void>("pty_write", { id, data }),
   ptyResize: (id: string, cols: number, rows: number) =>

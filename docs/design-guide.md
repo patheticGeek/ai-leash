@@ -84,6 +84,8 @@ Ordered: when two conflict, the earlier one wins.
   Actions button. Only a control changes glyph (the top bar's Stop); a
   status icon keeps its glyph and shows state by colour alone
   (`RunIcon isStatusOnly`).
+  A terminal tab does the same: its `SquareTerminal` icon is amber while a
+  program runs in it, secondary at an idle prompt.
 - Code has one palette, the theme's `--color-syntax-*` tokens (set in the
   theme editor, dark mode: raised `#161617` background, dimmed comments and
   punctuation). Every code surface reads it: chat code blocks and tool
@@ -145,6 +147,12 @@ Use the stock variants only, by role:
   above it.
 - Both tab areas use the same `TabStrip`; a tab's decorations follow its
   kind, not the area it's in.
+- A tab's title is at most 32 characters; a longer one is cut with … and
+  shown in full in a tooltip below the tab.
+- A tab you can rename (terminals) opens a small rename `Dialog` on
+  double-click and from its right-click `ContextMenu` ("Rename terminal…",
+  "Use automatic title" once named, "Close terminal"). No inline editing in
+  the strip.
 
 ### Keyboard and search
 

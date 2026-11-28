@@ -22,6 +22,7 @@ mod projects;
 mod rate_limit;
 mod sub_agents;
 mod tasks;
+mod terminals;
 
 pub use acp_sessions::{
     delete_acp_agent_session_id, get_acp_agent_session_id, set_acp_agent_session_id, AgentSessionId,
@@ -60,6 +61,10 @@ pub use tasks::{
     set_parallel_main_checkout_tasks, set_task_conversation, set_task_engaged,
     task_for_conversation, update_task, AgentDefaults, BoardSummary, NewTask, Task, TaskPatch,
     TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
+};
+pub use terminals::{
+    close_terminal, list_closed_terminals, load_terminal, save_terminal_output, set_terminal_title,
+    start_terminal, ClosedTerminal, SavedTerminal,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s
@@ -146,6 +151,8 @@ impl Db {
             ",
         )
         .expect("failed to initialize history database schema");
+        conn.execute_batch(terminals::SCHEMA)
+            .expect("failed to initialize terminals table");
         // Legacy table `v1_legacy_columns`/`v2_conversation_graph` still
         // need to see — only created for a database that hasn't reached v3
         // yet (which drops it for good); see `DROPS_SUB_AGENTS_AT_VERSION`.

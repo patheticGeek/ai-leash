@@ -1,4 +1,5 @@
 import { Badge } from "@astryxdesign/core/Badge";
+import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { StackItem } from "@astryxdesign/core/Stack";
@@ -17,12 +18,12 @@ import {
   SortableContext,
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
-import { Play, X } from "lucide-react";
+import { Pencil, Play, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { type ReactNode, useRef, useState, type WheelEvent } from "react";
 import { useSubAgents } from "@/data/subAgents";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
-import { useAppStore, type WorkspaceTab } from "../../store";
+import { tabTitle, useAppStore, type WorkspaceTab } from "../../store";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
 import { useSortableTab } from "./TabDnd";
@@ -55,6 +56,9 @@ const styles = stylex.create({
     "--_tab-indicator-bottom": `calc(-1 * ((${spacingVars["--spacing-11"]} - ${sizeVars["--size-element-sm"]}) / 2 + ${borderVars["--border-width"]}))`,
   },
   dragging: { opacity: 0.4 },
+  // The context menu's trigger wrapper takes no box, so the tab stays a
+  // direct flex child of the strip.
+  menuTrigger: { display: "contents" },
   // A running tab's label until it's opened: a light sweeping across it.
   shining: {
     backgroundImage: `linear-gradient(100deg, ${DIM} 40%, ${BRIGHT} 50%, ${DIM} 60%)`,
@@ -120,6 +124,19 @@ function ActionTabIcon({ actionId }: { actionId: string }) {
   return <RunIcon action={action} neutralColor="secondary" isStatusOnly />;
 }
 
+// A terminal tab's icon: amber while a program runs in it, plain at an idle
+// prompt — the same tones as an Action's output tab (`RunIcon`).
+function TerminalTabIcon({ tabId }: { tabId: string }) {
+  const running = useAppStore((s) => !!s.terminalRunning[tabId]);
+  return (
+    <Icon
+      icon={SquareTerminal}
+      size="sm"
+      color={running ? "warning" : "secondary"}
+    />
+  );
+}
+
 // One tab of the strip: its kind's icon, then its title, then any status.
 // A Tab is a <button>, so a close IconButton can't go inside it (a button in
 // a button is invalid) and one beside it breaks the hover pill and the
@@ -147,8 +164,13 @@ function StripTab({
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const closeRef = useRef<HTMLElement>(null);
-  const { isDragging, ...sortable } = useSortableTab(tab.id);
-  const closeLabel = `Close ${tab.label}`;
+  const tabRef = useRef<HTMLElement | null>(null);
+  const { isDragging, ref: sortableRef, ...sortable } = useSortableTab(tab.id);
+  const setRenamingTabId = useAppStore((s) => s.setRenamingTabId);
+  const renameTab = useAppStore((s) => s.renameTab);
+  const title = tabTitle(tab);
+  const closeLabel = `Close ${title}`;
+  const isTerminal = tab.kind === "terminal";
   const icon =
     onClose && (isHovered || isFocused) ? (
       <>
@@ -184,17 +206,26 @@ function StripTab({
       </>
     ) : tab.kind === "action" && tab.path ? (
       <ActionTabIcon actionId={tab.path} />
+    ) : isTerminal ? (
+      <TerminalTabIcon tabId={tab.id} />
     ) : (
       <Icon icon={tabIcon(tab)} size="sm" color="secondary" />
     );
-  return (
+  const strip = (
     <Tab
       {...sortable}
+      ref={(el: HTMLElement | null) => {
+        sortableRef(el);
+        tabRef.current = el;
+      }}
       value={tab.id}
-      label={clip(tab.label)}
+      label={clip(title)}
       icon={icon}
       xstyle={[isShining && styles.shining, isDragging && styles.dragging]}
       endContent={status}
+      {...(isTerminal && {
+        onDoubleClick: () => setRenamingTabId(tab.id),
+      })}
       {...(onClose && {
         "aria-keyshortcuts": "Control+W",
         onPointerEnter: () => setIsHovered(true),
@@ -222,6 +253,52 @@ function StripTab({
         },
       })}
     />
+  );
+  // A clipped title shows in full on hover.
+  const withTooltip =
+    title.length > MAX_LABEL ? (
+      <>
+        {strip}
+        <Tooltip anchorRef={tabRef} content={title} placement="below" />
+      </>
+    ) : (
+      strip
+    );
+  if (!isTerminal) return withTooltip;
+  return (
+    <ContextMenu
+      label={`${title} actions`}
+      menuWidth="auto"
+      triggerAs="span"
+      triggerXstyle={styles.menuTrigger}
+      items={[
+        {
+          label: "Rename terminal…",
+          icon: <Pencil size={14} />,
+          onClick: () => setRenamingTabId(tab.id),
+        },
+        ...(tab.userTitle
+          ? [
+              {
+                label: "Use automatic title",
+                icon: <RotateCcw size={14} />,
+                onClick: () => renameTab(tab.id, null),
+              },
+            ]
+          : []),
+        ...(onClose
+          ? [
+              {
+                label: "Close terminal",
+                icon: <X size={14} />,
+                onClick: onClose,
+              },
+            ]
+          : []),
+      ]}
+    >
+      {withTooltip}
+    </ContextMenu>
   );
 }
 

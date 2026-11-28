@@ -47,6 +47,7 @@ export type {
   TabKind,
   WorkspaceTab,
 } from "./panelSlice";
+export { tabTitle } from "./panelSlice";
 export type { PermissionMode } from "./permissionSlice";
 export {
   permissionForSession,
