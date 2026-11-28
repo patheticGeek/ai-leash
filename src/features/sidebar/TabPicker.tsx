@@ -4,15 +4,11 @@ import { ClickableCard } from "@astryxdesign/core/ClickableCard";
 import { Grid } from "@astryxdesign/core/Grid";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { useQuery } from "@tanstack/react-query";
-import { History } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
-import { api, type ClosedTerminal } from "../../lib/tauriApi";
 import { type PanelTabKind, useAppStore } from "../../store";
 import { PICKER_TAB_KINDS } from "../tabs/tabKinds";
 
@@ -26,70 +22,6 @@ const styles = stylex.create({
   },
   tile: { minWidth: 0, textAlign: "start" },
 });
-
-// Closed terminals shown at once; the backend keeps a few more.
-const RECENT_SHOWN = 6;
-
-function ago(seconds: number): string {
-  const diff = Math.max(0, Date.now() / 1000 - seconds);
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} h ago`;
-  return new Date(seconds * 1000).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-// Terminals closed in this project, newest first: reopening one brings its
-// saved output back above a new shell, in a tab with its old title.
-function RecentTerminals() {
-  const projectRoot = useAppStore((s) => s.projectRoot);
-  const openIds = useAppStore((s) =>
-    [...s.chatTabs, ...s.panelTabs].map((t) => t.id).join("\n"),
-  );
-  const openPanelTab = useAppStore((s) => s.openPanelTab);
-  const { data } = useQuery({
-    queryKey: ["closed-terminals", projectRoot],
-    queryFn: api.terminalListClosed,
-    enabled: !!projectRoot,
-    staleTime: 0,
-  });
-  const open = new Set(openIds.split("\n"));
-  const terminals = (data ?? [])
-    .filter((t) => !open.has(t.id))
-    .slice(0, RECENT_SHOWN);
-  if (terminals.length === 0) return null;
-  const reopen = (t: ClosedTerminal) =>
-    openPanelTab("terminal", {
-      terminalId: t.id,
-      title: t.title ?? undefined,
-    });
-  return (
-    <VStack gap={1} width="100%">
-      <Text type="label" color="secondary">
-        Recent terminals
-      </Text>
-      <List density="compact">
-        {terminals.map((t) => (
-          <ListItem
-            key={t.id}
-            label={t.title || t.command || "Terminal"}
-            description={[
-              t.cwd,
-              t.lastCommand && t.lastCommand !== t.title ? t.lastCommand : null,
-              `ended ${ago(t.endedAt ?? t.closedAt)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            startContent={<Icon icon={History} size="sm" color="secondary" />}
-            onClick={() => reopen(t)}
-          />
-        ))}
-      </List>
-    </VStack>
-  );
-}
 
 export default function TabPicker({
   onPick,
@@ -140,7 +72,6 @@ export default function TabPicker({
             </ClickableCard>
           ))}
         </Grid>
-        <RecentTerminals />
       </VStack>
     </Center>
   );

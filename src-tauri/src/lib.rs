@@ -164,7 +164,7 @@ pub fn run() {
             pty::pty_kill,
             pty::terminal_set_title,
             pty::terminal_close,
-            pty::terminal_list_closed,
+            pty::terminal_prune,
             backend::registry::get_backends,
             backend::registry::import_backends,
             backend::registry::save_backend,

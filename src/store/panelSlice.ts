@@ -2,6 +2,7 @@ import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
+import { disposeTerminalSession } from "../lib/terminalSessions";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -166,6 +167,17 @@ export function withoutTabs(
   };
 }
 
+// Ends the terminals among `tabs` for good: their shells and saved output.
+// For tabs that are being thrown away (a closed tab, a deleted conversation,
+// an unsent new thread left behind).
+export function endTerminalTabs(tabs: WorkspaceTab[]) {
+  for (const t of tabs) {
+    if (t.kind !== "terminal") continue;
+    disposeTerminalSession(t.id);
+    void api.terminalClose(t.id);
+  }
+}
+
 export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
   if (kind === "file") return `file:${path}`;
   if (kind === "action") return `action:${path}`;
@@ -198,6 +210,18 @@ function savePersistedTabState(map: Record<string, PersistedTabState>) {
 }
 
 const persistedTabState = loadPersistedTabState();
+
+// Saved terminal output whose tab isn't among the saved tabs (a never-sent
+// new thread's terminals, say) can't come back; the backend drops it.
+void api
+  .terminalPrune(
+    Object.values(persistedTabState).flatMap((v) =>
+      [...(v.panelTabs ?? []), ...(v.chatTabs ?? [])]
+        .filter((t) => t.kind === "terminal")
+        .map((t) => t.id),
+    ),
+  )
+  .catch(() => {});
 
 export interface PanelSlice {
   settingsModalOpen: boolean;
@@ -248,10 +272,6 @@ export interface PanelSlice {
       path?: string;
       label?: string;
       command?: string;
-      /** Terminals: reopen this closed terminal (its saved output comes
-       * back above a new shell) instead of starting a new one. */
-      terminalId?: string;
-      title?: string;
     },
   ) => void;
   // A terminal's own title (from its shell, or derived — see
@@ -357,9 +377,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const id =
       kind === "file" || kind === "action"
         ? panelTabIdFor(kind, opts?.path)
-        : kind === "terminal" && opts?.terminalId
-          ? opts.terminalId
-          : panelTabIdFor(kind);
+        : panelTabIdFor(kind);
     if (tabAreaOf(get(), id)) {
       get().activateTab(id);
       return;
@@ -382,7 +400,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       path: opts?.path,
       command: opts?.command,
       label: opts?.label ?? defaultLabels[kind],
-      title: opts?.title,
     };
     set((s) => {
       const next = {
@@ -517,11 +534,11 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   },
 
   closeTab: (id) => {
-    // Closing a terminal on purpose sends it to Recent terminals; one that
-    // only unmounts (a conversation switch) keeps its place.
-    if (tabAreaOf(get(), id) && id.startsWith("terminal:")) {
-      void api.terminalClose(id);
-    }
+    // Closing a terminal ends its shell and forgets its saved output; only
+    // this does (a conversation switch leaves it running).
+    endTerminalTabs(
+      [...get().chatTabs, ...get().panelTabs].filter((t) => t.id === id),
+    );
     set((s) => withoutTabs(s, (t) => t.id === id));
     get().persistActiveSessionTabState();
   },
@@ -626,6 +643,18 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     }),
 
   forgetConversationPanelState: (sessionId) => {
+    // Its terminals end with it (the backend drops their saved output).
+    {
+      const s = get();
+      const tabs = [
+        ...(s.panelStateByConversation[sessionId]?.panelTabs ?? []),
+        ...(s.chatStateByConversation[sessionId]?.chatTabs ?? []),
+        ...(s.activeSessionId === sessionId
+          ? [...s.panelTabs, ...s.chatTabs]
+          : []),
+      ];
+      endTerminalTabs(tabs);
+    }
     set((s) => {
       const panelStateByConversation = { ...s.panelStateByConversation };
       const chatStateByConversation = { ...s.chatStateByConversation };

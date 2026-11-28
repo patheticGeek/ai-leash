@@ -63,8 +63,8 @@ pub use tasks::{
     TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
 };
 pub use terminals::{
-    close_terminal, list_closed_terminals, load_terminal, save_terminal_output, set_terminal_title,
-    start_terminal, ClosedTerminal, SavedTerminal,
+    delete_terminal, load_terminal, prune_terminals, save_terminal_output, set_terminal_title,
+    start_terminal, SavedTerminal,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s

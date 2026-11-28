@@ -43,9 +43,8 @@ pub struct PtySpawned {
 /// still-unsent new thread), the checkout currently shown.
 ///
 /// `terminal_id` is the tab's own id: its output is kept under it (see
-/// `terminals.rs`), and a tab reopening over saved output gets it back.
-/// `command` is what the tab was opened to type, kept for the Recent
-/// terminals list.
+/// `terminals.rs`), and a tab reopening over saved output (after a restart)
+/// gets it back.
 #[tauri::command]
 pub fn pty_spawn(
     app: AppHandle,
@@ -54,7 +53,6 @@ pub fn pty_spawn(
     cols: u16,
     rows: u16,
     terminal_id: Option<String>,
-    command: Option<String>,
 ) -> Result<PtySpawned, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
     let mut cmd = CommandBuilder::new(shell);
@@ -80,19 +78,7 @@ pub fn pty_spawn(
         .as_ref()
         .map(terminals::restore_prelude)
         .unwrap_or_default();
-    let project_root = match &session_id {
-        Some(id) => commands::get_conversation_root(state.inner(), id).map(|r| r.project_root),
-        None => commands::get_root_path(state.inner()),
-    };
-    if let Ok(root) = &project_root {
-        db::start_terminal(
-            &state.db,
-            &terminal_id,
-            &root.to_string_lossy(),
-            session_id.as_deref(),
-            command.as_deref().filter(|c| !c.trim().is_empty()),
-        );
-    }
+    db::start_terminal(&state.db, &terminal_id, session_id.as_deref());
     let live = terminals::LiveTerminal::new(terminal_id, prelude.clone());
     let tap_live = live.clone();
     let exit_live = live.clone();
@@ -185,11 +171,11 @@ fn spawn_pty(
     let data_event = format!("pty://{}/data", id);
     // Fires once the reader hits EOF/an error — either the process actually
     // exited, or `pty_kill` closed the pty out from under it, since either
-    // way there's nothing left to read. `TerminalPanel.tsx` is the one
+    // way there's nothing left to read. `lib/terminalSessions.ts` is the one
     // consumer that cares (an interactive shell going silent with no
-    // explanation); it unsubscribes before calling `pty_kill` itself on
-    // unmount, same as its `data_event` listener, so a deliberate close
-    // never shows a stray "process exited". `ActionTerminalTab.tsx` doesn't
+    // explanation); it unsubscribes before calling `pty_kill` itself when
+    // its tab is closed, same as its `data_event` listener, so a deliberate
+    // close never shows a stray "process exited". `ActionTerminalTab.tsx` doesn't
     // listen to this — it gets running/stopped status from the Actions list,
     // which `run.rs` keeps current via `on_exit`.
     let exit_event = format!("pty://{}/exit", id);
@@ -319,25 +305,22 @@ pub fn pty_kill(state: State<AppState>, id: String) -> Result<(), String> {
 }
 
 /// A terminal tab's title changed (the user's name, or what its shell set);
-/// `TerminalPanel.tsx` debounces it. Kept for the restored tab and the
-/// Recent terminals list.
+/// `lib/terminalSessions.ts` debounces it. Kept for the tab's restore.
 #[tauri::command]
 pub fn terminal_set_title(state: State<AppState>, terminal_id: String, title: String) {
     db::set_terminal_title(&state.db, &terminal_id, &title);
 }
 
-/// The user closed a terminal tab: its saved output moves to Recent
-/// terminals (see `db/terminals.rs`).
+/// The user closed a terminal tab: its saved output is deleted, so it isn't
+/// restored (the tab kills its shell itself, through `pty_kill`).
 #[tauri::command]
 pub fn terminal_close(state: State<AppState>, terminal_id: String) {
-    db::close_terminal(&state.db, &terminal_id);
+    db::delete_terminal(&state.db, &terminal_id);
 }
 
-/// The current project's closed terminals, newest first.
+/// At startup: forgets saved output of every terminal tab not in `keep`
+/// (the app's saved tabs) and not running now.
 #[tauri::command]
-pub fn terminal_list_closed(state: State<AppState>) -> Vec<db::ClosedTerminal> {
-    match commands::get_root_path(state.inner()) {
-        Ok(root) => db::list_closed_terminals(&state.db, &root.to_string_lossy()),
-        Err(_) => Vec::new(),
-    }
+pub fn terminal_prune(app: AppHandle, state: State<AppState>, keep: Vec<String>) {
+    db::prune_terminals(&state.db, &keep, &terminals::live_ids(&app));
 }

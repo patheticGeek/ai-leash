@@ -81,9 +81,12 @@ to plain when the shell is idle at a prompt, matching an Action's output tab.
 
 ## Output across sessions
 
-A terminal keeps its output. If AI Leash restarts, or you switch to another
-conversation and back, its tabs come back with their earlier output shown
-above a new shell prompt, under a dimmed line such as
+A terminal runs until you close its tab or quit AI Leash. Switching to another
+conversation leaves it running: whatever it's doing carries on, and when you
+come back the tab shows the same shell with everything it printed meanwhile.
+
+When AI Leash restarts, its terminal tabs come back with their earlier output
+shown above a new shell prompt, under a dimmed line such as
 **— restored from Nov 28, 14:03; previous session ended —**. The old shell
 and anything running in it are gone; only the output is kept. A restored tab
 keeps its last title until the new shell sets one, and a command it was
@@ -92,14 +95,9 @@ opened with isn't typed again.
 Each terminal keeps about the last 256 KB of output. It's saved every few
 seconds while output arrives, when the shell ends, and when the app quits.
 
-Closing a terminal tab moves it to **Recent terminals**, at the bottom of the
-tab picker (**+**). Each entry shows its title, working directory, the last
-command seen running in it and when it ended; choose one to reopen it with its
-output restored above a new shell. AI Leash keeps the last 20 closed
-terminals per project. Deleting a conversation deletes its terminals.
-
-Terminals opened in a new thread that's never sent aren't remembered as open
-tabs; when their shell ends they go to Recent terminals instead.
+Closing a terminal tab ends its shell and discards its output; it doesn't
+come back. Deleting a conversation ends its terminals the same way, and so
+does leaving a new thread you never sent, since its tabs aren't kept.
 
 ## Run a command from the chat
 
@@ -143,7 +141,8 @@ The terminal is a convenient place to verify or complement the agent's work:
 
 Terminal sessions belong to the project and conversation you are working in,
 so you can keep your command-line work next to the relevant agent
-conversation.
+conversation. A conversation's terminals keep running while you work in
+another one.
 
 ## How it works
 
@@ -154,19 +153,26 @@ conversation.
   terminal's foreground process group with the shell's pid (running vs idle)
   and, on Linux, reads the program's command line and the shell's cwd from
   `/proc`, sending changes to the tab as `pty://{id}/status`.
+- The xterm and shell of each tab live in `src/lib/terminalSessions.ts`,
+  keyed by tab id, not in `TerminalPanel.tsx`: the panel only attaches the
+  terminal's element to its container, so its unmounting on a conversation
+  switch leaves both running. `disposeTerminalSession` ends one; the store
+  calls it (through `endTerminalTabs`) when a tab is closed, its conversation
+  deleted, or an unsent new thread is left.
 - A row is keyed by the tab's own id (`terminal:<uuid>`), which the tab keeps
-  in the saved tab state, so a restored tab finds its output. `pty_spawn`
-  takes that id; for a saved row it returns the old output plus the divider
-  (`restore_prelude`, which also resets modes the old output left on, such as
-  the alternate screen and mouse reporting) and the last title.
-  `TerminalPanel.tsx` writes it before the new shell's output and ignores
-  xterm's replies and title changes while it's parsed.
-- Titles: `TerminalPanel` derives the automatic title and stores it on the tab
-  (`title`); a rename sets `userTitle`. `tabTitle()` in `panelSlice.ts` picks
-  between them and the tab's `label`. The shown title is saved to the row,
-  debounced by a second, for restores and Recent terminals.
-- Closing a tab calls `terminal_close` (sets `closed_at`, trims to
-  `CLOSED_KEPT`); an unmount from a conversation switch doesn't.
+  in the saved tab state, so after a restart the tab finds its output.
+  `pty_spawn` takes that id; for a saved row it returns the old output plus
+  the divider (`restore_prelude`, which also resets modes the old output left
+  on, such as the alternate screen and mouse reporting) and the last title.
+  The new terminal writes it before the shell's output and ignores xterm's
+  replies and title changes while it's parsed.
+- Titles: `terminalSessions.ts` derives the automatic title and stores it on
+  the tab (`title`); a rename sets `userTitle`. `tabTitle()` in
+  `panelSlice.ts` picks between them and the tab's `label`. The shown title
+  is saved to the row, debounced by a second, for the restore.
+- Closing a tab calls `terminal_close`, which deletes its row. At startup the
+  app sends the terminal tab ids it has saved to `terminal_prune`, which
+  drops every other row (a never-sent thread's terminals, say).
 - Action terminals don't use any of this; they keep their last run's output as
   described in [Actions](./actions.md). Agents can't read terminal titles or
   output.

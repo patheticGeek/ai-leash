@@ -1,16 +1,17 @@
-//! Interactive terminal tabs' memory: each one's scrollback, cwd and last
-//! program, kept in memory while its shell runs and written to the
+//! Interactive terminal tabs' memory: each one's scrollback, kept in memory
+//! while its shell runs and written to the
 //! `terminals` table (`db/terminals.rs`) every `FLUSH_EVERY` ticks, when the
-//! shell ends, and when the app exits, never per output chunk. A tab that
-//! mounts again over a saved row (an app restart, switching back to its
-//! conversation) gets that output back above its new shell, under a
-//! "restored from …" divider (`restore_prelude`).
+//! shell ends, and when the app exits, never per output chunk. A shell lives
+//! until its tab is closed or the app quits (switching conversations keeps
+//! it running, see `lib/terminalSessions.ts`); after a restart the tab gets
+//! its saved output back above a new shell, under a "restored from …"
+//! divider (`restore_prelude`).
 //!
 //! One background thread (`ensure_poller`) also watches what each shell is
 //! doing: the terminal's foreground process group against the shell's own
 //! pid says whether a program is running, and on Linux `/proc` gives that
 //! program's command line and the shell's cwd. Changes go to the tab as
-//! `pty://{id}/status` (`TerminalPanel.tsx`), which titles the tab from them
+//! `pty://{id}/status` (`lib/terminalSessions.ts`), which titles the tab from them
 //! when nothing has set a title and marks it running.
 //!
 //! Action terminals aren't tracked here; `run.rs` keeps their last run.
@@ -48,7 +49,6 @@ struct LiveState {
     dirty: bool,
     ended: bool,
     status: Option<TerminalStatus>,
-    last_command: Option<String>,
 }
 
 pub struct LiveTerminal {
@@ -133,26 +133,22 @@ pub fn register(app: &AppHandle, pty_id: &str, live: Arc<LiveTerminal>) {
 }
 
 fn save(app: &AppHandle, live: &LiveTerminal, ended: bool) {
-    let (buf, cwd, last_command) = {
+    let buf = {
         let mut s = live.state.lock().unwrap();
         if !s.dirty && !ended {
             return;
         }
         s.dirty = false;
-        (
-            s.buf.clone(),
-            s.status.as_ref().and_then(|st| st.cwd.clone()),
-            s.last_command.clone(),
-        )
+        s.buf.clone()
     };
-    db::save_terminal_output(
-        &app.state::<AppState>().db,
-        &live.terminal_id,
-        &buf,
-        cwd.as_deref(),
-        last_command.as_deref(),
-        ended,
-    );
+    db::save_terminal_output(&app.state::<AppState>().db, &live.terminal_id, &buf, ended);
+}
+
+/// Terminal ids with a shell running now.
+pub fn live_ids(app: &AppHandle) -> Vec<String> {
+    let state = app.state::<AppState>();
+    let map = state.terminals.by_pty.lock().unwrap();
+    map.values().map(|l| l.terminal_id.clone()).collect()
 }
 
 /// The shell's output has ended (it exited, or the tab killed it): writes
@@ -222,9 +218,6 @@ fn poll_loop(app: AppHandle) {
                 let mut s = live.state.lock().unwrap();
                 if s.ended {
                     continue;
-                }
-                if status.running && status.program.is_some() {
-                    s.last_command = status.program.clone();
                 }
                 let changed = s.status.as_ref() != Some(&status);
                 if changed {

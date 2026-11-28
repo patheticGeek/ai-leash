@@ -21,17 +21,6 @@ export interface TerminalStatus {
   cwd: string | null;
 }
 
-/** A terminal tab the user closed, in Recent terminals. */
-export interface ClosedTerminal {
-  id: string;
-  title: string | null;
-  cwd: string | null;
-  command: string | null;
-  lastCommand: string | null;
-  endedAt: number | null;
-  closedAt: number;
-}
-
 export type AttachmentKind = "image" | "text" | "binary";
 
 export interface Attachment {
@@ -631,27 +620,20 @@ export const api = {
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.
-  // `terminalId` (the tab's id) keeps its output across sessions; a tab
-  // that had saved output gets it back in `restored` (see `terminals.rs`).
+  // `terminalId` (the tab's id) keeps its output across app restarts; a
+  // tab that had saved output gets it back in `restored` (see
+  // `terminals.rs`).
   ptySpawn: (
     sessionId: string | null,
     cols: number,
     rows: number,
     terminalId?: string,
-    command?: string,
-  ) =>
-    invoke<PtySpawned>("pty_spawn", {
-      sessionId,
-      cols,
-      rows,
-      terminalId,
-      command,
-    }),
+  ) => invoke<PtySpawned>("pty_spawn", { sessionId, cols, rows, terminalId }),
   terminalSetTitle: (terminalId: string, title: string) =>
     invoke<void>("terminal_set_title", { terminalId, title }),
   terminalClose: (terminalId: string) =>
     invoke<void>("terminal_close", { terminalId }),
-  terminalListClosed: () => invoke<ClosedTerminal[]>("terminal_list_closed"),
+  terminalPrune: (keep: string[]) => invoke<void>("terminal_prune", { keep }),
   ptyWrite: (id: string, data: string) =>
     invoke<void>("pty_write", { id, data }),
   ptyResize: (id: string, cols: number, rows: number) =>
