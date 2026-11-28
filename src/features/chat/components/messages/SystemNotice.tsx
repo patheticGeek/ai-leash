@@ -19,10 +19,6 @@ const remembered = new Map<string, boolean>();
 interface SystemNoticeProps {
   icon: ReactNode;
   label: string;
-  /** One-line preview shown after the label while closed. */
-  summary?: string;
-  /** Controls after the label, before Show/Hide (a sender link, Open). */
-  actions?: ReactNode;
   /** Whether the detail starts open. Defaults to closed. */
   isDefaultOpen?: boolean;
   /** Remembers the open state under this key for the session. */
@@ -39,8 +35,6 @@ interface SystemNoticeProps {
 export default function SystemNotice({
   icon,
   label,
-  summary,
-  actions,
   isDefaultOpen = false,
   persistKey,
   children,
@@ -60,9 +54,8 @@ export default function SystemNotice({
     <VStack gap={2} width="100%">
       <ChatSystemMessage icon={icon}>
         <Text type="supporting" color="secondary">
-          {summary && !isOpen ? `${label} · ${summary}` : label}
+          {label}
         </Text>
-        {actions}
         {hasDetail && (
           <Button
             variant="ghost"

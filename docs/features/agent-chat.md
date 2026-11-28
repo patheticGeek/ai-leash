@@ -103,9 +103,9 @@ read the result. It is never inside a group or a **Worked for** row.
 Once a reply is complete, everything the agent did before its closing
 message — thinking, tool calls and any text in between — folds into a single
 **Worked for** row showing how long the turn took and what it did ("1
-thought · 4 tools used · 2 messages · 3 sub-agents spawned"; only the counts
-that aren't zero, and a `spawn_sub_agent` call counts as the sub-agents it
-started rather than as a tool), so only your message and the agent's final
+thought · 4 tools used · 2 messages"; only the counts that aren't zero;
+sub-agents it started and messages it sent are lines of their own, never in
+the fold), so only your message and the agent's final
 summary stay on show. Click the row to see every step, grouped as it was
 while the agent worked, indented a little from the turn's edge (about half
 the **Worked for** label's indent) so they read as nested.

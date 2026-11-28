@@ -31,7 +31,7 @@ interface WorkSummaryProps {
 }
 
 // A finished turn's thinking, tool calls and intermediate text, folded into
-// one "Worked for <time> · 1 thought · 4 tools used · 2 sub-agents spawned"
+// one "Worked for <time> · 1 thought · 4 tools used · 2 messages"
 // `ChatToolCalls` row so the transcript shows just the user's message and
 // the reply's closing text (its summary/result). Its detail is the work itself, grouped as it was
 // while running (`ActivityGroup`s and intermediate replies). The row owns
