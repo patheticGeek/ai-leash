@@ -90,8 +90,8 @@ the incoming lines (see below) and opening into a bubble: **Message to**
 and the chat it went to, for a `send_message` (tagged **Not sent** if it
 failed), and one **Sub-agent started · *task*** line per sub-agent a
 `spawn_sub_agent` call started, the task linking to the sub-agent's
-transcript tab, with its status (**Running**, **Done**, **Failed**),
-opening to the task it was given. Each splits the
+transcript tab (**Sub-agent not started** if the call failed), opening to
+the task it was given; how it went is its result's line. Each splits the
 steps around it into separate groups and folds.
 
 A sub-agent's result, when it comes back, is a block of its own rather than

@@ -2,7 +2,7 @@ import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Bot, Send } from "lucide-react";
 import { useConversation, useConversations } from "@/data/conversations";
-import { type SubAgentTask, useSubAgents } from "@/data/subAgents";
+import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
 import type { PanelEntry } from "../../hooks/useChatStream";
@@ -76,19 +76,10 @@ function spawnedTasks(args: unknown): SpawnedTask[] {
   }));
 }
 
-const STATUS: Record<
-  SubAgentTask["status"],
-  { label: string; color: "blue" | "green" | "red" }
-> = {
-  running: { label: "Running", color: "blue" },
-  done: { label: "Done", color: "green" },
-  error: { label: "Failed", color: "red" },
-};
-
 // A `spawn_sub_agent` call as one `MessageLine` on the left per sub-agent
-// it started: "Sub-agent started · <task>", the task linking to its
-// transcript tab, and its status; opening the line shows the task it was
-// given. Which
+// it started: "Sub-agent started · <task>" (or "not started", if the call
+// failed), the task linking to its transcript tab; opening the line shows
+// the task it was given. How it went is its result's line, later. Which
 // sub-agent a task became is the call's live `subtasks` (in order), or,
 // once reloaded, the one of this chat's sub-agents with its description.
 export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
@@ -109,24 +100,15 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
               !claimed.has(s.subSessionId),
           )?.subSessionId;
         if (id) claimed.add(id);
-        const status = subAgents.find((s) => s.subSessionId === id)?.status;
-        const tag = status
-          ? STATUS[status]
-          : failed
-            ? { label: "Not started", color: "red" as const }
-            : undefined;
         return (
           <MessageLine
             key={id ?? `${entry.callId}:${i}`}
             isOutgoing
             icon={Bot}
-            label="Sub-agent started ·"
-            sender={<SubAgentName id={id} description={task.description} />}
-            tag={
-              tag ? (
-                <Token label={tag.label} size="sm" color={tag.color} />
-              ) : undefined
+            label={
+              failed && !id ? "Sub-agent not started ·" : "Sub-agent started ·"
             }
+            sender={<SubAgentName id={id} description={task.description} />}
             content={task.prompt}
             persistKey={`spawned:${entry.callId}:${i}`}
           />
