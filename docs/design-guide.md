@@ -229,9 +229,12 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Left is the agent's work; right is what comes into the chat. Your own
   messages are filled bubbles there. Anything that arrives from elsewhere
   (another chat's message or note, a sub-agent's result) goes on the right
-  too, as an `IncomingLine` (`features/chat/components/messages/`). Don't
+  too, as a `MessageLine` (`features/chat/components/messages/`); what the
+  agent sends elsewhere (a message to another chat, a sub-agent's task) is
+  the same line on the left, in its turn, at the turn's text edge
+  (`isOutgoing`), never folded into Worked for. Don't
   add a new centred line, card or bubble for it.
-- An incoming line is one line with no background or border, and none of
+- A message line is one line with no background or border, and none of
   the incoming text: its kind's icon in secondary text colour, which
   becomes the open/close chevron in primary colour while the line is
   hovered or its toggle has keyboard focus (it is the expand control; no

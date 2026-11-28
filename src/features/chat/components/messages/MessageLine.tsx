@@ -9,6 +9,7 @@ import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import Markdown from "../../../../ui/Markdown";
+import { turnInset } from "./turnInset";
 
 const styles = stylex.create({
   // The whole line toggles, so it reads as clickable.
@@ -20,7 +21,7 @@ const styles = stylex.create({
 // the session, so one stays as left when the transcript remounts.
 const remembered = new Map<string, boolean>();
 
-interface IncomingLineProps {
+interface MessageLineProps {
   /** Its kind's icon (lucide), shown until the line is hovered. */
   icon: LucideIcon;
   /** What it is: "Message from", "Note from", "Sub-agent finished". */
@@ -35,18 +36,23 @@ interface IncomingLineProps {
   content: string;
   /** Remembers the open state under this key for the session. */
   persistKey: string;
+  /** Something this chat sent (a message to another chat, a sub-agent's
+   *  task): on the left, in the agent's turn, at its text's edge. */
+  isOutgoing?: boolean;
 }
 
-// Something that came into this chat from elsewhere — another chat's
-// message or note, a sub-agent's result — as one line on the right, where
-// this chat's input sits, with no card around it and none of its text
-// shown: its kind's icon, what it is and who sent it. Hovering the line
-// (or focusing its toggle) turns the icon into the open/close chevron and
-// brightens it from the muted text colour. Clicking the line (or the
-// toggle, its keyboard control) opens the text under it in a filled bubble
-// like the user's own messages; the sender is its own link to that chat,
-// which doesn't toggle it.
-export default function IncomingLine({
+// A message between this chat and another — one that came in (another
+// chat's message or note, a sub-agent's result) on the right, where this
+// chat's input sits, or one it sent (`isOutgoing`: a `send_message`, a
+// sub-agent's task) on the left, in the agent's turn — as one line with no
+// card around it and none of its text shown: its kind's icon, what it is
+// and who it's from or to. Hovering the line (or focusing its toggle)
+// turns the icon into the open/close chevron and brightens it from the
+// muted text colour. Clicking the line (or the toggle, its keyboard
+// control) opens the text under it in a filled bubble (the user's on the
+// right, the agent's on the left); the sender or recipient is its own link
+// to that chat, which doesn't toggle it.
+export default function MessageLine({
   icon,
   label,
   sender,
@@ -54,7 +60,8 @@ export default function IncomingLine({
   actions,
   content,
   persistKey,
-}: IncomingLineProps) {
+  isOutgoing = false,
+}: MessageLineProps) {
   const [isOpen, setIsOpen] = useState(
     () => remembered.get(persistKey) ?? false,
   );
@@ -73,12 +80,14 @@ export default function IncomingLine({
   });
   const body = content.trim();
   return (
-    <VStack gap={1.5} width="100%" hAlign="end">
+    <VStack gap={1.5} width="100%" hAlign={isOutgoing ? "start" : "end"}>
       <HStack
         ref={rowRef}
         gap={1}
         vAlign="center"
-        xstyle={styles.row}
+        // On the left the line starts at the turn's text edge, like its tool
+        // rows; the bubble under it keeps its own padding to the same edge.
+        xstyle={[styles.row, isOutgoing && turnInset.inset]}
         onClick={clickable.onClick}
         onPointerDown={clickable.onPointerDown}
         onMouseEnter={() => setIsHovered(true)}

@@ -7,7 +7,7 @@ import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
 import type { PanelEntry } from "../../hooks/useChatStream";
-import IncomingLine from "./IncomingLine";
+import MessageLine from "./MessageLine";
 
 function argString(args: unknown, key: string): string | undefined {
   if (args && typeof args === "object" && !Array.isArray(args)) {
@@ -18,7 +18,7 @@ function argString(args: unknown, key: string): string | undefined {
 }
 
 // A sub-agent's finished result (`chat::record_sub_agent_result`) as an
-// `IncomingLine` on the right, outside any activity group or Worked-for
+// `MessageLine` on the right, outside any activity group or Worked-for
 // fold: "Sub-agent finished", its task, a Done/Failed tag and Open for its
 // transcript tab (`SubAgentChatTab`); the result shows only once the line
 // is opened.
@@ -37,7 +37,7 @@ export default function SubAgentResult({
     task?.status === "error" ||
     (task?.status !== "done" && isToolError(entry.result));
   return (
-    <IncomingLine
+    <MessageLine
       icon={Bot}
       label="Sub-agent finished"
       sender={

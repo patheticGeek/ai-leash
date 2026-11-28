@@ -65,6 +65,26 @@ export function isSubAgentResult(entry: PanelEntry): boolean {
   return entry.kind === "tool" && SUB_AGENT_RESULT.test(entry.name);
 }
 
+// A message this chat's agent sent another chat (`send_message`, under its
+// own name or an external agent's MCP name for it).
+const SEND_MESSAGE = /(^|[^a-z0-9])send_message($|[^a-z0-9_])/i;
+
+export function isOutgoingMessage(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && SEND_MESSAGE.test(entry.name);
+}
+
+// The `spawn_sub_agent` call that starts sub-agents (not their results).
+export function isSubAgentSpawn(entry: PanelEntry): boolean {
+  return isSubAgentEntry(entry) && !isSubAgentResult(entry);
+}
+
+// What this chat sends elsewhere — a message to another chat, sub-agents'
+// tasks — shown as lines of their own on the left (`Outgoing.tsx`), never
+// inside a group or a fold.
+export function isOutgoing(entry: PanelEntry): boolean {
+  return isOutgoingMessage(entry) || isSubAgentSpawn(entry);
+}
+
 // Groups runs of consecutive thinking/tool entries so the transcript can
 // show only the latest activity by default (see `ActivityGroup`) instead of
 // every individual step — a multi-step agent turn can otherwise bury the
@@ -84,7 +104,7 @@ export function groupActivity(
   for (const i of indices) {
     const entry = entries[i];
     const isActivity = entry.kind === "thinking" || entry.kind === "tool";
-    if (isActivity && !isSubAgentEntry(entry)) {
+    if (isActivity && !isSubAgentEntry(entry) && !isOutgoing(entry)) {
       const last = items[items.length - 1];
       if (last && last.kind === "activitygroup") {
         last.indices.push(i);
@@ -128,7 +148,9 @@ export function firstIndex(item: RenderItem): number {
 //
 // A sub-agent result is a boundary, like a user message or a note: it is a
 // `single` item of its own and never inside a fold, and the stretch before
-// it is a segment of its own. A segment that ends on reply text folds as
+// it is a segment of its own. So is what the agent sends elsewhere
+// (`isOutgoing`: a `send_message`, a `spawn_sub_agent`), so it stays on
+// show in a finished turn. A segment that ends on reply text folds as
 // above (the result usually starts the agent's next turn). One the result
 // cut into mid-work (no reply yet) folds too, with `replyIndex` null, once
 // the turn is no longer running — i.e. unless it is part of the in-flight
@@ -143,7 +165,8 @@ export function groupEntries(
   // A note arrives between turns, so it ends one like a user message does.
   const isUserText = (e: PanelEntry) =>
     (e.kind === "text" && e.role === "user") || e.kind === "note";
-  const isBoundary = (e: PanelEntry) => isUserText(e) || isSubAgentResult(e);
+  const isBoundary = (e: PanelEntry) =>
+    isUserText(e) || isSubAgentResult(e) || isOutgoing(e);
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
   let lastUser = -1;

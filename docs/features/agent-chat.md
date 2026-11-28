@@ -83,9 +83,15 @@ Three or more consecutive thinking and tool steps form a group, shown as its
 latest step with a muted **Show N more** under it (one or two steps in a row
 just show as their rows); click it to list the earlier steps above (the
 button becomes **Show less**). A group stays collapsed while it grows, so
-the newest step is always the one on show. Sub-agent steps are never part of
-a group: starting sub-agents (`spawn_sub_agent`) always gets a row of its
-own and splits the steps around it into separate groups.
+the newest step is always the one on show. Sub-agent steps and messages to
+other chats are never part of a group or a **Worked for** fold. What the
+agent sends elsewhere shows as lines on the left, in its turn, built like
+the incoming lines (see below) and opening into a bubble: **Message to**
+and the chat it went to, for a `send_message` (tagged **Not sent** if it
+failed), and one **Sub-agent started · *task*** line per sub-agent a
+`spawn_sub_agent` call started, with its status (**Running**, **Done**,
+**Failed**) and **Open**, opening to the task it was given. Each splits the
+steps around it into separate groups and folds.
 
 A sub-agent's result, when it comes back, is a block of its own rather than
 a tool row: an incoming line on the right (see below), **Sub-agent finished
@@ -102,15 +108,16 @@ started rather than as a tool), so only your message and the agent's final
 summary stay on show. Click the row to see every step, grouped as it was
 while the agent worked, indented a little from the turn's edge (about half
 the **Worked for** label's indent) so they read as nested.
-A sub-agent result ends the fold like a message does: the steps before it
+A sub-agent result ends the fold like a message does, and so do a
+sub-agent's start and a message the agent sends: the steps before it
 fold into their own **Worked** row (once the turn is over, and without a
 time if no reply came before the result), the result sits after it, and the
 steps after it fold into the next one. For example, a finished turn
 `[you, thought, read, spawn, grep, result, edit, reply]` shows as *you ·
-Worked (1 thought · 2 tools used · 1 sub-agent spawned) · Sub-agent finished
+Worked (1 thought · 1 tool used) · Sub-agent started · Worked (1 tool used) · Sub-agent finished
 · Worked for … (1 tool used) · reply*; while it is still running, the steps
-show as groups instead: *you · [thought, read] · spawn · [grep] · Sub-agent
-finished · [edit] · reply*.
+show as groups instead: *you · [thought, read] · Sub-agent started · [grep]
+· Sub-agent finished · [edit] · reply*.
 While the agent is still working, its steps stay visible as they happen. To
 keep every step on show instead, turn off **Collapse finished turns** in
 Settings > Chat.

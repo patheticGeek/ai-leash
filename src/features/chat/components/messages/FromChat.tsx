@@ -8,7 +8,7 @@ import { ArrowUpRight, Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
-import IncomingLine from "./IncomingLine";
+import MessageLine from "./MessageLine";
 
 const styles = stylex.create({
   number: { flexShrink: 0 },
@@ -87,7 +87,7 @@ export default function FromChat({ id }: { id: string }) {
 }
 
 // A message another chat sent (task chat ↔ project chat: a user-role
-// message with `from`, or a `board::messaging` note): an `IncomingLine` on
+// message with `from`, or a `board::messaging` note): an `MessageLine` on
 // the right, "Message from" / "Note from" and the sender linking to its
 // chat, its text hidden until the line is opened. A note is context this
 // chat's agent reads on its next turn, without one being started for it.
@@ -105,7 +105,7 @@ export function InterChatMessage({
   const { label } = useChatSource(from);
   const prefix = kind === "note" ? "Note from" : "Message from";
   return (
-    <IncomingLine
+    <MessageLine
       icon={Inbox}
       label={from ? prefix : `${prefix} ${label}`}
       sender={from ? <FromChat id={from} /> : undefined}
