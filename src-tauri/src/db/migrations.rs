@@ -27,7 +27,7 @@ const MIGRATIONS: &[Migration] = &[
     v8_drop_empty_project_chats,
     v9_rate_limits,
     v10_message_attachments,
-    v11_message_notice,
+    v11_follow_events,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -384,12 +384,17 @@ fn v10_message_attachments(conn: &Connection) {
         .expect("failed to add messages.attachments");
 }
 
-/// Which follow event a project chat's note records (#85): `started`,
-/// `taken_over` or `handed_back` — see `board::messaging::FollowEvent`.
-/// The UI shows those as a compact row instead of the note's text.
-fn v11_message_notice(conn: &Connection) {
-    conn.execute("ALTER TABLE messages ADD COLUMN notice TEXT", [])
-        .expect("failed to add messages.notice");
+/// Follow events (#85). `messages.notice`: which one a project chat's note
+/// records (`started`, `taken_over` or `handed_back` — see
+/// `board::messaging::FollowEvent`), which the UI shows as a compact row
+/// instead of the note's text. `projects.handback_summaries`: whether a
+/// handed-back task chat is asked to summarise its work, on by default.
+fn v11_follow_events(conn: &Connection) {
+    conn.execute_batch(
+        "ALTER TABLE messages ADD COLUMN notice TEXT;
+         ALTER TABLE projects ADD COLUMN handback_summaries INTEGER NOT NULL DEFAULT 1;",
+    )
+    .expect("failed to add the follow-event columns");
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {
@@ -524,6 +529,7 @@ mod tests {
                  launch_command TEXT NOT NULL, agent_session_id TEXT NOT NULL,
                  updated_at INTEGER NOT NULL, PRIMARY KEY (conversation_id, launch_command));
              CREATE TABLE rate_limit_resumes (conversation_id TEXT PRIMARY KEY);
+             CREATE TABLE projects (id TEXT PRIMARY KEY);
              INSERT INTO conversations (id, project_root, role, owner_conversation_id, created_at, updated_at)
                  VALUES ('empty', '/a', 'project', NULL, 1, 1),
                         ('used', '/b', 'project', NULL, 1, 1),

@@ -221,12 +221,15 @@ is **following** the task:
 - You can **hand a task back** with **Hand back to project chat** in its
   chat, and the project chat follows it again. If the task replied since
   the project chat last heard from it (you worked with it after taking it
-  over), the task chat is asked to summarise that work for the project
-  chat: what changed, where the task stands, what's left and anything for
-  the reviewer. It sends the summary with `send_message`, so it shows in
-  the project chat like any other message from the task. If it's in the
-  middle of a turn, the request waits until that turn ends. If the task
-  already reported, nothing is asked.
+  over), the task chat is asked for a very brief summary of that work for
+  the project chat: what changed, where the task stands, what's left and
+  anything for the reviewer, in a few short lines. It sends the summary
+  with `send_message`, so it shows in the project chat like any other
+  message from the task. If it's in the middle of a turn, the request
+  waits until that turn ends. If the task already reported, nothing is
+  asked. To skip summaries on a board, turn off **Summarise work when a
+  task is handed back** in its settings (the gear in the top bar); it's
+  on by default.
 
 The project chat is told once each time you start a task it follows, take
 one over or hand one back. Each is a note it reads on its next turn,

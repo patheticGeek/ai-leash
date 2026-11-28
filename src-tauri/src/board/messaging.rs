@@ -510,14 +510,16 @@ pub(crate) fn announce(app: &AppHandle, task: &db::Task, event: FollowEvent) {
 /// What a handed-back task chat is asked, when it replied since the project
 /// chat last heard from it.
 const SUMMARY_REQUEST: &str = "The user handed this task back to the project chat, which \
-     follows it again. Send the project chat a short summary of what you did while the user \
-     had it: what you changed, where the task stands now, what's left, and anything for the \
-     reviewer. Send it with send_message to \"project\", and don't start other work this turn.";
+     follows it again. Send the project chat a very brief summary (a few short lines, no \
+     detail it can read in the code) of what you did while the user had it: what changed, \
+     where the task stands, what's left, anything for the reviewer. Send it with \
+     send_message to \"project\" and don't start other work this turn.";
 
 /// The user hands `task` back to the project chat: it follows it again, is
 /// told so, and — if the task chat replied since the project chat last
-/// heard from it — gets a summary of that work, which the task chat is
-/// asked for (now, or once its current turn ends).
+/// heard from it, and the board hasn't turned summaries off — gets a brief
+/// summary of that work, which the task chat is asked for (now, or once
+/// its current turn ends).
 fn hand_back(app: &AppHandle, task: &db::Task) {
     let state = app.state::<AppState>();
     db::set_task_engaged(&state.db, &task.id, true);
@@ -529,7 +531,8 @@ fn hand_back(app: &AppHandle, task: &db::Task) {
     };
     let project_chat = db::ensure_project_chat(&state.db, &root);
     // Worked out before the note, which the project chat hears from it too.
-    let summarise = db::has_unreported_replies(&state.db, task_chat, &project_chat);
+    let summarise = db::handback_summaries(&state.db, &root)
+        && db::has_unreported_replies(&state.db, task_chat, &project_chat);
     announce(app, task, FollowEvent::HandedBack(summarise));
     if summarise {
         let _ = wake(app, task_chat, &project_chat, SUMMARY_REQUEST.to_string());
