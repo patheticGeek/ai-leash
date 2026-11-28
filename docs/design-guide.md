@@ -229,12 +229,14 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Left is the agent's work; right is what comes into the chat. Your own
   messages are filled bubbles there. Anything that arrives from elsewhere
   (another chat's message or note, a sub-agent's result) goes on the right
-  too, as an outlined `IncomingCard` (`features/chat/components/messages/`).
-  Don't add a new centred line or bubble for it.
-- An incoming card's header: kind icon, sender (a link to its chat, or the
-  sub-agent's task), at most one small `Token` tag (**Note**, Done/Failed),
-  then actions and the muted time. Its body is Markdown, cut to four lines
-  with **Show more** when long.
+  too, as an `IncomingLine` (`features/chat/components/messages/`). Don't
+  add a new centred line, card or bubble for it.
+- An incoming line is one line with no background or border, and none of
+  the incoming text: a chevron (it is the expand control; no Show/Hide
+  button), what it is ("Message from"), the sender as a link to its chat,
+  then at most one small `Token` tag (Done/Failed) and actions. Clicking the
+  line toggles it; opened, the text shows under it in a filled bubble like
+  the user's own messages.
 - Something the user did that the agent is told about (a follow event:
   "You took over #70") is a single muted line on the right, with no card,
   and the agent's text in a tooltip.

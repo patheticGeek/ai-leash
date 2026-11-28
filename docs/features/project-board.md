@@ -196,9 +196,9 @@ send messages of your own.
 The project chat and a task's chat can message each other. A task's chat
 sends progress, questions or blockers to the project chat; the project
 chat sends instructions or answers to a task by its number. A message from
-another chat shows on the right of the transcript as an outlined card
-headed by its sender (click it to open its chat), cut to a few lines with
-**Show more** when it's long. Ask the project chat things like "tell #12 to use the
+another chat shows on the right of the transcript as one line, **Message
+from** and its sender: click the sender to open its chat, or the rest of
+the line to read the message. Ask the project chat things like "tell #12 to use the
 new API" or "what's #9 waiting on?".
 
 What happens when a task's turn ends depends on whether the project chat

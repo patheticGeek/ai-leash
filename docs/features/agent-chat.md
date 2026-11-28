@@ -88,10 +88,10 @@ a group: starting sub-agents (`spawn_sub_agent`) always gets a row of its
 own and splits the steps around it into separate groups.
 
 A sub-agent's result, when it comes back, is a block of its own rather than
-a tool row: an incoming card on the right (see below) headed **Sub-agent ·
-*task*** with a green **Done** (or red **Failed**) tag and an **Open**
-button that opens the sub-agent's transcript in a tab, and the result text
-under it. It is never inside a group or a **Worked for** row.
+a tool row: an incoming line on the right (see below), **Sub-agent finished
+· *task*** with a green **Done** (or red **Failed**) tag and an **Open**
+button that opens the sub-agent's transcript in a tab. Open the line to
+read the result. It is never inside a group or a **Worked for** row.
 
 Once a reply is complete, everything the agent did before its closing
 message — thinking, tool calls and any text in between — folds into a single
@@ -134,17 +134,17 @@ accurate if you switch to another conversation while the agent works.
 Whatever comes into a chat from elsewhere sits on the right, with your own
 messages, since it's input to this chat's agent as well: messages from
 other chats (a task chat's message to the project chat or the other way
-round), notes another chat left, and sub-agents' results. Each is an
-outlined card, not the filled bubble of what you typed, as wide as a
-bubble can get. Its header has an icon, the sender as a link that opens
-that chat (**#42 · *title***, or **Project chat**), a muted **Note** tag
-for a note (context the agent reads on its next turn, without one being
-started), and the time. The message is under it as Markdown; a long one is
-cut to four lines with **Show more**, and whether you expanded it is
-remembered for the rest of the session. As the header narrows, the
-sender's title truncates with an ellipsis, and once there's no room for
-any of it the title and `·` drop, leaving just **#42** (a chat that isn't
-a task truncates its name instead); the link's tooltip has the full name.
+round), notes another chat left, and sub-agents' results. Each is one line
+with no card or background, and none of its text shows until you open it:
+a chevron, **Message from** (or **Note from**, for context the agent reads
+on its next turn without one being started) and the sender, **#42 ·
+*title*** or **Project chat**. Clicking the sender opens that chat;
+clicking anywhere else on the line, or the chevron, opens the message
+under it in a bubble like your own messages, and clicking again closes
+it. Whether you left one open is remembered for the rest of the session.
+As the line runs out of room, the sender's title truncates with an
+ellipsis while the task number always shows; the link's tooltip has the
+full name.
 In the project chat, the note that you started, took over or handed back a
 task it follows is a single small line on the right instead, saying what
 you did: **You started #85 · *title***, **You took over …** or **You

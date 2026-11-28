@@ -2,36 +2,18 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
-import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
-import {
-  ArrowUpRight,
-  Hand,
-  Inbox,
-  Play,
-  StickyNote,
-  Undo2,
-} from "lucide-react";
+import { ArrowUpRight, Hand, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
-import IncomingCard from "./IncomingCard";
-
-// Below this header width a task's title would have room for only a few
-// characters, so the sender shows just its number ("#42"). The container is
-// `IncomingCard`'s sender slot; StyleX compiles this at build time, so its
-// name is written out here rather than imported (only `.stylex.ts` exports
-// may be imported into `stylex.create`); keep the two in step.
-const NARROW = "@container chat-source (max-width: 200px)";
+import IncomingLine from "./IncomingLine";
 
 const styles = stylex.create({
   number: { flexShrink: 0 },
-  title: {
-    minWidth: 0,
-    flexShrink: 1,
-    display: { default: null, [NARROW]: "none" },
-  },
+  // A task's title gives way first when the line runs out of room.
+  title: { minWidth: 0, flexShrink: 1 },
 });
 
 interface ChatSource {
@@ -62,9 +44,9 @@ function useChatSource(id: string | null | undefined): ChatSource {
 }
 
 // The sender of an inter-chat message, as a link to that conversation. A
-// task shows "#42 · title" with the title truncating, and dropped once the
-// row is too narrow for any of it (`NARROW`), so the number always shows;
-// any other chat is its name, truncating. The tooltip has the full name.
+// task shows "#42 · title" with the title truncating, so the number always
+// shows; any other chat is its name, truncating. The tooltip has the full
+// name.
 export default function FromChat({ id }: { id: string }) {
   const { label, taskNumber, title } = useChatSource(id);
   const openConversation = useAppStore((s) => s.openConversation);
@@ -105,10 +87,10 @@ export default function FromChat({ id }: { id: string }) {
 }
 
 // A message another chat sent (task chat ↔ project chat: a user-role
-// message with `from`, or a `board::messaging` note): an `IncomingCard` on
-// the right, headed by its sender (linking to its chat) and, for a note,
-// a "Note" tag — a note is context this chat's agent reads on its next
-// turn, without one being started for it.
+// message with `from`, or a `board::messaging` note): an `IncomingLine` on
+// the right, "Message from" / "Note from" and the sender linking to its
+// chat, its text hidden until the line is opened. A note is context this
+// chat's agent reads on its next turn, without one being started for it.
 export function InterChatMessage({
   kind,
   from,
@@ -121,20 +103,11 @@ export function InterChatMessage({
   time: number;
 }) {
   const { label } = useChatSource(from);
+  const prefix = kind === "note" ? "Note from" : "Message from";
   return (
-    <IncomingCard
-      icon={<Icon icon={kind === "note" ? StickyNote : Inbox} size="sm" />}
-      sender={
-        from ? (
-          <FromChat id={from} />
-        ) : (
-          <Text type="supporting" color="secondary">
-            {label}
-          </Text>
-        )
-      }
-      tag={kind === "note" ? <Token label="Note" size="sm" /> : undefined}
-      time={time}
+    <IncomingLine
+      label={from ? prefix : `${prefix} ${label}`}
+      sender={from ? <FromChat id={from} /> : undefined}
       content={content}
       persistKey={`${kind}:${from}:${time}`}
     />
