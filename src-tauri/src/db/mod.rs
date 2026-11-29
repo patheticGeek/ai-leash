@@ -62,7 +62,14 @@ pub use tasks::{
     TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
 };
 
-pub struct Db(Mutex<Connection>);
+/// The connection, plus the streaming messages' text that `StreamingWrite`'s
+/// throttle hasn't written to their rows yet (message id → whole content so
+/// far). `load_messages` reads through it, so a transcript opened mid-stream
+/// shows the reply as it stands, not as of its last throttled write.
+pub struct Db(
+    Mutex<Connection>,
+    Mutex<std::collections::HashMap<i64, String>>,
+);
 
 fn db_path() -> PathBuf {
     crate::paths::versioned_file("history", "db")
@@ -182,7 +189,7 @@ impl Db {
             [],
         )
         .expect("failed to backfill conversation project ownership");
-        Db(Mutex::new(conn))
+        Db(Mutex::new(conn), Mutex::default())
     }
 }
 
