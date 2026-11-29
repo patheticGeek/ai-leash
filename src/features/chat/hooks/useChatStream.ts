@@ -4,6 +4,7 @@ import {
   forgetPrefetchedConversationHistory,
   getPrefetchedConversationHistory,
 } from "../../../data/conversationHistory";
+import { qk } from "../../../data/keys";
 import {
   appendAttachment,
   appendChunk,
@@ -18,6 +19,8 @@ import {
   updateToolArgs,
 } from "../../../lib/chatEntries";
 import { createFrameBatcher, type FrameBatcher } from "../../../lib/frameBatch";
+import type { GeneratingState } from "../../../lib/generatingQuery";
+import { queryClient } from "../../../lib/queryClient";
 import { type Attachment, api, type FollowNotice } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 
@@ -126,6 +129,21 @@ export function useChatStream(
     pending.current?.flush();
     setEntriesNow(update);
   }, []);
+  // Opened while a turn was running: the saved transcript it started from
+  // was read before the `chat://` listeners below were registered, so any
+  // chunk emitted in between never reached `entries` (switch away mid-reply,
+  // come back, and the reply could stop at its first word). The turn's
+  // `done` re-reads the transcript once, when the backend has written all of
+  // it — see the `done` listener.
+  const [openedMidTurn] = useState(
+    () =>
+      sessionId !== null &&
+      !startedAsNewThread &&
+      (queryClient.getQueryData<GeneratingState>(qk.generating(sessionId))
+        ?.active ??
+        false),
+  );
+  const resyncOnDone = useRef(openedMidTurn);
   // Until this is true an empty `entries` means "not loaded yet", not "no
   // messages" — `ChatEntryList` holds off on its empty state until then.
   const [historyLoaded, setHistoryLoaded] = useState(
@@ -303,6 +321,22 @@ export function useChatStream(
     // No `done` handler needed here for `sending` — that's derived from the
     // backend-driven `generating` global state instead (see `ChatPanel.tsx`),
     // which is cleared right alongside `done`/`error` in `run_with_cancellation`.
+    // `done` only matters to a transcript opened mid-turn (`resyncOnDone`):
+    // the backend has saved the whole turn by then, so the saved copy
+    // replaces whatever the live stream missed before it was listened to.
+    unlistens.push(
+      listen(`chat://${sessionId}/done`, () => {
+        if (!resyncOnDone.current) return;
+        resyncOnDone.current = false;
+        api
+          .loadConversationHistory(sessionId)
+          .then((messages) => {
+            const saved = messagesToEntries(messages);
+            if (saved.length > 0) update(() => saved);
+          })
+          .catch(() => {});
+      }),
+    );
     unlistens.push(
       listen<string>(`chat://${sessionId}/error`, (e) => {
         setError(e.payload);

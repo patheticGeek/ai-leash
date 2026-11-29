@@ -153,6 +153,9 @@ pub fn update_streaming_message(db: &Db, message_id: i64, content: &str) {
         "UPDATE messages SET content = ?1 WHERE id = ?2",
         params![content, message_id],
     );
+    // Cleared under the connection lock, so `load_messages` never pairs
+    // this newer row with the older unsaved copy.
+    db.1.lock().unwrap().remove(&message_id);
 }
 
 /// Sets a streaming message's attachments — the images an ACP agent sent
@@ -211,6 +214,13 @@ impl StreamingWrite {
             self.write(db, content, now);
         } else {
             self.dirty = true;
+            // Held for `load_messages` until the next write: the row can
+            // otherwise sit behind for as long as the stream is quiet (the
+            // rest of a reply in one chunk, then a long wait for the turn
+            // to end), and a chat opened meanwhile would show only the start.
+            if let Some(id) = self.message_id {
+                db.1.lock().unwrap().insert(id, content.to_string());
+            }
         }
     }
 
@@ -247,6 +257,7 @@ pub fn finish_streaming_message(
         "UPDATE messages SET content = ?1, tool_calls = ?2 WHERE id = ?3",
         params![content, tool_calls_json, message_id],
     );
+    db.1.lock().unwrap().remove(&message_id);
 }
 
 /// Patches a persisted tool call's arguments in place. `persist_tool_call`
@@ -325,10 +336,18 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
             notice,
         })
     });
-    match rows {
-        Ok(iter) => iter.filter_map(Result::ok).collect(),
-        Err(_) => vec![],
-    }
+    let Ok(iter) = rows else { return vec![] };
+    // Streaming text not yet written (see `Db`'s second field) — lock
+    // order connection → unsaved, the same as `StreamingWrite::write`.
+    let unsaved = db.1.lock().unwrap();
+    iter.filter_map(Result::ok)
+        .map(|mut m| {
+            if let Some(content) = unsaved.get(&m.id) {
+                m.content.clone_from(content);
+            }
+            m
+        })
+        .collect()
 }
 
 /// Every attachment id any message still references — what
@@ -441,6 +460,26 @@ mod tests {
                 r.get(0)
             })
             .unwrap()
+    }
+
+    #[test]
+    fn load_messages_shows_streaming_text_the_throttle_has_not_written() {
+        let db = temp_db();
+        let id = start_streaming_message(&db, "c", "/p", "assistant");
+        let mut write = StreamingWrite::new(Some(id));
+        let t0 = Instant::now();
+        let loaded = |db: &Db| load_messages(db, "c")[0].content.clone();
+
+        write.update_at(&db, "Both", t0);
+        write.update_at(&db, "Both parts are done.", t0 + Duration::from_millis(50));
+        // The row is still behind, but a load sees the whole reply so far.
+        assert_eq!(content_of(&db, id), "Both");
+        assert_eq!(loaded(&db), "Both parts are done.");
+
+        // Once written, the row is the source again.
+        write.flush(&db, "Both parts are done.");
+        update_streaming_message(&db, id, "rewritten");
+        assert_eq!(loaded(&db), "rewritten");
     }
 
     #[test]

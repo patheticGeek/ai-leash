@@ -138,6 +138,10 @@ items are joined by dots, *10:42 · Worked for 2m 10s · copy*, and the copy
 works, the end of its reply shows a spinner with **Working for** and the
 elapsed time (**Waiting** until it produces anything). The timing stays
 accurate if you switch to another conversation while the agent works.
+So does the reply: a conversation you open mid-reply shows the reply as far
+as it has got (the saved transcript includes text the throttled database
+write hasn't stored yet), and when the turn ends it re-reads the saved
+transcript once, to fill in anything that streamed while it was opening.
 
 Whatever comes into a chat from elsewhere sits on the right, with your own
 messages, since it's input to this chat's agent as well: messages from
