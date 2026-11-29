@@ -3,6 +3,26 @@ import { invoke } from "@tauri-apps/api/core";
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
 // Staged (copied into the app's attachments folder) as soon as it's added in
 // the composer; the message is sent with the ids.
+export interface PtySpawned {
+  id: string;
+  /** The tab's saved output (an xterm snapshot, base64). */
+  restored: string | null;
+  /** When the shell it came from ended (unix seconds). */
+  restoredEndedAt: number | null;
+  /** The tab's last saved title. */
+  title: string | null;
+}
+
+/** `pty://{id}/status`: what an interactive terminal's shell is doing. */
+export interface TerminalStatus {
+  /** A program other than the shell is in the foreground. */
+  running: boolean;
+  /** Its command line (Linux only). */
+  program: string | null;
+  /** The shell's cwd, `~`-shortened (Linux only). */
+  cwd: string | null;
+}
+
 export type AttachmentKind = "image" | "text" | "binary";
 
 export interface Attachment {
@@ -59,6 +79,8 @@ export interface Preferences {
   sidebarTaskChats: "all" | "top" | "hide";
   // Sidebar chats grouped under their project, or one flat list.
   sidebarLayout: "project" | "flat";
+  // Lines a terminal keeps above its screen (and saves for a restart).
+  terminalScrollbackLines: number;
 }
 
 export interface PreferencesSnapshot {
@@ -602,8 +624,22 @@ export const api = {
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.
-  ptySpawn: (sessionId: string | null, cols: number, rows: number) =>
-    invoke<string>("pty_spawn", { sessionId, cols, rows }),
+  // `terminalId` (the tab's id) keeps its output across app restarts; a
+  // tab that had saved output gets it back in `restored` (see
+  // `terminals.rs`).
+  ptySpawn: (
+    sessionId: string | null,
+    cols: number,
+    rows: number,
+    terminalId?: string,
+  ) => invoke<PtySpawned>("pty_spawn", { sessionId, cols, rows, terminalId }),
+  terminalSaveOutput: (terminalId: string, output: string) =>
+    invoke<void>("terminal_save_output", { terminalId, output }),
+  terminalSetTitle: (terminalId: string, title: string) =>
+    invoke<void>("terminal_set_title", { terminalId, title }),
+  terminalClose: (terminalId: string) =>
+    invoke<void>("terminal_close", { terminalId }),
+  terminalPrune: (keep: string[]) => invoke<void>("terminal_prune", { keep }),
   ptyWrite: (id: string, data: string) =>
     invoke<void>("pty_write", { id, data }),
   ptyResize: (id: string, cols: number, rows: number) =>

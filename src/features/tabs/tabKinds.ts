@@ -108,7 +108,10 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   terminal: {
     kind: "terminal",
     render: (tab) =>
-      createElement(TerminalPanel, { initialCommand: tab.command }),
+      createElement(TerminalPanel, {
+        tabId: tab.id,
+        initialCommand: tab.command,
+      }),
     mountMode: "keep-mounted-per-tab",
     openableFromPicker: true,
     label: "Terminal",

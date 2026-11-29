@@ -18,6 +18,7 @@ import { useAgentOpenFile } from "../features/sidebar/tabs/useAgentOpenFile";
 import { useFsChangeInvalidator } from "../features/sidebar/tabs/useFsDir";
 import { TabContentHost } from "../features/tabs/TabContent";
 import { TabDndProvider } from "../features/tabs/TabDnd";
+import TerminalRenameDialog from "../features/tabs/TerminalRenameDialog";
 import { useResizableWidth } from "../hooks/useResizableWidth";
 import { useShortcuts } from "../hooks/useShortcuts";
 import {
@@ -275,6 +276,7 @@ function App() {
         </TabDndProvider>
       </AppShell>
       <SettingsModal />
+      <TerminalRenameDialog />
       <AppCommandPalette
         commands={commands}
         isSidebarCollapsed={sidebarCollapse.isCollapsed}

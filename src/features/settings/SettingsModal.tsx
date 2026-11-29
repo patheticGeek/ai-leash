@@ -51,6 +51,7 @@ import CrashLogTab from "./tabs/CrashLogTab";
 import DebugSettingsTab from "./tabs/DebugSettingsTab";
 import EditorSettingsTab from "./tabs/EditorSettingsTab";
 import FontsSettingsTab from "./tabs/FontsSettingsTab";
+import TerminalSettingsTab from "./tabs/TerminalSettingsTab";
 
 const styles = stylex.create({
   sideNav: { flexShrink: 0 },
@@ -95,6 +96,8 @@ function PanelBody({
       return <FontsSettingsTab />;
     case "editor":
       return <EditorSettingsTab />;
+    case "terminal":
+      return <TerminalSettingsTab />;
     case "debug":
       return <DebugSettingsTab />;
     case "crashlog":

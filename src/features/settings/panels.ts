@@ -15,7 +15,9 @@ import {
   ListCollapse,
   MessagesSquare,
   MoveVertical,
+  ScrollText,
   SquareCode,
+  SquareTerminal,
   Type,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -25,6 +27,7 @@ export type PanelId =
   | "chat"
   | "fonts"
   | "editor"
+  | "terminal"
   | "debug"
   | "crashlog"
   | "about";
@@ -69,6 +72,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "External editor",
         icon: SquareCode,
         description: "What the top bar's Open button runs.",
+      },
+      {
+        id: "terminal",
+        label: "Terminal",
+        icon: SquareTerminal,
+        description: "How much output terminal tabs keep.",
       },
       {
         id: "debug",
@@ -170,6 +179,13 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "editor",
     icon: SquareCode,
     keywords: "ide vscode code zed cursor open",
+  },
+  {
+    title: "Terminal scrollback",
+    description: "Lines a terminal keeps and restores after a restart",
+    panel: "terminal",
+    icon: ScrollText,
+    keywords: "history buffer lines output shell",
   },
   {
     title: "Debug mode",
