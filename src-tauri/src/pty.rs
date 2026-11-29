@@ -32,8 +32,11 @@ pub(crate) type PtyExitCallback = Box<dyn FnOnce(Option<u32>) + Send + 'static>;
 #[serde(rename_all = "camelCase")]
 pub struct PtySpawned {
     id: String,
-    /// Base64, like `pty://{id}/data`.
+    /// The tab's saved output (an xterm snapshot, base64), to show above the
+    /// new shell.
     restored: Option<String>,
+    /// When the shell that output came from ended (unix seconds).
+    restored_ended_at: Option<i64>,
     title: Option<String>,
 }
 
@@ -65,26 +68,18 @@ pub fn pty_spawn(
         cmd.cwd(dir);
     }
     let Some(terminal_id) = terminal_id else {
-        let id = spawn_pty(&app, &state, cmd, cols, rows, None, None, None)?;
+        let id = spawn_pty(&app, &state, cmd, cols, rows, None, None)?;
         return Ok(PtySpawned {
             id,
             restored: None,
+            restored_ended_at: None,
             title: None,
         });
     };
 
     let saved = db::load_terminal(&state.db, &terminal_id);
-    let prelude = saved
-        .as_ref()
-        .map(terminals::restore_prelude)
-        .unwrap_or_default();
     db::start_terminal(&state.db, &terminal_id, session_id.as_deref());
-    let live = terminals::LiveTerminal::new(
-        terminal_id,
-        prelude.clone(),
-        terminals::scrollback_lines(state.inner()),
-    );
-    let tap_live = live.clone();
+    let live = terminals::LiveTerminal::new(terminal_id);
     let exit_live = live.clone();
     let exit_app = app.clone();
     // Filled in once the pty id exists; the exit callback only runs after
@@ -98,7 +93,6 @@ pub fn pty_spawn(
         cols,
         rows,
         None,
-        Some(Box::new(move |data| tap_live.append(data))),
         Some(Box::new(move |_| {
             let id = exit_id_cb.lock().unwrap().clone();
             terminals::finish(&exit_app, &id, &exit_live);
@@ -106,10 +100,20 @@ pub fn pty_spawn(
     )?;
     *exit_id.lock().unwrap() = id.clone();
     terminals::register(&app, &id, live);
+    let (restored, restored_ended_at, title) = match saved {
+        Some(s) if !s.scrollback.is_empty() => (
+            Some(general_purpose::STANDARD.encode(&s.scrollback)),
+            Some(s.ended_at),
+            s.title,
+        ),
+        Some(s) => (None, None, s.title),
+        None => (None, None, None),
+    };
     Ok(PtySpawned {
         id,
-        restored: (!prelude.is_empty()).then(|| general_purpose::STANDARD.encode(&prelude)),
-        title: saved.and_then(|s| s.title),
+        restored,
+        restored_ended_at,
+        title,
     })
 }
 
@@ -136,15 +140,13 @@ pub(crate) fn spawn_command_pty(
     if let Some(dir) = cwd {
         cmd.cwd(dir);
     }
-    spawn_pty(app, state, cmd, 120, 30, Some(on_data), None, Some(on_exit))
+    spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
 }
 
 /// Shared by `pty_spawn` (interactive `$SHELL`) and `spawn_command_pty` (an
 /// Action's fixed command, with a callback that buffers output for
 /// `read_action`/backlog replay — see `actions.rs`). `on_data` takes the
-/// output instead of the `pty://{id}/data` event; `tap` sees it as well as
-/// the event (a terminal tab's saved scrollback, `terminals.rs`).
-#[allow(clippy::too_many_arguments)]
+/// output instead of the `pty://{id}/data` event.
 fn spawn_pty(
     app: &AppHandle,
     state: &State<AppState>,
@@ -152,7 +154,6 @@ fn spawn_pty(
     cols: u16,
     rows: u16,
     on_data: Option<PtyDataCallback>,
-    tap: Option<PtyDataCallback>,
     on_exit: Option<PtyExitCallback>,
 ) -> Result<String, String> {
     let pty_system = native_pty_system();
@@ -209,9 +210,6 @@ fn spawn_pty(
                     if let Some(cb) = &on_data {
                         cb(&buf[..n]);
                         continue;
-                    }
-                    if let Some(tap) = &tap {
-                        tap(&buf[..n]);
                     }
                     let encoded = general_purpose::STANDARD.encode(&buf[..n]);
                     if app_handle.emit(&data_event, encoded).is_err() {
@@ -313,6 +311,14 @@ pub fn pty_kill(state: State<AppState>, id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn terminal_set_title(state: State<AppState>, terminal_id: String, title: String) {
     db::set_terminal_title(&state.db, &terminal_id, &title);
+}
+
+/// A terminal tab's output, as its xterm serialized it — saved every few
+/// seconds while it changes and when the window closes
+/// (`lib/terminalSessions.ts`), and shown again after a restart.
+#[tauri::command]
+pub fn terminal_save_output(state: State<AppState>, terminal_id: String, output: String) {
+    db::save_terminal_output(&state.db, &terminal_id, output.as_bytes());
 }
 
 /// The user closed a terminal tab: its saved output is deleted, so it isn't

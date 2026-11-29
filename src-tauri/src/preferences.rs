@@ -50,7 +50,7 @@ pub struct Preferences {
     /// their own section above it.
     pub sidebar_layout: String,
     /// Lines a terminal tab keeps above its screen, also the most it saves
-    /// to restore after a restart (`terminals.rs`).
+    /// to restore after a restart (`lib/terminalSessions.ts`).
     pub terminal_scrollback_lines: u32,
 }
 

@@ -163,6 +163,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             pty::terminal_set_title,
+            pty::terminal_save_output,
             pty::terminal_close,
             pty::terminal_prune,
             backend::registry::get_backends,
@@ -242,9 +243,9 @@ pub fn run() {
             // pre-existing behavior): only Actions get this treatment
             // since they're the ones meant to run unattended.
             if let tauri::RunEvent::Exit = event {
-                // Terminal tabs' output is written now; their shells end
-                // with the app, and the tabs restore it next launch.
-                terminals::flush_all(app_handle);
+                // Terminal tabs' shells end with the app (their output was
+                // saved by the tabs as the window closed); stamp when.
+                terminals::finish_all(app_handle);
                 let state = app_handle.state::<AppState>();
                 let pty_ids: Vec<String> = state
                     .runs

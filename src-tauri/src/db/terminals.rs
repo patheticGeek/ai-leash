@@ -1,6 +1,6 @@
 //! `terminals` table access — each open interactive terminal tab's saved
-//! output (capped, see `terminals.rs`'s `SCROLLBACK_CAP`), title and when its
-//! shell last ended. Keyed by the tab's own id (`terminal:<uuid>` in
+//! output (an xterm snapshot its tab saves, see `lib/terminalSessions.ts`),
+//! title and when its shell last ended. Keyed by the tab's own id (`terminal:<uuid>` in
 //! `panelSlice.ts`), which the tab keeps across restarts, so after a restart
 //! the tab finds its own row. Closing the tab deletes the row
 //! (`delete_terminal`): a terminal the user closed isn't brought back. Action
@@ -62,16 +62,23 @@ pub fn start_terminal(db: &Db, id: &str, session_id: Option<&str>) {
     );
 }
 
-/// Periodic/final write of a live terminal's output; `ended` also stamps
-/// `ended_at`. A row already deleted (its tab was closed) stays deleted.
-pub fn save_terminal_output(db: &Db, id: &str, scrollback: &[u8], ended: bool) {
+/// A terminal's output as its tab's xterm serialized it (a snapshot of what
+/// it shows, not the raw stream). A row already deleted (its tab was closed)
+/// stays deleted.
+pub fn save_terminal_output(db: &Db, id: &str, scrollback: &[u8]) {
     let conn = db.0.lock().unwrap();
-    let ts = now();
     let _ = conn.execute(
-        "UPDATE terminals SET scrollback = ?2, updated_at = ?3,
-            ended_at = CASE WHEN ?4 THEN ?3 ELSE ended_at END
-         WHERE id = ?1",
-        params![id, scrollback, ts, ended],
+        "UPDATE terminals SET scrollback = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, scrollback, now()],
+    );
+}
+
+/// Its shell ended (exited, killed, or the app quit).
+pub fn end_terminal(db: &Db, id: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE terminals SET ended_at = ?2 WHERE id = ?1",
+        params![id, now()],
     );
 }
 
@@ -131,7 +138,7 @@ mod tests {
         let db = temp_db();
         assert!(load_terminal(&db, "t1").is_none());
         start_terminal(&db, "t1", Some("s1"));
-        save_terminal_output(&db, "t1", b"hello\r\n", false);
+        save_terminal_output(&db, "t1", b"hello\r\n");
         set_terminal_title(&db, "t1", "npm test");
         let saved = load_terminal(&db, "t1").unwrap();
         assert_eq!(saved.scrollback, b"hello\r\n");
@@ -140,7 +147,8 @@ mod tests {
         // Restarting keeps the output; a later write replaces it.
         start_terminal(&db, "t1", Some("s1"));
         assert_eq!(load_terminal(&db, "t1").unwrap().scrollback, b"hello\r\n");
-        save_terminal_output(&db, "t1", b"more", true);
+        save_terminal_output(&db, "t1", b"more");
+        end_terminal(&db, "t1");
         assert_eq!(load_terminal(&db, "t1").unwrap().scrollback, b"more");
     }
 
@@ -150,7 +158,8 @@ mod tests {
         start_terminal(&db, "t1", None);
         delete_terminal(&db, "t1");
         // The shell's last write lands after the close.
-        save_terminal_output(&db, "t1", b"late", true);
+        save_terminal_output(&db, "t1", b"late");
+        end_terminal(&db, "t1");
         assert!(load_terminal(&db, "t1").is_none());
     }
 

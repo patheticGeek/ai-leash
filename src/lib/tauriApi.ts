@@ -5,8 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 // the composer; the message is sent with the ids.
 export interface PtySpawned {
   id: string;
-  /** Base64 saved output plus the "restored from …" divider. */
+  /** The tab's saved output (an xterm snapshot, base64). */
   restored: string | null;
+  /** When the shell it came from ended (unix seconds). */
+  restoredEndedAt: number | null;
   /** The tab's last saved title. */
   title: string | null;
 }
@@ -631,6 +633,8 @@ export const api = {
     rows: number,
     terminalId?: string,
   ) => invoke<PtySpawned>("pty_spawn", { sessionId, cols, rows, terminalId }),
+  terminalSaveOutput: (terminalId: string, output: string) =>
+    invoke<void>("terminal_save_output", { terminalId, output }),
   terminalSetTitle: (terminalId: string, title: string) =>
     invoke<void>("terminal_set_title", { terminalId, title }),
   terminalClose: (terminalId: string) =>

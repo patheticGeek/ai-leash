@@ -1,5 +1,8 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FitAddon } from "@xterm/addon-fit";
+import { SerializeAddon } from "@xterm/addon-serialize";
 import { Terminal } from "@xterm/xterm";
 import { getPreferences, subscribePreferences } from "@/data/preferences";
 import { useAppStore } from "../store";
@@ -43,6 +46,9 @@ function commandTitle(command: string): string {
 const TITLE_SAVE_DELAY_MS = 1000;
 // How long a terminal's size must hold still before its shell starts.
 const START_SETTLE_MS = 150;
+// The longest a resize waits for a saved cursor to be restored (see
+// `cursorSavedAt`), for a program that saves it and never restores it.
+const MAX_RESIZE_HOLD_MS = 2000;
 
 interface TitleParts {
   osc: string | null;
@@ -66,11 +72,32 @@ function autoTitle(t: TitleParts): string | undefined {
   );
 }
 
+// How often a terminal whose output changed saves it; it also saves when
+// the window closes.
+const SAVE_EVERY_MS = 5000;
+// The most the window waits on those last saves before closing anyway.
+const CLOSE_SAVE_TIMEOUT_MS = 1500;
+
+// The line under a restored terminal's old output.
+function restoredDivider(endedAt: number | null): string {
+  const when = endedAt
+    ? new Date(endedAt * 1000).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "an earlier session";
+  return `\x1b[0m\r\n\x1b[2m— restored from ${when}; previous session ended —\x1b[0m\r\n`;
+}
+
 interface TerminalSession {
   term: Terminal;
   refit: () => void;
   retitle: () => void;
   dispose: () => void;
+  /** Saves its output if it changed since the last save. */
+  save: () => Promise<void>;
 }
 
 const sessions = new Map<string, TerminalSession>();
@@ -91,6 +118,16 @@ function createSession(
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  // Its saved output is a snapshot of what it shows (lines with their
+  // colours, no cursor moves), not the shell's raw output: replayed at
+  // another size, a prompt theme's raw redraws land in the wrong place and
+  // their erases wipe the lines above.
+  const serializer = new SerializeAddon();
+  term.loadAddon(serializer);
+  // New output since the last save. Only the live shell's output counts, so
+  // a terminal that was restored but hasn't started (its tab not shown yet)
+  // never overwrites its saved output with an empty one.
+  let dirty = false;
   term.open(container);
   // Ctrl+K (the command palette) goes to the app, not the shell.
   term.attachCustomKeyEventHandler(terminalKeyFilter);
@@ -149,12 +186,68 @@ function createSession(
       dims.rows > 0
     );
   };
+  // When a program last saved the cursor (ESC 7, or CSI s) without restoring
+  // it yet (ESC 8 / CSI u). Prompt themes do that around a redraw: p10k's
+  // instant prompt saves it at once, and restores it and erases below when
+  // zsh has finished loading, a second or more later. A resize in between
+  // reflows the screen under the saved position, the restore lands in the
+  // wrong place, and the erase wipes the output above the prompt (the
+  // restored output, after a restart). So a resize waits for the restore,
+  // up to `MAX_RESIZE_HOLD_MS`.
+  let cursorSavedAt: number | null = null;
+  let resizeHeld = false;
+  let resizeHoldTimer: ReturnType<typeof setTimeout> | undefined;
+  const releaseHeldResize = () => {
+    cursorSavedAt = null;
+    clearTimeout(resizeHoldTimer);
+    if (!resizeHeld) return;
+    resizeHeld = false;
+    // After the parser has finished the chunk (the erase that follows the
+    // restore belongs to the old size too).
+    setTimeout(() => refit(), 0);
+  };
+  const onSaveCursor = () => {
+    // The old output's saves are long over.
+    if (!replaying) cursorSavedAt = Date.now();
+    return false; // xterm still saves it
+  };
+  const onRestoreCursor = () => {
+    releaseHeldResize();
+    return false; // xterm still restores it
+  };
+  term.parser.registerEscHandler({ final: "7" }, onSaveCursor);
+  term.parser.registerEscHandler({ final: "8" }, onRestoreCursor);
+  // Without parameters: with them, CSI s sets left/right margins.
+  term.parser.registerCsiHandler({ final: "s" }, (params) =>
+    params.length === 0 || (params.length === 1 && params[0] === 0)
+      ? onSaveCursor()
+      : false,
+  );
+  term.parser.registerCsiHandler({ final: "u" }, (params) =>
+    params.length === 0 || (params.length === 1 && params[0] === 0)
+      ? onRestoreCursor()
+      : false,
+  );
+
   let started = false;
   let startTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
     // Detached (its conversation isn't on screen) or hidden: nothing to
     // measure.
     if (!isMeasurable()) return;
+    if (started && cursorSavedAt !== null) {
+      const waited = Date.now() - cursorSavedAt;
+      if (waited < MAX_RESIZE_HOLD_MS) {
+        resizeHeld = true;
+        clearTimeout(resizeHoldTimer);
+        resizeHoldTimer = setTimeout(
+          releaseHeldResize,
+          MAX_RESIZE_HOLD_MS - waited,
+        );
+        return;
+      }
+      cursorSavedAt = null;
+    }
     fit.fit();
     // The shell starts at the terminal's real size, the first time it has
     // one. Started at xterm's 80x24 default and resized a moment later, the
@@ -193,7 +286,8 @@ function createSession(
     if (spawned.restored) {
       // Queued ahead of the new shell's output (xterm writes in order).
       replaying = true;
-      term.write(base64ToBytes(spawned.restored), () => {
+      term.write(base64ToBytes(spawned.restored));
+      term.write(restoredDivider(spawned.restoredEndedAt), () => {
         replaying = false;
       });
       titleParts.restored = spawned.title;
@@ -215,7 +309,11 @@ function createSession(
     });
     const listeners = await Promise.all([
       listen<string>(`pty://${id}/data`, (e) => {
-        term.write(base64ToBytes(e.payload));
+        // Changed once xterm has parsed it: a save in between would
+        // serialize the screen without it and then think it was saved.
+        term.write(base64ToBytes(e.payload), () => {
+          dirty = true;
+        });
       }),
       listen<TerminalStatus>(`pty://${id}/status`, (e) => {
         titleParts.status = e.payload;
@@ -238,9 +336,23 @@ function createSession(
     }
   };
 
+  const save = async () => {
+    if (!dirty || disposed) return;
+    dirty = false;
+    const output = serializer.serialize({
+      scrollback: getPreferences().terminalScrollbackLines,
+      excludeAltBuffer: true,
+      excludeModes: true,
+    });
+    await api.terminalSaveOutput(tabId, output).catch(() => {
+      dirty = true;
+    });
+  };
+
   return {
     term,
     refit,
+    save,
     retitle: () => {
       if (titleParts.osc || titleParts.status || titleParts.restored) {
         retitle();
@@ -249,6 +361,7 @@ function createSession(
     dispose: () => {
       disposed = true;
       clearTimeout(startTimer);
+      clearTimeout(resizeHoldTimer);
       unwatchFonts();
       unwatchScrollback();
       for (const u of unlisten) u();
@@ -258,6 +371,28 @@ function createSession(
       term.dispose();
     },
   };
+}
+
+let saverStarted = false;
+function saveAll(): Promise<void> {
+  return Promise.all([...sessions.values()].map((s) => s.save())).then(
+    () => undefined,
+  );
+}
+
+// One timer for every terminal, and a last save when the window closes (the
+// app quitting ends the shells; their output comes back next launch).
+function startSaver() {
+  if (saverStarted) return;
+  saverStarted = true;
+  setInterval(() => void saveAll(), SAVE_EVERY_MS);
+  if (!isTauri()) return;
+  void getCurrentWindow().onCloseRequested(async () => {
+    await Promise.race([
+      saveAll(),
+      new Promise((resolve) => setTimeout(resolve, CLOSE_SAVE_TIMEOUT_MS)),
+    ]);
+  });
 }
 
 /** Shows tab `tabId`'s terminal in `container`, starting its shell the first
@@ -270,6 +405,7 @@ export function attachTerminalSession(
 ): () => void {
   let session = sessions.get(tabId);
   if (!session) {
+    startSaver();
     session = createSession(tabId, container, sessionId, initialCommand);
     sessions.set(tabId, session);
   } else if (session.term.element) {

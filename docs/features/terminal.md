@@ -95,8 +95,10 @@ opened with isn't typed again.
 Each terminal keeps the last 5,000 lines of output by default; change it in
 **Settings > Terminal > Scrollback** (1,000 to 100,000 lines). The same
 number of lines is what a terminal saves and shows again after a restart, and
-a change applies to open terminals too. Output is saved every few seconds
-while it arrives, when the shell ends, and when the app quits.
+a change applies to open terminals too. A terminal saves what it shows every
+few seconds while new output arrives, and once more when you close the AI
+Leash window. If the app is killed instead, the last few seconds may be
+missing next time.
 
 Closing a terminal tab ends its shell and discards its output; it doesn't
 come back. Deleting a conversation ends its terminals the same way, and so
@@ -149,35 +151,46 @@ another one.
 
 ## How it works
 
-- `src-tauri/src/terminals.rs` keeps each interactive terminal's output in
-  memory (capped at the `terminalScrollbackLines` preference, and at
-  `MAX_BYTES` whatever the line count) and writes it to the `terminals` table
-  (`db/terminals.rs`) every five seconds when it changed, when the shell ends
-  and on app exit — never per chunk. The same one-second poller compares the
-  terminal's foreground process group with the shell's pid (running vs idle)
-  and reads the program's command line and the shell's cwd through the
-  `sysinfo` crate (Linux and macOS), sending changes to the tab as `pty://{id}/status`.
-- The xterm and shell of each tab live in `src/lib/terminalSessions.ts`,
-  keyed by tab id, not in `TerminalPanel.tsx`: the panel only attaches the
-  terminal's element to its container, so its unmounting on a conversation
-  switch leaves both running. `disposeTerminalSession` ends one; the store
-  calls it (through `endTerminalTabs`) when a tab is closed, its conversation
+- What a terminal saves is a snapshot of what its xterm shows, made by
+  `@xterm/addon-serialize` in `src/lib/terminalSessions.ts`: its lines and
+  colours, up to the scrollback setting, without the alternate screen (a
+  full-screen program open at the time) or terminal modes. It isn't the
+  shell's raw output: prompt themes draw with cursor moves relative to the
+  screen size, and replayed at another size those land elsewhere and their
+  erases wipe the lines above. A terminal is marked changed once xterm has
+  parsed new output, and every terminal with changes saves every five
+  seconds (`SAVE_EVERY_MS`) through `terminal_save_output`, plus once when
+  the window closes (`onCloseRequested`, which is why the window capability
+  allows `core:window:allow-destroy`), into the `terminals` table
+  (`db/terminals.rs`). A terminal that came back but whose shell hasn't
+  started yet saves nothing, so it can't overwrite its saved output with an
+  empty one.
+- `src-tauri/src/terminals.rs` only tracks live shells: it stamps when each
+  one ended, for the divider, and a one-second poller compares the
+  terminal's foreground process group with the shell's pid (running vs
+  idle) and reads the program's command line and the shell's cwd through the
+  `sysinfo` crate (Linux and macOS), sending changes to the tab as
+  `pty://{id}/status`.
+- The xterm and shell of each tab live in `terminalSessions.ts`, keyed by tab
+  id, not in `TerminalPanel.tsx`: the panel only attaches the terminal's
+  element to its container, so its unmounting on a conversation switch
+  leaves both running. `disposeTerminalSession` ends one; the store calls it
+  (through `endTerminalTabs`) when a tab is closed, its conversation
   deleted, or an unsent new thread is left.
 - A terminal's shell starts the first time its tab is on screen and its
   size has held still for a moment (`START_SETTLE_MS`), at that size, not at
-  xterm's 80x24 default. A resize right after the shell starts makes prompt
-  themes that save and restore the cursor (p10k and others) restore a
-  position the resize moved and erase below it, which wiped the restored
-  output above the new prompt.
+  xterm's 80x24 default. And while a program has the cursor saved (ESC 7 or
+  CSI s) without restoring it yet, a resize waits for the restore, up to
+  `MAX_RESIZE_HOLD_MS`. Prompt themes such as p10k save the cursor as the
+  instant prompt appears and restore it, then erase below, once zsh has
+  loaded, a second or more later. A resize in between reflows the screen
+  under the saved position, and the erase wipes the lines above the prompt.
 - A row is keyed by the tab's own id (`terminal:<uuid>`), which the tab keeps
   in the saved tab state, so after a restart the tab finds its output.
-  `pty_spawn` takes that id; for a saved row it returns the old output plus
-  the divider (`restore_prelude`, which also resets modes the old output left
-  on, such as mouse reporting, and leaves the alternate screen only if the
-  old output ended in it: leaving it otherwise jumps the cursor to the top
-  and the new prompt's erase-below wipes the restored text) and the last title.
-  The new terminal writes it before the shell's output and ignores xterm's
-  replies and title changes while it's parsed.
+  `pty_spawn` takes that id; for a saved row it returns the saved snapshot,
+  when its shell ended and the last title. The new terminal writes the
+  snapshot and the divider before the shell's output, and ignores xterm's
+  replies and title changes while they're parsed.
 - Titles: `terminalSessions.ts` derives the automatic title and stores it on
   the tab (`title`); a rename sets `userTitle`. `tabTitle()` in
   `panelSlice.ts` picks between them and the tab's `label`. The shown title

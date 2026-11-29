@@ -1,18 +1,19 @@
-//! Interactive terminal tabs' memory: each one's scrollback, kept in memory
-//! while its shell runs and written to the
-//! `terminals` table (`db/terminals.rs`) every `FLUSH_EVERY` ticks, when the
-//! shell ends, and when the app exits, never per output chunk. A shell lives
-//! until its tab is closed or the app quits (switching conversations keeps
-//! it running, see `lib/terminalSessions.ts`); after a restart the tab gets
-//! its saved output back above a new shell, under a "restored from …"
-//! divider (`restore_prelude`).
+//! Interactive terminal tabs' live state on the Rust side. Their saved
+//! output isn't captured here: the tab's xterm serializes what it shows
+//! (`lib/terminalSessions.ts`) and saves that through `terminal_save_output`
+//! into the `terminals` table (`db/terminals.rs`). A snapshot of the screen,
+//! not the raw byte stream: replaying a shell's raw output at another size
+//! misplaces its cursor moves (prompt themes redraw with them), and the
+//! erases that follow wipe the lines above. A shell lives until its tab is
+//! closed or the app quits; this module stamps when it ended, for the
+//! "restored from …" divider after a restart.
 //!
-//! One background thread (`ensure_poller`) also watches what each shell is
-//! doing: the terminal's foreground process group against the shell's own
-//! pid says whether a program is running, and `sysinfo` gives that
-//! program's command line and the shell's cwd (Linux and macOS). Changes go to the tab as
-//! `pty://{id}/status` (`lib/terminalSessions.ts`), which titles the tab from them
-//! when nothing has set a title and marks it running.
+//! One background thread (`ensure_poller`) watches what each shell is doing:
+//! the terminal's foreground process group against the shell's own pid says
+//! whether a program is running, and `sysinfo` gives that program's command
+//! line and the shell's cwd (Linux and macOS). Changes go to the tab as
+//! `pty://{id}/status`, which titles the tab from them when nothing has set
+//! a title and marks it running.
 //!
 //! Action terminals aren't tracked here; `run.rs` keeps their last run.
 
@@ -25,13 +26,7 @@ use std::time::Duration;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::{AppHandle, Emitter, Manager};
 
-/// A ceiling on output kept per terminal, whatever the line setting: a few
-/// very long lines (minified output, a progress bar redrawn in place) can't
-/// make one terminal's saved copy huge.
-const MAX_BYTES: usize = 16 * 1024 * 1024;
 const TICK: Duration = Duration::from_secs(1);
-/// Flush dirty scrollback every this many ticks.
-const FLUSH_EVERY: u32 = 5;
 const MAX_PROGRAM_LEN: usize = 120;
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -47,12 +42,6 @@ pub struct TerminalStatus {
 
 #[derive(Default)]
 struct LiveState {
-    buf: Vec<u8>,
-    /// Line breaks in `buf`.
-    lines: usize,
-    /// Lines kept: Settings > Terminal > Scrollback, re-read every tick.
-    cap_lines: usize,
-    dirty: bool,
     ended: bool,
     status: Option<TerminalStatus>,
 }
@@ -63,23 +52,11 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
-    pub fn new(terminal_id: String, seed: Vec<u8>, cap_lines: usize) -> Arc<Self> {
-        let mut state = LiveState {
-            cap_lines,
-            ..Default::default()
-        };
-        append_capped(&mut state, &seed);
-        state.dirty = false;
+    pub fn new(terminal_id: String) -> Arc<Self> {
         Arc::new(Self {
             terminal_id,
-            state: Mutex::new(state),
+            state: Mutex::new(LiveState::default()),
         })
-    }
-
-    pub fn append(&self, data: &[u8]) {
-        let mut s = self.state.lock().unwrap();
-        append_capped(&mut s, data);
-        s.dirty = true;
     }
 }
 
@@ -88,116 +65,6 @@ impl LiveTerminal {
 pub struct LiveTerminals {
     by_pty: Mutex<HashMap<String, Arc<LiveTerminal>>>,
     poller: OnceLock<()>,
-}
-
-fn count_lines(data: &[u8]) -> usize {
-    data.iter().filter(|&&b| b == b'\n').count()
-}
-
-/// Appends, then trims from the front, at a line break, once the buffer runs
-/// a quarter over its line cap (or over `MAX_BYTES`), so trimming isn't paid
-/// on every chunk.
-fn append_capped(s: &mut LiveState, data: &[u8]) {
-    s.buf.extend_from_slice(data);
-    s.lines += count_lines(data);
-    let cap = s.cap_lines.max(1);
-    if s.lines > cap + cap / 4 {
-        let drop = s.lines - cap;
-        let mut seen = 0;
-        if let Some(pos) = s.buf.iter().position(|&b| {
-            if b == b'\n' {
-                seen += 1;
-            }
-            seen == drop
-        }) {
-            s.buf.drain(..=pos);
-            s.lines -= drop;
-        }
-    }
-    if s.buf.len() > MAX_BYTES {
-        let mut cut = s.buf.len() - MAX_BYTES;
-        if let Some(nl) = s.buf[cut..].iter().position(|&b| b == b'\n') {
-            cut += nl + 1;
-        }
-        s.buf.drain(..cut);
-        s.lines = count_lines(&s.buf);
-    }
-}
-
-/// Whether `out` ends inside the alternate screen (a full-screen program
-/// such as vim or htop was still open): the last alternate-screen switch in
-/// it turned it on.
-fn ends_in_alt_screen(out: &[u8]) -> bool {
-    const SWITCHES: [(&[u8], bool); 6] = [
-        (b"\x1b[?1049h", true),
-        (b"\x1b[?1049l", false),
-        (b"\x1b[?1047h", true),
-        (b"\x1b[?1047l", false),
-        (b"\x1b[?47h", true),
-        (b"\x1b[?47l", false),
-    ];
-    SWITCHES
-        .iter()
-        .filter_map(|(seq, on)| {
-            out.windows(seq.len())
-                .rposition(|w| w == *seq)
-                .map(|pos| (pos, *on))
-        })
-        .max_by_key(|(pos, _)| *pos)
-        .is_some_and(|(_, on)| on)
-}
-
-fn strip_all(data: &[u8], find: &[u8], with: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len());
-    let mut i = 0;
-    while i < data.len() {
-        if data[i..].starts_with(find) {
-            out.extend_from_slice(with);
-            i += find.len();
-        } else {
-            out.push(data[i]);
-            i += 1;
-        }
-    }
-    out
-}
-
-/// Saved output to show above a new shell, ending in the divider; empty if
-/// nothing was saved. Undoes any mode the old output left on (alternate
-/// screen, mouse reporting, bracketed paste, colours) so the new shell
-/// starts on a clean terminal. The alternate screen is only left if the old
-/// output is in it: leaving it otherwise restores the saved cursor, which is
-/// the top-left corner, and the new prompt's erase-below then wipes the
-/// restored text.
-pub fn restore_prelude(saved: &db::SavedTerminal) -> Vec<u8> {
-    if saved.scrollback.is_empty() {
-        return Vec::new();
-    }
-    // Restores saved by an earlier build left the alternate screen whether
-    // or not it was on (see above); drop those, recognisable by the soft
-    // reset that followed.
-    let mut out = strip_all(&saved.scrollback, b"\x1b[?1049l\x1b[!p", b"\x1b[!p");
-    if ends_in_alt_screen(&out) {
-        out.extend_from_slice(b"\x1b[?1049l");
-    }
-    out.extend_from_slice(b"\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[0m");
-    let when = chrono::DateTime::from_timestamp(saved.ended_at, 0)
-        .map(|t| {
-            t.with_timezone(&chrono::Local)
-                .format("%b %-d, %H:%M")
-                .to_string()
-        })
-        .unwrap_or_else(|| "an earlier session".into());
-    out.extend_from_slice(
-        format!("\r\n\x1b[2m— restored from {when}; previous session ended —\x1b[0m\r\n")
-            .as_bytes(),
-    );
-    out
-}
-
-/// Settings > Terminal > Scrollback.
-pub fn scrollback_lines(state: &AppState) -> usize {
-    state.preferences.lock().unwrap().terminal_scrollback_lines as usize
 }
 
 pub fn register(app: &AppHandle, pty_id: &str, live: Arc<LiveTerminal>) {
@@ -211,18 +78,6 @@ pub fn register(app: &AppHandle, pty_id: &str, live: Arc<LiveTerminal>) {
     ensure_poller(app);
 }
 
-fn save(app: &AppHandle, live: &LiveTerminal, ended: bool) {
-    let buf = {
-        let mut s = live.state.lock().unwrap();
-        if !s.dirty && !ended {
-            return;
-        }
-        s.dirty = false;
-        s.buf.clone()
-    };
-    db::save_terminal_output(&app.state::<AppState>().db, &live.terminal_id, &buf, ended);
-}
-
 /// Terminal ids with a shell running now.
 pub fn live_ids(app: &AppHandle) -> Vec<String> {
     let state = app.state::<AppState>();
@@ -230,8 +85,8 @@ pub fn live_ids(app: &AppHandle) -> Vec<String> {
     map.values().map(|l| l.terminal_id.clone()).collect()
 }
 
-/// The shell's output has ended (it exited, or the tab killed it): writes
-/// it one last time and stops tracking it.
+/// The shell's output has ended (it exited, or the tab killed it): records
+/// when, and stops tracking it.
 pub fn finish(app: &AppHandle, pty_id: &str, live: &LiveTerminal) {
     {
         let mut s = live.state.lock().unwrap();
@@ -240,8 +95,8 @@ pub fn finish(app: &AppHandle, pty_id: &str, live: &LiveTerminal) {
         }
         s.ended = true;
     }
-    save(app, live, true);
     let state = app.state::<AppState>();
+    db::end_terminal(&state.db, &live.terminal_id);
     let mut map = state.terminals.by_pty.lock().unwrap();
     if map
         .get(pty_id)
@@ -251,8 +106,9 @@ pub fn finish(app: &AppHandle, pty_id: &str, live: &LiveTerminal) {
     }
 }
 
-/// App exit: every live terminal's output is written, marked ended.
-pub fn flush_all(app: &AppHandle) {
+/// App exit: every live terminal is marked ended. (Its output was saved by
+/// the tab when the window closed.)
+pub fn finish_all(app: &AppHandle) {
     let state = app.state::<AppState>();
     let all: Vec<(String, Arc<LiveTerminal>)> = state
         .terminals
@@ -276,15 +132,12 @@ fn ensure_poller(app: &AppHandle) {
 }
 
 fn poll_loop(app: AppHandle) {
-    let mut tick: u32 = 0;
     // Without it (it couldn't start) the running cue still works; only the
     // program and cwd are missing.
     let mut sys = System::new().ok();
     loop {
         std::thread::sleep(TICK);
-        tick = tick.wrapping_add(1);
         let state = app.state::<AppState>();
-        let cap_lines = scrollback_lines(&state);
         let all: Vec<(String, Arc<LiveTerminal>)> = state
             .terminals
             .by_pty
@@ -294,7 +147,6 @@ fn poll_loop(app: AppHandle) {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (pty_id, live) in all {
-            live.state.lock().unwrap().cap_lines = cap_lines;
             let Some(status) = read_status(&state, &pty_id, sys.as_mut()) else {
                 continue;
             };
@@ -312,17 +164,10 @@ fn poll_loop(app: AppHandle) {
             if changed {
                 let _ = app.emit(&format!("pty://{pty_id}/status"), &status);
             }
-            if tick.is_multiple_of(FLUSH_EVERY) {
-                save(&app, &live, false);
-            }
         }
     }
 }
 
-/// What a terminal's shell is doing: a program other than the shell in the
-/// terminal's foreground process group means one is running. The program's
-/// command line and the shell's cwd come from `sysinfo` (`/proc` on Linux,
-/// `proc_pidinfo`/`sysctl` on macOS).
 #[cfg(unix)]
 fn read_status(state: &AppState, pty_id: &str, sys: Option<&mut System>) -> Option<TerminalStatus> {
     let (shell, fg) = crate::pty::shell_and_foreground(state, pty_id)?;
@@ -437,56 +282,5 @@ mod tests {
         let me = sys.process(pid).expect("own process");
         assert!(program_line(me.cmd()).is_some());
         assert_eq!(me.cwd(), std::env::current_dir().ok().as_deref());
-    }
-
-    #[test]
-    fn caps_scrollback_by_lines() {
-        let mut s = LiveState {
-            cap_lines: 10,
-            ..Default::default()
-        };
-        for i in 0..100 {
-            append_capped(&mut s, format!("line {i}\n").as_bytes());
-        }
-        assert!(s.lines >= 10 && s.lines <= 12);
-        assert_eq!(s.lines, count_lines(&s.buf));
-        assert!(s.buf.starts_with(b"line "));
-        assert!(s.buf.ends_with(b"line 99\n"));
-    }
-
-    #[test]
-    fn leaves_the_alternate_screen_only_when_in_it() {
-        let saved = |bytes: &[u8]| db::SavedTerminal {
-            scrollback: bytes.to_vec(),
-            title: None,
-            ended_at: 0,
-        };
-        let plain = restore_prelude(&saved(b"$ ls\r\n"));
-        assert!(!plain.windows(7).any(|w| w == b"\x1b[?1049"));
-        let in_vim = restore_prelude(&saved(b"$ vim\r\n\x1b[?1049h~"));
-        assert!(in_vim.windows(8).any(|w| w == b"\x1b[?1049l"));
-        let after_vim = restore_prelude(&saved(b"\x1b[?1049hx\x1b[?1049l$ "));
-        assert_eq!(
-            after_vim.windows(7).filter(|w| *w == b"\x1b[?1049").count(),
-            2
-        );
-    }
-
-    #[test]
-    fn prelude_is_empty_without_output_and_ends_in_the_divider() {
-        let empty = db::SavedTerminal {
-            scrollback: Vec::new(),
-            title: None,
-            ended_at: 0,
-        };
-        assert!(restore_prelude(&empty).is_empty());
-        let saved = db::SavedTerminal {
-            scrollback: b"$ ls\r\n".to_vec(),
-            title: None,
-            ended_at: 1_700_000_000,
-        };
-        let text = String::from_utf8(restore_prelude(&saved)).unwrap();
-        assert!(text.starts_with("$ ls\r\n"));
-        assert!(text.contains("previous session ended"));
     }
 }
