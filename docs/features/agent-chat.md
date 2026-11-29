@@ -154,10 +154,13 @@ arrow. Clicking it opens that chat;
 clicking anywhere else on the line opens the message
 under it in a bubble like your own messages, and clicking again closes
 it. Whether you left one open is remembered for the rest of the session.
-As the line runs out of room, the sender's name truncates with an
-ellipsis; the link's tooltip has the full name.
+Each of these lines, incoming or outgoing, takes at most 60% of the
+transcript's width (the bubble it opens doesn't); as the line runs out of
+room, the sender's name truncates with an ellipsis, and the link's tooltip
+has the full name.
 In the project chat, the note that you started, took over or handed back a
-task it follows is a single small line on the right instead, saying what
+task it follows is a single small line on the right instead, capped at
+the same 60%, saying what
 you did: **You started #85 · *title***, **You took over …** or **You
 handed back …**, with the task linking to its chat and the text the agent
 got in the tooltip (see the project board's following rules).

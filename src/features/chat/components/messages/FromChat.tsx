@@ -2,6 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
+import * as stylex from "@stylexjs/stylex";
 import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
 import type { FollowNotice } from "../../../../lib/tauriApi";
@@ -71,6 +72,13 @@ export function InterChatMessage({
   );
 }
 
+const styles = stylex.create({
+  // At most 60% of the transcript's width, like a `MessageLine`; the task
+  // link truncates inside it.
+  followRow: { minWidth: 0, maxWidth: "60%" },
+  fixed: { flexShrink: 0 },
+});
+
 // What each follow event's line says before the task's link, and its icon.
 const FOLLOW_EVENTS: Record<
   FollowNotice,
@@ -83,7 +91,7 @@ const FOLLOW_EVENTS: Record<
 
 // The project chat's note that the user started, took over or handed back
 // a task it follows (`board::messaging::FollowEvent`): one small muted line
-// on the right, "You took over" and the task linking to its chat, in place
+// on the right, at most 60% wide, "You took over" and the task linking to its chat, in place
 // of the text the agent got (which its tooltip has).
 export function FollowEventRow({
   notice,
@@ -96,14 +104,21 @@ export function FollowEventRow({
 }) {
   const { label, icon } = FOLLOW_EVENTS[notice];
   return (
-    <HStack gap={1} vAlign="center" hAlign="end" width="100%">
-      <Icon icon={icon} size="sm" color="secondary" />
-      <Tooltip content={content} hasHoverIndication={false}>
-        <Text type="supporting" color="secondary" textWrap="nowrap">
-          {label}
-        </Text>
-      </Tooltip>
-      {from && <FromChat id={from} />}
+    <HStack hAlign="end" width="100%">
+      <HStack gap={1} vAlign="center" xstyle={styles.followRow}>
+        <Icon icon={icon} size="sm" color="secondary" />
+        <Tooltip content={content} hasHoverIndication={false}>
+          <Text
+            type="supporting"
+            color="secondary"
+            textWrap="nowrap"
+            xstyle={styles.fixed}
+          >
+            {label}
+          </Text>
+        </Tooltip>
+        {from && <FromChat id={from} />}
+      </HStack>
     </HStack>
   );
 }

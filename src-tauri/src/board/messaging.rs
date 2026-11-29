@@ -446,7 +446,8 @@ pub(crate) enum FollowEvent {
     /// The user took over a task chat the project chat followed.
     TakenOver,
     /// The user handed a task chat back. `true`: it was asked for a
-    /// summary of what it did meanwhile, which comes next.
+    /// summary of what it did meanwhile, which comes next — and the project
+    /// chat is told to answer that with a brief ack, not a restatement.
     HandedBack(bool),
 }
 
@@ -477,10 +478,13 @@ impl FollowEvent {
                      its replies come to you when its turns end."
                 );
                 if summary {
-                    text.push_str(
+                    text.push_str(&format!(
                         " It has been asked to summarise what it did while the user had it; \
-                         that summary comes to you next.",
-                    );
+                         that summary comes to you next. Reply to it very briefly, even just \
+                         \"Got it, I'm up to date on #{number}.\": don't restate it, re-plan \
+                         or message the task back, unless the summary asks for something or \
+                         needs action."
+                    ));
                 }
                 text
             }
@@ -777,6 +781,9 @@ mod tests {
         assert!(FollowEvent::HandedBack(true)
             .text(70, "Fix")
             .contains("summary comes to you next"));
+        assert!(FollowEvent::HandedBack(true)
+            .text(70, "Fix")
+            .contains("\"Got it, I'm up to date on #70.\""));
     }
 
     #[test]
