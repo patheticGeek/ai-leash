@@ -163,6 +163,12 @@ another one.
   switch leaves both running. `disposeTerminalSession` ends one; the store
   calls it (through `endTerminalTabs`) when a tab is closed, its conversation
   deleted, or an unsent new thread is left.
+- A terminal's shell starts the first time its tab is on screen and its
+  size has held still for a moment (`START_SETTLE_MS`), at that size, not at
+  xterm's 80x24 default. A resize right after the shell starts makes prompt
+  themes that save and restore the cursor (p10k and others) restore a
+  position the resize moved and erase below it, which wiped the restored
+  output above the new prompt.
 - A row is keyed by the tab's own id (`terminal:<uuid>`), which the tab keeps
   in the saved tab state, so after a restart the tab finds its output.
   `pty_spawn` takes that id; for a saved row it returns the old output plus

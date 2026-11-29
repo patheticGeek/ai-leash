@@ -41,6 +41,8 @@ function commandTitle(command: string): string {
 }
 
 const TITLE_SAVE_DELAY_MS = 1000;
+// How long a terminal's size must hold still before its shell starts.
+const START_SETTLE_MS = 150;
 
 interface TitleParts {
   osc: string | null;
@@ -129,10 +131,48 @@ function createSession(
     titleSaveTimer = setTimeout(() => saveTitle?.(), TITLE_SAVE_DELAY_MS);
   };
 
+  // Whether the terminal can be measured: on screen, in a container with a
+  // size (a background tab's is `display: none`).
+  const isMeasurable = () => {
+    const box = term.element?.parentElement;
+    // Layout size, not computed style: a `display: none` box still reports
+    // its styled height there.
+    if (!term.element?.isConnected || !box?.clientWidth || !box.clientHeight) {
+      return false;
+    }
+    const dims = fit.proposeDimensions();
+    return (
+      !!dims &&
+      Number.isFinite(dims.cols) &&
+      Number.isFinite(dims.rows) &&
+      dims.cols > 0 &&
+      dims.rows > 0
+    );
+  };
+  let started = false;
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
-    // Detached (its conversation isn't on screen): nothing to measure.
-    if (!term.element?.isConnected) return;
+    // Detached (its conversation isn't on screen) or hidden: nothing to
+    // measure.
+    if (!isMeasurable()) return;
     fit.fit();
+    // The shell starts at the terminal's real size, the first time it has
+    // one. Started at xterm's 80x24 default and resized a moment later, the
+    // prompt's own redraw for the new size (p10k and other themes save the
+    // cursor, then restore it and erase below) restores a position the
+    // resize moved, and erases the restored output above the new prompt.
+    // It waits for the size to hold still (a panel opening or a tab switch
+    // animates it) for the same reason.
+    if (!started) {
+      clearTimeout(startTimer);
+      startTimer = setTimeout(() => {
+        if (disposed || started || !isMeasurable()) return;
+        fit.fit();
+        started = true;
+        void start();
+      }, START_SETTLE_MS);
+      return;
+    }
     if (ptyId && !exited) api.ptyResize(ptyId, term.cols, term.rows);
   };
   const unwatchFonts = watchTerminalFonts(term, refit);
@@ -142,7 +182,7 @@ function createSession(
     }
   });
 
-  (async () => {
+  const start = async () => {
     const spawned = await api.ptySpawn(sessionId, term.cols, term.rows, tabId);
     const id = spawned.id;
     if (disposed) {
@@ -196,7 +236,7 @@ function createSession(
     } else {
       unlisten.push(...listeners);
     }
-  })();
+  };
 
   return {
     term,
@@ -208,6 +248,7 @@ function createSession(
     },
     dispose: () => {
       disposed = true;
+      clearTimeout(startTimer);
       unwatchFonts();
       unwatchScrollback();
       for (const u of unlisten) u();
