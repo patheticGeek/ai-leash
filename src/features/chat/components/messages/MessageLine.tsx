@@ -24,8 +24,10 @@ const styles = stylex.create({
     },
     minWidth: 0,
   },
-  // The whole line toggles, so it reads as clickable.
-  row: { cursor: "pointer", minWidth: 0, maxWidth: "100%" },
+  // The whole line toggles, so it reads as clickable. It takes at most 60%
+  // of the transcript's width, on either side; its sender link truncates
+  // inside that (the bubble it opens is not capped).
+  row: { cursor: "pointer", minWidth: 0, maxWidth: "60%" },
   fixed: { flexShrink: 0 },
 });
 

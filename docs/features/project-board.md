@@ -226,7 +226,11 @@ is **following** the task:
   the project chat: what changed, where the task stands, what's left and
   anything for the reviewer, in a few short lines. It sends the summary
   with `send_message`, so it shows in the project chat like any other
-  message from the task. If it's in the middle of a turn, the request
+  message from the task. The "handed back" note tells the project chat to
+  answer the summary very briefly, even just "Got it, I'm up to date on
+  #N.", without restating it, re-planning or messaging the task back
+  unless the summary asks for something or needs action. If the task is
+  in the middle of a turn, the request
   waits until that turn ends. If the task already reported, nothing is
   asked. To skip summaries on a board, turn off **Summarise work when a
   task is handed back** in its settings (the gear in the top bar); it's
@@ -238,7 +242,8 @@ naming the task and what changed, and doesn't start a turn of its own. A
 task the project chat started with `start_task` doesn't get the "started"
 note, since the project chat already knows, and neither does one started
 without the project chat following it. In the project chat's transcript
-each note is one small line on the right: **You started**, **You took
+each note is one small line on the right, at most 60% of the
+transcript's width: **You started**, **You took
 over** or **You handed back**, then the task (click it to open the task's
 chat). Hovering the words shows the text the agent got.
 
