@@ -9,8 +9,8 @@
 //!
 //! One background thread (`ensure_poller`) also watches what each shell is
 //! doing: the terminal's foreground process group against the shell's own
-//! pid says whether a program is running, and on Linux `/proc` gives that
-//! program's command line and the shell's cwd. Changes go to the tab as
+//! pid says whether a program is running, and `sysinfo` gives that
+//! program's command line and the shell's cwd (Linux and macOS). Changes go to the tab as
 //! `pty://{id}/status` (`lib/terminalSessions.ts`), which titles the tab from them
 //! when nothing has set a title and marks it running.
 //!
@@ -22,6 +22,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// A ceiling on output kept per terminal, whatever the line setting: a few
@@ -38,9 +39,9 @@ const MAX_PROGRAM_LEN: usize = 120;
 pub struct TerminalStatus {
     /// A program other than the shell holds the terminal's foreground.
     pub running: bool,
-    /// That program's command line (Linux only).
+    /// That program's command line (Linux and macOS).
     pub program: Option<String>,
-    /// The shell's cwd, `~`-shortened (Linux only).
+    /// The shell's cwd, `~`-shortened (Linux and macOS).
     pub cwd: Option<String>,
 }
 
@@ -276,6 +277,9 @@ fn ensure_poller(app: &AppHandle) {
 
 fn poll_loop(app: AppHandle) {
     let mut tick: u32 = 0;
+    // Without it (it couldn't start) the running cue still works; only the
+    // program and cwd are missing.
+    let mut sys = System::new().ok();
     loop {
         std::thread::sleep(TICK);
         tick = tick.wrapping_add(1);
@@ -291,7 +295,7 @@ fn poll_loop(app: AppHandle) {
             .collect();
         for (pty_id, live) in all {
             live.state.lock().unwrap().cap_lines = cap_lines;
-            let Some(status) = read_status(&state, &pty_id) else {
+            let Some(status) = read_status(&state, &pty_id, sys.as_mut()) else {
                 continue;
             };
             let changed = {
@@ -315,35 +319,71 @@ fn poll_loop(app: AppHandle) {
     }
 }
 
+/// What a terminal's shell is doing: a program other than the shell in the
+/// terminal's foreground process group means one is running. The program's
+/// command line and the shell's cwd come from `sysinfo` (`/proc` on Linux,
+/// `proc_pidinfo`/`sysctl` on macOS).
 #[cfg(unix)]
-fn read_status(state: &AppState, pty_id: &str) -> Option<TerminalStatus> {
+fn read_status(state: &AppState, pty_id: &str, sys: Option<&mut System>) -> Option<TerminalStatus> {
     let (shell, fg) = crate::pty::shell_and_foreground(state, pty_id)?;
-    let running = matches!((shell, fg), (Some(s), Some(f)) if f as u32 != s);
+    let fg = fg.and_then(|pid| u32::try_from(pid).ok());
+    let running = matches!((shell, fg), (Some(s), Some(f)) if f != s);
+    let pids: Vec<Pid> = [shell, fg.filter(|_| running)]
+        .into_iter()
+        .flatten()
+        .map(Pid::from_u32)
+        .collect();
+    let Some(sys) = sys else {
+        return Some(TerminalStatus {
+            running,
+            ..Default::default()
+        });
+    };
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&pids),
+        true,
+        ProcessRefreshKind::nothing()
+            .with_cmd(UpdateKind::Always)
+            .with_cwd(UpdateKind::Always),
+    );
+    let process = |pid: u32| sys.process(Pid::from_u32(pid));
     Some(TerminalStatus {
         running,
         program: if running {
-            fg.and_then(|pid| program_of(pid as u32))
+            fg.and_then(process).and_then(|p| program_line(p.cmd()))
         } else {
             None
         },
-        cwd: shell.and_then(cwd_of),
+        cwd: shell
+            .and_then(process)
+            .and_then(|p| p.cwd())
+            .map(|path| tilde(&path.to_string_lossy())),
     })
 }
 
+/// Windows isn't a build target (`tauri.conf.json` bundles deb and dmg), and
+/// its pseudo-console has no foreground process group to read.
 #[cfg(not(unix))]
-fn read_status(_state: &AppState, _pty_id: &str) -> Option<TerminalStatus> {
+fn read_status(
+    _state: &AppState,
+    _pty_id: &str,
+    _sys: Option<&mut System>,
+) -> Option<TerminalStatus> {
     None
 }
 
-#[cfg(unix)]
-fn program_of(pid: u32) -> Option<String> {
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let mut args = raw
-        .split(|&b| b == 0)
-        .filter(|a| !a.is_empty())
-        .map(|a| String::from_utf8_lossy(a).into_owned());
+/// `npm run dev` from `["/usr/bin/npm", "run", "dev"]`: the program's file
+/// name, then its arguments, cut to `MAX_PROGRAM_LEN`.
+fn program_line(cmd: &[std::ffi::OsString]) -> Option<String> {
+    let mut args = cmd
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .filter(|a| !a.is_empty());
     let first = args.next()?;
-    let name = first.rsplit('/').next().unwrap_or(&first).to_string();
+    let name = std::path::Path::new(&first)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or(first);
     let mut line = std::iter::once(name)
         .chain(args)
         .collect::<Vec<_>>()
@@ -352,12 +392,6 @@ fn program_of(pid: u32) -> Option<String> {
         line = line.chars().take(MAX_PROGRAM_LEN).collect();
     }
     Some(line)
-}
-
-#[cfg(unix)]
-fn cwd_of(pid: u32) -> Option<String> {
-    let path = std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
-    Some(tilde(&path.to_string_lossy()))
 }
 
 fn tilde(path: &str) -> String {
@@ -377,6 +411,33 @@ fn tilde(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn program_line_names_the_program_then_its_arguments() {
+        let cmd: Vec<std::ffi::OsString> = ["/usr/bin/npm", "run", "dev"]
+            .iter()
+            .map(Into::into)
+            .collect();
+        assert_eq!(program_line(&cmd).as_deref(), Some("npm run dev"));
+        assert_eq!(program_line(&[]), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reads_a_live_process_cmd_and_cwd() {
+        let mut sys = System::new().expect("sysinfo");
+        let pid = Pid::from_u32(std::process::id());
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            true,
+            ProcessRefreshKind::nothing()
+                .with_cmd(UpdateKind::Always)
+                .with_cwd(UpdateKind::Always),
+        );
+        let me = sys.process(pid).expect("own process");
+        assert!(program_line(me.cmd()).is_some());
+        assert_eq!(me.cwd(), std::env::current_dir().ok().as_deref());
+    }
 
     #[test]
     fn caps_scrollback_by_lines() {

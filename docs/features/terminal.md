@@ -68,10 +68,10 @@ tabs are easy to tell apart. The title comes from, in order:
    and programs such as vim, htop, ssh and tmux do. The tab follows them, for
    example from `npm run dev` back to `~/proj` when the command ends. Empty
    titles are ignored.
-3. **The program running in it** (Linux), when nothing has set a title.
+3. **The program running in it**, when nothing has set a title.
 4. **The command it was opened with**, for a terminal opened from a chat's
    **Open in a new terminal** button.
-5. **Its working directory** (Linux), shortened with `~`.
+5. **Its working directory**, shortened with `~`.
 
 Otherwise it keeps its "Terminal 2"-style name. Long titles are cut short on
 the tab and shown in full when you hover it.
@@ -155,8 +155,8 @@ another one.
   (`db/terminals.rs`) every five seconds when it changed, when the shell ends
   and on app exit — never per chunk. The same one-second poller compares the
   terminal's foreground process group with the shell's pid (running vs idle)
-  and, on Linux, reads the program's command line and the shell's cwd from
-  `/proc`, sending changes to the tab as `pty://{id}/status`.
+  and reads the program's command line and the shell's cwd through the
+  `sysinfo` crate (Linux and macOS), sending changes to the tab as `pty://{id}/status`.
 - The xterm and shell of each tab live in `src/lib/terminalSessions.ts`,
   keyed by tab id, not in `TerminalPanel.tsx`: the panel only attaches the
   terminal's element to its container, so its unmounting on a conversation
@@ -185,6 +185,9 @@ another one.
 - Closing a tab calls `terminal_close`, which deletes its row. At startup the
   app sends the terminal tab ids it has saved to `terminal_prune`, which
   drops every other row (a never-sent thread's terminals, say).
+- Platforms: everything here works on Linux and macOS, the two the app is
+  built for. Windows isn't a build target; there the pseudo-console has no
+  foreground process group, so a tab would get no running cue.
 - Action terminals don't use any of this; they keep their last run's output as
   described in [Actions](./actions.md). Agents can't read terminal titles or
   output.
