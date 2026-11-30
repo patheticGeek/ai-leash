@@ -19,10 +19,15 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
-import { type TabArea, useAppStore, type WorkspaceTab } from "../../store";
+import {
+  type TabArea,
+  tabTitle,
+  useAppStore,
+  type WorkspaceTab,
+} from "../../store";
 import { tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
-import { clipTitle, tabIcon, tabTitle } from "./tabKinds";
+import { clipTitle, tabIcon } from "./tabKinds";
 
 const styles = stylex.create({
   // As big as the tab picked up (DragOverlay sizes itself to it), with no

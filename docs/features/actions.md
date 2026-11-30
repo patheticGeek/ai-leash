@@ -78,8 +78,14 @@ An Action whose command ends on its own shows **Exited** instead. If the
 command failed (a non-zero exit code), its dot turns red and the state shows
 the code, for example **Exited 1**.
 
+Whichever way a run ends, its terminal gets one last line saying so, on a
+line of its own: `[action exited] exit code: 0` (or just `[action exited]`
+if the code couldn't be read), `[action failed] exit code: 1` in red for a
+non-zero code, or `[action stopped] exit code: 137` after a stop. The
+stopped and exited lines are dimmed. `read_action` returns the line too.
+
 The last run's output is kept after it stops or exits, until the Action runs
-again. An agent can still read it with `read_action`, which also reports the
+again or AI Leash quits; it's held in memory, not saved across restarts. An agent can still read it with `read_action`, which also reports the
 run's status and exit code, and can ask for only the output that arrived
 since its previous read.
 

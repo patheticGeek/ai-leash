@@ -120,7 +120,10 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   terminal: {
     kind: "terminal",
     render: (tab) =>
-      createElement(TerminalPanel, { initialCommand: tab.command }),
+      createElement(TerminalPanel, {
+        tabId: tab.id,
+        initialCommand: tab.command,
+      }),
     mountMode: "keep-mounted-per-tab",
     openableFromPicker: true,
     label: "Terminal",
@@ -192,11 +195,8 @@ const MAX_TITLE = 32;
 export const clipTitle = (title: string) =>
   title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title;
 
-/** A tab's title: its label, or "Board" for the primary tab of a project's
- * board view (`isBoard`). */
-export function tabTitle(tab: WorkspaceTab, isBoard = false): string {
-  return isBoard && tab.kind === "primary" ? "Board" : tab.label;
-}
+/** Whether a title is long enough that `clipTitle` cuts it. */
+export const isClippedTitle = (title: string) => title.length > MAX_TITLE;
 
 /** The icon before a tab's title: its kind's, `fileIcon` for a file, or the
  * board's for the primary tab of a project's board view (`isBoard`). */

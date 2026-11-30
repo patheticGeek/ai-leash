@@ -122,6 +122,8 @@ pub struct AppState {
     /// parent — ids themselves are opaque and never parsed.
     pub sub_agent_parents: Mutex<HashMap<String, String>>,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
+    /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
+    pub terminals: crate::terminals::LiveTerminals,
     pub chat_sessions: Mutex<HashMap<String, Vec<ChatMessage>>>,
     pub pending_permissions: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     /// Open ACP `elicitation/create` forms, keyed by request id — see

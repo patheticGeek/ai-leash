@@ -57,6 +57,20 @@ impl RunOutput {
         }
     }
 
+    /// Ends the output with a dimmed (or, for a failure, red) status line,
+    /// on a line of its own, e.g. `[action failed] exit code: 1`. It's what
+    /// the user sees at the bottom of the Action's terminal once the run is
+    /// over, and `read_action` returns it too.
+    pub fn append_end_line(&mut self, text: &str, is_failure: bool) {
+        let starts_line = self.bytes.last().is_none_or(|&b| b == b'\n');
+        let color = if is_failure { "31" } else { "90" };
+        let line = format!(
+            "{}\x1b[{color}m{text}\x1b[0m\r\n",
+            if starts_line { "" } else { "\r\n" }
+        );
+        self.append(line.as_bytes());
+    }
+
     /// Offset just past the last byte captured so far.
     pub fn end(&self) -> u64 {
         self.dropped + self.bytes.len() as u64
@@ -120,6 +134,15 @@ impl Run {
         self.status = RunStatus::Exited;
         self.exit_code = exit_code;
         self.ended_at = Some(at);
+        match exit_code {
+            Some(0) => self
+                .output
+                .append_end_line("[action exited] exit code: 0", false),
+            Some(code) => self
+                .output
+                .append_end_line(&format!("[action failed] exit code: {code}"), true),
+            None => self.output.append_end_line("[action exited]", false),
+        }
         self.process_ended = true;
         true
     }
@@ -136,7 +159,7 @@ impl Run {
         self.process_ended = true;
         let code = exit_code.map_or_else(|| "unknown".to_string(), |c| c.to_string());
         self.output
-            .append(format!("\r\n[action stopped] exit code: {code}\r\n").as_bytes());
+            .append_end_line(&format!("[action stopped] exit code: {code}"), false);
         true
     }
 
@@ -303,7 +326,7 @@ mod tests {
         assert_eq!(run.describe_status(), "stopped (exit code 137)");
         assert_eq!(
             run.output.since(None).1,
-            b"serving\r\n[action stopped] exit code: 137\r\n"
+            b"serving\r\n\x1b[90m[action stopped] exit code: 137\x1b[0m\r\n"
         );
         assert!(!run.finish_stopped(Some(1)), "only once");
     }
@@ -328,5 +351,20 @@ mod tests {
         assert_eq!(run.status, RunStatus::Exited);
         assert_eq!(run.describe_status(), "exited with code 1");
         assert_eq!(run.ended_at, Some(5));
+        assert_eq!(
+            run.output.since(None).1,
+            b"\x1b[31m[action failed] exit code: 1\x1b[0m\r\n"
+        );
+    }
+
+    #[test]
+    fn a_clean_exit_says_so_on_its_own_line() {
+        let mut run = Run::new("r".into(), 1);
+        run.output.append(b"done\r\n");
+        run.finish(Some(0), 5);
+        assert_eq!(
+            run.output.since(None).1,
+            b"done\r\n\x1b[90m[action exited] exit code: 0\x1b[0m\r\n"
+        );
     }
 }

@@ -1,5 +1,7 @@
 use crate::commands;
+use crate::db;
 use crate::state::AppState;
+use crate::terminals;
 use base64::{engine::general_purpose, Engine as _};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
@@ -23,10 +25,29 @@ pub(crate) type PtyDataCallback = Box<dyn Fn(&[u8]) + Send + 'static>;
 /// to record how a run ended.
 pub(crate) type PtyExitCallback = Box<dyn FnOnce(Option<u32>) + Send + 'static>;
 
+/// What `pty_spawn` hands back: the new pty's id and, for a tab that had
+/// saved output (see `terminals.rs`), that output plus a "restored from …"
+/// divider to write above the new shell, and the tab's last saved title.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PtySpawned {
+    id: String,
+    /// The tab's saved output (an xterm snapshot, base64), to show above the
+    /// new shell.
+    restored: Option<String>,
+    /// When the shell that output came from ended (unix seconds).
+    restored_ended_at: Option<i64>,
+    title: Option<String>,
+}
+
 /// Opens in whichever checkout `session_id`'s conversation is pinned to
 /// (primary or worktree) — same resolution tools/shell/ACP and Actions
 /// already use, via `commands::get_session_root` — or, with no session (a
 /// still-unsent new thread), the checkout currently shown.
+///
+/// `terminal_id` is the tab's own id: its output is kept under it (see
+/// `terminals.rs`), and a tab reopening over saved output (after a restart)
+/// gets it back.
 #[tauri::command]
 pub fn pty_spawn(
     app: AppHandle,
@@ -34,7 +55,8 @@ pub fn pty_spawn(
     session_id: Option<String>,
     cols: u16,
     rows: u16,
-) -> Result<String, String> {
+    terminal_id: Option<String>,
+) -> Result<PtySpawned, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
     let mut cmd = CommandBuilder::new(shell);
     cmd.env("TERM", "xterm-256color");
@@ -45,7 +67,54 @@ pub fn pty_spawn(
     if let Ok(dir) = dir {
         cmd.cwd(dir);
     }
-    spawn_pty(&app, &state, cmd, cols, rows, None, None)
+    let Some(terminal_id) = terminal_id else {
+        let id = spawn_pty(&app, &state, cmd, cols, rows, None, None)?;
+        return Ok(PtySpawned {
+            id,
+            restored: None,
+            restored_ended_at: None,
+            title: None,
+        });
+    };
+
+    let saved = db::load_terminal(&state.db, &terminal_id);
+    db::start_terminal(&state.db, &terminal_id, session_id.as_deref());
+    let live = terminals::LiveTerminal::new(terminal_id);
+    let exit_live = live.clone();
+    let exit_app = app.clone();
+    // Filled in once the pty id exists; the exit callback only runs after
+    // the reader ends, which is after `spawn_pty` has returned it.
+    let exit_id = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let exit_id_cb = exit_id.clone();
+    let id = spawn_pty(
+        &app,
+        &state,
+        cmd,
+        cols,
+        rows,
+        None,
+        Some(Box::new(move |_| {
+            let id = exit_id_cb.lock().unwrap().clone();
+            terminals::finish(&exit_app, &id, &exit_live);
+        })),
+    )?;
+    *exit_id.lock().unwrap() = id.clone();
+    terminals::register(&app, &id, live);
+    let (restored, restored_ended_at, title) = match saved {
+        Some(s) if !s.scrollback.is_empty() => (
+            Some(general_purpose::STANDARD.encode(&s.scrollback)),
+            Some(s.ended_at),
+            s.title,
+        ),
+        Some(s) => (None, None, s.title),
+        None => (None, None, None),
+    };
+    Ok(PtySpawned {
+        id,
+        restored,
+        restored_ended_at,
+        title,
+    })
 }
 
 /// Spawns an arbitrary command in the project's shell (`$SHELL -c
@@ -74,9 +143,10 @@ pub(crate) fn spawn_command_pty(
     spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
 }
 
-/// Shared by `pty_spawn` (interactive `$SHELL`, no output callback) and
-/// `spawn_command_pty` (an Action's fixed command, with a callback that
-/// buffers output for `read_action`/backlog replay — see `actions.rs`).
+/// Shared by `pty_spawn` (interactive `$SHELL`) and `spawn_command_pty` (an
+/// Action's fixed command, with a callback that buffers output for
+/// `read_action`/backlog replay — see `actions.rs`). `on_data` takes the
+/// output instead of the `pty://{id}/data` event.
 fn spawn_pty(
     app: &AppHandle,
     state: &State<AppState>,
@@ -106,11 +176,11 @@ fn spawn_pty(
     let data_event = format!("pty://{}/data", id);
     // Fires once the reader hits EOF/an error — either the process actually
     // exited, or `pty_kill` closed the pty out from under it, since either
-    // way there's nothing left to read. `TerminalPanel.tsx` is the one
+    // way there's nothing left to read. `lib/terminalSessions.ts` is the one
     // consumer that cares (an interactive shell going silent with no
-    // explanation); it unsubscribes before calling `pty_kill` itself on
-    // unmount, same as its `data_event` listener, so a deliberate close
-    // never shows a stray "process exited". `ActionTerminalTab.tsx` doesn't
+    // explanation); it unsubscribes before calling `pty_kill` itself when
+    // its tab is closed, same as its `data_event` listener, so a deliberate
+    // close never shows a stray "process exited". `ActionTerminalTab.tsx` doesn't
     // listen to this — it gets running/stopped status from the Actions list,
     // which `run.rs` keeps current via `on_exit`.
     let exit_event = format!("pty://{}/exit", id);
@@ -177,6 +247,21 @@ fn wait_for_exit_code(app: &AppHandle, id: &str) -> Option<u32> {
     None
 }
 
+/// The shell's pid and the terminal's foreground process group, for
+/// `terminals.rs` to tell a running program from an idle prompt.
+#[cfg(unix)]
+pub(crate) fn shell_and_foreground(
+    state: &AppState,
+    id: &str,
+) -> Option<(Option<u32>, Option<i32>)> {
+    let ptys = state.ptys.lock().unwrap();
+    let handle = ptys.get(id)?;
+    Some((
+        handle.child.process_id(),
+        handle.master.process_group_leader(),
+    ))
+}
+
 #[tauri::command]
 pub fn pty_write(state: State<AppState>, id: String, data: String) -> Result<(), String> {
     let mut ptys = state.ptys.lock().unwrap();
@@ -219,4 +304,33 @@ pub fn pty_kill(state: State<AppState>, id: String) -> Result<(), String> {
         let _ = handle.child.kill();
     }
     Ok(())
+}
+
+/// A terminal tab's title changed (the user's name, or what its shell set);
+/// `lib/terminalSessions.ts` debounces it. Kept for the tab's restore.
+#[tauri::command]
+pub fn terminal_set_title(state: State<AppState>, terminal_id: String, title: String) {
+    db::set_terminal_title(&state.db, &terminal_id, &title);
+}
+
+/// A terminal tab's output, as its xterm serialized it — saved every few
+/// seconds while it changes and when the window closes
+/// (`lib/terminalSessions.ts`), and shown again after a restart.
+#[tauri::command]
+pub fn terminal_save_output(state: State<AppState>, terminal_id: String, output: String) {
+    db::save_terminal_output(&state.db, &terminal_id, output.as_bytes());
+}
+
+/// The user closed a terminal tab: its saved output is deleted, so it isn't
+/// restored (the tab kills its shell itself, through `pty_kill`).
+#[tauri::command]
+pub fn terminal_close(state: State<AppState>, terminal_id: String) {
+    db::delete_terminal(&state.db, &terminal_id);
+}
+
+/// At startup: forgets saved output of every terminal tab not in `keep`
+/// (the app's saved tabs) and not running now.
+#[tauri::command]
+pub fn terminal_prune(app: AppHandle, state: State<AppState>, keep: Vec<String>) {
+    db::prune_terminals(&state.db, &keep, &terminals::live_ids(&app));
 }

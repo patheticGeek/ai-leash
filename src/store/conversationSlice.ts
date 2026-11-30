@@ -15,7 +15,11 @@ import { chatDraftKey } from "../lib/chatDraft";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
-import { PRIMARY_CHAT_TAB, withProjectChatTab } from "./panelSlice";
+import {
+  endTerminalTabs,
+  PRIMARY_CHAT_TAB,
+  withProjectChatTab,
+} from "./panelSlice";
 import type { PermissionMode } from "./permissionSlice";
 import type { ConversationBackendSelection } from "./selectionSlice";
 
@@ -257,6 +261,8 @@ export const conversationSlice: StateCreator<
         chatStateByConversation,
       };
     });
+    // An unsent new thread's tabs aren't kept, so its terminals end here.
+    if (!prevSessionId) endTerminalTabs([...prevPanelTabs, ...prevChatTabs]);
 
     const fileTabs = [
       ...(restored?.panelTabs ?? []),
@@ -349,6 +355,8 @@ export const conversationSlice: StateCreator<
         chatStateByConversation,
       };
     });
+    // An unsent new thread's tabs aren't kept, so its terminals end here.
+    if (!prevSessionId) endTerminalTabs([...prevPanelTabs, ...prevChatTabs]);
   },
 
   setDraftSelection: (selection) =>
