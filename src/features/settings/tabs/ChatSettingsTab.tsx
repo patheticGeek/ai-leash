@@ -9,6 +9,7 @@ import {
   Sparkles,
   SquareKanban,
 } from "lucide-react";
+import { useState } from "react";
 import { formatShortcut } from "@/lib/shortcuts";
 import { useBackendModels, useBackends } from "../../../data/backends";
 import {
@@ -20,6 +21,13 @@ import {
 } from "../../../data/preferences";
 import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
 import type { Preferences } from "../../../lib/tauriApi";
+import EffortPickerPopover from "../../chat/components/popovers/EffortPickerPopover";
+import ModelPickerPopover, {
+  type PickerOption,
+} from "../../chat/components/popovers/ModelPickerPopover";
+import PermissionModePopover, {
+  ASK_BYPASS_OPTIONS,
+} from "../../chat/components/popovers/PermissionModePopover";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 
 const HEIGHT_OPTIONS = Array.from(
@@ -43,45 +51,14 @@ const TASK_CHAT_OPTIONS = [
   { value: "top", label: "Grouped at the top" },
   { value: "hide", label: "Hidden" },
 ];
+// Sentinel for "the backend's own default" — the pickers need a non-empty key.
 const DEFAULT_VALUE = "__backend_default__";
-const DEFAULT_CONTROL_WIDTH = 128;
-const EFFORT_OPTIONS = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
+// Thinking levels shared by the native backends; ACP agents add their own.
+const BASE_EFFORT_OPTIONS = [
+  { value: "low", name: "Low" },
+  { value: "medium", name: "Medium" },
+  { value: "high", name: "High" },
 ];
-const PERMISSION_OPTIONS = [
-  { value: "ask", label: "Ask" },
-  { value: "bypass", label: "Bypass" },
-];
-
-function DefaultSelector({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <Selector
-      label={label}
-      isLabelHidden
-      size="sm"
-      width={DEFAULT_CONTROL_WIDTH}
-      value={value || DEFAULT_VALUE}
-      onChange={(next) => onChange(next === DEFAULT_VALUE ? "" : next)}
-      options={[
-        { value: DEFAULT_VALUE, label: "Backend default" },
-        { type: "divider" as const },
-        ...options,
-      ]}
-    />
-  );
-}
 
 function ChatDefaultsCard({
   title,
@@ -90,6 +67,7 @@ function ChatDefaultsCard({
   effort,
   permission,
   modelOptions,
+  effortOptions,
   keys,
   onChange,
 }: {
@@ -98,7 +76,8 @@ function ChatDefaultsCard({
   model: string;
   effort: string;
   permission: "ask" | "bypass";
-  modelOptions: { value: string; label: string }[];
+  modelOptions: PickerOption[];
+  effortOptions: { value: string; name: string }[];
   keys: {
     model:
       | "sideChatDefaultModel"
@@ -118,6 +97,11 @@ function ChatDefaultsCard({
   };
   onChange: (patch: Partial<Preferences>) => void;
 }) {
+  const [modelOpen, setModelOpen] = useState(false);
+  const [permissionOpen, setPermissionOpen] = useState(false);
+  const activeModel = modelOptions.find(
+    (o) => o.key === (model || DEFAULT_VALUE),
+  );
   return (
     <SettingsCard title={title}>
       <SettingsRow
@@ -125,28 +109,39 @@ function ChatDefaultsCard({
         icon={Sparkles}
         description={description}
         control={
+          // The same pickers as the chat's footer toolbar.
           <HStack gap={1}>
-            <DefaultSelector
-              label={`${title} model`}
-              value={model}
-              onChange={(value) => onChange({ [keys.model]: value })}
+            <ModelPickerPopover
               options={modelOptions}
+              activeKey={model || DEFAULT_VALUE}
+              onSelect={(key) =>
+                onChange({ [keys.model]: key === DEFAULT_VALUE ? "" : key })
+              }
+              triggerLabel={activeModel?.label ?? model}
+              open={modelOpen}
+              onOpenChange={setModelOpen}
             />
-            <DefaultSelector
-              label={`${title} thinking`}
-              value={effort}
-              onChange={(value) => onChange({ [keys.effort]: value })}
-              options={EFFORT_OPTIONS}
-            />
-            <DefaultSelector
-              label={`${title} permission`}
-              value={permission}
-              onChange={(value) =>
+            <EffortPickerPopover
+              options={[
+                { value: DEFAULT_VALUE, name: "Default effort" },
+                ...effortOptions,
+              ]}
+              value={effort || DEFAULT_VALUE}
+              onSelect={(value) =>
                 onChange({
-                  [keys.permission]: value as "ask" | "bypass",
+                  [keys.effort]: value === DEFAULT_VALUE ? "" : value,
                 })
               }
-              options={PERMISSION_OPTIONS}
+            />
+            <PermissionModePopover
+              options={ASK_BYPASS_OPTIONS}
+              value={permission}
+              onSelect={(value) =>
+                onChange({ [keys.permission]: value as "ask" | "bypass" })
+              }
+              warn={permission === "bypass"}
+              open={permissionOpen}
+              onOpenChange={setPermissionOpen}
             />
           </HStack>
         }
@@ -179,20 +174,54 @@ export default function ChatSettingsTab() {
   const modelsByBackend = useBackendModels();
   const acpCatalog = useAcpAgentCatalog();
   const setPreferences = useSetPreferences();
-  const modelOptions = [
-    ...new Set([
-      ...backends.flatMap((backend) =>
-        backend.kind === "acp" ? [] : backend.model ? [backend.model] : [],
-      ),
-      ...Object.values(modelsByBackend).flatMap((models) =>
-        models.map((model) => model.name),
-      ),
-      ...acpCatalog.flatMap(
-        (agent) =>
-          agent.modelOptions?.options.map((option) => option.value) ?? [],
-      ),
-    ]),
-  ].map((value) => ({ value, label: value }));
+  // Same grouping as the chat's model picker (one section per backend), but
+  // keyed by the bare model id since the default isn't tied to one backend.
+  const modelOptions: PickerOption[] = [
+    {
+      key: DEFAULT_VALUE,
+      label: "Backend default",
+      subtitle: "Let each backend pick its own model",
+      section: "Default",
+    },
+  ];
+  const seenModels = new Set<string>();
+  for (const backend of backends.filter((b) => b.enabled)) {
+    const models =
+      backend.kind === "acp"
+        ? (acpCatalog
+            .find((agent) => agent.id === backend.id)
+            ?.modelOptions?.options.map((o) => ({
+              value: o.value,
+              name: o.name,
+            })) ?? [])
+        : [
+            ...(backend.model ? [backend.model] : []),
+            ...(modelsByBackend[backend.id]?.map((m) => m.name) ?? []),
+          ].map((value) => ({ value, name: value }));
+    const subtitle =
+      backend.kind === "ollama"
+        ? "Ollama"
+        : backend.kind === "acp"
+          ? "ACP"
+          : "API";
+    for (const m of models) {
+      if (seenModels.has(m.value)) continue;
+      seenModels.add(m.value);
+      modelOptions.push({
+        key: m.value,
+        label: m.name,
+        subtitle,
+        section: backend.label,
+      });
+    }
+  }
+  const effortOptions = [...BASE_EFFORT_OPTIONS];
+  for (const agent of acpCatalog) {
+    for (const o of agent.effortOptions?.options ?? []) {
+      if (!effortOptions.some((e) => e.value === o.value))
+        effortOptions.push(o);
+    }
+  }
 
   return (
     <VStack gap={5}>
@@ -253,6 +282,7 @@ export default function ChatSettingsTab() {
         effort={sideChatDefaultEffort}
         permission={sideChatDefaultPermission}
         modelOptions={modelOptions}
+        effortOptions={effortOptions}
         keys={{
           model: "sideChatDefaultModel",
           effort: "sideChatDefaultEffort",
@@ -267,6 +297,7 @@ export default function ChatSettingsTab() {
         effort={projectChatDefaultEffort}
         permission={projectChatDefaultPermission}
         modelOptions={modelOptions}
+        effortOptions={effortOptions}
         keys={{
           model: "projectChatDefaultModel",
           effort: "projectChatDefaultEffort",
@@ -281,6 +312,7 @@ export default function ChatSettingsTab() {
         effort={subAgentDefaultEffort}
         permission={subAgentDefaultPermission}
         modelOptions={modelOptions}
+        effortOptions={effortOptions}
         keys={{
           model: "subAgentDefaultModel",
           effort: "subAgentDefaultEffort",
@@ -295,6 +327,7 @@ export default function ChatSettingsTab() {
         effort={taskChatDefaultEffort}
         permission={taskChatDefaultPermission}
         modelOptions={modelOptions}
+        effortOptions={effortOptions}
         keys={{
           model: "taskChatDefaultModel",
           effort: "taskChatDefaultEffort",
