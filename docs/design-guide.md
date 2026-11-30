@@ -58,12 +58,13 @@ Ordered: when two conflict, the earlier one wins.
   rightmost band (the panel's, or the chat's when the panel is closed).
   Empty band space drags the window.
 - New controls for a pane go in its band's end slot, not in a new row.
-- A view with its own toolbar (the board) merges it into the band rather
-  than stacking a second bar: view state and filters after the location
-  crumbs, tools and the primary action at the end, before the layout
-  switch and window controls (`features/board/BoardBand.tsx` portals
-  them in). When the band runs short, fold the icon tools into one ⋯
-  `MoreMenu`, then drop labels; never wrap onto a second line.
+- A view that can sit in either area (the board) keeps its own toolbar
+  inside its tab, as a second bar under the band (the template's
+  `LayoutHeader` + `Toolbar`): view state and filters at its start, tools
+  and the primary action at its end. It fits its controls to its own
+  width (`features/board/boardFit.ts`): when it runs short, fold the icon
+  tools into one ⋯ `MoreMenu`, then drop labels; never wrap onto a second
+  line.
 
 ### Colour
 
@@ -147,8 +148,11 @@ Use the stock variants only, by role:
   kind, not the area it's in.
 - A view the chat can't do without is a pinned tab (`isPinnedTab`), never
   a separate layout switch: the Agent tab, and on a board the Board tab
-  and the Project chat tab. Pinned tabs don't close; only the primary one
-  (Agent or Board) is held to the centre.
+  and the Project chat tab. Pinned tabs don't close; only a chat's Agent
+  tab is held to the centre.
+- A tab being dragged looks like the tab: the same icon and 12px title,
+  in the tab's own box, lifted onto an elevated `Card` (`TabDnd.tsx`). Not
+  a one-tab `TabList`: that overflows the box and grows a scroll arrow.
 - A chat in a side-panel tab (a side chat) is the whole `ChatPanel`,
   compact, never a cut-down copy; only the main chat's box takes `/`.
 

@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +12,7 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, PanelsTopLeft } from "lucide-react";
 import { TabBody } from "../features/tabs/TabContent";
 import { useTabDropArea } from "../features/tabs/TabDnd";
 import TabStrip from "../features/tabs/TabStrip";
@@ -117,7 +118,18 @@ export default function CenterPanel({
         endContent={<CentreBandEnd />}
       />
       <VStack xstyle={styles.body}>
-        <TabBody tabs={chatTabs} activeId={activeChatTabId} />
+        {/* On a board every tab can move to the side panel, leaving none. */}
+        {chatTabs.length === 0 ? (
+          <Center padding={6} xstyle={styles.fill}>
+            <EmptyState
+              icon={<Icon icon={PanelsTopLeft} size="lg" color="secondary" />}
+              title="No tabs here"
+              description="Drag a tab here from the side panel to show it in the middle of the window."
+            />
+          </Center>
+        ) : (
+          <TabBody tabs={chatTabs} activeId={activeChatTabId} />
+        )}
       </VStack>
     </VStack>
   );

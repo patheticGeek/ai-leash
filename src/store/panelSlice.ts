@@ -18,8 +18,9 @@ export type PanelTabKind =
 
 // Every tab kind, either area: the panel kinds above plus the chat kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
-// and side areas (see `TabDnd.tsx`) except the primary tab (a chat's Agent
-// tab, a project's Board tab), which is pinned to the centre.
+// and side areas (see `TabDnd.tsx`) except a chat's primary Agent tab, which
+// is pinned to the centre; a project's primary tab, its Board, can move
+// too (`canLeaveCentre`).
 // `projectchat` is a project's board chat, beside its Board tab
 // (`withProjectChatTab`).
 export type TabKind =
@@ -97,6 +98,14 @@ export const PROJECT_CHAT_TAB: WorkspaceTab = {
   kind: "projectchat",
   label: "Project chat",
 };
+
+// Whether tab `id` may move out of the centre: any but the primary tab,
+// which may only on a project's board (where it's the Board, not a chat).
+function canLeaveCentre(s: Pick<AppStore, "activeSessionId">, id: string) {
+  if (id !== PRIMARY_TAB_ID) return true;
+  const active = getConversations().find((c) => c.id === s.activeSessionId);
+  return active?.role === "project";
+}
 
 // Tabs that never close: the primary tab, and a project's chat tab.
 export function isPinnedTab(tab: WorkspaceTab): boolean {
@@ -310,7 +319,7 @@ export interface PanelSlice {
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   // Moves a tab to `index` in `area` (same area: a reorder) and activates it
-  // there. A no-op for the primary tab outside the centre.
+  // there. A no-op for a chat's Agent tab outside the centre.
   moveTab: (id: string, area: TabArea, index: number) => void;
   setSessionGenerating: (
     sessionId: string,
@@ -585,7 +594,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   moveTab: (id, area, index) => {
     set((s) => {
       const from = tabAreaOf(s, id);
-      if (!from || (id === PRIMARY_TAB_ID && area !== "center")) return s;
+      if (!from || (area !== "center" && !canLeaveCentre(s, id))) return s;
       const source = from === "center" ? s.chatTabs : s.panelTabs;
       const fromIdx = source.findIndex((t) => t.id === id);
       const tab = source[fromIdx];

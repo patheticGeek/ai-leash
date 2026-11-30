@@ -186,6 +186,18 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   },
 };
 
+// Tab titles are single-line; cap very long ones (file paths, sub-agent
+// descriptions) so one tab can't take the whole strip.
+const MAX_TITLE = 32;
+export const clipTitle = (title: string) =>
+  title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title;
+
+/** A tab's title: its label, or "Board" for the primary tab of a project's
+ * board view (`isBoard`). */
+export function tabTitle(tab: WorkspaceTab, isBoard = false): string {
+  return isBoard && tab.kind === "primary" ? "Board" : tab.label;
+}
+
 /** The icon before a tab's title: its kind's, `fileIcon` for a file, or the
  * board's for the primary tab of a project's board view (`isBoard`). */
 export function tabIcon(tab: WorkspaceTab, isBoard = false): LucideIcon {

@@ -1,31 +1,32 @@
 # Project boards
 
 Every project has a Kanban board for planning work as tasks. Open it from
-the **Board** entry at the top of the project's group in the sidebar.
+the **Overview** entry at the top of the project's group in the sidebar
+(or the project's **Overview** row in the command palette).
 
 Projects whose board isn't in use yet — no tasks, no project chat, and no
 conversations — are listed behind **More projects** at the end of the
 sidebar's project list.
 
-The board opens as tabs, like any chat. The centre's first tab is
-**Board**, where a chat has its Agent tab: it can't be closed, and stays
-in the centre. Beside it is the **project chat**, an ordinary
-conversation for the whole project: use it to plan, break work into
-tasks, or ask about the board. Its **Project chat** tab starts in the
-right-hand side panel and can't be closed either, but you can drag it
-into the centre (beside Board) and back. The side panel works as it does
+The overview opens as tabs, like any chat. The centre's first tab is
+**Board**, where a chat has its Agent tab. Beside it is the **project
+chat**, an ordinary conversation for the whole project: use it to plan,
+break work into tasks, or ask about the board. Its **Project chat** tab
+starts in the right-hand side panel. Neither tab can be closed, but both
+can be dragged between the centre and the side panel; if both leave the
+centre, it says so and waits for a tab to be dragged back. The side panel works as it does
 for any chat: open Files, a Terminal, Actions or a side chat there with
 **+**, and resize or close it. The project chat always works in the
 project's main checkout, so it has no worktree or branch picker. Where
 its tab is (and every other tab) is remembered per project.
 
-The board has no toolbar row of its own: while the Board tab is shown,
-its controls sit in the window's top bar after the tabs, in place of the
-**Open** and Actions buttons: how many tasks are showing, the epic
-filter, **Group by epic**, **Epics**, board settings and **New task**.
-When the window is too narrow for all of them, Group by epic, Epics and
-board settings fold into one **⋯** menu; narrower still, **New task**
-shows only its **+**. The columns keep their width and the board scrolls
+The board has its own toolbar, a second bar inside the Board tab under
+the tab row: how many tasks are showing and the epic filter at its start,
+then **Group by epic**, **Epics**, board settings and **New task** at its
+end. The top bar has no **Open** or Actions buttons on the overview. When
+the board is too narrow for all of them (in the side panel, say), Group
+by epic, Epics and board settings fold into one **⋯** menu; narrower
+still, **New task** shows only its **+** and the filter narrows. The columns keep their width and the board scrolls
 sideways. Columns are at least 300px wide (the kanban template's column
 width) and share any extra width when the board is wider than they need,
 grouped by epic or not.
@@ -330,23 +331,20 @@ only for the session; a restart loads recent done tasks again.
 The board is the Astryx `kanban-board` template (`BoardView.tsx`)
 without its header row: the template's toolbar is merged into the
 window's top band, so the board has one bar of chrome, not two.
-`BoardBand.tsx` holds two empty slots, `start` and `end`, which
-`CentreBandEnd` renders after the centre's tabs while the active centre
-tab is the Board, each `display: contents` so its controls take the
-band's own gap; `BoardView`, which keeps the state and dialogs,
-`createPortal`s its controls into them: the count `Badge` and a
-`secondary` sm epic `Selector`; a sm `ToggleButton` for Group by epic,
-ghost sm Epics and board settings `IconButton`s, then the `primary` sm New
-task. While another centre tab is shown the slots aren't rendered, so the
-controls go with them. How much fits follows the band's width: the Board
-tab's root (`BoardTab.tsx`) is exactly as wide as the band, so
-`useTrackBandFit` watches it with a `ResizeObserver` and `fitForWidth`
-picks `wide` (≥1040px, everything), `narrow` (≥820px: the three tools
+The board's toolbar is the template's own header: a `LayoutHeader`
+(divider, padding 4) holding a `Toolbar` ("Board actions"), with the
+count `Badge` and a `secondary` sm epic `Selector` as its start content,
+and a sm `ToggleButton` for Group by epic, ghost sm Epics and board
+settings `IconButton`s and the `primary` sm New task as its end. How much
+fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
+watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`
+picks `wide` (≥560px, everything), `narrow` (≥440px: the three tools
 become one `MoreMenu`, Group by epic a ✓ item) or `tight` (New task an
-icon-only `IconButton`, the filter narrower). Measuring the pane rather
-than the band's free space means compacting the controls never changes
-the width it's judged by, so it can't flip back and forth. A
-`VisuallyHidden` `h1` "Tasks" names the board for screen readers.
+icon-only `IconButton`, the filter narrower). Measuring the board rather
+than the toolbar's free space means compacting the controls never
+changes the width it's judged by, so it can't flip back and forth; a
+hidden board measures 0 and keeps its last fit. A `VisuallyHidden` `h1`
+"Tasks" names the board for screen readers.
 Then muted column `Card`s in a row that scrolls sideways. Each is at
 least `COLUMN_MIN_WIDTH` (300px) and grows to share spare width; the
 swimlane grid uses the same `minmax(300px, 1fr)` tracks, with a
@@ -379,8 +377,10 @@ template's ghost, and `DragOverlay` shows a copy on `elevation="high"`.
 The project chat's tab is its own kind, `projectchat`
 (`ProjectChatTab.tsx`): a keep-mounted `ChatPanel` for the board chat,
 compact while it's in the side panel. `isPinnedTab` keeps it (and the
-primary tab) from closing, and `moveTab` lets it go to either area while
-the primary tab stays in the centre. `openConversation` passes a board
+primary tab) from closing, and `moveTab` lets both go to either area
+(`canLeaveCentre`: a chat's Agent tab is the only one held to the
+centre). With no tab left in the centre, `CenterPanel` shows an empty
+state asking for one to be dragged back. `openConversation` passes a board
 chat's saved tab state through `withProjectChatTab`, which adds the tab to
 the side panel, selected, whenever it's missing (a new board, or tabs
 saved before this layout). `TabStrip` titles the primary tab **Board**

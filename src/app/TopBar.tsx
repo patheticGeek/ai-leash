@@ -11,12 +11,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Bug, Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePreference } from "@/data/preferences";
-import { BoardBandSlot } from "../features/board/BoardBand";
 import { useIsBoardView } from "../features/board/useIsBoardView";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
 import { withShortcut } from "../lib/shortcuts";
 import { useAppStore } from "../store";
-import { PRIMARY_TAB_ID } from "../store/panelSlice";
 import OpenInIdeButton from "./OpenInIdeButton";
 import type { SidebarCollapse } from "./sidebarCollapse";
 import TopBarActions from "./TopBarActions";
@@ -155,8 +153,7 @@ export function CentreBandStart({
 }
 
 // The end of the centre's band: debug mode's id line, the Actions split
-// button and Open in external editor (on a board, the board's own controls
-// instead, while its Board tab is the one shown), the ACP Events toggle,
+// button and Open in external editor (not on a board), the ACP Events toggle,
 // the side-panel toggle and — when the side panel isn't showing, so its
 // band isn't there to hold them — the window controls. The
 // command palette opens from the sidebar's Search row (or Ctrl+K), not here.
@@ -168,9 +165,6 @@ export function CentreBandEnd() {
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   const setSidePanelOpen = useAppStore((s) => s.setSidePanelOpen);
   const boardView = useIsBoardView();
-  const boardShown = useAppStore(
-    (s) => boardView && s.activeChatTabId === PRIMARY_TAB_ID,
-  );
 
   const debugLabel = debugPanelOpen ? "Close ACP Events" : "Open ACP Events";
   const sidePanelLabel = withShortcut(
@@ -182,16 +176,8 @@ export function CentreBandEnd() {
     <>
       {debugShowIds && <DebugIds />}
       {/* A project's board has no checkout of its own to open or run
-          Actions in: its task count and epic filter, then its own tools
-          and New task (portalled in by BoardView, see `BoardBand`). */}
-      {boardView ? (
-        boardShown && (
-          <>
-            <BoardBandSlot slot="start" />
-            <BoardBandSlot slot="end" />
-          </>
-        )
-      ) : (
+          Actions in; its controls are in its own toolbar (`BoardView`). */}
+      {!boardView && (
         <>
           <TopBarActions />
           <OpenInIdeButton />

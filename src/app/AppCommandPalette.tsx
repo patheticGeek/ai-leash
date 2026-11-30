@@ -34,7 +34,7 @@ const styles = stylex.create({
 });
 
 interface PaletteData {
-  group: "Chats" | "Boards" | "Commands";
+  group: "Chats" | "Projects" | "Commands";
   // A lucide icon, or a registry name for a command whose button uses one.
   icon: IconType | IconName;
   // The project, on a chat row.
@@ -71,7 +71,7 @@ const basename = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 // The groups, in the order they show.
-const GROUPS: PaletteData["group"][] = ["Boards", "Chats", "Commands"];
+const GROUPS: PaletteData["group"][] = ["Projects", "Chats", "Commands"];
 
 // The Ctrl+K palette: jump to a project board or any open chat, or run a
 // command. Astryx's `CommandPalette` owns the arrow keys, Enter and Escape;
@@ -143,9 +143,9 @@ export default function AppCommandPalette({
       .sort((a, b) => (lastActivity.get(b) ?? 0) - (lastActivity.get(a) ?? 0))
       .map((root) => ({
         id: `board:${root}`,
-        label: `${projectName(root)} Board`,
+        label: `${projectName(root)} Overview`,
         auxiliaryData: {
-          group: "Boards",
+          group: "Projects",
           icon: SquareKanban,
           hint: projectName(root),
           run: () => void openProjectBoard(root),

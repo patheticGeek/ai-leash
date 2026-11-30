@@ -35,15 +35,12 @@ chat area's band. Drag either band's empty space to move the window. The
 [command palette](#command-palette) has no button here; it opens from the
 sidebar's **Search** button or **Ctrl+K**.
 
-A project's board opens as tabs like any chat: **Board** first in the
+A project's overview opens as tabs like any chat: **Board** first in the
 chat area, and the **Project chat** tab in the right-hand panel (see
-[Project boards](./project-board.md)). While the Board tab is shown, the
-band is also the board's toolbar, so there is one bar above the board, not
-two: after the tabs come the task count and the epic filter, and the
-editor and Actions buttons give way to the board's tools (Group by epic,
-Epics, board settings) and **New task**. On a narrow window the tools fold
-into a **⋯** menu. The center of the window is where you chat with the
-agent. The panel on the right contains
+[Project boards](./project-board.md)). The board keeps its own toolbar
+inside its tab, under the band, so it goes wherever the tab goes; the
+band has no editor or Actions buttons there. The center of the window is
+where you chat with the agent. The panel on the right contains
 project tools such as files and terminals.
 
 ### Collapsing the sidebar
@@ -66,8 +63,8 @@ thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in t
 project**, which asks for a folder to add. Below them, **Projects** lists one
 group per project. Each group holds:
 
-- **Board** first, which opens that project's [board](./project-board.md)
-  and project chat. It shows how many tasks are in progress (blue) and in
+- **Overview** first, which opens that project's
+  [board](./project-board.md) and project chat. It shows how many tasks are in progress (blue) and in
   review (amber).
 - Then the project's conversations, most recent first. Each is one line with
   its title; a chat started for a board task starts with the task's number,
@@ -96,7 +93,7 @@ The filter button beside **Projects** chooses how chats are listed:
 - **Chats**: **Grouped by project** (the default) lists them as above.
   **Flat list** lists every open chat in one **Chats** section, most recent
   first, whatever its project; point at a chat to see its project.
-  **Projects** then lists one **Board** row per project, named after the
+  **Projects** then lists one **Overview** row per project, named after the
   project, with its in-progress and review counts and its **⋯** menu.
   However many chats there are, **Projects** keeps room for about three
   rows (or all of them, if there are fewer; **More projects** counts as a
@@ -176,9 +173,12 @@ Drag a tab sideways in its row to reorder it. Drag it into the other area
 to move it there: drop it onto a tab to place it beside that tab, or
 anywhere else in that area to add it at the end. Any tab can move either
 way (a terminal, a file, the Files tab, a sub-agent's conversation, a
-side chat, a board's **Project chat**) except the **Agent** tab (on a
-board, **Board**), which always stays in the chat area, though you can
-still reorder it there.
+side chat, an overview's **Board** and **Project chat**) except a chat's
+**Agent** tab, which always stays in the chat area, though you can still
+reorder it there. If an overview's tabs all leave the chat area, it shows
+an empty state until you drag one back. While you drag, the tab under the
+pointer looks like the tab itself (its icon and title), lifted off the
+strip.
 
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent conversation keeps streaming. An open file
@@ -411,7 +411,8 @@ the sidebar, to open the command palette. Type to filter, use the arrow
 keys to move and **Enter** to choose, or click a row. **Escape** or a click
 outside closes it. It lists, in three groups, in this order:
 
-- **Boards**: the board of each project in use, the ones the sidebar
+- **Projects**: the overview (board and project chat) of each project in
+  use, as "*project* Overview", the ones the sidebar
   doesn't tuck behind **More projects** (an open chat, tasks on its board or
   a project chat), most recent activity first.
 - **Chats**: every open (not done) chat in every project, most recent first,

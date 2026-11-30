@@ -1,4 +1,6 @@
 import { Card } from "@astryxdesign/core/Card";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import {
   type CollisionDetection,
@@ -19,16 +21,25 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { type TabArea, useAppStore, type WorkspaceTab } from "../../store";
 import { tabAreaOf } from "../../store/panelSlice";
+import { useIsBoardView } from "../board/useIsBoardView";
+import { clipTitle, tabIcon, tabTitle } from "./tabKinds";
 
 const styles = stylex.create({
-  ghost: { cursor: "grabbing" },
+  // As big as the tab picked up (DragOverlay sizes itself to it), with no
+  // overflow to scroll.
+  ghost: {
+    cursor: "grabbing",
+    width: "100%",
+    height: "100%",
+    overflow: "hidden",
+  },
 });
 
 // Drag-and-drop for the centre and side tab strips: reorder within a strip,
 // or drag a tab into the other area (onto a tab to land beside it, or
 // anywhere else in that panel to land at the end). Pointer-based (dnd-kit)
 // rather than HTML5 drag and drop, which Tauri's native file-drop handling
-// intercepts. The store does the actual moving (`moveTab`); the primary
+// intercepts. The store does the actual moving (`moveTab`); a chat's
 // Agent tab is pinned to the centre.
 
 const AREA_PREFIX = "area:";
@@ -46,6 +57,7 @@ const collisionDetection: CollisionDetection = (args) => {
 
 export function TabDndProvider({ children }: { children: ReactNode }) {
   const moveTab = useAppStore((s) => s.moveTab);
+  const isBoard = useIsBoardView();
   const [dragging, setDragging] = useState<WorkspaceTab | null>(null);
   // A small threshold, so a plain click still just selects/closes a tab.
   const sensors = useSensors(
@@ -109,16 +121,22 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
       {children}
       <DragOverlay dropAnimation={null}>
         {dragging && (
-          // A floating layer, so it gets an elevation.
-          <Card
-            padding={2}
-            elevation="med"
-            maxWidth={192}
-            xstyle={styles.ghost}
-          >
-            <Text type="label" maxLines={1}>
-              {dragging.label}
-            </Text>
+          // The tab's own contents (its icon and title, at the strip's
+          // size), lifted onto a floating layer with an elevation. Not a
+          // real one-tab TabList: the overlay takes the dragged tab's exact
+          // box, which a TabList's own padding overflows, so it would show a
+          // scroll arrow and cut the title.
+          <Card padding={0} elevation="med" xstyle={styles.ghost}>
+            <HStack gap={1.5} paddingInline={2} vAlign="center" height="100%">
+              <Icon
+                icon={tabIcon(dragging, isBoard)}
+                size="sm"
+                color="secondary"
+              />
+              <Text type="label" size="xsm" maxLines={1}>
+                {clipTitle(tabTitle(dragging, isBoard))}
+              </Text>
+            </HStack>
           </Card>
         )}
       </DragOverlay>

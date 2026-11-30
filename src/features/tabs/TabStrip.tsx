@@ -29,7 +29,7 @@ import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { useSortableTab } from "./TabDnd";
 import TopBand from "./TopBand";
-import { tabIcon } from "./tabKinds";
+import { clipTitle, tabIcon, tabTitle } from "./tabKinds";
 
 // The highlight sits mid-image and the image is 3x the text's width, so at
 // both ends of the sweep the text only sees flat dim text — the loop restarts
@@ -72,12 +72,6 @@ const styles = stylex.create({
     animationIterationCount: "infinite",
   },
 });
-
-// Tab labels are single-line; cap very long ones (file paths, sub-agent
-// descriptions) so one tab can't take the whole strip.
-const MAX_LABEL = 32;
-const clip = (label: string) =>
-  label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
 
 // Only the Agent (or Board) tab and a project's chat tab can't be closed;
 // the others reopen from the side panel's + picker.
@@ -155,7 +149,7 @@ function StripTab({
   const [isFocused, setIsFocused] = useState(false);
   const closeRef = useRef<HTMLElement>(null);
   const { isDragging, ...sortable } = useSortableTab(tab.id);
-  const title = isBoard && tab.kind === "primary" ? "Board" : tab.label;
+  const title = tabTitle(tab, isBoard);
   // A side chat's own turn (its session isn't the strip's).
   const sideRunning = useGenerating(
     tab.kind === "sidechat" ? (tab.sideSessionId ?? "") : "",
@@ -204,7 +198,7 @@ function StripTab({
     <Tab
       {...sortable}
       value={tab.id}
-      label={clip(title)}
+      label={clipTitle(title)}
       icon={icon}
       xstyle={[shining && styles.shining, isDragging && styles.dragging]}
       endContent={status}

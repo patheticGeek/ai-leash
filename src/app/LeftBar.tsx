@@ -50,13 +50,13 @@ import {
   Folder,
   FolderMinus,
   FolderPlus,
+  LayoutDashboard,
   ListFilter,
   MessagesSquare,
   QuestionMark,
   Search,
   SettingsIcon,
   ShieldAlert,
-  SquareKanban,
   SquarePen,
   Trash2,
   Undo2,
@@ -730,13 +730,14 @@ function DoneConversationRow({
   );
 }
 
-// A project group's first row, or (in the flat layout) a row of the Projects
-// section named after its project. The board is its board chat (`chatId`,
-// once it exists), so the row spins while that chat works; the counts are
+// A project group's first row, Overview, or (in the flat layout) a row of
+// the Projects section named after its project. It opens the project's
+// board view (the Board and Project chat tabs); that view is its board chat
+// (`chatId`, once it exists), so the row spins while that chat works; the counts are
 // tasks in progress (blue) and waiting for review (amber). Order at the end:
 // counts, then the spinner, then the ⋯ (SideNavItem puts `actions` last).
 function BoardRow({
-  label = "Board",
+  label = "Overview",
   summary,
   chatId,
   isSelected,
@@ -757,7 +758,7 @@ function BoardRow({
   return (
     <SideNavItem
       label={label}
-      icon={SquareKanban}
+      icon={LayoutDashboard}
       isSelected={isSelected}
       onClick={onClick}
       actions={actions}

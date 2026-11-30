@@ -22,6 +22,8 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
   };
 });
 
+import type { ConversationSummary } from "../lib/tauriApi";
+
 const { useAppStore } = await import("./index");
 const {
   PRIMARY_CHAT_TAB,
@@ -110,5 +112,37 @@ describe("a project's chat tab", () => {
     expect(s.chatTabs).toEqual([PRIMARY_CHAT_TAB, PROJECT_CHAT_TAB]);
     expect(s.activeChatTabId).toBe(PROJECT_CHAT_TAB.id);
     expect(s.panelTabs).toEqual([]);
+  });
+});
+
+const { setConversations } = await import("../data/conversations");
+
+describe("the primary tab", () => {
+  const row = (id: string, role: string | null) =>
+    ({ id, role }) as unknown as ConversationSummary;
+
+  beforeEach(() => {
+    setConversations(() => [row("chat", null), row("board", "project")]);
+    useAppStore.setState({
+      panelTabs: [],
+      activePanelTabId: null,
+      chatTabs: [PRIMARY_CHAT_TAB],
+      activeChatTabId: "primary",
+    });
+  });
+
+  it("stays in the centre in a chat", () => {
+    useAppStore.setState({ activeSessionId: "chat" });
+    useAppStore.getState().moveTab("primary", "side", 0);
+    expect(useAppStore.getState().chatTabs).toEqual([PRIMARY_CHAT_TAB]);
+  });
+
+  it("can move to the side panel on a board, leaving the centre empty", () => {
+    useAppStore.setState({ activeSessionId: "board" });
+    useAppStore.getState().moveTab("primary", "side", 0);
+    const s = useAppStore.getState();
+    expect(s.chatTabs).toEqual([]);
+    expect(s.panelTabs).toEqual([PRIMARY_CHAT_TAB]);
+    expect(s.activePanelTabId).toBe("primary");
   });
 });
