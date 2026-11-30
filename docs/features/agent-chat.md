@@ -10,6 +10,20 @@ a local model for one project, an OpenAI-compatible service for another, and
 an external agent such as Claude Code or GitHub Copilot in a third without
 changing the other conversations.
 
+Settings > Chat also has global defaults for the model, thinking effort, and
+permission mode of side chats, project chats, sub-agents, and task/normal
+chats. They apply when that kind of chat has no explicit choice; an explicit
+conversation, task, or `spawn_sub_agent` choice always wins. These are global
+app preferences, not board or project settings. Each role picks an agent and
+model with the same pickers as the chat footer; the thinking and permission
+pickers follow that agent, showing its own levels and modes from the catalog
+AI Leash caches (no session is started), and Ask/Bypass for a native provider.
+"Backend default" (the empty value) leaves the agent, model, thinking and mode
+to whichever backend answers; a configured model, thinking level or mode only
+applies to its own agent. Permission defaults to Ask. A side chat with its own
+default agent no longer inherits its main chat's agent. A sub-agent default
+that names an ACP agent spawns that agent unless the call names another.
+
 ## Start a conversation
 
 Open a project and type a request in the chat panel. Press **Send** or use
@@ -207,7 +221,8 @@ you use it. Each Ollama connection and OpenAI-compatible provider remembers
 the model last used on it, so a new conversation on it starts with that model.
 Sub-agents started from an ACP agent's conversation run on the default
 built-in provider (or the first enabled one, if the default is an ACP agent)
-with its last-used model, unless the agent asks for another.
+with the configured sub-agent default model, or its last-used model when that
+setting is empty, unless the agent asks for another.
 
 The picker also shows an ACP agent's model choices when that agent advertises
 them. If an agent has not advertised model choices, it still appears as an
@@ -477,8 +492,10 @@ line at the top of its transcript says which chat it belongs to (its
   main chat uses, so nothing is edited or run without your approval;
   switch it to Bypass from its own message box. An external agent starts
   in its default mode, not the main chat's.
-- **Same agent to start.** It starts on the main chat's agent and model;
-  change them from its own picker like in any chat.
+- **Same agent to start.** It starts on the main chat's agent. Its model is
+  the global side-chat default when one names an agent (it then replaces the main chat's agent), otherwise the backend default; an
+  explicit saved side-chat model still wins. Change it from its own picker
+  like in any chat.
 - **Doesn't touch the main chat.** Nothing it says is sent to the main
   chat, and it doesn't change the main chat's task, status or follow
   state: it only reads the board (`list_tasks`, `read_task`) and can't

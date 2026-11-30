@@ -179,31 +179,71 @@ pub(crate) fn start(
         &task.agent,
         &db::board_agent_defaults(&state.db, &project_root),
     );
-    let (backend_id, model) = {
+    let (
+        configured_backend,
+        configured_model,
+        configured_effort,
+        configured_mode,
+        configured_permission,
+    ) = {
+        let prefs = state.preferences.lock().unwrap();
+        (
+            prefs.default_backend("task").trim().to_string(),
+            prefs.default_model("task").trim().to_string(),
+            prefs.default_effort("task").trim().to_string(),
+            prefs.default_agent_mode("task").trim().to_string(),
+            prefs.default_permission("task").to_string(),
+        )
+    };
+    let (backend_id, model, configured_applies) = {
         let backends = state.backends.lock().unwrap();
         let (default_id, default_model) = backends.default_selection();
-        let backend_id = agent.backend_id.clone().unwrap_or(default_id);
+        let configured_exists = !configured_backend.is_empty()
+            && backends.get(&configured_backend).is_some_and(|b| b.enabled);
+        let backend_id = agent.backend_id.clone().unwrap_or_else(|| {
+            if configured_exists {
+                configured_backend.clone()
+            } else {
+                default_id
+            }
+        });
+        // The configured model/effort/mode belong to the configured backend.
+        let configured_applies = configured_backend.is_empty() || configured_backend == backend_id;
         let model = match &agent.model {
             Some(model) => model.clone(),
+            None if configured_applies && !configured_model.is_empty() => configured_model,
             None if backend_id == backends.default_backend_id => default_model,
             None => String::new(),
         };
-        (backend_id, model)
+        (backend_id, model, configured_applies)
     };
     let native = state.backends.lock().unwrap().is_native(&backend_id);
-    let effort = agent.thinking.clone().or_else(|| {
-        native
-            .then(|| effort_for_size(task.effort.as_deref()))
-            .flatten()
-    });
-    let bypass_permissions = agent.permission_mode.as_deref() == Some("bypass");
+    let effort = agent
+        .thinking
+        .clone()
+        .or_else(|| {
+            (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
+        })
+        .or_else(|| {
+            native
+                .then(|| effort_for_size(task.effort.as_deref()))
+                .flatten()
+        });
+    let agent_mode = agent
+        .agent_mode
+        .clone()
+        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
+    let bypass_permissions = agent
+        .permission_mode
+        .as_deref()
+        .map_or(configured_permission == "bypass", |mode| mode == "bypass");
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
         &state,
         &backend_id,
         &model,
         effort.as_deref(),
-        agent.agent_mode.as_deref(),
+        agent_mode.as_deref(),
     )?;
 
     let (cwd, branch) = if git::is_git_repo(&root) {
@@ -239,7 +279,7 @@ pub(crate) fn start(
         &backend_id,
         (!model.is_empty()).then_some(model.as_str()),
         effort.as_deref(),
-        agent.agent_mode.as_deref(),
+        agent_mode.as_deref(),
     );
     if bypass_permissions {
         state

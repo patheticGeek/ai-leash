@@ -516,6 +516,16 @@ survive a restart and are not tied to the window.
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Collapse finished turns** folds a finished
   turn's thinking, tool calls and earlier messages into one "Worked for" row.
+  One card under a single heading, with one row per chat type (side chat, project chat, sub-agent, task and normal
+  chat) sets the global agent/model, thinking effort, and permission (or the
+  agent's own mode) used when a chat has no explicit choice, with the chat
+  footer's pickers in a row under the description. Thinking and permission
+  follow the picked agent's cached options; "Backend default" leaves it all to
+  the backend.
+  These settings are app-wide, not board-specific, and explicit
+  conversation, task, or sub-agent choices take precedence.
+  **Handing a task back** has the global **Summarise work when a task is
+  handed back** switch (on by default; it used to be a per-board setting).
   Under **Sidebar**, **Chats** and **Task chats** are the same choices as
   the sidebar's filter button (grouped by project or a flat list; task chats
   mixed in, at the top or hidden).

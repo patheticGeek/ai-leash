@@ -34,7 +34,6 @@ export default function BoardSettingsDialog({
 }) {
   const [agent, setAgent] = useState<AgentDefaults>({});
   const [parallel, setParallel] = useState(false);
-  const [summaries, setSummaries] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What it opened with, so a backdrop click only asks once it's changed.
@@ -47,11 +46,9 @@ export default function BoardSettingsDialog({
       const fresh = {
         agent: board?.agentDefaults ?? {},
         parallel: board?.parallelMainCheckoutTasks ?? false,
-        summaries: board?.handbackSummaries ?? true,
       };
       setAgent(fresh.agent);
       setParallel(fresh.parallel);
-      setSummaries(fresh.summaries);
       setError(null);
       setInitial(fresh);
     }
@@ -59,7 +56,7 @@ export default function BoardSettingsDialog({
 
   const guard = useDiscardGuard(
     open,
-    initial !== null && isEdited(initial, { agent, parallel, summaries }),
+    initial !== null && isEdited(initial, { agent, parallel }),
     () => onOpenChange(false),
   );
 
@@ -68,7 +65,6 @@ export default function BoardSettingsDialog({
     setError(null);
     try {
       await api.setBoardAgentDefaults(projectRoot, agent);
-      await api.setHandbackSummaries(projectRoot, summaries);
       if (sharedCheckout) {
         await api.setParallelMainCheckoutTasks(projectRoot, parallel);
       }
@@ -108,12 +104,6 @@ export default function BoardSettingsDialog({
                     inheritLabel="Default"
                   />
                 </VStack>
-                <CheckboxInput
-                  label="Summarise work when a task is handed back"
-                  description="When you hand a task back to the project chat, its chat sends the project chat a brief summary of what it did while you had it."
-                  value={summaries}
-                  onChange={setSummaries}
-                />
                 {sharedCheckout && (
                   <CheckboxInput
                     label="Allow several tasks in progress at once"

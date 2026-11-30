@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex";
 import { MessagesSquare, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useConversation } from "../../data/conversations";
+import { getPreferences } from "../../data/preferences";
 import { api, type ConversationSummary } from "../../lib/tauriApi";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import ChatPanel from "./ChatPanel";
@@ -17,9 +18,9 @@ const styles = stylex.create({
 });
 
 // Before the side chat's `ChatPanel` mounts (it reads its agent pick once,
-// at mount): the side chat's own saved pick, else its main chat's agent and
-// model, without the main chat's agent mode, so an agent's own "bypass"
-// mode isn't carried over. Its permission mode is its own (Ask when new).
+// at mount), hydrate only an explicit saved pick. Otherwise the global side
+// chat model default applies in `useChatSession`. Its permission mode is its
+// own (Ask when new).
 function seedSelection(row: ConversationSummary, main: string) {
   const s = useAppStore.getState();
   const side = row.id;
@@ -33,8 +34,13 @@ function seedSelection(row: ConversationSummary, main: string) {
       });
     } else {
       const mainPick = s.conversationBackend[main];
-      if (mainPick) {
-        s.setConversationBackend(side, { ...mainPick, agentMode: null });
+      // A side chat default with its own agent beats inheriting the main chat's.
+      if (mainPick && !getPreferences().sideChatDefaultBackend) {
+        s.setConversationBackend(side, {
+          ...mainPick,
+          model: "",
+          agentMode: null,
+        });
       }
     }
   }
