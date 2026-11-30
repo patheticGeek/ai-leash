@@ -516,10 +516,12 @@ survive a restart and are not tied to the window.
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Collapse finished turns** folds a finished
   turn's thinking, tool calls and earlier messages into one "Worked for" row.
-  **Default chat behavior** sets the global model, thinking effort, and
-  permission mode used by side chats, project chats, sub-agents, and
-  task/normal chats when they have no explicit choice. Empty model/effort
-  fields use the selected backend's default; permission defaults to Ask.
+  One card per chat type (side chat, project chat, sub-agent, task and normal
+  chat) sets the global agent/model, thinking effort, and permission (or the
+  agent's own mode) used when a chat has no explicit choice, with the chat
+  footer's pickers in a row under the description. Thinking and permission
+  follow the picked agent's cached options; "Backend default" leaves it all to
+  the backend.
   These settings are app-wide, not board-specific, and explicit
   conversation, task, or sub-agent choices take precedence.
   Under **Sidebar**, **Chats** and **Task chats** are the same choices as

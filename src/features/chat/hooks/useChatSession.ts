@@ -59,11 +59,11 @@ const NO_COMMANDS: AcpCommandInfo[] = [];
 
 // A picker row's key: the backend and (optionally) one of its models.
 // JSON so neither part needs escaping.
-function optionKey(backendId: string, model: string | null): string {
+export function optionKey(backendId: string, model: string | null): string {
   return JSON.stringify([backendId, model]);
 }
 
-function parseOptionKey(key: string): [string, string | null] {
+export function parseOptionKey(key: string): [string, string | null] {
   return JSON.parse(key);
 }
 
@@ -85,33 +85,59 @@ function initialSelection(
     ? getConversations().find((conversation) => conversation.id === sessionId)
     : undefined;
   const preferences = getPreferences();
-  const defaultModel =
+  const role =
     row?.role === "project"
-      ? preferences.projectChatDefaultModel
+      ? "project"
       : row?.role === "side"
-        ? preferences.sideChatDefaultModel
-        : preferences.taskChatDefaultModel;
-  const defaultEffort =
-    row?.role === "project"
-      ? preferences.projectChatDefaultEffort
-      : row?.role === "side"
-        ? preferences.sideChatDefaultEffort
-        : preferences.taskChatDefaultEffort;
+        ? "side"
+        : "task";
+  const defaults = {
+    project: {
+      backendId: preferences.projectChatDefaultBackend,
+      model: preferences.projectChatDefaultModel,
+      effort: preferences.projectChatDefaultEffort,
+      agentMode: preferences.projectChatDefaultAgentMode,
+    },
+    side: {
+      backendId: preferences.sideChatDefaultBackend,
+      model: preferences.sideChatDefaultModel,
+      effort: preferences.sideChatDefaultEffort,
+      agentMode: preferences.sideChatDefaultAgentMode,
+    },
+    task: {
+      backendId: preferences.taskChatDefaultBackend,
+      model: preferences.taskChatDefaultModel,
+      effort: preferences.taskChatDefaultEffort,
+      agentMode: preferences.taskChatDefaultAgentMode,
+    },
+  }[role];
+  const { backends, defaultBackendId } = getRegistry();
+  // The configured model/effort/mode belong to the configured backend (none
+  // configured: they go with whichever answers).
+  const appliesTo = (backendId: string) =>
+    !defaults.backendId || defaults.backendId === backendId;
   if (saved) {
+    const applies = appliesTo(saved.backendId);
     return {
       ...saved,
-      model: saved.model || defaultModel,
-      effort: saved.effort || defaultEffort || null,
+      model: saved.model || (applies ? defaults.model : ""),
+      effort: saved.effort || (applies ? defaults.effort || null : null),
+      agentMode:
+        saved.agentMode || (applies ? defaults.agentMode || null : null),
     };
   }
-  const { backends, defaultBackendId } = getRegistry();
+  const configured = backends.find(
+    (b) => b.id === defaults.backendId && b.enabled,
+  );
+  const backendId = configured?.id ?? defaultBackendId;
+  const applies = appliesTo(backendId);
   return {
-    backendId: defaultBackendId,
+    backendId,
     model:
-      defaultModel ||
-      rememberedModel(backends.find((b) => b.id === defaultBackendId)),
-    effort: defaultEffort || null,
-    agentMode: null,
+      (applies ? defaults.model : "") ||
+      rememberedModel(backends.find((b) => b.id === backendId)),
+    effort: (applies ? defaults.effort : "") || null,
+    agentMode: (applies ? defaults.agentMode : "") || null,
   };
 }
 

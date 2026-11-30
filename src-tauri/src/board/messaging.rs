@@ -258,23 +258,19 @@ pub(crate) fn wake(
     } else {
         "task"
     };
-    let configured_model = state
-        .preferences
-        .lock()
-        .unwrap()
-        .default_model(role)
-        .trim()
-        .to_string();
-    let configured_effort = state
-        .preferences
-        .lock()
-        .unwrap()
-        .default_effort(role)
-        .trim()
-        .to_string();
+    let row_backend = backend_id(&state, &row);
+    let (configured_applies, configured_model, configured_effort, configured_mode, bypass_default) = {
+        let prefs = state.preferences.lock().unwrap();
+        (
+            prefs.default_applies_to(role, &row_backend),
+            prefs.default_model(role).trim().to_string(),
+            prefs.default_effort(role).trim().to_string(),
+            prefs.default_agent_mode(role).trim().to_string(),
+            prefs.default_permission(role) == "bypass",
+        )
+    };
     if row.permission_mode.is_none() {
-        let bypass = state.preferences.lock().unwrap().default_permission(role) == "bypass";
-        if bypass {
+        if bypass_default {
             state
                 .permission_bypass
                 .lock()
@@ -289,18 +285,23 @@ pub(crate) fn wake(
         .as_deref()
         .filter(|model| !model.trim().is_empty())
         .map(str::to_string)
-        .or_else(|| (!configured_model.is_empty()).then_some(configured_model))
+        .or_else(|| {
+            (configured_applies && !configured_model.is_empty()).then_some(configured_model)
+        })
         .unwrap_or_default();
-    let effort = row
-        .effort
+    let effort = row.effort.clone().or_else(|| {
+        (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
+    });
+    let agent_mode = row
+        .agent_mode
         .clone()
-        .or_else(|| (!configured_effort.is_empty()).then_some(configured_effort));
+        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
     let backend = registry::resolve(
         &state,
-        &backend_id(&state, &row),
+        &row_backend,
         &model,
         effort.as_deref(),
-        row.agent_mode.as_deref(),
+        agent_mode.as_deref(),
     )?;
     let message = ChatMessage {
         role: "user".into(),

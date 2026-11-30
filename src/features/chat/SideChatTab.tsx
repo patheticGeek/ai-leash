@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex";
 import { MessagesSquare, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useConversation } from "../../data/conversations";
+import { getPreferences } from "../../data/preferences";
 import { api, type ConversationSummary } from "../../lib/tauriApi";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import ChatPanel from "./ChatPanel";
@@ -33,7 +34,8 @@ function seedSelection(row: ConversationSummary, main: string) {
       });
     } else {
       const mainPick = s.conversationBackend[main];
-      if (mainPick) {
+      // A side chat default with its own agent beats inheriting the main chat's.
+      if (mainPick && !getPreferences().sideChatDefaultBackend) {
         s.setConversationBackend(side, {
           ...mainPick,
           model: "",

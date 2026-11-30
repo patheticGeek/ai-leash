@@ -54,16 +54,24 @@ pub struct Preferences {
     pub terminal_scrollback_lines: u32,
     /// Global model defaults by chat role. An empty value means to use the
     /// selected backend's own default.
+    pub side_chat_default_backend: String,
     pub side_chat_default_model: String,
+    pub side_chat_default_agent_mode: String,
     pub side_chat_default_effort: String,
     pub side_chat_default_permission: String,
+    pub project_chat_default_backend: String,
     pub project_chat_default_model: String,
+    pub project_chat_default_agent_mode: String,
     pub project_chat_default_effort: String,
     pub project_chat_default_permission: String,
+    pub sub_agent_default_backend: String,
     pub sub_agent_default_model: String,
+    pub sub_agent_default_agent_mode: String,
     pub sub_agent_default_effort: String,
     pub sub_agent_default_permission: String,
+    pub task_chat_default_backend: String,
     pub task_chat_default_model: String,
+    pub task_chat_default_agent_mode: String,
     pub task_chat_default_effort: String,
     pub task_chat_default_permission: String,
 }
@@ -87,16 +95,24 @@ impl Default for Preferences {
             sidebar_task_chats: "all".to_string(),
             sidebar_layout: "project".to_string(),
             terminal_scrollback_lines: 5000,
+            side_chat_default_backend: String::new(),
             side_chat_default_model: String::new(),
+            side_chat_default_agent_mode: String::new(),
             side_chat_default_effort: String::new(),
             side_chat_default_permission: "ask".to_string(),
+            project_chat_default_backend: String::new(),
             project_chat_default_model: String::new(),
+            project_chat_default_agent_mode: String::new(),
             project_chat_default_effort: String::new(),
             project_chat_default_permission: "ask".to_string(),
+            sub_agent_default_backend: String::new(),
             sub_agent_default_model: String::new(),
+            sub_agent_default_agent_mode: String::new(),
             sub_agent_default_effort: String::new(),
             sub_agent_default_permission: "ask".to_string(),
+            task_chat_default_backend: String::new(),
             task_chat_default_model: String::new(),
+            task_chat_default_agent_mode: String::new(),
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask".to_string(),
         }
@@ -104,6 +120,32 @@ impl Default for Preferences {
 }
 
 impl Preferences {
+    pub fn default_backend(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_backend,
+            "project" => &self.project_chat_default_backend,
+            "sub-agent" => &self.sub_agent_default_backend,
+            _ => &self.task_chat_default_backend,
+        }
+    }
+
+    /// An ACP agent's own mode (its "permission" picker) for a role.
+    pub fn default_agent_mode(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_agent_mode,
+            "project" => &self.project_chat_default_agent_mode,
+            "sub-agent" => &self.sub_agent_default_agent_mode,
+            _ => &self.task_chat_default_agent_mode,
+        }
+    }
+
+    /// Whether the role's model/effort/mode defaults belong to `backend_id`.
+    /// A default with no backend chosen applies to whichever backend answers.
+    pub fn default_applies_to(&self, role: &str, backend_id: &str) -> bool {
+        let configured = self.default_backend(role);
+        configured.is_empty() || configured == backend_id
+    }
+
     pub fn default_model(&self, role: &str) -> &str {
         match role {
             "side" => &self.side_chat_default_model,
@@ -301,6 +343,7 @@ mod tests {
     fn default_models_are_global_and_role_specific() {
         let preferences = Preferences::default()
             .merged(json!({
+                "sideChatDefaultBackend": "b1",
                 "sideChatDefaultModel": "side",
                 "projectChatDefaultModel": "project",
                 "subAgentDefaultModel": "sub",
@@ -311,5 +354,8 @@ mod tests {
         assert_eq!(preferences.default_model("project"), "project");
         assert_eq!(preferences.default_model("sub-agent"), "sub");
         assert_eq!(preferences.default_model("task"), "task");
+        assert!(preferences.default_applies_to("side", "b1"));
+        assert!(!preferences.default_applies_to("side", "b2"));
+        assert!(preferences.default_applies_to("task", "b2"));
     }
 }

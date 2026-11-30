@@ -177,6 +177,51 @@ fn resolve_acp_target(
     }))
 }
 
+/// `args` with the sub-agent defaults from Settings filled in where the call
+/// named nothing: when the configured backend is an ACP agent, `agent` is
+/// that agent, and the configured model/effort go along as long as its
+/// cached options still offer them. A native or unset backend changes
+/// nothing here (the native path reads the defaults itself).
+fn with_acp_defaults(
+    args: &Value,
+    catalog: &[AcpAgentCatalogEntry],
+    backend_id: &str,
+    model: &str,
+    effort: &str,
+) -> Value {
+    let mut args = args.clone();
+    let Some(entry) = catalog.iter().find(|e| e.id == backend_id) else {
+        return args;
+    };
+    let Some(map) = args.as_object_mut() else {
+        return args;
+    };
+    match map.get("agent").and_then(Value::as_str) {
+        None => {
+            map.insert("agent".into(), Value::String(entry.id.clone()));
+        }
+        Some(given)
+            if !(entry.id.eq_ignore_ascii_case(given)
+                || entry.label.eq_ignore_ascii_case(given)) =>
+        {
+            return args;
+        }
+        Some(_) => {}
+    }
+    for (key, wanted, options) in [
+        ("model", model, entry.model_options.as_ref()),
+        ("effort", effort, entry.effort_options.as_ref()),
+    ] {
+        if wanted.is_empty() || map.contains_key(key) {
+            continue;
+        }
+        if resolve_acp_option_value(options, wanted).is_some() {
+            map.insert(key.into(), Value::String(wanted.to_string()));
+        }
+    }
+    args
+}
+
 /// `parent` is the conversation's own backend: its sub-agents run on its
 /// native provider unless `agent` names an ACP agent, and each one's result
 /// goes back through it (`Backend::deliver_task_result`).
@@ -201,35 +246,44 @@ pub(super) fn spawn_sub_agent(
     // validated inside `resolve_acp_target`), so the native-only enum
     // check below only applies when no `agent` was given.
     let acp_catalog_snapshot = state.acp_agent_catalog.lock().unwrap().clone();
+    let (configured_backend, configured_model, configured_effort) = {
+        let prefs = state.preferences.lock().unwrap();
+        (
+            prefs.default_backend("sub-agent").trim().to_string(),
+            prefs.default_model("sub-agent").trim().to_string(),
+            prefs.default_effort("sub-agent").trim().to_string(),
+        )
+    };
+    let args = &with_acp_defaults(
+        args,
+        &acp_catalog_snapshot,
+        &configured_backend,
+        &configured_model,
+        &configured_effort,
+    );
     let acp_target = resolve_acp_target(&acp_catalog_snapshot, args)?;
+    // The configured model/effort belong to the configured backend, so the
+    // native path only takes them when that backend is native (or unset).
+    let native_defaults = configured_backend.is_empty()
+        || state
+            .backends
+            .lock()
+            .unwrap()
+            .is_native(&configured_backend);
     let requested_model = args
         .get("model")
         .and_then(Value::as_str)
         .filter(|model| !model.trim().is_empty())
         .map(str::to_string)
         .or_else(|| {
-            let configured = state
-                .preferences
-                .lock()
-                .unwrap()
-                .default_model("sub-agent")
-                .trim()
-                .to_string();
-            (!configured.is_empty()).then_some(configured)
+            (native_defaults && !configured_model.is_empty()).then(|| configured_model.clone())
         })
         .unwrap_or_else(|| parent.native().model.clone());
     let requested_effort = if acp_target.is_some() {
         None
     } else {
         requested_effort(args)?.or_else(|| {
-            let configured = state
-                .preferences
-                .lock()
-                .unwrap()
-                .default_effort("sub-agent")
-                .trim()
-                .to_string();
-            (!configured.is_empty()).then_some(configured)
+            (native_defaults && !configured_effort.is_empty()).then(|| configured_effort.clone())
         })
     };
     // What gets persisted/shown in the Sub Agents tab — distinct from
@@ -628,6 +682,39 @@ mod tests {
             })),
             mode_options: None,
         }
+    }
+
+    #[test]
+    fn a_configured_acp_backend_fills_in_agent_model_and_effort() {
+        let catalog = [test_agent("claude-code", "Claude Code")];
+        let args = with_acp_defaults(&json!({}), &catalog, "claude-code", "opus", "high");
+        assert_eq!(
+            args,
+            json!({ "agent": "claude-code", "model": "opus", "effort": "high" })
+        );
+        // What the call names wins, and an option the agent no longer offers is dropped.
+        let args = with_acp_defaults(
+            &json!({ "model": "sonnet" }),
+            &catalog,
+            "claude-code",
+            "opus",
+            "xhigh",
+        );
+        assert_eq!(args, json!({ "agent": "claude-code", "model": "sonnet" }));
+        // Another agent named by the call keeps the defaults out.
+        let args = with_acp_defaults(
+            &json!({ "agent": "other" }),
+            &catalog,
+            "claude-code",
+            "opus",
+            "high",
+        );
+        assert_eq!(args, json!({ "agent": "other" }));
+        // A native or unset backend isn't in the catalog: nothing changes.
+        assert_eq!(
+            with_acp_defaults(&json!({}), &catalog, "", "opus", "high"),
+            json!({})
+        );
     }
 
     #[test]

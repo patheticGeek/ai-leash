@@ -14,8 +14,15 @@ Settings > Chat also has global defaults for the model, thinking effort, and
 permission mode of side chats, project chats, sub-agents, and task/normal
 chats. They apply when that kind of chat has no explicit choice; an explicit
 conversation, task, or `spawn_sub_agent` choice always wins. These are global
-app preferences, not board or project settings. Empty model/effort fields use
-the selected backend's own default; permission defaults are Ask unless changed.
+app preferences, not board or project settings. Each role picks an agent and
+model with the same pickers as the chat footer; the thinking and permission
+pickers follow that agent, showing its own levels and modes from the catalog
+AI Leash caches (no session is started), and Ask/Bypass for a native provider.
+"Backend default" (the empty value) leaves the agent, model, thinking and mode
+to whichever backend answers; a configured model, thinking level or mode only
+applies to its own agent. Permission defaults to Ask. A side chat with its own
+default agent no longer inherits its main chat's agent. A sub-agent default
+that names an ACP agent spawns that agent unless the call names another.
 
 ## Start a conversation
 
@@ -486,7 +493,7 @@ line at the top of its transcript says which chat it belongs to (its
   switch it to Bypass from its own message box. An external agent starts
   in its default mode, not the main chat's.
 - **Same agent to start.** It starts on the main chat's agent. Its model is
-  the global side-chat default when set, otherwise the backend default; an
+  the global side-chat default when one names an agent (it then replaces the main chat's agent), otherwise the backend default; an
   explicit saved side-chat model still wins. Change it from its own picker
   like in any chat.
 - **Doesn't touch the main chat.** Nothing it says is sent to the main

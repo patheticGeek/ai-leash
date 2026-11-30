@@ -82,16 +82,24 @@ export interface Preferences {
   // Lines a terminal keeps above its screen (and saves for a restart).
   terminalScrollbackLines: number;
   // Global model defaults by chat role; empty means the backend's default.
+  sideChatDefaultBackend: string;
   sideChatDefaultModel: string;
+  sideChatDefaultAgentMode: string;
   sideChatDefaultEffort: string;
   sideChatDefaultPermission: "ask" | "bypass";
+  projectChatDefaultBackend: string;
   projectChatDefaultModel: string;
+  projectChatDefaultAgentMode: string;
   projectChatDefaultEffort: string;
   projectChatDefaultPermission: "ask" | "bypass";
+  subAgentDefaultBackend: string;
   subAgentDefaultModel: string;
+  subAgentDefaultAgentMode: string;
   subAgentDefaultEffort: string;
   subAgentDefaultPermission: "ask" | "bypass";
+  taskChatDefaultBackend: string;
   taskChatDefaultModel: string;
+  taskChatDefaultAgentMode: string;
   taskChatDefaultEffort: string;
   taskChatDefaultPermission: "ask" | "bypass";
 }
