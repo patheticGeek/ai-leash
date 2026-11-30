@@ -226,8 +226,10 @@ describe("shortcutForEvent", () => {
     for (const s of Object.values(SHORTCUTS)) {
       const last = s.keys.split("+").pop() ?? "";
       const ctrlKey = s.keys.includes("mod");
+      const shiftKey = s.keys.includes("shift");
       expect(
-        shortcutForEvent(key(last, { ctrlKey }), false, noOverlay)?.id,
+        shortcutForEvent(key(last, { ctrlKey, shiftKey }), false, noOverlay)
+          ?.id,
       ).toBe(s.id);
     }
   });

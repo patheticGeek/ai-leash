@@ -14,6 +14,7 @@ import {
 import type { ReactNode } from "react";
 import { createElement } from "react";
 import { useConversation } from "../../data/conversations";
+import type { ShortcutId } from "../../lib/shortcuts";
 import {
   type PanelTabKind,
   type TabKind,
@@ -210,3 +211,13 @@ export function tabIcon(tab: WorkspaceTab, isBoard = false): LucideIcon {
 export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
   (def) => def.openableFromPicker,
 ) as (TabKindDef & { kind: PanelTabKind })[];
+
+// The side-panel tools with a shortcut (⌃⇧F, T, S, A, C), in the tab
+// chooser's order. The shortcut for a new side chat opens a new one each time.
+export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
+  ["openFiles", "filetree"],
+  ["openTerminal", "terminal"],
+  ["openSubAgents", "subagents"],
+  ["openActions", "actions"],
+  ["newSideChat", "sidechat"],
+];

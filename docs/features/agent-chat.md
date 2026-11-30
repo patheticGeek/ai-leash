@@ -458,7 +458,7 @@ to the project chat.
 
 A side chat is a throwaway chat for a quick side question about the chat
 you're in, so you don't clutter or derail it. Open one from the right-hand
-panel's **+** (the **Side chat** card), **Ctrl+5**, or **New side chat**
+panel's **+** (the **Side chat** card), **Ctrl+Shift+C**, or **New side chat**
 in the command palette, in any sent chat: a normal chat, a task's chat or
 the project chat. Each opens a new one, as a **Side chat** tab in the
 right-hand panel. Like any tab it can be dragged into the chat area. A

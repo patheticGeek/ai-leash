@@ -21,7 +21,7 @@ import {
 import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
 import { conversationLabel, useConversations } from "../data/conversations";
-import { TAB_KINDS } from "../features/tabs/tabKinds";
+import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { fuzzyFilter } from "../lib/fuzzyMatch";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../store";
@@ -47,16 +47,6 @@ interface PaletteData {
 }
 
 type PaletteItem = SearchableItem<PaletteData>;
-
-// The side-panel tools Ctrl+1…5 open, in that order (the tab chooser's
-// cards). Ctrl+5 opens a new side chat each time.
-export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
-  ["openFiles", "filetree"],
-  ["openTerminal", "terminal"],
-  ["openSubAgents", "subagents"],
-  ["openActions", "actions"],
-  ["newSideChat", "sidechat"],
-];
 
 export interface PaletteCommands {
   newThread: () => void;

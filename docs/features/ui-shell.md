@@ -247,7 +247,7 @@ conversation, and it's remembered after a restart.
 Anything that opens a tool tab opens the panel again if it's closed:
 opening a file from the tree, a file chip in the chat or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub agents** banner, **Ctrl+1** to **Ctrl+5**, the command palette, and
+**Sub agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
 an agent's `open_file` tool showing you a file in the chat you're viewing.
 Tabs dragged into the chat area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`), saved under
@@ -325,11 +325,13 @@ keep an eye on it without losing your other terminal sessions. See
 ### Tab chooser
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
-the panel: one card each for Files, Terminal, Sub agents, Actions and Side
-chat, with a short description. Side chat isn't offered in a new thread
-that hasn't been sent yet, and each pick opens a new one. The Sub agents card shows how many sub-agents are running
-in this conversation. Choosing a card opens that tab; switching to another
-tab closes the chooser.
+the panel: a list with one row each for Files, Terminal, Sub agents, Actions
+and Side chat, each with a short description and its shortcut. Every tool is
+always listed; one that can't be used right now is greyed out (Side chat in a
+new thread that hasn't been sent yet). Each Side chat pick opens a new one.
+The Sub agents row shows how many sub-agents are running in this
+conversation. Choosing a row opens that tab; switching to another tab closes
+the chooser.
 
 ## Resizing the workspace
 
@@ -348,11 +350,11 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+B** | Collapse or expand the sidebar |
 | **Ctrl+J** | [Open or close the right-hand panel](#opening-and-closing-the-panel) |
 | **Ctrl+,** | Open Settings |
-| **Ctrl+1** | Open the panel's **Files** tab |
-| **Ctrl+2** | Open a new **Terminal** tab |
-| **Ctrl+3** | Open the panel's **Sub agents** tab |
-| **Ctrl+4** | Open the panel's **Actions** tab |
-| **Ctrl+5** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
+| **Ctrl+Shift+F** | Open the panel's **Files** tab |
+| **Ctrl+Shift+T** | Open a new **Terminal** tab |
+| **Ctrl+Shift+S** | Open the panel's **Sub agents** tab |
+| **Ctrl+Shift+A** | Open the panel's **Actions** tab |
+| **Ctrl+Shift+C** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
 | **/** | Focus the message box |
 
 While you're typing in a terminal or the file editor, only **Ctrl+K**

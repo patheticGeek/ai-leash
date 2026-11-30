@@ -19,6 +19,7 @@ import { useFsChangeInvalidator } from "../features/sidebar/tabs/useFsDir";
 import { TabContentHost } from "../features/tabs/TabContent";
 import { TabDndProvider } from "../features/tabs/TabDnd";
 import TerminalRenameDialog from "../features/tabs/TerminalRenameDialog";
+import { PANEL_TOOL_SHORTCUTS } from "../features/tabs/tabKinds";
 import { useResizableWidth } from "../hooks/useResizableWidth";
 import { useShortcuts } from "../hooks/useShortcuts";
 import {
@@ -31,10 +32,7 @@ import { LS_KEYS } from "../lib/localStorageKeys";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
 import { useAppStore } from "../store";
 import { PRIMARY_TAB_ID, PROJECT_CHAT_TAB_ID } from "../store/panelSlice";
-import AppCommandPalette, {
-  PANEL_TOOL_SHORTCUTS,
-  type PaletteCommands,
-} from "./AppCommandPalette";
+import AppCommandPalette, { type PaletteCommands } from "./AppCommandPalette";
 import CenterPanel from "./CenterPanel";
 import LeftBar from "./LeftBar";
 import { startNewThread } from "./projectActions";

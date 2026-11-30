@@ -51,15 +51,27 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     label: "Toggle side panel",
   },
   settings: { id: "settings", keys: "mod+,", label: "Settings" },
-  openFiles: { id: "openFiles", keys: "mod+1", label: "Open Files" },
-  openTerminal: { id: "openTerminal", keys: "mod+2", label: "Open Terminal" },
+  openFiles: { id: "openFiles", keys: "mod+shift+f", label: "Open Files" },
+  openTerminal: {
+    id: "openTerminal",
+    keys: "mod+shift+t",
+    label: "Open Terminal",
+  },
   openSubAgents: {
     id: "openSubAgents",
-    keys: "mod+3",
+    keys: "mod+shift+s",
     label: "Open Sub agents",
   },
-  openActions: { id: "openActions", keys: "mod+4", label: "Open Actions" },
-  newSideChat: { id: "newSideChat", keys: "mod+5", label: "New side chat" },
+  openActions: {
+    id: "openActions",
+    keys: "mod+shift+a",
+    label: "Open Actions",
+  },
+  newSideChat: {
+    id: "newSideChat",
+    keys: "mod+shift+c",
+    label: "New side chat",
+  },
   focusComposer: {
     id: "focusComposer",
     keys: "/",

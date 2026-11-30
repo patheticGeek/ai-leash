@@ -1,27 +1,25 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Center } from "@astryxdesign/core/Center";
-import { ClickableCard } from "@astryxdesign/core/ClickableCard";
-import { Grid } from "@astryxdesign/core/Grid";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Item } from "@astryxdesign/core/Item";
+import { Kbd } from "@astryxdesign/core/Kbd";
 import { Text } from "@astryxdesign/core/Text";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { useSubAgents } from "@/data/subAgents";
+import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../../store";
-import { PICKER_TAB_KINDS } from "../tabs/tabKinds";
+import { PANEL_TOOL_SHORTCUTS, PICKER_TAB_KINDS } from "../tabs/tabKinds";
 
 const styles = stylex.create({
   fill: { height: "100%" },
-  // Pinned over the tile's top-right corner.
-  corner: {
-    position: "absolute",
-    top: `calc(-1 * ${spacingVars["--spacing-1-5"]})`,
-    right: `calc(-1 * ${spacingVars["--spacing-1-5"]})`,
-  },
-  tile: { minWidth: 0, textAlign: "start" },
+  list: { maxWidth: "28rem" },
 });
+
+const SHORTCUT_FOR_KIND = new Map(
+  PANEL_TOOL_SHORTCUTS.map(([id, kind]) => [kind, SHORTCUTS[id].keys]),
+);
 
 export default function TabPicker({
   onPick,
@@ -38,43 +36,36 @@ export default function TabPicker({
 
   return (
     <Center padding={6} xstyle={styles.fill}>
-      <VStack gap={4} hAlign="center" width="100%">
+      <VStack gap={4} width="100%" xstyle={styles.list}>
         <Text type="label" color="secondary">
           Open a tab
         </Text>
-        <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={2} width="100%">
-          {/* A still-unsent new thread has nothing to ask about yet. */}
-          {PICKER_TAB_KINDS.filter(
-            (tile) => tile.kind !== "sidechat" || !!activeSessionId,
-          ).map((tile) => (
-            <ClickableCard
-              key={tile.kind}
-              label={tile.label ?? tile.kind}
-              padding={3}
-              onClick={() => onPick(tile.kind)}
-              xstyle={styles.tile}
-            >
-              {tile.kind === "subagents" && runningSubAgents > 0 && (
-                <Badge
-                  variant="info"
-                  label={runningSubAgents}
-                  xstyle={styles.corner}
-                />
-              )}
-              <VStack gap={1.5}>
-                <HStack gap={2} align="center">
-                  {tile.icon && (
-                    <Icon icon={tile.icon} size="sm" color="secondary" />
-                  )}
-                  <Text type="label">{tile.label}</Text>
-                </HStack>
-                <Text type="supporting" size="xsm" color="secondary">
-                  {tile.hint}
-                </Text>
-              </VStack>
-            </ClickableCard>
-          ))}
-        </Grid>
+        <VStack gap={1} width="100%">
+          {PICKER_TAB_KINDS.map((tile) => {
+            const keys = SHORTCUT_FOR_KIND.get(tile.kind);
+            return (
+              <Item
+                key={tile.kind}
+                label={tile.label ?? tile.kind}
+                description={tile.hint}
+                startContent={
+                  <Icon icon={tile.icon} size="sm" color="secondary" />
+                }
+                endContent={
+                  <HStack gap={2} vAlign="center">
+                    {tile.kind === "subagents" && runningSubAgents > 0 && (
+                      <Badge variant="info" label={runningSubAgents} />
+                    )}
+                    {keys && <Kbd keys={kbdKeys(keys)} />}
+                  </HStack>
+                }
+                // A still-unsent new thread has nothing to ask about yet.
+                isDisabled={tile.kind === "sidechat" && !activeSessionId}
+                onClick={() => onPick(tile.kind)}
+              />
+            );
+          })}
+        </VStack>
       </VStack>
     </Center>
   );
