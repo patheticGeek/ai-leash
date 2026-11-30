@@ -108,7 +108,7 @@ function ChatDefaultsCard({
         title="Defaults"
         icon={Sparkles}
         description={description}
-        control={
+        detail={
           // The same pickers as the chat's footer toolbar.
           <HStack gap={1}>
             <ModelPickerPopover
