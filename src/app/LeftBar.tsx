@@ -250,12 +250,19 @@ const styles = stylex.create({
   // anchored at the slot's end edge (which also keeps it inside the rail
   // instead of overflowing past it and scrolling the sidebar sideways), and
   // centred on the slot. At rest the slot is empty; revealed it's the
-  // button's full width, so the title gives up that (plus the row's gap) and
+  // button's full width, so the title gives up that width. The negative
+  // start margin reclaims part of the row gap even while the slot is empty;
   // the button's padding never lies over the spinner or timer before it. The
   // flat row's title line reserves the same (`flatActionsSlot`), so both
   // layouts cut it alike.
-  revealAnchor: { position: "relative", alignItems: "center" },
-  revealAnchorOpen: { width: sizeVars["--size-element-sm"] },
+  revealAnchor: {
+    position: "relative",
+    alignItems: "center",
+    marginInlineStart: `calc(-1 * ${spacingVars["--spacing-3"]})`,
+  },
+  revealAnchorOpen: {
+    width: sizeVars["--size-element-sm"],
+  },
   // The row wrapper: anchors a flat row's ⋯ and marks hover for the flat
   // row's label colour (the ⋯ is outside the Item, so the Item can't).
   revealRow: { position: "relative" },
