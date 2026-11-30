@@ -309,21 +309,24 @@ export const conversationSlice: StateCreator<
     const prior = [...getConversations()]
       .filter((c) => c.projectRoot === projectRoot)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    // Settings > Chat's task/normal chat defaults beat carrying over the last
-    // chat's picks: a configured default means "start new threads like this".
+    // Settings > Chat's task/normal chat defaults come first; the last chat's
+    // picks only fill what they leave unset. Permission is always theirs.
     const p = getPreferences();
-    const configured =
-      !!p.taskChatDefaultBackend ||
-      !!p.taskChatDefaultModel ||
-      !!p.taskChatDefaultEffort ||
-      !!p.taskChatDefaultAgentMode ||
-      p.taskChatDefaultPermission !== "ask";
-    const carry = prior && !configured ? prior : undefined;
+    const carried = prior ? get().conversationBackend[prior.id] : undefined;
+    let selection: ConversationBackendSelection | null = null;
+    if (!p.taskChatDefaultBackend && carried) {
+      selection = {
+        ...carried,
+        model: p.taskChatDefaultModel || carried.model,
+        effort: p.taskChatDefaultEffort || carried.effort,
+        agentMode: p.taskChatDefaultAgentMode || carried.agentMode,
+      };
+    }
     const draft: NewThreadDraft = {
       projectRoot,
       worktreePath: null,
-      selection: carry ? (get().conversationBackend[carry.id] ?? null) : null,
-      permissionMode: carry ? (get().permissionMode[carry.id] ?? null) : null,
+      selection,
+      permissionMode: null,
     };
 
     const token = ++latestSwitchToken;
