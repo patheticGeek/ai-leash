@@ -231,6 +231,10 @@ model list each agent reported and refreshes it in the background, so the
 list is available as soon as you open a conversation, and one agent failing
 to respond does not empty its list.
 
+A new thread starts from Settings > Chat's task/normal chat defaults first (and
+always their permission); whatever they leave unset comes from its project's
+most recent conversation, then the app's own defaults.
+
 A new thread does not start the agent. Its model, effort and mode choices come
 from that remembered list, and the agent is started only when you send the
 first message. The agent then picks up what you chose before it answers.

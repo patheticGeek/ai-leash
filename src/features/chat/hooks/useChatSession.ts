@@ -24,6 +24,7 @@ import {
 } from "../../../lib/tauriApi";
 import { useTauriEvent } from "../../../lib/useTauriEvent";
 import { type ConversationBackendSelection, useAppStore } from "../../../store";
+import { isOpenSideChat } from "../../../store/panelSlice";
 import { type ChatBackend, createChatBackend } from "../chatBackend";
 import type { PickerOption } from "../components/popovers/ModelPickerPopover";
 
@@ -88,7 +89,8 @@ function initialSelection(
   const role =
     row?.role === "project"
       ? "project"
-      : row?.role === "side"
+      : // A side chat's row is hidden, so it isn't in the list.
+        row?.role === "side" || (sessionId && isOpenSideChat(state, sessionId))
         ? "side"
         : "task";
   const defaults = {
