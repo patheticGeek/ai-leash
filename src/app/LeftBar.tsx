@@ -35,7 +35,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import {
-  borderVars,
   colorVars,
   sizeVars,
   spacingVars,
@@ -123,11 +122,7 @@ const styles = stylex.create({
   // height. AppShell draws one only in its `section` variant, which would
   // also drop the elevated variant's colours (#42), and the theme has no
   // side-nav border to set, so it's drawn here.
-  rail: {
-    borderInlineEndWidth: borderVars["--border-width"],
-    borderInlineEndStyle: "solid",
-    borderInlineEndColor: colorVars["--color-border"],
-  },
+  rail: {},
   // A collapsible SideNavItem lays its children out in a grid that takes the
   // rows' min-content width, so long titles push the end slots out of the
   // rail. Containing the inline size keeps the rows inside it.

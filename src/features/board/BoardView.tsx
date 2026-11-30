@@ -957,7 +957,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
         ref={rootRef}
         height="fill"
         header={
-          <LayoutHeader hasDivider padding={4}>
+          <LayoutHeader padding={4}>
             <Toolbar
               label="Board actions"
               gap={2}

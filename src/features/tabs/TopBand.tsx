@@ -1,4 +1,3 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -8,9 +7,9 @@ import type { ReactNode } from "react";
 
 const styles = stylex.create({
   band: { flexShrink: 0 },
-  // The top bar's height (the Toolbar's `md`, see `TOP_BAR_HEIGHT`), so
+  // The top bar's height (`--spacing-9`, see `TOP_BAR_HEIGHT`), so
   // the centre's band and the side panel's band line up as one.
-  row: { height: spacingVars["--spacing-11"] },
+  row: { height: spacingVars["--spacing-9"] },
   // Takes what the end controls leave, and lets a tab strip in it scroll.
   start: { minWidth: 0 },
   end: { flexShrink: 0 },
@@ -52,7 +51,6 @@ export default function TopBand({
           </HStack>
         )}
       </HStack>
-      <Divider />
     </VStack>
   );
 }

@@ -19,9 +19,9 @@ import OpenInIdeButton from "./OpenInIdeButton";
 import type { SidebarCollapse } from "./sidebarCollapse";
 import TopBarActions from "./TopBarActions";
 
-// The top bar's height (`TopBand`'s row, `--spacing-11`): where the floating
+// The top bar's height (`TopBand`'s row, `--spacing-9`): where the floating
 // debug panel stops when dragged up, so it never covers the window controls.
-export const TOP_BAR_HEIGHT = 44;
+export const TOP_BAR_HEIGHT = 36;
 
 const styles = stylex.create({
   // The divider between control groups, copied from the kanban-board

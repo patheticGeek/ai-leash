@@ -8,7 +8,6 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { defineTheme, Theme, useTheme } from "@astryxdesign/core/theme";
 import {
-  borderVars,
   colorVars,
   sizeVars,
   spacingVars,
@@ -48,15 +47,13 @@ const BRIGHT = colorVars["--color-text-primary"];
 const styles = stylex.create({
   // Lets the strip shrink below its tabs' width and scroll instead.
   strip: { minWidth: 0 },
-  // The selected underline sits on the band's divider, not 1px under the
-  // tab: the tabs (size sm) are centred in the taller band (`TopBand`), so
-  // drop the indicator through the gap below them plus the divider's
-  // border — the same `--_tab-indicator-bottom` TabList's own `hasDivider`
-  // sets to land it on its rail (the strip already bleeds by that much, so
-  // it isn't clipped).
+  // The selected underline sits on the band's bottom edge, not 1px under
+  // the tab: the tabs (size sm) are centred in the taller band (`TopBand`),
+  // so drop the indicator through the gap below them (the strip already
+  // bleeds by that much, so it isn't clipped).
   tabList: {
     minWidth: 0,
-    "--_tab-indicator-bottom": `calc(-1 * ((${spacingVars["--spacing-11"]} - ${sizeVars["--size-element-sm"]}) / 2 + ${borderVars["--border-width"]}))`,
+    "--_tab-indicator-bottom": `calc(-1 * ((${spacingVars["--spacing-9"]} - ${sizeVars["--size-element-sm"]}) / 2))`,
   },
   dragging: { opacity: 0.4 },
   // The context menu's trigger wrapper takes no box, so the tab stays a

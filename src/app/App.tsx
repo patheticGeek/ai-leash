@@ -249,7 +249,7 @@ function App() {
                 <>
                   <ResizeHandle
                     direction="horizontal"
-                    hasDivider
+                    hasDivider={false}
                     isReversed
                     isAlwaysVisible={false}
                     resizable={rightPanel}
