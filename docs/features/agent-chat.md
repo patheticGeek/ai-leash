@@ -59,6 +59,8 @@ and skills lists from AI Leash, so only those are shown, with an info icon
 explaining that the agent reads its own instruction files and reads AI Leash
 memory only when it asks for it.
 
+The text in the new-thread message box is remembered while you switch
+chats or projects, and across app restarts, until you send it or clear it.
 Once you send the first message, the screen turns into the normal
 conversation view with the message box at the bottom, keeping what you had
 chosen. The transcript scrolls under the message box and the worktree/branch

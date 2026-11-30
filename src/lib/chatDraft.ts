@@ -7,3 +7,9 @@ import { LS_KEYS } from "./localStorageKeys";
 export function chatDraftKey(sessionId: string): string {
   return `${LS_KEYS.chatDraftPrefix}${sessionId}`;
 }
+
+export const newThreadDraftKey = LS_KEYS.newThreadDraft;
+
+export function chatDraftKeyForSession(sessionId: string | null): string {
+  return sessionId ? chatDraftKey(sessionId) : newThreadDraftKey;
+}

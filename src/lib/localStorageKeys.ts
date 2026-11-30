@@ -39,6 +39,8 @@ export const LS_KEYS = {
   // Per-session draft text — not a standalone key, see `chatDraftKey` in
   // `chatDraft.ts` for how a session id is appended to this.
   chatDraftPrefix: "ai-leash:chatDraft:",
+  // The text in the unsent new-thread composer, which has no session id yet.
+  newThreadDraft: "ai-leash:newThreadDraft",
   // Draft review comments on file lines, keyed by conversation id — see
   // `store/reviewSlice.ts`.
   reviewComments: "ai-leash:reviewComments",
