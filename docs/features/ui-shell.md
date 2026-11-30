@@ -516,7 +516,7 @@ survive a restart and are not tied to the window.
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Collapse finished turns** folds a finished
   turn's thinking, tool calls and earlier messages into one "Worked for" row.
-  One card per chat type (side chat, project chat, sub-agent, task and normal
+  One card under a single heading, with one row per chat type (side chat, project chat, sub-agent, task and normal
   chat) sets the global agent/model, thinking effort, and permission (or the
   agent's own mode) used when a chat has no explicit choice, with the chat
   footer's pickers in a row under the description. Thinking and permission
