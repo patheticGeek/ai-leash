@@ -250,18 +250,19 @@ const styles = stylex.create({
   // anchored at the slot's end edge (which also keeps it inside the rail
   // instead of overflowing past it and scrolling the sidebar sideways), and
   // centred on the slot. At rest the slot is empty; revealed it's the
-  // button's full width, so the title gives up that width. The negative
-  // start margin reclaims part of the row gap even while the slot is empty;
-  // the button's padding never lies over the spinner or timer before it. The
+  // button's full width, so the title gives up that width. The slot
+  // takes no negative margin: the dots sit as far from the timer as from the
+  // row's edge. The
   // flat row's title line reserves the same (`flatActionsSlot`), so both
   // layouts cut it alike.
   revealAnchor: {
     position: "relative",
     alignItems: "center",
-    marginInlineStart: `calc(-1 * ${spacingVars["--spacing-3"]})`,
   },
   revealAnchorOpen: {
     width: sizeVars["--size-element-sm"],
+    marginInlineStart: `calc(-1 * ${spacingVars["--spacing-1"]})`,
+    marginInlineEnd: `calc(-1 * ${spacingVars["--spacing-1"]})`,
   },
   // The row wrapper: anchors a flat row's ⋯ and marks hover for the flat
   // row's label colour (the ⋯ is outside the Item, so the Item can't).
@@ -577,6 +578,7 @@ function ConversationRow({
   // made from there (or from outside the app entirely) shows up here too.
   const checkoutPath = conversation.worktreePath ?? conversation.projectRoot;
   const branchName = useCurrentGitBranch(checkoutPath);
+  const { active, startedAtMs } = useGenerating(conversation.id);
   const workspace = conversation.worktreePath
     ? (conversation.worktreePath.split(/[\\/]/).filter(Boolean).pop() ??
       conversation.worktreePath)
@@ -683,7 +685,8 @@ function ConversationRow({
             icon={<ChatAttention conversationId={conversation.id} inIndent />}
             isSelected={isSelected}
             onClick={onClick}
-            endContent={status}
+            // Only while it runs: an empty end slot still adds a row gap.
+            endContent={active && startedAtMs != null ? status : undefined}
             actions={actions}
           />
         );
