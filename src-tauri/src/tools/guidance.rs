@@ -27,6 +27,9 @@ pub fn guidance(ctx: &ChatContext) -> String {
     out
 }
 
+/// Opens `first_prompt_block`, so a title built from the prompt can be cut there.
+pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
+
 /// The "This chat" block sent ahead of the first `session/prompt` of each
 /// ACP connection (`acp::process::FirstPromptContext`), for agents that clip
 /// or ignore the bridge's `instructions`: the same `this_chat` facts plus a
@@ -34,7 +37,7 @@ pub fn guidance(ctx: &ChatContext) -> String {
 /// user's own first message.
 pub fn first_prompt_block(ctx: &ChatContext) -> String {
     format!(
-        "[AI Leash, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{}",
+        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{}",
         this_chat(ctx),
         guide_line(),
     )

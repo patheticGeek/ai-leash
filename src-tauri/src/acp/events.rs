@@ -358,7 +358,7 @@ pub(super) fn handle_session_notification(
             );
         }
         SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
-            let title = update.title.value().cloned();
+            let title = update.title.value().and_then(|t| strip_context_block(t));
             let state = app.state::<AppState>();
             // A task's chat keeps the task's title (set by `start_task`);
             // the sidebar already prefixes it with the task's `#N`.
@@ -373,6 +373,17 @@ pub(super) fn handle_session_notification(
         // this phase.
         _ => {}
     }
+}
+
+/// Agents like Copilot CLI title a chat from their flattened first prompt,
+/// which carries our context block (`guidance::first_prompt_block`); keep
+/// only what precedes it, and nothing if that's empty.
+fn strip_context_block(title: &str) -> Option<String> {
+    let head = title
+        .split_once(crate::tools::guidance::FIRST_PROMPT_MARKER)
+        .map_or(title, |(head, _)| head)
+        .trim();
+    (!head.is_empty()).then(|| head.to_string())
 }
 
 fn emit_tool_call(
@@ -547,6 +558,17 @@ pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agent_titles_drop_our_context_block() {
+        use super::strip_context_block as strip;
+        assert_eq!(
+            strip("hello [AI Leash, the harness…").as_deref(),
+            Some("hello")
+        );
+        assert_eq!(strip("[AI Leash, the harness…"), None);
+        assert_eq!(strip("Fix bug").as_deref(), Some("Fix bug"));
+    }
+
     use super::*;
     use agent_client_protocol::schema::v1::TextContent;
 
