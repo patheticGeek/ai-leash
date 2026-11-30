@@ -178,7 +178,8 @@ side chat, an overview's **Board** and **Project chat**) except a chat's
 reorder it there. If an overview's tabs all leave the chat area, it shows
 an empty state until you drag one back. While you drag, the tab under the
 pointer looks like the tab itself (its icon and title), lifted off the
-strip.
+strip; the strip's scroll arrows hide so they don't read as part of the
+preview.
 
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent conversation keeps streaming. An open file

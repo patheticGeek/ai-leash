@@ -12,6 +12,7 @@ import {
   sizeVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
+import { useDndContext } from "@dnd-kit/core";
 import {
   horizontalListSortingStrategy,
   SortableContext,
@@ -263,6 +264,7 @@ export default function TabStrip({
   hasScrollArrows?: boolean;
 }) {
   const { mode } = useTheme();
+  const { active } = useDndContext();
   const closeTab = useAppStore((s) => s.closeTab);
   const openFiles = useAppStore((s) => s.openFiles);
   // Scoped to the active conversation — otherwise this would count another
@@ -330,6 +332,8 @@ export default function TabStrip({
     </TabList>
   );
 
+  const showScrollArrows = hasScrollArrows && !active;
+
   return (
     <TopBand
       start={
@@ -340,7 +344,7 @@ export default function TabStrip({
             xstyle={styles.strip}
             onWheel={scrollStripSideways}
           >
-            {hasScrollArrows ? (
+            {showScrollArrows ? (
               strip
             ) : (
               <Theme theme={arrowlessTheme} mode={mode}>
