@@ -148,6 +148,9 @@ interface ChatComposerProps {
   // a compact composer.
   compact: boolean;
   showCheckout: boolean;
+  // Whether `/` and the palette's "Focus message box" land here — the main
+  // chat's box, not a side chat's (`SideChatTab`). Defaults to true.
+  takesFocusRequests?: boolean;
   // What the composer *decides* — a plain prompt, a shell escape, a "/clear"
   // or "/compact" — is its own; what those actually do to the conversation
   // (talk to the backend, rewrite the transcript) is `ChatPanel`'s.
@@ -198,6 +201,7 @@ export default function ChatComposer({
   notices,
   compact,
   showCheckout,
+  takesFocusRequests = true,
   onSubmit,
   onAskTakeOver,
   onTakeOver,
@@ -214,7 +218,7 @@ export default function ChatComposer({
   const { input, setInput, setInputValue, textareaRef } =
     useChatInput(sessionId);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
-  useComposerFocusRequest(textareaRef);
+  useComposerFocusRequest(textareaRef, takesFocusRequests);
   const permissions = useSessionPermissions(
     sessionId,
     !!session.modeOptions,

@@ -50,6 +50,9 @@ fn render(ctx: &ChatContext, live: &Live) -> String {
         ChatKind::Project => "the project chat (beside the board)".to_string(),
         ChatKind::Task { number, title, .. } => format!("task chat of #{number}, *{title}*"),
         ChatKind::SubAgent { parent } => format!("sub-agent of chat `{parent}`"),
+        ChatKind::Side { main_label, .. } => {
+            format!("side chat of {main_label} (read it with `read_main_chat`)")
+        }
     };
     lines.push(format!("- Kind: {kind}"));
     lines.push(format!(
@@ -62,6 +65,7 @@ fn render(ctx: &ChatContext, live: &Live) -> String {
     let place = match (ctx.in_worktree, &ctx.kind) {
         (false, _) => "the project's main checkout",
         (true, ChatKind::SubAgent { .. }) => "the spawning chat's own worktree",
+        (true, ChatKind::Side { .. }) => "the main chat's own worktree",
         (true, _) => "this chat's own worktree, on its own branch",
     };
     lines.push(format!("- Working in: {place}"));

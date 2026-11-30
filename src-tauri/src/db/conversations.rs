@@ -348,9 +348,15 @@ pub fn set_conversation_done(db: &Db, conversation_id: &str, done: bool) {
 /// it owns (sub-agents) goes entirely, same as `delete_conversation`, and so
 /// does its stored ACP session and rate-limit state — see
 /// `wipe_conversation_and_sub_agents` for why the ACP session must go.
+/// Its side chats (`side_chats.rs`) stay: each is a chat of its own, open in
+/// a tab, which only `delete_conversation` takes with it.
 pub fn clear_conversation(db: &Db, conversation_id: &str) {
     let conn = db.0.lock().unwrap();
+    let side_chats = side_chat_tree(&conn, conversation_id);
     for id in owned_tree(&conn, conversation_id) {
+        if side_chats.contains(&id) {
+            continue;
+        }
         wipe_rows(&conn, &id, id != conversation_id);
     }
     let _ = conn.execute(
@@ -396,6 +402,20 @@ fn wipe_rows(conn: &Connection, id: &str, include_row: bool) {
         let _ = conn.execute("DELETE FROM conversations WHERE id = ?1", params![id]);
         super::tasks::unlink_conversation(conn, id);
     }
+}
+
+/// The side chats `conversation_id` owns, and anything they own in turn.
+fn side_chat_tree(conn: &Connection, conversation_id: &str) -> Vec<String> {
+    let Ok(mut stmt) = conn
+        .prepare("SELECT id FROM conversations WHERE owner_conversation_id = ?1 AND role = 'side'")
+    else {
+        return vec![];
+    };
+    let sides: Vec<String> = stmt
+        .query_map(params![conversation_id], |row| row.get(0))
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default();
+    sides.iter().flat_map(|id| owned_tree(conn, id)).collect()
 }
 
 /// `conversation_id` plus everything it owns, transitively. `UNION` (not

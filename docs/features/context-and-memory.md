@@ -64,6 +64,13 @@ and says nothing about the others:
 - **Sub-agent**: it's a one-shot job for the chat that spawned it, working
   in that chat's worktree or the main checkout, its last
   message is the result, and it can't start sub-agents of its own.
+- **Side chat**: it's a throwaway chat for a side question, opened from
+  a named chat (the project chat, task #N's chat, or a chat by its title),
+  in that chat's checkout. It starts with none of that chat's history and
+  reads it with `read_main_chat` when the question needs it, and
+  `read_main_chat_turn` only for how a turn's work was done. Nothing it
+  says reaches that chat, and it only reads the board (see [Side
+  chats](./agent-chat.md#side-chats)).
 - **Any other chat**: which project it's in, whether it works in a
   worktree of its own or the main checkout, and that it has no role on the
   board.
@@ -83,14 +90,16 @@ agent switched) sends it again with the context as it is then.
 How it's built: `src-tauri/src/chat_context.rs` reads a `ChatContext`
 (kind, backend, project name and root, and whether it has its own
 worktree) from the conversation's row — its `role`, linked task and
-worktree, and for a sub-agent the chat that owns it. The backend only
+worktree, and for a sub-agent or side chat the chat that owns it. The backend only
 picks the tool rules; the agent isn't told which agent or model it is,
 since it knows that itself. One builder,
 `tools::guidance::guidance`, makes the text for both kinds of agent from
 it: `context::build_system_prompt` folds it into the native system prompt,
 and `acp::discovery::mcp_servers_for` passes the context as JSON to the
 `--mcp-bridge` process (`AI_LEASH_CHAT_CONTEXT`), which returns it as its
-`instructions`. A sub-agent's bridge also leaves the sub-agent tools out.
+`instructions`. A sub-agent's or side chat's bridge also leaves the
+sub-agent tools out, and only a side chat's lists `read_main_chat` and
+`read_main_chat_turn`.
 The first-prompt block is `tools::guidance::first_prompt_block`, built from
 the same `ChatContext` (loaded once per connection in
 `acp/process.rs`) and the same `this_chat` text; `FirstPromptContext` hands

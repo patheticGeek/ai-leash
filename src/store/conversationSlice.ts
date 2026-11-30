@@ -15,7 +15,7 @@ import { chatDraftKey } from "../lib/chatDraft";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
-import { PRIMARY_CHAT_TAB } from "./panelSlice";
+import { PRIMARY_CHAT_TAB, withProjectChatTab } from "./panelSlice";
 import type { PermissionMode } from "./permissionSlice";
 import type { ConversationBackendSelection } from "./selectionSlice";
 
@@ -209,8 +209,15 @@ export const conversationSlice: StateCreator<
     const prevChatTabs = get().chatTabs;
     const prevActiveChatTabId = get().activeChatTabId;
 
-    const restored = get().panelStateByConversation[id];
-    const restoredChat = get().chatStateByConversation[id];
+    // A project's board chat always has its chat tab (`withProjectChatTab`).
+    const saved = {
+      panel: get().panelStateByConversation[id],
+      chat: get().chatStateByConversation[id],
+    };
+    const { panel: restored, chat: restoredChat } =
+      conversation.role === "project"
+        ? withProjectChatTab(saved.panel, saved.chat)
+        : saved;
     const restoredActiveFile = [
       restored?.panelTabs.find((t) => t.id === restored.activePanelTabId),
       restoredChat?.chatTabs.find((t) => t.id === restoredChat.activeChatTabId),

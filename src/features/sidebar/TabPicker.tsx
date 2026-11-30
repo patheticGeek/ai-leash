@@ -43,7 +43,10 @@ export default function TabPicker({
           Open a tab
         </Text>
         <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={2} width="100%">
-          {PICKER_TAB_KINDS.map((tile) => (
+          {/* A still-unsent new thread has nothing to ask about yet. */}
+          {PICKER_TAB_KINDS.filter(
+            (tile) => tile.kind !== "sidechat" || !!activeSessionId,
+          ).map((tile) => (
             <ClickableCard
               key={tile.kind}
               label={tile.label ?? tile.kind}

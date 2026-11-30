@@ -23,8 +23,10 @@ import { useSubAgents } from "@/data/subAgents";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
 import { useAppStore, type WorkspaceTab } from "../../store";
+import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
+import { useIsBoardView } from "../board/useIsBoardView";
 import { useSortableTab } from "./TabDnd";
 import TopBand from "./TopBand";
 import { tabIcon } from "./tabKinds";
@@ -77,9 +79,9 @@ const MAX_LABEL = 32;
 const clip = (label: string) =>
   label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
 
-// Only the Agent tab can't be closed; the others reopen from the side
-// panel's + picker.
-const isClosable = (tab: WorkspaceTab) => tab.kind !== "primary";
+// Only the Agent (or Board) tab and a project's chat tab can't be closed;
+// the others reopen from the side panel's + picker.
+const isClosable = (tab: WorkspaceTab) => !isPinnedTab(tab);
 
 // A strip with no scroll arrows: TabList's overflow keeps its edge fade on
 // the side(s) with hidden tabs, and wheel, drag and focus still scroll it.
@@ -134,12 +136,17 @@ function ActionTabIcon({ actionId }: { actionId: string }) {
 // icon.
 function StripTab({
   tab,
+  isBoard,
   isShining,
+  isSelected,
   status,
   onClose,
 }: {
   tab: WorkspaceTab;
+  /** A project's board view, whose primary tab is its Board. */
+  isBoard: boolean;
   isShining: boolean;
+  isSelected: boolean;
   /** Passive status after the title: a running count or an unsaved marker. */
   status?: ReactNode;
   onClose?: () => void;
@@ -148,7 +155,13 @@ function StripTab({
   const [isFocused, setIsFocused] = useState(false);
   const closeRef = useRef<HTMLElement>(null);
   const { isDragging, ...sortable } = useSortableTab(tab.id);
-  const closeLabel = `Close ${tab.label}`;
+  const title = isBoard && tab.kind === "primary" ? "Board" : tab.label;
+  // A side chat's own turn (its session isn't the strip's).
+  const sideRunning = useGenerating(
+    tab.kind === "sidechat" ? (tab.sideSessionId ?? "") : "",
+  ).active;
+  const shining = isShining || (sideRunning && !isSelected);
+  const closeLabel = `Close ${title}`;
   const icon =
     onClose && (isHovered || isFocused) ? (
       <>
@@ -185,15 +198,15 @@ function StripTab({
     ) : tab.kind === "action" && tab.path ? (
       <ActionTabIcon actionId={tab.path} />
     ) : (
-      <Icon icon={tabIcon(tab)} size="sm" color="secondary" />
+      <Icon icon={tabIcon(tab, isBoard)} size="sm" color="secondary" />
     );
   return (
     <Tab
       {...sortable}
       value={tab.id}
-      label={clip(tab.label)}
+      label={clip(title)}
       icon={icon}
-      xstyle={[isShining && styles.shining, isDragging && styles.dragging]}
+      xstyle={[shining && styles.shining, isDragging && styles.dragging]}
       endContent={status}
       {...(onClose && {
         "aria-keyshortcuts": "Control+W",
@@ -267,6 +280,10 @@ export default function TabStrip({
   // covers sub-agent tabs (no `generating` event of its own; `status` is
   // already tracked for the Sub Agents tab).
   const primaryGenerating = useGenerating(activeSessionId ?? "").active;
+  // In a project's board view the primary tab is the Board, and the chat
+  // that runs is its project chat tab.
+  const isBoard = useIsBoardView();
+
   const subAgentTasks = useSubAgents(activeSessionId);
   const runningSubAgents = subAgentTasks.filter(
     (t) => t.status === "running",
@@ -286,7 +303,7 @@ export default function TabStrip({
       >
         {tabs.map((tab) => {
           const running =
-            tab.kind === "primary"
+            tab.kind === (isBoard ? "projectchat" : "primary")
               ? primaryGenerating
               : tab.kind === "subagent" &&
                 subAgentTasks.find((t) => t.subSessionId === tab.subSessionId)
@@ -298,10 +315,12 @@ export default function TabStrip({
             <StripTab
               key={tab.id}
               tab={tab}
+              isBoard={isBoard}
               // Only shine while this tab isn't the one you're already
               // looking at — the active tab's own content already shows its
               // running state (the "Working for…"/"Waiting" indicator).
               isShining={!!running && tab.id !== value}
+              isSelected={tab.id === value}
               status={
                 tab.kind === "subagents" && runningSubAgents > 0 ? (
                   <Badge variant="info" label={runningSubAgents} />

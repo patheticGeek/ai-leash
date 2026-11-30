@@ -186,6 +186,7 @@ pub fn run() {
             chat::history::list_conversations,
             chat::history::list_projects,
             chat::history::delete_conversation,
+            chat::history::open_side_chat,
             board::get_board,
             board::list_board_summaries,
             board::open_project_chat,

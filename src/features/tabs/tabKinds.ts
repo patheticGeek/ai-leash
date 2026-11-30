@@ -5,7 +5,9 @@ import {
   FolderTree,
   type LucideIcon,
   MessageSquare,
+  MessagesSquare,
   Play,
+  SquareKanban,
   SquareTerminal,
   Zap,
 } from "lucide-react";
@@ -18,8 +20,10 @@ import {
   useAppStore,
   type WorkspaceTab,
 } from "../../store";
-import ProjectBoardView from "../board/ProjectBoardView";
+import BoardTab from "../board/BoardTab";
+import ProjectChatTab from "../board/ProjectChatTab";
 import ChatPanel from "../chat/ChatPanel";
+import SideChatTab from "../chat/SideChatTab";
 import SubAgentChatTab from "../chat/SubAgentChatTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
 import ActionsTab from "../sidebar/tabs/ActionsTab";
@@ -30,15 +34,15 @@ import SubAgentsTab from "../sidebar/tabs/SubAgentsTab";
 import TerminalPanel from "../sidebar/tabs/TerminalPanel";
 import { fileIcon } from "./fileIcon";
 
-// A project's board chat shows as its board, with the chat docked beside
-// it; every other conversation is just its chat.
+// A project's board chat shows its board here, and the chat in a tab of its
+// own (`projectchat`); every other conversation is just its chat.
 function PrimaryChatTab() {
   const sessionId = useAppStore((s) => s.activeSessionId);
   const projectRoot = useAppStore((s) => s.projectRoot);
   const isBoard = useConversation(sessionId)?.role === "project";
   if (!projectRoot) return null;
-  return isBoard && sessionId
-    ? createElement(ProjectBoardView, { sessionId, projectRoot })
+  return isBoard
+    ? createElement(BoardTab, { projectRoot })
     : createElement(ChatPanel, { sessionId, projectRoot });
 }
 
@@ -82,6 +86,14 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   primary: {
     kind: "primary",
     render: () => createElement(PrimaryChatTab),
+    mountMode: "keep-mounted-per-tab",
+    openableFromPicker: false,
+    icon: MessageSquare,
+  },
+  // A project's board chat, beside its Board tab. Keep-mounted: a live chat.
+  projectchat: {
+    kind: "projectchat",
+    render: (tab) => createElement(ProjectChatTab, { tab }),
     mountMode: "keep-mounted-per-tab",
     openableFromPicker: false,
     icon: MessageSquare,
@@ -133,6 +145,17 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Run and manage project actions",
     icon: Zap,
   },
+  // Keep-mounted: a live chat, like a sub-agent's. Each pick of its tile
+  // opens a new one, for the chat on screen (`openPanelTab`).
+  sidechat: {
+    kind: "sidechat",
+    render: (tab) => createElement(SideChatTab, { tab }),
+    mountMode: "keep-mounted-per-tab",
+    openableFromPicker: true,
+    label: "Side chat",
+    hint: "Ask a side question about this chat",
+    icon: MessagesSquare,
+  },
   file: {
     kind: "file",
     render: (tab) =>
@@ -163,9 +186,11 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   },
 };
 
-/** The icon before a tab's title: its kind's, or `fileIcon` for a file. */
-export function tabIcon(tab: WorkspaceTab): LucideIcon {
+/** The icon before a tab's title: its kind's, `fileIcon` for a file, or the
+ * board's for the primary tab of a project's board view (`isBoard`). */
+export function tabIcon(tab: WorkspaceTab, isBoard = false): LucideIcon {
   if (tab.kind === "file" && tab.path) return fileIcon(tab.path);
+  if (tab.kind === "primary" && isBoard) return SquareKanban;
   return TAB_KINDS[tab.kind].icon;
 }
 

@@ -12,17 +12,14 @@ import {
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { FolderOpen } from "lucide-react";
-import { BoardBandSlot } from "../features/board/BoardBand";
-import { useIsBoardView } from "../features/board/useIsBoardView";
 import { TabBody } from "../features/tabs/TabContent";
 import { useTabDropArea } from "../features/tabs/TabDnd";
 import TabStrip from "../features/tabs/TabStrip";
 import TopBand from "../features/tabs/TopBand";
 import { useAppStore } from "../store";
-import { PRIMARY_TAB_ID } from "../store/panelSlice";
 import { pickAndAddProject } from "./projectActions";
 import type { SidebarCollapse } from "./sidebarCollapse";
-import { CentreBandEnd, CentreBandStart, LocationCrumbs } from "./TopBar";
+import { CentreBandEnd, CentreBandStart } from "./TopBar";
 
 const styles = stylex.create({
   fill: { height: "100%" },
@@ -95,8 +92,6 @@ export default function CenterPanel({
   const activeChatTabId = useAppStore((s) => s.activeChatTabId);
   const activateTab = useAppStore((s) => s.activateTab);
   const dropRef = useTabDropArea("center");
-  // The board is one view, not a set of tabs: only its primary tab shows.
-  const boardView = useIsBoardView();
 
   const bandStart = <CentreBandStart sidebarCollapse={sidebarCollapse} />;
 
@@ -113,33 +108,16 @@ export default function CenterPanel({
 
   return (
     <VStack ref={dropRef} xstyle={styles.fill}>
-      {boardView ? (
-        <TopBand
-          start={
-            <>
-              {bandStart}
-              <LocationCrumbs />
-              {/* The board's task count and epic filter (BoardBand). */}
-              <BoardBandSlot slot="start" />
-            </>
-          }
-          end={<CentreBandEnd />}
-        />
-      ) : (
-        <TabStrip
-          label="Chat tabs"
-          tabs={chatTabs}
-          value={activeChatTabId}
-          onSelect={activateTab}
-          startContent={bandStart}
-          endContent={<CentreBandEnd />}
-        />
-      )}
+      <TabStrip
+        label="Chat tabs"
+        tabs={chatTabs}
+        value={activeChatTabId}
+        onSelect={activateTab}
+        startContent={bandStart}
+        endContent={<CentreBandEnd />}
+      />
       <VStack xstyle={styles.body}>
-        <TabBody
-          tabs={chatTabs}
-          activeId={boardView ? PRIMARY_TAB_ID : activeChatTabId}
-        />
+        <TabBody tabs={chatTabs} activeId={activeChatTabId} />
       </VStack>
     </VStack>
   );

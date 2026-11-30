@@ -35,17 +35,15 @@ chat area's band. Drag either band's empty space to move the window. The
 [command palette](#command-palette) has no button here; it opens from the
 sidebar's **Search** button or **Ctrl+K**.
 
-A project's board has no tabs, so its band shows where you are instead,
-**project / Board** (click the project name to open the board again). The
+A project's board opens as tabs like any chat: **Board** first in the
+chat area, and the **Project chat** tab in the right-hand panel (see
+[Project boards](./project-board.md)). While the Board tab is shown, the
 band is also the board's toolbar, so there is one bar above the board, not
-two: after the crumbs come the task count and the epic filter, and the
+two: after the tabs come the task count and the epic filter, and the
 editor and Actions buttons give way to the board's tools (Group by epic,
-Epics, board settings), **New task** and the **Board / Both / Chat**
-layout switch. On a narrow window the tools fold into a **⋯** menu and the
-switch shows only icons (see [Project boards](./project-board.md)). The
-side-panel toggle is hidden, since a board has no side panel, and the
-window controls end the band. The center of
-the window is where you chat with the agent. The panel on the right contains
+Epics, board settings) and **New task**. On a narrow window the tools fold
+into a **⋯** menu. The center of the window is where you chat with the
+agent. The panel on the right contains
 project tools such as files and terminals.
 
 ### Collapsing the sidebar
@@ -158,7 +156,8 @@ Every tab shows an icon before its title for its kind: a folder tree for
 red after a failed run, the same tones as the top bar's Actions button; it
 stays a play icon, since the tab isn't a stop control), a lightning bolt for
 **Actions**, a robot for **Sub agents** and for a sub-agent's conversation,
-an eye for a preview, and a speech bubble for **Agent**. Status markers
+an eye for a preview, two speech bubbles for a side chat, a speech bubble
+for **Agent** and **Project chat**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 
 When you point at a tab you can close, or move keyboard focus onto it, its
@@ -166,17 +165,20 @@ icon turns into a **×** in the same spot, so the tab doesn't shift. To close
 a tab, click that **×** (hover it for a "Close …" tooltip), middle-click
 anywhere on the tab, or press **Ctrl+W** (**Command+W** on macOS) while the
 tab has keyboard focus. Pressing the **×** never starts a drag. Every tab
-except **Agent** can be closed; its icon never turns into a **×**. Reopen
-**Files** (or any other tool) from the right-hand panel's **+** button.
+except **Agent** (on a board, **Board** and **Project chat**) can be
+closed; their icons never turn into a **×**. Reopen **Files** (or any
+other tool) from the right-hand panel's **+** button. Closing a
+[side chat](./agent-chat.md#side-chats)'s tab throws the side chat away.
 
 ### Moving tabs between the chat area and the tool panel
 
 Drag a tab sideways in its row to reorder it. Drag it into the other area
 to move it there: drop it onto a tab to place it beside that tab, or
 anywhere else in that area to add it at the end. Any tab can move either
-way (a terminal, a file, the Files tab, a sub-agent's conversation)
-except the **Agent** tab, which always stays in the chat area, though you
-can still reorder it there.
+way (a terminal, a file, the Files tab, a sub-agent's conversation, a
+side chat, a board's **Project chat**) except the **Agent** tab (on a
+board, **Board**), which always stays in the chat area, though you can
+still reorder it there.
 
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent conversation keeps streaming. An open file
@@ -244,7 +246,7 @@ conversation, and it's remembered after a restart.
 Anything that opens a tool tab opens the panel again if it's closed:
 opening a file from the tree, a file chip in the chat or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub agents** banner, **Ctrl+1** to **Ctrl+4**, the command palette, and
+**Sub agents** banner, **Ctrl+1** to **Ctrl+5**, the command palette, and
 an agent's `open_file` tool showing you a file in the chat you're viewing.
 Tabs dragged into the chat area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`), saved under
@@ -322,8 +324,9 @@ keep an eye on it without losing your other terminal sessions. See
 ### Tab chooser
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
-the panel: one card each for Files, Terminal, Sub agents and Actions, with a
-short description. The Sub agents card shows how many sub-agents are running
+the panel: one card each for Files, Terminal, Sub agents, Actions and Side
+chat, with a short description. Side chat isn't offered in a new thread
+that hasn't been sent yet, and each pick opens a new one. The Sub agents card shows how many sub-agents are running
 in this conversation. Choosing a card opens that tab; switching to another
 tab closes the chooser.
 
@@ -348,12 +351,12 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+2** | Open a new **Terminal** tab |
 | **Ctrl+3** | Open the panel's **Sub agents** tab |
 | **Ctrl+4** | Open the panel's **Actions** tab |
+| **Ctrl+5** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
 | **/** | Focus the message box |
 
 While you're typing in a terminal or the file editor, only **Ctrl+K**
 works; every other key goes to the terminal or editor (a shell needs
-**Ctrl+B**, **Ctrl+J** and the rest). On a board, **Ctrl+J** and **Ctrl+1**
-to **Ctrl+4** do nothing, as there is no side panel. **Ctrl+W** (close the
+**Ctrl+B**, **Ctrl+J** and the rest). **Ctrl+W** (close the
 focused tab), **Ctrl+S** (save the file) and undo/redo work as before; see
 [Closing tabs](#closing-tabs).
 
@@ -361,12 +364,12 @@ focused tab), **Ctrl+S** (save the file) and undo/redo work as before; see
 not while you're in a text field, a select, the terminal or the file editor,
 and not while a dialog, menu or popover (the command palette, Settings, a
 picker) is open. There it types a `/` as usual. It focuses the message box
-of the chat in front (the board's docked chat in **Both** or **Chat**
-layout) without typing a `/`, so it doesn't open the
+of the chat in front without typing a `/` (on a board, the project chat's,
+bringing its tab forward first), so it doesn't open the
 [slash-command menu](./agent-chat.md#slash-commands); type `/` again in the
-box for that. With no message box in front (no project open, a board in
-**Board** layout, a sub-agent transcript or a file tab in the centre) it
-does nothing. While the message box is empty and not focused, a small dimmed
+box for that. A side chat's message box never takes it. With no message
+box in front (no project open, a sub-agent transcript or a file tab in the
+centre) it does nothing. While the message box is empty and not focused, a small dimmed
 **/** key sits at the end of its first line as a reminder; it goes away once
 the box has focus or any text. The palette's **Focus message box** row shows
 the same key.
@@ -397,8 +400,9 @@ typed rather than the physical key, so it follows the keyboard layout.
 `:popover-open` element that is or holds a dialog, menu or listbox, which
 leaves tooltips and toasts out). **/** runs `requestComposerFocus`, a counter
 in the store (`panelSlice.ts`) that the mounted `ChatComposer` subscribes to
-(`useComposerFocusRequest`); `App.tsx` only bumps it when the primary chat
-tab, or a board, is in front.
+(`useComposerFocusRequest`, which a side chat's composer opts out of with
+`takesFocusRequests`); `App.tsx` only bumps it when the primary chat tab is
+in front, or on a board after activating the project chat's tab.
 
 ## Command palette
 
@@ -414,8 +418,9 @@ outside closes it. It lists, in three groups, in this order:
   with its project's name at the end of the row. Choose one to switch to it.
   Typing a project's name finds its chats too.
 - **Commands**: New thread, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
-  Open Terminal, Open Sub agents, Open Actions and Settings, each with its
-  shortcut. On a board, the side-panel commands are left out.
+  Open Terminal, Open Sub agents, Open Actions, New side chat and Settings,
+  each with its shortcut. New side chat is left out in a new thread that
+  hasn't been sent yet.
 
 Matching is fuzzy and forgiving. Case doesn't matter, and `-`, `_`, `/`,
 `.`, `#` and spaces all count as the same separator, so `ai leash` finds

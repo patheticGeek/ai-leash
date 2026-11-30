@@ -96,6 +96,32 @@ connection as the board tools (`mcp_bridge::server`), since the context it
 was started with (`AI_LEASH_CHAT_CONTEXT`) is a snapshot from connect
 time. It needs no approval.
 
+### Read the main chat, from a side chat
+
+A [side chat](./agent-chat.md#side-chats) gets two tools of its own, and
+no other chat does:
+
+- `read_main_chat` reads the chat it was opened from as you see it
+  outside the "Worked for" sections: each turn's opening message (yours,
+  or a message or note from another chat) and the agent's final reply,
+  with how much work the turn took (its tool calls and intermediate
+  texts). The latest 10 turns by default (`limit`, up to 50), numbered
+  from 1, oldest first; `before` pages back.
+- `read_main_chat_turn` lists what happened inside one turn's Worked for
+  section, in order: each tool call's name and a short summary of its
+  input (a file path, a command, a pattern) and the agent's intermediate
+  text.
+
+Neither returns tool outputs or thinking, and a turn still running is
+marked as such. Both read the database, not the screen
+(`tools/main_chat.rs`, `split_turns`): a turn starts at a user message or
+a note, and its reply is the trailing run of agent text that closes it,
+the same split the transcript makes when it folds a finished turn. Long
+messages and replies are cut at 3,000 characters with a note of how much
+was left out. The built-in agent runs them directly; an external agent's
+bridge relays them to the app, which answers them in-process. They need no
+approval.
+
 ### Show you a file
 
 The agent can open a file for you in the file viewer of its chat's side
@@ -142,14 +168,15 @@ previews](./agent-chat.md#html-previews), the board and Actions — are
 [built-in guides](./context-and-memory.md#built-in-guides) the agent reads
 with `read_guide` before using the feature; the guidance names each one. Before
 those rules it's told what its chat is for — a project chat, a task's chat,
-a sub-agent or a plain chat (see [What the agent is told about its
+a sub-agent, a side chat or a plain chat (see [What the agent is told about its
 chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)). The built-in agent is also shown which Actions and skills already exist, so it can
 reuse them without having to look them up first. Your own `AGENTS.md`
 instructions are added after this guidance, so they can refine or override it.
 
 External agents connected over ACP get the same guidance, from the same
 builder, for the AI Leash tools they can reach (Actions, memory, sub-agents,
-the board, `read_guide`, `chat_info` and `open_file`), with the same "This chat" section and guide
+the board, `read_guide`, `chat_info`, `open_file`, and in a side chat
+`read_main_chat` and `read_main_chat_turn`), with the same "This chat" section and guide
 pointers, when they connect, including a preference for those over their own
 built-in equivalents so the work shows up in the app. Instead of the lists,
 they're told how many Actions and skills exist and which tool lists them

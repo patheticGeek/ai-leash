@@ -4,6 +4,7 @@ pub(crate) mod chat_info;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
+pub(crate) mod main_chat;
 pub(crate) mod memory_tools;
 pub(crate) mod open_file;
 // `pub(crate)` (not private): `lib.rs`'s `tauri::generate_handler!` list needs
@@ -122,6 +123,16 @@ pub async fn execute_tool(
 ) -> Result<String, String> {
     let root = commands::get_session_root(state.inner(), session_id)?;
 
+    // Not offered to a side chat (`ChatContext::allows_sub_agents`), but an
+    // agent may still call a name it remembers.
+    if matches!(
+        name,
+        "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
+    ) && crate::db::side_chat_main(&state.db, session_id).is_some()
+    {
+        return Err("A side chat can't spawn or manage sub-agents.".into());
+    }
+
     match name {
         "read_file" => fs_tools::read_file(state, session_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, session_id, &root, args),
@@ -150,6 +161,9 @@ pub async fn execute_tool(
         "stop_action" => action_tools::stop_action(app, &root, args),
         "list_actions" => action_tools::list_actions(app, &root),
         "read_action" => action_tools::read_action(app, &root, args),
+        main if main_chat::MAIN_CHAT_TOOLS.contains(&main) => {
+            main_chat::execute(state.inner(), session_id, main, args)
+        }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
             board_tools::execute(app, session_id, board, args).await
         }

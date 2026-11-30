@@ -454,6 +454,61 @@ instead: a started task gets a full chat of its own (in its own git
 worktree), which you can write in like any other, and which reports back
 to the project chat.
 
+## Side chats
+
+A side chat is a throwaway chat for a quick side question about the chat
+you're in, so you don't clutter or derail it. Open one from the right-hand
+panel's **+** (the **Side chat** card), **Ctrl+5**, or **New side chat**
+in the command palette, in any sent chat: a normal chat, a task's chat or
+the project chat. Each opens a new one, as a tab in the right-hand panel
+titled for the chat it belongs to (its "main chat"): **Side · #83**,
+**Side · Project chat**, or **Side · ** and the chat's title. Like any tab
+it can be dragged into the chat area. A line at the top of its transcript
+says which chat it's for.
+
+- **Cheap context.** It starts with none of the main chat's history in its
+  prompt. Its agent is told which chat it's for and reads it on demand with
+  [`read_main_chat`](./tools.md#read-the-main-chat-from-a-side-chat): the
+  messages and final replies, as you see them outside the "Worked for"
+  sections, latest turns first, and `read_main_chat_turn` for one turn's
+  tool calls and intermediate text when the question is about how that
+  work was done. Tool outputs are never included.
+- **Same checkout, starts in Ask.** It works in the main chat's checkout
+  (its worktree, if it has one). It always starts in **Ask**, whatever the
+  main chat uses, so nothing is edited or run without your approval;
+  switch it to Bypass from its own message box. An external agent starts
+  in its default mode, not the main chat's.
+- **Same agent to start.** It starts on the main chat's agent and model;
+  change them from its own picker like in any chat.
+- **Doesn't touch the main chat.** Nothing it says is sent to the main
+  chat, and it doesn't change the main chat's task, status or follow
+  state: it only reads the board (`list_tasks`, `read_task`) and can't
+  start sub-agents.
+- **Throwaway.** It isn't listed in the sidebar. It stays (with its tab,
+  across restarts) until you close the tab, which stops it and deletes it.
+  Deleting the main chat deletes its side chats too; **/clear** in the main
+  chat leaves them be.
+
+**/** and the palette's **Focus message box** always go to the main
+chat's message box, not a side chat's.
+
+How it's built: a side chat is a `conversations` row with `role =
+'side'`, hidden, owned by the main chat (`owner_conversation_id`) and
+copying its project and worktree (`db/side_chats.rs`). The frontend mints
+its id when the tab opens (`openPanelTab("sidechat")` in `panelSlice.ts`,
+a `sidechat` tab with `sessionId` = the main chat and `sideSessionId`);
+`SideChatTab.tsx` calls `open_side_chat` on every mount, which writes the
+row the first time (in Ask) and registers its checkout for this run, then
+seeds its agent pick (its own saved one, else the main chat's without its
+agent mode) and renders an ordinary compact `ChatPanel` for it, without a
+checkout bar. Its agent and permission picks are saved like a listed
+chat's (`isOpenSideChat`). `closeTab` deletes it (`delete_conversation`,
+which stops its turn and connection). `ChatContext` gives it the
+`ChatKind::Side` kind, which picks its "This chat" text, its tools
+(`read_main_chat`/`read_main_chat_turn` natively and over the bridge, the
+read-only board tools, no sub-agent tools) and refusals for anything else
+it calls.
+
 ## Rich replies
 
 When data reads better as a table, chart or a row of figures than as prose,

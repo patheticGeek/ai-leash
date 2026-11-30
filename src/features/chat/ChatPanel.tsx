@@ -1,6 +1,6 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { pickedMentionsIn } from "@/lib/mentions";
 import { useConversations } from "../../data/conversations";
 import { useGenerating } from "../../lib/generatingQuery";
@@ -50,6 +50,9 @@ export default function ChatPanel({
   projectRoot,
   compact = false,
   showCheckout = true,
+  sideChat = false,
+  leading = null,
+  emptyState = null,
 }: {
   sessionId: string | null;
   projectRoot: string;
@@ -60,6 +63,14 @@ export default function ChatPanel({
   // The worktree/branch bar under the message box. Off for the project
   // chat, which always works in the project's main checkout.
   showCheckout?: boolean;
+  // A side chat (`SideChatTab`): its message box doesn't take the main
+  // chat's focus shortcut.
+  sideChat?: boolean;
+  // Shown at the top of the transcript, where the system prompt line goes
+  // (`ChatEntryList`'s `leading`).
+  leading?: ReactNode;
+  // An empty transcript's state, in place of the default one.
+  emptyState?: ReactNode;
 }) {
   const conversations = useConversations();
   const promoteDraft = useAppStore((s) => s.promoteDraft);
@@ -385,6 +396,8 @@ export default function ChatPanel({
             <UiSendContext.Provider value={uiSend}>
               <ChatEntryList
                 entries={entries}
+                leading={leading}
+                emptyState={emptyState}
                 systemPrompt={systemPrompt}
                 historyLoaded={historyLoaded}
                 historyError={historyError}
@@ -422,6 +435,7 @@ export default function ChatPanel({
           }}
           compact={compact}
           showCheckout={showCheckout}
+          takesFocusRequests={!sideChat}
           checkout={{
             projectRoot,
             cwd: worktreeCwd,

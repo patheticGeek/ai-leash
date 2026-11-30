@@ -5,6 +5,7 @@ import { api } from "../lib/tauriApi";
 import type { ConversationSummary } from "./conversationSlice";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
+import { isOpenSideChat } from "./panelSlice";
 
 // Which backend a conversation talks to, and its own model/effort choice
 // there. `backendId` is a registry id (`data/backends.ts`); `model` is an
@@ -75,11 +76,15 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
     // Only persist a listed conversation — `promoteDraft` puts the entry in
     // place just before listing it, and `markConversationStarted` flushes it
     // right after.
+    // A side chat's row is hidden (never listed) but already exists.
     const listed = getConversations().find((c) => c.id === sessionId);
-    if (!listed || !selection.backendId) return;
+    const projectRoot =
+      listed?.projectRoot ??
+      (isOpenSideChat(get(), sessionId) ? get().projectRoot : null);
+    if (!projectRoot || !selection.backendId) return;
     void api.setConversationBackend(
       sessionId,
-      listed.projectRoot,
+      projectRoot,
       selection.backendId,
       selection.model || null,
       selection.effort,

@@ -1,7 +1,8 @@
 use crate::chat_context::ChatContext;
 use crate::context;
 use crate::tools::{
-    action_tools, board_tools, chat_info, guides, memory_tools, open_file, sub_agent_tools,
+    action_tools, board_tools, chat_info, guides, main_chat, memory_tools, open_file,
+    sub_agent_tools,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -147,6 +148,18 @@ pub fn tool_definitions(
         }
     }
 
+    // A side chat's way into its main chat — only side chats have one.
+    if chat.is_side_chat() {
+        if let Value::Array(arr) = &mut tools {
+            for definition in [
+                main_chat::read_main_chat_def(),
+                main_chat::read_main_chat_turn_def(),
+            ] {
+                arr.push(json!({ "type": "function", "function": definition }));
+            }
+        }
+    }
+
     // Always advertised (not gated on whether any Actions are defined yet)
     // so the agent knows this capability exists at all and can offer to set
     // one up via create_action — list_actions itself says "No actions
@@ -212,6 +225,26 @@ mod tests {
         assert_eq!(board(sub.clone()), ["list_tasks", "read_task"]);
         assert!(!names(sub).contains(&"spawn_sub_agent".to_string()));
         assert!(names(ChatKind::Plain).contains(&"spawn_sub_agent".to_string()));
+    }
+
+    #[test]
+    fn only_side_chats_read_a_main_chat() {
+        let side = ChatKind::Side {
+            main: "m".into(),
+            main_label: "a chat".into(),
+        };
+        let has = |kind: ChatKind| names(kind).contains(&"read_main_chat".to_string());
+        assert!(has(side.clone()));
+        assert!(names(side.clone()).contains(&"read_main_chat_turn".to_string()));
+        assert!(!names(side.clone()).contains(&"spawn_sub_agent".to_string()));
+        assert_eq!(board(side), ["list_tasks", "read_task"]);
+        for kind in [
+            ChatKind::Project,
+            ChatKind::Plain,
+            ChatKind::SubAgent { parent: "p".into() },
+        ] {
+            assert!(!has(kind.clone()), "{kind:?}");
+        }
     }
 
     #[test]

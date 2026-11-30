@@ -6,6 +6,7 @@ import { api } from "../lib/tauriApi";
 import type { ConversationSummary } from "./conversationSlice";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
+import { isOpenSideChat } from "./panelSlice";
 
 export type PermissionMode = "ask" | "bypass";
 
@@ -128,8 +129,9 @@ export const permissionSlice: StateCreator<
     // this map's entry right after — a DB-existence check at that moment
     // would still say "not yet". A still-unsent new thread never gets here
     // (no id): its pick lives in `draft.permissionMode`.
+    // A side chat's row is hidden (never listed) but already exists.
     const listed = getConversations().find((c) => c.id === sessionId);
-    const persist = !!listed;
+    const persist = !!listed || isOpenSideChat(get(), sessionId);
     const projectRoot = listed?.projectRoot ?? get().projectRoot ?? "";
     void api.setPermissionMode(
       sessionId,

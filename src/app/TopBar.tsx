@@ -1,4 +1,3 @@
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -13,11 +12,11 @@ import { Bug, Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePreference } from "@/data/preferences";
 import { BoardBandSlot } from "../features/board/BoardBand";
-import BoardLayoutSwitch from "../features/board/BoardLayoutSwitch";
 import { useIsBoardView } from "../features/board/useIsBoardView";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
 import { withShortcut } from "../lib/shortcuts";
 import { useAppStore } from "../store";
+import { PRIMARY_TAB_ID } from "../store/panelSlice";
 import OpenInIdeButton from "./OpenInIdeButton";
 import type { SidebarCollapse } from "./sidebarCollapse";
 import TopBarActions from "./TopBarActions";
@@ -133,33 +132,6 @@ function DebugIds() {
   );
 }
 
-// Is the side panel on screen? Closed by its toggle, or a board (which has
-// none). Decides which band ends in the window controls.
-function useSidePanelShown() {
-  const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
-  const boardView = useIsBoardView();
-  return sidePanelOpen && !boardView;
-}
-
-// Where you are, for the board's band, which has no tabs to say it:
-// `project / Board`.
-export function LocationCrumbs() {
-  const projectRoot = useAppStore((s) => s.projectRoot);
-  const recentProjects = useAppStore((s) => s.recentProjects);
-  const openProjectBoard = useAppStore((s) => s.openProjectBoard);
-  const project = recentProjects.find((p) => p.path === projectRoot);
-  if (!project) return null;
-  return (
-    <Breadcrumbs label="Location">
-      {/* The project crumb opens the project's board. */}
-      <BreadcrumbItem onClick={() => void openProjectBoard(project.path)}>
-        {project.name}
-      </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>Board</BreadcrumbItem>
-    </Breadcrumbs>
-  );
-}
-
 // The start of the centre's band, before its tabs: the sidebar's expand
 // toggle while it's collapsed.
 export function CentreBandStart({
@@ -183,9 +155,9 @@ export function CentreBandStart({
 }
 
 // The end of the centre's band: debug mode's id line, the Actions split
-// button and Open in external editor (on a board, its layout switch
-// instead), the ACP Events toggle, the side-panel toggle (not on a board,
-// which has no side panel) and — when the side panel isn't showing, so its
+// button and Open in external editor (on a board, the board's own controls
+// instead, while its Board tab is the one shown), the ACP Events toggle,
+// the side-panel toggle and — when the side panel isn't showing, so its
 // band isn't there to hold them — the window controls. The
 // command palette opens from the sidebar's Search row (or Ctrl+K), not here.
 export function CentreBandEnd() {
@@ -196,7 +168,9 @@ export function CentreBandEnd() {
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   const setSidePanelOpen = useAppStore((s) => s.setSidePanelOpen);
   const boardView = useIsBoardView();
-  const sidePanelShown = useSidePanelShown();
+  const boardShown = useAppStore(
+    (s) => boardView && s.activeChatTabId === PRIMARY_TAB_ID,
+  );
 
   const debugLabel = debugPanelOpen ? "Close ACP Events" : "Open ACP Events";
   const sidePanelLabel = withShortcut(
@@ -208,13 +182,15 @@ export function CentreBandEnd() {
     <>
       {debugShowIds && <DebugIds />}
       {/* A project's board has no checkout of its own to open or run
-          Actions in: the board's own tools and New task (portalled in by
-          BoardView, see `BoardBand`), then its layout switch. */}
+          Actions in: its task count and epic filter, then its own tools
+          and New task (portalled in by BoardView, see `BoardBand`). */}
       {boardView ? (
-        <>
-          <BoardBandSlot slot="end" />
-          <BoardLayoutSwitch />
-        </>
+        boardShown && (
+          <>
+            <BoardBandSlot slot="start" />
+            <BoardBandSlot slot="end" />
+          </>
+        )
       ) : (
         <>
           <TopBarActions />
@@ -231,26 +207,24 @@ export function CentreBandEnd() {
           onClick={() => setDebugPanelOpen(!debugPanelOpen)}
         />
       )}
-      {!boardView && (
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label={sidePanelLabel}
-          tooltip={sidePanelLabel}
-          // The sidebar's collapse chevron (SideNavCollapseButton's
-          // registry `chevronLeft`), mirrored for the other edge: it points
-          // at the edge the panel folds into while open, and back out once
-          // it's closed.
-          icon={
-            <Icon
-              icon={sidePanelOpen ? "chevronRight" : "chevronLeft"}
-              size="sm"
-            />
-          }
-          onClick={() => setSidePanelOpen(!sidePanelOpen)}
-        />
-      )}
-      {!sidePanelShown && <WindowControls />}
+      <IconButton
+        variant="ghost"
+        size="sm"
+        label={sidePanelLabel}
+        tooltip={sidePanelLabel}
+        // The sidebar's collapse chevron (SideNavCollapseButton's
+        // registry `chevronLeft`), mirrored for the other edge: it points
+        // at the edge the panel folds into while open, and back out once
+        // it's closed.
+        icon={
+          <Icon
+            icon={sidePanelOpen ? "chevronRight" : "chevronLeft"}
+            size="sm"
+          />
+        }
+        onClick={() => setSidePanelOpen(!sidePanelOpen)}
+      />
+      {!sidePanelOpen && <WindowControls />}
     </>
   );
 }

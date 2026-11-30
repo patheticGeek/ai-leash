@@ -145,6 +145,12 @@ Use the stock variants only, by role:
   above it.
 - Both tab areas use the same `TabStrip`; a tab's decorations follow its
   kind, not the area it's in.
+- A view the chat can't do without is a pinned tab (`isPinnedTab`), never
+  a separate layout switch: the Agent tab, and on a board the Board tab
+  and the Project chat tab. Pinned tabs don't close; only the primary one
+  (Agent or Board) is held to the centre.
+- A chat in a side-panel tab (a side chat) is the whole `ChatPanel`,
+  compact, never a cut-down copy; only the main chat's box takes `/`.
 
 ### Keyboard and search
 
