@@ -564,7 +564,7 @@ const SUMMARY_REQUEST: &str = "The user handed this task back to the project cha
 
 /// The user hands `task` back to the project chat: it follows it again, is
 /// told so, and — if the task chat replied since the project chat last
-/// heard from it, and the board hasn't turned summaries off — gets a brief
+/// heard from it, and summaries aren't turned off in Settings — gets a brief
 /// summary of that work, which the task chat is asked for (now, or once
 /// its current turn ends).
 fn hand_back(app: &AppHandle, task: &db::Task) {
@@ -578,7 +578,7 @@ fn hand_back(app: &AppHandle, task: &db::Task) {
     };
     let project_chat = db::ensure_project_chat(&state.db, &root);
     // Worked out before the note, which the project chat hears from it too.
-    let summarise = db::handback_summaries(&state.db, &root)
+    let summarise = state.preferences.lock().unwrap().handback_summaries
         && db::has_unreported_replies(&state.db, task_chat, &project_chat);
     announce(app, task, FollowEvent::HandedBack(summarise));
     if summarise {

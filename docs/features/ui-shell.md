@@ -524,6 +524,8 @@ survive a restart and are not tied to the window.
   the backend.
   These settings are app-wide, not board-specific, and explicit
   conversation, task, or sub-agent choices take precedence.
+  **Handing a task back** has the global **Summarise work when a task is
+  handed back** switch (on by default; it used to be a per-board setting).
   Under **Sidebar**, **Chats** and **Task chats** are the same choices as
   the sidebar's filter button (grouped by project or a flat list; task chats
   mixed in, at the top or hidden).

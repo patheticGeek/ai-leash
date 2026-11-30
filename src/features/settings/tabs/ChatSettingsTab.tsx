@@ -6,6 +6,7 @@ import {
   Keyboard,
   ListCollapse,
   MoveVertical,
+  NotebookPen,
   SquareKanban,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -47,6 +48,7 @@ export default function ChatSettingsTab() {
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
+  const handbackSummaries = usePreference("handbackSummaries");
   const setPreferences = useSetPreferences();
 
   return (
@@ -121,6 +123,23 @@ export default function ChatSettingsTab() {
           title="Task and normal chat"
           description="Used when a task or regular chat has no explicit choice."
           kind="taskChat"
+        />
+      </SettingsCard>
+      <SettingsCard title="Handing a task back">
+        <SettingsRow
+          title="Summarise work when a task is handed back"
+          icon={NotebookPen}
+          description="When you hand a task back to the project chat, its chat sends the project chat a brief summary of what it did while you had it. Applies to every board."
+          control={
+            <Switch
+              label="Summarise work when a task is handed back"
+              isLabelHidden
+              value={handbackSummaries}
+              onChange={(handbackSummaries) =>
+                setPreferences({ handbackSummaries })
+              }
+            />
+          }
         />
       </SettingsCard>
       <SettingsCard title="Sidebar">

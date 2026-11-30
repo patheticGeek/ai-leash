@@ -74,6 +74,9 @@ pub struct Preferences {
     pub task_chat_default_agent_mode: String,
     pub task_chat_default_effort: String,
     pub task_chat_default_permission: String,
+    /// Whether a task chat handed back to the project chat summarises its
+    /// work for it. Global, not per board.
+    pub handback_summaries: bool,
 }
 
 pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
@@ -115,6 +118,7 @@ impl Default for Preferences {
             task_chat_default_agent_mode: String::new(),
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask".to_string(),
+            handback_summaries: true,
         }
     }
 }
@@ -357,5 +361,12 @@ mod tests {
         assert!(preferences.default_applies_to("side", "b1"));
         assert!(!preferences.default_applies_to("side", "b2"));
         assert!(preferences.default_applies_to("task", "b2"));
+        assert!(preferences.handback_summaries);
+        assert!(
+            !Preferences::default()
+                .merged(json!({ "handbackSummaries": false }))
+                .unwrap()
+                .handback_summaries
+        );
     }
 }

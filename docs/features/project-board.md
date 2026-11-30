@@ -232,8 +232,8 @@ is **following** the task:
   unless the summary asks for something or needs action. If the task is
   in the middle of a turn, the request
   waits until that turn ends. If the task already reported, nothing is
-  asked. To skip summaries on a board, turn off **Summarise work when a
-  task is handed back** in its settings (the gear in the top bar); it's
+  asked. To skip summaries, turn off **Summarise work when a task is
+  handed back** in Settings > Chat; it's a global setting (every board),
   on by default.
 
 The project chat is told once each time you start a task it follows, take
