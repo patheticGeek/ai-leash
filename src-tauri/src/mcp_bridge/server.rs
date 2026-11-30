@@ -97,6 +97,8 @@ const RELAYED_TOOLS: &[&str] = &[
     "read_action",
     "chat_info",
     "open_file",
+    "read_main_chat",
+    "read_main_chat_turn",
 ];
 
 async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
@@ -115,6 +117,13 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         let result =
             tools::chat_info::chat_info(&state.db, &req.session_id, &root, AgentBackend::Acp);
         return BridgeResponse::Ok { result };
+    }
+    // Database reads too, so no ACP session is needed.
+    if tools::main_chat::MAIN_CHAT_TOOLS.contains(&name) {
+        return match tools::main_chat::execute(&state, &req.session_id, name, &req.arguments) {
+            Ok(result) => BridgeResponse::Ok { result },
+            Err(message) => BridgeResponse::Err { message },
+        };
     }
 
     let Some(session) = state

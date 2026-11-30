@@ -164,7 +164,9 @@ pub(crate) const BOARD_TOOLS: &[&str] = &[
 /// The board tools a chat of this kind is offered. Only the project chat
 /// starts tasks: their updates come back to the chat that started them, and
 /// any other chat starting one would leave a task chat nobody follows, so it
-/// asks the project chat instead. A sub-agent only reads the board.
+/// asks the project chat instead. A sub-agent or a side chat only reads the
+/// board: a side chat must leave the board, and its main chat's task, as
+/// they are.
 pub(crate) fn board_tools_for(kind: &ChatKind) -> &'static [&'static str] {
     match kind {
         ChatKind::Project => BOARD_TOOLS,
@@ -177,7 +179,7 @@ pub(crate) fn board_tools_for(kind: &ChatKind) -> &'static [&'static str] {
             "list_epics",
             "create_epic",
         ],
-        ChatKind::SubAgent { .. } => &["list_tasks", "read_task"],
+        ChatKind::SubAgent { .. } | ChatKind::Side { .. } => &["list_tasks", "read_task"],
     }
 }
 
@@ -203,6 +205,9 @@ pub(crate) fn refusal(kind: &ChatKind, name: &str) -> Option<String> {
         ),
         ChatKind::SubAgent { .. } => format!(
             "`{name}` can't be used by a sub-agent: sub-agents only read the board (`list_tasks`, `read_task`). Put what you'd change in your result for the chat that spawned you."
+        ),
+        ChatKind::Side { .. } => format!(
+            "`{name}` can't be used from a side chat: side chats only read the board (`list_tasks`, `read_task`), so they never change it or the main chat's task. Tell the user what you'd change, to do from the main chat."
         ),
         ChatKind::Project => format!("unknown board tool `{name}`"),
     })

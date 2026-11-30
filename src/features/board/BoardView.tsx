@@ -14,6 +14,7 @@ import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
+import { Toolbar } from "@astryxdesign/core/Toolbar";
 import {
   borderVars,
   colorVars,
@@ -73,8 +74,8 @@ import { LS_KEYS } from "../../lib/localStorageKeys";
 import { api, type Epic, type Task, type TaskStatus } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
-import { BoardBandPortal, useBandFit } from "./BoardBand";
 import BoardSettingsDialog from "./BoardSettingsDialog";
+import { useBoardFit } from "./boardFit";
 import EpicsDialog from "./EpicsDialog";
 import NewTaskDialog from "./NewTaskDialog";
 import StartTaskDialog from "./StartTaskDialog";
@@ -665,12 +666,14 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
 
   const newTask = () =>
     setEditing({ kind: "new", status: "todo", epicId: filterEpicId });
-  // The board's controls, in the window's top band (`BoardBand`): the count
-  // and epic filter after the `project / Board` crumbs; the tools and New
-  // task before the layout switch. Short of room, the tools fold into one ⋯
-  // menu and New task keeps only its icon.
-  const fit = useBandFit();
-  const bandStart = (
+  // The board's controls, in its own toolbar under the tab strip (the
+  // kanban template's header): the count and epic filter at its start; the
+  // tools and New task at its end. Short of room (the board's width, which
+  // is narrow in the side panel), the tools fold into one ⋯ menu and New
+  // task keeps only its icon.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const fit = useBoardFit(rootRef);
+  const toolbarStart = (
     <>
       <Badge
         variant="neutral"
@@ -713,7 +716,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
       />
     </>
   );
-  const bandEnd = (
+  const toolbarEnd = (
     <>
       {fit === "wide" ? (
         <>
@@ -789,11 +792,6 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
           onClick={newTask}
         />
       )}
-      <Divider
-        variant="strong"
-        orientation="vertical"
-        xstyle={styles.toolbarDivider}
-      />
     </>
   );
 
@@ -955,15 +953,24 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
 
   return (
     <>
-      <BoardBandPortal slot="start">{bandStart}</BoardBandPortal>
-      <BoardBandPortal slot="end">{bandEnd}</BoardBandPortal>
       <Layout
+        ref={rootRef}
         height="fill"
+        header={
+          <LayoutHeader hasDivider padding={4}>
+            <Toolbar
+              label="Board actions"
+              gap={2}
+              startContent={toolbarStart}
+              endContent={toolbarEnd}
+            />
+          </LayoutHeader>
+        }
         content={
           <LayoutContent padding={0} isScrollable={false}>
             <VStack height="100%">
-              {/* The band's crumbs say where you are; this names the
-                  region for screen readers. */}
+              {/* The tab says where you are; this names the region for
+                  screen readers. */}
               <VisuallyHidden as="h1">Tasks</VisuallyHidden>
               {boardError && (
                 <Banner

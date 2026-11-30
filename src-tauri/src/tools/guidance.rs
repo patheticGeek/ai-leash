@@ -110,6 +110,10 @@ fn this_chat(ctx: &ChatContext) -> String {
             "You are a sub-agent: a one-shot job for the chat that spawned you, in {project}, working in {}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
             if in_worktree { "that chat's own worktree" } else { "the project's main checkout" },
         ),
+        ChatKind::Side { main_label, .. } => format!(
+            "This is a side chat in {project}: a throwaway chat the user opened from {main_label} for a quick side question. You work in {}, the same checkout as that chat.\n\n             - You start with none of that chat's history. When the question needs it, call `read_main_chat` for what it's about (each turn's user message and final reply, latest turns first), and `read_main_chat_turn` for one turn's tool calls and intermediate text only when the question is about how that work was done.\n             - Nothing you say here reaches that chat, and you only read the board: don't change that chat's task, and leave its files alone unless the user asks you to change something.",
+            if in_worktree { "that chat's own worktree" } else { "the project's main checkout" },
+        ),
         ChatKind::Plain => format!(
             "This is a chat in {project}, working in {}. It has no role on the board: it isn't a task's chat, and no task reports to it.",
             if in_worktree { "a worktree of its own" } else { "the project's main checkout" },
@@ -132,9 +136,12 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
             "- **Memory** is AI Leash's notes for this project (`project`) and all projects (`global`). It isn't in your context: call `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
     };
-    // A task's chat has its own board rules in "This chat"; a sub-agent only
-    // reads the board.
-    if !matches!(ctx.kind, ChatKind::Task { .. } | ChatKind::SubAgent { .. }) {
+    // A task's chat has its own board rules in "This chat"; a sub-agent and
+    // a side chat only read the board.
+    if !matches!(
+        ctx.kind,
+        ChatKind::Task { .. } | ChatKind::SubAgent { .. } | ChatKind::Side { .. }
+    ) {
         rules.push(
         "- **The board.** The project has a Kanban board of tasks the user plans with. When asked to plan or break down work, add it with `create_tasks` rather than only writing a list. `list_tasks` shows what's there.",
     );
@@ -179,7 +186,15 @@ mod tests {
             ChatKind::Project,
             task(),
             ChatKind::SubAgent { parent: "p".into() },
+            side(),
         ]
+    }
+
+    fn side() -> ChatKind {
+        ChatKind::Side {
+            main: "m".into(),
+            main_label: "the chat of task #12, *Fix the diff colours*".into(),
+        }
     }
 
     fn every_context() -> Vec<ChatContext> {
@@ -196,6 +211,7 @@ mod tests {
             ChatKind::Project => "This is the project chat of",
             ChatKind::Task { .. } => "This is the chat of task #",
             ChatKind::SubAgent { .. } => "You are a sub-agent",
+            ChatKind::Side { .. } => "This is a side chat in",
         }
     }
 
@@ -373,6 +389,9 @@ mod tests {
             if c.allows_sub_agents() {
                 allowed.extend(sub_agents);
             }
+            if c.is_side_chat() {
+                allowed.extend(crate::tools::main_chat::MAIN_CHAT_TOOLS);
+            }
             allowed.push("read_guide");
             allowed.push("chat_info");
             allowed.push("open_file");
@@ -402,6 +421,27 @@ mod tests {
             assert!(!block.contains("# Guides"));
             assert!(block.len() < 1_500, "{} chars: {block}", block.len());
         }
+    }
+
+    #[test]
+    fn side_chat_names_its_main_chat_and_reads_it_on_demand() {
+        for b in [AgentBackend::Native, AgentBackend::Acp] {
+            let text = guidance(&ctx(side(), b));
+            assert!(text.contains(
+                "opened from the chat of task #12, *Fix the diff colours* for a quick side question"
+            ));
+            assert!(text.contains("You start with none of that chat's history."));
+            assert!(text.contains("call `read_main_chat`"));
+            assert!(text.contains("`read_main_chat_turn`"));
+            assert!(text.contains("Nothing you say here reaches that chat"));
+            assert!(text.contains("the project's main checkout, the same checkout"));
+            // Not the task chat's own rules, nor the board-planning rule.
+            assert!(!text.contains("set its status to `review`"));
+            assert!(!text.contains("**The board.**"));
+        }
+        let mut in_wt = ctx(side(), AgentBackend::Native);
+        in_wt.in_worktree = true;
+        assert!(guidance(&in_wt).contains("You work in that chat's own worktree"));
     }
 
     #[test]

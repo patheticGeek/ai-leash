@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,18 +12,15 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { FolderOpen } from "lucide-react";
-import { BoardBandSlot } from "../features/board/BoardBand";
-import { useIsBoardView } from "../features/board/useIsBoardView";
+import { FolderOpen, PanelsTopLeft } from "lucide-react";
 import { TabBody } from "../features/tabs/TabContent";
 import { useTabDropArea } from "../features/tabs/TabDnd";
 import TabStrip from "../features/tabs/TabStrip";
 import TopBand from "../features/tabs/TopBand";
 import { useAppStore } from "../store";
-import { PRIMARY_TAB_ID } from "../store/panelSlice";
 import { pickAndAddProject } from "./projectActions";
 import type { SidebarCollapse } from "./sidebarCollapse";
-import { CentreBandEnd, CentreBandStart, LocationCrumbs } from "./TopBar";
+import { CentreBandEnd, CentreBandStart } from "./TopBar";
 
 const styles = stylex.create({
   fill: { height: "100%" },
@@ -95,8 +93,6 @@ export default function CenterPanel({
   const activeChatTabId = useAppStore((s) => s.activeChatTabId);
   const activateTab = useAppStore((s) => s.activateTab);
   const dropRef = useTabDropArea("center");
-  // The board is one view, not a set of tabs: only its primary tab shows.
-  const boardView = useIsBoardView();
 
   const bandStart = <CentreBandStart sidebarCollapse={sidebarCollapse} />;
 
@@ -113,33 +109,27 @@ export default function CenterPanel({
 
   return (
     <VStack ref={dropRef} xstyle={styles.fill}>
-      {boardView ? (
-        <TopBand
-          start={
-            <>
-              {bandStart}
-              <LocationCrumbs />
-              {/* The board's task count and epic filter (BoardBand). */}
-              <BoardBandSlot slot="start" />
-            </>
-          }
-          end={<CentreBandEnd />}
-        />
-      ) : (
-        <TabStrip
-          label="Chat tabs"
-          tabs={chatTabs}
-          value={activeChatTabId}
-          onSelect={activateTab}
-          startContent={bandStart}
-          endContent={<CentreBandEnd />}
-        />
-      )}
+      <TabStrip
+        label="Chat tabs"
+        tabs={chatTabs}
+        value={activeChatTabId}
+        onSelect={activateTab}
+        startContent={bandStart}
+        endContent={<CentreBandEnd />}
+      />
       <VStack xstyle={styles.body}>
-        <TabBody
-          tabs={chatTabs}
-          activeId={boardView ? PRIMARY_TAB_ID : activeChatTabId}
-        />
+        {/* On a board every tab can move to the side panel, leaving none. */}
+        {chatTabs.length === 0 ? (
+          <Center padding={6} xstyle={styles.fill}>
+            <EmptyState
+              icon={<Icon icon={PanelsTopLeft} size="lg" color="secondary" />}
+              title="No tabs here"
+              description="Drag a tab here from the side panel to show it in the middle of the window."
+            />
+          </Center>
+        ) : (
+          <TabBody tabs={chatTabs} activeId={activeChatTabId} />
+        )}
       </VStack>
     </VStack>
   );

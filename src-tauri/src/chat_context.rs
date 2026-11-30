@@ -1,6 +1,6 @@
 //! What kind of chat a conversation is, for the guidance's "This chat"
 //! section (`tools::guidance::guidance`): a project's board chat, a task's
-//! chat, a sub-agent, or a plain chat. Built from the conversation row
+//! chat, a sub-agent, a side chat, or a plain chat. Built from the conversation row
 //! (`role`, `task_id`, whether it has a `worktree_path`) plus the task and sub-agent tables,
 //! so it's the same facts whether the native loop (`chat::agent_loop`)
 //! rebuilds its system prompt or an ACP agent's MCP bridge is spawned
@@ -33,6 +33,11 @@ pub enum ChatKind {
     Task { number: i64, title: String },
     /// A one-shot sub-agent; `parent` is the conversation that spawned it.
     SubAgent { parent: String },
+    /// A throwaway chat for a side question (`db::ensure_side_chat`), opened
+    /// from `main`. `main_label` names that chat for the guidance: "the
+    /// project chat", "the chat of task #12, *Fix it*", or "the chat
+    /// *Its title*".
+    Side { main: String, main_label: String },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -50,9 +55,15 @@ pub struct ChatContext {
 }
 
 impl ChatContext {
-    /// Sub-agents don't get `spawn_sub_agent` and friends.
+    /// Sub-agents and side chats don't get `spawn_sub_agent` and friends:
+    /// a sub-agent can't nest them, and a side chat is a quick question.
     pub fn allows_sub_agents(&self) -> bool {
-        !matches!(self.kind, ChatKind::SubAgent { .. })
+        !matches!(self.kind, ChatKind::SubAgent { .. } | ChatKind::Side { .. })
+    }
+
+    /// Only side chats get `read_main_chat`/`read_main_chat_turn`.
+    pub fn is_side_chat(&self) -> bool {
+        matches!(self.kind, ChatKind::Side { .. })
     }
 
     /// The context of `session_id`. `backend` is the agent actually running
@@ -75,6 +86,11 @@ impl ChatContext {
                 let checkout = db::conversation_worktree(db, &parent);
                 (ChatKind::SubAgent { parent }, checkout)
             }
+            Some("side") => {
+                let main = db::side_chat_main(db, session_id).unwrap_or_default();
+                let main_label = main_chat_label(db, &main);
+                (ChatKind::Side { main, main_label }, worktree)
+            }
             _ => match db::task_for_conversation(db, session_id) {
                 Some(task) => {
                     let kind = ChatKind::Task {
@@ -94,6 +110,21 @@ impl ChatContext {
             in_worktree: worktree.is_some_and(|w| !w.is_empty() && w != project_root),
             project_root,
         }
+    }
+}
+
+/// How a side chat's guidance names its main chat.
+fn main_chat_label(db: &Db, main: &str) -> String {
+    let conversation = db::get_conversation(db, main);
+    if conversation.as_ref().and_then(|c| c.role.as_deref()) == Some("project") {
+        return "the project chat".into();
+    }
+    if let Some(task) = db::task_for_conversation(db, main) {
+        return format!("the chat of task #{}, *{}*", task.number, task.title);
+    }
+    match conversation.and_then(|c| c.title).filter(|t| !t.is_empty()) {
+        Some(title) => format!("the chat *{title}*"),
+        None => "a chat".into(),
     }
 }
 
@@ -186,6 +217,30 @@ mod tests {
         assert!(ctx.in_worktree);
         assert!(!ctx.allows_sub_agents());
         assert!(!load(&db, &project).in_worktree);
+
+        // Side chats name their main chat, and share its checkout.
+        db::ensure_side_chat(&db, "side-of-task", "task-chat").unwrap();
+        let ctx = load(&db, "side-of-task");
+        assert_eq!(
+            ctx.kind,
+            ChatKind::Side {
+                main: "task-chat".into(),
+                main_label: format!("the chat of task #{}, *Fix it*", task.number),
+            }
+        );
+        assert!(ctx.in_worktree);
+        assert!(ctx.is_side_chat());
+        assert!(!ctx.allows_sub_agents());
+        db::ensure_side_chat(&db, "side-of-project", &project).unwrap();
+        assert!(matches!(
+            load(&db, "side-of-project").kind,
+            ChatKind::Side { main_label, .. } if main_label == "the project chat"
+        ));
+        db::ensure_side_chat(&db, "side-of-plain", "plain").unwrap();
+        assert!(matches!(
+            load(&db, "side-of-plain").kind,
+            ChatKind::Side { main_label, .. } if main_label == "the chat *hi*"
+        ));
     }
 
     #[test]

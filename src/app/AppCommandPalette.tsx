@@ -21,7 +21,6 @@ import {
 import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
 import { conversationLabel, useConversations } from "../data/conversations";
-import { useIsBoardView } from "../features/board/useIsBoardView";
 import { TAB_KINDS } from "../features/tabs/tabKinds";
 import { fuzzyFilter } from "../lib/fuzzyMatch";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
@@ -35,7 +34,7 @@ const styles = stylex.create({
 });
 
 interface PaletteData {
-  group: "Chats" | "Boards" | "Commands";
+  group: "Chats" | "Projects" | "Commands";
   // A lucide icon, or a registry name for a command whose button uses one.
   icon: IconType | IconName;
   // The project, on a chat row.
@@ -49,13 +48,14 @@ interface PaletteData {
 
 type PaletteItem = SearchableItem<PaletteData>;
 
-// The side-panel tools Ctrl+1…4 open, in that order (the tab chooser's
-// cards).
+// The side-panel tools Ctrl+1…5 open, in that order (the tab chooser's
+// cards). Ctrl+5 opens a new side chat each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
   ["openSubAgents", "subagents"],
   ["openActions", "actions"],
+  ["newSideChat", "sidechat"],
 ];
 
 export interface PaletteCommands {
@@ -71,7 +71,7 @@ const basename = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 // The groups, in the order they show.
-const GROUPS: PaletteData["group"][] = ["Boards", "Chats", "Commands"];
+const GROUPS: PaletteData["group"][] = ["Projects", "Chats", "Commands"];
 
 // The Ctrl+K palette: jump to a project board or any open chat, or run a
 // command. Astryx's `CommandPalette` owns the arrow keys, Enter and Escape;
@@ -93,7 +93,7 @@ export default function AppCommandPalette({
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   const conversations = useConversations();
   const boardSummaries = useBoardSummaries();
-  const boardView = useIsBoardView();
+  const hasSession = useAppStore((s) => s.activeSessionId !== null);
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
 
   const items = useMemo(() => {
@@ -143,9 +143,9 @@ export default function AppCommandPalette({
       .sort((a, b) => (lastActivity.get(b) ?? 0) - (lastActivity.get(a) ?? 0))
       .map((root) => ({
         id: `board:${root}`,
-        label: `${projectName(root)} Board`,
+        label: `${projectName(root)} Overview`,
         auxiliaryData: {
-          group: "Boards",
+          group: "Projects",
           icon: SquareKanban,
           hint: projectName(root),
           run: () => void openProjectBoard(root),
@@ -171,21 +171,19 @@ export default function AppCommandPalette({
         isSidebarCollapsed ? "chevronRight" : "chevronLeft",
         commands.toggleSidebar,
       ),
-      // A board has no side panel to toggle or open tools in.
-      ...(boardView
-        ? []
-        : [
-            // The panel toggle's own chevron (`CentreBandEnd`): it points at
-            // the edge the panel folds into while open, back out once closed.
-            command(
-              "toggleSidePanel",
-              sidePanelOpen ? "chevronRight" : "chevronLeft",
-              commands.toggleSidePanel,
-            ),
-            ...PANEL_TOOL_SHORTCUTS.map(([id, kind]) =>
-              command(id, TAB_KINDS[kind].icon, () => commands.openTool(kind)),
-            ),
-          ]),
+      // The panel toggle's own chevron (`CentreBandEnd`): it points at the
+      // edge the panel folds into while open, back out once closed.
+      command(
+        "toggleSidePanel",
+        sidePanelOpen ? "chevronRight" : "chevronLeft",
+        commands.toggleSidePanel,
+      ),
+      ...PANEL_TOOL_SHORTCUTS.filter(
+        // A still-unsent new thread has nothing to ask a side question about.
+        ([, kind]) => kind !== "sidechat" || hasSession,
+      ).map(([id, kind]) =>
+        command(id, TAB_KINDS[kind].icon, () => commands.openTool(kind)),
+      ),
       command("settings", SettingsIcon, commands.settings),
     ];
 
@@ -194,7 +192,7 @@ export default function AppCommandPalette({
     conversations,
     boardSummaries,
     recentProjects,
-    boardView,
+    hasSession,
     sidePanelOpen,
     isSidebarCollapsed,
     commands,

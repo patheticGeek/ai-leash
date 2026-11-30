@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
+import { chatDraftKey } from "../lib/chatDraft";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import { disposeTerminalSession } from "../lib/terminalSessions";
@@ -13,13 +14,22 @@ export type PanelTabKind =
   | "terminal"
   | "file"
   | "actions"
-  | "action";
+  | "action"
+  | "sidechat";
 
 // Every tab kind, either area: the panel kinds above plus the chat kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
-// and side areas (see `TabDnd.tsx`) except the primary Agent tab, which is
-// pinned to the centre.
-export type TabKind = PanelTabKind | "primary" | "subagent" | "preview";
+// and side areas (see `TabDnd.tsx`) except a chat's primary Agent tab, which
+// is pinned to the centre; a project's primary tab, its Board, can move
+// too (`canLeaveCentre`).
+// `projectchat` is a project's board chat, beside its Board tab
+// (`withProjectChatTab`).
+export type TabKind =
+  | PanelTabKind
+  | "primary"
+  | "subagent"
+  | "preview"
+  | "projectchat";
 
 export type TabArea = "center" | "side";
 
@@ -36,8 +46,11 @@ export interface WorkspaceTab {
   /** Preview tabs of a chat's ```html block: the HTML itself (a file preview
    * has `path` instead). */
   html?: string;
-  /** File preview tabs: the session whose checkout `path` is read from. */
+  /** File preview tabs: the session whose checkout `path` is read from.
+   * Side chat tabs: the main chat it was opened from. */
   sessionId?: string;
+  /** Side chat tabs only: the side chat's own session (`SideChatTab`). */
+  sideSessionId?: string;
   /** The fallback title: "Terminal 2", a file's name, an Action's name. */
   label: string;
   /** Terminal tabs: the title the shell or a program set, else what
@@ -48,9 +61,11 @@ export interface WorkspaceTab {
   userTitle?: string;
 }
 
-/** What a tab shows as its title: the user's name for it, then the title its
+/** What a tab shows as its title: "Board" for the primary tab of a project's
+ * board view (`isBoard`), else the user's name for it, then the title its
  * terminal set, then its label. */
-export function tabTitle(tab: WorkspaceTab): string {
+export function tabTitle(tab: WorkspaceTab, isBoard = false): string {
+  if (isBoard && tab.kind === "primary") return "Board";
   return tab.userTitle || tab.title || tab.label;
 }
 
@@ -92,6 +107,53 @@ export const PRIMARY_CHAT_TAB: WorkspaceTab = {
   label: "Agent",
 };
 
+export const PROJECT_CHAT_TAB_ID = "projectchat";
+
+export const PROJECT_CHAT_TAB: WorkspaceTab = {
+  id: PROJECT_CHAT_TAB_ID,
+  kind: "projectchat",
+  label: "Project chat",
+};
+
+// Whether tab `id` may move out of the centre: any but the primary tab,
+// which may only on a project's board (where it's the Board, not a chat).
+function canLeaveCentre(s: Pick<AppStore, "activeSessionId">, id: string) {
+  if (id !== PRIMARY_TAB_ID) return true;
+  const active = getConversations().find((c) => c.id === s.activeSessionId);
+  return active?.role === "project";
+}
+
+// Tabs that never close: the primary tab, and a project's chat tab.
+export function isPinnedTab(tab: WorkspaceTab): boolean {
+  return tab.kind === "primary" || tab.kind === "projectchat";
+}
+
+// A project's board chat shows its board as the primary tab and the chat as
+// a tab of its own, which starts in the side panel (and can be dragged into
+// the centre). Adds that tab to saved (or new) tab state that lacks it,
+// selected, and leaves state that has it alone, wherever it was dragged.
+export function withProjectChatTab(
+  panel: ConversationPanelState | undefined,
+  chat: ConversationChatState | undefined,
+): { panel: ConversationPanelState; chat: ConversationChatState } {
+  const panelState = panel ?? { panelTabs: [], activePanelTabId: null };
+  const chatState = chat ?? {
+    chatTabs: [PRIMARY_CHAT_TAB],
+    activeChatTabId: PRIMARY_TAB_ID,
+  };
+  const has = [...panelState.panelTabs, ...chatState.chatTabs].some(
+    (t) => t.kind === "projectchat",
+  );
+  if (has) return { panel: panelState, chat: chatState };
+  return {
+    panel: {
+      panelTabs: [PROJECT_CHAT_TAB, ...panelState.panelTabs],
+      activePanelTabId: PROJECT_CHAT_TAB_ID,
+    },
+    chat: chatState,
+  };
+}
+
 type TabState = Pick<
   PanelSlice,
   "panelTabs" | "activePanelTabId" | "chatTabs" | "activeChatTabId"
@@ -129,7 +191,7 @@ export function withoutTabs(
   s: TabState & Pick<AppStore, "openFiles" | "activePath">,
   remove: (t: WorkspaceTab) => boolean,
 ): Partial<AppStore> {
-  const drop = (t: WorkspaceTab) => t.kind !== "primary" && remove(t);
+  const drop = (t: WorkspaceTab) => !isPinnedTab(t) && remove(t);
   const removed = [...s.chatTabs, ...s.panelTabs].filter(drop);
   if (removed.length === 0) return {};
   const chatTabs = s.chatTabs.filter((t) => !drop(t));
@@ -182,7 +244,18 @@ export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
   if (kind === "file") return `file:${path}`;
   if (kind === "action") return `action:${path}`;
   if (kind === "terminal") return `terminal:${crypto.randomUUID()}`;
+  if (kind === "sidechat") return `sidechat:${crypto.randomUUID()}`;
   return kind;
+}
+
+// Whether `sessionId` is a side chat open in a tab on screen. Its row is
+// hidden, so it isn't in `getConversations()`; this is how its agent and
+// permission picks know they may be saved (`setConversationBackend`,
+// `setPermissionMode`).
+export function isOpenSideChat(s: TabState, sessionId: string): boolean {
+  return [...s.chatTabs, ...s.panelTabs].some(
+    (t) => t.kind === "sidechat" && t.sideSessionId === sessionId,
+  );
 }
 
 // Disk-persisted counterpart of `panelStateByConversation`/
@@ -301,7 +374,7 @@ export interface PanelSlice {
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   // Moves a tab to `index` in `area` (same area: a reorder) and activates it
-  // there. A no-op for the primary tab outside the centre.
+  // there. A no-op for a chat's Agent tab outside the centre.
   moveTab: (id: string, area: TabArea, index: number) => void;
   setSessionGenerating: (
     sessionId: string,
@@ -374,6 +447,24 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   autonomousGeneratingSessions: {},
 
   openPanelTab: (kind, opts) => {
+    // Each pick is a new side chat, for the chat on screen; a still-unsent
+    // new thread has nothing to ask about yet.
+    if (kind === "sidechat") {
+      const main = get().activeSessionId;
+      if (!main) return;
+      const id = panelTabIdFor("sidechat");
+      const tab: WorkspaceTab = {
+        id,
+        kind,
+        sessionId: main,
+        sideSessionId: id.slice("sidechat:".length),
+        label: "Side chat",
+      };
+      set((s) => ({ panelTabs: [...s.panelTabs, tab], activePanelTabId: id }));
+      get().setSidePanelOpen(true);
+      get().persistActiveSessionTabState();
+      return;
+    }
     const id =
       kind === "file" || kind === "action"
         ? panelTabIdFor(kind, opts?.path)
@@ -393,6 +484,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       file: opts?.label ?? "file",
       actions: "Actions",
       action: opts?.label ?? "action",
+      sidechat: "Side chat",
     };
     const tab: WorkspaceTab = {
       id,
@@ -534,6 +626,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   },
 
   closeTab: (id) => {
+    const tab = [...get().chatTabs, ...get().panelTabs].find(
+      (t) => t.id === id,
+    );
     // Closing a terminal ends its shell and forgets its saved output; only
     // this does (a conversation switch leaves it running).
     endTerminalTabs(
@@ -541,6 +636,19 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     );
     set((s) => withoutTabs(s, (t) => t.id === id));
     get().persistActiveSessionTabState();
+    // A side chat is thrown away with its tab: its turn stopped, its
+    // connection closed and its rows gone (`delete_conversation`).
+    const side = tab?.kind === "sidechat" ? tab.sideSessionId : undefined;
+    if (side) {
+      void api.deleteConversation(side).catch(() => {});
+      get().forgetConversationBackend(side);
+      get().forgetPermissionMode(side);
+      try {
+        localStorage.removeItem(chatDraftKey(side));
+      } catch {
+        // Best-effort, as in `deleteConversation`.
+      }
+    }
   },
 
   setTabTitle: (id, title) => {
@@ -586,7 +694,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   moveTab: (id, area, index) => {
     set((s) => {
       const from = tabAreaOf(s, id);
-      if (!from || (id === PRIMARY_TAB_ID && area !== "center")) return s;
+      if (!from || (area !== "center" && !canLeaveCentre(s, id))) return s;
       const source = from === "center" ? s.chatTabs : s.panelTabs;
       const fromIdx = source.findIndex((t) => t.id === id);
       const tab = source[fromIdx];

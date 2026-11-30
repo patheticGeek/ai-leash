@@ -20,6 +20,7 @@ export type ShortcutId =
   | "openTerminal"
   | "openSubAgents"
   | "openActions"
+  | "newSideChat"
   | "focusComposer";
 
 export interface Shortcut {
@@ -58,6 +59,7 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     label: "Open Sub agents",
   },
   openActions: { id: "openActions", keys: "mod+4", label: "Open Actions" },
+  newSideChat: { id: "newSideChat", keys: "mod+5", label: "New side chat" },
   focusComposer: {
     id: "focusComposer",
     keys: "/",

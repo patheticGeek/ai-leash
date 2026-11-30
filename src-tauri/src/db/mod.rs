@@ -20,6 +20,7 @@ mod messages;
 mod migrations;
 mod projects;
 mod rate_limit;
+mod side_chats;
 mod sub_agents;
 mod tasks;
 mod terminals;
@@ -50,6 +51,7 @@ pub use rate_limit::{
     armed_rate_limit_conversations, clear_pending_rate_limit, get_pending_rate_limit,
     set_pending_rate_limit, set_rate_limit_choice,
 };
+pub use side_chats::{ensure_side_chat, side_chat_main, side_chats_of};
 pub use sub_agents::{
     delete_sub_agent, get_sub_agent_for_parent, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_started, sub_agent_parent, SubAgentSummary,

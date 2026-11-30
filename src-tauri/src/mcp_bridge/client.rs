@@ -3,7 +3,7 @@ use crate::actions;
 use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
 use crate::context;
 use crate::tools::{
-    action_tools, board_tools, chat_info, guidance, guides, memory_tools, open_file,
+    action_tools, board_tools, chat_info, guidance, guides, main_chat, memory_tools, open_file,
     sub_agent_tools,
 };
 use serde_json::{json, Value};
@@ -174,6 +174,10 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
             .into_iter()
             .map(mcp_tool),
     );
+    if chat.is_side_chat() {
+        tools.push(mcp_tool(main_chat::read_main_chat_def()));
+        tools.push(mcp_tool(main_chat::read_main_chat_turn_def()));
+    }
     tools.push(mcp_tool(guides::read_guide_def()));
     tools.push(mcp_tool(chat_info::chat_info_def()));
     tools.push(mcp_tool(open_file::open_file_def()));
@@ -273,7 +277,15 @@ fn tools_call_result(
 
     let outcome: Result<String, String> = match name {
         sub if SUB_AGENT_TOOLS.contains(&sub) && !chat.allows_sub_agents() => {
-            Err("sub-agents can't spawn or manage sub-agents of their own".to_string())
+            Err("this chat can't spawn or manage sub-agents: sub-agents and side chats don't get them".to_string())
+        }
+        main if main_chat::MAIN_CHAT_TOOLS.contains(&main) => {
+            if chat.is_side_chat() {
+                // Read from the app's database, which this process can't open.
+                relay_over_tcp(port, token, session_id, name, arguments)
+            } else {
+                Err(format!("`{main}` is only for side chats, and this isn't one"))
+            }
         }
         "read_memory" => read_memory_tool(root, &arguments),
         "load_skill" => load_skill_tool(root, &arguments),
@@ -409,6 +421,10 @@ mod tests {
                 title: "A fairly long task title, as titles on a real board tend to get".into(),
             },
             ChatKind::SubAgent { parent: "p".into() },
+            ChatKind::Side {
+                main: "m".into(),
+                main_label: "the chat of task #12345, *A fairly long task title, as titles on a real board tend to get*".into(),
+            },
         ]
     }
 
@@ -553,5 +569,43 @@ mod tests {
         assert!(text.starts_with("bridge connect failed"), "{text}");
         let (_, text) = call(ChatKind::Project, "start_task");
         assert!(text.starts_with("bridge connect failed"), "{text}");
+        let side = kinds()[4].clone();
+        let (err, text) = call(side, "send_message");
+        assert!(err);
+        assert!(text.contains("can't be used from a side chat"), "{text}");
+    }
+
+    #[test]
+    fn main_chat_tools_are_listed_and_relayed_only_for_side_chats() {
+        let root = Path::new("/nonexistent/ai-leash-test");
+        for kind in kinds() {
+            let chat = with_kind(kind.clone());
+            let side = chat.is_side_chat();
+            let list = tools_list_result(root, &chat);
+            let listed = |name: &str| {
+                list["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["name"] == name)
+            };
+            assert_eq!(listed("read_main_chat"), side, "{kind:?}");
+            assert_eq!(listed("read_main_chat_turn"), side, "{kind:?}");
+            assert_eq!(
+                listed("spawn_sub_agent"),
+                chat.allows_sub_agents(),
+                "{kind:?}"
+            );
+            let req = json!({ "params": { "name": "read_main_chat", "arguments": {} } });
+            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &chat) else {
+                panic!("expected a result");
+            };
+            let text = r["content"][0]["text"].as_str().unwrap();
+            if side {
+                assert!(text.starts_with("bridge connect failed"), "{text}");
+            } else {
+                assert!(text.contains("only for side chats"), "{text}");
+            }
+        }
     }
 }

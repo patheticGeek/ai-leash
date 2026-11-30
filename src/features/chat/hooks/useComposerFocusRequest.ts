@@ -9,11 +9,14 @@ const MAX_FRAMES = 60;
 // Focuses the message box whenever `requestComposerFocus` is called (the
 // `/` shortcut, the palette command). Retries each frame until the focus
 // sticks; once it has, the closing dialog sees focus isn't stranded and
-// leaves it where it is.
+// leaves it where it is. Only the main chat's box answers (`enabled`): a
+// side chat's box in the side panel (`SideChatTab`) leaves it be.
 export function useComposerFocusRequest(
   textareaRef: RefObject<HTMLTextAreaElement | null>,
+  enabled = true,
 ) {
   useEffect(() => {
+    if (!enabled) return;
     let frame = 0;
     const unsubscribe = useAppStore.subscribe((s, prev) => {
       if (s.composerFocusRequest === prev.composerFocusRequest) return;
@@ -33,5 +36,5 @@ export function useComposerFocusRequest(
       unsubscribe();
       cancelAnimationFrame(frame);
     };
-  }, [textareaRef]);
+  }, [textareaRef, enabled]);
 }

@@ -30,7 +30,7 @@ import { useGeneratingListener } from "../lib/generatingQuery";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
 import { useAppStore } from "../store";
-import { PRIMARY_TAB_ID } from "../store/panelSlice";
+import { PRIMARY_TAB_ID, PROJECT_CHAT_TAB_ID } from "../store/panelSlice";
 import AppCommandPalette, {
   PANEL_TOOL_SHORTCUTS,
   type PaletteCommands,
@@ -62,7 +62,7 @@ const styles = stylex.create({
 
 function App() {
   const viewEpoch = useAppStore((s) => s.viewEpoch);
-  // The board and its project chat take the whole width: no side panel.
+  // A board's primary tab is the board, which has no message box.
   const boardView = useIsBoardView();
   const initializeStartupSession = useAppStore(
     (s) => s.initializeStartupSession,
@@ -139,14 +139,15 @@ function App() {
         setSidePanelOpen(!useAppStore.getState().sidePanelOpen),
       settings: () => setSettingsModalOpen(true),
       openTool: (kind) => openPanelTab(kind),
-      // Only with the main chat (or a board, which always shows its own
-      // view — `CenterPanel`) in front: a sub-agent transcript or a file in
-      // the centre has no message box.
+      // Only with the main chat in front: a sub-agent transcript or a file
+      // in the centre has no message box. On a board, the project chat's
+      // tab is brought forward first (opening the side panel if it's there).
       focusComposer: () => {
-        if (
-          boardView ||
-          useAppStore.getState().activeChatTabId === PRIMARY_TAB_ID
-        ) {
+        const s = useAppStore.getState();
+        if (boardView) {
+          s.activateTab(PROJECT_CHAT_TAB_ID);
+          requestComposerFocus();
+        } else if (s.activeChatTabId === PRIMARY_TAB_ID) {
           requestComposerFocus();
         }
       },
@@ -170,15 +171,13 @@ function App() {
     toggleSidebar: commands.toggleSidebar,
     settings: commands.settings,
     focusComposer: commands.focusComposer,
-    ...(!boardView && {
-      toggleSidePanel: commands.toggleSidePanel,
-      ...Object.fromEntries(
-        PANEL_TOOL_SHORTCUTS.map(([id, kind]) => [
-          id,
-          () => commands.openTool(kind),
-        ]),
-      ),
-    }),
+    toggleSidePanel: commands.toggleSidePanel,
+    ...Object.fromEntries(
+      PANEL_TOOL_SHORTCUTS.map(([id, kind]) => [
+        id,
+        () => commands.openTool(kind),
+      ]),
+    ),
   });
 
   // webkit2gtk (the Linux webview) only wires Ctrl+Z/Y into its editing
@@ -248,7 +247,6 @@ function App() {
             // Closed (Ctrl+J or the centre band's toggle), the chat takes
             // the full width.
             end={
-              !boardView &&
               sidePanelOpen && (
                 <>
                   <ResizeHandle

@@ -208,8 +208,11 @@ pub async fn delete_conversation(
             .into_iter()
             .map(|s| s.id)
             .collect();
+    // Its side chats go with it (they're owned rows), so their turns and
+    // connections must stop too.
     let ids: Vec<String> = std::iter::once(session_id.clone())
         .chain(sub_agent_ids)
+        .chain(db::side_chats_of(&state.db, &session_id))
         .collect();
     for id in &ids {
         super::cancel_and_await_idle(state.inner(), id).await;
@@ -220,6 +223,36 @@ pub async fn delete_conversation(
     db::delete_conversation(&state.db, &session_id);
     emit_conversation_changed(&app, &session_id, "deleted");
     Ok(())
+}
+
+/// Opens side chat `side_session_id` of `main_session_id` (see
+/// `db::ensure_side_chat`): writes its hidden, owned row the first time, and
+/// every time points it at the main chat's checkout for this run. The
+/// frontend mints the id and calls this whenever the side chat's tab mounts,
+/// so a tab restored after a restart works again. Unlike
+/// `commands::set_conversation_root` it leaves the shown checkout alone: the
+/// side chat is in the main chat's, which is already shown. A new side chat
+/// starts in Ask (`useSessionPermissions` re-sends the saved mode on mount
+/// too). Returns the side chat's row, so the tab can restore its agent pick
+/// (a hidden row isn't in `list_conversations`).
+#[tauri::command]
+pub fn open_side_chat(
+    state: State<'_, AppState>,
+    main_session_id: String,
+    side_session_id: String,
+) -> Result<db::ConversationSummary, String> {
+    let checkout = db::ensure_side_chat(&state.db, &side_session_id, &main_session_id)
+        .ok_or("That chat is gone, or the id is already another chat's.")?;
+    let project_root = std::path::PathBuf::from(&checkout.project_root);
+    let cwd = checkout
+        .worktree_path
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| project_root.clone());
+    state.conversation_roots.lock().unwrap().insert(
+        side_session_id.clone(),
+        crate::state::ConversationRoot { project_root, cwd },
+    );
+    db::get_conversation(&state.db, &side_session_id).ok_or_else(|| "The side chat is gone.".into())
 }
 
 /// Sub-agents spawned by one top-level conversation — the Sub Agents

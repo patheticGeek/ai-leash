@@ -23,17 +23,12 @@ export const LS_KEYS = {
   // Which of the left sidebar's groups are folded: the project roots whose
   // group is collapsed, and whether Done is open — see `sidebarSlice.ts`.
   sidebarGroups: "ai-leash:sidebarGroups",
-  // What a project's board view shows: "board", "chat", or "both" — see
-  // `features/board/boardLayout.ts`.
-  boardLayout: "ai-leash:boardLayout",
   // Collapsed epic swimlanes on the board, as `${projectRoot}\n${epic id
   // or "none"}` entries — see `features/board/BoardView.tsx`.
   boardCollapsedLanes: "ai-leash:boardCollapsedLanes",
   // Each project's board epic filter, Group by epic and whether the Done
   // column is expanded (stored as `showDone`), keyed by project root — see `features/board/useBoardViewPrefs.ts`.
   boardViewPrefs: "ai-leash:boardViewPrefs",
-  // The project chat's width when docked beside the board ("both").
-  projectChatWidth: "ai-leash:projectChatWidth",
   rightPanelWidth: "ai-leash:rightPanelWidth",
   // The Preview/Source switch last picked on a Markdown file: how the next
   // one opens — see `projectSlice.ts`'s `defaultFileViewMode`.

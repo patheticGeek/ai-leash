@@ -167,6 +167,9 @@ export interface ChatEntryListProps {
   // A line at the very top of the transcript, where a top-level
   // conversation's system prompt goes (`SubAgentChatTab`'s status line).
   leading?: ReactNode;
+  // What an empty transcript shows instead of the default "No messages yet"
+  // (a side chat's own, `SideChatTab`).
+  emptyState?: ReactNode;
   // False while a saved transcript is still loading, so an empty `entries`
   // shows skeletons rather than flashing the empty state. Defaults to `true`.
   historyLoaded?: boolean;
@@ -197,6 +200,7 @@ export default function ChatEntryList({
   entries,
   systemPrompt = null,
   leading = null,
+  emptyState = null,
   historyLoaded = true,
   historyError = null,
   onReloadHistory = noop,
@@ -320,7 +324,7 @@ export default function ChatEntryList({
     } else if (!historyLoaded) {
       loading = <TranscriptState state="loading" />;
     } else if (!sending) {
-      state = <TranscriptState state="empty" />;
+      state = emptyState ?? <TranscriptState state="empty" />;
     }
   }
 

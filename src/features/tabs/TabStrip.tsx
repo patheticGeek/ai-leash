@@ -13,6 +13,7 @@ import {
   sizeVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
+import { useDndContext } from "@dnd-kit/core";
 import {
   horizontalListSortingStrategy,
   SortableContext,
@@ -24,11 +25,13 @@ import { useSubAgents } from "@/data/subAgents";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
 import { tabTitle, useAppStore, type WorkspaceTab } from "../../store";
+import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
+import { useIsBoardView } from "../board/useIsBoardView";
 import { useSortableTab } from "./TabDnd";
 import TopBand from "./TopBand";
-import { tabIcon } from "./tabKinds";
+import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
 
 // The highlight sits mid-image and the image is 3x the text's width, so at
 // both ends of the sweep the text only sees flat dim text — the loop restarts
@@ -75,15 +78,9 @@ const styles = stylex.create({
   },
 });
 
-// Tab labels are single-line; cap very long ones (file paths, sub-agent
-// descriptions) so one tab can't take the whole strip.
-const MAX_LABEL = 32;
-const clip = (label: string) =>
-  label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
-
-// Only the Agent tab can't be closed; the others reopen from the side
-// panel's + picker.
-const isClosable = (tab: WorkspaceTab) => tab.kind !== "primary";
+// Only the Agent (or Board) tab and a project's chat tab can't be closed;
+// the others reopen from the side panel's + picker.
+const isClosable = (tab: WorkspaceTab) => !isPinnedTab(tab);
 
 // A strip with no scroll arrows: TabList's overflow keeps its edge fade on
 // the side(s) with hidden tabs, and wheel, drag and focus still scroll it.
@@ -151,12 +148,17 @@ function TerminalTabIcon({ tabId }: { tabId: string }) {
 // icon.
 function StripTab({
   tab,
+  isBoard,
   isShining,
+  isSelected,
   status,
   onClose,
 }: {
   tab: WorkspaceTab;
+  /** A project's board view, whose primary tab is its Board. */
+  isBoard: boolean;
   isShining: boolean;
+  isSelected: boolean;
   /** Passive status after the title: a running count or an unsaved marker. */
   status?: ReactNode;
   onClose?: () => void;
@@ -168,7 +170,12 @@ function StripTab({
   const { isDragging, ref: sortableRef, ...sortable } = useSortableTab(tab.id);
   const setRenamingTabId = useAppStore((s) => s.setRenamingTabId);
   const renameTab = useAppStore((s) => s.renameTab);
-  const title = tabTitle(tab);
+  const title = tabTitle(tab, isBoard);
+  // A side chat's own turn (its session isn't the strip's).
+  const sideRunning = useGenerating(
+    tab.kind === "sidechat" ? (tab.sideSessionId ?? "") : "",
+  ).active;
+  const shining = isShining || (sideRunning && !isSelected);
   const closeLabel = `Close ${title}`;
   const isTerminal = tab.kind === "terminal";
   const icon =
@@ -209,7 +216,7 @@ function StripTab({
     ) : isTerminal ? (
       <TerminalTabIcon tabId={tab.id} />
     ) : (
-      <Icon icon={tabIcon(tab)} size="sm" color="secondary" />
+      <Icon icon={tabIcon(tab, isBoard)} size="sm" color="secondary" />
     );
   const strip = (
     <Tab
@@ -219,9 +226,9 @@ function StripTab({
         tabRef.current = el;
       }}
       value={tab.id}
-      label={clip(title)}
+      label={clipTitle(title)}
       icon={icon}
-      xstyle={[isShining && styles.shining, isDragging && styles.dragging]}
+      xstyle={[shining && styles.shining, isDragging && styles.dragging]}
       endContent={status}
       {...(isTerminal && {
         onDoubleClick: () => setRenamingTabId(tab.id),
@@ -255,15 +262,14 @@ function StripTab({
     />
   );
   // A clipped title shows in full on hover.
-  const withTooltip =
-    title.length > MAX_LABEL ? (
-      <>
-        {strip}
-        <Tooltip anchorRef={tabRef} content={title} placement="below" />
-      </>
-    ) : (
-      strip
-    );
+  const withTooltip = isClippedTitle(title) ? (
+    <>
+      {strip}
+      <Tooltip anchorRef={tabRef} content={title} placement="below" />
+    </>
+  ) : (
+    strip
+  );
   if (!isTerminal) return withTooltip;
   return (
     <ContextMenu
@@ -333,6 +339,7 @@ export default function TabStrip({
   hasScrollArrows?: boolean;
 }) {
   const { mode } = useTheme();
+  const { active } = useDndContext();
   const closeTab = useAppStore((s) => s.closeTab);
   const openFiles = useAppStore((s) => s.openFiles);
   // Scoped to the active conversation — otherwise this would count another
@@ -344,6 +351,10 @@ export default function TabStrip({
   // covers sub-agent tabs (no `generating` event of its own; `status` is
   // already tracked for the Sub Agents tab).
   const primaryGenerating = useGenerating(activeSessionId ?? "").active;
+  // In a project's board view the primary tab is the Board, and the chat
+  // that runs is its project chat tab.
+  const isBoard = useIsBoardView();
+
   const subAgentTasks = useSubAgents(activeSessionId);
   const runningSubAgents = subAgentTasks.filter(
     (t) => t.status === "running",
@@ -363,7 +374,7 @@ export default function TabStrip({
       >
         {tabs.map((tab) => {
           const running =
-            tab.kind === "primary"
+            tab.kind === (isBoard ? "projectchat" : "primary")
               ? primaryGenerating
               : tab.kind === "subagent" &&
                 subAgentTasks.find((t) => t.subSessionId === tab.subSessionId)
@@ -375,10 +386,12 @@ export default function TabStrip({
             <StripTab
               key={tab.id}
               tab={tab}
+              isBoard={isBoard}
               // Only shine while this tab isn't the one you're already
               // looking at — the active tab's own content already shows its
               // running state (the "Working for…"/"Waiting" indicator).
               isShining={!!running && tab.id !== value}
+              isSelected={tab.id === value}
               status={
                 tab.kind === "subagents" && runningSubAgents > 0 ? (
                   <Badge variant="info" label={runningSubAgents} />
@@ -394,6 +407,8 @@ export default function TabStrip({
     </TabList>
   );
 
+  const showScrollArrows = hasScrollArrows && !active;
+
   return (
     <TopBand
       start={
@@ -404,7 +419,7 @@ export default function TabStrip({
             xstyle={styles.strip}
             onWheel={scrollStripSideways}
           >
-            {hasScrollArrows ? (
+            {showScrollArrows ? (
               strip
             ) : (
               <Theme theme={arrowlessTheme} mode={mode}>

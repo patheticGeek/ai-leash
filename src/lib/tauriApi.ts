@@ -827,6 +827,13 @@ export const api = {
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
   deleteConversation: (sessionId: string) =>
     invoke<void>("delete_conversation", { sessionId }),
+  // Makes `sideSessionId` a side chat of `mainSessionId` (or re-opens it)
+  // and returns its row — see `open_side_chat` in `chat/history.rs`.
+  openSideChat: (mainSessionId: string, sideSessionId: string) =>
+    invoke<ConversationSummary>("open_side_chat", {
+      mainSessionId,
+      sideSessionId,
+    }),
   respondPermission: (id: string, approved: boolean) =>
     invoke<void>("respond_permission", { id, approved }),
   // `persist: false` only forces the flag off without touching the saved
