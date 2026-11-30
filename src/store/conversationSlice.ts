@@ -11,6 +11,7 @@ import {
   refreshConversations,
   removeConversation,
 } from "../data/conversations";
+import { getPreferences } from "../data/preferences";
 import { chatDraftKey } from "../lib/chatDraft";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
@@ -300,18 +301,29 @@ export const conversationSlice: StateCreator<
   // `NewThreadDraft`). Its backend/model choice and permission mode start
   // from that project's most-recently-used conversation (if any), so a new
   // thread in a project you've already talked to starts from the same
-  // settings instead of the app's global default. Set before
+  // settings instead of the app's global default, unless Settings > Chat sets a
+  // task/normal chat default, which then wins. Set before
   // `ChatPanel`/`useChatSession` mount and read it via their lazy
   // `useState` initializers.
   startNewConversation: async (projectRoot) => {
     const prior = [...getConversations()]
       .filter((c) => c.projectRoot === projectRoot)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    // Settings > Chat's task/normal chat defaults beat carrying over the last
+    // chat's picks: a configured default means "start new threads like this".
+    const p = getPreferences();
+    const configured =
+      !!p.taskChatDefaultBackend ||
+      !!p.taskChatDefaultModel ||
+      !!p.taskChatDefaultEffort ||
+      !!p.taskChatDefaultAgentMode ||
+      p.taskChatDefaultPermission !== "ask";
+    const carry = prior && !configured ? prior : undefined;
     const draft: NewThreadDraft = {
       projectRoot,
       worktreePath: null,
-      selection: prior ? (get().conversationBackend[prior.id] ?? null) : null,
-      permissionMode: prior ? (get().permissionMode[prior.id] ?? null) : null,
+      selection: carry ? (get().conversationBackend[carry.id] ?? null) : null,
+      permissionMode: carry ? (get().permissionMode[carry.id] ?? null) : null,
     };
 
     const token = ++latestSwitchToken;
