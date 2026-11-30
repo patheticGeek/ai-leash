@@ -101,26 +101,28 @@ export default function ChatSettingsTab() {
           }
         />
       </SettingsCard>
-      <ChatDefaultsCard
-        title="Side chat"
-        description="Defaults for a side chat without explicit choices."
-        kind="sideChat"
-      />
-      <ChatDefaultsCard
-        title="Project chat"
-        description="Defaults for a project chat without explicit choices."
-        kind="projectChat"
-      />
-      <ChatDefaultsCard
-        title="Sub-agent"
-        description="Defaults for a sub-agent without explicit choices."
-        kind="subAgent"
-      />
-      <ChatDefaultsCard
-        title="Task and normal chat"
-        description="Defaults for task and regular chats without explicit choices."
-        kind="taskChat"
-      />
+      <SettingsCard title="Default model, effort and permission">
+        <ChatDefaultsCard
+          title="Side chat"
+          description="Used when a side chat has no explicit choice."
+          kind="sideChat"
+        />
+        <ChatDefaultsCard
+          title="Project chat"
+          description="Used when a project chat has no explicit choice."
+          kind="projectChat"
+        />
+        <ChatDefaultsCard
+          title="Sub-agent"
+          description="Used when a sub-agent has no explicit choice."
+          kind="subAgent"
+        />
+        <ChatDefaultsCard
+          title="Task and normal chat"
+          description="Used when a task or regular chat has no explicit choice."
+          kind="taskChat"
+        />
+      </SettingsCard>
       <SettingsCard title="Sidebar">
         <SettingsRow
           title="Chats"
