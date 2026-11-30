@@ -222,22 +222,6 @@ export function isOpenSideChat(s: TabState, sessionId: string): boolean {
   );
 }
 
-// A side chat tab's title: "Side · " and which chat it's for.
-export function sideChatLabel(mainSessionId: string): string {
-  const main = getConversations().find((c) => c.id === mainSessionId);
-  const which =
-    main?.role === "project"
-      ? "Project chat"
-      : main?.taskNumber != null
-        ? `#${main.taskNumber}`
-        : main?.title
-          ? main.title.length > 24
-            ? `${main.title.slice(0, 24).trimEnd()}…`
-            : main.title
-          : "Chat";
-  return `Side · ${which}`;
-}
-
 // Disk-persisted counterpart of `panelStateByConversation`/
 // `chatStateByConversation` — same shape, merged, keyed by conversation id.
 // Written only for conversations that have actually been sent (see
@@ -410,7 +394,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
         kind,
         sessionId: main,
         sideSessionId: id.slice("sidechat:".length),
-        label: sideChatLabel(main),
+        label: "Side chat",
       };
       set((s) => ({ panelTabs: [...s.panelTabs, tab], activePanelTabId: id }));
       get().setSidePanelOpen(true);

@@ -6,6 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { MessagesSquare, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useConversation } from "../../data/conversations";
 import { api, type ConversationSummary } from "../../lib/tauriApi";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import ChatPanel from "./ChatPanel";
@@ -40,6 +41,14 @@ function seedSelection(row: ConversationSummary, main: string) {
   if (!s.permissionMode[side] && row.permissionMode === "bypass") {
     s.setPermissionMode(side, "bypass");
   }
+}
+
+// How the transcript names the main chat: "the project chat", "#83", or
+// the chat's title.
+function mainChatName(main: ConversationSummary | undefined): string {
+  if (main?.role === "project") return "the project chat";
+  if (main?.taskNumber != null) return `#${main.taskNumber}`;
+  return main?.title ? `“${main.title}”` : "this chat";
 }
 
 // A side chat (`kind: "sidechat"`): a throwaway chat for a quick side
@@ -80,9 +89,8 @@ export default function SideChatTab({ tab }: { tab: WorkspaceTab }) {
     };
   }, [main, side, attempt]);
 
-  // "Side · #83" → "#83".
-  const label = tab.label.replace(/^Side · /, "");
-  const which = label === "Project chat" ? "the project chat" : label;
+  // The tab is just "Side chat"; which chat it's for is said in it.
+  const which = mainChatName(useConversation(main ?? null));
 
   if (error || !main || !side) {
     return (

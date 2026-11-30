@@ -52,7 +52,7 @@ describe("side chat tabs", () => {
       expect(tab.kind).toBe("sidechat");
       expect(tab.sessionId).toBe("main");
       expect(tab.id).toBe(`sidechat:${tab.sideSessionId}`);
-      expect(tab.label).toBe("Side · Chat");
+      expect(tab.label).toBe("Side chat");
     }
     expect(tabs[0].sideSessionId).not.toBe(tabs[1].sideSessionId);
     expect(useAppStore.getState().activePanelTabId).toBe(tabs[1].id);

@@ -460,11 +460,10 @@ A side chat is a throwaway chat for a quick side question about the chat
 you're in, so you don't clutter or derail it. Open one from the right-hand
 panel's **+** (the **Side chat** card), **Ctrl+5**, or **New side chat**
 in the command palette, in any sent chat: a normal chat, a task's chat or
-the project chat. Each opens a new one, as a tab in the right-hand panel
-titled for the chat it belongs to (its "main chat"): **Side · #83**,
-**Side · Project chat**, or **Side · ** and the chat's title. Like any tab
-it can be dragged into the chat area. A line at the top of its transcript
-says which chat it's for.
+the project chat. Each opens a new one, as a **Side chat** tab in the
+right-hand panel. Like any tab it can be dragged into the chat area. A
+line at the top of its transcript says which chat it belongs to (its
+"main chat"): #83, the project chat, or the chat's title.
 
 - **Cheap context.** It starts with none of the main chat's history in its
   prompt. Its agent is told which chat it's for and reads it on demand with
