@@ -65,8 +65,8 @@ pub(crate) enum AcpCommand {
     ApplyPicks(Vec<(ConfigKind, String)>),
 }
 
-/// A prompt's content blocks: the chat's context block if this is the
-/// connection's first prompt (`FirstPromptContext`), the message text, its
+/// A prompt's content blocks: the message text, then the chat's context
+/// block if this is the connection's first prompt (`FirstPromptContext`), its
 /// `@path` files (`crate::file_context::acp_blocks`), then the files the
 /// user attached (`super::attachments::prompt_blocks`) — each in the
 /// richest form `caps` allows. The text block is left out when it's empty
@@ -78,10 +78,7 @@ fn prompt_blocks(
     attachments: &[crate::attachments::Attachment],
     caps: PromptCaps,
 ) -> Vec<ContentBlock> {
-    let mut blocks: Vec<ContentBlock> = context
-        .map(|c| ContentBlock::Text(TextContent::new(c)))
-        .into_iter()
-        .collect();
+    let mut blocks: Vec<ContentBlock> = Vec::new();
     let mut file_blocks = crate::file_context::acp_blocks(files, caps.embedded_context);
     file_blocks.extend(super::attachments::prompt_blocks(attachments, caps));
     // A message that's only attachments goes as just those, not with an
@@ -89,6 +86,9 @@ fn prompt_blocks(
     if !text.trim().is_empty() || file_blocks.is_empty() {
         blocks.push(ContentBlock::Text(TextContent::new(text)));
     }
+    // After the user's text, not before: agents such as Copilot CLI title
+    // the chat from the start of the first prompt (`session_info_update`).
+    blocks.extend(context.map(|c| ContentBlock::Text(TextContent::new(c))));
     blocks.extend(file_blocks);
     blocks
 }
@@ -963,8 +963,8 @@ mod tests {
         // starts with its own `FirstPromptContext`.
         for _ in ["new", "resumed"] {
             let sent = connection(&chat, &["Work on task #7", "and again", "once more"]);
-            assert_eq!(sent[0], vec![block.clone(), "Work on task #7".to_string()]);
-            assert!(sent[0][0].contains("This is the chat of task #7, *Add dark mode*"));
+            assert_eq!(sent[0], vec!["Work on task #7".to_string(), block.clone()]);
+            assert!(sent[0][1].contains("This is the chat of task #7, *Add dark mode*"));
             assert_eq!(sent[1], vec!["and again".to_string()]);
             assert_eq!(sent[2], vec!["once more".to_string()]);
         }
@@ -978,8 +978,8 @@ mod tests {
             *title = "Add a dark theme".into();
         }
         let after = connection(&chat, &["hi"]);
-        assert!(before[0][0].contains("*Add dark mode*"));
-        assert!(after[0][0].contains("*Add a dark theme*"));
+        assert!(before[0][1].contains("*Add dark mode*"));
+        assert!(after[0][1].contains("*Add a dark theme*"));
     }
 
     #[test]
