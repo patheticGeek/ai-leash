@@ -206,12 +206,31 @@ pub(super) fn spawn_sub_agent(
         .get("model")
         .and_then(Value::as_str)
         .filter(|model| !model.trim().is_empty())
-        .unwrap_or(&parent.native().model)
-        .to_string();
+        .map(str::to_string)
+        .or_else(|| {
+            let configured = state
+                .preferences
+                .lock()
+                .unwrap()
+                .default_model("sub-agent")
+                .trim()
+                .to_string();
+            (!configured.is_empty()).then_some(configured)
+        })
+        .unwrap_or_else(|| parent.native().model.clone());
     let requested_effort = if acp_target.is_some() {
         None
     } else {
-        requested_effort(args)?
+        requested_effort(args)?.or_else(|| {
+            let configured = state
+                .preferences
+                .lock()
+                .unwrap()
+                .default_effort("sub-agent")
+                .trim()
+                .to_string();
+            (!configured.is_empty()).then_some(configured)
+        })
     };
     // What gets persisted/shown in the Sub Agents tab — distinct from
     // `requested_model`/`requested_effort` above (which drive the native
@@ -289,7 +308,15 @@ pub(super) fn spawn_sub_agent(
         // own to show a permission popover above anyway.
         {
             let mut bypass_set = state.permission_bypass.lock().unwrap();
-            if bypass_set.contains(session_id) {
+            if bypass_set.contains(session_id)
+                || (!bypass_set.contains(session_id)
+                    && state
+                        .preferences
+                        .lock()
+                        .unwrap()
+                        .default_permission("sub-agent")
+                        == "bypass")
+            {
                 bypass_set.insert(sub_session_id.clone());
             }
         }

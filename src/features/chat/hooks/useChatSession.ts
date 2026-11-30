@@ -12,6 +12,8 @@ import {
   useBackendModels,
   useBackends,
 } from "../../../data/backends";
+import { getConversations } from "../../../data/conversations";
+import { getPreferences } from "../../../data/preferences";
 import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
 import {
   type AcpCommandInfo,
@@ -79,12 +81,36 @@ function initialSelection(
   const saved = sessionId
     ? state.conversationBackend[sessionId]
     : state.draft?.selection;
-  if (saved) return saved;
+  const row = sessionId
+    ? getConversations().find((conversation) => conversation.id === sessionId)
+    : undefined;
+  const preferences = getPreferences();
+  const defaultModel =
+    row?.role === "project"
+      ? preferences.projectChatDefaultModel
+      : row?.role === "side"
+        ? preferences.sideChatDefaultModel
+        : preferences.taskChatDefaultModel;
+  const defaultEffort =
+    row?.role === "project"
+      ? preferences.projectChatDefaultEffort
+      : row?.role === "side"
+        ? preferences.sideChatDefaultEffort
+        : preferences.taskChatDefaultEffort;
+  if (saved) {
+    return {
+      ...saved,
+      model: saved.model || defaultModel,
+      effort: saved.effort || defaultEffort || null,
+    };
+  }
   const { backends, defaultBackendId } = getRegistry();
   return {
     backendId: defaultBackendId,
-    model: rememberedModel(backends.find((b) => b.id === defaultBackendId)),
-    effort: null,
+    model:
+      defaultModel ||
+      rememberedModel(backends.find((b) => b.id === defaultBackendId)),
+    effort: defaultEffort || null,
     agentMode: null,
   };
 }

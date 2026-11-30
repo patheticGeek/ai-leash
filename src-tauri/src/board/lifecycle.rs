@@ -179,24 +179,52 @@ pub(crate) fn start(
         &task.agent,
         &db::board_agent_defaults(&state.db, &project_root),
     );
+    let configured_model = state
+        .preferences
+        .lock()
+        .unwrap()
+        .default_model("task")
+        .trim()
+        .to_string();
+    let configured_effort = state
+        .preferences
+        .lock()
+        .unwrap()
+        .default_effort("task")
+        .trim()
+        .to_string();
+    let configured_permission = state
+        .preferences
+        .lock()
+        .unwrap()
+        .default_permission("task")
+        .to_string();
     let (backend_id, model) = {
         let backends = state.backends.lock().unwrap();
         let (default_id, default_model) = backends.default_selection();
         let backend_id = agent.backend_id.clone().unwrap_or(default_id);
         let model = match &agent.model {
             Some(model) => model.clone(),
+            None if !configured_model.is_empty() => configured_model,
             None if backend_id == backends.default_backend_id => default_model,
             None => String::new(),
         };
         (backend_id, model)
     };
     let native = state.backends.lock().unwrap().is_native(&backend_id);
-    let effort = agent.thinking.clone().or_else(|| {
-        native
-            .then(|| effort_for_size(task.effort.as_deref()))
-            .flatten()
-    });
-    let bypass_permissions = agent.permission_mode.as_deref() == Some("bypass");
+    let effort = agent
+        .thinking
+        .clone()
+        .or_else(|| (!configured_effort.is_empty()).then_some(configured_effort))
+        .or_else(|| {
+            native
+                .then(|| effort_for_size(task.effort.as_deref()))
+                .flatten()
+        });
+    let bypass_permissions = agent
+        .permission_mode
+        .as_deref()
+        .map_or(configured_permission == "bypass", |mode| mode == "bypass");
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
         &state,

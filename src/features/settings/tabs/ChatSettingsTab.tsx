@@ -1,14 +1,16 @@
 import { Selector } from "@astryxdesign/core/Selector";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import {
   FolderTree,
   Keyboard,
   ListCollapse,
   MoveVertical,
+  Sparkles,
   SquareKanban,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
+import { useBackendModels, useBackends } from "../../../data/backends";
 import {
   COMPOSER_MIN_ROWS,
   DEFAULT_COMPOSER_MAX_ROWS,
@@ -16,6 +18,7 @@ import {
   usePreference,
   useSetPreferences,
 } from "../../../data/preferences";
+import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
 import type { Preferences } from "../../../lib/tauriApi";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 
@@ -40,6 +43,117 @@ const TASK_CHAT_OPTIONS = [
   { value: "top", label: "Grouped at the top" },
   { value: "hide", label: "Hidden" },
 ];
+const DEFAULT_VALUE = "__backend_default__";
+const DEFAULT_CONTROL_WIDTH = 128;
+const EFFORT_OPTIONS = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+];
+const PERMISSION_OPTIONS = [
+  { value: "ask", label: "Ask" },
+  { value: "bypass", label: "Bypass" },
+];
+
+function DefaultSelector({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <Selector
+      label={label}
+      isLabelHidden
+      size="sm"
+      width={DEFAULT_CONTROL_WIDTH}
+      value={value || DEFAULT_VALUE}
+      onChange={(next) => onChange(next === DEFAULT_VALUE ? "" : next)}
+      options={[
+        { value: DEFAULT_VALUE, label: "Backend default" },
+        { type: "divider" as const },
+        ...options,
+      ]}
+    />
+  );
+}
+
+function ChatDefaultsCard({
+  title,
+  description,
+  model,
+  effort,
+  permission,
+  modelOptions,
+  keys,
+  onChange,
+}: {
+  title: string;
+  description: string;
+  model: string;
+  effort: string;
+  permission: "ask" | "bypass";
+  modelOptions: { value: string; label: string }[];
+  keys: {
+    model:
+      | "sideChatDefaultModel"
+      | "projectChatDefaultModel"
+      | "subAgentDefaultModel"
+      | "taskChatDefaultModel";
+    effort:
+      | "sideChatDefaultEffort"
+      | "projectChatDefaultEffort"
+      | "subAgentDefaultEffort"
+      | "taskChatDefaultEffort";
+    permission:
+      | "sideChatDefaultPermission"
+      | "projectChatDefaultPermission"
+      | "subAgentDefaultPermission"
+      | "taskChatDefaultPermission";
+  };
+  onChange: (patch: Partial<Preferences>) => void;
+}) {
+  return (
+    <SettingsCard title={title}>
+      <SettingsRow
+        title="Defaults"
+        icon={Sparkles}
+        description={description}
+        control={
+          <HStack gap={1}>
+            <DefaultSelector
+              label={`${title} model`}
+              value={model}
+              onChange={(value) => onChange({ [keys.model]: value })}
+              options={modelOptions}
+            />
+            <DefaultSelector
+              label={`${title} thinking`}
+              value={effort}
+              onChange={(value) => onChange({ [keys.effort]: value })}
+              options={EFFORT_OPTIONS}
+            />
+            <DefaultSelector
+              label={`${title} permission`}
+              value={permission}
+              onChange={(value) =>
+                onChange({
+                  [keys.permission]: value as "ask" | "bypass",
+                })
+              }
+              options={PERMISSION_OPTIONS}
+            />
+          </HStack>
+        }
+      />
+    </SettingsCard>
+  );
+}
 
 export default function ChatSettingsTab() {
   const composeMode = usePreference("composeMode");
@@ -47,7 +161,38 @@ export default function ChatSettingsTab() {
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
+  const sideChatDefaultModel = usePreference("sideChatDefaultModel");
+  const projectChatDefaultModel = usePreference("projectChatDefaultModel");
+  const subAgentDefaultModel = usePreference("subAgentDefaultModel");
+  const taskChatDefaultModel = usePreference("taskChatDefaultModel");
+  const sideChatDefaultEffort = usePreference("sideChatDefaultEffort");
+  const projectChatDefaultEffort = usePreference("projectChatDefaultEffort");
+  const subAgentDefaultEffort = usePreference("subAgentDefaultEffort");
+  const taskChatDefaultEffort = usePreference("taskChatDefaultEffort");
+  const sideChatDefaultPermission = usePreference("sideChatDefaultPermission");
+  const projectChatDefaultPermission = usePreference(
+    "projectChatDefaultPermission",
+  );
+  const subAgentDefaultPermission = usePreference("subAgentDefaultPermission");
+  const taskChatDefaultPermission = usePreference("taskChatDefaultPermission");
+  const backends = useBackends();
+  const modelsByBackend = useBackendModels();
+  const acpCatalog = useAcpAgentCatalog();
   const setPreferences = useSetPreferences();
+  const modelOptions = [
+    ...new Set([
+      ...backends.flatMap((backend) =>
+        backend.kind === "acp" ? [] : backend.model ? [backend.model] : [],
+      ),
+      ...Object.values(modelsByBackend).flatMap((models) =>
+        models.map((model) => model.name),
+      ),
+      ...acpCatalog.flatMap(
+        (agent) =>
+          agent.modelOptions?.options.map((option) => option.value) ?? [],
+      ),
+    ]),
+  ].map((value) => ({ value, label: value }));
 
   return (
     <VStack gap={5}>
@@ -101,6 +246,62 @@ export default function ChatSettingsTab() {
           }
         />
       </SettingsCard>
+      <ChatDefaultsCard
+        title="Side chat"
+        description="Defaults for a side chat without explicit choices."
+        model={sideChatDefaultModel}
+        effort={sideChatDefaultEffort}
+        permission={sideChatDefaultPermission}
+        modelOptions={modelOptions}
+        keys={{
+          model: "sideChatDefaultModel",
+          effort: "sideChatDefaultEffort",
+          permission: "sideChatDefaultPermission",
+        }}
+        onChange={setPreferences}
+      />
+      <ChatDefaultsCard
+        title="Project chat"
+        description="Defaults for a project chat without explicit choices."
+        model={projectChatDefaultModel}
+        effort={projectChatDefaultEffort}
+        permission={projectChatDefaultPermission}
+        modelOptions={modelOptions}
+        keys={{
+          model: "projectChatDefaultModel",
+          effort: "projectChatDefaultEffort",
+          permission: "projectChatDefaultPermission",
+        }}
+        onChange={setPreferences}
+      />
+      <ChatDefaultsCard
+        title="Sub-agent"
+        description="Defaults for a sub-agent without explicit choices."
+        model={subAgentDefaultModel}
+        effort={subAgentDefaultEffort}
+        permission={subAgentDefaultPermission}
+        modelOptions={modelOptions}
+        keys={{
+          model: "subAgentDefaultModel",
+          effort: "subAgentDefaultEffort",
+          permission: "subAgentDefaultPermission",
+        }}
+        onChange={setPreferences}
+      />
+      <ChatDefaultsCard
+        title="Task and normal chat"
+        description="Defaults for task and regular chats without explicit choices."
+        model={taskChatDefaultModel}
+        effort={taskChatDefaultEffort}
+        permission={taskChatDefaultPermission}
+        modelOptions={modelOptions}
+        keys={{
+          model: "taskChatDefaultModel",
+          effort: "taskChatDefaultEffort",
+          permission: "taskChatDefaultPermission",
+        }}
+        onChange={setPreferences}
+      />
       <SettingsCard title="Sidebar">
         <SettingsRow
           title="Chats"

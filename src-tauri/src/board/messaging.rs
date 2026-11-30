@@ -253,11 +253,53 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(&state, to)?;
+    let role = if row.role.as_deref() == Some("project") {
+        "project"
+    } else {
+        "task"
+    };
+    let configured_model = state
+        .preferences
+        .lock()
+        .unwrap()
+        .default_model(role)
+        .trim()
+        .to_string();
+    let configured_effort = state
+        .preferences
+        .lock()
+        .unwrap()
+        .default_effort(role)
+        .trim()
+        .to_string();
+    if row.permission_mode.is_none() {
+        let bypass = state.preferences.lock().unwrap().default_permission(role) == "bypass";
+        if bypass {
+            state
+                .permission_bypass
+                .lock()
+                .unwrap()
+                .insert(to.to_string());
+        } else {
+            state.permission_bypass.lock().unwrap().remove(to);
+        }
+    }
+    let model = row
+        .model
+        .as_deref()
+        .filter(|model| !model.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| (!configured_model.is_empty()).then_some(configured_model))
+        .unwrap_or_default();
+    let effort = row
+        .effort
+        .clone()
+        .or_else(|| (!configured_effort.is_empty()).then_some(configured_effort));
     let backend = registry::resolve(
         &state,
         &backend_id(&state, &row),
-        row.model.as_deref().unwrap_or_default(),
-        row.effort.as_deref(),
+        &model,
+        effort.as_deref(),
         row.agent_mode.as_deref(),
     )?;
     let message = ChatMessage {
