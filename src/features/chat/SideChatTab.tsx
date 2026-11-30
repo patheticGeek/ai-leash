@@ -36,10 +36,12 @@ function seedSelection(row: ConversationSummary, main: string) {
       const mainPick = s.conversationBackend[main];
       // A side chat default with its own agent beats inheriting the main chat's.
       if (mainPick && !getPreferences().sideChatDefaultBackend) {
+        const p = getPreferences();
         s.setConversationBackend(side, {
           ...mainPick,
-          model: "",
-          agentMode: null,
+          model: p.sideChatDefaultModel,
+          effort: p.sideChatDefaultEffort || mainPick.effort,
+          agentMode: p.sideChatDefaultAgentMode || null,
         });
       }
     }
