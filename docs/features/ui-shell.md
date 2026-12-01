@@ -123,6 +123,12 @@ sidebar, with **Done** pinned just above it. The **Projects** and **Chats**
 titles stay in place; only the lists under them scroll, with a fade at an edge
 while there's more out of view that way.
 
+When a newer GitHub release is available, an **Update available** button appears
+directly above **Settings**. It checks GitHub on launch and periodically
+afterward, stays hidden when the check fails or the app is current, and opens
+the release page in the system browser; AI Leash never downloads or installs
+updates itself.
+
 The sidebar can show activity while you are viewing another conversation. A
 blue timer at the end of a chat's row means the agent is still processing it;
 it shows how long the current turn has been running, stays on one line, and

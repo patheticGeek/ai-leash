@@ -43,9 +43,11 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Archive,
   Check,
+  Download,
   Folder,
   FolderMinus,
   FolderPlus,
@@ -86,6 +88,7 @@ import type {
   PermissionRequestPayload,
   Preferences,
 } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useCurrentGitBranch } from "../lib/useCurrentGitBranch";
 import {
   type ConversationSummary,
@@ -1022,6 +1025,24 @@ export default function LeftBar({
   // Idle projects (no open chats, no tasks, no board chat) sit behind
   // "More projects" while the sidebar is expanded.
   const [idleExpanded, setIdleExpanded] = useState(false);
+  const [update, setUpdate] = useState<{
+    version: string;
+    url: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const check = async () => {
+      const latest = await api.checkForUpdate().catch(() => null);
+      if (!cancelled) setUpdate(latest);
+    };
+    void check();
+    const interval = window.setInterval(() => void check(), 4 * 60 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   // One global event carrying its own `sessionId` (see
   // `tools::request_permission`), same shape as `chat://generating` — so
@@ -1263,6 +1284,23 @@ export default function LeftBar({
               <Divider />
             </>
           )}
+          {update &&
+            (collapse.isCollapsed ? (
+              <SideNavItem
+                label="Update available"
+                icon={Download}
+                onClick={() => void openUrl(update.url)}
+              />
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                width="100%"
+                label="Update available"
+                icon={<Icon icon={Download} size="sm" />}
+                onClick={() => void openUrl(update.url)}
+              />
+            ))}
           <SideNavSection title="App" isHeaderHidden>
             <SideNavItem
               label="Settings"
