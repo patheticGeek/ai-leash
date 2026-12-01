@@ -1,6 +1,6 @@
 import type { PanelId } from "../features/settings/panels";
 
-// The five new-thread hints, most important first. `prefill` is text the
+// The new-thread hints, most important first (the first five are the essentials, the rest are easy-to-miss settings). `prefill` is text the
 // hint puts in the message box when its link is followed.
 export interface NewThreadHint {
   id: string;
@@ -16,34 +16,70 @@ export const ACTIONS_PREFILL =
 export const NEW_THREAD_HINTS: NewThreadHint[] = [
   {
     id: "agents",
-    text: "Each chat can use its own agent and model; pick one in the chat bar, or set the default.",
-    panel: "agents",
-    linkLabel: "Agent settings",
+    text: "Give each kind of chat its own agent: a strong model for project chats, a fast, cheap one for side chats and sub-agents.",
+    panel: "chat",
+    linkLabel: "Chat defaults",
   },
   {
     id: "summaries",
-    text: "Type /compact to summarise a long chat and free up context.",
+    text: "Chat getting long and slow? Run /compact to boil it down to a summary and keep going with fresh context.",
     panel: "chat",
     linkLabel: "Chat settings",
   },
   {
     id: "collapse",
-    text: "Finished turns fold into one “Worked for” row; turn that off to keep every step on show.",
+    text: "Finished turns fold into one “Worked for” row so the reply stays easy to find. Prefer to watch every step? Turn it off.",
     panel: "chat",
     linkLabel: "Chat settings",
   },
   {
     id: "actions",
-    text: "Actions run your project's commands in one click. Ask the agent to find ones worth adding.",
+    text: "Stop retyping build, test and dev-server commands. Ask the agent to find the ones worth saving as actions.",
     panel: "chat",
-    linkLabel: "Ask the agent",
+    linkLabel: "Find actions",
     prefill: ACTIONS_PREFILL,
   },
   {
-    id: "hints",
-    text: "These hints can be turned off whenever you like.",
+    id: "permissions",
+    text: "Set Ask or Bypass per chat type: let trusted sub-agents run uninterrupted while your main chats still check with you.",
+    panel: "chat",
+    linkLabel: "Chat defaults",
+  },
+  {
+    id: "handback",
+    text: "Taking over a board task? When you hand it back, its chat can send the project chat a short summary of what it did.",
+    panel: "chat",
+    linkLabel: "Summarise work",
+  },
+  {
+    id: "side-chat",
+    text: "Want to ask something without derailing the agent? Press Ctrl+Shift+C for a side chat, and pick which agent answers it.",
+    panel: "chat",
+    linkLabel: "Side chat agent",
+  },
+  {
+    id: "compose",
+    text: "Write long prompts? Turn on Compose mode so Enter adds a new line and Ctrl+Enter sends.",
     panel: "chat",
     linkLabel: "Chat settings",
+  },
+  {
+    id: "editor",
+    text: "The top bar's Open button can launch your own editor, such as VS Code or Zed, on the project.",
+    panel: "editor",
+    linkLabel: "External editor",
+  },
+  {
+    id: "fonts",
+    text: "Text too small or too plain? Change the interface and code fonts and their sizes.",
+    panel: "fonts",
+    linkLabel: "Fonts",
+  },
+  {
+    id: "debug",
+    text: "Curious what an external agent is really doing? Debug mode shows the raw ACP events it sends.",
+    panel: "debug",
+    linkLabel: "Debug settings",
   },
 ];
 

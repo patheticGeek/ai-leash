@@ -89,8 +89,9 @@ enabled. With no enabled agent the new-thread screen shows the setup card
 instead of a hint, and the card of detected CLIs also sits at the top of Settings → Agents while any is not yet added.
 
 **Hints.** Each time the screen opens it shows one random calm hint under
-the heading, with a link: agents and chat type, `/compact` summaries,
-collapsing finished turns, Actions, and turning hints off. The Actions hint
+the heading, with a link: a different agent per chat type, `/compact` summaries,
+collapsing finished turns, Actions, and Ask/Bypass per chat type, plus easy-to-miss
+settings: handback summaries, side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
 link fills the message box with a request to find actions worth adding;
 the others open the relevant Settings panel. **Settings → Chat → New
 thread → Show hints** (`showNewThreadHints`, default on) turns them off

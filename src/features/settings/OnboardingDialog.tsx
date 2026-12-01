@@ -10,7 +10,13 @@ import {
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
-import { Bot, MonitorPlay, Network, SquareKanban } from "lucide-react";
+import {
+  Bot,
+  MessageSquarePlus,
+  Network,
+  SquareKanban,
+  Workflow,
+} from "lucide-react";
 import { useState } from "react";
 import { useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
@@ -45,9 +51,14 @@ const FEATURES: { icon: IconType; title: string; text: string }[] = [
     text: "Delegate chunks of work to concurrent agents and follow each one as a nested thread or its own tab.",
   },
   {
-    icon: MonitorPlay,
-    title: "Live previews and shared terminals",
-    text: "Mockups an agent writes render right in the chat, and project actions run in terminals you and the agent both see.",
+    icon: Workflow,
+    title: "Orchestrate from the project chat",
+    text: "The project chat plans work, starts tasks and talks to task chats in both directions, so you can steer many agents from one place.",
+  },
+  {
+    icon: MessageSquarePlus,
+    title: "Side chats for quick questions",
+    text: "Ask something about what an agent is doing without derailing it: a throwaway chat beside the main one.",
   },
 ];
 
