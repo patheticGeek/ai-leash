@@ -18,7 +18,7 @@ app preferences, not board or project settings. Each role picks an agent and
 model with the same pickers as the chat footer; the thinking and permission
 pickers follow that agent, showing its own levels and modes from the catalog
 AI Leash caches (no session is started), and Ask/Bypass for a native provider.
-"Backend default" (the empty value) leaves the agent, model, thinking and mode
+"<Agent>'s default" (the empty value, named after the default agent) leaves the agent, model, thinking and mode
 to whichever backend answers; a configured model, thinking level or mode only
 applies to its own agent. Permission defaults to Ask. A side chat with its own
 default agent no longer inherits its main chat's agent. A sub-agent default
@@ -43,6 +43,59 @@ which is a dropdown: it lists your recent projects (with their paths) and
 instead, so the worktree and branch bar under the message box switches to
 that project's checkout. **Add project…** opens the folder picker and starts
 the thread in the folder you add.
+
+**First-run setup.** A fresh install has no agents configured. On first
+launch a **Welcome to AI Leash** dialog opens. It can't be dismissed, and a
+stepper above its content shows three steps, with Back / Next buttons:
+
+1. **Agents** — explains that AI Leash drives the agent CLIs you already have
+   through their ACP mode (so they keep their own login and settings), and
+   shows the Settings → Agents page in two columns — what to add on the left
+   (an add form replaces it), what is already added on the right. The backend
+   command `detect_agent_clis`
+   looks on `PATH` for `claude`, `copilot` and `gemini`, and each one found
+   has an **Add** button that saves the matching ACP preset
+   (`acp-preset-claude-code`, `acp-preset-github-copilot`,
+   `acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
+   buttons adds a custom ACP command or a provider (Add Ollama opens with "Local Ollama" and `localhost:11434` filled in; the same row ends
+   Settings → Agents, where detected CLIs already added are left out). Next is
+   disabled until an agent or provider is enabled, and while an add form
+   holds unsaved input.
+2. **Chat** — the per-chat settings from Settings → Chat in two columns:
+   the default model, effort and permission for each kind of chat on the
+   left, and compose mode, message box height, collapse finished turns and
+   new-thread hints on the right.
+3. **Welcome** — four things worth knowing: staying in control of tool calls,
+   Actions, project boards, and `AGENTS.md`/memory/skills. **Get started**
+   sets `onboardingDone`. The dialog is the same size on every step.
+
+A **Default backend** setting tops the Chat step and Settings → Chat: a
+conversation with nothing configured starts on it, on that agent's own
+default model. It is stored in the backend registry (`set_default_backend`);
+until one is chosen, or if it is turned off or deleted, it is the first
+enabled ACP agent, else the first enabled backend. Chat types set to
+"<Agent>'s default" follow it, so their thinking and mode pickers show that
+agent's own levels and modes; changing it clears those types' saved model,
+effort and mode. Each chat type can also pick just a backend, via its "<Backend>'s default"
+entry above that backend's models (ACP, Ollama or OpenAI-compatible alike), so
+the thinking and permission pickers follow it without choosing a model.
+While Rust is still discovering an added ACP agent's models (it runs from the
+home directory when no project is open yet), the chat-type rows show
+"Loading models…" and the welcome dialog's Next stays disabled.
+Any model picker's tooltip reads "Provider > Model".
+
+It only shows at launch when `onboardingDone` is unset and no agent is
+enabled. With no enabled agent the new-thread screen shows the setup card
+instead of a hint, and the card of detected CLIs also sits at the top of Settings → Agents while any is not yet added.
+
+**Hints.** Each time the screen opens it shows one random calm hint under
+the heading, with a link: a different agent per chat type, `/compact` summaries,
+collapsing finished turns, Actions, and Ask/Bypass per chat type, plus easy-to-miss
+settings: handback summaries, side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
+link fills the message box with a request to find actions worth adding;
+the others open the relevant Settings panel. **Settings → Chat → New
+thread → Show hints** (`showNewThreadHints`, default on) turns them off
+globally.
 
 Under the message box and the worktree/branch bar, **The agent starts with**
 lists, as tokens, what AI Leash will fold into the agent's instructions for
@@ -265,10 +318,10 @@ The built-in agent can use either:
 
 Open Settings from the gear button and select **Agents**. External ACP agents
 and the built-in providers are listed in two groups, one row each, with the
-default agent marked **Default**. Use a row's **⋯** menu to **Make default**,
+installed agent CLIs offered as one-click presets. Use a row's **⋯** menu to
 **Edit** (for example the Ollama host or an API's base URL, key and model) or
-**Delete** it, and **Add an agent** to add an ACP agent, an Ollama server or an
-OpenAI-compatible API. Provider settings are used by the conversations that select
+**Delete** it, and **Add ACP agent**, **Add Ollama** or **Add OpenAI** to add
+one. Provider settings are used by the conversations that select
 that provider; the model or provider selection itself is still
 conversation-specific.
 

@@ -88,6 +88,10 @@ pub struct AcpAgentCatalogEntry {
     /// Absent from a catalog cached before modes were discovered.
     #[serde(default)]
     pub mode_options: Option<serde_json::Value>,
+    /// True while Rust is asking the agent for its options, so the UI can
+    /// show a loading state instead of an empty list. Never persisted as true.
+    #[serde(default)]
+    pub discovering: bool,
 }
 
 /// A conversation's own effective checkout — set via

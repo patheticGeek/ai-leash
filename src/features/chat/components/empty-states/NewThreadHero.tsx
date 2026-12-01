@@ -1,9 +1,15 @@
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Folder, FolderPlus, Sparkles } from "lucide-react";
+import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
+import { useBackends } from "@/data/backends";
+import { usePreference } from "@/data/preferences";
+import AgentSetupCard from "@/features/settings/AgentSetupCard";
+import { pickHint } from "@/lib/newThreadHints";
 import { useAppStore } from "@/store";
 
 const ADD_PROJECT = "\0add-project";
@@ -66,9 +72,17 @@ function ProjectPicker({ projectRoot }: { projectRoot: string }) {
 // yet). `ChatPanel` lays out the column.
 export default function NewThreadHero({
   projectRoot,
+  onPrefill,
 }: {
   projectRoot: string;
+  // Puts text in the message box (the actions hint).
+  onPrefill: (text: string) => void;
 }) {
+  const showHints = usePreference("showNewThreadHints");
+  const noAgent = !useBackends().some((b) => b.enabled);
+  const openSettings = useAppStore((s) => s.openSettings);
+  // One hint per opening of the screen.
+  const [hint] = useState(() => pickHint());
   return (
     <VStack gap={1}>
       <HStack gap={1} vAlign="center">
@@ -81,6 +95,22 @@ export default function NewThreadHero({
       <Text type="display-2" as="h1">
         What should the agent work on?
       </Text>
+      {noAgent && <AgentSetupCard onAdd={() => openSettings("agents")} />}
+      {showHints && !noAgent && (
+        <Text type="supporting" color="secondary">
+          {hint.text}{" "}
+          <Link
+            type="supporting"
+            onClick={() =>
+              hint.prefill
+                ? onPrefill(hint.prefill)
+                : openSettings(hint.panel === "agents" ? "agents" : "chat")
+            }
+          >
+            {hint.linkLabel}
+          </Link>
+        </Text>
+      )}
     </VStack>
   );
 }

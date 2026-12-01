@@ -12,6 +12,7 @@ import { useSubAgentsListener } from "../data/subAgents";
 import { useActionEvents } from "../features/actions/useActions";
 import { useIsBoardView } from "../features/board/useIsBoardView";
 import DebugDevtoolsOverlay from "../features/debug/DebugDevtoolsOverlay";
+import OnboardingDialog from "../features/settings/OnboardingDialog";
 import SettingsModal from "../features/settings/SettingsModal";
 import SidePanel from "../features/sidebar/SidePanel";
 import { useAgentOpenFile } from "../features/sidebar/tabs/useAgentOpenFile";
@@ -272,6 +273,7 @@ function App() {
         </TabDndProvider>
       </AppShell>
       <SettingsModal />
+      <OnboardingDialog />
       <TerminalRenameDialog />
       <AppCommandPalette
         commands={commands}

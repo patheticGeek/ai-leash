@@ -207,11 +207,12 @@ pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
                     .find(|e| e.id == id && e.launch_command == launch_command);
                 // An entry cached before modes were discovered has none —
                 // discover it again rather than never showing its modes.
-                let (model_options, effort_options, mode_options) = match known {
+                let (model_options, effort_options, mode_options, discovering) = match known {
                     Some(e) if e.mode_options.is_some() => (
                         e.model_options.clone(),
                         e.effort_options.clone(),
                         e.mode_options.clone(),
+                        false,
                     ),
                     _ => {
                         undiscovered.push((id.clone(), launch_command.clone()));
@@ -219,6 +220,7 @@ pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
                             known.and_then(|e| e.model_options.clone()),
                             known.and_then(|e| e.effort_options.clone()),
                             None,
+                            true,
                         )
                     }
                 };
@@ -229,6 +231,7 @@ pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
                     model_options,
                     effort_options,
                     mode_options,
+                    discovering,
                 }
             })
             .collect();
@@ -238,16 +241,23 @@ pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
     save_acp_catalog_to_disk(&catalog);
     let _ = app.emit("acp://catalog-updated", &catalog);
 
-    let Ok(root) = commands::get_root_path(state.inner()) else {
+    // First-run setup has no project yet; the home directory is a fine
+    // place to ask an agent what it offers.
+    let Some(root) = commands::get_root_path(state.inner())
+        .ok()
+        .or_else(dirs::home_dir)
+    else {
+        for (id, launch_command) in undiscovered {
+            finish_discovery(app, &id, &launch_command, None);
+        }
         return;
     };
     for (id, launch_command) in undiscovered {
         let app = app.clone();
         let root = root.clone();
         tauri::async_runtime::spawn(async move {
-            if let Ok(options) = discover_acp_options(root, &launch_command).await {
-                record_discovered(&app, &id, &launch_command, options);
-            }
+            let options = discover_acp_options(root, &launch_command).await.ok();
+            finish_discovery(&app, &id, &launch_command, options);
         });
     }
 }
@@ -261,6 +271,16 @@ fn record_discovered(
     launch_command: &str,
     options: AcpDiscoveredOptions,
 ) {
+    finish_discovery(app, id, launch_command, Some(options));
+}
+
+/// Ends an agent's discovery; `None` (it failed) keeps its last-known options.
+fn finish_discovery(
+    app: &AppHandle,
+    id: &str,
+    launch_command: &str,
+    options: Option<AcpDiscoveredOptions>,
+) {
     let state = app.state::<AppState>();
     let catalog = {
         let mut catalog = state.acp_agent_catalog.lock().unwrap();
@@ -270,9 +290,12 @@ fn record_discovered(
         else {
             return;
         };
-        entry.model_options = options.model;
-        entry.effort_options = options.effort;
-        entry.mode_options = options.mode;
+        entry.discovering = false;
+        if let Some(options) = options {
+            entry.model_options = options.model;
+            entry.effort_options = options.effort;
+            entry.mode_options = options.mode;
+        }
         catalog.clone()
     };
     save_acp_catalog_to_disk(&catalog);
@@ -294,10 +317,14 @@ fn acp_catalog_path() -> PathBuf {
 /// `unwrap_or_default()` on any read/parse failure (no file yet on a first
 /// launch, corrupt file, etc.) — same idiom as `actions::load_actions`.
 pub fn load_acp_catalog_from_disk() -> Vec<AcpAgentCatalogEntry> {
-    std::fs::read_to_string(acp_catalog_path())
+    let mut entries: Vec<AcpAgentCatalogEntry> = std::fs::read_to_string(acp_catalog_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    for e in &mut entries {
+        e.discovering = false;
+    }
+    entries
 }
 
 fn save_acp_catalog_to_disk(entries: &[AcpAgentCatalogEntry]) {

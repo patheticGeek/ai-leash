@@ -23,11 +23,13 @@ its tab is (and every other tab) is remembered per project.
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
 then **Group by epic**, **Epics**, board settings and **New task** at its
-end. The top bar has no **Open** or Actions buttons on the overview. When
-the board is too narrow for all of them (in the side panel, say), Group
-by epic, Epics and board settings fold into one **⋯** menu; narrower
-still, **New task** shows only its **+** and the filter narrows. The columns keep their width and the board scrolls
-sideways. Columns are at least 300px wide (the kanban template's column
+end; board settings appears only for projects without git. The top bar has
+no **Open** or Actions buttons on the overview. When the board is too
+narrow for all of them (in the side panel, say), Group
+by epic, Epics and available board settings fold into one **⋯** menu;
+narrower still, **New task** shows only its **+** and the filter narrows.
+The columns keep their width and the board scrolls sideways. Columns are
+at least 300px wide (the kanban template's column
 width) and share any extra width when the board is wider than they need,
 grouped by epic or not.
 
@@ -72,10 +74,9 @@ progress column's header, to add a task. A task has:
 - a **priority**: urgent, high, medium or low,
 - an **effort**: a T-shirt size from XS to XL, or unsized,
 - an optional **epic**;
-- optionally, the **agent** its chat starts with — which agent or
-  provider, model, thinking level and permission (Ask/Bypass, or the
-  agent's own modes for agents that have them). Anything left at **Board
-  default** uses the board's settings.
+- optionally, **model**, **thinking level** and **permission** overrides
+  for its chat. Anything left at **Settings default** uses Settings >
+  Chat > Task chat. The agent itself comes from those settings.
 
 Each task also gets a short number, such as **#12**, that stays with it.
 Numbers aren't reused, even after a task is deleted.
@@ -157,9 +158,9 @@ with a message saying which chat can do it.
 
 Click the **▶ Start** button on a card that hasn't been started (or
 **Start** in its details, which skips the questions below and uses the
-task's settings). Pick the agent, model, thinking level and permission its chat should
-use — filled in from the task's own agent settings, else the board's —
-whether the project chat follows it (see
+task's settings). Pick the agent, model, thinking level and permission its
+chat should use — prefilled from saved task settings and otherwise
+Settings > Chat > Task chat — whether the project chat follows it (see
 [below](#the-project-chat-and-task-chats)), and whether to open its chat
 straight away. Then click **Start**. With no thinking level picked, our
 own providers think at a level that fits the task's size: XS and S low, M
@@ -271,8 +272,9 @@ gets further ones as notes instead. Writing in that chat resumes it.
 Without git there are no worktrees, so a task's chat runs in the project's
 one checkout. To keep tasks from changing the same files under each other,
 only one task can be in progress at a time there. If you'd rather run
-several anyway, open the board settings (the gear in the top bar) and
-turn on **Allow several tasks in progress at once**.
+several anyway, open the board settings (the gear in the top bar) and turn
+on **Allow several tasks in progress at once**. This option is only shown
+for projects without git.
 
 ## Finishing a task
 
@@ -402,12 +404,13 @@ state; `TaskDetailsDialog.tsx` the other two, saving each change with
 assistant message from `load_conversation_history` (its own
 `qk.taskLastReply` query, refetched when a turn ends).
 
-`AgentFields.tsx` renders the agent pickers as a `MetadataList` of
-label-less ghost `Selector`s; the task window's rail, the start dialog
-(`StartTaskDialog.tsx`) and board settings (`BoardSettingsDialog.tsx`)
-all use it. `AgentSummary` is the read-only version a started task
-shows. The finish confirm (`useFinishTask.tsx`) and the delete confirm
-are `AlertDialog`s.
+`AgentFields.tsx` renders start-time agent pickers as a `MetadataList` of
+label-less ghost `Selector`s. In the task window, its model, thinking and
+permission overrides appear in three columns; **Settings default** uses
+the task-chat values from Settings. `AgentSummary` is the read-only
+version a started task shows. Board settings only cover parallel tasks
+in a shared checkout. The finish confirm (`useFinishTask.tsx`) and the
+delete confirm are `AlertDialog`s.
 
 The task window, start dialog, board settings and epics dialog close on
 a backdrop click through `useDiscardGuard` (`src/hooks/`), which asks

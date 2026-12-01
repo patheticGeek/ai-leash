@@ -6,7 +6,7 @@ import {
 import {
   BACKEND_CAPABILITIES,
   getRegistry,
-  setDefaultBackend,
+  defaultBackendId as resolveDefaultBackendId,
   unreachableMessage,
   useBackendHealth,
   useBackendModels,
@@ -113,7 +113,9 @@ function initialSelection(
       agentMode: preferences.taskChatDefaultAgentMode,
     },
   }[role];
-  const { backends, defaultBackendId } = getRegistry();
+  const registry = getRegistry();
+  const { backends } = registry;
+  const defaultBackendId = resolveDefaultBackendId(registry);
   // The configured model/effort/mode belong to the configured backend (none
   // configured: they go with whichever answers).
   const appliesTo = (backendId: string) =>
@@ -414,9 +416,6 @@ export function useChatSession(
     } else if (pickedModel !== null) {
       setSelection((s) => ({ ...s, model: pickedModel }));
     }
-    // A brand-new conversation opened later starts from whatever was most
-    // recently picked anywhere.
-    void setDefaultBackend(id);
   }
 
   // Whoever answers this conversation — see `chatBackend.ts`. Everything

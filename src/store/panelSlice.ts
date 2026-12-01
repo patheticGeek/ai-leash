@@ -299,6 +299,8 @@ void api
 export interface PanelSlice {
   settingsModalOpen: boolean;
   setSettingsModalOpen: (open: boolean) => void;
+  settingsPanel: "agents" | "chat";
+  openSettings: (panel: "agents" | "chat") => void;
   // The Ctrl+K command palette (`app/AppCommandPalette.tsx`).
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -409,6 +411,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
 ) => ({
   settingsModalOpen: false,
   setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
+  settingsPanel: "agents",
+  openSettings: (panel) =>
+    set({ settingsPanel: panel, settingsModalOpen: true }),
   commandPaletteOpen: false,
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   composerFocusRequest: 0,

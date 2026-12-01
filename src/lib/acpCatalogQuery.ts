@@ -15,6 +15,11 @@ export function useAcpAgentCatalog(): AcpAgentCatalogEntry[] {
   return data ?? NO_ENTRIES;
 }
 
+// True while Rust is still asking any agent for its models, levels and modes.
+export function useAcpDiscovering(): boolean {
+  return useAcpAgentCatalog().some((e) => e.discovering);
+}
+
 const NO_ENTRIES: AcpAgentCatalogEntry[] = [];
 
 // Invalidates the catalog query whenever Rust changes it — called once from
