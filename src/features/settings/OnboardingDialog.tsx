@@ -10,9 +10,7 @@ import {
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
-import { BookText, ShieldCheck, SquareKanban, Zap } from "lucide-react";
+import { Bot, MonitorPlay, Network, SquareKanban } from "lucide-react";
 import { useState } from "react";
 import { useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
@@ -20,12 +18,6 @@ import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import SplitColumns from "./SplitColumns";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
 import { ChatBehaviourCards, ChatDefaultsCards } from "./tabs/ChatSettingsTab";
-
-const styles = stylex.create({
-  welcome: {
-    paddingBlock: spacingVars["--spacing-8"],
-  },
-});
 
 const STEPS = [
   { label: "Agents", subtitle: "Choose the agents you want to work with." },
@@ -38,24 +30,24 @@ const STEPS = [
 
 const FEATURES: { icon: IconType; title: string; text: string }[] = [
   {
-    icon: ShieldCheck,
-    title: "You stay in control",
-    text: "Tool calls show inline, and destructive ones ask before they run.",
-  },
-  {
-    icon: Zap,
-    title: "Actions",
-    text: "Name a project command once; it runs in a terminal you and the agent can both see.",
+    icon: Bot,
+    title: "Every agent in one place",
+    text: "Claude Code, Copilot, Gemini, Ollama or any OpenAI-compatible API: pick one per chat and switch mid-project.",
   },
   {
     icon: SquareKanban,
-    title: "Project boards",
-    text: "Plan work on a board; each task gets its own chat in its own git worktree.",
+    title: "A board where each task is its own chat",
+    text: "Plan on a board; every task gets its own agent chat in its own git worktree, so work never collides.",
   },
   {
-    icon: BookText,
-    title: "AGENTS.md, memory and skills",
-    text: "Give every agent your instructions and notes, picked up mid-session.",
+    icon: Network,
+    title: "Sub-agents you can watch",
+    text: "Delegate chunks of work to concurrent agents and follow each one as a nested thread or its own tab.",
+  },
+  {
+    icon: MonitorPlay,
+    title: "Live previews and shared terminals",
+    text: "Mockups an agent writes render right in the chat, and project actions run in terminals you and the agent both see.",
   },
 ];
 
@@ -137,20 +129,22 @@ export default function OnboardingDialog() {
                 />
               )}
               {step === 2 && (
-                <VStack gap={6} xstyle={styles.welcome}>
-                  {FEATURES.map((f) => (
-                    <HStack key={f.title} gap={3} vAlign="start">
-                      <Icon icon={f.icon} color="secondary" />
-                      <StackItem size="fill">
-                        <VStack gap={0.5}>
-                          <Text type="label">{f.title}</Text>
-                          <Text type="supporting" color="secondary">
-                            {f.text}
-                          </Text>
-                        </VStack>
-                      </StackItem>
-                    </HStack>
-                  ))}
+                <VStack height="100%" hAlign="center" vAlign="center">
+                  <VStack gap={6} maxWidth={560}>
+                    {FEATURES.map((f) => (
+                      <HStack key={f.title} gap={3} vAlign="start">
+                        <Icon icon={f.icon} color="secondary" />
+                        <StackItem size="fill">
+                          <VStack gap={0.5}>
+                            <Text type="label">{f.title}</Text>
+                            <Text type="supporting" color="secondary">
+                              {f.text}
+                            </Text>
+                          </VStack>
+                        </StackItem>
+                      </HStack>
+                    ))}
+                  </VStack>
                 </VStack>
               )}
             </LayoutContent>

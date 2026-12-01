@@ -54,7 +54,7 @@ const KIND_META: Record<Kind, { icon: IconType; label: string; hint: string }> =
     },
   };
 
-const emptyOllamaForm = { label: "", host: "" };
+const newOllamaForm = { label: "Local Ollama", host: "localhost:11434" };
 const emptyOpenAiForm = { label: "", baseUrl: "", apiKey: "", model: "" };
 const emptyAcpForm = { label: "", launchCommand: "" };
 
@@ -107,7 +107,7 @@ export default function AgentsSettingsTab({
   const keyStorageError = useKeyStorageError();
 
   const [view, setView] = useState<View>({ step: "list" });
-  const [ollamaForm, setOllamaForm] = useState(emptyOllamaForm);
+  const [ollamaForm, setOllamaForm] = useState(newOllamaForm);
   const [openAiForm, setOpenAiForm] = useState(emptyOpenAiForm);
   const [acpForm, setAcpForm] = useState(emptyAcpForm);
   // The form as it opened, so only a real change counts as unsaved.
@@ -130,12 +130,12 @@ export default function AgentsSettingsTab({
   useEffect(() => () => onDirtyChange(false), []);
 
   function startAdd(kind: Kind) {
-    if (kind === "ollama") setOllamaForm(emptyOllamaForm);
+    if (kind === "ollama") setOllamaForm(newOllamaForm);
     if (kind === "openAiCompatible") setOpenAiForm(emptyOpenAiForm);
     if (kind === "acp") setAcpForm(emptyAcpForm);
     setFormStart(
       kind === "ollama"
-        ? emptyOllamaForm
+        ? newOllamaForm
         : kind === "openAiCompatible"
           ? emptyOpenAiForm
           : emptyAcpForm,

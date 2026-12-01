@@ -57,7 +57,7 @@ stepper above its content shows three steps, with Back / Next buttons:
    has an **Add** button that saves the matching ACP preset
    (`acp-preset-claude-code`, `acp-preset-github-copilot`,
    `acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
-   buttons adds a custom ACP command or a provider (the same row ends
+   buttons adds a custom ACP command or a provider (Add Ollama opens with "Local Ollama" and `localhost:11434` filled in; the same row ends
    Settings → Agents, where detected CLIs already added are left out). Next is
    disabled until an agent or provider is enabled, and while an add form
    holds unsaved input.
