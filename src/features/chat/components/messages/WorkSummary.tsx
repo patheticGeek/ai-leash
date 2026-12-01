@@ -3,6 +3,7 @@ import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { useCharacterCopy } from "@/lib/characterCopy";
 import { formatDuration } from "@/lib/format";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import { activitySummary } from "./toolCalls";
@@ -43,6 +44,7 @@ export default function WorkSummary({
   turnDuration,
   children,
 }: WorkSummaryProps) {
+  const copy = useCharacterCopy();
   const summary = activitySummary(entries, indices);
   return (
     <ChatToolCalls
@@ -52,8 +54,8 @@ export default function WorkSummary({
           key: `work-${indices[0]}`,
           name:
             turnDuration !== undefined
-              ? `Worked for ${formatDuration(turnDuration)}`
-              : "Worked",
+              ? `${copy.workedFor} ${formatDuration(turnDuration)}`
+              : copy.worked,
           target: summary || undefined,
           status: "complete",
           resultDetail: (

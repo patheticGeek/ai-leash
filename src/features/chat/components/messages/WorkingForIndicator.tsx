@@ -3,6 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
+import { useCharacterCopy } from "@/lib/characterCopy";
 import { formatDuration } from "@/lib/format";
 import { turnInset } from "./turnInset";
 
@@ -27,6 +28,7 @@ export default function WorkingForIndicator({
   hasActivity,
   replyStartedAt,
 }: WorkingForIndicatorProps) {
+  const copy = useCharacterCopy();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -36,8 +38,8 @@ export default function WorkingForIndicator({
 
   const label =
     hasActivity && replyStartedAt
-      ? `Working for ${formatDuration(Math.max(0, Math.round((now - replyStartedAt) / 1000)))}`
-      : "Waiting";
+      ? `${copy.workingFor} ${formatDuration(Math.max(0, Math.round((now - replyStartedAt) / 1000)))}`
+      : copy.waiting;
   return (
     <ChatMessageMetadata
       xstyle={turnInset.inset}

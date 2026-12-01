@@ -2,11 +2,26 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { Folder, FolderPlus, Sparkles } from "lucide-react";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { Folder, FolderPlus, Heart, Sparkles } from "lucide-react";
 import { pickAndAddProject } from "@/app/projectActions";
+import { CHARACTERS, useCharacterId } from "@/lib/character";
+import { useCharacterImage } from "@/lib/characterArtwork";
 import { useAppStore } from "@/store";
 
 const ADD_PROJECT = "\0add-project";
+
+const styles = stylex.create({
+  artwork: {
+    display: "block",
+    alignSelf: "flex-start",
+    width: "auto",
+    maxWidth: "100%",
+    maxHeight: `calc(3 * ${spacingVars["--spacing-12"]})`,
+    height: "auto",
+  },
+});
 
 // The heading's project name is a picker: a ghost, label-less Selector
 // inline in the heading (recent projects with their paths, then "Add
@@ -69,18 +84,29 @@ export default function NewThreadHero({
 }: {
   projectRoot: string;
 }) {
+  const character = useCharacterId();
+  const artwork = useCharacterImage(character);
+  const selected = CHARACTERS.find((item) => item.id === character);
   return (
-    <VStack gap={1}>
-      <HStack gap={1} vAlign="center">
-        <Icon icon={Sparkles} size="md" color="accent" />
+    <VStack gap={selected || artwork ? 2 : 1}>
+      {artwork && (
+        <img src={artwork} alt="" {...stylex.props(styles.artwork)} />
+      )}
+      <HStack gap={1} vAlign="center" wrap={selected ? "wrap" : undefined}>
+        <Icon icon={selected ? Heart : Sparkles} size="md" color="accent" />
         <Text type="large" as="h2">
-          New thread in
+          {selected ? `${selected.name} · New thread in` : "New thread in"}
         </Text>
         <ProjectPicker projectRoot={projectRoot} />
       </HStack>
       <Text type="display-2" as="h1">
-        What should the agent work on?
+        {selected?.headline ?? "What should the agent work on?"}
       </Text>
+      {selected && (
+        <Text type="supporting" color="secondary">
+          {selected.greeting}
+        </Text>
+      )}
     </VStack>
   );
 }

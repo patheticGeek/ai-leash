@@ -17,6 +17,7 @@ import {
   usePreference,
   useSetPreferences,
 } from "../../../data/preferences";
+import { useCharacterCopy } from "../../../lib/characterCopy";
 import type { Preferences } from "../../../lib/tauriApi";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 import ChatDefaultsCard from "./ChatDefaultsCard";
@@ -43,6 +44,7 @@ const TASK_CHAT_OPTIONS = [
   { value: "hide", label: "Hidden" },
 ];
 export default function ChatSettingsTab() {
+  const copy = useCharacterCopy();
   const composeMode = usePreference("composeMode");
   const composerMaxRows = usePreference("composerMaxRows");
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
@@ -90,7 +92,7 @@ export default function ChatSettingsTab() {
         <SettingsRow
           title="Collapse finished turns"
           icon={ListCollapse}
-          description="Once the agent finishes, its thinking, tool calls and messages before the final reply fold into one expandable “Worked for” row."
+          description={`Once the agent finishes, its thinking, tool calls and messages before the final reply fold into one expandable “${copy.workedFor}” row.`}
           control={
             <Switch
               label="Collapse finished turns"

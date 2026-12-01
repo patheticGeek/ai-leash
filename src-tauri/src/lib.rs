@@ -5,6 +5,7 @@ mod backend;
 #[cfg(test)]
 mod bench;
 mod board;
+mod character;
 mod chat;
 mod chat_context;
 mod commands;
@@ -93,6 +94,7 @@ pub fn run() {
         .manage(AppState {
             acp_agent_catalog: Mutex::new(acp::load_acp_catalog_from_disk()),
             preferences: Mutex::new(preferences::load_preferences_from_disk()),
+            character: Mutex::new(character::load_character_from_disk()),
             backends: Mutex::new(backend::registry::load_registry_from_disk()),
             ..Default::default()
         })
@@ -150,6 +152,8 @@ pub fn run() {
             fonts::list_system_fonts,
             preferences::get_preferences,
             preferences::set_preferences,
+            character::get_character_theme,
+            character::set_character_theme,
             git::list_git_branches,
             git::list_git_worktrees,
             git::get_current_git_branch,

@@ -642,6 +642,10 @@ export const api = {
   getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
   setPreferences: (patch: Partial<Preferences>) =>
     invoke<Preferences>("set_preferences", { patch }),
+  getCharacterTheme: () =>
+    invoke<{ id: string; persisted: boolean }>("get_character_theme"),
+  setCharacterTheme: (id: string) =>
+    invoke<void>("set_character_theme", { id }),
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.

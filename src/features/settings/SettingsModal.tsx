@@ -46,6 +46,7 @@ import {
 import { settingsPanel } from "./SettingsCard";
 import AboutTab from "./tabs/AboutTab";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
+import CharacterSettingsTab from "./tabs/CharacterSettingsTab";
 import ChatSettingsTab from "./tabs/ChatSettingsTab";
 import CrashLogTab from "./tabs/CrashLogTab";
 import DebugSettingsTab from "./tabs/DebugSettingsTab";
@@ -94,6 +95,8 @@ function PanelBody({
       return <ChatSettingsTab />;
     case "fonts":
       return <FontsSettingsTab />;
+    case "character":
+      return <CharacterSettingsTab />;
     case "editor":
       return <EditorSettingsTab />;
     case "terminal":

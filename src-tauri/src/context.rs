@@ -269,11 +269,13 @@ pub fn build_system_prompt(
     root: &Path,
     touched_dirs: &[PathBuf],
     chat: &ChatContext,
+    character: Option<crate::character::Character>,
 ) -> Option<String> {
     // First, so the user's own AGENTS.md/memory read as additions to (and
     // can override) these built-in defaults rather than the other way round.
     // Rebuilt every turn, so its "This chat" section survives compaction.
     let mut sections = vec![guidance::guidance(chat)];
+    sections.extend(character.map(|c| c.guidance()));
 
     if let Some(global_agents) = global_agents_md() {
         sections.push(format!(
@@ -302,6 +304,28 @@ pub fn build_system_prompt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn character_guidance_is_only_added_when_selected() {
+        let chat = crate::chat_context::ChatContext {
+            kind: crate::chat_context::ChatKind::Plain,
+            backend: crate::chat_context::AgentBackend::Native,
+            project_name: "test".into(),
+            project_root: ".".into(),
+            in_worktree: false,
+        };
+        let default = build_system_prompt(Path::new("."), &[], &chat, None).unwrap();
+        let themed = build_system_prompt(
+            Path::new("."),
+            &[],
+            &chat,
+            Some(crate::character::Character::Keroppi),
+        )
+        .unwrap();
+        assert!(!default.contains("# Character theme"));
+        assert!(themed.contains("AI Leash is themed as Keroppi"));
+        assert!(themed.contains(&guidance::guidance(&chat)));
+    }
 
     fn action(name: &str, command: &str) -> ActionDef {
         ActionDef {

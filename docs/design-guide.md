@@ -278,6 +278,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 
 ### States and copy
 
+- A selected character can add its illustration to the new-thread landing
+  and sidebar heading. Keep it decorative, proportionate and clear of the
+  composer, status indicators and permission controls; the default theme
+  retains the original layout.
 - Every list, panel and column has an empty state that says what goes
   there and how it fills. Loading shows placeholders, not spinners, for
   anything local. Errors say what happened and what to do next, with a
