@@ -230,7 +230,11 @@ export default function ChatComposer({
   }, [prefill]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
   useComposerFocusRequest(textareaRef, takesFocusRequests);
-  const permissions = useSessionPermissions(sessionId, onError);
+  const permissions = useSessionPermissions(
+    sessionId,
+    !!session.modeOptions,
+    onError,
+  );
   const elicitation = useSessionElicitation(sessionId, onError);
   // A queued message was asked about when it was queued, so it goes as is.
   const queue = useMessageQueue(

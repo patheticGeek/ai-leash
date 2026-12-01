@@ -217,6 +217,8 @@ export interface AcpAgentCatalogEntry {
   modelOptions: AcpModelOptions | null;
   effortOptions: AcpEffortOptions | null;
   modeOptions: AcpModeOptions | null;
+  // Rust is still asking the agent for its models, levels and modes.
+  discovering?: boolean;
 }
 
 // One slash command an ACP agent advertises. `hint` is the agent's

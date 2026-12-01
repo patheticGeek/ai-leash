@@ -1,7 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon, type IconType } from "@astryxdesign/core/Icon";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import {
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  LayoutHeader,
+} from "@astryxdesign/core/Layout";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,6 +16,7 @@ import { BookText, ShieldCheck, SquareKanban, Zap } from "lucide-react";
 import { useState } from "react";
 import { useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
+import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import SplitColumns from "./SplitColumns";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
 import { ChatBehaviourCards, ChatDefaultsCards } from "./tabs/ChatSettingsTab";
@@ -61,6 +67,7 @@ const FEATURES: { icon: IconType; title: string; text: string }[] = [
 export default function OnboardingDialog() {
   const done = usePreference("onboardingDone");
   const setPreferences = useSetPreferences();
+  const loadingModels = useAcpDiscovering();
   const hasAgent = useBackends().some((b) => b.enabled);
   // Decided once at launch, so adding the first agent doesn't close the
   // dialog part-way through.
@@ -84,17 +91,19 @@ export default function OnboardingDialog() {
         <Layout
           padding={6}
           header={
-            <VStack gap={6}>
+            <VStack>
               <DialogHeader
                 title="Welcome to AI Leash"
                 subtitle={STEPS[step].subtitle}
                 hasDivider={false}
               />
-              <Stepper activeStep={step} label="Setup progress">
-                {STEPS.map((s, i) => (
-                  <Step key={s.label} step={i} label={s.label} />
-                ))}
-              </Stepper>
+              <LayoutHeader hasDivider={false} paddingBlockEnd={6}>
+                <Stepper activeStep={step} label="Setup progress">
+                  {STEPS.map((s, i) => (
+                    <Step key={s.label} step={i} label={s.label} />
+                  ))}
+                </Stepper>
+              </LayoutHeader>
             </VStack>
           }
           content={
@@ -159,7 +168,10 @@ export default function OnboardingDialog() {
                 <Button
                   variant="primary"
                   label={last ? "Get started" : "Next"}
-                  isDisabled={step === 0 && (formOpen || !hasAgent)}
+                  isDisabled={
+                    (step === 0 && (formOpen || !hasAgent)) ||
+                    (step === 1 && loadingModels)
+                  }
                   onClick={() =>
                     last
                       ? setPreferences({ onboardingDone: true })

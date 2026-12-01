@@ -72,7 +72,6 @@ export default function ChatToolbar({
 }: ChatToolbarProps) {
   const [permissionModePickerOpen, setPermissionModePickerOpen] =
     useState(false);
-  const [agentModePickerOpen, setAgentModePickerOpen] = useState(false);
   return (
     <>
       <ModelPickerPopover
@@ -92,7 +91,7 @@ export default function ChatToolbar({
           onSelect={onSelectEffort}
         />
       )}
-      {modeOptions && (
+      {modeOptions ? (
         <PermissionModePopover
           options={modeOptions.options.map((o) => ({
             value: o.value,
@@ -102,18 +101,19 @@ export default function ChatToolbar({
           value={modeChoice ?? modeOptions.currentValue}
           onSelect={onSelectMode}
           warn={false}
-          open={agentModePickerOpen}
-          onOpenChange={setAgentModePickerOpen}
+          open={permissionModePickerOpen}
+          onOpenChange={setPermissionModePickerOpen}
+        />
+      ) : (
+        <PermissionModePopover
+          options={ASK_BYPASS_OPTIONS}
+          value={permissionMode}
+          onSelect={(value) => onSelectPermissionMode(value as PermissionMode)}
+          warn={permissionMode === "bypass"}
+          open={permissionModePickerOpen}
+          onOpenChange={setPermissionModePickerOpen}
         />
       )}
-      <PermissionModePopover
-        options={ASK_BYPASS_OPTIONS}
-        value={permissionMode}
-        onSelect={(value) => onSelectPermissionMode(value as PermissionMode)}
-        warn={permissionMode === "bypass"}
-        open={permissionModePickerOpen}
-        onOpenChange={setPermissionModePickerOpen}
-      />
       {showModelIdInput && (
         <TextInput
           label="Model id"

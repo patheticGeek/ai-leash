@@ -17,7 +17,7 @@ conversation, task, or `spawn_sub_agent` choice always wins. These are global
 app preferences, not board or project settings. Each role picks an agent and
 model with the same pickers as the chat footer; the thinking and permission
 pickers follow that agent, showing its own levels and modes from the catalog
-AI Leash caches (no session is started), plus Ask/Bypass for every agent.
+AI Leash caches (no session is started), and Ask/Bypass for a native provider.
 "<Agent>'s default" (the empty value, named after the default agent) leaves the agent, model, thinking and mode
 to whichever backend answers; a configured model, thinking level or mode only
 applies to its own agent. Permission defaults to Ask. A side chat with its own
@@ -76,7 +76,12 @@ until one is chosen, or if it is turned off or deleted, it is the first
 enabled ACP agent, else the first enabled backend. Chat types set to
 "<Agent>'s default" follow it, so their thinking and mode pickers show that
 agent's own levels and modes; changing it clears those types' saved model,
-effort and mode. Ask/Bypass sits beside the agent's mode for every agent.
+effort and mode. Each chat type can also pick just a backend, via its "<Backend>'s default"
+entry above that backend's models (ACP, Ollama or OpenAI-compatible alike), so
+the thinking and permission pickers follow it without choosing a model.
+While Rust is still discovering an added ACP agent's models (it runs from the
+home directory when no project is open yet), the chat-type rows show
+"Loading models…" and the welcome dialog's Next stays disabled.
 Any model picker's tooltip reads "Provider > Model".
 
 It only shows at launch when `onboardingDone` is unset and no agent is
@@ -354,7 +359,7 @@ An external agent may expose additional controls:
   picker.
 - **Mode**: the agent's own permission modes, such as Claude Code's
   **Default**, **Accept Edits**, and **Plan Mode**. When an agent offers
-  modes, the toolbar shows a mode picker beside Ask/Bypass (see
+  modes, the permission picker shows them instead of Ask/Bypass (see
   [Work with tools safely](#work-with-tools-safely)).
 
 These controls are next to the main model/agent picker. Changing one affects
@@ -400,8 +405,7 @@ small buttons, **Allow once** first, then **Deny**, each showing its key.
 See [Tools and permissions](./tools.md#your-choices) for the keys.
 
 The permission mode picker in the chat bar offers the external agent's own
-modes when it has any (see above), beside Ask/Bypass, which every
-conversation has:
+modes when it has any (see above). Otherwise it has two choices:
 
 - **Ask**: request approval for edits, shell commands, and other actions that
   need permission.
@@ -409,10 +413,10 @@ conversation has:
   conversation. Use this only when you understand and trust the work the
   agent is performing.
 
-Ask/Bypass is always in effect, next to an agent's own modes: the mode
-decides when the agent asks, and Bypass answers every request it does send
-without prompting you. (A mode that skips asking itself, such as Claude
-Code's bypass-permissions, never sends one.)
+While an agent's own modes are shown, Ask/Bypass is not in effect: the agent
+decides from its mode when to ask, and every request it does send waits for
+your answer. A conversation's Ask/Bypass choice is kept, and applies again if
+you switch it to an agent or model without modes.
 
 An external agent uses the same approval prompt when it asks AI Leash for
 permission. Stopping a turn sends a cancellation request to the external

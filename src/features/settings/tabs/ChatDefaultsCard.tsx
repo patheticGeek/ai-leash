@@ -1,3 +1,4 @@
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Sparkles } from "lucide-react";
@@ -8,7 +9,10 @@ import {
   useDefaultBackendId,
 } from "../../../data/backends";
 import { usePreference, useSetPreferences } from "../../../data/preferences";
-import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
+import {
+  useAcpAgentCatalog,
+  useAcpDiscovering,
+} from "../../../lib/acpCatalogQuery";
 import type { Preferences } from "../../../lib/tauriApi";
 import EffortPickerPopover from "../../chat/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
@@ -52,9 +56,8 @@ const FALLBACK_NOTE: Record<Role, string> = {
 // One chat type's global defaults: the same three pickers as the chat's
 // footer toolbar. Like the chat, the thinking and permission pickers follow
 // the agent that will answer (the picked one, else the default agent) — its
-// own levels and modes, read from the catalog Rust caches (no session needed).
-// Ask/Bypass is AI Leash's own approval and always shows: with Bypass it
-// answers every permission request itself, whatever mode the agent is in.
+// own levels and modes, read from the catalog Rust caches (no session needed)
+// — and Ask/Bypass for one that advertises none.
 export default function ChatDefaultsCard({
   title,
   description,
@@ -73,8 +76,8 @@ export default function ChatDefaultsCard({
   const backends = useBackends();
   const modelsByBackend = useBackendModels();
   const catalog = useAcpAgentCatalog();
+  const loading = useAcpDiscovering();
   const [modelOpen, setModelOpen] = useState(false);
-  const [modeOpen, setModeOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
 
   // With the default picked, the agent that answers is the default
@@ -109,13 +112,23 @@ export default function ChatDefaultsCard({
               }));
         const subtitle =
           b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
+        // A backend alone, without a model: its permission, mode and thinking
+        // pickers follow it, and the model stays its own default.
         return models?.length
-          ? models.map((m) => ({
-              key: optionKey(b.id, m.value),
-              label: m.name,
-              subtitle,
-              section: b.label,
-            }))
+          ? [
+              {
+                key: optionKey(b.id, null),
+                label: `${b.label}'s default`,
+                subtitle,
+                section: b.label,
+              },
+              ...models.map((m) => ({
+                key: optionKey(b.id, m.value),
+                label: m.name,
+                subtitle,
+                section: b.label,
+              })),
+            ]
           : [
               {
                 key: optionKey(b.id, null),
@@ -163,84 +176,94 @@ export default function ChatDefaultsCard({
       icon={Sparkles}
       description={description}
       detail={
-        <VStack gap={2}>
-          <HStack gap={1}>
-            <ModelPickerPopover
-              options={modelOptions}
-              activeKey={activeKey}
-              onSelect={selectModel}
-              triggerLabel={
-                modelOptions.find((o) => o.key === activeKey)?.label ??
-                defaultLabel
-              }
-              open={modelOpen}
-              onOpenChange={setModelOpen}
-            />
-            {effortOptions && (
-              <EffortPickerPopover
-                options={[
-                  { value: DEFAULT_VALUE, name: "Default effort" },
-                  ...effortOptions,
-                ]}
-                value={effort || DEFAULT_VALUE}
-                onSelect={(value) =>
-                  setPreferences(
-                    patchFor(kind, {
-                      Effort: value === DEFAULT_VALUE ? "" : value,
-                    }),
-                  )
-                }
-              />
-            )}
-            {modes && (
-              <PermissionModePopover
-                options={[
-                  {
-                    value: DEFAULT_VALUE,
-                    label: "Default mode",
-                    subtitle: "The agent's own starting mode",
-                  },
-                  ...modes.map((o) => ({
-                    value: o.value,
-                    label: o.name,
-                    subtitle: o.description ?? null,
-                  })),
-                ]}
-                value={agentMode || DEFAULT_VALUE}
-                onSelect={(value) =>
-                  setPreferences(
-                    patchFor(kind, {
-                      AgentMode: value === DEFAULT_VALUE ? "" : value,
-                    }),
-                  )
-                }
-                warn={false}
-                open={modeOpen}
-                onOpenChange={setModeOpen}
-              />
-            )}
-            <PermissionModePopover
-              options={ASK_BYPASS_OPTIONS}
-              value={permission}
-              onSelect={(value) =>
-                setPreferences(patchFor(kind, { Permission: value }))
-              }
-              warn={permission === "bypass"}
-              open={permissionOpen}
-              onOpenChange={setPermissionOpen}
-            />
+        loading ? (
+          <HStack gap={2} vAlign="center">
+            <Spinner size="sm" aria-label="Loading models" />
+            <Text type="supporting" size="xsm" color="secondary">
+              Loading models…
+            </Text>
           </HStack>
-          {!backendId && (
-            <Text type="supporting" size="xsm" color="secondary">
-              {FALLBACK_NOTE[kind]}
-            </Text>
-          )}
-          {backendId && !model && (
-            <Text type="supporting" size="xsm" color="secondary">
-              No model picked: uses this agent's own default model.
-            </Text>
-          )}
-        </VStack>
+        ) : (
+          <VStack gap={2}>
+            <HStack gap={1}>
+              <ModelPickerPopover
+                options={modelOptions}
+                activeKey={activeKey}
+                onSelect={selectModel}
+                triggerLabel={
+                  modelOptions.find((o) => o.key === activeKey)?.label ??
+                  defaultLabel
+                }
+                open={modelOpen}
+                onOpenChange={setModelOpen}
+              />
+              {effortOptions && (
+                <EffortPickerPopover
+                  options={[
+                    { value: DEFAULT_VALUE, name: "Default effort" },
+                    ...effortOptions,
+                  ]}
+                  value={effort || DEFAULT_VALUE}
+                  onSelect={(value) =>
+                    setPreferences(
+                      patchFor(kind, {
+                        Effort: value === DEFAULT_VALUE ? "" : value,
+                      }),
+                    )
+                  }
+                />
+              )}
+              {modes ? (
+                <PermissionModePopover
+                  options={[
+                    {
+                      value: DEFAULT_VALUE,
+                      label: "Default mode",
+                      subtitle: "The agent's own starting mode",
+                    },
+                    ...modes.map((o) => ({
+                      value: o.value,
+                      label: o.name,
+                      subtitle: o.description ?? null,
+                    })),
+                  ]}
+                  value={agentMode || DEFAULT_VALUE}
+                  onSelect={(value) =>
+                    setPreferences(
+                      patchFor(kind, {
+                        AgentMode: value === DEFAULT_VALUE ? "" : value,
+                      }),
+                    )
+                  }
+                  warn={false}
+                  open={permissionOpen}
+                  onOpenChange={setPermissionOpen}
+                />
+              ) : (
+                <PermissionModePopover
+                  options={ASK_BYPASS_OPTIONS}
+                  value={permission}
+                  onSelect={(value) =>
+                    setPreferences(patchFor(kind, { Permission: value }))
+                  }
+                  warn={permission === "bypass"}
+                  open={permissionOpen}
+                  onOpenChange={setPermissionOpen}
+                />
+              )}
+            </HStack>
+            {!backendId && (
+              <Text type="supporting" size="xsm" color="secondary">
+                {FALLBACK_NOTE[kind]}
+              </Text>
+            )}
+            {backendId && !model && (
+              <Text type="supporting" size="xsm" color="secondary">
+                No model picked: uses this agent's own default model.
+              </Text>
+            )}
+          </VStack>
+        )
       }
     />
   );
