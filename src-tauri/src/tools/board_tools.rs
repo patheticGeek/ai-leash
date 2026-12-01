@@ -53,7 +53,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "create_tasks",
-            "description": "Add one or more tasks to this project's board. Use it to break work down into tasks the user can see, prioritise and start. New tasks go to Todo unless `status` says otherwise. Each can name the agent, model, thinking and permission its chat starts with; leave them out to use the board's defaults.",
+            "description": "Add one or more tasks to this project's board. Use it to break work down into tasks the user can see, prioritise and start. New tasks go to Todo unless `status` says otherwise. Each can set a model, thinking level and permission for its chat; omit them to use Settings > Chat > Task chat values.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -67,9 +67,8 @@ pub(crate) fn board_defs() -> Vec<Value> {
                                 "status": status.clone(),
                                 "priority": priority.clone(),
                                 "effort": { "type": "string", "enum": db::TASK_EFFORTS, "description": "T-shirt size of the work" },
-                                "agent": { "type": "string", "description": "Which agent its chat starts with: a backend's id or label from list_agent_options. Omit to use the board's default" },
-                                "model": { "type": "string", "description": "A model id that agent offers" },
-                                "thinking": { "type": "string", "description": "A reasoning effort that agent offers" },
+                                "model": { "type": "string", "description": "A model id offered by the task chat agent from Settings" },
+                                "thinking": { "type": "string", "description": "A reasoning effort offered by the task chat agent from Settings" },
                                 "permission": { "type": "string", "enum": ["ask", "bypass"], "description": "Whether its tools ask before running (ask) or not (bypass)" },
                                 "agent_mode": { "type": "string", "description": "For agents with their own modes: one of those modes" },
                                 "epic": { "type": "string", "description": "Epic title to group it under; created if it doesn't exist yet" }
@@ -83,7 +82,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Change a task: any of its title, description, status, priority, effort or epic. Omit `task` to update the task this conversation was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked.",
+            "description": "Change a task: any of its title, description, status, priority, effort, epic, model, thinking level or permission. Omit `task` to update the task this conversation was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -94,9 +93,8 @@ pub(crate) fn board_defs() -> Vec<Value> {
                     "priority": priority,
                     "effort": effort,
                     "epic": { "type": ["string", "null"], "description": "Epic title (created if new); null removes it from its epic" },
-                    "agent": { "type": "string", "description": "Which agent its chat starts with (backend id or label). Giving any of agent/model/thinking/permission/agent_mode replaces all of them" },
-                    "model": { "type": "string" },
-                    "thinking": { "type": "string", "description": "Reasoning effort" },
+                    "model": { "type": "string", "description": "Model override for the task chat agent from Settings" },
+                    "thinking": { "type": "string", "description": "Reasoning effort override" },
                     "permission": { "type": "string", "enum": ["ask", "bypass"] },
                     "agent_mode": { "type": "string" }
                 },
@@ -105,14 +103,16 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "start_task",
-            "description": "Start a task: it gets a chat of its own (in a new git worktree, in a git project) which immediately starts working on it, and moves to In progress. Its updates come back to you. Call list_agent_options first if you want a specific agent, model or effort; by default it uses the default agent.",
+            "description": "Start a task: it gets a chat of its own (in a new git worktree, in a git project) which immediately starts working on it, and moves to In progress. Its updates come back to you. Optional agent, model, effort, permission and agent_mode arguments override the task's saved settings and Settings > Chat > Task chat values. Omit them to inherit those values. Call list_agent_options first for valid agent, model, effort and mode values.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "task": { "type": "string", "description": "The task's number, e.g. \"#12\"" },
                     "agent": { "type": "string", "description": "Which agent runs it: a backend's id or label from list_agent_options" },
                     "model": { "type": "string", "description": "A model id that agent offers" },
-                    "effort": { "type": "string", "description": "A reasoning effort that agent offers" }
+                    "effort": { "type": "string", "description": "A reasoning effort that agent offers" },
+                    "permission": { "type": "string", "enum": ["ask", "bypass"], "description": "Whether tools ask before running (ask) or not (bypass)" },
+                    "agent_mode": { "type": "string", "description": "A mode offered by the selected agent" }
                 },
                 "required": ["task"]
             }
@@ -392,22 +392,41 @@ fn backend_named(state: &AppState, agent: &str) -> Result<String, String> {
         .ok_or_else(|| format!("No agent `{agent}`; list_agent_options shows the configured ones."))
 }
 
-/// The agent a task's chat should start with, from `create_tasks`/
-/// `update_task` arguments — `None` if none of them were given.
-fn agent_args(state: &AppState, args: &Value) -> Result<Option<AgentDefaults>, String> {
-    let keys = ["agent", "model", "thinking", "permission", "agent_mode"];
+/// The task's saved model, thinking and permission overrides.
+fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
+    if args.get("agent").is_some() {
+        return Err(
+            "Task settings inherit the agent from Settings; choose an agent when calling `start_task`."
+                .into(),
+        );
+    }
+    let keys = ["model", "thinking", "permission", "agent_mode"];
     if !keys.iter().any(|k| args.get(k).is_some()) {
         return Ok(None);
     }
     Ok(Some(AgentDefaults {
-        backend_id: str_arg(args, "agent")
-            .map(|a| backend_named(state, a))
-            .transpose()?,
+        backend_id: None,
         model: str_arg(args, "model").map(str::to_string),
         thinking: str_arg(args, "thinking").map(str::to_string),
         permission_mode: str_arg(args, "permission").map(str::to_string),
         agent_mode: str_arg(args, "agent_mode").map(str::to_string),
     }))
+}
+
+fn bypass_permissions_arg(args: &Value) -> Result<Option<bool>, String> {
+    let Some(value) = args.get("permission") else {
+        return Ok(None);
+    };
+    let value = value
+        .as_str()
+        .ok_or("`permission` must be `ask` or `bypass`.")?;
+    match value {
+        "ask" => Ok(Some(false)),
+        "bypass" => Ok(Some(true)),
+        value => Err(format!(
+            "Unknown permission `{value}`; use `ask` or `bypass`."
+        )),
+    }
 }
 
 fn create_tasks(
@@ -437,7 +456,7 @@ fn create_tasks(
                 priority: str_arg(item, "priority").map(str::to_string),
                 effort: str_arg(item, "effort").map(str::to_string),
                 epic_id,
-                agent: agent_args(state, item)?.unwrap_or_default(),
+                agent: agent_args(item)?.unwrap_or_default(),
             },
         )?;
         emit_board_changed(app, root, Some(&task.id), "created");
@@ -476,7 +495,7 @@ async fn update_task(
         priority: str_arg(args, "priority").map(str::to_string),
         effort,
         epic_id,
-        agent: agent_args(state, args)?,
+        agent: agent_args(args)?,
     };
     let mut task = db::update_task(&state.db, &task.id, patch)?;
     emit_board_changed(app, root, Some(&task.id), "updated");
@@ -511,6 +530,7 @@ fn start_task(
     let backend_id = str_arg(args, "agent")
         .map(|a| backend_named(state, a))
         .transpose()?;
+    let bypass_permissions = bypass_permissions_arg(args)?;
     let caller = commands::top_level_session_id(state, session_id);
     let from_project_chat = db::list_all_conversations(&state.db)
         .iter()
@@ -522,9 +542,10 @@ fn start_task(
             backend_id,
             model: str_arg(args, "model").map(str::to_string),
             effort: str_arg(args, "effort").map(str::to_string),
+            agent_mode: str_arg(args, "agent_mode").map(str::to_string),
+            bypass_permissions,
             engaged_with_project: from_project_chat,
             by_project_chat: from_project_chat,
-            ..Default::default()
         },
     )?;
     Ok(format!(
@@ -620,6 +641,57 @@ mod tests {
             .map(|d| d["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, BOARD_TOOLS);
+    }
+
+    #[test]
+    fn task_settings_do_not_choose_a_backend_and_start_accepts_overrides() {
+        let saved = agent_args(&json!({
+            "model": "model-x",
+            "thinking": "high",
+            "permission": "bypass"
+        }))
+        .unwrap()
+        .unwrap();
+        assert_eq!(saved.backend_id, None);
+        assert_eq!(saved.model.as_deref(), Some("model-x"));
+        assert_eq!(agent_args(&json!({"agent": "Ollama"})).unwrap_err(),
+            "Task settings inherit the agent from Settings; choose an agent when calling `start_task`.");
+
+        assert_eq!(
+            bypass_permissions_arg(&json!({"permission": "ask"})).unwrap(),
+            Some(false)
+        );
+        assert_eq!(
+            bypass_permissions_arg(&json!({"permission": "bypass"})).unwrap(),
+            Some(true)
+        );
+        assert!(bypass_permissions_arg(&json!({"permission": "unknown"})).is_err());
+        assert!(bypass_permissions_arg(&json!({"permission": 1})).is_err());
+
+        let definitions = board_defs();
+        let start = definitions
+            .iter()
+            .find(|d| d["name"] == "start_task")
+            .unwrap();
+        let properties = start["parameters"]["properties"].as_object().unwrap();
+        for field in ["agent", "model", "effort", "permission", "agent_mode"] {
+            assert!(properties.contains_key(field), "missing {field}");
+        }
+        assert_eq!(start["parameters"]["required"], json!(["task"]));
+        let update = definitions
+            .iter()
+            .find(|d| d["name"] == "update_task")
+            .unwrap();
+        assert!(update["parameters"]["properties"].get("agent").is_none());
+        let create = definitions
+            .iter()
+            .find(|d| d["name"] == "create_tasks")
+            .unwrap();
+        assert!(
+            create["parameters"]["properties"]["tasks"]["items"]["properties"]
+                .get("agent")
+                .is_none()
+        );
     }
 
     fn task() -> ChatKind {

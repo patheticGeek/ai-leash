@@ -52,6 +52,31 @@ pub struct Preferences {
     /// Lines a terminal tab keeps above its screen, also the most it saves
     /// to restore after a restart (`lib/terminalSessions.ts`).
     pub terminal_scrollback_lines: u32,
+    /// Global model defaults by chat role. An empty value means to use the
+    /// selected backend's own default.
+    pub side_chat_default_backend: String,
+    pub side_chat_default_model: String,
+    pub side_chat_default_agent_mode: String,
+    pub side_chat_default_effort: String,
+    pub side_chat_default_permission: String,
+    pub project_chat_default_backend: String,
+    pub project_chat_default_model: String,
+    pub project_chat_default_agent_mode: String,
+    pub project_chat_default_effort: String,
+    pub project_chat_default_permission: String,
+    pub sub_agent_default_backend: String,
+    pub sub_agent_default_model: String,
+    pub sub_agent_default_agent_mode: String,
+    pub sub_agent_default_effort: String,
+    pub sub_agent_default_permission: String,
+    pub task_chat_default_backend: String,
+    pub task_chat_default_model: String,
+    pub task_chat_default_agent_mode: String,
+    pub task_chat_default_effort: String,
+    pub task_chat_default_permission: String,
+    /// Whether a task chat handed back to the project chat summarises its
+    /// work for it. Global, not per board.
+    pub handback_summaries: bool,
 }
 
 pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
@@ -73,11 +98,85 @@ impl Default for Preferences {
             sidebar_task_chats: "all".to_string(),
             sidebar_layout: "project".to_string(),
             terminal_scrollback_lines: 5000,
+            side_chat_default_backend: String::new(),
+            side_chat_default_model: String::new(),
+            side_chat_default_agent_mode: String::new(),
+            side_chat_default_effort: String::new(),
+            side_chat_default_permission: "ask".to_string(),
+            project_chat_default_backend: String::new(),
+            project_chat_default_model: String::new(),
+            project_chat_default_agent_mode: String::new(),
+            project_chat_default_effort: String::new(),
+            project_chat_default_permission: "ask".to_string(),
+            sub_agent_default_backend: String::new(),
+            sub_agent_default_model: String::new(),
+            sub_agent_default_agent_mode: String::new(),
+            sub_agent_default_effort: String::new(),
+            sub_agent_default_permission: "ask".to_string(),
+            task_chat_default_backend: String::new(),
+            task_chat_default_model: String::new(),
+            task_chat_default_agent_mode: String::new(),
+            task_chat_default_effort: String::new(),
+            task_chat_default_permission: "ask".to_string(),
+            handback_summaries: true,
         }
     }
 }
 
 impl Preferences {
+    pub fn default_backend(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_backend,
+            "project" => &self.project_chat_default_backend,
+            "sub-agent" => &self.sub_agent_default_backend,
+            _ => &self.task_chat_default_backend,
+        }
+    }
+
+    /// An ACP agent's own mode (its "permission" picker) for a role.
+    pub fn default_agent_mode(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_agent_mode,
+            "project" => &self.project_chat_default_agent_mode,
+            "sub-agent" => &self.sub_agent_default_agent_mode,
+            _ => &self.task_chat_default_agent_mode,
+        }
+    }
+
+    /// Whether the role's model/effort/mode defaults belong to `backend_id`.
+    /// A default with no backend chosen applies to whichever backend answers.
+    pub fn default_applies_to(&self, role: &str, backend_id: &str) -> bool {
+        let configured = self.default_backend(role);
+        configured.is_empty() || configured == backend_id
+    }
+
+    pub fn default_model(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_model,
+            "project" => &self.project_chat_default_model,
+            "sub-agent" => &self.sub_agent_default_model,
+            _ => &self.task_chat_default_model,
+        }
+    }
+
+    pub fn default_effort(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_effort,
+            "project" => &self.project_chat_default_effort,
+            "sub-agent" => &self.sub_agent_default_effort,
+            _ => &self.task_chat_default_effort,
+        }
+    }
+
+    pub fn default_permission(&self, role: &str) -> &str {
+        match role {
+            "side" => &self.side_chat_default_permission,
+            "project" => &self.project_chat_default_permission,
+            "sub-agent" => &self.sub_agent_default_permission,
+            _ => &self.task_chat_default_permission,
+        }
+    }
+
     /// Clamps every bounded field into range; a non-finite size falls back
     /// to its default rather than propagating NaN into CSS.
     fn sanitized(mut self) -> Self {
@@ -102,6 +201,16 @@ impl Preferences {
         }
         if !SIDEBAR_LAYOUTS.contains(&self.sidebar_layout.as_str()) {
             self.sidebar_layout = defaults.sidebar_layout;
+        }
+        for permission in [
+            &mut self.side_chat_default_permission,
+            &mut self.project_chat_default_permission,
+            &mut self.sub_agent_default_permission,
+            &mut self.task_chat_default_permission,
+        ] {
+            if permission != "ask" && permission != "bypass" {
+                *permission = "ask".to_string();
+            }
         }
         self
     }
@@ -232,5 +341,32 @@ mod tests {
         let old_file: Preferences = serde_json::from_str(r#"{"composeMode":true}"#).unwrap();
         assert!(old_file.compose_mode);
         assert_eq!(old_file.ide_command, "code");
+    }
+
+    #[test]
+    fn default_models_are_global_and_role_specific() {
+        let preferences = Preferences::default()
+            .merged(json!({
+                "sideChatDefaultBackend": "b1",
+                "sideChatDefaultModel": "side",
+                "projectChatDefaultModel": "project",
+                "subAgentDefaultModel": "sub",
+                "taskChatDefaultModel": "task"
+            }))
+            .unwrap();
+        assert_eq!(preferences.default_model("side"), "side");
+        assert_eq!(preferences.default_model("project"), "project");
+        assert_eq!(preferences.default_model("sub-agent"), "sub");
+        assert_eq!(preferences.default_model("task"), "task");
+        assert!(preferences.default_applies_to("side", "b1"));
+        assert!(!preferences.default_applies_to("side", "b2"));
+        assert!(preferences.default_applies_to("task", "b2"));
+        assert!(preferences.handback_summaries);
+        assert!(
+            !Preferences::default()
+                .merged(json!({ "handbackSummaries": false }))
+                .unwrap()
+                .handback_summaries
+        );
     }
 }

@@ -9,16 +9,12 @@ import {
   LayoutFooter,
   VStack,
 } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import { isEdited, useDiscardGuard } from "../../hooks/useDiscardGuard";
-import { type AgentDefaults, api, type Board } from "../../lib/tauriApi";
-import AgentFields from "./AgentFields";
+import { api, type Board } from "../../lib/tauriApi";
 
-// Board-wide settings: the agent tasks start with when they don't pick
-// their own, whether a task chat handed back to the project chat summarises
-// its work for it, and — for a project that isn't a git repository, where tasks
-// share its one checkout — whether several may be in progress at once.
+// For non-git projects, where tasks share one checkout, whether several may
+// be in progress at once.
 export default function BoardSettingsDialog({
   open,
   onOpenChange,
@@ -32,9 +28,7 @@ export default function BoardSettingsDialog({
   board: Board | undefined;
   sharedCheckout: boolean;
 }) {
-  const [agent, setAgent] = useState<AgentDefaults>({});
   const [parallel, setParallel] = useState(false);
-  const [summaries, setSummaries] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What it opened with, so a backdrop click only asks once it's changed.
@@ -45,13 +39,9 @@ export default function BoardSettingsDialog({
   useEffect(() => {
     if (open) {
       const fresh = {
-        agent: board?.agentDefaults ?? {},
         parallel: board?.parallelMainCheckoutTasks ?? false,
-        summaries: board?.handbackSummaries ?? true,
       };
-      setAgent(fresh.agent);
       setParallel(fresh.parallel);
-      setSummaries(fresh.summaries);
       setError(null);
       setInitial(fresh);
     }
@@ -59,7 +49,7 @@ export default function BoardSettingsDialog({
 
   const guard = useDiscardGuard(
     open,
-    initial !== null && isEdited(initial, { agent, parallel, summaries }),
+    initial !== null && isEdited(initial, { parallel }),
     () => onOpenChange(false),
   );
 
@@ -67,8 +57,6 @@ export default function BoardSettingsDialog({
     setSaving(true);
     setError(null);
     try {
-      await api.setBoardAgentDefaults(projectRoot, agent);
-      await api.setHandbackSummaries(projectRoot, summaries);
       if (sharedCheckout) {
         await api.setParallelMainCheckoutTasks(projectRoot, parallel);
       }
@@ -86,34 +74,13 @@ export default function BoardSettingsDialog({
           header={
             <DialogHeader
               title="Board settings"
-              subtitle="Settings for every task on this board."
+              subtitle="Settings for tasks on this board."
               onOpenChange={onOpenChange}
             />
           }
           content={
             <LayoutContent>
               <VStack gap={5}>
-                <VStack gap={2}>
-                  <Heading level={4} weight="normal">
-                    Agent
-                  </Heading>
-                  <Text type="supporting" color="secondary">
-                    What a task's chat starts with, unless the task picks its
-                    own or you change it when starting it. Default uses the
-                    app's default agent (Settings &gt; Agents).
-                  </Text>
-                  <AgentFields
-                    value={agent}
-                    onChange={setAgent}
-                    inheritLabel="Default"
-                  />
-                </VStack>
-                <CheckboxInput
-                  label="Summarise work when a task is handed back"
-                  description="When you hand a task back to the project chat, its chat sends the project chat a brief summary of what it did while you had it."
-                  value={summaries}
-                  onChange={setSummaries}
-                />
                 {sharedCheckout && (
                   <CheckboxInput
                     label="Allow several tasks in progress at once"

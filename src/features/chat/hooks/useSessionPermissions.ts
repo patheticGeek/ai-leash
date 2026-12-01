@@ -1,6 +1,9 @@
 import { useEffect } from "react";
+import { getConversations } from "../../../data/conversations";
+import { getPreferences } from "../../../data/preferences";
 import { api } from "../../../lib/tauriApi";
 import { permissionForSession, useAppStore } from "../../../store";
+import { isOpenSideChat } from "../../../store/panelSlice";
 import type { PermissionMode } from "../../../store/permissionSlice";
 
 // This conversation's Ask/Bypass permission mode plus whichever permission
@@ -22,7 +25,19 @@ export function useSessionPermissions(
   const permissionMode = useAppStore(
     (s) =>
       (sessionId ? s.permissionMode[sessionId] : s.draft?.permissionMode) ??
-      "ask",
+      (() => {
+        const role = sessionId
+          ? getConversations().find(
+              (conversation) => conversation.id === sessionId,
+            )?.role
+          : null;
+        const preferences = getPreferences();
+        return role === "project"
+          ? preferences.projectChatDefaultPermission
+          : role === "side" || (sessionId && isOpenSideChat(s, sessionId))
+            ? preferences.sideChatDefaultPermission
+            : preferences.taskChatDefaultPermission;
+      })(),
   );
   const setPermissionMode = useAppStore((s) => s.setPermissionMode);
   const setDraftPermissionMode = useAppStore((s) => s.setDraftPermissionMode);

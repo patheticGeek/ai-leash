@@ -29,10 +29,9 @@ const POSITION_STEP: f64 = 1024.0;
 /// Below this, two neighbours are renumbered before a card goes between.
 const MIN_GAP: f64 = 1e-6;
 
-/// The agent a task's chat starts with, any part of which may be unset
-/// (falling back to the project's, then the app's default — see
-/// `board::lifecycle::start`). `model`, `thinking` and `agent_mode` are
-/// that backend's own values, so they only apply along with `backend_id`.
+/// Overrides for a task chat. Task records use the model, thinking, mode
+/// and permission fields; their legacy `backend_id` is ignored at start.
+/// `StartOptions` may use `backend_id` for a one-time agent choice.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AgentDefaults {
@@ -647,38 +646,6 @@ pub fn delete_project_board(db: &Db, project_root: &str) {
     }
 }
 
-/// The agent `project_root`'s board starts tasks with, where a task
-/// doesn't say otherwise.
-pub fn board_agent_defaults(db: &Db, project_root: &str) -> AgentDefaults {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
-    AgentDefaults::from_column(
-        conn.query_row(
-            "SELECT board_agent_defaults FROM projects WHERE id = ?1",
-            params![project_id],
-            |r| r.get(0),
-        )
-        .ok()
-        .flatten(),
-    )
-}
-
-pub fn set_board_agent_defaults(
-    db: &Db,
-    project_root: &str,
-    defaults: AgentDefaults,
-) -> Result<AgentDefaults, String> {
-    let defaults = defaults.cleaned()?;
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
-    conn.execute(
-        "UPDATE projects SET board_agent_defaults = ?2 WHERE id = ?1",
-        params![project_id, defaults.to_column()],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(defaults)
-}
-
 /// Whether `project_root` lets several tasks be in progress at once in its
 /// main checkout — only consulted for projects that aren't git repos, where
 /// tasks can't each get their own worktree.
@@ -699,29 +666,6 @@ pub fn set_parallel_main_checkout_tasks(db: &Db, project_root: &str, allowed: bo
     let _ = conn.execute(
         "UPDATE projects SET parallel_main_checkout_tasks = ?2 WHERE id = ?1",
         params![project_id, allowed],
-    );
-}
-
-/// Whether a task chat handed back to `project_root`'s project chat is asked
-/// to summarise its work for it (`board::messaging::hand_back`). On unless
-/// turned off in the board's settings.
-pub fn handback_summaries(db: &Db, project_root: &str) -> bool {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
-    conn.query_row(
-        "SELECT handback_summaries FROM projects WHERE id = ?1",
-        params![project_id],
-        |r| r.get(0),
-    )
-    .unwrap_or(true)
-}
-
-pub fn set_handback_summaries(db: &Db, project_root: &str, enabled: bool) {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
-    let _ = conn.execute(
-        "UPDATE projects SET handback_summaries = ?2 WHERE id = ?1",
-        params![project_id, enabled],
     );
 }
 
@@ -1014,7 +958,7 @@ mod tests {
     }
 
     #[test]
-    fn agent_defaults_round_trip_on_tasks_and_boards() {
+    fn agent_defaults_round_trip_on_tasks() {
         let db = temp_db();
         let agent = AgentDefaults {
             backend_id: Some("claude".into()),
@@ -1040,29 +984,6 @@ mod tests {
         assert_eq!(a.agent.thinking.as_deref(), Some("high"), "untouched");
         let patch: TaskPatch = serde_json::from_str(r#"{"agent":{}}"#).unwrap();
         assert!(update_task(&db, &a.id, patch).unwrap().agent.is_empty());
-
-        let bad = AgentDefaults {
-            permission_mode: Some("yolo".into()),
-            ..Default::default()
-        };
-        assert!(set_board_agent_defaults(&db, "/proj", bad).is_err());
-        set_board_agent_defaults(&db, "/proj", agent).unwrap();
-        assert_eq!(
-            board_agent_defaults(&db, "/proj")
-                .permission_mode
-                .as_deref(),
-            Some("bypass")
-        );
-        assert!(board_agent_defaults(&db, "/other").is_empty());
-    }
-
-    #[test]
-    fn handback_summaries_are_on_until_turned_off() {
-        let db = temp_db();
-        assert!(handback_summaries(&db, "/proj"));
-        set_handback_summaries(&db, "/proj", false);
-        assert!(!handback_summaries(&db, "/proj"));
-        assert!(handback_summaries(&db, "/other"));
     }
 
     #[test]

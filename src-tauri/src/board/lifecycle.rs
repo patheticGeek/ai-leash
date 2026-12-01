@@ -22,9 +22,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 /// How to start a task. Everything is optional; what's left out comes from
-/// the task's own agent defaults, then the board's (see `resolve_agent`),
-/// then the app's default backend with the model last used on it and (for
-/// our own providers) a reasoning effort from the task's size.
+/// the task's settings, then Settings > Chat > Task chat, then the app's
+/// default backend and its remembered model.
 #[derive(Deserialize, Default, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct StartOptions {
@@ -44,41 +43,28 @@ pub struct StartOptions {
     pub by_project_chat: bool,
 }
 
-/// The agent a task starts with, before the app-wide fallbacks: `explicit`
-/// (the Start dialog, or `start_task`'s arguments) over the task's own
-/// defaults over the board's. A model, thinking level and agent mode
-/// belong to a backend, so they're taken only from the layer that chose
-/// the backend — unless no layer chose one, when each comes from wherever
-/// it's set first. Permission isn't tied to a backend: first one set wins.
-fn resolve_agent(
-    explicit: &AgentDefaults,
-    task: &AgentDefaults,
-    board: &AgentDefaults,
-) -> AgentDefaults {
-    let first = |pick: fn(&AgentDefaults) -> &Option<String>| -> Option<String> {
-        [explicit, task, board]
-            .into_iter()
-            .find_map(|layer| pick(layer).clone())
-    };
-    let permission_mode = first(|l| &l.permission_mode);
+/// The task's start-time choices override its saved settings. The backend
+/// is only chosen at start time or by Settings; saved task settings supply
+/// model, thinking, mode and permission without choosing a backend.
+fn resolve_agent(explicit: &AgentDefaults, task: &AgentDefaults) -> AgentDefaults {
+    let permission_mode = explicit
+        .permission_mode
+        .clone()
+        .or_else(|| task.permission_mode.clone());
     if explicit.backend_id.is_some() {
         return AgentDefaults {
             permission_mode,
             ..explicit.clone()
         };
     }
-    let chooser = [task, board].into_iter().find(|l| l.backend_id.is_some());
-    let from_chooser = |pick: fn(&AgentDefaults) -> &Option<String>| -> Option<String> {
-        pick(explicit).clone().or_else(|| match chooser {
-            Some(layer) => pick(layer).clone(),
-            None => first(pick),
-        })
-    };
     AgentDefaults {
-        backend_id: chooser.and_then(|l| l.backend_id.clone()),
-        model: from_chooser(|l| &l.model),
-        thinking: from_chooser(|l| &l.thinking),
-        agent_mode: from_chooser(|l| &l.agent_mode),
+        backend_id: None,
+        model: explicit.model.clone().or_else(|| task.model.clone()),
+        thinking: explicit.thinking.clone().or_else(|| task.thinking.clone()),
+        agent_mode: explicit
+            .agent_mode
+            .clone()
+            .or_else(|| task.agent_mode.clone()),
         permission_mode,
     }
 }
@@ -174,36 +160,72 @@ pub(crate) fn start(
             .bypass_permissions
             .map(|bypass| if bypass { "bypass" } else { "ask" }.to_string()),
     };
-    let agent = resolve_agent(
-        &explicit,
-        &task.agent,
-        &db::board_agent_defaults(&state.db, &project_root),
-    );
-    let (backend_id, model) = {
+    let agent = resolve_agent(&explicit, &task.agent);
+    let (
+        configured_backend,
+        configured_model,
+        configured_effort,
+        configured_mode,
+        configured_permission,
+    ) = {
+        let prefs = state.preferences.lock().unwrap();
+        (
+            prefs.default_backend("task").trim().to_string(),
+            prefs.default_model("task").trim().to_string(),
+            prefs.default_effort("task").trim().to_string(),
+            prefs.default_agent_mode("task").trim().to_string(),
+            prefs.default_permission("task").to_string(),
+        )
+    };
+    let (backend_id, model, configured_applies) = {
         let backends = state.backends.lock().unwrap();
         let (default_id, default_model) = backends.default_selection();
-        let backend_id = agent.backend_id.clone().unwrap_or(default_id);
+        let configured_exists = !configured_backend.is_empty()
+            && backends.get(&configured_backend).is_some_and(|b| b.enabled);
+        let backend_id = agent.backend_id.clone().unwrap_or_else(|| {
+            if configured_exists {
+                configured_backend.clone()
+            } else {
+                default_id
+            }
+        });
+        // The configured model/effort/mode belong to the configured backend.
+        let configured_applies = configured_backend.is_empty() || configured_backend == backend_id;
         let model = match &agent.model {
             Some(model) => model.clone(),
+            None if configured_applies && !configured_model.is_empty() => configured_model,
             None if backend_id == backends.default_backend_id => default_model,
             None => String::new(),
         };
-        (backend_id, model)
+        (backend_id, model, configured_applies)
     };
     let native = state.backends.lock().unwrap().is_native(&backend_id);
-    let effort = agent.thinking.clone().or_else(|| {
-        native
-            .then(|| effort_for_size(task.effort.as_deref()))
-            .flatten()
-    });
-    let bypass_permissions = agent.permission_mode.as_deref() == Some("bypass");
+    let effort = agent
+        .thinking
+        .clone()
+        .or_else(|| {
+            (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
+        })
+        .or_else(|| {
+            native
+                .then(|| effort_for_size(task.effort.as_deref()))
+                .flatten()
+        });
+    let agent_mode = agent
+        .agent_mode
+        .clone()
+        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
+    let bypass_permissions = agent
+        .permission_mode
+        .as_deref()
+        .map_or(configured_permission == "bypass", |mode| mode == "bypass");
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
         &state,
         &backend_id,
         &model,
         effort.as_deref(),
-        agent.agent_mode.as_deref(),
+        agent_mode.as_deref(),
     )?;
 
     let (cwd, branch) = if git::is_git_repo(&root) {
@@ -239,7 +261,7 @@ pub(crate) fn start(
         &backend_id,
         (!model.is_empty()).then_some(model.as_str()),
         effort.as_deref(),
-        agent.agent_mode.as_deref(),
+        agent_mode.as_deref(),
     );
     if bypass_permissions {
         state
@@ -425,43 +447,32 @@ mod tests {
     }
 
     #[test]
-    fn the_agent_comes_from_the_most_specific_layer_that_picks_one() {
-        let none = AgentDefaults::default();
-        let board = agent(Some("ollama"), Some("llama3"), Some("bypass"));
-        let task = agent(Some("claude"), None, None);
+    fn start_choices_override_task_settings_without_pinning_a_backend() {
+        let task = agent(Some("legacy-backend"), Some("saved-model"), Some("bypass"));
+        let explicit = agent(None, Some("start-model"), Some("ask"));
 
-        // The task picks its own backend, so the board's model doesn't
-        // carry over; its permission does.
-        let got = resolve_agent(&none, &task, &board);
-        assert_eq!(got.backend_id.as_deref(), Some("claude"));
-        assert_eq!(got.model, None);
-        assert_eq!(got.permission_mode.as_deref(), Some("bypass"));
-
-        // Nothing on the task: the board decides.
-        let got = resolve_agent(&none, &none, &board);
-        assert_eq!(got.model.as_deref(), Some("llama3"));
-
-        // An explicit model without a backend applies to whichever backend
-        // the defaults chose.
-        let explicit = agent(None, Some("llama3.1"), Some("ask"));
-        let got = resolve_agent(&explicit, &none, &board);
-        assert_eq!(got.backend_id.as_deref(), Some("ollama"));
-        assert_eq!(got.model.as_deref(), Some("llama3.1"));
+        let got = resolve_agent(&explicit, &task);
+        assert_eq!(got.backend_id, None);
+        assert_eq!(got.model.as_deref(), Some("start-model"));
         assert_eq!(got.permission_mode.as_deref(), Some("ask"));
 
-        // An explicit backend replaces everything backend-specific.
-        let explicit = agent(Some("copilot"), None, None);
-        let got = resolve_agent(&explicit, &task, &board);
-        assert_eq!(got.backend_id.as_deref(), Some("copilot"));
-        assert_eq!(got.model, None);
+        let got = resolve_agent(&AgentDefaults::default(), &task);
+        assert_eq!(got.backend_id, None, "legacy task backend is ignored");
+        assert_eq!(got.model.as_deref(), Some("saved-model"));
         assert_eq!(got.permission_mode.as_deref(), Some("bypass"));
+    }
 
-        // No backend anywhere: each part from wherever it's set.
-        let task = agent(None, Some("m"), None);
-        let got = resolve_agent(&none, &task, &agent(None, None, Some("bypass")));
-        assert_eq!(got.backend_id, None);
-        assert_eq!(got.model.as_deref(), Some("m"));
-        assert_eq!(got.permission_mode.as_deref(), Some("bypass"));
+    #[test]
+    fn an_explicit_backend_does_not_inherit_the_task_model() {
+        let explicit = AgentDefaults {
+            backend_id: Some("selected-agent".into()),
+            ..Default::default()
+        };
+        let task = agent(None, Some("saved-model"), None);
+
+        let got = resolve_agent(&explicit, &task);
+        assert_eq!(got.backend_id.as_deref(), Some("selected-agent"));
+        assert_eq!(got.model, None);
     }
 
     #[test]

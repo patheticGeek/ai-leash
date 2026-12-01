@@ -11,6 +11,7 @@ import {
   refreshConversations,
   removeConversation,
 } from "../data/conversations";
+import { getPreferences } from "../data/preferences";
 import { chatDraftKey } from "../lib/chatDraft";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
@@ -300,18 +301,32 @@ export const conversationSlice: StateCreator<
   // `NewThreadDraft`). Its backend/model choice and permission mode start
   // from that project's most-recently-used conversation (if any), so a new
   // thread in a project you've already talked to starts from the same
-  // settings instead of the app's global default. Set before
+  // settings instead of the app's global default, unless Settings > Chat sets a
+  // task/normal chat default, which then wins. Set before
   // `ChatPanel`/`useChatSession` mount and read it via their lazy
   // `useState` initializers.
   startNewConversation: async (projectRoot) => {
     const prior = [...getConversations()]
       .filter((c) => c.projectRoot === projectRoot)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    // Settings > Chat's task/normal chat defaults come first; the last chat's
+    // picks only fill what they leave unset. Permission is always theirs.
+    const p = getPreferences();
+    const carried = prior ? get().conversationBackend[prior.id] : undefined;
+    let selection: ConversationBackendSelection | null = null;
+    if (!p.taskChatDefaultBackend && carried) {
+      selection = {
+        ...carried,
+        model: p.taskChatDefaultModel || carried.model,
+        effort: p.taskChatDefaultEffort || carried.effort,
+        agentMode: p.taskChatDefaultAgentMode || carried.agentMode,
+      };
+    }
     const draft: NewThreadDraft = {
       projectRoot,
       worktreePath: null,
-      selection: prior ? (get().conversationBackend[prior.id] ?? null) : null,
-      permissionMode: prior ? (get().permissionMode[prior.id] ?? null) : null,
+      selection,
+      permissionMode: null,
     };
 
     const token = ++latestSwitchToken;

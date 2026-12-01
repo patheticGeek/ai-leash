@@ -253,12 +253,55 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(&state, to)?;
+    let role = if row.role.as_deref() == Some("project") {
+        "project"
+    } else {
+        "task"
+    };
+    let row_backend = backend_id(&state, &row);
+    let (configured_applies, configured_model, configured_effort, configured_mode, bypass_default) = {
+        let prefs = state.preferences.lock().unwrap();
+        (
+            prefs.default_applies_to(role, &row_backend),
+            prefs.default_model(role).trim().to_string(),
+            prefs.default_effort(role).trim().to_string(),
+            prefs.default_agent_mode(role).trim().to_string(),
+            prefs.default_permission(role) == "bypass",
+        )
+    };
+    if row.permission_mode.is_none() {
+        if bypass_default {
+            state
+                .permission_bypass
+                .lock()
+                .unwrap()
+                .insert(to.to_string());
+        } else {
+            state.permission_bypass.lock().unwrap().remove(to);
+        }
+    }
+    let model = row
+        .model
+        .as_deref()
+        .filter(|model| !model.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            (configured_applies && !configured_model.is_empty()).then_some(configured_model)
+        })
+        .unwrap_or_default();
+    let effort = row.effort.clone().or_else(|| {
+        (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
+    });
+    let agent_mode = row
+        .agent_mode
+        .clone()
+        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
     let backend = registry::resolve(
         &state,
-        &backend_id(&state, &row),
-        row.model.as_deref().unwrap_or_default(),
-        row.effort.as_deref(),
-        row.agent_mode.as_deref(),
+        &row_backend,
+        &model,
+        effort.as_deref(),
+        agent_mode.as_deref(),
     )?;
     let message = ChatMessage {
         role: "user".into(),
@@ -521,7 +564,7 @@ const SUMMARY_REQUEST: &str = "The user handed this task back to the project cha
 
 /// The user hands `task` back to the project chat: it follows it again, is
 /// told so, and — if the task chat replied since the project chat last
-/// heard from it, and the board hasn't turned summaries off — gets a brief
+/// heard from it, and summaries aren't turned off in Settings — gets a brief
 /// summary of that work, which the task chat is asked for (now, or once
 /// its current turn ends).
 fn hand_back(app: &AppHandle, task: &db::Task) {
@@ -535,7 +578,7 @@ fn hand_back(app: &AppHandle, task: &db::Task) {
     };
     let project_chat = db::ensure_project_chat(&state.db, &root);
     // Worked out before the note, which the project chat hears from it too.
-    let summarise = db::handback_summaries(&state.db, &root)
+    let summarise = state.preferences.lock().unwrap().handback_summaries
         && db::has_unreported_replies(&state.db, task_chat, &project_chat);
     announce(app, task, FollowEvent::HandedBack(summarise));
     if summarise {

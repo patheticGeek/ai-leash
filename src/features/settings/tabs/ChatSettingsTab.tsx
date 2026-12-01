@@ -6,6 +6,7 @@ import {
   Keyboard,
   ListCollapse,
   MoveVertical,
+  NotebookPen,
   SquareKanban,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -18,6 +19,7 @@ import {
 } from "../../../data/preferences";
 import type { Preferences } from "../../../lib/tauriApi";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
+import ChatDefaultsCard from "./ChatDefaultsCard";
 
 const HEIGHT_OPTIONS = Array.from(
   { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
@@ -40,13 +42,13 @@ const TASK_CHAT_OPTIONS = [
   { value: "top", label: "Grouped at the top" },
   { value: "hide", label: "Hidden" },
 ];
-
 export default function ChatSettingsTab() {
   const composeMode = usePreference("composeMode");
   const composerMaxRows = usePreference("composerMaxRows");
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
+  const handbackSummaries = usePreference("handbackSummaries");
   const setPreferences = useSetPreferences();
 
   return (
@@ -96,6 +98,45 @@ export default function ChatSettingsTab() {
               value={collapseFinishedTurns}
               onChange={(collapseFinishedTurns) =>
                 setPreferences({ collapseFinishedTurns })
+              }
+            />
+          }
+        />
+      </SettingsCard>
+      <SettingsCard title="Default model, effort and permission">
+        <ChatDefaultsCard
+          title="Side chat"
+          description="Used when a side chat has no explicit choice."
+          kind="sideChat"
+        />
+        <ChatDefaultsCard
+          title="Project chat"
+          description="Used when a project chat has no explicit choice."
+          kind="projectChat"
+        />
+        <ChatDefaultsCard
+          title="Sub-agent"
+          description="Used when a sub-agent has no explicit choice."
+          kind="subAgent"
+        />
+        <ChatDefaultsCard
+          title="Task and normal chat"
+          description="Used when a task or regular chat has no explicit choice."
+          kind="taskChat"
+        />
+      </SettingsCard>
+      <SettingsCard title="Handing a task back">
+        <SettingsRow
+          title="Summarise work when a task is handed back"
+          icon={NotebookPen}
+          description="When you hand a task back to the project chat, its chat sends the project chat a brief summary of what it did while you had it. Applies to every board."
+          control={
+            <Switch
+              label="Summarise work when a task is handed back"
+              isLabelHidden
+              value={handbackSummaries}
+              onChange={(handbackSummaries) =>
+                setPreferences({ handbackSummaries })
               }
             />
           }
