@@ -8,9 +8,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { isEdited } from "../../hooks/useDiscardGuard";
 import {
-  type AgentDefaults,
   api,
   type Epic,
+  type TaskAgentSettings,
   type TaskStatus,
 } from "../../lib/tauriApi";
 import AgentFields, { resolveAgent } from "./AgentFields";
@@ -27,8 +27,8 @@ import {
 interface Draft extends TaskFields {
   title: string;
   description: string;
-  // Which agent its chat starts with; unset parts use the board's.
-  agent: AgentDefaults;
+  // Model, thinking and permission overrides; unset parts use Settings.
+  agent: TaskAgentSettings;
 }
 
 const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
@@ -44,7 +44,7 @@ const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
 // New task: the empty, editable version of Task details. Prefilled with
 // the column (and epic lane) it was opened from. "Start it right away"
 // (off by default) starts it on creation, with its agent settings over
-// the board's and the project chat following it.
+// the task's settings and the project chat following it.
 export default function NewTaskDialog({
   open,
   onOpenChange,
@@ -52,7 +52,6 @@ export default function NewTaskDialog({
   epics,
   status = "todo",
   epicId = null,
-  boardDefaults,
   sharedCheckout,
   onStartFailed,
 }: {
@@ -62,7 +61,6 @@ export default function NewTaskDialog({
   epics: Epic[];
   status?: TaskStatus;
   epicId?: string | null;
-  boardDefaults: AgentDefaults;
   sharedCheckout: boolean;
   // "Start it right away" failed after the task was created: the dialog
   // closes anyway (a retry would create it twice) and reports it here.
@@ -95,8 +93,8 @@ export default function NewTaskDialog({
       const task = await api.createTask(projectRoot, fields);
       onOpenChange(false);
       if (startNow) {
-        startTaskWith(task, resolveAgent(task.agent, boardDefaults)).catch(
-          (err) => onStartFailed(`#${task.number} was created: ${err}`),
+        startTaskWith(task, resolveAgent(task.agent)).catch((err) =>
+          onStartFailed(`#${task.number} was created: ${err}`),
         );
       }
     } catch (err) {
@@ -151,14 +149,15 @@ export default function NewTaskDialog({
       }
       rail={
         <>
-          <ModalSection title="Agent">
+          <ModalSection title="Task chat">
             <AgentFields
+              mode="task"
               value={draft.agent}
               onChange={(agent) => set({ agent })}
-              inheritLabel="Board default"
+              inheritLabel="Settings default"
             />
             <Text type="supporting" color="secondary">
-              Board default uses the board's settings when the task starts.
+              Unset values use Settings &gt; Chat &gt; Task chat defaults.
             </Text>
           </ModalSection>
           <CheckoutSection

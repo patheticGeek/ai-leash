@@ -21,7 +21,7 @@ import AgentFields, { resolveAgent } from "./AgentFields";
 
 // Starts `task`'s chat (and worktree) with `agent` — what this dialog's
 // Start does, and the task modals' Start / "Start it right away" with the
-// task's settings over the board's. Resolves to the chat's id.
+// task's saved settings. Resolves to the chat's id.
 export function startTaskWith(
   task: Task,
   agent: AgentDefaults,
@@ -40,15 +40,13 @@ export function startTaskWith(
 }
 
 // Picks how to start a task — which agent, model, thinking level and
-// permission its chat runs with, prefilled from the task's own defaults
-// over the board's — then starts it. Opened by a card's Start.
+// permission its chat runs with, prefilled from the task's saved settings —
+// then starts it. Opened by a card's Start.
 export default function StartTaskDialog({
   task,
-  boardDefaults,
   onClose,
 }: {
   task: Task | null;
-  boardDefaults: AgentDefaults;
   onClose: () => void;
 }) {
   const openConversation = useAppStore((s) => s.openConversation);
@@ -64,7 +62,7 @@ export default function StartTaskDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only on open
   useEffect(() => {
     if (task) {
-      const fresh = resolveAgent(task.agent, boardDefaults);
+      const fresh = resolveAgent(task.agent);
       setAgent(fresh);
       setFollow(true);
       setError(null);
@@ -122,10 +120,15 @@ export default function StartTaskDialog({
                     Agent
                   </Heading>
                   <AgentFields
+                    mode="start"
                     value={agent}
                     onChange={setAgent}
                     inheritLabel="Default"
                   />
+                  <Text type="supporting" color="secondary">
+                    Default choices use saved task values, then Settings &gt;
+                    Chat &gt; Task chat.
+                  </Text>
                   {!agent.thinking && sizeThinking && (
                     <Text type="supporting" color="secondary">
                       Our own providers think at {sizeThinking} effort for a

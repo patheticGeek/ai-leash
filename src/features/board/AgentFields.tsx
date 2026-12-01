@@ -3,6 +3,7 @@ import {
   MetadataListItem,
 } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import {
@@ -12,9 +13,19 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { useBackendModels, useBackends } from "../../data/backends";
+import type { ReactNode } from "react";
+import {
+  useBackendModels,
+  useBackends,
+  useDefaultBackendId,
+} from "../../data/backends";
+import { usePreference } from "../../data/preferences";
 import { useAcpAgentCatalog } from "../../lib/acpCatalogQuery";
-import type { AgentDefaults, ConversationSummary } from "../../lib/tauriApi";
+import type {
+  AgentDefaults,
+  ConversationSummary,
+  TaskAgentSettings,
+} from "../../lib/tauriApi";
 
 // Stands for "unset: fall back to `inheritLabel`" as a real option, so the
 // fallback shows by name instead of as an empty placeholder.
@@ -33,6 +44,7 @@ function OptionSelect({
   options,
   icon,
   disabled,
+  width,
 }: {
   label: string;
   value: string | null | undefined;
@@ -41,6 +53,7 @@ function OptionSelect({
   options: { value: string; name: string }[];
   icon: LucideIcon;
   disabled?: boolean;
+  width?: string;
 }) {
   return (
     <Selector
@@ -48,6 +61,7 @@ function OptionSelect({
       isLabelHidden
       variant="ghost"
       size="sm"
+      width={width}
       startIcon={icon}
       value={value ?? UNSET}
       onChange={(v) => onChange(v === UNSET ? null : v)}
@@ -61,29 +75,40 @@ function OptionSelect({
   );
 }
 
-// Agent / model / thinking / permission pickers for an `AgentDefaults` —
-// a task's (its dialog's rail), the board's (its settings) and the one a
-// task is started with — as a MetadataList of label-less ghost Selectors,
-// the work-item-detail template's rail rows. Unset parts read `inheritLabel` ("Board default", …).
-// A model, thinking level and agent mode belong to the agent, so picking
-// another agent clears them; with no agent picked they're left to the
-// default too. An ACP agent with modes of its own picks one of those in
-// place of Ask/Bypass, as the chat does.
-export default function AgentFields({
-  value,
-  onChange,
-  inheritLabel,
-}: {
-  value: AgentDefaults;
-  onChange: (value: AgentDefaults) => void;
-  inheritLabel: string;
-}) {
-  const backends = useBackends().filter(
-    (b) => b.enabled || b.id === value.backendId,
-  );
+type AgentFieldsProps =
+  | {
+      mode: "start";
+      value: AgentDefaults;
+      onChange: (value: AgentDefaults) => void;
+      inheritLabel: string;
+    }
+  | {
+      mode: "task";
+      value: TaskAgentSettings;
+      onChange: (value: TaskAgentSettings) => void;
+      inheritLabel: string;
+    };
+
+// Start-time choices may include an agent. Saved task settings deliberately
+// inherit the backend from Settings > Chat > Task chat.
+export default function AgentFields(props: AgentFieldsProps) {
+  const { mode, value, inheritLabel } = props;
+  const backends = useBackends();
   const modelsByBackend = useBackendModels();
   const catalog = useAcpAgentCatalog();
-  const backend = backends.find((b) => b.id === value.backendId);
+  const taskChatBackendId = usePreference("taskChatDefaultBackend");
+  const defaultBackendId = useDefaultBackendId();
+  const configuredBackend = backends.find(
+    (b) => b.id === taskChatBackendId && b.enabled,
+  );
+  const taskDefaultBackendId = configuredBackend?.id ?? defaultBackendId;
+  const backendId =
+    mode === "start"
+      ? (value.backendId ?? taskDefaultBackendId)
+      : taskDefaultBackendId;
+  const backend = backends.find(
+    (b) => b.id === backendId && (b.enabled || mode === "start"),
+  );
   const acp =
     backend?.kind === "acp"
       ? catalog.find((c) => c.id === backend.id)
@@ -103,87 +128,148 @@ export default function AgentFields({
       : NATIVE_THINKING.map((t) => ({ value: t, name: t }));
   const modes = acp?.modeOptions?.options;
 
-  const set = (patch: Partial<AgentDefaults>) =>
-    onChange({ ...value, ...patch });
+  const set = (patch: Partial<TaskAgentSettings>) => {
+    if (mode === "start") {
+      props.onChange({ ...value, ...patch });
+    } else {
+      props.onChange({
+        model: value.model ?? null,
+        thinking: value.thinking ?? null,
+        agentMode: value.agentMode ?? null,
+        permissionMode: value.permissionMode ?? null,
+        ...patch,
+      });
+    }
+  };
 
-  return (
-    <MetadataList>
-      <MetadataListItem label="Agent">
+  const fields: [string, ReactNode][] = [
+    [
+      "Model",
+      backend?.kind === "openAiCompatible" ? (
+        <TextInput
+          key="Model"
+          label="Model"
+          isLabelHidden
+          size="sm"
+          width="100%"
+          value={value.model ?? ""}
+          onChange={(model) => set({ model: model || null })}
+          placeholder={
+            mode === "task" || !value.backendId
+              ? inheritLabel
+              : backend.model || "Model id"
+          }
+        />
+      ) : (
         <OptionSelect
-          label="Agent"
-          icon={Cpu}
-          value={value.backendId}
+          key="Model"
+          label="Model"
+          icon={Sparkles}
+          value={value.model}
+          unsetLabel={
+            mode === "task" || !value.backendId ? inheritLabel : agentDefault
+          }
+          options={modelOptions}
+          disabled={!backend}
+          width={mode === "task" ? "100%" : undefined}
+          onChange={(model) => set({ model })}
+        />
+      ),
+    ],
+    [
+      "Thinking",
+      <OptionSelect
+        key="Thinking"
+        label="Thinking"
+        icon={Lightbulb}
+        value={value.thinking}
+        unsetLabel={
+          mode === "task" || !value.backendId ? inheritLabel : agentDefault
+        }
+        options={thinkingOptions}
+        disabled={!backend || thinkingOptions.length === 0}
+        width={mode === "task" ? "100%" : undefined}
+        onChange={(thinking) => set({ thinking })}
+      />,
+    ],
+    [
+      "Permission",
+      modes ? (
+        <OptionSelect
+          key="Permission"
+          label="Permission"
+          icon={ShieldCheck}
+          value={value.agentMode}
+          unsetLabel={
+            mode === "task" || !value.backendId ? inheritLabel : agentDefault
+          }
+          options={modes.map((m) => ({ value: m.value, name: m.name }))}
+          width={mode === "task" ? "100%" : undefined}
+          onChange={(agentMode) => set({ agentMode })}
+        />
+      ) : (
+        <OptionSelect
+          key="Permission"
+          label="Permission"
+          icon={ShieldCheck}
+          value={value.permissionMode}
           unsetLabel={inheritLabel}
-          options={backends.map((b) => ({ value: b.id, name: b.label }))}
-          onChange={(backendId) =>
-            onChange({
-              backendId,
-              model: null,
-              thinking: null,
-              agentMode: null,
-              permissionMode: value.permissionMode,
+          options={ASK_BYPASS}
+          width={mode === "task" ? "100%" : undefined}
+          onChange={(permissionMode) =>
+            set({
+              permissionMode: permissionMode as "ask" | "bypass" | null,
             })
           }
         />
-      </MetadataListItem>
-      <MetadataListItem label="Model">
-        {backend?.kind === "openAiCompatible" ? (
-          <TextInput
-            label="Model"
-            isLabelHidden
-            size="sm"
-            width="100%"
-            value={value.model ?? ""}
-            onChange={(model) => set({ model: model || null })}
-            placeholder={backend.model || "Model id"}
-          />
-        ) : (
-          <OptionSelect
-            label="Model"
-            icon={Sparkles}
-            value={value.model}
-            unsetLabel={backend ? agentDefault : inheritLabel}
-            options={modelOptions}
-            disabled={!backend}
-            onChange={(model) => set({ model })}
-          />
-        )}
-      </MetadataListItem>
-      <MetadataListItem label="Thinking">
-        <OptionSelect
-          label="Thinking"
-          icon={Lightbulb}
-          value={value.thinking}
-          unsetLabel={backend ? agentDefault : inheritLabel}
-          options={thinkingOptions}
-          disabled={!backend || thinkingOptions.length === 0}
-          onChange={(thinking) => set({ thinking })}
-        />
-      </MetadataListItem>
-      <MetadataListItem label="Permission">
-        {modes ? (
-          <OptionSelect
-            label="Permission"
-            icon={ShieldCheck}
-            value={value.agentMode}
-            unsetLabel={agentDefault}
-            options={modes.map((m) => ({ value: m.value, name: m.name }))}
-            onChange={(agentMode) => set({ agentMode })}
-          />
-        ) : (
-          <OptionSelect
-            label="Permission"
-            icon={ShieldCheck}
-            value={value.permissionMode}
-            unsetLabel={inheritLabel}
-            options={ASK_BYPASS}
-            onChange={(permissionMode) =>
-              set({ permissionMode: permissionMode as "ask" | "bypass" | null })
-            }
-          />
-        )}
-      </MetadataListItem>
-    </MetadataList>
+      ),
+    ],
+  ];
+
+  return (
+    <>
+      {mode === "start" && (
+        <MetadataList>
+          <MetadataListItem label="Agent">
+            <OptionSelect
+              label="Agent"
+              icon={Cpu}
+              value={value.backendId}
+              unsetLabel={inheritLabel}
+              options={backends
+                .filter((b) => b.enabled || b.id === value.backendId)
+                .map((b) => ({ value: b.id, name: b.label }))}
+              onChange={(backendId) =>
+                props.onChange({
+                  ...value,
+                  backendId,
+                  model: null,
+                  thinking: null,
+                  agentMode: null,
+                })
+              }
+            />
+          </MetadataListItem>
+          {fields.map(([label, control]) => (
+            <MetadataListItem key={label} label={label}>
+              {control}
+            </MetadataListItem>
+          ))}
+        </MetadataList>
+      )}
+      {mode === "task" && (
+        <HStack gap={1} width="100%" vAlign="start">
+          {fields.map(([label, control]) => (
+            <VStack key={label} gap={1} width="33%">
+              <Text type="supporting" color="secondary">
+                {label}
+              </Text>
+              {control}
+            </VStack>
+          ))}
+        </HStack>
+      )}
+    </>
   );
 }
 
@@ -226,21 +312,13 @@ export function AgentSummary({
   );
 }
 
-// The agent a task starts with before the app-wide defaults: the task's
-// own over the board's, the same way Rust's `board::lifecycle::
-// resolve_agent` does it (without an explicit layer).
-export function resolveAgent(
-  task: AgentDefaults,
-  board: AgentDefaults,
-): AgentDefaults {
-  const chooser = task.backendId ? task : board.backendId ? board : null;
-  const pick = (key: "model" | "thinking" | "agentMode") =>
-    chooser ? (chooser[key] ?? null) : (task[key] ?? board[key] ?? null);
+// Settings saved on a task; the backend always comes from the current task
+// chat settings or the app's default agent.
+export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
   return {
-    backendId: chooser?.backendId ?? null,
-    model: pick("model"),
-    thinking: pick("thinking"),
-    agentMode: pick("agentMode"),
-    permissionMode: task.permissionMode ?? board.permissionMode ?? null,
+    model: task.model ?? null,
+    thinking: task.thinking ?? null,
+    agentMode: task.agentMode ?? null,
+    permissionMode: task.permissionMode ?? null,
   };
 }

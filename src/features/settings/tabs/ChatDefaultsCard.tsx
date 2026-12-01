@@ -44,7 +44,7 @@ const FALLBACK_NOTE: Record<Role, string> = {
   subAgent:
     "Uses the parent chat's provider and model, unless the call names an agent.",
   taskChat:
-    "Uses the task's own agent if it sets one, else the board's, else the app's default agent (the last one picked in any chat).",
+    "Task overrides win; otherwise uses the app's default agent and any task-chat model, thinking and permission defaults.",
 };
 
 // One chat type's global defaults: the same three pickers as the chat's
