@@ -12,6 +12,7 @@ import {
   Fingerprint,
   Info,
   Keyboard,
+  Lightbulb,
   ListCollapse,
   MessagesSquare,
   MoveVertical,
@@ -151,6 +152,13 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Fold a finished turn into one Worked for row",
     panel: "chat",
     icon: ListCollapse,
+  },
+  {
+    title: "New-thread hints",
+    description: "Show a tip when a new thread opens",
+    panel: "chat",
+    icon: Lightbulb,
+    keywords: "tips suggestions hide",
   },
   {
     title: "Max chat box height",

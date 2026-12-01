@@ -1,25 +1,21 @@
 // Agents: every configured backend as a settings row — external ACP agents in
 // one card, the built-in providers (Ollama, OpenAI-compatible) in another.
-// Each row has an on/off Switch and a MoreMenu (Make default, Edit, Delete);
-// the default agent carries a "Default" token. "Add an agent" is a menu of the
-// three kinds; Add and Edit swap the panel for that kind's form. Which loop a
+// Each row has an on/off Switch and a MoreMenu (Edit, Delete). The setup card
+// has a button per kind; Add and Edit swap the panel for that kind's form. Which loop a
 // backend runs on is otherwise not shown — to the user each is "an agent",
 // the same framing the chat bar's picker uses.
 import { Button } from "@astryxdesign/core/Button";
-import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
-import { Icon, type IconType } from "@astryxdesign/core/Icon";
+import type { IconType } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Token } from "@astryxdesign/core/Token";
 import {
   Box,
   Cloud,
   KeyRound,
   Link,
-  Plus,
   Server,
   SquareTerminal,
   Tag,
@@ -28,14 +24,14 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   deleteBackend,
   saveBackend,
-  setDefaultBackend,
   useBackends,
-  useDefaultBackendId,
   useKeyStorageError,
 } from "../../../data/backends";
 import { isEdited } from "../../../hooks/useDiscardGuard";
 import type { BackendConfig } from "../../../lib/tauriApi";
+import AgentSetupCard, { AddAgentButtons } from "../AgentSetupCard";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
+import SplitColumns from "../SplitColumns";
 
 type Kind = BackendConfig["kind"];
 
@@ -99,12 +95,15 @@ function FieldRow({
 
 export default function AgentsSettingsTab({
   onDirtyChange,
+  split = false,
 }: {
+  // Two columns: what to add on the left (the form replaces it), what's added
+  // on the right. Otherwise one column, add first.
+  split?: boolean;
   // Whether the Add / Edit form holds input that Save hasn't stored.
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const backends = useBackends();
-  const defaultBackendId = useDefaultBackendId();
   const keyStorageError = useKeyStorageError();
 
   const [view, setView] = useState<View>({ step: "list" });
@@ -206,6 +205,75 @@ export default function AgentsSettingsTab({
     }
     setView({ step: "list" });
   }
+
+  const agentRow = (c: BackendConfig) => {
+    return (
+      <SettingsRow
+        key={c.id}
+        title={c.label}
+        icon={KIND_META[c.kind].icon}
+        description={subtitle(c)}
+        control={
+          <HStack gap={2} vAlign="center">
+            <Switch
+              label={`Turn ${c.label} on`}
+              isLabelHidden
+              value={c.enabled}
+              onChange={(enabled) => void saveBackend({ ...c, enabled })}
+            />
+            <MoreMenu
+              size="sm"
+              label={`${c.label} options`}
+              items={[
+                { label: "Edit", onClick: () => startEdit(c) },
+                { type: "divider" as const },
+                {
+                  label: "Delete",
+                  variant: "destructive" as const,
+                  onClick: () => void deleteBackend(c.id),
+                },
+              ]}
+            />
+          </HStack>
+        }
+      />
+    );
+  };
+
+  const acp = backends.filter((b) => b.kind === "acp");
+  // Ollama connections first, then OpenAI-compatible APIs.
+  const providers = backends
+    .filter((b) => b.kind !== "acp")
+    .sort((a, b) => Number(a.kind !== "ollama") - Number(b.kind !== "ollama"));
+
+  const addCard = <AgentSetupCard onAdd={startAdd} />;
+  const added =
+    backends.length === 0 ? (
+      <Text type="supporting" color="secondary">
+        Nothing added yet.
+      </Text>
+    ) : (
+      <VStack gap={5}>
+        {acp.length > 0 && (
+          <SettingsCard title="External agents (ACP)">
+            {acp.map(agentRow)}
+          </SettingsCard>
+        )}
+        {providers.length > 0 && (
+          <SettingsCard title="Built-in providers">
+            {providers.map(agentRow)}
+          </SettingsCard>
+        )}
+      </VStack>
+    );
+  const note = (
+    <Text type="supporting" color="secondary">
+      New conversations start on the default agent (Settings → Chat); each
+      conversation remembers its own once you pick one from the chat bar. A
+      turned-off agent stays saved but is hidden from the chat bar and no longer
+      checked in the background.
+    </Text>
+  );
 
   if (view.step === "form") {
     const { kind, id } = view;
@@ -338,7 +406,7 @@ export default function AgentsSettingsTab({
         />,
       ];
     }
-    return (
+    const formView = (
       <VStack gap={5}>
         <SettingsCard title={`${id ? "Edit" : "Add"} ${KIND_META[kind].label}`}>
           {rows}
@@ -353,90 +421,19 @@ export default function AgentsSettingsTab({
         </HStack>
       </VStack>
     );
+    if (!split) return formView;
+    return <SplitColumns start={formView} end={added} />;
   }
 
-  const agentRow = (c: BackendConfig) => {
-    const isDefault = c.enabled && c.id === defaultBackendId;
-    return (
-      <SettingsRow
-        key={c.id}
-        title={c.label}
-        titleAccessory={isDefault ? <Token size="sm" label="Default" /> : null}
-        icon={KIND_META[c.kind].icon}
-        description={subtitle(c)}
-        control={
-          <HStack gap={2} vAlign="center">
-            <Switch
-              label={`Turn ${c.label} on`}
-              isLabelHidden
-              value={c.enabled}
-              onChange={(enabled) => void saveBackend({ ...c, enabled })}
-            />
-            <MoreMenu
-              size="sm"
-              label={`${c.label} options`}
-              items={[
-                ...(c.enabled && !isDefault
-                  ? [
-                      {
-                        label: "Make default",
-                        onClick: () => void setDefaultBackend(c.id),
-                      },
-                    ]
-                  : []),
-                { label: "Edit", onClick: () => startEdit(c) },
-                { type: "divider" as const },
-                {
-                  label: "Delete",
-                  variant: "destructive" as const,
-                  onClick: () => void deleteBackend(c.id),
-                },
-              ]}
-            />
-          </HStack>
-        }
-      />
-    );
-  };
-
-  const acp = backends.filter((b) => b.kind === "acp");
-  // Ollama connections first, then OpenAI-compatible APIs.
-  const providers = backends
-    .filter((b) => b.kind !== "acp")
-    .sort((a, b) => Number(a.kind !== "ollama") - Number(b.kind !== "ollama"));
-
+  if (split) {
+    return <SplitColumns start={addCard} end={added} />;
+  }
   return (
     <VStack gap={5}>
-      {acp.length > 0 && (
-        <SettingsCard title="External agents (ACP)">
-          {acp.map(agentRow)}
-        </SettingsCard>
-      )}
-      {providers.length > 0 && (
-        <SettingsCard title="Built-in providers">
-          {providers.map(agentRow)}
-        </SettingsCard>
-      )}
-      <HStack>
-        <DropdownMenu
-          button={{
-            label: "Add an agent",
-            icon: <Icon icon={Plus} size="sm" />,
-          }}
-          items={(Object.keys(KIND_META) as Kind[]).map((kind) => ({
-            label: KIND_META[kind].label,
-            description: KIND_META[kind].hint,
-            icon: <Icon icon={KIND_META[kind].icon} size="sm" />,
-            onClick: () => startAdd(kind),
-          }))}
-        />
-      </HStack>
-      <Text type="supporting" color="secondary">
-        The default agent is the one new conversations start with; each
-        conversation remembers its own once you pick one from the chat bar. A
-        turned-off agent stays saved but is hidden from the chat bar and no
-        longer checked in the background.
-      </Text>
+      <AgentSetupCard onAdd={startAdd} withButtons={false} hideAdded />
+      {backends.length > 0 && added}
+      <AddAgentButtons onAdd={startAdd} />
+      {note}
     </VStack>
   );
 }

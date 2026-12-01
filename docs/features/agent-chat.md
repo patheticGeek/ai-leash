@@ -17,8 +17,8 @@ conversation, task, or `spawn_sub_agent` choice always wins. These are global
 app preferences, not board or project settings. Each role picks an agent and
 model with the same pickers as the chat footer; the thinking and permission
 pickers follow that agent, showing its own levels and modes from the catalog
-AI Leash caches (no session is started), and Ask/Bypass for a native provider.
-"Backend default" (the empty value) leaves the agent, model, thinking and mode
+AI Leash caches (no session is started), plus Ask/Bypass for every agent.
+"<Agent>'s default" (the empty value, named after the default agent) leaves the agent, model, thinking and mode
 to whichever backend answers; a configured model, thinking level or mode only
 applies to its own agent. Permission defaults to Ask. A side chat with its own
 default agent no longer inherits its main chat's agent. A sub-agent default
@@ -43,6 +43,53 @@ which is a dropdown: it lists your recent projects (with their paths) and
 instead, so the worktree and branch bar under the message box switches to
 that project's checkout. **Add project…** opens the folder picker and starts
 the thread in the folder you add.
+
+**First-run setup.** A fresh install has no agents configured. On first
+launch a **Welcome to AI Leash** dialog opens. It can't be dismissed, and a
+stepper above its content shows three steps, with Back / Next buttons:
+
+1. **Agents** — explains that AI Leash drives the agent CLIs you already have
+   through their ACP mode (so they keep their own login and settings), and
+   shows the Settings → Agents page in two columns — what to add on the left
+   (an add form replaces it), what is already added on the right. The backend
+   command `detect_agent_clis`
+   looks on `PATH` for `claude`, `copilot` and `gemini`, and each one found
+   has an **Add** button that saves the matching ACP preset
+   (`acp-preset-claude-code`, `acp-preset-github-copilot`,
+   `acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
+   buttons adds a custom ACP command or a provider (the same row ends
+   Settings → Agents, where detected CLIs already added are left out). Next is
+   disabled until an agent or provider is enabled, and while an add form
+   holds unsaved input.
+2. **Chat** — the per-chat settings from Settings → Chat in two columns:
+   the default model, effort and permission for each kind of chat on the
+   left, and compose mode, message box height, collapse finished turns and
+   new-thread hints on the right.
+3. **Welcome** — four things worth knowing: staying in control of tool calls,
+   Actions, project boards, and `AGENTS.md`/memory/skills. **Get started**
+   sets `onboardingDone`. The dialog is the same size on every step.
+
+A **Default backend** setting tops the Chat step and Settings → Chat: a
+conversation with nothing configured starts on it, on that agent's own
+default model. It is stored in the backend registry (`set_default_backend`);
+until one is chosen, or if it is turned off or deleted, it is the first
+enabled ACP agent, else the first enabled backend. Chat types set to
+"<Agent>'s default" follow it, so their thinking and mode pickers show that
+agent's own levels and modes; changing it clears those types' saved model,
+effort and mode. Ask/Bypass sits beside the agent's mode for every agent.
+Any model picker's tooltip reads "Provider > Model".
+
+It only shows at launch when `onboardingDone` is unset and no agent is
+enabled. With no enabled agent the new-thread screen shows the setup card
+instead of a hint, and the card of detected CLIs also sits at the top of Settings → Agents while any is not yet added.
+
+**Hints.** Each time the screen opens it shows one random calm hint under
+the heading, with a link: agents and chat type, `/compact` summaries,
+collapsing finished turns, Actions, and turning hints off. The Actions hint
+link fills the message box with a request to find actions worth adding;
+the others open the relevant Settings panel. **Settings → Chat → New
+thread → Show hints** (`showNewThreadHints`, default on) turns them off
+globally.
 
 Under the message box and the worktree/branch bar, **The agent starts with**
 lists, as tokens, what AI Leash will fold into the agent's instructions for
@@ -265,10 +312,10 @@ The built-in agent can use either:
 
 Open Settings from the gear button and select **Agents**. External ACP agents
 and the built-in providers are listed in two groups, one row each, with the
-default agent marked **Default**. Use a row's **⋯** menu to **Make default**,
+installed agent CLIs offered as one-click presets. Use a row's **⋯** menu to
 **Edit** (for example the Ollama host or an API's base URL, key and model) or
-**Delete** it, and **Add an agent** to add an ACP agent, an Ollama server or an
-OpenAI-compatible API. Provider settings are used by the conversations that select
+**Delete** it, and **Add ACP agent**, **Add Ollama** or **Add OpenAI** to add
+one. Provider settings are used by the conversations that select
 that provider; the model or provider selection itself is still
 conversation-specific.
 
@@ -307,7 +354,7 @@ An external agent may expose additional controls:
   picker.
 - **Mode**: the agent's own permission modes, such as Claude Code's
   **Default**, **Accept Edits**, and **Plan Mode**. When an agent offers
-  modes, the permission picker shows them instead of Ask/Bypass (see
+  modes, the toolbar shows a mode picker beside Ask/Bypass (see
   [Work with tools safely](#work-with-tools-safely)).
 
 These controls are next to the main model/agent picker. Changing one affects
@@ -353,7 +400,8 @@ small buttons, **Allow once** first, then **Deny**, each showing its key.
 See [Tools and permissions](./tools.md#your-choices) for the keys.
 
 The permission mode picker in the chat bar offers the external agent's own
-modes when it has any (see above). Otherwise it has two choices:
+modes when it has any (see above), beside Ask/Bypass, which every
+conversation has:
 
 - **Ask**: request approval for edits, shell commands, and other actions that
   need permission.
@@ -361,10 +409,10 @@ modes when it has any (see above). Otherwise it has two choices:
   conversation. Use this only when you understand and trust the work the
   agent is performing.
 
-While an agent's own modes are shown, Ask/Bypass is not in effect: the agent
-decides from its mode when to ask, and every request it does send waits for
-your answer. A conversation's Ask/Bypass choice is kept, and applies again if
-you switch it to an agent or model without modes.
+Ask/Bypass is always in effect, next to an agent's own modes: the mode
+decides when the agent asks, and Bypass answers every request it does send
+without prompting you. (A mode that skips asking itself, such as Claude
+Code's bypass-permissions, never sends one.)
 
 An external agent uses the same approval prompt when it asks AI Leash for
 permission. Stopping a turn sends a cancellation request to the external

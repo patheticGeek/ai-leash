@@ -118,6 +118,11 @@ const styles = stylex.create({
     paddingInline: spacingVars["--spacing-2"],
   },
   searchContent: { width: "100cqw" },
+  // "No projects / chats yet", inset like the rows' text.
+  emptyNote: {
+    paddingInline: spacingVars["--spacing-2"],
+    paddingBlock: spacingVars["--spacing-2"],
+  },
   // The hairline between the sidebar and the rest of the window, full
   // height. AppShell draws one only in its `section` variant, which would
   // also drop the elevated variant's colours (#42), and the theme has no
@@ -1327,7 +1332,11 @@ export default function LeftBar({
         >
           <ScrollList isActive={!collapse.isCollapsed}>
             {projects.length === 0 && !collapse.isCollapsed && (
-              <Text type="supporting" color="secondary">
+              <Text
+                type="supporting"
+                color="secondary"
+                xstyle={styles.emptyNote}
+              >
                 No projects yet
               </Text>
             )}
@@ -1429,7 +1438,11 @@ export default function LeftBar({
             >
               <ScrollList isActive={!collapse.isCollapsed}>
                 {flatChats.length === 0 && !collapse.isCollapsed && (
-                  <Text type="supporting" color="secondary">
+                  <Text
+                    type="supporting"
+                    color="secondary"
+                    xstyle={styles.emptyNote}
+                  >
                     No chats yet
                   </Text>
                 )}

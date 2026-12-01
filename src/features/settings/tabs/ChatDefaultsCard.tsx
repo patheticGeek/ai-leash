@@ -2,7 +2,11 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
-import { useBackendModels, useBackends } from "../../../data/backends";
+import {
+  useBackendModels,
+  useBackends,
+  useDefaultBackendId,
+} from "../../../data/backends";
 import { usePreference, useSetPreferences } from "../../../data/preferences";
 import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
 import type { Preferences } from "../../../lib/tauriApi";
@@ -35,22 +39,22 @@ function patchFor(
   return patch as Partial<Preferences>;
 }
 
-// Where a chat's agent and model come from while "Backend default" is picked.
+// Where a chat's agent and model come from while the default is picked.
 const FALLBACK_NOTE: Record<Role, string> = {
-  sideChat:
-    "Uses the agent the main chat started on, with that agent's own default model.",
+  sideChat: "Uses the default agent, with its own default model.",
   projectChat:
-    "Uses the app's default agent (the last one picked in any chat), with its last-used or own default model.",
+    "Uses the default agent, with its last-used or own default model.",
   subAgent:
     "Uses the parent chat's provider and model, unless the call names an agent.",
-  taskChat:
-    "Task overrides win; otherwise uses the app's default agent and any task-chat model, thinking and permission defaults.",
+  taskChat: "Task overrides win; otherwise uses the default agent.",
 };
 
 // One chat type's global defaults: the same three pickers as the chat's
 // footer toolbar. Like the chat, the thinking and permission pickers follow
-// the picked agent — its own levels and modes, read from the catalog Rust
-// caches (no session needed) — and Ask/Bypass when it has none.
+// the agent that will answer (the picked one, else the default agent) — its
+// own levels and modes, read from the catalog Rust caches (no session needed).
+// Ask/Bypass is AI Leash's own approval and always shows: with Bypass it
+// answers every permission request itself, whatever mode the agent is in.
 export default function ChatDefaultsCard({
   title,
   description,
@@ -70,13 +74,21 @@ export default function ChatDefaultsCard({
   const modelsByBackend = useBackendModels();
   const catalog = useAcpAgentCatalog();
   const [modelOpen, setModelOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
 
+  // With the default picked, the agent that answers is the default
+  // agent, so its levels and modes are what the pickers offer.
+  const defaultBackendId = useDefaultBackendId();
+  const effectiveId = backendId || defaultBackendId;
+  const defaultLabel = `${
+    backends.find((b) => b.id === defaultBackendId)?.label ?? "Agent"
+  }'s default`;
   // Grouped by backend like the chat's model picker, from cached lists only.
   const modelOptions: PickerOption[] = [
     {
       key: DEFAULT_VALUE,
-      label: "Backend default",
+      label: defaultLabel,
       subtitle: "Whichever agent and model the chat starts with",
       section: "Default",
     },
@@ -119,10 +131,10 @@ export default function ChatDefaultsCard({
       ? optionKey(backendId, model || null)
       : optionKey(backendId, null)
     : DEFAULT_VALUE;
-  const config = backends.find((b) => b.id === backendId);
+  const config = backends.find((b) => b.id === effectiveId);
   const entry =
     config?.kind === "acp"
-      ? catalog.find((e) => e.id === backendId)
+      ? catalog.find((e) => e.id === effectiveId)
       : undefined;
   const effortOptions = entry?.effortOptions?.options;
   const modes = entry?.modeOptions?.options;
@@ -159,7 +171,7 @@ export default function ChatDefaultsCard({
               onSelect={selectModel}
               triggerLabel={
                 modelOptions.find((o) => o.key === activeKey)?.label ??
-                "Backend default"
+                defaultLabel
               }
               open={modelOpen}
               onOpenChange={setModelOpen}
@@ -180,7 +192,7 @@ export default function ChatDefaultsCard({
                 }
               />
             )}
-            {modes ? (
+            {modes && (
               <PermissionModePopover
                 options={[
                   {
@@ -203,21 +215,20 @@ export default function ChatDefaultsCard({
                   )
                 }
                 warn={false}
-                open={permissionOpen}
-                onOpenChange={setPermissionOpen}
-              />
-            ) : (
-              <PermissionModePopover
-                options={ASK_BYPASS_OPTIONS}
-                value={permission}
-                onSelect={(value) =>
-                  setPreferences(patchFor(kind, { Permission: value }))
-                }
-                warn={permission === "bypass"}
-                open={permissionOpen}
-                onOpenChange={setPermissionOpen}
+                open={modeOpen}
+                onOpenChange={setModeOpen}
               />
             )}
+            <PermissionModePopover
+              options={ASK_BYPASS_OPTIONS}
+              value={permission}
+              onSelect={(value) =>
+                setPreferences(patchFor(kind, { Permission: value }))
+              }
+              warn={permission === "bypass"}
+              open={permissionOpen}
+              onOpenChange={setPermissionOpen}
+            />
           </HStack>
           {!backendId && (
             <Text type="supporting" size="xsm" color="secondary">

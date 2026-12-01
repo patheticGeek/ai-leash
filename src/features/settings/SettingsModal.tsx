@@ -287,7 +287,11 @@ function SettingsSideNav({
 export default function SettingsModal() {
   const open = useAppStore((s) => s.settingsModalOpen);
   const setOpen = useAppStore((s) => s.setSettingsModalOpen);
-  const [active, setActive] = useState<PanelId>("agents");
+  const requestedPanel = useAppStore((s) => s.settingsPanel);
+  const [active, setActive] = useState<PanelId>(requestedPanel);
+  useEffect(() => {
+    if (open) setActive(requestedPanel);
+  }, [open, requestedPanel]);
   const search = useSettingsSearch(setActive);
   const titleId = useId();
   const config = panelConfig(active);

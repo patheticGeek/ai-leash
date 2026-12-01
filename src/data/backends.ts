@@ -109,9 +109,24 @@ export function useKeyStorageError(): string | null {
   return useRegistry().keyStorageError ?? null;
 }
 
-/** The backend a brand-new conversation starts on. */
+/**
+ * The backend a conversation starts on when nothing else picks one: the one
+ * chosen in Settings, else the first enabled external (ACP) agent, else the
+ * first enabled backend.
+ */
+export function defaultBackendId(registry: {
+  backends: BackendConfig[];
+  defaultBackendId: string;
+}): string {
+  const enabled = registry.backends.filter((b) => b.enabled);
+  if (enabled.some((b) => b.id === registry.defaultBackendId)) {
+    return registry.defaultBackendId;
+  }
+  return (enabled.find((b) => b.kind === "acp") ?? enabled[0])?.id ?? "";
+}
+
 export function useDefaultBackendId(): string {
-  return useRegistry().defaultBackendId;
+  return defaultBackendId(useRegistry());
 }
 
 /** For code outside React. Only valid after `bootBackends`. */
@@ -132,13 +147,13 @@ export async function saveBackend(config: BackendConfig): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: qk.backend(config.id) });
 }
 
+export async function setDefaultBackend(id: string): Promise<void> {
+  applyRegistry(await api.setDefaultBackend(id));
+}
+
 export async function deleteBackend(id: string): Promise<void> {
   applyRegistry(await api.deleteBackend(id));
   queryClient.removeQueries({ queryKey: qk.backend(id) });
-}
-
-export async function setDefaultBackend(id: string): Promise<void> {
-  applyRegistry(await api.setDefaultBackend(id));
 }
 
 // The payload is the whole registry, so it replaces the cache outright —
@@ -275,6 +290,11 @@ const ACP_PRESETS = [
     id: "acp-preset-github-copilot",
     label: "GitHub Copilot",
     launchCommand: "copilot --acp",
+  },
+  {
+    id: "acp-preset-gemini",
+    label: "Gemini CLI",
+    launchCommand: "gemini --experimental-acp",
   },
 ];
 

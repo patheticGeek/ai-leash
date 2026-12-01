@@ -176,6 +176,9 @@ interface ChatComposerProps {
   // the box growing, a banner appearing) so the transcript above can leave
   // exactly that much room at its bottom instead of guessing.
   onHeightChange: (height: number) => void;
+  // Text to put in the message box (a new object each time), from a
+  // new-thread hint.
+  prefill?: { text: string } | null;
 }
 
 // The whole bottom dock of a conversation, top to bottom: the banner stack
@@ -210,6 +213,7 @@ export default function ChatComposer({
   onStop,
   onError,
   onHeightChange,
+  prefill = null,
 }: ChatComposerProps) {
   const composeMode = usePreference("composeMode");
   const dockRef = useElementHeight<HTMLDivElement>(onHeightChange);
@@ -217,13 +221,16 @@ export default function ChatComposer({
   const composerRef = useRef<HTMLDivElement>(null);
   const { input, setInput, setInputValue, textareaRef } =
     useChatInput(sessionId);
+  // A new-thread hint put text in the box: fill it and focus.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new prefill object
+  useEffect(() => {
+    if (!prefill) return;
+    setInputValue(prefill.text);
+    textareaRef.current?.focus();
+  }, [prefill]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
   useComposerFocusRequest(textareaRef, takesFocusRequests);
-  const permissions = useSessionPermissions(
-    sessionId,
-    !!session.modeOptions,
-    onError,
-  );
+  const permissions = useSessionPermissions(sessionId, onError);
   const elicitation = useSessionElicitation(sessionId, onError);
   // A queued message was asked about when it was queued, so it goes as is.
   const queue = useMessageQueue(

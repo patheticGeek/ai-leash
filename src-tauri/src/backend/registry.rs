@@ -18,8 +18,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-pub const DEFAULT_OLLAMA_ID: &str = "ollama-default";
-
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendConfig {
@@ -122,41 +120,13 @@ pub struct Registry {
     pub default_backend_id: String,
 }
 
+/// A fresh install has no agents: the first-run setup dialog detects the
+/// agent CLIs on `PATH` and adds the ones the user picks.
 impl Default for Registry {
     fn default() -> Self {
-        let backend = |id: &str, label: &str, kind| BackendConfig {
-            id: id.into(),
-            label: label.into(),
-            enabled: true,
-            kind,
-        };
         Registry {
-            backends: vec![
-                backend(
-                    DEFAULT_OLLAMA_ID,
-                    "Ollama",
-                    BackendKind::Ollama {
-                        host: "localhost:11434".into(),
-                        model: String::new(),
-                    },
-                ),
-                backend(
-                    "acp-preset-claude-code",
-                    "Claude Code",
-                    BackendKind::Acp {
-                        launch_command: "npx -y @agentclientprotocol/claude-agent-acp@latest"
-                            .into(),
-                    },
-                ),
-                backend(
-                    "acp-preset-github-copilot",
-                    "GitHub Copilot",
-                    BackendKind::Acp {
-                        launch_command: "copilot --acp".into(),
-                    },
-                ),
-            ],
-            default_backend_id: DEFAULT_OLLAMA_ID.into(),
+            backends: Vec::new(),
+            default_backend_id: String::new(),
         }
     }
 }
@@ -166,25 +136,24 @@ impl Registry {
         self.backends.iter().find(|b| b.id == id)
     }
 
-    /// Points `default_backend_id` at an enabled backend if it doesn't
-    /// already — the first Ollama, then OpenAI-compatible, then ACP one.
+    /// Keeps the chosen `default_backend_id` while it is an enabled backend;
+    /// otherwise falls back to the first enabled ACP agent, else the first
+    /// enabled backend ("" with none).
     fn reconciled(mut self) -> Self {
-        let usable = |id: &str| self.get(id).is_some_and(|b| b.enabled);
-        if !usable(&self.default_backend_id) {
-            let rank = |b: &BackendConfig| match b.kind {
-                BackendKind::Ollama { .. } => 0,
-                BackendKind::OpenAiCompatible { .. } => 1,
-                BackendKind::Acp { .. } => 2,
-            };
-            if let Some(first) = self
-                .backends
-                .iter()
-                .filter(|b| b.enabled)
-                .min_by_key(|b| rank(b))
-            {
-                self.default_backend_id = first.id.clone();
-            }
+        if self
+            .get(&self.default_backend_id)
+            .is_some_and(|b| b.enabled)
+        {
+            return self;
         }
+        let first_acp = self
+            .backends
+            .iter()
+            .find(|b| b.enabled && matches!(b.kind, BackendKind::Acp { .. }));
+        self.default_backend_id = first_acp
+            .or_else(|| self.backends.iter().find(|b| b.enabled))
+            .map(|b| b.id.clone())
+            .unwrap_or_default();
         self
     }
 
@@ -523,8 +492,8 @@ pub fn delete_backend(app: AppHandle, id: String) -> Result<RegistryView, String
 #[tauri::command]
 pub fn set_default_backend(app: AppHandle, id: String) -> Result<RegistryView, String> {
     update(&app, |r| {
-        if r.get(&id).is_none() {
-            return Err(format!("no backend with id {id:?}"));
+        if !r.get(&id).is_some_and(|b| b.enabled) {
+            return Err(format!("no enabled backend with id {id:?}"));
         }
         r.default_backend_id = id;
         Ok(())
@@ -582,6 +551,13 @@ pub async fn check_backend_connection(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_fresh_install_has_no_agents() {
+        let fresh = Registry::default().reconciled();
+        assert!(fresh.backends.is_empty());
+        assert!(fresh.default_backend_id.is_empty());
+    }
+
     fn ollama(id: &str, enabled: bool, model: &str) -> BackendConfig {
         BackendConfig {
             id: id.into(),
@@ -621,9 +597,21 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_or_disabled_default_falls_back_to_the_first_enabled_native() {
+    fn the_chosen_default_is_kept_else_the_first_enabled_acp_agent_or_backend() {
         let registry = Registry {
-            backends: vec![acp("a"), ollama("off", false, ""), ollama("on", true, "")],
+            backends: vec![ollama("o", true, ""), acp("a")],
+            default_backend_id: "o".into(),
+        }
+        .reconciled();
+        assert_eq!(registry.default_backend_id, "o");
+        let registry = Registry {
+            backends: vec![ollama("o", true, ""), acp("a")],
+            default_backend_id: String::new(),
+        }
+        .reconciled();
+        assert_eq!(registry.default_backend_id, "a");
+        let registry = Registry {
+            backends: vec![ollama("off", false, ""), ollama("on", true, "")],
             default_backend_id: "gone".into(),
         }
         .reconciled();

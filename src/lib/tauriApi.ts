@@ -68,6 +68,8 @@ export interface Preferences {
   composeMode: boolean;
   composerMaxRows: number;
   collapseFinishedTurns: boolean;
+  showNewThreadHints: boolean;
+  onboardingDone: boolean;
   ideCommand: string;
   debugModeEnabled: boolean;
   debugShowIds: boolean;
@@ -145,6 +147,13 @@ export interface BackendRegistry {
   keyStorageError?: string | null;
   backends: BackendConfig[];
   defaultBackendId: string;
+}
+
+export interface DetectedAgentCli {
+  id: string;
+  label: string;
+  command: string;
+  installed: boolean;
 }
 
 export interface PersistedToolCall {
@@ -642,6 +651,7 @@ export const api = {
   getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
   setPreferences: (patch: Partial<Preferences>) =>
     invoke<Preferences>("set_preferences", { patch }),
+  detectAgentClis: () => invoke<DetectedAgentCli[]>("detect_agent_clis"),
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.

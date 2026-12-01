@@ -30,6 +30,10 @@ pub struct Preferences {
     /// Folds a finished turn's thinking/tool calls/intermediate text into
     /// one "Worked for" row above its final reply.
     pub collapse_finished_turns: bool,
+    /// Shows the rotating suggestions on a new-thread landing.
+    pub show_new_thread_hints: bool,
+    /// The first-run setup dialog was finished or skipped.
+    pub onboarding_done: bool,
     /// CLI launcher the title bar's "Open in IDE" button runs.
     pub ide_command: String,
     /// Gates ACP event capture and the floating devtools icon.
@@ -88,6 +92,8 @@ impl Default for Preferences {
             compose_mode: false,
             composer_max_rows: 6,
             collapse_finished_turns: true,
+            show_new_thread_hints: true,
+            onboarding_done: false,
             ide_command: "code".to_string(),
             debug_mode_enabled: false,
             debug_show_ids: false,
@@ -298,6 +304,15 @@ mod tests {
             next.composer_max_rows,
             Preferences::default().composer_max_rows
         );
+    }
+
+    #[test]
+    fn new_thread_hints_default_on_and_can_be_turned_off() {
+        assert!(Preferences::default().show_new_thread_hints);
+        let next = Preferences::default()
+            .merged(json!({ "showNewThreadHints": false }))
+            .unwrap();
+        assert!(!next.show_new_thread_hints);
     }
 
     #[test]

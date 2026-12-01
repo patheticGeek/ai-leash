@@ -91,6 +91,12 @@ export default function ModelPickerPopover({
     [options],
   );
 
+  // "Provider > Model", so the same model name from two providers is told apart.
+  const active = options.find((o) => o.key === activeKey);
+  const tooltip =
+    dangerMessage ??
+    (active ? `${active.section} > ${triggerLabel}` : undefined);
+
   return (
     <Popover
       isOpen={open}
@@ -143,7 +149,7 @@ export default function ModelPickerPopover({
             <Bot size={14} />
           )
         }
-        tooltip={dangerMessage ?? undefined}
+        tooltip={tooltip}
         isDisabled={disabled}
         xstyle={styles.trigger}
       />

@@ -150,6 +150,7 @@ pub fn run() {
             fonts::list_system_fonts,
             preferences::get_preferences,
             preferences::set_preferences,
+            commands::detect_agent_clis,
             git::list_git_branches,
             git::list_git_worktrees,
             git::get_current_git_branch,
