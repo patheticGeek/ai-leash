@@ -65,6 +65,9 @@ Ordered: when two conflict, the earlier one wins.
   width (`features/board/boardFit.ts`): when it runs short, fold the icon
   tools into one ⋯ `MoreMenu`, then drop labels; never wrap onto a second
   line.
+- A task's saved chat overrides use three equal columns in its details
+  rail: Model, Thinking and Permission. **Settings default** inherits
+  Settings > Chat > Task chat; the task settings do not choose a backend.
 
 ### Colour
 

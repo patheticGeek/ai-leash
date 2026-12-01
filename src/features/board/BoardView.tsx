@@ -737,14 +737,16 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
             icon={<Icon icon={Layers} size="sm" />}
             onClick={() => setEpicsOpen(true)}
           />
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="Board settings"
-            tooltip="Board settings"
-            icon={<Icon icon={Settings2} size="sm" />}
-            onClick={() => setSettingsOpen(true)}
-          />
+          {sharedCheckout && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="Board settings"
+              tooltip="Board settings"
+              icon={<Icon icon={Settings2} size="sm" />}
+              onClick={() => setSettingsOpen(true)}
+            />
+          )}
         </>
       ) : (
         <MoreMenu
@@ -766,11 +768,15 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
               icon: <Icon icon={Layers} size="sm" />,
               onClick: () => setEpicsOpen(true),
             },
-            {
-              label: "Board settings",
-              icon: <Icon icon={Settings2} size="sm" />,
-              onClick: () => setSettingsOpen(true),
-            },
+            ...(sharedCheckout
+              ? [
+                  {
+                    label: "Board settings",
+                    icon: <Icon icon={Settings2} size="sm" />,
+                    onClick: () => setSettingsOpen(true),
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -1019,7 +1025,6 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
         epics={epics}
         status={editing?.kind === "new" ? editing.status : undefined}
         epicId={editing?.kind === "new" ? editing.epicId : undefined}
-        boardDefaults={board?.agentDefaults ?? {}}
         sharedCheckout={sharedCheckout}
         onStartFailed={(message) =>
           setBoardError({ title: "Couldn't start the task", message })
@@ -1034,15 +1039,10 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
         onClose={() => setEditing(null)}
         projectRoot={projectRoot}
         epics={epics}
-        boardDefaults={board?.agentDefaults ?? {}}
         sharedCheckout={sharedCheckout}
         onFinish={(task) => finish(task, null)}
       />
-      <StartTaskDialog
-        task={starting}
-        boardDefaults={board?.agentDefaults ?? {}}
-        onClose={() => setStarting(null)}
-      />
+      <StartTaskDialog task={starting} onClose={() => setStarting(null)} />
       {finishDialog}
       <BoardSettingsDialog
         open={settingsOpen}

@@ -4,6 +4,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import {
   FolderTree,
   Keyboard,
+  Lightbulb,
   ListCollapse,
   MoveVertical,
   NotebookPen,
@@ -21,6 +22,7 @@ import { useCharacterCopy } from "../../../lib/characterCopy";
 import type { Preferences } from "../../../lib/tauriApi";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 import ChatDefaultsCard from "./ChatDefaultsCard";
+import DefaultAgentCard from "./DefaultAgentCard";
 
 const HEIGHT_OPTIONS = Array.from(
   { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
@@ -43,18 +45,47 @@ const TASK_CHAT_OPTIONS = [
   { value: "top", label: "Grouped at the top" },
   { value: "hide", label: "Hidden" },
 ];
-export default function ChatSettingsTab() {
+// The per-chat cards, shared with the first-run setup.
+export function ChatDefaultsCards() {
+  return (
+    <>
+      <DefaultAgentCard />
+      <SettingsCard title="Default model, effort and permission">
+        <ChatDefaultsCard
+          title="Side chat"
+          description="Used when a side chat has no explicit choice."
+          kind="sideChat"
+        />
+        <ChatDefaultsCard
+          title="Project chat"
+          description="Used when a project chat has no explicit choice."
+          kind="projectChat"
+        />
+        <ChatDefaultsCard
+          title="Sub-agent"
+          description="Used when a sub-agent has no explicit choice."
+          kind="subAgent"
+        />
+        <ChatDefaultsCard
+          title="Task and normal chat"
+          description="Used when a task or regular chat has no explicit choice."
+          kind="taskChat"
+        />
+      </SettingsCard>
+    </>
+  );
+}
+
+export function ChatBehaviourCards() {
   const copy = useCharacterCopy();
   const composeMode = usePreference("composeMode");
   const composerMaxRows = usePreference("composerMaxRows");
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
-  const sidebarLayout = usePreference("sidebarLayout");
-  const sidebarTaskChats = usePreference("sidebarTaskChats");
-  const handbackSummaries = usePreference("handbackSummaries");
+  const showNewThreadHints = usePreference("showNewThreadHints");
   const setPreferences = useSetPreferences();
 
   return (
-    <VStack gap={5}>
+    <>
       <SettingsCard title="Message box">
         <SettingsRow
           title="Compose mode"
@@ -105,28 +136,37 @@ export default function ChatSettingsTab() {
           }
         />
       </SettingsCard>
-      <SettingsCard title="Default model, effort and permission">
-        <ChatDefaultsCard
-          title="Side chat"
-          description="Used when a side chat has no explicit choice."
-          kind="sideChat"
-        />
-        <ChatDefaultsCard
-          title="Project chat"
-          description="Used when a project chat has no explicit choice."
-          kind="projectChat"
-        />
-        <ChatDefaultsCard
-          title="Sub-agent"
-          description="Used when a sub-agent has no explicit choice."
-          kind="subAgent"
-        />
-        <ChatDefaultsCard
-          title="Task and normal chat"
-          description="Used when a task or regular chat has no explicit choice."
-          kind="taskChat"
+      <SettingsCard title="New thread">
+        <SettingsRow
+          title="Show hints"
+          icon={Lightbulb}
+          description="A one-line tip under the heading each time a new thread opens."
+          control={
+            <Switch
+              label="Show hints"
+              isLabelHidden
+              value={showNewThreadHints}
+              onChange={(showNewThreadHints) =>
+                setPreferences({ showNewThreadHints })
+              }
+            />
+          }
         />
       </SettingsCard>
+    </>
+  );
+}
+
+export default function ChatSettingsTab() {
+  const sidebarLayout = usePreference("sidebarLayout");
+  const sidebarTaskChats = usePreference("sidebarTaskChats");
+  const handbackSummaries = usePreference("handbackSummaries");
+  const setPreferences = useSetPreferences();
+
+  return (
+    <VStack gap={5}>
+      <ChatBehaviourCards />
+      <ChatDefaultsCards />
       <SettingsCard title="Handing a task back">
         <SettingsRow
           title="Summarise work when a task is handed back"

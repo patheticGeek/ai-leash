@@ -7,6 +7,58 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetectedAgentCli {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+    pub installed: bool,
+}
+
+fn cli_is_available(executable: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    let checker = "where";
+    #[cfg(not(target_os = "windows"))]
+    let checker = "which";
+    std::process::Command::new(checker)
+        .arg(executable)
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+#[tauri::command]
+pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
+    [
+        (
+            "acp-preset-claude-code",
+            "Claude Code",
+            "npx -y @agentclientprotocol/claude-agent-acp@latest",
+            "claude",
+        ),
+        (
+            "acp-preset-github-copilot",
+            "GitHub Copilot",
+            "copilot --acp",
+            "copilot",
+        ),
+        (
+            "acp-preset-gemini",
+            "Gemini CLI",
+            "gemini --experimental-acp",
+            "gemini",
+        ),
+    ]
+    .into_iter()
+    .map(|(id, label, command, executable)| DetectedAgentCli {
+        id: id.into(),
+        label: label.into(),
+        command: command.into(),
+        installed: cli_is_available(executable),
+    })
+    .collect()
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DirEntryInfo {

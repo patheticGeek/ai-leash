@@ -681,6 +681,7 @@ mod tests {
                 ],
             })),
             mode_options: None,
+            discovering: false,
         }
     }
 

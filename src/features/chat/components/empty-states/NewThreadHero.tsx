@@ -1,13 +1,19 @@
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Folder, FolderPlus, Heart, Sparkles } from "lucide-react";
+import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
+import { useBackends } from "@/data/backends";
+import { usePreference } from "@/data/preferences";
+import AgentSetupCard from "@/features/settings/AgentSetupCard";
 import { CHARACTERS, useCharacterId } from "@/lib/character";
 import { useCharacterImage } from "@/lib/characterArtwork";
+import { pickHint } from "@/lib/newThreadHints";
 import { useAppStore } from "@/store";
 
 const ADD_PROJECT = "\0add-project";
@@ -81,12 +87,20 @@ function ProjectPicker({ projectRoot }: { projectRoot: string }) {
 // yet). `ChatPanel` lays out the column.
 export default function NewThreadHero({
   projectRoot,
+  onPrefill,
 }: {
   projectRoot: string;
+  // Puts text in the message box (the actions hint).
+  onPrefill: (text: string) => void;
 }) {
   const character = useCharacterId();
   const artwork = useCharacterImage(character);
   const selected = CHARACTERS.find((item) => item.id === character);
+  const showHints = usePreference("showNewThreadHints");
+  const noAgent = !useBackends().some((b) => b.enabled);
+  const openSettings = useAppStore((s) => s.openSettings);
+  // One hint per opening of the screen.
+  const [hint] = useState(() => pickHint());
   return (
     <VStack gap={selected || artwork ? 2 : 1}>
       {artwork && (
@@ -105,6 +119,22 @@ export default function NewThreadHero({
       {selected && (
         <Text type="supporting" color="secondary">
           {selected.greeting}
+        </Text>
+      )}
+      {noAgent && <AgentSetupCard onAdd={() => openSettings("agents")} />}
+      {showHints && !noAgent && (
+        <Text type="supporting" color="secondary">
+          {hint.text}{" "}
+          <Link
+            type="supporting"
+            onClick={() =>
+              hint.prefill
+                ? onPrefill(hint.prefill)
+                : openSettings(hint.panel === "agents" ? "agents" : "chat")
+            }
+          >
+            {hint.linkLabel}
+          </Link>
         </Text>
       )}
     </VStack>

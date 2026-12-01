@@ -305,9 +305,8 @@ fn v6_project_boards(conn: &Connection) {
     .expect("failed to create project board tables");
 }
 
-/// Which agent a board task's chat starts with — per task, and per project
-/// as the board's default. A small JSON object (`db::AgentDefaults`), since
-/// its parts only mean anything together (a model belongs to a backend).
+/// Task-chat overrides. The project column is retained for existing
+/// databases, but board-level agent defaults are no longer consulted.
 fn v7_agent_defaults(conn: &Connection) {
     conn.execute_batch(
         "

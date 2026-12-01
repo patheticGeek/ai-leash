@@ -105,6 +105,9 @@ export default function ChatPanel({
   const generating = generatingState.active && !generatingState.autonomous;
 
   const [chatError, setChatError] = useState<string | null>(null);
+  const [newThreadPrefill, setNewThreadPrefill] = useState<{
+    text: string;
+  } | null>(null);
   // The composer floats over the bottom of the transcript; this is how much
   // room the transcript leaves for it (see `ChatComposer`'s `onHeightChange`).
   const [composerHeight, setComposerHeightState] = useState(lastComposerHeight);
@@ -390,7 +393,10 @@ export default function ChatPanel({
         xstyle={isNewThread ? styles.column : styles.contents}
       >
         {isNewThread ? (
-          <NewThreadHero projectRoot={projectRoot} />
+          <NewThreadHero
+            projectRoot={projectRoot}
+            onPrefill={(text) => setNewThreadPrefill({ text })}
+          />
         ) : (
           <VStack xstyle={styles.transcript}>
             <UiSendContext.Provider value={uiSend}>
@@ -456,6 +462,7 @@ export default function ChatPanel({
           onStop={stop}
           onError={setChatError}
           onHeightChange={setComposerHeight}
+          prefill={isNewThread ? newThreadPrefill : null}
         />
         {/* Always mounted, so a pending ask can't be left unanswered. */}
         <TakeOverDialog

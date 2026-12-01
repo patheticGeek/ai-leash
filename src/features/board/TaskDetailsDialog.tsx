@@ -26,7 +26,6 @@ import { qk } from "../../data/keys";
 import { useCharacterCopy } from "../../lib/characterCopy";
 import { useGenerating } from "../../lib/generatingQuery";
 import {
-  type AgentDefaults,
   api,
   type ConversationSummary,
   type Epic,
@@ -374,7 +373,6 @@ export default function TaskDetailsDialog({
   onClose,
   projectRoot,
   epics,
-  boardDefaults,
   sharedCheckout,
   onFinish,
 }: {
@@ -383,7 +381,6 @@ export default function TaskDetailsDialog({
   onClose: () => void;
   projectRoot: string;
   epics: Epic[];
-  boardDefaults: AgentDefaults;
   sharedCheckout: boolean;
   // Moving it to Done goes through here instead of a plain status change —
   // see `useFinishTask`.
@@ -428,7 +425,7 @@ export default function TaskDetailsDialog({
     setStarting(true);
     setError(null);
     try {
-      await startTaskWith(task, resolveAgent(task.agent, boardDefaults));
+      await startTaskWith(task, resolveAgent(task.agent));
     } catch (err) {
       setError(String(err));
     }
@@ -533,19 +530,19 @@ export default function TaskDetailsDialog({
         }
         rail={
           <>
-            <ModalSection title="Agent">
+            <ModalSection title="Task chat">
               {isStarted ? (
                 <AgentSummary conversation={conversation} />
               ) : (
                 <>
                   <AgentFields
+                    mode="task"
                     value={task.agent}
                     onChange={(agent) => save({ agent })}
-                    inheritLabel="Board default"
+                    inheritLabel="Settings default"
                   />
                   <Text type="supporting" color="secondary">
-                    Board default uses the board's settings when the task
-                    starts.
+                    Unset values use Settings &gt; Chat &gt; Task chat defaults.
                   </Text>
                 </>
               )}
