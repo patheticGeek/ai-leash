@@ -13,6 +13,7 @@ import {
 } from "../data/conversations";
 import { getPreferences } from "../data/preferences";
 import { chatDraftKey } from "../lib/chatDraft";
+import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
@@ -143,13 +144,19 @@ export const conversationSlice: StateCreator<
     get().hydratePermissionModeFromRows(rows);
   },
 
-  // Runs once at app startup in place of the old `restoreLastProject` —
-  // sets up the last-used project as a fresh "new thread" (so the title
-  // bar can show "{project} / new thread" and file tools work if a
-  // message is sent) without selecting any real, listed conversation.
+  // Restores the last active conversation when it still exists; otherwise
+  // sets up the last-used project as a fresh "new thread".
   initializeStartupSession: async () => {
     await get().loadAllConversations();
     const conversations = getConversations();
+    const lastActiveId = localStorage.getItem(LS_KEYS.lastActiveConversation);
+    if (lastActiveId && conversations.some((c) => c.id === lastActiveId)) {
+      await get().openConversation(lastActiveId);
+      return;
+    }
+    if (lastActiveId) {
+      localStorage.removeItem(LS_KEYS.lastActiveConversation);
+    }
     const { recentProjects } = get();
     if (recentProjects.length === 0) return;
     const lastConversation = [...conversations].sort(
@@ -235,10 +242,15 @@ export const conversationSlice: StateCreator<
         ...s.checkoutPathBySession,
         [id]: checkoutPath,
       };
-      if (prevSessionId) {
+      if (
+        prevSessionId &&
+        getConversations().some((c) => c.id === prevSessionId)
+      ) {
         panelStateByConversation[prevSessionId] = {
           panelTabs: prevPanelTabs,
           activePanelTabId: prevActivePanelTabId,
+          sidePanelOpen: get().sidePanelOpen,
+          rightPanelWidth: get().rightPanelWidth,
         };
         chatStateByConversation[prevSessionId] = {
           chatTabs: prevChatTabs,
@@ -256,12 +268,15 @@ export const conversationSlice: StateCreator<
         activePath: restoredActiveFile?.path ?? null,
         panelTabs: restored?.panelTabs ?? [],
         activePanelTabId: restored?.activePanelTabId ?? null,
+        sidePanelOpen: restored?.sidePanelOpen ?? s.defaultSidePanelOpen,
+        rightPanelWidth: restored?.rightPanelWidth ?? s.defaultRightPanelWidth,
         panelStateByConversation,
         chatTabs: restoredChat?.chatTabs ?? [PRIMARY_CHAT_TAB],
         activeChatTabId: restoredChat?.activeChatTabId ?? "primary",
         chatStateByConversation,
       };
     });
+    localStorage.setItem(LS_KEYS.lastActiveConversation, id);
     // An unsent new thread's tabs aren't kept, so its terminals end here.
     if (!prevSessionId) endTerminalTabs([...prevPanelTabs, ...prevChatTabs]);
 
@@ -344,10 +359,15 @@ export const conversationSlice: StateCreator<
     set((s) => {
       const panelStateByConversation = { ...s.panelStateByConversation };
       const chatStateByConversation = { ...s.chatStateByConversation };
-      if (prevSessionId) {
+      if (
+        prevSessionId &&
+        getConversations().some((c) => c.id === prevSessionId)
+      ) {
         panelStateByConversation[prevSessionId] = {
           panelTabs: prevPanelTabs,
           activePanelTabId: prevActivePanelTabId,
+          sidePanelOpen: get().sidePanelOpen,
+          rightPanelWidth: get().rightPanelWidth,
         };
         chatStateByConversation[prevSessionId] = {
           chatTabs: prevChatTabs,
@@ -364,12 +384,15 @@ export const conversationSlice: StateCreator<
         activePath: null,
         panelTabs: [],
         activePanelTabId: null,
+        sidePanelOpen: s.defaultSidePanelOpen,
+        rightPanelWidth: s.defaultRightPanelWidth,
         panelStateByConversation,
         chatTabs: [PRIMARY_CHAT_TAB],
         activeChatTabId: "primary",
         chatStateByConversation,
       };
     });
+    localStorage.removeItem(LS_KEYS.lastActiveConversation);
     // An unsent new thread's tabs aren't kept, so its terminals end here.
     if (!prevSessionId) endTerminalTabs([...prevPanelTabs, ...prevChatTabs]);
   },
@@ -446,6 +469,9 @@ export const conversationSlice: StateCreator<
     // `persistActiveSessionTabState` skipped them until now, since there
     // was no id to save them under.
     get().persistActiveSessionTabState();
+    if (get().activeSessionId === id) {
+      localStorage.setItem(LS_KEYS.lastActiveConversation, id);
+    }
     // This conversation just became real — persist the picks it carried
     // over from its draft. Only on the transition itself: an
     // already-listed conversation is a no-op above.
@@ -507,6 +533,9 @@ export const conversationSlice: StateCreator<
       // Best-effort, same as the draft read/write sites in ChatPanel.tsx.
     }
     removeConversation(id);
+    if (localStorage.getItem(LS_KEYS.lastActiveConversation) === id) {
+      localStorage.removeItem(LS_KEYS.lastActiveConversation);
+    }
     set((s) => {
       const checkoutPathBySession = { ...s.checkoutPathBySession };
       delete checkoutPathBySession[id];

@@ -29,7 +29,7 @@ import {
 } from "../lib/acpCatalogQuery";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { useGeneratingListener } from "../lib/generatingQuery";
-import { LS_KEYS } from "../lib/localStorageKeys";
+import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
 import { useAppStore } from "../store";
 import { PRIMARY_TAB_ID, PROJECT_CHAT_TAB_ID } from "../store/panelSlice";
@@ -115,7 +115,18 @@ function App() {
   // Collapsible: the sidebar folds to its icon rail (see `sidebarCollapse`).
   const leftBar = useResizableWidth(LS_KEYS.leftBarWidth, 260, 180, 420, true);
   const sidebarCollapse = useSidebarCollapse(leftBar);
-  const rightPanel = useResizableWidth(LS_KEYS.rightPanelWidth, 360, 240, 720);
+  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const rightPanelWidth = useAppStore((s) => s.rightPanelWidth);
+  const setRightPanelWidth = useAppStore((s) => s.setRightPanelWidth);
+  const rightPanel = useResizableWidth(
+    rightPanelWidthStorageKey(activeSessionId),
+    rightPanelWidth,
+    240,
+    720,
+    false,
+    undefined,
+    setRightPanelWidth,
+  );
 
   useEffect(() => {
     initializeStartupSession();
