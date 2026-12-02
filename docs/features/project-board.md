@@ -281,10 +281,10 @@ for projects without git.
 
 ## Finishing a task
 
-Drag a task to **Done**, or set its status to Done, when you're happy with
-it. That stops its chat if it's still working, marks the chat done, and
-removes the task's worktree. The branch is kept, so its commits stay
-reachable; merge or delete it as you usually would.
+Drag a task to **Done**, set its status to Done, or mark its chat Done when
+you're happy with it. That stops its chat if it's still working, marks the
+chat done, and removes the task's worktree. The branch is kept, so its
+commits stay reachable; merge or delete it as you usually would.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there

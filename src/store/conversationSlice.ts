@@ -463,14 +463,17 @@ export const conversationSlice: StateCreator<
   setConversationTitle: (id, title) =>
     patchConversation(id, (c) => ({ ...c, title })),
 
-  // Optimistic, then round-trips to the backend (unlike title, which the
-  // backend derives itself). Rolled back if the write fails, rather than
-  // leaving the sidebar showing a state that was never saved.
+  // Reopening is optimistic. Completion waits for the backend so a task
+  // chat cannot appear done before its task is finished.
   setConversationDone: async (id, done) => {
     const before = getConversations().find((c) => c.id === id)?.done;
-    patchConversation(id, (c) => ({ ...c, done }));
+    if (!done) patchConversation(id, (c) => ({ ...c, done }));
     try {
-      await api.setConversationDone(id, done);
+      const result = await api.setConversationDone(id, done);
+      if (result.outcome === "needsConfirmation") {
+        throw new Error("Finishing this task requires worktree confirmation");
+      }
+      if (done) patchConversation(id, (c) => ({ ...c, done }));
     } catch (e) {
       if (before !== undefined) {
         patchConversation(id, (c) => ({ ...c, done: before }));

@@ -76,6 +76,7 @@ import {
 import { conversationLabel, useConversations } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { PriorityBadge, STATUS_DOT } from "../features/board/TaskMeta";
+import { useFinishTask } from "../features/board/useFinishTask";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { formatDuration } from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
@@ -1002,6 +1003,7 @@ export default function LeftBar({
     null,
   );
   const setConversationDone = useAppStore((s) => s.setConversationDone);
+  const { finishConversation, dialog: finishDialog } = useFinishTask();
   const setSettingsModalOpen = useAppStore((s) => s.setSettingsModalOpen);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const collapsedProjects = useAppStore((s) => s.sidebarCollapsedProjects);
@@ -1166,7 +1168,7 @@ export default function LeftBar({
       isSelected={c.id === activeSessionId}
       onClick={() => openConversation(c.id)}
       onDelete={() => setPendingDelete(c)}
-      onMarkDone={() => setConversationDone(c.id, true)}
+      onMarkDone={() => finishConversation(c.id)}
     />
   );
 
@@ -1477,6 +1479,7 @@ export default function LeftBar({
         project={pendingRemove}
         onClose={() => setPendingRemove(null)}
       />
+      {finishDialog}
     </SideNav>
   );
 }

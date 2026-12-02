@@ -82,9 +82,11 @@ conversations; its files on disk aren't touched.
 
 A started task's chat is a normal conversation, listed in its project's
 group with the task's number (or grouped or hidden there — see the filter
-beside **Projects**). Moving the task to Done marks its chat done too. Deleting a
-task leaves its chat; deleting the chat leaves the task on the board, where
-it can be started again.
+beside **Projects**). Moving the task to Done marks its chat done too. Marking
+the chat Done also finishes the task, with the same worktree removal and
+confirmation as finishing it on the board. Marking the chat not done later
+does not reopen the task. Deleting a task leaves its chat; deleting the chat
+leaves the task on the board, where it can be started again.
 
 Messages and notes from other chats are saved in a conversation's
 transcript with their sender, so they come back after a restart like
