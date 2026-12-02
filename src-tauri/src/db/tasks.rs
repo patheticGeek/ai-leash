@@ -215,8 +215,13 @@ fn end_of_column(conn: &Connection, project_id: &str, status: &str) -> f64 {
 /// Stamps the timestamps a status change implies: the first move into
 /// `in_progress` starts the task, entering `done` completes it, and leaving
 /// `done` un-completes it.
-fn status_timestamps(conn: &Connection, task_id: &str, status: &str, ts: i64) {
-    let _ = conn.execute(
+fn status_timestamps(
+    conn: &Connection,
+    task_id: &str,
+    status: &str,
+    ts: i64,
+) -> Result<(), String> {
+    conn.execute(
         "UPDATE tasks SET
              started_at = CASE WHEN ?2 = 'in_progress' AND started_at IS NULL
                                THEN ?3 ELSE started_at END,
@@ -224,7 +229,9 @@ fn status_timestamps(conn: &Connection, task_id: &str, status: &str, ts: i64) {
                                  ELSE NULL END
          WHERE id = ?1",
         params![task_id, status, ts],
-    );
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn get_task_connection(conn: &Connection, task_id: &str) -> Option<Task> {
@@ -411,7 +418,7 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
         ],
     )
     .map_err(|e| e.to_string())?;
-    status_timestamps(&tx, &id, status, ts);
+    status_timestamps(&tx, &id, status, ts)?;
     tx.execute(
         "UPDATE tasks SET agent_defaults = ?2 WHERE id = ?1",
         params![id, agent.to_column()],
@@ -476,7 +483,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
     )
     .map_err(|e| e.to_string())?;
     if status != current.status {
-        status_timestamps(&conn, task_id, &status, ts);
+        status_timestamps(&conn, task_id, &status, ts)?;
     }
     if let Some(agent) = agent {
         conn.execute(
@@ -546,15 +553,24 @@ pub fn move_task(
     status: &str,
     before_id: Option<&str>,
 ) -> Result<Task, String> {
-    check(status, TASK_STATUSES, "status")?;
     let conn = db.0.lock().unwrap();
-    let current = get_task_connection(&conn, task_id).ok_or("no such task")?;
+    move_task_connection(&conn, task_id, status, before_id)
+}
+
+fn move_task_connection(
+    conn: &Connection,
+    task_id: &str,
+    status: &str,
+    before_id: Option<&str>,
+) -> Result<Task, String> {
+    check(status, TASK_STATUSES, "status")?;
+    let current = get_task_connection(conn, task_id).ok_or("no such task")?;
     let project_id = current.project_id.as_str();
-    let mut bounds = neighbours(&conn, project_id, status, task_id, before_id)?;
+    let mut bounds = neighbours(conn, project_id, status, task_id, before_id)?;
     if let (Some(prev), Some(next)) = bounds {
         if next - prev < MIN_GAP {
-            renumber_column(&conn, project_id, status);
-            bounds = neighbours(&conn, project_id, status, task_id, before_id)?;
+            renumber_column(conn, project_id, status);
+            bounds = neighbours(conn, project_id, status, task_id, before_id)?;
         }
     }
     let position = match bounds {
@@ -570,9 +586,40 @@ pub fn move_task(
     )
     .map_err(|e| e.to_string())?;
     if status != current.status {
-        status_timestamps(&conn, task_id, status, ts);
+        status_timestamps(conn, task_id, status, ts)?;
     }
-    get_task_connection(&conn, task_id).ok_or_else(|| "no such task".into())
+    get_task_connection(conn, task_id).ok_or_else(|| "no such task".into())
+}
+
+/// Complete the task and its linked conversation in one database commit.
+pub fn finish_task_records(
+    db: &Db,
+    task_id: &str,
+    before_id: Option<&str>,
+    expected_conversation: Option<&str>,
+) -> Result<Task, String> {
+    let mut conn = db.0.lock().unwrap();
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let current = get_task_connection(&tx, task_id).ok_or("no such task")?;
+    if expected_conversation.is_some()
+        && current.conversation_id.as_deref() != expected_conversation
+    {
+        return Err("the task's conversation has changed".into());
+    }
+    let task = move_task_connection(&tx, task_id, "done", before_id)?;
+    if let Some(id) = &task.conversation_id {
+        let changed = tx
+            .execute(
+                "UPDATE conversations SET done = 1 WHERE id = ?1",
+                params![id],
+            )
+            .map_err(|e| e.to_string())?;
+        if changed != 1 {
+            return Err("the task's conversation no longer exists".into());
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(task)
 }
 
 /// Links a task to the chat it was started in.
@@ -804,6 +851,91 @@ mod tests {
         let a = move_task(&db, &a.id, "review", None).unwrap();
         assert!(a.completed_at.is_none());
         assert!(a.started_at.is_some());
+    }
+
+    #[test]
+    fn finishing_task_commits_chat_and_task_together() {
+        let db = temp_db();
+        let task = create_task(&db, "/proj", new("a")).unwrap();
+        save_message(
+            &db,
+            "chat",
+            "/proj",
+            &ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+        set_task_conversation(&db, &task.id, Some("chat"), true);
+        move_task(&db, &task.id, "review", None).unwrap();
+        assert!(super::super::set_conversation_done(&db, "chat", true).is_err());
+        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+
+        assert!(finish_task_records(&db, &task.id, None, Some("different")).is_err());
+        assert!(finish_task_records(&db, &task.id, Some("missing"), Some("chat")).is_err());
+        assert_eq!(get_task(&db, &task.id).unwrap().status, "review");
+        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+
+        let done = finish_task_records(&db, &task.id, None, Some("chat")).unwrap();
+        assert_eq!(done.status, "done");
+        assert!(done.completed_at.is_some());
+        assert!(super::super::get_conversation(&db, "chat").unwrap().done);
+        super::super::set_conversation_done(&db, "chat", false).unwrap();
+        assert_eq!(get_task(&db, &task.id).unwrap().status, "done");
+        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+    }
+
+    #[test]
+    fn failed_chat_write_rolls_back_task_completion() {
+        let db = temp_db();
+        let task = create_task(&db, "/proj", new("a")).unwrap();
+        save_message(
+            &db,
+            "chat",
+            "/proj",
+            &ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+        set_task_conversation(&db, &task.id, Some("chat"), false);
+        {
+            let conn = db.0.lock().unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER reject_done BEFORE UPDATE OF done ON conversations
+                BEGIN SELECT RAISE(ABORT, 'rejected'); END;",
+            )
+            .unwrap();
+        }
+        assert!(finish_task_records(&db, &task.id, None, Some("chat")).is_err());
+        let task = get_task(&db, &task.id).unwrap();
+        assert_eq!(task.status, "todo");
+        assert!(task.completed_at.is_none());
+        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+    }
+
+    #[test]
+    fn ordinary_conversation_can_be_completed_and_reopened() {
+        let db = temp_db();
+        save_message(
+            &db,
+            "chat",
+            "/proj",
+            &ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+        super::super::set_conversation_done(&db, "chat", true).unwrap();
+        assert!(super::super::get_conversation(&db, "chat").unwrap().done);
+        super::super::set_conversation_done(&db, "chat", false).unwrap();
+        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
     }
 
     #[test]

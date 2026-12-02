@@ -517,7 +517,7 @@ async fn update_task(
     let mut task = db::update_task(&state.db, &task.id, patch)?;
     emit_board_changed(app, root, Some(&task.id), "updated");
     if to_done {
-        match lifecycle::finish(app, &task.id, None, false).await? {
+        match lifecycle::finish(app, &task.id, None, false, None).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
             lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
                 let mut lines = changes.uncommitted;

@@ -11,6 +11,7 @@ interface Pending {
   task: Task;
   beforeId: string | null;
   changes: WorktreeChanges;
+  conversationId?: string;
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -47,6 +48,7 @@ function describe(task: Task, changes: WorktreeChanges): string {
 // and the dialog to render.
 export function useFinishTask(): {
   finish: (task: Task, beforeId: string | null) => Promise<void>;
+  finishConversation: (conversationId: string) => Promise<void>;
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -71,12 +73,46 @@ export function useFinishTask(): {
     }
   }
 
+  async function runConversation(
+    conversationId: string,
+    confirmedTaskId: string | null,
+  ) {
+    const result = await api.setConversationDone(
+      conversationId,
+      true,
+      confirmedTaskId,
+    );
+    if (result.outcome === "needsConfirmation") {
+      setPending({
+        task: result.task,
+        beforeId: null,
+        changes: result.changes,
+        conversationId,
+      });
+      return;
+    }
+    setPending(null);
+    const { activeSessionId, openConversation } = useAppStore.getState();
+    await refreshConversations();
+    if (
+      result.task &&
+      conversationId === activeSessionId &&
+      getConversations().some((c) => c.id === activeSessionId)
+    ) {
+      await openConversation(activeSessionId);
+    }
+  }
+
   async function confirm() {
     if (!pending) return;
     setWorking(true);
     setError(null);
     try {
-      await run(pending.task, pending.beforeId, true);
+      if (pending.conversationId) {
+        await runConversation(pending.conversationId, pending.task.id);
+      } else {
+        await run(pending.task, pending.beforeId, true);
+      }
     } catch (err) {
       setError(String(err));
     }
@@ -89,7 +125,7 @@ export function useFinishTask(): {
     setError(null);
   };
 
-  const dialog = pending && (
+  const dialog = pending ? (
     <AlertDialog
       isOpen
       onOpenChange={(open) => !open && close()}
@@ -109,7 +145,29 @@ export function useFinishTask(): {
       onAction={confirm}
       width={480}
     />
+  ) : (
+    error && (
+      <AlertDialog
+        isOpen
+        onOpenChange={(open) => !open && setError(null)}
+        title="Couldn't finish conversation"
+        description={error}
+        actionLabel="OK"
+        onAction={() => setError(null)}
+      />
+    )
   );
 
-  return { finish: (task, beforeId) => run(task, beforeId, false), dialog };
+  return {
+    finish: (task, beforeId) => run(task, beforeId, false),
+    finishConversation: async (conversationId) => {
+      setError(null);
+      try {
+        await runConversation(conversationId, null);
+      } catch (err) {
+        setError(String(err));
+      }
+    },
+    dialog,
+  };
 }

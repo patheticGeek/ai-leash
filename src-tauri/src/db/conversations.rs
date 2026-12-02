@@ -22,8 +22,7 @@ pub struct ConversationSummary {
     pub title: Option<String>,
     pub updated_at: i64,
     /// Whether the conversation has been marked done in the sidebar — see
-    /// `set_conversation_done`. Purely a user-facing organizational flag,
-    /// doesn't affect anything else about the conversation.
+    /// `set_conversation_done`. Completing a task chat also finishes its task.
     pub done: bool,
     /// The conversation's own worktree path, if it was started in one
     /// instead of the primary checkout — see `set_conversation_worktree`.
@@ -329,15 +328,21 @@ pub fn set_conversation_title(db: &Db, conversation_id: &str, title: Option<&str
     );
 }
 
-/// Marks or unmarks a conversation as done — sidebar organization only,
-/// doesn't change its activity order (see `set_conversation_title`, which
-/// this mirrors).
-pub fn set_conversation_done(db: &Db, conversation_id: &str, done: bool) {
+/// Marks an unlinked conversation done, or reopens any conversation.
+/// Linked completion must go through the task lifecycle instead.
+pub fn set_conversation_done(db: &Db, conversation_id: &str, done: bool) -> Result<(), String> {
     let conn = db.0.lock().unwrap();
-    let _ = conn.execute(
-        "UPDATE conversations SET done = ?1 WHERE id = ?2",
-        params![done, conversation_id],
-    );
+    let changed = conn
+        .execute(
+            "UPDATE conversations SET done = ?1 WHERE id = ?2
+         AND (?1 = 0 OR NOT EXISTS (SELECT 1 FROM tasks WHERE conversation_id = ?2))",
+            params![done, conversation_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed != 1 {
+        return Err("conversation is missing or belongs to a task".into());
+    }
+    Ok(())
 }
 
 /// Wipes a conversation's transcript for the local "/clear" command (see

@@ -357,12 +357,16 @@ pub(crate) async fn finish(
     task_id: &str,
     before_task_id: Option<&str>,
     force: bool,
+    expected_conversation: Option<&str>,
 ) -> Result<FinishOutcome, String> {
     let state = app.state::<AppState>();
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     let project_root = db::project_root_for_id(&state.db, &task.project_id)
         .ok_or("this task's project is gone")?;
     let conversation = task.conversation_id.clone();
+    if expected_conversation.is_some() && conversation.as_deref() != expected_conversation {
+        return Err("the task's conversation has changed".into());
+    }
     let worktree = conversation
         .as_deref()
         .and_then(|id| db::conversation_worktree(&state.db, id))
@@ -388,10 +392,11 @@ pub(crate) async fn finish(
             db::set_conversation_worktree(&state.db, id, &project_root, None);
             state.conversation_roots.lock().unwrap().remove(id);
         }
-        db::set_conversation_done(&state.db, id, true);
+    }
+    let task = db::finish_task_records(&state.db, task_id, before_task_id, expected_conversation)?;
+    if let Some(id) = &conversation {
         emit_conversation_changed(app, id, "done");
     }
-    let task = db::move_task(&state.db, task_id, "done", before_task_id)?;
     emit_board_changed_for(app, &state, &task.project_id, Some(task_id), "finished");
     Ok(FinishOutcome::Done {
         task: Box::new(task),
@@ -414,7 +419,7 @@ pub async fn finish_task(
     before_task_id: Option<String>,
     force: bool,
 ) -> Result<FinishOutcome, String> {
-    finish(&app, &task_id, before_task_id.as_deref(), force).await
+    finish(&app, &task_id, before_task_id.as_deref(), force, None).await
 }
 
 #[cfg(test)]
