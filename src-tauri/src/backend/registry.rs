@@ -101,7 +101,7 @@ impl BackendConfig {
         }
     }
 
-    fn remembered_model(&self) -> &str {
+    pub(crate) fn remembered_model(&self) -> &str {
         match &self.kind {
             BackendKind::Ollama { model, .. } | BackendKind::OpenAiCompatible { model, .. } => {
                 model

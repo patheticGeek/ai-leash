@@ -29,14 +29,14 @@ const POSITION_STEP: f64 = 1024.0;
 /// Below this, two neighbours are renumbered before a card goes between.
 const MIN_GAP: f64 = 1e-6;
 
-/// Overrides for a task chat. Task records use the model, thinking, mode
-/// and permission fields; their legacy `backend_id` is ignored at start.
-/// `StartOptions` may use `backend_id` for a one-time agent choice.
+/// Overrides for a task chat. The legacy task `backend_id` is ignored;
+/// `model_backend_id` associates a saved model selection with its provider.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AgentDefaults {
     /// A backend's registry id (one of our providers, or an ACP agent).
     pub backend_id: Option<String>,
+    pub model_backend_id: Option<String>,
     pub model: Option<String>,
     /// Reasoning effort.
     pub thinking: Option<String>,
@@ -52,6 +52,7 @@ impl AgentDefaults {
         let keep = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let cleaned = Self {
             backend_id: keep(self.backend_id),
+            model_backend_id: keep(self.model_backend_id),
             model: keep(self.model),
             thinking: keep(self.thinking),
             permission_mode: keep(self.permission_mode),
@@ -962,6 +963,7 @@ mod tests {
         let db = temp_db();
         let agent = AgentDefaults {
             backend_id: Some("claude".into()),
+            model_backend_id: Some("provider".into()),
             model: Some(" ".into()),
             thinking: Some("high".into()),
             permission_mode: Some("bypass".into()),
@@ -977,6 +979,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(a.agent.backend_id.as_deref(), Some("claude"));
+        assert_eq!(a.agent.model_backend_id.as_deref(), Some("provider"));
         assert_eq!(a.agent.model, None, "blank values are dropped");
 
         let patch: TaskPatch = serde_json::from_str(r#"{"title":"b"}"#).unwrap();

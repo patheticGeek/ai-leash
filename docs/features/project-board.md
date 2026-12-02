@@ -76,7 +76,8 @@ progress column's header, to add a task. A task has:
 - an optional **epic**;
 - optionally, **model**, **thinking level** and **permission** overrides
   for its chat. Anything left at **Settings default** uses Settings >
-  Chat > Task chat. The agent itself comes from those settings.
+  Chat > Task chat. The model picker lists enabled providers and their
+  available models; choosing one also chooses its provider for this task.
 
 Each task also gets a short number, such as **#12**, that stays with it.
 Numbers aren't reused, even after a task is deleted.
@@ -112,7 +113,9 @@ description; on the right, the agent settings and where its chat runs.
   and its last reply.
 - The **Agent** settings can be changed until the task starts. After
   that they show what its chat actually runs with — change those in the
-  chat itself. **Checkout** says "Created on start" until then, and
+  chat itself. The model picker also offers each provider's default, and
+  thinking and permission choices follow the selected provider.
+  **Checkout** says "Created on start" until then, and
   afterwards names the worktree and its current branch, each with a copy
   button (the worktree's copies its full path).
 - **Delete task** (bottom left, or the **⋯** menu) asks first. Deleting a

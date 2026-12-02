@@ -11,7 +11,7 @@
 //! after checking nothing would be lost with it.
 
 use super::{emit_board_changed, emit_board_changed_for};
-use crate::backend::registry;
+use crate::backend::registry::{self, BackendConfig};
 use crate::chat::history::emit_conversation_changed;
 use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
@@ -43,9 +43,8 @@ pub struct StartOptions {
     pub by_project_chat: bool,
 }
 
-/// The task's start-time choices override its saved settings. The backend
-/// is only chosen at start time or by Settings; saved task settings supply
-/// model, thinking, mode and permission without choosing a backend.
+/// The task's start-time choices override its saved settings. A legacy task
+/// backend_id remains ignored; model_backend_id is the saved picker choice.
 fn resolve_agent(explicit: &AgentDefaults, task: &AgentDefaults) -> AgentDefaults {
     let permission_mode = explicit
         .permission_mode
@@ -58,7 +57,8 @@ fn resolve_agent(explicit: &AgentDefaults, task: &AgentDefaults) -> AgentDefault
         };
     }
     AgentDefaults {
-        backend_id: None,
+        backend_id: task.model_backend_id.clone(),
+        model_backend_id: None,
         model: explicit.model.clone().or_else(|| task.model.clone()),
         thinking: explicit.thinking.clone().or_else(|| task.thinking.clone()),
         agent_mode: explicit
@@ -66,6 +66,26 @@ fn resolve_agent(explicit: &AgentDefaults, task: &AgentDefaults) -> AgentDefault
             .clone()
             .or_else(|| task.agent_mode.clone()),
         permission_mode,
+    }
+}
+
+fn task_model(
+    agent: &AgentDefaults,
+    configured_applies: bool,
+    configured_model: &str,
+    backend: Option<&BackendConfig>,
+) -> String {
+    match &agent.model {
+        Some(model) => model.clone(),
+        None if agent.backend_id.is_none()
+            && configured_applies
+            && !configured_model.is_empty() =>
+        {
+            configured_model.to_string()
+        }
+        None => backend
+            .map(|backend| backend.remembered_model().to_string())
+            .unwrap_or_default(),
     }
 }
 
@@ -153,6 +173,7 @@ pub(crate) fn start(
 
     let explicit = AgentDefaults {
         backend_id: options.backend_id.clone(),
+        model_backend_id: None,
         model: options.model.clone(),
         thinking: options.effort.clone(),
         agent_mode: options.agent_mode.clone(),
@@ -179,7 +200,7 @@ pub(crate) fn start(
     };
     let (backend_id, model, configured_applies) = {
         let backends = state.backends.lock().unwrap();
-        let (default_id, default_model) = backends.default_selection();
+        let (default_id, _) = backends.default_selection();
         let configured_exists = !configured_backend.is_empty()
             && backends.get(&configured_backend).is_some_and(|b| b.enabled);
         let backend_id = agent.backend_id.clone().unwrap_or_else(|| {
@@ -190,13 +211,14 @@ pub(crate) fn start(
             }
         });
         // The configured model/effort/mode belong to the configured backend.
-        let configured_applies = configured_backend.is_empty() || configured_backend == backend_id;
-        let model = match &agent.model {
-            Some(model) => model.clone(),
-            None if configured_applies && !configured_model.is_empty() => configured_model,
-            None if backend_id == backends.default_backend_id => default_model,
-            None => String::new(),
-        };
+        let configured_applies = (configured_exists && configured_backend == backend_id)
+            || (configured_backend.is_empty() && backends.default_selection().0 == backend_id);
+        let model = task_model(
+            &agent,
+            configured_applies,
+            &configured_model,
+            backends.get(&backend_id),
+        );
         (backend_id, model, configured_applies)
     };
     let native = state.backends.lock().unwrap().is_native(&backend_id);
@@ -447,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn start_choices_override_task_settings_without_pinning_a_backend() {
+    fn start_choices_override_task_settings_and_ignore_legacy_backend() {
         let task = agent(Some("legacy-backend"), Some("saved-model"), Some("bypass"));
         let explicit = agent(None, Some("start-model"), Some("ask"));
 
@@ -460,6 +482,55 @@ mod tests {
         assert_eq!(got.backend_id, None, "legacy task backend is ignored");
         assert_eq!(got.model.as_deref(), Some("saved-model"));
         assert_eq!(got.permission_mode.as_deref(), Some("bypass"));
+    }
+
+    #[test]
+    fn saved_model_provider_is_used_unless_start_selects_another() {
+        let task = AgentDefaults {
+            model_backend_id: Some("saved-provider".into()),
+            model: Some("saved-model".into()),
+            thinking: Some("high".into()),
+            ..Default::default()
+        };
+        let got = resolve_agent(&AgentDefaults::default(), &task);
+        assert_eq!(got.backend_id.as_deref(), Some("saved-provider"));
+        assert_eq!(got.model.as_deref(), Some("saved-model"));
+        let got = resolve_agent(&agent(Some("other"), None, None), &task);
+        assert_eq!(got.backend_id.as_deref(), Some("other"));
+        assert_eq!(got.model, None);
+        assert_eq!(got.thinking, None);
+    }
+
+    #[test]
+    fn provider_default_uses_its_remembered_model_not_settings_model() {
+        let backend = BackendConfig {
+            id: "provider".into(),
+            label: "Provider".into(),
+            enabled: true,
+            kind: registry::BackendKind::Ollama {
+                host: String::new(),
+                model: "remembered".into(),
+            },
+        };
+        let inherited = AgentDefaults::default();
+        assert_eq!(
+            task_model(&inherited, true, "settings-model", Some(&backend)),
+            "settings-model"
+        );
+        let selected = agent(Some("provider"), None, None);
+        assert_eq!(
+            task_model(&selected, true, "settings-model", Some(&backend)),
+            "remembered"
+        );
+        assert_eq!(
+            task_model(
+                &agent(Some("provider"), Some("picked"), None),
+                false,
+                "settings-model",
+                Some(&backend)
+            ),
+            "picked"
+        );
     }
 
     #[test]

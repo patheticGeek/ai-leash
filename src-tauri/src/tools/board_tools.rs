@@ -396,7 +396,7 @@ fn backend_named(state: &AppState, agent: &str) -> Result<String, String> {
 fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
     if args.get("agent").is_some() {
         return Err(
-            "Task settings inherit the agent from Settings; choose an agent when calling `start_task`."
+            "Choose an agent when calling `start_task`; task tools cannot save an agent selection."
                 .into(),
         );
     }
@@ -406,6 +406,7 @@ fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
     }
     Ok(Some(AgentDefaults {
         backend_id: None,
+        model_backend_id: None,
         model: str_arg(args, "model").map(str::to_string),
         thinking: str_arg(args, "thinking").map(str::to_string),
         permission_mode: str_arg(args, "permission").map(str::to_string),
@@ -488,6 +489,22 @@ async fn update_task(
     let status = str_arg(args, "status");
     // Done goes through finishing, which removes the worktree.
     let to_done = status == Some("done") && task.status != "done";
+    let mut agent = agent_args(args)?;
+    if let Some(agent) = &mut agent {
+        agent.model_backend_id = task.agent.model_backend_id.clone();
+        if args.get("model").is_none() {
+            agent.model = task.agent.model.clone();
+        }
+        if args.get("thinking").is_none() {
+            agent.thinking = task.agent.thinking.clone();
+        }
+        if args.get("permission").is_none() {
+            agent.permission_mode = task.agent.permission_mode.clone();
+        }
+        if args.get("agent_mode").is_none() {
+            agent.agent_mode = task.agent.agent_mode.clone();
+        }
+    }
     let patch = TaskPatch {
         title: str_arg(args, "title").map(str::to_string),
         description: str_arg(args, "description").map(str::to_string),
@@ -495,7 +512,7 @@ async fn update_task(
         priority: str_arg(args, "priority").map(str::to_string),
         effort,
         epic_id,
-        agent: agent_args(args)?,
+        agent,
     };
     let mut task = db::update_task(&state.db, &task.id, patch)?;
     emit_board_changed(app, root, Some(&task.id), "updated");
@@ -654,8 +671,10 @@ mod tests {
         .unwrap();
         assert_eq!(saved.backend_id, None);
         assert_eq!(saved.model.as_deref(), Some("model-x"));
-        assert_eq!(agent_args(&json!({"agent": "Ollama"})).unwrap_err(),
-            "Task settings inherit the agent from Settings; choose an agent when calling `start_task`.");
+        assert_eq!(
+            agent_args(&json!({"agent": "Ollama"})).unwrap_err(),
+            "Choose an agent when calling `start_task`; task tools cannot save an agent selection."
+        );
 
         assert_eq!(
             bypass_permissions_arg(&json!({"permission": "ask"})).unwrap(),

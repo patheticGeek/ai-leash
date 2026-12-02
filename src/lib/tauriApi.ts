@@ -456,8 +456,9 @@ export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done";
 export type TaskPriority = "urgent" | "high" | "medium" | "low";
 export type TaskEffort = "xs" | "s" | "m" | "l" | "xl";
 
-// Values a task can override while inheriting its agent from Settings.
+// Values a task can override from Settings.
 export interface TaskAgentSettings {
+  modelBackendId?: string | null;
   model?: string | null;
   // Reasoning effort.
   thinking?: string | null;
