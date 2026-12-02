@@ -29,13 +29,17 @@ export const LS_KEYS = {
   // Each project's board epic filter, Group by epic and whether the Done
   // column is expanded (stored as `showDone`), keyed by project root — see `features/board/useBoardViewPrefs.ts`.
   boardViewPrefs: "ai-leash:boardViewPrefs",
+  // Default right-panel width for conversations without saved state.
   rightPanelWidth: "ai-leash:rightPanelWidth",
   // The Preview/Source switch last picked on a Markdown file: how the next
   // one opens — see `projectSlice.ts`'s `defaultFileViewMode`.
   fileViewMode: "ai-leash:fileViewMode",
-  // Whether the right-hand side panel is open — one app-wide flag, not per
-  // conversation; see `panelSlice.ts`'s `sidePanelOpen`.
+  // Default side-panel visibility for conversations without saved state —
+  // see `panelSlice.ts`'s `sidePanelOpen`.
   sidePanelOpen: "ai-leash:sidePanelOpen",
+  // The conversation that was active when the app last switched views —
+  // see `conversationSlice.initializeStartupSession`.
+  lastActiveConversation: "ai-leash:lastActiveConversation",
   // Per-session draft text — not a standalone key, see `chatDraftKey` in
   // `chatDraft.ts` for how a session id is appended to this.
   chatDraftPrefix: "ai-leash:chatDraft:",
@@ -59,3 +63,9 @@ export const LS_KEYS = {
   debugPanelX: "ai-leash:debugPanelX",
   debugPanelY: "ai-leash:debugPanelY",
 } as const;
+
+export function rightPanelWidthStorageKey(sessionId: string | null): string {
+  return sessionId
+    ? `${LS_KEYS.rightPanelWidth}:${sessionId}`
+    : LS_KEYS.rightPanelWidth;
+}

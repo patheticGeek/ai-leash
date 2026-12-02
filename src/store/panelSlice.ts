@@ -1,7 +1,12 @@
 import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
 import { chatDraftKey } from "../lib/chatDraft";
-import { LS_KEYS } from "../lib/localStorageKeys";
+import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
+import {
+  persistResizableWidth,
+  readPersistedResizableWidth,
+  removePersistedResizableWidth,
+} from "../lib/resizableStorage";
 import { api } from "../lib/tauriApi";
 import { disposeTerminalSession } from "../lib/terminalSessions";
 import type { AppStore } from "./index";
@@ -92,6 +97,9 @@ function hashText(text: string): string {
 export interface ConversationPanelState {
   panelTabs: WorkspaceTab[];
   activePanelTabId: string | null;
+  // Missing values inherit the current app-wide defaults.
+  sidePanelOpen?: boolean;
+  rightPanelWidth?: number;
 }
 
 export interface ConversationChatState {
@@ -147,6 +155,7 @@ export function withProjectChatTab(
   if (has) return { panel: panelState, chat: chatState };
   return {
     panel: {
+      ...panelState,
       panelTabs: [PROJECT_CHAT_TAB, ...panelState.panelTabs],
       activePanelTabId: PROJECT_CHAT_TAB_ID,
     },
@@ -310,10 +319,14 @@ export interface PanelSlice {
   composerFocusRequest: number;
   requestComposerFocus: () => void;
   // Whether the right-hand side panel is shown — app-wide, not per
-  // conversation, and remembered across restarts. Opening or activating a
-  // tab in the side area (`openPanelTab`, `activateTab`) opens it again.
+  // conversation, and remembered across restarts as the default for new
+  // conversations. Existing conversations restore their own saved value.
   sidePanelOpen: boolean;
+  defaultSidePanelOpen: boolean;
   setSidePanelOpen: (open: boolean) => void;
+  rightPanelWidth: number;
+  defaultRightPanelWidth: number;
+  setRightPanelWidth: (width: number) => void;
   panelTabs: WorkspaceTab[];
   activePanelTabId: string | null;
   panelStateByConversation: Record<string, ConversationPanelState>;
@@ -392,16 +405,10 @@ export interface PanelSlice {
   // `generatingQuery.ts`) needs no equivalent cleanup — React Query garbage
   // collects it on its own once nothing's observing that key anymore.
   forgetConversationPanelState: (sessionId: string) => void;
-  // Writes the *currently active* session's `panelTabs`/`activePanelTabId`/
-  // `chatTabs`/`activeChatTabId` to disk, keyed by its conversation id — a
-  // no-op if there's no active session or it's a new/unsent thread (not yet
-  // in `conversations`), per the "don't remember tabs for a new thread"
-  // requirement: such a thread isn't listed yet and won't be reachable
-  // again after a restart anyway. Called after every tab
-  // open/close/activate below, and once more from
-  // `conversationSlice.markConversationStarted` to catch tabs opened before
-  // a brand new thread's first message flipped it into a real,
-  // disk-worthy conversation.
+  // Writes the active conversation's panel preferences and tabs to disk,
+  // keyed by its id. Unsent threads are not listed and cannot be restored.
+  // Called after panel/tab changes and from `markConversationStarted` to
+  // catch state set before the first message.
   persistActiveSessionTabState: () => void;
 }
 
@@ -420,24 +427,52 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   requestComposerFocus: () =>
     set((s) => ({ composerFocusRequest: s.composerFocusRequest + 1 })),
   sidePanelOpen: localStorageJson.read<boolean>(LS_KEYS.sidePanelOpen, true),
+  defaultSidePanelOpen: localStorageJson.read<boolean>(
+    LS_KEYS.sidePanelOpen,
+    true,
+  ),
   setSidePanelOpen: (open) => {
-    if (get().sidePanelOpen === open) return;
+    const s = get();
+    if (s.sidePanelOpen === open && s.defaultSidePanelOpen === open) return;
     localStorageJson.write(LS_KEYS.sidePanelOpen, open);
-    set({ sidePanelOpen: open });
+    set({ sidePanelOpen: open, defaultSidePanelOpen: open });
+    get().persistActiveSessionTabState();
   },
-  // Always starts empty/primary-only, even if a previous run persisted tab
-  // state: `initializeStartupSession` (`conversationSlice.ts`) always opens
-  // a fresh new thread on boot rather than reselecting the last real
-  // conversation, so there's nothing to restore into these top-level fields
-  // yet. They only get populated from `panelStateByConversation`/
-  // `chatStateByConversation` below once the user actually switches into a
-  // previously-open conversation via `openConversation`.
+  rightPanelWidth: readPersistedResizableWidth(
+    LS_KEYS.rightPanelWidth,
+    360,
+    240,
+    720,
+  ),
+  defaultRightPanelWidth: readPersistedResizableWidth(
+    LS_KEYS.rightPanelWidth,
+    360,
+    240,
+    720,
+  ),
+  setRightPanelWidth: (width) => {
+    if (!Number.isFinite(width) || width < 240 || width > 720) return;
+    const s = get();
+    if (s.rightPanelWidth === width && s.defaultRightPanelWidth === width)
+      return;
+    localStorage.setItem(LS_KEYS.rightPanelWidth, String(width));
+    persistResizableWidth(LS_KEYS.rightPanelWidth, width);
+    set({ rightPanelWidth: width, defaultRightPanelWidth: width });
+    get().persistActiveSessionTabState();
+  },
+  // Starts empty/primary-only before `initializeStartupSession` restores
+  // the last active conversation into these top-level fields.
   panelTabs: [],
   activePanelTabId: null,
   panelStateByConversation: Object.fromEntries(
     Object.entries(persistedTabState).map(([id, v]) => [
       id,
-      { panelTabs: v.panelTabs, activePanelTabId: v.activePanelTabId },
+      {
+        panelTabs: v.panelTabs,
+        activePanelTabId: v.activePanelTabId,
+        sidePanelOpen: v.sidePanelOpen,
+        rightPanelWidth: v.rightPanelWidth,
+      },
     ]),
   ),
   chatTabs: [PRIMARY_CHAT_TAB],
@@ -791,6 +826,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       delete map[sessionId];
       savePersistedTabState(map);
     }
+    removePersistedResizableWidth(rightPanelWidthStorageKey(sessionId));
   },
 
   persistActiveSessionTabState: () => {
@@ -801,9 +837,29 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     map[id] = {
       panelTabs: s.panelTabs,
       activePanelTabId: s.activePanelTabId,
+      sidePanelOpen: s.sidePanelOpen,
+      rightPanelWidth: s.rightPanelWidth,
       chatTabs: s.chatTabs,
       activeChatTabId: s.activeChatTabId,
     };
     savePersistedTabState(map);
+    set((state) => ({
+      panelStateByConversation: {
+        ...state.panelStateByConversation,
+        [id]: {
+          panelTabs: state.panelTabs,
+          activePanelTabId: state.activePanelTabId,
+          sidePanelOpen: state.sidePanelOpen,
+          rightPanelWidth: state.rightPanelWidth,
+        },
+      },
+      chatStateByConversation: {
+        ...state.chatStateByConversation,
+        [id]: {
+          chatTabs: state.chatTabs,
+          activeChatTabId: state.activeChatTabId,
+        },
+      },
+    }));
   },
 });
