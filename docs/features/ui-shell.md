@@ -124,10 +124,18 @@ titles stay in place; only the lists under them scroll, with a fade at an edge
 while there's more out of view that way.
 
 When a newer GitHub release is available, an **Update available** button appears
-directly above **Settings**. It checks GitHub on launch and periodically
-afterward, stays hidden when the check fails or the app is current, and opens
-the release page in the system browser; AI Leash never downloads or installs
-updates itself.
+directly above **Settings**. It checks GitHub on launch and every four hours
+afterward (using the public releases API at
+`/repos/patheticGeek/ai-leash/releases/latest`), stays hidden when the check
+fails or the app is current, and opens the release page in the system browser;
+AI Leash never downloads or installs updates itself.
+
+The Rust backend's `check_for_update` (`src-tauri/src/updates.rs`) compares
+the latest tag with the app's compiled `CARGO_PKG_VERSION` component by
+component (e.g. `1.2.3` vs `1.3.0`), ignoring a leading `v`. Each component is
+its leading digits (`0-beta` reads as `0`); a missing or non-numeric component
+reads as zero. If the tags compare equal or the check fails for any reason
+(offline, rate-limited, malformed response, 5-second timeout), nothing is shown.
 
 The sidebar can show activity while you are viewing another conversation. A
 blue timer at the end of a chat's row means the agent is still processing it;

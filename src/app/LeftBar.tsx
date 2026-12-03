@@ -87,6 +87,7 @@ import type {
   ElicitationRequestPayload,
   PermissionRequestPayload,
   Preferences,
+  UpdateInfo,
 } from "../lib/tauriApi";
 import { api } from "../lib/tauriApi";
 import { useCurrentGitBranch } from "../lib/useCurrentGitBranch";
@@ -1025,10 +1026,7 @@ export default function LeftBar({
   // Idle projects (no open chats, no tasks, no board chat) sit behind
   // "More projects" while the sidebar is expanded.
   const [idleExpanded, setIdleExpanded] = useState(false);
-  const [update, setUpdate] = useState<{
-    version: string;
-    url: string;
-  } | null>(null);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -1284,24 +1282,14 @@ export default function LeftBar({
               <Divider />
             </>
           )}
-          {update &&
-            (collapse.isCollapsed ? (
+          <SideNavSection title="App" isHeaderHidden>
+            {update && (
               <SideNavItem
                 label="Update available"
                 icon={Download}
                 onClick={() => void openUrl(update.url)}
               />
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                width="100%"
-                label="Update available"
-                icon={<Icon icon={Download} size="sm" />}
-                onClick={() => void openUrl(update.url)}
-              />
-            ))}
-          <SideNavSection title="App" isHeaderHidden>
+            )}
             <SideNavItem
               label="Settings"
               icon={SettingsIcon}
