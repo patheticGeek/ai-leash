@@ -7,6 +7,7 @@ use super::events::{
 };
 use super::permissions::bridge_acp_permission;
 use crate::backend::NativeBackend;
+use crate::character::Character;
 use crate::chat_context::{AgentBackend, ChatContext};
 use crate::commands;
 use crate::db;
@@ -106,9 +107,30 @@ impl FirstPromptContext {
         Self(Some(guidance::first_prompt_block(chat)))
     }
 
-    /// The block, the first time only.
-    fn take(&mut self) -> Option<String> {
-        self.0.take()
+    fn pending(&self) -> Option<String> {
+        self.0.clone()
+    }
+
+    fn mark_sent(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// Send even the absence of a theme: a resumed agent may have retained an
+/// earlier selection in its own history, including after a failed prompt.
+fn character_prompt_context(current: Option<Character>) -> String {
+    let text = match current {
+        Some(character) => character.guidance(),
+        None => "# Character theme\n\nAI Leash has no character theme selected. Disregard any earlier AI Leash character-theme guidance while continuing to follow the user's instructions and preferences.".into(),
+    };
+    format!("[AI Leash adds this context; it is not from the user.]\n\n{text}")
+}
+
+fn join_prompt_context(first: Option<String>, character: Option<String>) -> Option<String> {
+    match (first, character) {
+        (Some(first), Some(character)) => Some(format!("{first}\n\n{character}")),
+        (Some(context), None) | (None, Some(context)) => Some(context),
+        (None, None) => None,
     }
 }
 
@@ -733,7 +755,11 @@ async fn drive_acp_connection(
                 // `(kind, value, report_missing)`.
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
                     AcpCommand::Prompt(text, files, attachments, done_tx) => {
-                        let context = first_prompt_context.take();
+                        let character = app.state::<AppState>().character.lock().unwrap().selected;
+                        let context = join_prompt_context(
+                            first_prompt_context.pending(),
+                            Some(character_prompt_context(character)),
+                        );
                         emit_acp_debug(
                             &app,
                             &session_id,
@@ -788,6 +814,7 @@ async fn drive_acp_connection(
 
                         match result {
                             Ok(_response) => {
+                                first_prompt_context.mark_sent();
                                 emit_acp_debug(
                                     &app,
                                     &session_id,
@@ -941,8 +968,10 @@ mod tests {
         prompts
             .iter()
             .map(|p| {
+                let context = first.pending();
+                first.mark_sent();
                 texts(&prompt_blocks(
-                    first.take(),
+                    context,
                     p.to_string(),
                     &[],
                     &[],
@@ -980,6 +1009,32 @@ mod tests {
         let after = connection(&chat, &["hi"]);
         assert!(before[0][1].contains("*Add dark mode*"));
         assert!(after[0][1].contains("*Add a dark theme*"));
+    }
+
+    #[test]
+    fn character_context_explicitly_clears_stale_guidance_on_every_prompt() {
+        let context = character_prompt_context(Some(Character::Kuromi));
+        assert!(context.contains("Kuromi"));
+        assert!(context.contains("not from the user"));
+        assert!(character_prompt_context(Some(Character::MyMelody)).contains("My Melody"));
+        for _ in 0..2 {
+            assert!(character_prompt_context(None).contains("no character theme selected"));
+        }
+        let resumed = join_prompt_context(
+            FirstPromptContext::new(&task_chat()).pending(),
+            Some(character_prompt_context(None)),
+        )
+        .unwrap();
+        assert!(resumed.contains("Disregard any earlier AI Leash character-theme guidance"));
+    }
+
+    #[test]
+    fn first_prompt_context_is_retried_until_success() {
+        let mut first = FirstPromptContext::new(&task_chat());
+        let attempted = first.pending();
+        assert_eq!(first.pending(), attempted);
+        first.mark_sent();
+        assert_eq!(first.pending(), None);
     }
 
     #[test]

@@ -109,6 +109,8 @@ pub struct ConversationRoot {
 
 #[derive(Default)]
 pub struct AppState {
+    /// Persisted character selection shared by the UI and agent guidance.
+    pub character: Mutex<crate::character::CharacterState>,
     pub project_root: Mutex<Option<PathBuf>>,
     /// Per-conversation working directory, keyed by top-level session_id —
     /// see `commands::get_conversation_root`/`set_conversation_root`. Absent

@@ -78,6 +78,8 @@ import { usePreference, useSetPreferences } from "../data/preferences";
 import { PriorityBadge, STATUS_DOT } from "../features/board/TaskMeta";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { BUILD_LABEL } from "../lib/buildChannel";
+import { useCharacterId } from "../lib/character";
+import { useCharacterImage } from "../lib/characterArtwork";
 import { formatDuration } from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
 import { kbdKeys, SHORTCUTS, withShortcut } from "../lib/shortcuts";
@@ -100,6 +102,11 @@ import RemoveProjectDialog from "./RemoveProjectDialog";
 import type { SidebarCollapse } from "./sidebarCollapse";
 
 const styles = stylex.create({
+  characterIcon: {
+    width: spacingVars["--spacing-6"],
+    height: spacingVars["--spacing-6"],
+    objectFit: "contain",
+  },
   // The Search button's icon and text at its start and its Ctrl+K badge at
   // its end, like the rows' badges below it. Button wraps its content in a
   // span that hugs the text, so the row can't grow to the edge from inside
@@ -987,6 +994,8 @@ export default function LeftBar({
   // Shared with the top band's expand toggle (`sidebarCollapse.ts`).
   collapse: SidebarCollapse;
 }) {
+  const character = useCharacterId();
+  const characterArtwork = useCharacterImage(character);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const conversations = useConversations();
   const recentProjects = useAppStore((s) => s.recentProjects);
@@ -1184,13 +1193,21 @@ export default function LeftBar({
         <SideNavHeading
           heading="ai leash"
           icon={
-            <Avatar
-              src="/logo.svg"
-              name="ai leash"
-              size="sm"
-              shape="rounded"
-              tooltip={false}
-            />
+            characterArtwork ? (
+              <img
+                src={characterArtwork}
+                alt=""
+                {...stylex.props(styles.characterIcon)}
+              />
+            ) : (
+              <Avatar
+                src="/logo.svg"
+                name="ai leash"
+                size="sm"
+                shape="rounded"
+                tooltip={false}
+              />
+            )
           }
           headerEndContent={
             <HStack gap={2} vAlign="center">

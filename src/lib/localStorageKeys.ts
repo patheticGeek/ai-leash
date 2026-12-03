@@ -19,6 +19,9 @@ export const LS_KEYS = {
   // Legacy, pre-multi-project-sidebar key — only ever read once, for
   // migration into `recentProjects` (see `projectSlice.ts`), never written.
   lastProjectRoot: "ai-leash:lastProjectRoot",
+  // The Sanrio-style colour character picked in Settings > Character.
+  character: "ai-leash:character",
+  characterArtworkPrefix: "ai-leash:character-artwork:",
   leftBarWidth: "ai-leash:leftBarWidth",
   // Which of the left sidebar's groups are folded: the project roots whose
   // group is collapsed, and whether Done is open — see `sidebarSlice.ts`.
