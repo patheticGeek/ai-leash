@@ -125,7 +125,19 @@ export interface ModelSummary {
 // One configured backend — Rust's `backend::registry::BackendConfig`.
 // `model` on a native backend is the one last used on it, which is what a
 // new conversation starts with.
-export type BackendConfig = { id: string; label: string; enabled: boolean } & (
+export interface NativeSettings {
+  iterationLimit: number;
+  contextSize: number | null;
+  maxOutputTokens: number | null;
+  temperature: number | null;
+}
+
+export type BackendConfig = {
+  id: string;
+  label: string;
+  enabled: boolean;
+  nativeSettings?: NativeSettings;
+} & (
   | { kind: "ollama"; host: string; model: string }
   | {
       kind: "openAiCompatible";

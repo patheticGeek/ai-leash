@@ -89,6 +89,7 @@ pub struct TurnRequest<'a> {
     /// project root to persist under.
     pub message_id: Option<i64>,
     pub effort: Option<&'a str>,
+    pub settings: &'a crate::backend::registry::NativeSettings,
 }
 
 pub trait ModelClient: Send + Sync {
@@ -114,6 +115,7 @@ pub trait ModelClient: Send + Sync {
         &'a self,
         model: &'a str,
         messages: &'a [ChatMessage],
+        settings: &'a crate::backend::registry::NativeSettings,
     ) -> BoxFuture<'a, Result<String, BackendError>>;
 
     /// One streamed turn of the agent loop, emitting chunk/thinking events as

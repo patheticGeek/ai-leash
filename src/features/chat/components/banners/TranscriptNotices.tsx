@@ -6,6 +6,7 @@ export interface TranscriptNoticesProps {
   // connection, an agent process that died mid-turn all arrive here.
   chatError: string | null;
   onDismissChatError: () => void;
+  onContinue?: () => void;
   acpRestoreFailed: string | null;
   onRetryAcpSession: () => void;
   // True when the connected ACP agent has no way to pick up this
@@ -26,6 +27,7 @@ export default function TranscriptNotices({
   severity,
   chatError,
   onDismissChatError,
+  onContinue,
   acpRestoreFailed,
   onRetryAcpSession,
   acpHistoryTruncated,
@@ -61,6 +63,16 @@ export default function TranscriptNotices({
           onDismiss={onDismissChatError}
           title="Error"
           description={chatError}
+          endContent={
+            onContinue && (
+              <Button
+                variant="primary"
+                size="sm"
+                label="Continue"
+                onClick={onContinue}
+              />
+            )
+          }
         />
       )}
       {acpRestoreFailed && (

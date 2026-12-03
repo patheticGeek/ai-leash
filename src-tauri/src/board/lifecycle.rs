@@ -507,6 +507,7 @@ mod tests {
             id: "provider".into(),
             label: "Provider".into(),
             enabled: true,
+            native_settings: registry::NativeSettings::default(),
             kind: registry::BackendKind::Ollama {
                 host: String::new(),
                 model: "remembered".into(),

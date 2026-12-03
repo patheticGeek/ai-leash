@@ -428,6 +428,15 @@ export default function ChatPanel({
           notices={{
             chatError,
             onDismissChatError: () => setChatError(null),
+            onContinue:
+              !sending &&
+              backend.ready &&
+              backendConfig?.kind !== "acp" &&
+              /^Stopped after \d+ agent iterations without finishing\. Send Continue to keep going\.$/.test(
+                chatError ?? "",
+              )
+                ? () => void sendChoice("Continue.")
+                : undefined,
             acpRestoreFailed,
             onRetryAcpSession: retryAcpSession,
             acpHistoryTruncated,
