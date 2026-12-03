@@ -9,6 +9,8 @@ vi.stubGlobal("localStorage", {
 });
 
 const deleteConversation = vi.fn(() => Promise.resolve());
+const setProjectRoot = vi.fn(() => Promise.resolve("project"));
+const setConversationRoot = vi.fn(() => Promise.resolve());
 vi.mock("../lib/tauriApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauriApi")>();
   return {
@@ -16,11 +18,17 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     api: {
       ...actual.api,
       deleteConversation,
+      setProjectRoot,
+      setConversationRoot,
       setConversationBackend: vi.fn(() => Promise.resolve()),
       setPermissionMode: vi.fn(() => Promise.resolve()),
     },
   };
 });
+vi.mock("../data/conversationHistory", () => ({
+  forgetPrefetchedConversationHistory: vi.fn(),
+  prefetchConversationHistory: vi.fn(() => Promise.resolve()),
+}));
 
 import type { ConversationSummary } from "../lib/tauriApi";
 
@@ -116,6 +124,10 @@ describe("a project's chat tab", () => {
 });
 
 const { setConversations } = await import("../data/conversations");
+const { LS_KEYS, rightPanelWidthStorageKey } = await import(
+  "../lib/localStorageKeys"
+);
+const { readPersistedResizableWidth } = await import("../lib/resizableStorage");
 
 describe("the primary tab", () => {
   const row = (id: string, role: string | null) =>
@@ -128,6 +140,168 @@ describe("the primary tab", () => {
       activePanelTabId: null,
       chatTabs: [PRIMARY_CHAT_TAB],
       activeChatTabId: "primary",
+    });
+  });
+
+  describe("per-conversation panel state", () => {
+    const conversation = (id: string) =>
+      ({
+        id,
+        projectRoot: "/project",
+        worktreePath: null,
+        updatedAt: 1,
+        role: null,
+      }) as unknown as ConversationSummary;
+
+    beforeEach(() => {
+      storage.clear();
+      setConversations(() => [
+        conversation("chat"),
+        conversation("other"),
+        conversation("new"),
+      ]);
+      useAppStore.setState({
+        activeSessionId: "chat",
+        sidePanelOpen: true,
+        defaultSidePanelOpen: true,
+        rightPanelWidth: 360,
+        defaultRightPanelWidth: 360,
+        panelTabs: [],
+        activePanelTabId: null,
+        panelStateByConversation: {},
+        chatTabs: [PRIMARY_CHAT_TAB],
+        activeChatTabId: "primary",
+        chatStateByConversation: {
+          chat: {
+            chatTabs: [PRIMARY_CHAT_TAB],
+            activeChatTabId: "primary",
+          },
+          other: {
+            chatTabs: [PRIMARY_CHAT_TAB],
+            activeChatTabId: "primary",
+          },
+        },
+      });
+      setProjectRoot.mockClear();
+      setConversationRoot.mockClear();
+    });
+
+    it("persists panel visibility and width with the conversation tabs", () => {
+      const store = useAppStore.getState();
+      store.setSidePanelOpen(false);
+      useAppStore.getState().setRightPanelWidth(480);
+
+      let saved = JSON.parse(storage.get(LS_KEYS.tabState) ?? "{}");
+      expect(saved.chat).toMatchObject({
+        sidePanelOpen: false,
+        rightPanelWidth: 480,
+      });
+      expect(storage.get(LS_KEYS.rightPanelWidth)).toBe("480");
+      expect(
+        JSON.parse(
+          storage.get(`astryx-resizable:${LS_KEYS.rightPanelWidth}`) ?? "null",
+        ),
+      ).toEqual({ size: 480, isCollapsed: false });
+
+      useAppStore.getState().openPanelTab("filetree");
+      saved = JSON.parse(storage.get(LS_KEYS.tabState) ?? "{}");
+      expect(saved.chat.sidePanelOpen).toBe(true);
+    });
+
+    it("restores saved preferences and defaults unseen conversations", async () => {
+      useAppStore.setState({
+        panelStateByConversation: {
+          other: {
+            panelTabs: [],
+            activePanelTabId: null,
+            sidePanelOpen: false,
+            rightPanelWidth: 480,
+          },
+        },
+        sidePanelOpen: true,
+        defaultSidePanelOpen: true,
+        rightPanelWidth: 360,
+        defaultRightPanelWidth: 360,
+      });
+
+      await useAppStore.getState().openConversation("other");
+      expect(useAppStore.getState()).toMatchObject({
+        activeSessionId: "other",
+        sidePanelOpen: false,
+        rightPanelWidth: 480,
+      });
+
+      await useAppStore.getState().openConversation("new");
+      expect(useAppStore.getState()).toMatchObject({
+        activeSessionId: "new",
+        sidePanelOpen: true,
+        rightPanelWidth: 360,
+      });
+    });
+
+    it("removes a deleted conversation's saved width and panel state", () => {
+      storage.set(
+        LS_KEYS.tabState,
+        JSON.stringify({
+          chat: {
+            panelTabs: [],
+            activePanelTabId: null,
+            sidePanelOpen: false,
+            rightPanelWidth: 480,
+            chatTabs: [PRIMARY_CHAT_TAB],
+            activeChatTabId: "primary",
+          },
+        }),
+      );
+      storage.set(
+        `astryx-resizable:${rightPanelWidthStorageKey("chat")}`,
+        JSON.stringify({ size: 480, isCollapsed: false }),
+      );
+
+      useAppStore.getState().forgetConversationPanelState("chat");
+
+      expect(
+        JSON.parse(storage.get(LS_KEYS.tabState) ?? "{}"),
+      ).not.toHaveProperty("chat");
+      expect(
+        storage.has(`astryx-resizable:${rightPanelWidthStorageKey("chat")}`),
+      ).toBe(false);
+    });
+
+    it("uses the current global resizer width as the default", () => {
+      storage.set(LS_KEYS.rightPanelWidth, "420");
+      expect(
+        readPersistedResizableWidth(LS_KEYS.rightPanelWidth, 360, 240, 720),
+      ).toBe(420);
+
+      storage.set(
+        `astryx-resizable:${LS_KEYS.rightPanelWidth}`,
+        JSON.stringify({ size: 540, isCollapsed: false }),
+      );
+      expect(
+        readPersistedResizableWidth(LS_KEYS.rightPanelWidth, 360, 240, 720),
+      ).toBe(540);
+    });
+
+    it("reopens the last active conversation at startup", async () => {
+      storage.set(LS_KEYS.lastActiveConversation, "other");
+      useAppStore.setState({
+        panelStateByConversation: {
+          other: {
+            panelTabs: [],
+            activePanelTabId: null,
+            sidePanelOpen: false,
+            rightPanelWidth: 480,
+          },
+        },
+      });
+
+      await useAppStore.getState().initializeStartupSession();
+
+      expect(useAppStore.getState().activeSessionId).toBe("other");
+      expect(useAppStore.getState().sidePanelOpen).toBe(false);
+      expect(useAppStore.getState().rightPanelWidth).toBe(480);
+      expect(storage.get(LS_KEYS.lastActiveConversation)).toBe("other");
     });
   });
 

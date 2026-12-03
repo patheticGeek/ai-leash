@@ -1,6 +1,7 @@
 use super::ChatMessage;
 use crate::db::{self, PersistedMessage};
 use crate::state::AppState;
+use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
 
@@ -157,15 +158,59 @@ pub fn set_conversation_backend(
 }
 
 #[tauri::command]
-pub fn set_conversation_done(
+pub async fn set_conversation_done(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
     done: bool,
-) -> Result<(), String> {
-    db::set_conversation_done(&state.db, &session_id, done);
+    confirmed_task_id: Option<String>,
+) -> Result<ConversationDoneOutcome, String> {
+    if done {
+        let task = db::task_for_conversation(&state.db, &session_id);
+        if confirmed_task_id
+            .as_deref()
+            .is_some_and(|id| task.as_ref().map(|t| t.id.as_str()) != Some(id))
+        {
+            return Err("the conversation's task has changed".into());
+        }
+        if let Some(task) = task {
+            return match crate::board::lifecycle::finish(
+                &app,
+                &task.id,
+                None,
+                confirmed_task_id.is_some(),
+                Some(&session_id),
+            )
+            .await?
+            {
+                crate::board::lifecycle::FinishOutcome::Done { task } => {
+                    Ok(ConversationDoneOutcome::Done { task: Some(task) })
+                }
+                crate::board::lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
+                    Ok(ConversationDoneOutcome::NeedsConfirmation {
+                        task: Box::new(task),
+                        changes,
+                    })
+                }
+            };
+        }
+    }
+    db::set_conversation_done(&state.db, &session_id, done)?;
     emit_conversation_changed(&app, &session_id, "done");
-    Ok(())
+    Ok(ConversationDoneOutcome::Done { task: None })
+}
+
+#[derive(Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum ConversationDoneOutcome {
+    Done {
+        task: Option<Box<db::Task>>,
+    },
+    #[serde(rename_all = "camelCase")]
+    NeedsConfirmation {
+        task: Box<db::Task>,
+        changes: crate::git::WorktreeChanges,
+    },
 }
 
 /// Every top-level conversation across every known project — the

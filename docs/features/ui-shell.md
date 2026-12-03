@@ -241,8 +241,10 @@ The button at the right end of the chat area's band, just before the
 right-hand panel, closes the right-hand panel (**Ctrl+J**, or **Command+J** on
 macOS, does the same). With it closed, the chat takes the full width of the
 window; the same button, or **Ctrl+J** again, brings it back with the tabs
-it had. Whether the panel is open is one app-wide setting, not one per
-conversation, and it's remembered after a restart.
+it had. Each conversation remembers whether the panel is open and its width,
+and restores both when you return to it or restart AI Leash. A new thread
+starts with the current default panel state and width; changing either also
+updates those defaults for conversations without saved panel state.
 
 Anything that opens a tool tab opens the panel again if it's closed:
 opening a file from the tree, a file chip in the chat or the review drawer,
@@ -250,16 +252,21 @@ opening a file from the tree, a file chip in the chat or the review drawer,
 **Sub agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
 an agent's `open_file` tool showing you a file in the chat you're viewing.
 Tabs dragged into the chat area stay where they are. In code the flag is
-`sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`), saved under
-`LS_KEYS.sidePanelOpen`; `openPanelTab` and `activateTab` set it whenever
-a tab opens or comes forward in the side area, and `App.tsx` leaves the
-panel and its resize handle out while it's false.
+`sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`) is included in
+the conversation's saved state; the app-wide `LS_KEYS.sidePanelOpen` value
+is the default for new conversations. `openPanelTab` and `activateTab` set
+the active conversation's state whenever a tab opens or comes forward in
+the side area, and `App.tsx` leaves the panel and its resize handle out
+while it's false. The last active conversation is restored at launch when
+it still exists; if it was deleted, startup falls back to the usual new
+thread.
 
 ### Tabs are remembered per conversation
 
 Each conversation keeps its own set of open tabs, both in the right-hand panel
 and in the chat area, in the order and area you left them, along with which
-one was active in each.
+one was active in each. The panel's open state and width are saved alongside
+the tabs.
 Switching to another conversation shows that conversation's tabs, and they
 are restored the next time you open it, even after restarting the app.
 Terminal tabs reopen with a fresh shell rather than the previous session. A

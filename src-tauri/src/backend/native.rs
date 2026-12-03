@@ -16,6 +16,7 @@ pub struct NativeBackend {
     pub provider: ProviderConfig,
     pub model: String,
     pub effort: Option<String>,
+    pub settings: super::registry::NativeSettings,
 }
 
 impl Backend for NativeBackend {

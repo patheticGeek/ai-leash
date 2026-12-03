@@ -198,7 +198,9 @@ export function useChatSession(
   }, [listedModels, model, config]);
 
   const contextLength =
-    listedModels?.find((m) => m.name === model)?.contextLength ?? null;
+    (config?.kind !== "acp" ? config?.nativeSettings?.contextSize : null) ??
+    listedModels?.find((m) => m.name === model)?.contextLength ??
+    null;
 
   // What the live connection offers — Rust owns it (see
   // `data/acpSessionOptions.ts`). Only a connection to this conversation's

@@ -28,8 +28,48 @@ pub struct BackendConfig {
     /// and never contacted.
     #[serde(default = "enabled_by_default")]
     pub enabled: bool,
+    #[serde(default)]
+    pub native_settings: NativeSettings,
     #[serde(flatten)]
     pub kind: BackendKind,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NativeSettings {
+    pub iteration_limit: usize,
+    pub context_size: Option<u32>,
+    pub max_output_tokens: Option<u32>,
+    pub temperature: Option<f64>,
+}
+
+impl Default for NativeSettings {
+    fn default() -> Self {
+        Self {
+            iteration_limit: 100,
+            context_size: None,
+            max_output_tokens: None,
+            temperature: None,
+        }
+    }
+}
+
+impl NativeSettings {
+    fn validate(&self) -> Result<(), String> {
+        if !(1..=10_000).contains(&self.iteration_limit) {
+            return Err("Iteration limit must be between 1 and 10000.".into());
+        }
+        if self.context_size == Some(0) || self.max_output_tokens == Some(0) {
+            return Err("Token limits must be positive.".into());
+        }
+        if self
+            .temperature
+            .is_some_and(|t| !t.is_finite() || !(0.0..=2.0).contains(&t))
+        {
+            return Err("Temperature must be between 0 and 2.".into());
+        }
+        Ok(())
+    }
 }
 
 fn enabled_by_default() -> bool {
@@ -101,7 +141,7 @@ impl BackendConfig {
         }
     }
 
-    fn remembered_model(&self) -> &str {
+    pub(crate) fn remembered_model(&self) -> &str {
         match &self.kind {
             BackendKind::Ollama { model, .. } | BackendKind::OpenAiCompatible { model, .. } => {
                 model
@@ -187,6 +227,7 @@ impl Registry {
                 provider: b.provider().expect("filtered to native backends"),
                 model: b.remembered_model().to_string(),
                 effort: None,
+                settings: b.native_settings.clone(),
             },
             None => NativeBackend {
                 provider: ProviderConfig::Ollama {
@@ -194,6 +235,7 @@ impl Registry {
                 },
                 model: String::new(),
                 effort: None,
+                settings: NativeSettings::default(),
             },
         }
     }
@@ -374,6 +416,7 @@ pub fn resolve(
             provider: config.provider().expect("native kinds have a provider"),
             model: model.to_string(),
             effort: effort.map(str::to_string),
+            settings: config.native_settings.clone(),
         }),
     })
 }
@@ -449,6 +492,9 @@ pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryVie
     if registry_path().exists() {
         return Err("backends were already imported".into());
     }
+    for backend in &registry.backends {
+        backend.native_settings.validate()?;
+    }
     update(&app, |r| {
         let state = app.state::<AppState>();
         *r = registry;
@@ -462,6 +508,7 @@ pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryVie
 /// Adds `config`, or replaces the backend with the same id.
 #[tauri::command]
 pub fn save_backend(app: AppHandle, mut config: BackendConfig) -> Result<RegistryView, String> {
+    config.native_settings.validate()?;
     update(&app, |r| {
         let state = app.state::<AppState>();
         match r.backends.iter_mut().find(|b| b.id == config.id) {
@@ -563,6 +610,7 @@ mod tests {
             id: id.into(),
             label: id.into(),
             enabled,
+            native_settings: NativeSettings::default(),
             kind: BackendKind::Ollama {
                 host: String::new(),
                 model: model.into(),
@@ -575,6 +623,7 @@ mod tests {
             id: id.into(),
             label: id.into(),
             enabled: true,
+            native_settings: NativeSettings::default(),
             kind: BackendKind::Acp {
                 launch_command: "agent".into(),
             },
@@ -586,7 +635,7 @@ mod tests {
         let v = serde_json::to_value(ollama("o", true, "llama")).unwrap();
         assert_eq!(
             v,
-            serde_json::json!({"id": "o", "label": "o", "enabled": true, "kind": "ollama", "host": "", "model": "llama"})
+            serde_json::json!({"id": "o", "label": "o", "enabled": true, "nativeSettings": {"iterationLimit": 100, "contextSize": null, "maxOutputTokens": null, "temperature": null}, "kind": "ollama", "host": "", "model": "llama"})
         );
         // `enabled` and `model` may be missing from an imported config.
         let parsed: BackendConfig = serde_json::from_value(
@@ -594,6 +643,38 @@ mod tests {
         )
         .unwrap();
         assert!(parsed.enabled);
+        assert_eq!(parsed.native_settings, NativeSettings::default());
+        let legacy: BackendConfig = serde_json::from_value(
+            serde_json::json!({"id": "o", "label": "O", "kind": "ollama", "host": "localhost:11434"}),
+        )
+        .unwrap();
+        assert_eq!(legacy.native_settings.iteration_limit, 100);
+    }
+
+    #[test]
+    fn native_settings_validate_limits_and_round_trip() {
+        let mut settings = NativeSettings::default();
+        assert_eq!(settings.iteration_limit, 100);
+        settings.iteration_limit = 0;
+        assert!(settings.validate().is_err());
+        settings.iteration_limit = 10_001;
+        assert!(settings.validate().is_err());
+        settings.iteration_limit = 150;
+        settings.context_size = Some(0);
+        assert!(settings.validate().is_err());
+        settings.context_size = Some(8192);
+        settings.max_output_tokens = Some(0);
+        assert!(settings.validate().is_err());
+        settings.max_output_tokens = Some(1024);
+        settings.temperature = Some(2.1);
+        assert!(settings.validate().is_err());
+        settings.temperature = Some(0.0);
+        assert!(settings.validate().is_ok());
+        let json = serde_json::to_string(&settings).unwrap();
+        assert_eq!(
+            serde_json::from_str::<NativeSettings>(&json).unwrap(),
+            settings
+        );
     }
 
     #[test]
@@ -625,6 +706,7 @@ mod tests {
                 id: "o".into(),
                 label: "o".into(),
                 enabled: true,
+                native_settings: NativeSettings::default(),
                 kind: BackendKind::OpenAiCompatible {
                     base_url: "u".into(),
                     api_key: "sk-secret".into(),

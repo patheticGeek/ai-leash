@@ -12,7 +12,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
-const MAX_TOOL_ITERATIONS: usize = 15;
 const MAX_MALFORMED_TOOL_CALL_RETRIES: usize = 2;
 
 fn session_lock(state: &AppState, session_id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -114,7 +113,8 @@ pub(super) async fn run_agent_loop(
     );
     let mut last_call: Option<(String, Value)> = None;
 
-    for _ in 0..MAX_TOOL_ITERATIONS {
+    let iteration_limit = native.settings.iteration_limit;
+    for _ in 0..iteration_limit {
         if cancel_flag.load(Ordering::SeqCst) {
             let _ = app.emit(&done_event, ());
             return Ok(());
@@ -167,6 +167,7 @@ pub(super) async fn run_agent_loop(
                 chat: &chat,
                 message_id: assistant_message_id,
                 effort,
+                settings: &native.settings,
             };
             match client.stream_turn(request).await {
                 Ok(t) => break t,
@@ -281,7 +282,7 @@ pub(super) async fn run_agent_loop(
     }
 
     let msg =
-        format!("Stopped after {MAX_TOOL_ITERATIONS} tool-call iterations without finishing.");
+        format!("Stopped after {iteration_limit} agent iterations without finishing. Send Continue to keep going.");
     let _ = app.emit(&error_event, &msg);
     Err(msg)
 }

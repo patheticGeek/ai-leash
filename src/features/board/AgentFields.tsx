@@ -3,7 +3,7 @@ import {
   MetadataListItem,
 } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import {
@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   useBackendModels,
   useBackends,
@@ -26,10 +26,19 @@ import type {
   ConversationSummary,
   TaskAgentSettings,
 } from "../../lib/tauriApi";
+import EffortPickerPopover from "../chat/components/popovers/EffortPickerPopover";
+import ModelPickerPopover, {
+  type PickerOption,
+} from "../chat/components/popovers/ModelPickerPopover";
+import PermissionModePopover, {
+  ASK_BYPASS_OPTIONS,
+} from "../chat/components/popovers/PermissionModePopover";
+import { optionKey, parseOptionKey } from "../chat/hooks/useChatSession";
 
 // Stands for "unset: fall back to `inheritLabel`" as a real option, so the
 // fallback shows by name instead of as an empty placeholder.
 const UNSET = "unset";
+const SETTINGS_DEFAULT = "__settings_default__";
 const NATIVE_THINKING = ["low", "medium", "high"];
 const ASK_BYPASS = [
   { value: "ask", name: "Ask" },
@@ -89,8 +98,6 @@ type AgentFieldsProps =
       inheritLabel: string;
     };
 
-// Start-time choices may include an agent. Saved task settings deliberately
-// inherit the backend from Settings > Chat > Task chat.
 export default function AgentFields(props: AgentFieldsProps) {
   const { mode, value, inheritLabel } = props;
   const backends = useBackends();
@@ -98,6 +105,8 @@ export default function AgentFields(props: AgentFieldsProps) {
   const catalog = useAcpAgentCatalog();
   const taskChatBackendId = usePreference("taskChatDefaultBackend");
   const defaultBackendId = useDefaultBackendId();
+  const [modelOpen, setModelOpen] = useState(false);
+  const [permissionOpen, setPermissionOpen] = useState(false);
   const configuredBackend = backends.find(
     (b) => b.id === taskChatBackendId && b.enabled,
   );
@@ -105,7 +114,7 @@ export default function AgentFields(props: AgentFieldsProps) {
   const backendId =
     mode === "start"
       ? (value.backendId ?? taskDefaultBackendId)
-      : taskDefaultBackendId;
+      : (value.modelBackendId ?? taskDefaultBackendId);
   const backend = backends.find(
     (b) => b.id === backendId && (b.enabled || mode === "start"),
   );
@@ -133,6 +142,7 @@ export default function AgentFields(props: AgentFieldsProps) {
       props.onChange({ ...value, ...patch });
     } else {
       props.onChange({
+        modelBackendId: value.modelBackendId ?? null,
         model: value.model ?? null,
         thinking: value.thinking ?? null,
         agentMode: value.agentMode ?? null,
@@ -142,10 +152,87 @@ export default function AgentFields(props: AgentFieldsProps) {
     }
   };
 
+  const taskModelOptions: PickerOption[] = [
+    {
+      key: SETTINGS_DEFAULT,
+      label: "Settings default",
+      subtitle: "Uses Settings > Chat > Task chat",
+      section: "Default",
+    },
+    ...backends
+      .filter((b) => b.enabled)
+      .flatMap((b) => {
+        const models =
+          b.kind === "acp"
+            ? catalog.find((c) => c.id === b.id)?.modelOptions?.options
+            : modelsByBackend[b.id]?.map((m) => ({
+                value: m.name,
+                name: m.name,
+              }));
+        const subtitle =
+          b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
+        return [
+          {
+            key: optionKey(b.id, null),
+            label: models?.length ? `${b.label}'s default` : b.label,
+            subtitle,
+            section: b.label,
+          },
+          ...(models ?? []).map((m) => ({
+            key: optionKey(b.id, m.value),
+            label: m.name,
+            subtitle,
+            section: b.label,
+          })),
+        ];
+      }),
+  ];
+  const taskModelKey = value.modelBackendId
+    ? optionKey(value.modelBackendId, value.model ?? null)
+    : value.model
+      ? optionKey(taskDefaultBackendId, value.model)
+      : SETTINGS_DEFAULT;
+  const taskModelLabel =
+    taskModelOptions.find((o) => o.key === taskModelKey)?.label ??
+    value.model ??
+    backends.find((b) => b.id === value.modelBackendId)?.label ??
+    value.modelBackendId ??
+    "Settings default";
+
   const fields: [string, ReactNode][] = [
     [
       "Model",
-      backend?.kind === "openAiCompatible" ? (
+      mode === "task" ? (
+        <ModelPickerPopover
+          key="Model"
+          options={taskModelOptions}
+          activeKey={taskModelKey}
+          triggerLabel={taskModelLabel}
+          open={modelOpen}
+          onOpenChange={setModelOpen}
+          onSelect={(key) => {
+            if (key === SETTINGS_DEFAULT) {
+              set({
+                modelBackendId: null,
+                model: null,
+                ...(backendId !== taskDefaultBackendId
+                  ? { thinking: null, agentMode: null }
+                  : {}),
+              });
+            } else {
+              const [id, model] = parseOptionKey(key);
+              set({
+                modelBackendId: id,
+                model,
+                ...(id !== backendId
+                  ? { thinking: null, agentMode: null }
+                  : {}),
+              });
+            }
+            setModelOpen(false);
+          }}
+        />
+      ) : backend?.kind === "openAiCompatible" ? (
         <TextInput
           key="Model"
           label="Model"
@@ -155,9 +242,7 @@ export default function AgentFields(props: AgentFieldsProps) {
           value={value.model ?? ""}
           onChange={(model) => set({ model: model || null })}
           placeholder={
-            mode === "task" || !value.backendId
-              ? inheritLabel
-              : backend.model || "Model id"
+            !value.backendId ? inheritLabel : backend.model || "Model id"
           }
         />
       ) : (
@@ -166,45 +251,86 @@ export default function AgentFields(props: AgentFieldsProps) {
           label="Model"
           icon={Sparkles}
           value={value.model}
-          unsetLabel={
-            mode === "task" || !value.backendId ? inheritLabel : agentDefault
-          }
+          unsetLabel={!value.backendId ? inheritLabel : agentDefault}
           options={modelOptions}
           disabled={!backend}
-          width={mode === "task" ? "100%" : undefined}
           onChange={(model) => set({ model })}
         />
       ),
     ],
     [
       "Thinking",
-      <OptionSelect
-        key="Thinking"
-        label="Thinking"
-        icon={Lightbulb}
-        value={value.thinking}
-        unsetLabel={
-          mode === "task" || !value.backendId ? inheritLabel : agentDefault
-        }
-        options={thinkingOptions}
-        disabled={!backend || thinkingOptions.length === 0}
-        width={mode === "task" ? "100%" : undefined}
-        onChange={(thinking) => set({ thinking })}
-      />,
+      mode === "task" ? (
+        <EffortPickerPopover
+          key="Thinking"
+          options={[
+            { value: SETTINGS_DEFAULT, name: "Settings default" },
+            ...thinkingOptions,
+          ]}
+          value={value.thinking ?? SETTINGS_DEFAULT}
+          onSelect={(thinking) =>
+            set({ thinking: thinking === SETTINGS_DEFAULT ? null : thinking })
+          }
+        />
+      ) : (
+        <OptionSelect
+          key="Thinking"
+          label="Thinking"
+          icon={Lightbulb}
+          value={value.thinking}
+          unsetLabel={!value.backendId ? inheritLabel : agentDefault}
+          options={thinkingOptions}
+          disabled={!backend || thinkingOptions.length === 0}
+          onChange={(thinking) => set({ thinking })}
+        />
+      ),
     ],
     [
       "Permission",
-      modes ? (
+      mode === "task" ? (
+        <PermissionModePopover
+          key="Permission"
+          options={[
+            {
+              value: SETTINGS_DEFAULT,
+              label: "Settings default",
+              subtitle: "Uses Settings > Chat > Task chat",
+            },
+            ...(modes
+              ? modes.map((m) => ({
+                  value: m.value,
+                  label: m.name,
+                  subtitle: m.description ?? null,
+                }))
+              : ASK_BYPASS_OPTIONS),
+          ]}
+          value={
+            (modes ? value.agentMode : value.permissionMode) ?? SETTINGS_DEFAULT
+          }
+          onSelect={(selected) => {
+            if (modes) {
+              set({
+                agentMode: selected === SETTINGS_DEFAULT ? null : selected,
+              });
+            } else if (selected === "ask" || selected === "bypass") {
+              set({ permissionMode: selected });
+            } else {
+              set({ permissionMode: null });
+            }
+            setPermissionOpen(false);
+          }}
+          warn={!modes && value.permissionMode === "bypass"}
+          open={permissionOpen}
+          onOpenChange={setPermissionOpen}
+        />
+      ) : modes ? (
         <OptionSelect
           key="Permission"
           label="Permission"
           icon={ShieldCheck}
           value={value.agentMode}
-          unsetLabel={
-            mode === "task" || !value.backendId ? inheritLabel : agentDefault
-          }
+          unsetLabel={!value.backendId ? inheritLabel : agentDefault}
           options={modes.map((m) => ({ value: m.value, name: m.name }))}
-          width={mode === "task" ? "100%" : undefined}
           onChange={(agentMode) => set({ agentMode })}
         />
       ) : (
@@ -215,7 +341,6 @@ export default function AgentFields(props: AgentFieldsProps) {
           value={value.permissionMode}
           unsetLabel={inheritLabel}
           options={ASK_BYPASS}
-          width={mode === "task" ? "100%" : undefined}
           onChange={(permissionMode) =>
             set({
               permissionMode: permissionMode as "ask" | "bypass" | null,
@@ -258,16 +383,16 @@ export default function AgentFields(props: AgentFieldsProps) {
         </MetadataList>
       )}
       {mode === "task" && (
-        <HStack gap={1} width="100%" vAlign="start">
+        <VStack gap={2} width="100%">
           {fields.map(([label, control]) => (
-            <VStack key={label} gap={1} width="33%">
+            <VStack key={label} gap={1} width="100%">
               <Text type="supporting" color="secondary">
                 {label}
               </Text>
               {control}
             </VStack>
           ))}
-        </HStack>
+        </VStack>
       )}
     </>
   );
@@ -312,10 +437,9 @@ export function AgentSummary({
   );
 }
 
-// Settings saved on a task; the backend always comes from the current task
-// chat settings or the app's default agent.
 export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
   return {
+    backendId: task.modelBackendId ?? null,
     model: task.model ?? null,
     thinking: task.thinking ?? null,
     agentMode: task.agentMode ?? null,

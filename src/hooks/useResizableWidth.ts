@@ -22,6 +22,7 @@ export function useResizableWidth(
   // collapse state is saved with the width.
   collapsible = false,
   containerRef?: RefObject<HTMLElement | null>,
+  onSizeChange?: (size: number) => void,
 ) {
   const legacy = Number(localStorage.getItem(storageKey));
   const isLegacyInRange =
@@ -36,5 +37,6 @@ export function useResizableWidth(
     autoSaveId: storageKey,
     collapsible,
     containerRef,
+    onSizeChange,
   });
 }

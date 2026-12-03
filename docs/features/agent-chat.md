@@ -332,6 +332,24 @@ one. Provider settings are used by the conversations that select
 that provider; the model or provider selection itself is still
 conversation-specific.
 
+For Ollama and OpenAI-compatible providers, the edit form also has **Agent
+and model settings**. The agent iteration limit defaults to 100 and can be
+set from 1 to 10,000. It counts model response rounds per user turn, not
+individual tool calls: a round may contain several calls. If the limit is
+reached, **Continue** sends a new message and starts another turn with the
+existing history. This setting also applies to native sub-agents; ACP agents
+manage their own limits.
+
+The optional context size controls Ollama's `num_ctx` and the context usage
+indicator. Enter a token count, such as `1000000` for one million tokens;
+the model and available hardware must support the requested size. For
+OpenAI-compatible endpoints it only informs the indicator:
+configure the actual context size on the endpoint. **Maximum output tokens**
+and **Temperature** are optional; blank leaves them to the provider. They map
+to Ollama's `num_predict` and `temperature` or the OpenAI-compatible
+`max_tokens` and `temperature` fields. Not every model or compatible endpoint
+supports these parameters. Context compaction remains manual via `/compact`.
+
 Every provider and external agent row in **Settings > Agents** has a switch
 to turn it off. A turned-off agent stays saved, but it is hidden from the chat
 bar picker, skipped by the background connection check and model discovery,

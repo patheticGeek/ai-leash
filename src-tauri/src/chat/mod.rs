@@ -197,7 +197,7 @@ pub(crate) async fn compact(
     let summary = native
         .provider
         .client()
-        .complete(&native.model, &prompt_history)
+        .complete(&native.model, &prompt_history, &native.settings)
         .await
         .map_err(|e| e.message().to_string())?;
 

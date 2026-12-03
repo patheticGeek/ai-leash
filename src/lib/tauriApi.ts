@@ -125,7 +125,19 @@ export interface ModelSummary {
 // One configured backend — Rust's `backend::registry::BackendConfig`.
 // `model` on a native backend is the one last used on it, which is what a
 // new conversation starts with.
-export type BackendConfig = { id: string; label: string; enabled: boolean } & (
+export interface NativeSettings {
+  iterationLimit: number;
+  contextSize: number | null;
+  maxOutputTokens: number | null;
+  temperature: number | null;
+}
+
+export type BackendConfig = {
+  id: string;
+  label: string;
+  enabled: boolean;
+  nativeSettings?: NativeSettings;
+} & (
   | { kind: "ollama"; host: string; model: string }
   | {
       kind: "openAiCompatible";
@@ -380,7 +392,7 @@ export interface ConversationSummary {
   projectRoot: string;
   title: string | null;
   updatedAt: number; // epoch seconds, matches SubAgentSummary.startedAt
-  // Sidebar organization only — see `setConversationDone`.
+  // Completing a task chat also finishes its associated task.
   done: boolean;
   // Non-null only when this conversation runs in a worktree instead of the
   // project's primary checkout — see `BranchBar`. Never a branch name: what
@@ -456,8 +468,9 @@ export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done";
 export type TaskPriority = "urgent" | "high" | "medium" | "low";
 export type TaskEffort = "xs" | "s" | "m" | "l" | "xl";
 
-// Values a task can override while inheriting its agent from Settings.
+// Values a task can override from Settings.
 export interface TaskAgentSettings {
+  modelBackendId?: string | null;
   model?: string | null;
   // Reasoning effort.
   thinking?: string | null;
@@ -573,6 +586,10 @@ export interface WorktreeChanges {
 export type FinishTaskOutcome =
   | { outcome: "done"; task: Task }
   | { outcome: "needsConfirmation"; changes: WorktreeChanges };
+
+export type ConversationDoneOutcome =
+  | { outcome: "done"; task: Task | null }
+  | { outcome: "needsConfirmation"; task: Task; changes: WorktreeChanges };
 
 export const api = {
   // Returns the project's stable UUID (`db::ensure_project`'s id), created
@@ -707,8 +724,16 @@ export const api = {
     invoke<string | null>("get_conversation_title", { sessionId }),
   setConversationTitle: (sessionId: string, title: string | null) =>
     invoke<void>("set_conversation_title", { sessionId, title }),
-  setConversationDone: (sessionId: string, done: boolean) =>
-    invoke<void>("set_conversation_done", { sessionId, done }),
+  setConversationDone: (
+    sessionId: string,
+    done: boolean,
+    confirmedTaskId: string | null = null,
+  ) =>
+    invoke<ConversationDoneOutcome>("set_conversation_done", {
+      sessionId,
+      done,
+      confirmedTaskId,
+    }),
   setConversationBackend: (
     sessionId: string,
     projectRoot: string,
