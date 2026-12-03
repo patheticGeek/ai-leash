@@ -17,44 +17,33 @@ pub struct UpdateInfo {
     pub url: String,
 }
 
-/// Strip a leading 'v' and split a dotted-numeric tag into integers. Each
-/// component is its leading digits (so `0-beta` reads as `0`); a component
-/// with none reads as zero, keeping later components in their place.
-fn parse_parts(tag: &str) -> Option<Vec<u64>> {
-    let raw = tag.trim().trim_start_matches('v');
-    if raw.is_empty() {
-        return None;
-    }
-    Some(
-        raw.split('.')
-            .map(|p| {
-                let digits: String = p.chars().take_while(char::is_ascii_digit).collect();
-                digits.parse().unwrap_or(0)
-            })
-            .collect(),
-    )
+/// This build's CI run number (`AI_LEASH_BUILD_NUMBER`, set in
+/// `.github/workflows/build.yml` only for the push-to-master build that the
+/// `release` job publishes). `None` for local, dev and PR builds, which
+/// therefore never check for updates.
+fn installed_build() -> Option<u64> {
+    parse_build_number(option_env!("AI_LEASH_BUILD_NUMBER")?)
 }
 
-/// Compare two dotted-numeric tags (e.g. "1.2.3" or "v1.2.3").
-/// Returns true if `a` represents a strictly newer version than `b`.
-fn is_newer(a: &str, b: &str) -> bool {
-    let (Some(a_parts), Some(b_parts)) = (parse_parts(a), parse_parts(b)) else {
-        return false;
-    };
-    let len = a_parts.len().max(b_parts.len());
+fn parse_build_number(raw: &str) -> Option<u64> {
+    raw.trim().parse().ok()
+}
 
-    for i in 0..len {
-        let va = a_parts.get(i).copied().unwrap_or(0);
-        let vb = b_parts.get(i).copied().unwrap_or(0);
-        if va != vb {
-            return va > vb;
-        }
-    }
-    false // equal
+/// The run number in a release tag of the form `build-<run_number>-<sha>`,
+/// as created by the `release` job in `.github/workflows/build.yml`.
+fn tag_build_number(tag: &str) -> Option<u64> {
+    let (number, _sha) = tag.strip_prefix("build-")?.split_once('-')?;
+    number.parse().ok()
+}
+
+/// True when `tag` is a release built from a later CI run than `installed`.
+fn is_newer(tag: &str, installed: u64) -> bool {
+    tag_build_number(tag).is_some_and(|latest| latest > installed)
 }
 
 #[tauri::command]
 pub async fn check_for_update() -> Option<UpdateInfo> {
+    let installed = installed_build()?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .user_agent(concat!("ai-leash/", env!("CARGO_PKG_VERSION")))
@@ -71,7 +60,7 @@ pub async fn check_for_update() -> Option<UpdateInfo> {
         .await
         .ok()?;
 
-    is_newer(&release.tag_name, env!("CARGO_PKG_VERSION")).then_some(UpdateInfo {
+    is_newer(&release.tag_name, installed).then_some(UpdateInfo {
         version: release.tag_name,
         url: release.html_url,
     })
@@ -79,45 +68,32 @@ pub async fn check_for_update() -> Option<UpdateInfo> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{is_newer, parse_build_number, tag_build_number};
 
     #[test]
-    fn treats_tags_with_or_without_v_prefix_as_equal() {
-        assert!(!is_newer("v1.2.3", "1.2.3"));
-        assert!(!is_newer("1.2.3", "v1.2.3"));
+    fn reads_run_number_from_release_tag() {
+        assert_eq!(tag_build_number("build-634-9b337ad"), Some(634));
     }
 
     #[test]
-    fn detects_newer_and_older_versions() {
-        assert!(is_newer("1.3.0", "1.2.3"));
-        assert!(!is_newer("1.2.3", "1.3.0"));
-        assert!(is_newer("2.0.0", "1.9.9"));
+    fn rejects_tags_not_in_build_format() {
+        assert_eq!(tag_build_number("v1.2.3"), None);
+        assert_eq!(tag_build_number("build-634"), None);
+        assert_eq!(tag_build_number("build-abc-9b337ad"), None);
+        assert_eq!(tag_build_number(""), None);
     }
 
     #[test]
-    fn treats_equal_tags_as_up_to_date() {
-        assert!(!is_newer("1.2.3", "1.2.3"));
+    fn newer_only_for_a_later_run() {
+        assert!(is_newer("build-635-aaaaaaa", 634));
+        assert!(!is_newer("build-634-9b337ad", 634));
+        assert!(!is_newer("build-631-612ba34", 634));
+        assert!(!is_newer("v9.9.9", 634));
     }
 
     #[test]
-    fn returns_false_for_unparseable_parts() {
-        assert!(!is_newer("v1.2.x", "1.2.3"));
-    }
-
-    #[test]
-    fn reads_prerelease_suffix_as_its_leading_number() {
-        assert!(!is_newer("1.2.3-beta", "1.2.3"));
-        assert!(is_newer("1.2.4-rc1", "1.2.3"));
-    }
-
-    #[test]
-    fn returns_false_for_empty_tag() {
-        assert!(!is_newer("", "1.2.3"));
-        assert!(!is_newer("v", "1.2.3"));
-    }
-
-    #[test]
-    fn handles_missing_components_as_zero() {
-        assert!(is_newer("1", "0.9.9"));
+    fn empty_build_number_means_unpublished_build() {
+        assert_eq!(parse_build_number(""), None);
+        assert_eq!(parse_build_number("634"), Some(634));
     }
 }

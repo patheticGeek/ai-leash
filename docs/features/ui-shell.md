@@ -130,12 +130,15 @@ afterward (using the public releases API at
 fails or the app is current, and opens the release page in the system browser;
 AI Leash never downloads or installs updates itself.
 
-The Rust backend's `check_for_update` (`src-tauri/src/updates.rs`) compares
-the latest tag with the app's compiled `CARGO_PKG_VERSION` component by
-component (e.g. `1.2.3` vs `1.3.0`), ignoring a leading `v`. Each component is
-its leading digits (`0-beta` reads as `0`); a missing or non-numeric component
-reads as zero. If the tags compare equal or the check fails for any reason
-(offline, rate-limited, malformed response, 5-second timeout), nothing is shown.
+Releases are tagged `build-<run_number>-<sha>` by the `release` job in
+`.github/workflows/build.yml`, and the app's own version (`0.1.0`) never
+changes, so the check compares CI run numbers instead. The push-to-master
+build bakes its run number in through `AI_LEASH_BUILD_NUMBER` (read with
+`option_env!`); the Rust backend's `check_for_update`
+(`src-tauri/src/updates.rs`) shows the button only when the latest release's
+tag carries a higher number. Local, dev and PR builds have no build number and
+never check. A tag in any other format, or a failed check (offline,
+rate-limited, malformed response, 5-second timeout), shows nothing.
 
 The sidebar can show activity while you are viewing another conversation. A
 blue timer at the end of a chat's row means the agent is still processing it;
