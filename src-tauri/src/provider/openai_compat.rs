@@ -64,6 +64,7 @@ impl ModelClient for OpenAiCompatClient {
         &'a self,
         model: &'a str,
         messages: &'a [ChatMessage],
+        _settings: &'a crate::backend::registry::NativeSettings,
     ) -> BoxFuture<'a, Result<String, BackendError>> {
         Box::pin(complete_openai(
             &self.base_url,
@@ -153,6 +154,10 @@ struct OpenAiChatRequest<'a> {
     stream_options: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning_effort: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -339,6 +344,7 @@ async fn stream_turn_openai(
         chat,
         message_id,
         effort,
+        settings,
     } = request;
     let base_url = base_url.trim_end_matches('/');
     let client = reqwest::Client::new();
@@ -357,6 +363,8 @@ async fn stream_turn_openai(
             tools: tools.clone(),
             stream_options: serde_json::json!({ "include_usage": true }),
             reasoning_effort: effort,
+            max_tokens: settings.max_output_tokens,
+            temperature: settings.temperature,
         };
         let mut request = client
             .post(format!("{base_url}/chat/completions"))
@@ -460,6 +468,28 @@ async fn stream_turn_openai(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn optional_generation_settings_are_sent_only_when_set() {
+        let mut request = OpenAiChatRequest {
+            model: "model",
+            messages: vec![],
+            stream: true,
+            tools: serde_json::json!([]),
+            stream_options: serde_json::json!({}),
+            reasoning_effort: None,
+            max_tokens: None,
+            temperature: None,
+        };
+        let defaults = serde_json::to_value(&request).unwrap();
+        assert!(defaults.get("max_tokens").is_none());
+        assert!(defaults.get("temperature").is_none());
+        request.max_tokens = Some(512);
+        request.temperature = Some(0.0);
+        let configured = serde_json::to_value(&request).unwrap();
+        assert_eq!(configured["max_tokens"], 512);
+        assert_eq!(configured["temperature"], 0.0);
+    }
 
     #[test]
     fn image_refusals_are_told_apart() {

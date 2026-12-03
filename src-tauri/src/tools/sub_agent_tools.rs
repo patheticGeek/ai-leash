@@ -317,6 +317,7 @@ pub(super) fn spawn_sub_agent(
             provider: parent.native().provider.clone(),
             model: requested_model,
             effort: requested_effort,
+            settings: parent.native().settings.clone(),
         }),
     };
 

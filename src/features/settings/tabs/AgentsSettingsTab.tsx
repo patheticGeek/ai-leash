@@ -4,6 +4,8 @@
 // has a button per kind; Add and Edit swap the panel for that kind's form. Which loop a
 // backend runs on is otherwise not shown — to the user each is "an agent",
 // the same framing the chat bar's picker uses.
+
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -17,6 +19,7 @@ import {
   KeyRound,
   Link,
   Server,
+  SlidersHorizontal,
   SquareTerminal,
   Tag,
 } from "lucide-react";
@@ -28,7 +31,7 @@ import {
   useKeyStorageError,
 } from "../../../data/backends";
 import { isEdited } from "../../../hooks/useDiscardGuard";
-import type { BackendConfig } from "../../../lib/tauriApi";
+import type { BackendConfig, NativeSettings } from "../../../lib/tauriApi";
 import AgentSetupCard, { AddAgentButtons } from "../AgentSetupCard";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 import SplitColumns from "../SplitColumns";
@@ -57,6 +60,50 @@ const KIND_META: Record<Kind, { icon: IconType; label: string; hint: string }> =
 const newOllamaForm = { label: "Local Ollama", host: "localhost:11434" };
 const emptyOpenAiForm = { label: "", baseUrl: "", apiKey: "", model: "" };
 const emptyAcpForm = { label: "", launchCommand: "" };
+const defaultNativeForm = {
+  iterationLimit: "100",
+  contextSize: "",
+  maxOutputTokens: "",
+  temperature: "",
+};
+
+function nativeForm(settings?: NativeSettings) {
+  return {
+    iterationLimit: String(settings?.iterationLimit ?? 100),
+    contextSize: settings?.contextSize?.toString() ?? "",
+    maxOutputTokens: settings?.maxOutputTokens?.toString() ?? "",
+    temperature: settings?.temperature?.toString() ?? "",
+  };
+}
+
+function parseNativeForm(
+  form: typeof defaultNativeForm,
+): NativeSettings | null {
+  const integer = (value: string) =>
+    /^\d+$/.test(value) &&
+    Number.isSafeInteger(Number(value)) &&
+    Number(value) > 0 &&
+    Number(value) <= 2147483647;
+  const iterationLimit = Number(form.iterationLimit);
+  if (!integer(form.iterationLimit) || iterationLimit > 10000) return null;
+  if (
+    (form.contextSize && !integer(form.contextSize)) ||
+    (form.maxOutputTokens && !integer(form.maxOutputTokens))
+  )
+    return null;
+  if (
+    form.temperature &&
+    (!/^(?:\d+\.?\d*|\.\d+)$/.test(form.temperature) ||
+      Number(form.temperature) > 2)
+  )
+    return null;
+  return {
+    iterationLimit,
+    contextSize: form.contextSize ? Number(form.contextSize) : null,
+    maxOutputTokens: form.maxOutputTokens ? Number(form.maxOutputTokens) : null,
+    temperature: form.temperature ? Number(form.temperature) : null,
+  };
+}
 
 // The list, or one kind's form (Add — `id: null` — or Edit).
 type View = { step: "list" } | { step: "form"; kind: Kind; id: string | null };
@@ -110,6 +157,9 @@ export default function AgentsSettingsTab({
   const [ollamaForm, setOllamaForm] = useState(newOllamaForm);
   const [openAiForm, setOpenAiForm] = useState(emptyOpenAiForm);
   const [acpForm, setAcpForm] = useState(emptyAcpForm);
+  const [nativeOptions, setNativeOptions] = useState(defaultNativeForm);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   // The form as it opened, so only a real change counts as unsaved.
   const [formStart, setFormStart] = useState<unknown>(null);
 
@@ -121,7 +171,13 @@ export default function AgentsSettingsTab({
         : view.kind === "openAiCompatible"
           ? openAiForm
           : acpForm;
-  const dirty = currentForm !== null && isEdited(formStart, currentForm);
+  const dirty =
+    currentForm !== null &&
+    isEdited(formStart, {
+      form: currentForm,
+      options:
+        view.step === "form" && view.kind !== "acp" ? nativeOptions : null,
+    });
   // biome-ignore lint/correctness/useExhaustiveDependencies: onDirtyChange is a state setter
   useEffect(() => {
     onDirtyChange(dirty);
@@ -130,24 +186,31 @@ export default function AgentsSettingsTab({
   useEffect(() => () => onDirtyChange(false), []);
 
   function startAdd(kind: Kind) {
+    setSaveError(null);
+    setNativeOptions(defaultNativeForm);
     if (kind === "ollama") setOllamaForm(newOllamaForm);
     if (kind === "openAiCompatible") setOpenAiForm(emptyOpenAiForm);
     if (kind === "acp") setAcpForm(emptyAcpForm);
-    setFormStart(
-      kind === "ollama"
-        ? newOllamaForm
-        : kind === "openAiCompatible"
-          ? emptyOpenAiForm
-          : emptyAcpForm,
-    );
+    setFormStart({
+      form:
+        kind === "ollama"
+          ? newOllamaForm
+          : kind === "openAiCompatible"
+            ? emptyOpenAiForm
+            : emptyAcpForm,
+      options: kind === "acp" ? null : defaultNativeForm,
+    });
     setView({ step: "form", kind, id: null });
   }
 
   function startEdit(config: BackendConfig) {
+    setSaveError(null);
+    const options = nativeForm(config.nativeSettings);
+    setNativeOptions(options);
     if (config.kind === "ollama") {
       const form = { label: config.label, host: config.host };
       setOllamaForm(form);
-      setFormStart(form);
+      setFormStart({ form, options });
     } else if (config.kind === "openAiCompatible") {
       const form = {
         label: config.label,
@@ -157,35 +220,45 @@ export default function AgentsSettingsTab({
         model: config.model,
       };
       setOpenAiForm(form);
-      setFormStart(form);
+      setFormStart({ form, options });
     } else {
       const form = { label: config.label, launchCommand: config.launchCommand };
       setAcpForm(form);
-      setFormStart(form);
+      setFormStart({ form, options: null });
     }
     setView({ step: "form", kind: config.kind, id: config.id });
   }
 
-  function saveForm() {
-    if (view.step !== "form") return;
+  async function saveForm() {
+    if (view.step !== "form" || saving) return;
     const { kind } = view;
+    const settings =
+      kind === "acp" ? undefined : parseNativeForm(nativeOptions);
+    if (kind !== "acp" && !settings) {
+      setSaveError(
+        "Use an iteration limit from 1 to 10000, positive whole token counts, and a temperature from 0 to 2.",
+      );
+      return;
+    }
     const existing = backends.find((b) => b.id === view.id);
     const base = {
       id: view.id ?? crypto.randomUUID(),
       enabled: existing?.enabled ?? true,
     };
+    let config: BackendConfig;
     if (kind === "ollama") {
       if (!ollamaForm.label.trim() || !ollamaForm.host.trim()) return;
-      void saveBackend({
+      config = {
         ...base,
         kind: "ollama",
         label: ollamaForm.label.trim(),
         host: ollamaForm.host.trim(),
         model: existing?.kind === "ollama" ? existing.model : "",
-      });
+        nativeSettings: settings ?? undefined,
+      };
     } else if (kind === "openAiCompatible") {
       if (!openAiForm.label.trim() || !openAiForm.baseUrl.trim()) return;
-      void saveBackend({
+      config = {
         ...base,
         kind: "openAiCompatible",
         label: openAiForm.label.trim(),
@@ -193,17 +266,25 @@ export default function AgentsSettingsTab({
         apiKey: openAiForm.apiKey.trim(),
         apiKeySaved: false,
         model: openAiForm.model.trim(),
-      });
+        nativeSettings: settings ?? undefined,
+      };
     } else {
       if (!acpForm.label.trim() || !acpForm.launchCommand.trim()) return;
-      void saveBackend({
+      config = {
         ...base,
         kind: "acp",
         label: acpForm.label.trim(),
         launchCommand: acpForm.launchCommand.trim(),
-      });
+      };
     }
-    setView({ step: "list" });
+    setSaving(true);
+    try {
+      await saveBackend(config);
+      setView({ step: "list" });
+    } catch (error) {
+      setSaveError(String(error));
+    }
+    setSaving(false);
   }
 
   const agentRow = (c: BackendConfig) => {
@@ -406,18 +487,80 @@ export default function AgentsSettingsTab({
         />,
       ];
     }
+    const optionRows =
+      kind === "acp" ? null : (
+        <SettingsCard title="Agent and model settings">
+          {(
+            [
+              [
+                "iterationLimit",
+                "Agent iteration limit",
+                "Model response rounds per turn, including rounds with multiple tool calls. Default 100.",
+                "e.g. 100",
+              ],
+              [
+                "contextSize",
+                "Context size",
+                kind === "ollama"
+                  ? "Tokens available to the model. Leave blank for Ollama's default; the model and hardware must support the requested size."
+                  : "Used for the context usage indicator only; configure the actual context size on your provider. Leave blank if unknown.",
+                "e.g. 1000000",
+              ],
+              [
+                "maxOutputTokens",
+                "Maximum output tokens",
+                "Leave blank for the provider's default. Some models may not support this setting.",
+                "e.g. 8192",
+              ],
+              [
+                "temperature",
+                "Temperature",
+                "0 to 2. Leave blank for the provider's default; some models may not support this setting.",
+                "e.g. 0.7",
+              ],
+            ] as const
+          ).map(([key, title, description, placeholder]) => (
+            <FieldRow
+              key={key}
+              title={title}
+              description={description}
+              icon={SlidersHorizontal}
+              input={input(
+                title,
+                nativeOptions[key],
+                (value) => setNativeOptions({ ...nativeOptions, [key]: value }),
+                placeholder,
+              )}
+            />
+          ))}
+        </SettingsCard>
+      );
     const formView = (
       <VStack gap={5}>
         <SettingsCard title={`${id ? "Edit" : "Add"} ${KIND_META[kind].label}`}>
           {rows}
         </SettingsCard>
+        {optionRows}
+        {saveError && (
+          <Banner
+            status="error"
+            title="Couldn't save"
+            description={saveError}
+          />
+        )}
         <HStack gap={2} justify="end">
           <Button
             variant="ghost"
             label="Cancel"
+            isDisabled={saving}
             onClick={() => setView({ step: "list" })}
           />
-          <Button variant="primary" label="Save" onClick={saveForm} />
+          <Button
+            variant="primary"
+            label="Save"
+            isDisabled={saving}
+            onClick={() => void saveForm()}
+          />
         </HStack>
       </VStack>
     );

@@ -49,8 +49,14 @@ impl ModelClient for OllamaClient {
         &'a self,
         model: &'a str,
         messages: &'a [ChatMessage],
+        settings: &'a crate::backend::registry::NativeSettings,
     ) -> BoxFuture<'a, Result<String, BackendError>> {
-        Box::pin(complete_ollama(&self.host, model, messages))
+        Box::pin(complete_ollama(
+            &self.host,
+            model,
+            messages,
+            settings.context_size,
+        ))
     }
 
     fn stream_turn<'a>(
@@ -65,11 +71,15 @@ async fn complete_ollama(
     host: &str,
     model: &str,
     messages: &[ChatMessage],
+    context_size: Option<u32>,
 ) -> Result<String, BackendError> {
     let base_url = ProviderConfig::ollama_base_url(host);
     let client = reqwest::Client::new();
     let messages = wire::messages(messages, ImageMode::Text);
-    let body = serde_json::json!({ "model": model, "messages": messages, "stream": false });
+    let mut body = serde_json::json!({ "model": model, "messages": messages, "stream": false });
+    if let Some(size) = context_size {
+        body["options"] = serde_json::json!({ "num_ctx": size });
+    }
     let resp = client
         .post(format!("{base_url}/api/chat"))
         .json(&body)
@@ -177,6 +187,31 @@ struct OllamaChatRequest<'a> {
     messages: Vec<Value>,
     stream: bool,
     tools: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    options: Option<OllamaOptions>,
+}
+
+#[derive(Serialize)]
+struct OllamaOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    num_ctx: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    num_predict: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
+}
+
+impl OllamaOptions {
+    fn from_settings(settings: &crate::backend::registry::NativeSettings) -> Option<Self> {
+        (settings.context_size.is_some()
+            || settings.max_output_tokens.is_some()
+            || settings.temperature.is_some())
+        .then_some(Self {
+            num_ctx: settings.context_size,
+            num_predict: settings.max_output_tokens,
+            temperature: settings.temperature,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -264,6 +299,7 @@ async fn stream_turn_ollama(
         chat,
         message_id,
         effort: _,
+        settings,
     } = request;
     // A model known not to see images gets them described instead; Ollama
     // would otherwise drop them without a word.
@@ -280,6 +316,7 @@ async fn stream_turn_ollama(
         messages: wire::messages(history, image_mode),
         stream: true,
         tools: tools::tool_definitions(root, touched_dirs, chat),
+        options: OllamaOptions::from_settings(settings),
     };
     let resp = match client
         .post(format!("{base_url}/api/chat"))
@@ -359,6 +396,19 @@ async fn stream_turn_ollama(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_options_are_omitted_by_default_and_map_to_ollama_fields() {
+        let mut settings = crate::backend::registry::NativeSettings::default();
+        assert!(OllamaOptions::from_settings(&settings).is_none());
+        settings.context_size = Some(8192);
+        settings.max_output_tokens = Some(1024);
+        settings.temperature = Some(0.0);
+        assert_eq!(
+            serde_json::to_value(OllamaOptions::from_settings(&settings)).unwrap(),
+            serde_json::json!({"num_ctx": 8192, "num_predict": 1024, "temperature": 0.0})
+        );
+    }
 
     #[test]
     fn ollama_accumulates_content_thinking_and_final_tool_calls() {
