@@ -60,8 +60,8 @@ pub use tasks::{
     board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
     finish_task_records, get_task, list_tasks, move_task, parallel_main_checkout_tasks,
     running_tasks, set_parallel_main_checkout_tasks, set_task_conversation, set_task_engaged,
-    task_for_conversation, update_task, AgentDefaults, BoardSummary, NewTask, Task, TaskPatch,
-    TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
+    task_for_conversation, task_label, update_task, AgentDefaults, BoardSummary, NewTask, Task,
+    TaskPatch, TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
 };
 pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,

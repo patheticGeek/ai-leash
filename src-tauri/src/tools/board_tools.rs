@@ -4,7 +4,7 @@
 //! every chat: `board_tools_for` picks them by chat kind, and `refusal`
 //! turns down a call to one the chat wasn't offered.
 //!
-//! Tasks are named the way people name them — `#12` — and a task's own chat
+//! Tasks are named the way people name them — `Task 12` — and a task's own chat
 //! can leave the task out entirely: `update_task` and `read_task` default to
 //! the task the calling conversation was started for.
 
@@ -46,7 +46,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task": { "type": "string", "description": "The task's number, e.g. \"#12\"" }
+                    "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" }
                 },
                 "required": []
             }
@@ -86,7 +86,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task": { "type": "string", "description": "The task's number, e.g. \"#12\"" },
+                    "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" },
                     "title": { "type": "string" },
                     "description": { "type": "string" },
                     "status": status,
@@ -107,7 +107,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task": { "type": "string", "description": "The task's number, e.g. \"#12\"" },
+                    "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" },
                     "agent": { "type": "string", "description": "Which agent runs it: a backend's id or label from list_agent_options" },
                     "model": { "type": "string", "description": "A model id that agent offers" },
                     "effort": { "type": "string", "description": "A reasoning effort that agent offers" },
@@ -119,11 +119,11 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Message the project chat or a task's chat. From a task's chat, send to \"project\" to report progress or ask for something you need; the project chat is woken up to answer. From the project chat (or any chat), send to a started task by number (\"#12\") to give it instructions or answer it; that task is woken up to act on it. If the project chat follows the task, the task's reply comes back on its own. If the user has taken the task over, nothing it says is forwarded: messaging it doesn't follow it again, and it must answer with send_message to \"project\" itself. Don't also repeat what you send in your own reply.",
+            "description": "Message the project chat or a task's chat. From a task's chat, send to \"project\" to report progress or ask for something you need; the project chat is woken up to answer. From the project chat (or any chat), send to a started task by number (\"Task 12\") to give it instructions or answer it; that task is woken up to act on it. If the project chat follows the task, the task's reply comes back on its own. If the user has taken the task over, nothing it says is forwarded: messaging it doesn't follow it again, and it must answer with send_message to \"project\" itself. Don't also repeat what you send in your own reply.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "\"project\" for the project chat, or a task's number, e.g. \"#12\"" },
+                    "to": { "type": "string", "description": "\"project\" for the project chat, or a task's number, e.g. \"Task 12\"" },
                     "message": { "type": "string", "description": "What to tell them, self-contained" }
                 },
                 "required": ["to", "message"]
@@ -235,7 +235,8 @@ fn resolve_task(
         None => {
             let own = commands::top_level_session_id(state, session_id);
             db::task_for_conversation(&state.db, &own).ok_or_else(|| {
-                "This conversation isn't a task's chat, so say which task (e.g. \"#12\").".into()
+                "This conversation isn't a task's chat, so say which task (e.g. \"Task 12\")."
+                    .into()
             })
         }
     }
@@ -269,7 +270,7 @@ fn is_working(state: &AppState, task: &Task) -> bool {
         .is_some_and(|id| crate::chat::is_generating(state, id))
 }
 
-/// One line per task: `#12 [in_progress] high · M · Epic — Title (working)`.
+/// One line per task: `Task 12 [in_progress] high · M · Epic — Title (working)`.
 fn task_line(state: &AppState, task: &Task, epics: &[Epic]) -> String {
     let mut details = vec![task.priority.clone()];
     if let Some(effort) = &task.effort {
@@ -286,7 +287,7 @@ fn task_line(state: &AppState, task: &Task, epics: &[Epic]) -> String {
         ""
     };
     format!(
-        "#{} [{}] {} — {}{chat}",
+        "Task {} [{}] {} — {}{chat}",
         task.number,
         task.status,
         details.join(" · "),
@@ -342,7 +343,7 @@ fn read_task(
     let task = resolve_task(state, session_id, root, args)?;
     let epics = db::list_epics(&state.db, root);
     let mut out = format!(
-        "#{} {}\nStatus: {}\nPriority: {}\nEffort: {}\nEpic: {}\n",
+        "Task {}: {}\nStatus: {}\nPriority: {}\nEffort: {}\nEpic: {}\n",
         task.number,
         task.title,
         task.status,
@@ -461,7 +462,7 @@ fn create_tasks(
             },
         )?;
         emit_board_changed(app, root, Some(&task.id), "created");
-        created.push(format!("#{} {}", task.number, task.title));
+        created.push(format!("Task {}: {}", task.number, task.title));
     }
     Ok(format!("Created:\n{}", created.join("\n")))
 }
@@ -523,7 +524,7 @@ async fn update_task(
                 let mut lines = changes.uncommitted;
                 lines.extend(changes.unmerged_commits);
                 return Err(format!(
-                    "Didn't move #{} to Done: its worktree still has work that isn't merged \
+                    "Didn't move Task {} to Done: its worktree still has work that isn't merged \
                      anywhere, and Done removes the worktree. Commit and merge it, or ask the \
                      user to move it to Done themselves (they'll be asked to confirm).\n{}",
                     task.number,
@@ -566,7 +567,7 @@ fn start_task(
         },
     )?;
     Ok(format!(
-        "Started #{} {}: it has its own chat now and is working on it. You'll hear back when its turns end.",
+        "Started Task {} ({}): it has its own chat now and is working on it. You'll hear back when its turns end.",
         task.number, task.title
     ))
 }

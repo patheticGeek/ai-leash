@@ -271,7 +271,7 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   line toggles it; opened, the text shows under it in a filled bubble like
   the user's own messages.
 - Something the user did that the agent is told about (a follow event:
-  "You took over #70") is a single muted line on the right, with no card,
+  "You took over Task 70") is a single muted line on the right, with no card,
   and the agent's text in a tooltip.
 - Centred one-line `SystemNotice`s are only for the chat's own state
   ("Conversation compacted", the system prompt).
@@ -293,6 +293,11 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   case. No exclamation marks.
 - Don't offer an action where it doesn't belong (no "add task" on Review
   or Done — tasks arrive there).
+- A task's number is written `Task 12`, always through `taskLabel()`
+  (`lib/taskLabel.ts`), never as `#12`: `#` is how GitHub numbers PRs and
+  issues, and the two appear in the same sentences. The label already
+  says "Task", so don't put "task" in front of it ("Finish Task 12",
+  not "Finish task Task 12").
 
 ## Before you finish a UI change
 

@@ -35,7 +35,7 @@ pub enum ChatKind {
     SubAgent { parent: String },
     /// A throwaway chat for a side question (`db::ensure_side_chat`), opened
     /// from `main`. `main_label` names that chat for the guidance: "the
-    /// project chat", "the chat of task #12, *Fix it*", or "the chat
+    /// project chat", "the chat of Task 12, *Fix it*", or "the chat
     /// *Its title*".
     Side { main: String, main_label: String },
 }
@@ -120,7 +120,7 @@ fn main_chat_label(db: &Db, main: &str) -> String {
         return "the project chat".into();
     }
     if let Some(task) = db::task_for_conversation(db, main) {
-        return format!("the chat of task #{}, *{}*", task.number, task.title);
+        return format!("the chat of Task {}, *{}*", task.number, task.title);
     }
     match conversation.and_then(|c| c.title).filter(|t| !t.is_empty()) {
         Some(title) => format!("the chat *{title}*"),
@@ -225,7 +225,7 @@ mod tests {
             ctx.kind,
             ChatKind::Side {
                 main: "task-chat".into(),
-                main_label: format!("the chat of task #{}, *Fix it*", task.number),
+                main_label: format!("the chat of Task {}, *Fix it*", task.number),
             }
         );
         assert!(ctx.in_worktree);

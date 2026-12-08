@@ -962,9 +962,9 @@ mod tests {
         // A `session/new` connection, then a later `session/load` one: each
         // starts with its own `FirstPromptContext`.
         for _ in ["new", "resumed"] {
-            let sent = connection(&chat, &["Work on task #7", "and again", "once more"]);
-            assert_eq!(sent[0], vec!["Work on task #7".to_string(), block.clone()]);
-            assert!(sent[0][1].contains("This is the chat of task #7, *Add dark mode*"));
+            let sent = connection(&chat, &["Work on Task 7", "and again", "once more"]);
+            assert_eq!(sent[0], vec!["Work on Task 7".to_string(), block.clone()]);
+            assert!(sent[0][1].contains("This is the chat of Task 7, *Add dark mode*"));
             assert_eq!(sent[1], vec!["and again".to_string()]);
             assert_eq!(sent[2], vec!["once more".to_string()]);
         }

@@ -80,10 +80,15 @@ progress column's header, to add a task. A task has:
   Chat > Task chat. The model picker lists enabled providers and their
   available models; choosing one also chooses its provider for this task.
 
-Each task also gets a short number, such as **#12**, that stays with it.
-Numbers aren't reused, even after a task is deleted.
+Each task also gets a short number, such as **Task 12**, that stays with it.
+Numbers aren't reused, even after a task is deleted. Writing them as plain
+words keeps task numbers apart from GitHub PR and issue numbers (`#198`) when
+both turn up in one sentence, such as "PR #198 for Task 114". Tool inputs
+and the command palette also take `task 12` or `task12` in any case, and the
+older `#12` or a bare `12` that earlier chats wrote; all resolve to the same
+task.
 
-A card shows its number and effort (**#12 · M**), a priority badge, its
+A card shows its number and effort (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
 pulsing dot while its chat is working, and a chat button once it has a
@@ -182,7 +187,7 @@ Starting a task:
 - moves it to **In progress** and sends the task — its title, priority,
   effort, epic and description, nothing else — as the chat's first
   message. Where and how to work comes from the agent's standing
-  guidance instead, so the two don't repeat each other: it's task #N, in
+  guidance instead, so the two don't repeat each other: it's Task N, in
   its own worktree on its own branch (commit its work there), to keep the task's
   description current and set it to Review (never Done) and summarise what
   it changed, to touch other tasks only for links or dependency notes, to
@@ -203,7 +208,7 @@ sends progress, questions or blockers to the project chat; the project
 chat sends instructions or answers to a task by its number. A message from
 another chat shows on the right of the transcript as one line, **Message
 from** and its sender: click the sender to open its chat, or the rest of
-the line to read the message. Ask the project chat things like "tell #12 to use the
+the line to read the message. Ask the project chat things like "tell Task 12 to use the
 new API" or "what's #9 waiting on?".
 
 What happens when a task's turn ends depends on whether the project chat
@@ -233,7 +238,7 @@ is **following** the task:
   with `send_message`, so it shows in the project chat like any other
   message from the task. The "handed back" note tells the project chat to
   answer the summary very briefly, even just "Got it, I'm up to date on
-  #N.", without restating it, re-planning or messaging the task back
+  Task N.", without restating it, re-planning or messaging the task back
   unless the summary asks for something or needs action. If the task is
   in the middle of a turn, the request
   waits until that turn ends. If the task already reported, nothing is
@@ -263,8 +268,8 @@ message is waiting for it, the message is still delivered, but the
 task's answer to it isn't forwarded.
 
 A task's chat shows which it is in a small line above its message box:
-**The project chat is following #N** (click it to open the project chat),
-or **You've taken over #N** with a **Hand back to project chat** button to
+**The project chat is following Task N** (click it to open the project chat),
+or **You've taken over Task N** with a **Hand back to project chat** button to
 have it follow again. That button is the only thing that does.
 
 So two agents can't keep answering each other forever, a chat that's had
@@ -430,7 +435,7 @@ open (`isEdited`, which ignores key order and unset values). See
 Each project's **Board** entry shows how many of its tasks are in progress
 (blue) and in review (amber), and a spinner while the project chat is
 working. Chats started for a task appear in the same project group as
-**#12 · task title**. Use the filter button beside **Projects** to choose how
+**Task 12 · task title**. Use the filter button beside **Projects** to choose how
 they're listed:
 
 - **Mixed in**: task chats are mixed in with the rest, most recent first.

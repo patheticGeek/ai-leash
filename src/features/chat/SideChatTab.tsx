@@ -8,6 +8,7 @@ import { MessagesSquare, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useConversation } from "../../data/conversations";
 import { getPreferences } from "../../data/preferences";
+import { taskLabel } from "../../lib/taskLabel";
 import { api, type ConversationSummary } from "../../lib/tauriApi";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import ChatPanel from "./ChatPanel";
@@ -51,11 +52,11 @@ function seedSelection(row: ConversationSummary, main: string) {
   }
 }
 
-// How the transcript names the main chat: "the project chat", "#83", or
+// How the transcript names the main chat: "the project chat", "Task 83", or
 // the chat's title.
 function mainChatName(main: ConversationSummary | undefined): string {
   if (main?.role === "project") return "the project chat";
-  if (main?.taskNumber != null) return `#${main.taskNumber}`;
+  if (main?.taskNumber != null) return taskLabel(main.taskNumber);
   return main?.title ? `“${main.title}”` : "this chat";
 }
 

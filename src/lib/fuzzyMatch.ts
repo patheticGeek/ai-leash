@@ -1,7 +1,7 @@
 // The command palette's matcher: forgiving, case-blind and separator-blind.
 // `-`, `_`, `/`, `.` and whitespace all count as one separator, so `ai leash`
 // finds `ai-leash`. Every query word has to match somewhere in the row's
-// fields (title, project, `#task` number, group); within a word the letters
+// fields (title, project, task number (`Task 12`), group); within a word the letters
 // may be a subsequence (`alsh` finds `ai-leash`). Higher scores rank first.
 
 export const MATCH_EXACT = 5; // the whole query is a whole field
@@ -10,7 +10,7 @@ export const MATCH_WORD_START = 3; // every query word starts a word
 export const MATCH_SUBSTRING = 2; // every query word is in a word
 export const MATCH_SUBSEQUENCE = 1; // some query word only as a subsequence
 
-// `#` too, so `12` and `#12` both find task #12.
+// `#` too, so `12` and the older `#12` both find Task 12 (`taskSearchText`).
 const SEPARATORS = /[-_/.#\s]+/g;
 
 // Lower case, each run of separators one space, no space at either end.

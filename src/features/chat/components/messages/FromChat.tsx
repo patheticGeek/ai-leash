@@ -5,31 +5,32 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
+import { taskLabel } from "../../../../lib/taskLabel";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import MessageLine, { LineLink } from "./MessageLine";
 
 interface ChatSource {
-  /** The whole name: "#42 · Fix login", "Project chat", a chat's title. */
+  /** The whole name: "Task 42 · Fix login", "Project chat", a chat's title. */
   label: string;
 }
 
 // How a message from another conversation names its sender: the project
-// chat, a task by number and title ("#42 · Fix login"), or a chat by title.
+// chat, a task by number and title ("Task 42 · Fix login"), or a chat by title.
 function useChatSource(id: string | null | undefined): ChatSource {
   const conversation = useConversation(id);
   if (!conversation) return { label: "another chat" };
   if (conversation.role === "project") return { label: "Project chat" };
   if (conversation.taskNumber != null) {
     const title = conversation.title || undefined;
-    const number = `#${conversation.taskNumber}`;
+    const number = taskLabel(conversation.taskNumber);
     return { label: title ? `${number} · ${title}` : number };
   }
   return { label: conversation.title ?? "Untitled chat" };
 }
 
 // The chat a message came from or went to, as a muted link that opens it:
-// a task as "#42 · title", the project chat, or a chat's name, truncating
+// a task as "Task 42 · title", the project chat, or a chat's name, truncating
 // when the line runs out of room. The tooltip has the full name.
 export default function FromChat({ id }: { id: string }) {
   const { label } = useChatSource(id);

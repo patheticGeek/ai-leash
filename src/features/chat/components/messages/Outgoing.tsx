@@ -21,7 +21,7 @@ function argString(args: unknown, key: string): string | undefined {
 }
 
 // The conversation a `send_message` `to` names, in the sending chat's
-// project: "project" is its project chat, "#12" task 12's chat.
+// project: "project" is its project chat, "Task 12" task 12's chat.
 function useRecipient(to: string | undefined): string | undefined {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const self = useConversation(activeSessionId);

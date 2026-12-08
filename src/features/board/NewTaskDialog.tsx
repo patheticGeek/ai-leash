@@ -7,6 +7,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { isEdited } from "../../hooks/useDiscardGuard";
+import { taskLabel } from "../../lib/taskLabel";
 import {
   api,
   type Epic,
@@ -94,7 +95,7 @@ export default function NewTaskDialog({
       onOpenChange(false);
       if (startNow) {
         startTaskWith(task, resolveAgent(task.agent)).catch((err) =>
-          onStartFailed(`#${task.number} was created: ${err}`),
+          onStartFailed(`${taskLabel(task.number)} was created: ${err}`),
         );
       }
     } catch (err) {

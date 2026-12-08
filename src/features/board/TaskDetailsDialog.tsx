@@ -24,6 +24,7 @@ import { STATUS_LABELS } from "../../data/board";
 import { useConversation } from "../../data/conversations";
 import { qk } from "../../data/keys";
 import { useGenerating } from "../../lib/generatingQuery";
+import { taskLabel } from "../../lib/taskLabel";
 import {
   api,
   type ConversationSummary,
@@ -151,7 +152,7 @@ function ChatState({
               )}
               {conversation && (
                 <Text type="supporting" color="secondary">
-                  {conversation.title ?? `Task #${task.number}`} · last active{" "}
+                  {conversation.title ?? taskLabel(task.number)} · last active{" "}
                   <Timestamp
                     value={conversation.updatedAt}
                     format="relative"
@@ -452,7 +453,7 @@ export default function TaskDetailsDialog({
         isOpen
         onOpenChange={(open) => !open && onClose()}
         isDirty={titleDirty || descriptionDirty}
-        title={`Task #${task.number}`}
+        title={taskLabel(task.number)}
         subtitle={`${projectName(projectRoot)} board`}
         endContent={
           <MoreMenu
@@ -596,7 +597,7 @@ export default function TaskDetailsDialog({
       <AlertDialog
         isOpen={confirmDelete}
         onOpenChange={(open) => !open && !deleting && setConfirmDelete(false)}
-        title={`Delete task #${task.number}?`}
+        title={`Delete ${taskLabel(task.number)}?`}
         description={`“${task.title}” is removed from the board. Its chat, worktree and branch stay.`}
         actionLabel="Delete task"
         isActionLoading={deleting}

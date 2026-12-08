@@ -4,6 +4,7 @@ import {
   getConversations,
   refreshConversations,
 } from "../../data/conversations";
+import { taskLabel } from "../../lib/taskLabel";
 import { api, type Task, type WorktreeChanges } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 
@@ -39,7 +40,7 @@ function describe(task: Task, changes: WorktreeChanges): string {
     changes.uncommitted.length > 0
       ? "Removing it deletes the uncommitted changes; its branch and commits are kept."
       : "Removing it keeps its branch, so the commits stay reachable.";
-  return `Task #${task.number}'s worktree has ${parts.join(" and ")}. ${consequence} Keeping it leaves the task where it is.`;
+  return `${taskLabel(task.number)}'s worktree has ${parts.join(" and ")}. ${consequence} Keeping it leaves the task where it is.`;
 }
 
 // Moving a task to Done goes through here: it removes the task's worktree,
@@ -131,8 +132,8 @@ export function useFinishTask(): {
       onOpenChange={(open) => !open && close()}
       title={
         pending.changes.uncommitted.length > 0
-          ? `Finish task #${pending.task.number} with uncommitted changes?`
-          : `Finish task #${pending.task.number} with unmerged commits?`
+          ? `Finish ${taskLabel(pending.task.number)} with uncommitted changes?`
+          : `Finish ${taskLabel(pending.task.number)} with unmerged commits?`
       }
       description={
         error

@@ -24,6 +24,7 @@ import { conversationLabel, useConversations } from "../data/conversations";
 import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { fuzzyFilter } from "../lib/fuzzyMatch";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
+import { taskSearchText } from "../lib/taskLabel";
 import { type PanelTabKind, useAppStore } from "../store";
 
 const styles = stylex.create({
@@ -203,7 +204,7 @@ export default function AppCommandPalette({
               return [
                 i.label,
                 data?.hint ?? "",
-                data?.taskNumber != null ? `#${data.taskNumber}` : "",
+                data?.taskNumber != null ? taskSearchText(data.taskNumber) : "",
                 group,
               ];
             },

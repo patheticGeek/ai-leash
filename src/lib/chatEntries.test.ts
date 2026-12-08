@@ -6,7 +6,7 @@ function event(notice: PersistedMessage["notice"]): PersistedMessage {
   return {
     id: 1,
     role: "event",
-    content: "The user took over #70 (Fix it); …",
+    content: "The user took over Task 70 (Fix it); …",
     toolCalls: null,
     createdAt: 10,
     durationSeconds: null,
@@ -22,7 +22,7 @@ describe("messagesToEntries", () => {
       {
         kind: "note",
         from: "task-chat",
-        content: "The user took over #70 (Fix it); …",
+        content: "The user took over Task 70 (Fix it); …",
         time: 10_000,
         notice: "taken_over",
       },

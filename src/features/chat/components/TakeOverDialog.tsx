@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack, Layout, LayoutFooter } from "@astryxdesign/core/Layout";
+import { taskLabel } from "../../../lib/taskLabel";
 
 // What the user was doing in a followed task's chat when we asked.
 export type TakeOverAsk = "send" | "stop";
@@ -33,7 +34,7 @@ export default function TakeOverDialog({
       <Layout
         header={
           <DialogHeader
-            title={`Take over #${taskNumber} from the project chat?`}
+            title={`Take over ${taskLabel(taskNumber)} from the project chat?`}
             subtitle={
               ask === "stop"
                 ? "Stopping takes this task over from the project chat."

@@ -134,7 +134,7 @@ fn task_prompt(task: &Task, epic: Option<&str>) -> String {
         details.push(format!("Epic: {epic}"));
     }
     let mut prompt = format!(
-        "Work on task #{} from this project's board: {}\n\n{}",
+        "Work on Task {} from this project's board: {}\n\n{}",
         task.number,
         task.title,
         details.join(" · ")
@@ -157,13 +157,13 @@ pub(crate) fn start(
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     if task.status == "done" {
         return Err(format!(
-            "Task #{} is done. Move it back to Todo to start it again.",
+            "Task {} is done. Move it back to Todo to start it again.",
             task.number
         ));
     }
     if task.conversation_id.is_some() {
         return Err(format!(
-            "Task #{} is already started — its chat is in the sidebar.",
+            "Task {} is already started — its chat is in the sidebar.",
             task.number
         ));
     }
@@ -256,7 +256,7 @@ pub(crate) fn start(
     } else {
         let running = db::running_tasks(&state.db, &project_root, task_id);
         if !running.is_empty() && !db::parallel_main_checkout_tasks(&state.db, &project_root) {
-            let numbers: Vec<String> = running.iter().map(|t| format!("#{}", t.number)).collect();
+            let numbers: Vec<String> = running.iter().map(|t| db::task_label(t.number)).collect();
             return Err(format!(
                 "{} already in progress in this project's only checkout (it isn't a git \
                  repository, so tasks can't get worktrees of their own). Finish it first, or \
@@ -567,7 +567,7 @@ mod tests {
         let prompt = task_prompt(&t, Some("Theming"));
         assert_eq!(
             prompt,
-            "Work on task #7 from this project's board: Add dark mode\n\n\
+            "Work on Task 7 from this project's board: Add dark mode\n\n\
              Priority: high · Effort: M · Epic: Theming\n\n\
              Use the existing tokens."
         );

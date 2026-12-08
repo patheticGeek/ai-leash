@@ -256,7 +256,7 @@ fn chat_label(db: &Db, id: &str) -> String {
         return "the project chat".into();
     }
     if let Some(task) = db::task_for_conversation(db, id) {
-        return format!("task #{}'s chat", task.number);
+        return format!("Task {}'s chat", task.number);
     }
     match conversation.and_then(|c| c.title) {
         Some(title) => format!("the chat *{title}*"),
@@ -473,7 +473,7 @@ mod tests {
             msg("assistant", "Tests pass too."),
             PersistedMessage {
                 from_conversation_id: Some("proj".into()),
-                ..msg("event", "#3 handed back")
+                ..msg("event", "Task 3 handed back")
             },
             msg("user", "thanks"),
             msg("assistant", "You're welcome."),
@@ -517,7 +517,7 @@ mod tests {
         assert_eq!(
             turns[1].opener,
             Opener::Note {
-                text: "#3 handed back".into(),
+                text: "Task 3 handed back".into(),
                 from: Some("chat proj".into())
             }
         );
