@@ -77,11 +77,11 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
     // place just before listing it, and `markConversationStarted` flushes it
     // right after.
     // A side chat's row is hidden (never listed) but already exists.
+    // `null` for a chat with no project, which is persisted all the same.
     const listed = getConversations().find((c) => c.id === sessionId);
-    const projectRoot =
-      listed?.projectRoot ??
-      (isOpenSideChat(get(), sessionId) ? get().projectRoot : null);
-    if (!projectRoot || !selection.backendId) return;
+    const isSide = !listed && isOpenSideChat(get(), sessionId);
+    if ((!listed && !isSide) || !selection.backendId) return;
+    const projectRoot = listed ? listed.projectRoot : get().projectRoot;
     void api.setConversationBackend(
       sessionId,
       projectRoot,

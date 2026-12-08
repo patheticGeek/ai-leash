@@ -53,6 +53,7 @@ import {
   FolderPlus,
   LayoutDashboard,
   ListFilter,
+  MessageSquarePlus,
   MessagesSquare,
   QuestionMark,
   Search,
@@ -207,6 +208,10 @@ const styles = stylex.create({
     gridTemplateRows: `auto minmax(calc(3 * ${sizeVars["--size-element-md"]} + 2 * ${spacingVars["--spacing-0-5"]}), 1fr)`,
     minHeight: "min-content",
   },
+  // The grouped layout's Chats section (chats with no project), above the
+  // projects: at most a third of the window, scrolling past that, so the
+  // projects keep their room.
+  chatsMax: { maxHeight: "33vh", flexShrink: 0 },
   scrollFrame: { position: "relative", minHeight: 0, flexShrink: 1 },
   // Out into the side nav's inline padding, so focus rings at the rows'
   // edges aren't clipped by the scroll box.
@@ -466,7 +471,9 @@ function ConversationHoverCard({
         <MetadataListItem label="Project">
           <Text xstyle={styles.hoverCardText}>{projectName}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Worktree">
+        <MetadataListItem
+          label={conversation.projectRoot ? "Worktree" : "Folder"}
+        >
           <Text xstyle={styles.hoverCardText}>{workspace}</Text>
         </MetadataListItem>
         {branchName && (
@@ -475,7 +482,7 @@ function ConversationHoverCard({
           </MetadataListItem>
         )}
       </MetadataList>
-      {conversation.taskId && (
+      {conversation.taskId && conversation.projectRoot && (
         <HoverCardTask
           projectRoot={conversation.projectRoot}
           taskId={conversation.taskId}
@@ -589,7 +596,9 @@ function ConversationRow({
   const workspace = conversation.worktreePath
     ? (conversation.worktreePath.split(/[\\/]/).filter(Boolean).pop() ??
       conversation.worktreePath)
-    : "Project checkout";
+    : conversation.projectRoot
+      ? "Project checkout"
+      : "Home folder";
   return (
     <RevealRow
       menuLabel="Conversation options"
@@ -1003,6 +1012,7 @@ export default function LeftBar({
   const isFlat = usePreference("sidebarLayout") === "flat";
   const setPreferences = useSetPreferences();
   const deleteConversation = useAppStore((s) => s.deleteConversation);
+  const startNewChat = useAppStore((s) => s.startNewChat);
   const [pendingDelete, setPendingDelete] =
     useState<ConversationSummary | null>(null);
   const [pendingRemove, setPendingRemove] = useState<RecentProject | null>(
@@ -1096,7 +1106,11 @@ export default function LeftBar({
   // still points at that was forgotten from the list.
   const projects = [
     ...recentProjects,
-    ...[...new Set(conversations.map((c) => c.projectRoot))]
+    ...[
+      ...new Set(
+        conversations.flatMap((c) => (c.projectRoot ? [c.projectRoot] : [])),
+      ),
+    ]
       .filter((root) => !recentProjects.some((p) => p.path === root))
       .map((root) => ({ path: root, name: basename(root) })),
   ];
@@ -1111,6 +1125,9 @@ export default function LeftBar({
   const chatsFor = (root: string) =>
     taskChatsFirst(openChats.filter((c) => c.projectRoot === root));
   const flatChats = taskChatsFirst(openChats);
+  // Chats with no project: their own Chats section above the projects in
+  // the grouped layout; in the flat one they're in the one list.
+  const looseChats = openChats.filter((c) => c.projectRoot === null);
   const projectName = (root: string) =>
     projects.find((p) => p.path === root)?.name ?? basename(root);
   // A project's last use: when it was last opened, or for one the database
@@ -1194,7 +1211,7 @@ export default function LeftBar({
     <ConversationRow
       key={c.id}
       conversation={c}
-      projectName={projectName(c.projectRoot)}
+      projectName={c.projectRoot ? projectName(c.projectRoot) : "No project"}
       hasProjectLine={isFlat}
       isSelected={c.id === activeSessionId}
       onClick={() => openConversation(c.id)}
@@ -1354,12 +1371,51 @@ export default function LeftBar({
             onClick={() => void startNewThread()}
           />
           <SideNavItem
+            label="New chat"
+            icon={MessageSquarePlus}
+            endContent={<Kbd keys={kbdKeys(SHORTCUTS.newChat.keys)} />}
+            onClick={() => void startNewChat()}
+          />
+          <SideNavItem
             label="Add project"
             icon={FolderPlus}
             onClick={() => void pickAndAddProject()}
           />
         </SideNavSection>
         <Divider />
+        {!isFlat && looseChats.length > 0 && (
+          <>
+            {/* Chats with no project, above the projects. Only while there
+              are some: New chat above is the way in. */}
+            <SideNavSection
+              title="Chats"
+              xstyle={
+                !collapse.isCollapsed && [styles.fillSection, styles.chatsMax]
+              }
+            >
+              <ScrollList isActive={!collapse.isCollapsed}>
+                {collapse.isCollapsed ? (
+                  // On the icon rail, one icon with a flyout, like the flat
+                  // layout's Chats.
+                  <SideNavItem
+                    label="Chats"
+                    icon={MessagesSquare}
+                    collapsible={false}
+                  >
+                    <VStack gap={1} xstyle={styles.nested}>
+                      {looseChats.map(conversationRow)}
+                    </VStack>
+                  </SideNavItem>
+                ) : (
+                  <VStack gap={1} xstyle={styles.nested}>
+                    {looseChats.map(conversationRow)}
+                  </VStack>
+                )}
+              </ScrollList>
+            </SideNavSection>
+            <Divider />
+          </>
+        )}
         <SideNavSection
           title="Projects"
           endContent={filterMenu}

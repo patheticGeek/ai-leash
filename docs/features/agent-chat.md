@@ -38,10 +38,12 @@ project and can be reopened from the project history; see
 
 A new thread (one with no message sent yet) opens as a centred landing
 column. Its heading reads **New thread in** followed by the project name,
-which is a dropdown: it lists your recent projects (with their paths) and
-**Add project…**. Choosing another project starts the new thread there
+which is a dropdown: it lists your recent projects (with their paths),
+**No project** and **Add project…**. Choosing another project starts the new thread there
 instead, so the worktree and branch bar under the message box switches to
-that project's checkout. **Add project…** opens the folder picker and starts
+that project's checkout. **No project** starts a chat that belongs to no
+project, in your home folder, with no worktree and branch bar (see [Chats
+without a project](./ui-shell.md#chats-without-a-project)). **Add project…** opens the folder picker and starts
 the thread in the folder you add.
 
 **First-run setup.** A fresh install has no agents configured. On first

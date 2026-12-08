@@ -122,7 +122,8 @@ export default function SideChatTab({ tab }: { tab: WorkspaceTab }) {
       </VStack>
     );
   }
-  if (!ready || !projectRoot) {
+  // `projectRoot` is null when the main chat has no project.
+  if (!ready) {
     return (
       <VStack xstyle={styles.fill} padding={4}>
         <TranscriptState state="loading" />

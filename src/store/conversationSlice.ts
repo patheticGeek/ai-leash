@@ -14,9 +14,11 @@ import {
 import { getPreferences } from "../data/preferences";
 import { invalidateProjects } from "../data/projects";
 import { chatDraftKey } from "../lib/chatDraft";
+import { getChatsRoot, loadChatsRoot } from "../lib/chatsRoot";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
+import { localStorageJson } from "./localStorageJson";
 import type { WorkspaceTab } from "./panelSlice";
 import {
   endTerminalTabs,
@@ -36,7 +38,8 @@ export type { ConversationSummary } from "../data/conversations";
 import type { ConversationSummary } from "../data/conversations";
 
 // The resolved checkout a conversation runs in — a worktree, or the
-// project's primary checkout when there isn't one. Backend state that's
+// project's primary checkout when there isn't one, or the chats folder
+// (`getChatsRoot`) for a chat with no project. Backend state that's
 // scoped per-checkout rather than per-conversation (see `actions.rs`'s
 // `run_key`) should key off this, not off a conversation/session id:
 // multiple conversations routinely share a checkout (every brand-new
@@ -45,7 +48,7 @@ import type { ConversationSummary } from "../data/conversations";
 export function conversationCheckoutPath(
   c: Pick<ConversationSummary, "worktreePath" | "projectRoot">,
 ): string {
-  return c.worktreePath ?? c.projectRoot;
+  return c.worktreePath ?? c.projectRoot ?? getChatsRoot();
 }
 
 // A "new thread" that hasn't sent its first message yet: what it will start
@@ -54,7 +57,8 @@ export function conversationCheckoutPath(
 // that starts). `selection`/`permissionMode` are null until something picks
 // them, falling back to the app's defaults.
 export interface NewThreadDraft {
-  projectRoot: string;
+  // `null`: a chat with no project (`startNewChat`).
+  projectRoot: string | null;
   // `null` means the primary checkout.
   worktreePath: string | null;
   selection: ConversationBackendSelection | null;
@@ -104,7 +108,19 @@ export interface ConversationSlice {
   openConversation: (id: string) => Promise<void>;
   // Opens `projectRoot`'s board — its board chat, created on first use.
   openProjectBoard: (projectRoot: string) => Promise<void>;
-  startNewConversation: (projectRoot: string) => Promise<void>;
+  // `null` starts a chat with no project, in the chats folder.
+  startNewConversation: (projectRoot: string | null) => Promise<void>;
+  // A new thread with no project — the sidebar's New chat.
+  startNewChat: () => Promise<void>;
+  // An agent tied projectless chat `conversationId` to `projectRoot`
+  // (`attach_to_project`, the `conversation://attached` event): lists the
+  // project if it's new to the sidebar, and if the chat is the one shown,
+  // makes its project the open one.
+  handleConversationAttached: (attached: {
+    conversationId: string;
+    projectRoot: string;
+    projectId: string;
+  }) => Promise<void>;
   setDraftSelection: (selection: ConversationBackendSelection) => void;
   setDraftPermissionMode: (mode: PermissionMode) => void;
   setDraftWorktree: (worktreePath: string | null) => void;
@@ -114,7 +130,7 @@ export interface ConversationSlice {
   promoteDraft: () => string | null;
   markConversationStarted: (
     id: string,
-    projectRoot: string,
+    projectRoot: string | null,
     worktreePath?: string | null,
   ) => void;
   touchConversationActivity: (id: string) => void;
@@ -148,7 +164,7 @@ export const conversationSlice: StateCreator<
   // Restores the last active conversation when it still exists; otherwise
   // sets up the last-used project as a fresh "new thread".
   initializeStartupSession: async () => {
-    await get().loadAllConversations();
+    await Promise.all([get().loadAllConversations(), loadChatsRoot()]);
     const conversations = getConversations();
     const lastActiveId = localStorage.getItem(LS_KEYS.lastActiveConversation);
     if (lastActiveId && conversations.some((c) => c.id === lastActiveId)) {
@@ -159,10 +175,15 @@ export const conversationSlice: StateCreator<
       localStorage.removeItem(LS_KEYS.lastActiveConversation);
     }
     const { recentProjects } = get();
-    if (recentProjects.length === 0) return;
     const lastConversation = [...conversations].sort(
       (a, b) => b.updatedAt - a.updatedAt,
     )[0];
+    // The last chat had no project: a new chat, again with none.
+    if (lastConversation && lastConversation.projectRoot === null) {
+      await get().startNewChat();
+      return;
+    }
+    if (recentProjects.length === 0) return;
     const lastProjectRoot =
       lastConversation?.projectRoot ??
       recentProjects[recentProjects.length - 1].path;
@@ -199,9 +220,12 @@ export const conversationSlice: StateCreator<
     // `data/conversationHistory.ts`. A failure just leaves `useChatStream`
     // to load it itself, as it does for any other mount.
     const history = prefetchConversationHistory(id).catch(() => {});
-    const projectId = await api.setProjectRoot(projectRoot);
+    // A projectless chat has no project to open; the last one opened stays
+    // the global root in Rust, which nothing of this chat reads.
+    const projectId =
+      projectRoot === null ? null : await api.setProjectRoot(projectRoot);
     // Opening stamps the project's `last_opened_at` — the sidebar's recency.
-    invalidateProjects();
+    if (projectRoot !== null) invalidateProjects();
     // Restores this conversation's own checkout (primary or worktree) —
     // separate from the global `project_root` above, which only drives the
     // file tree / terminal's "focused" project. See `BranchBar`.
@@ -348,10 +372,11 @@ export const conversationSlice: StateCreator<
     };
 
     const token = ++latestSwitchToken;
-    const projectId = await api.setProjectRoot(projectRoot);
+    const projectId =
+      projectRoot === null ? null : await api.setProjectRoot(projectRoot);
     // Opening stamps the project's `last_opened_at` — the sidebar's recency.
-    invalidateProjects();
-    await api.setViewRoot(projectRoot);
+    if (projectRoot !== null) invalidateProjects();
+    await api.setViewRoot(projectRoot ?? (await loadChatsRoot()));
     // See `openConversation`'s identical guard — a newer switch already won.
     if (token !== latestSwitchToken) return;
 
@@ -400,6 +425,41 @@ export const conversationSlice: StateCreator<
     localStorage.removeItem(LS_KEYS.lastActiveConversation);
     // An unsent new thread's tabs aren't kept, so its terminals end here.
     if (!prevSessionId) endTerminalTabs([...prevPanelTabs, ...prevChatTabs]);
+  },
+
+  startNewChat: () => get().startNewConversation(null),
+
+  handleConversationAttached: async ({ conversationId, projectRoot }) => {
+    set((s) => {
+      if (s.recentProjects.some((p) => p.path === projectRoot)) return s;
+      const name =
+        projectRoot.split(/[\\/]/).filter(Boolean).pop() ?? projectRoot;
+      const recentProjects = [...s.recentProjects, { path: projectRoot, name }];
+      localStorageJson.write(LS_KEYS.recentProjects, recentProjects);
+      return { recentProjects };
+    });
+    // Moves the row in the sidebar now rather than on the refetch.
+    patchConversation(conversationId, (c) => ({
+      ...c,
+      projectRoot,
+      worktreePath: null,
+    }));
+    set((s) => ({
+      checkoutPathBySession: {
+        ...s.checkoutPathBySession,
+        [conversationId]: projectRoot,
+      },
+    }));
+    // Attaching stamped the project's `last_opened_at`, like opening it.
+    invalidateProjects();
+    await refreshConversations();
+    if (get().activeSessionId !== conversationId) return;
+    const projectId = await api.setProjectRoot(projectRoot);
+    // Rust already moved the chat's checkout; this points the file tree
+    // and terminal at it too. Same cwd, so its connection is left alone.
+    await api.setConversationRoot(conversationId, projectRoot, projectRoot);
+    if (get().activeSessionId !== conversationId) return;
+    set({ projectRoot, projectId });
   },
 
   setDraftSelection: (selection) =>
@@ -466,7 +526,7 @@ export const conversationSlice: StateCreator<
       set((s) => ({
         checkoutPathBySession: {
           ...s.checkoutPathBySession,
-          [id]: worktreePath ?? projectRoot,
+          [id]: worktreePath ?? projectRoot ?? getChatsRoot(),
         },
       }));
     }

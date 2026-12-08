@@ -41,10 +41,9 @@ function PrimaryChatTab() {
   const sessionId = useAppStore((s) => s.activeSessionId);
   const projectRoot = useAppStore((s) => s.projectRoot);
   const isBoard = useConversation(sessionId)?.role === "project";
-  if (!projectRoot) return null;
-  return isBoard
-    ? createElement(BoardTab, { projectRoot })
-    : createElement(ChatPanel, { sessionId, projectRoot });
+  // `projectRoot` is null for a chat with no project; a board always has one.
+  if (isBoard) return projectRoot && createElement(BoardTab, { projectRoot });
+  return createElement(ChatPanel, { sessionId, projectRoot });
 }
 
 // How a tab kind's content is mounted, in whichever area (centre or side)

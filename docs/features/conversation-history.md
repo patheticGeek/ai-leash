@@ -39,7 +39,8 @@ another project or start a new conversation.
 
 The left sidebar lists your conversations grouped by project, with the most
 recently active ones first in each group. Fold a project's group to hide its
-conversations.
+conversations. Chats that belong to no project have their own **Chats**
+section above the projects.
 
 Select a conversation to switch to it. Switching does not delete or merge
 anything: each conversation has its own transcript and can be continued
@@ -54,6 +55,21 @@ To start a separate conversation, use **New Thread** and choose the project
 you want to work on. You can have multiple conversations for the same
 project—for example, one for investigating a bug and another for planning a
 feature.
+
+For something outside any project, use **New chat** instead: the chat
+belongs to no project, runs in your home folder and is saved like any
+other (see [Chats without a
+project](./ui-shell.md#chats-without-a-project)). It can be tied to a project later: ask its
+agent, which moves it with the `attach_to_project` tool. Its transcript,
+sub-agents and side chats move with it.
+
+How it's stored: a projectless chat is a `conversations` row with an empty
+`project_root` and no `project_id`, which the frontend sees as
+`projectRoot: null`. `Db::open`'s backfill, which gives every other
+conversation a project, skips these rows, and migration v12 drops the
+nameless project an empty root could get before. Attaching sets the row's
+(and the rows it owns') root and project in one update
+(`db::attach_conversation_to_project`).
 
 Nothing is saved for a new thread until you send its first message: it isn't
 listed in the sidebar, no agent session is started for it, and its text,

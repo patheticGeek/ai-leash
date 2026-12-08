@@ -132,7 +132,7 @@ export const permissionSlice: StateCreator<
     // A side chat's row is hidden (never listed) but already exists.
     const listed = getConversations().find((c) => c.id === sessionId);
     const persist = !!listed || isOpenSideChat(get(), sessionId);
-    const projectRoot = listed?.projectRoot ?? get().projectRoot ?? "";
+    const projectRoot = listed ? listed.projectRoot : get().projectRoot;
     void api.setPermissionMode(
       sessionId,
       projectRoot,

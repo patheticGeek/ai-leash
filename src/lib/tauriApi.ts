@@ -408,7 +408,9 @@ export interface SubAgentSummary {
 export interface ConversationSummary {
   id: string;
   projectId: string | null;
-  projectRoot: string;
+  // `null` for a chat that belongs to no project — it runs in the chats
+  // folder (`getChatsRoot`, the home directory) — see `isProjectless`.
+  projectRoot: string | null;
   title: string | null;
   updatedAt: number; // epoch seconds, matches SubAgentSummary.startedAt
   // Completing a task chat also finishes its associated task.
@@ -619,9 +621,20 @@ export const api = {
   getProjectRoot: () => invoke<string | null>("get_project_root"),
   // Locks in a conversation's own checkout — `cwd` is what its tools/shell/
   // ACP subprocess actually run in, `projectRoot` stays the primary repo
-  // root either way (project identity). See `BranchBar`.
-  setConversationRoot: (sessionId: string, projectRoot: string, cwd: string) =>
-    invoke<void>("set_conversation_root", { sessionId, projectRoot, cwd }),
+  // root either way (project identity). See `BranchBar`. `null` for a
+  // projectless chat, which Rust always runs in the chats folder.
+  setConversationRoot: (
+    sessionId: string,
+    projectRoot: string | null,
+    cwd: string,
+  ) =>
+    invoke<void>("set_conversation_root", {
+      sessionId,
+      projectRoot: projectRoot ?? "",
+      cwd,
+    }),
+  // Where chats without a project run: the home directory.
+  getChatsRoot: () => invoke<string>("get_chats_root"),
   // Shows `cwd` (file tree, session-less file/terminal commands) with no
   // conversation behind it — a still-unsent new thread's checkout.
   setViewRoot: (cwd: string) => invoke<void>("set_view_root", { cwd }),
@@ -665,7 +678,8 @@ export const api = {
     invoke<DirEntryInfo[]>("list_dir", { checkoutPath, path }),
   // The new-thread screen's "starts with" row — see `context.rs`'s
   // `starting_context`.
-  getStartingContext: (checkoutPath: string) =>
+  // `null` for a projectless new thread: only the global sources.
+  getStartingContext: (checkoutPath: string | null) =>
     invoke<StartingContext>("get_starting_context", { checkoutPath }),
   // Files whose checkout-relative path holds every word of `query` —
   // gitignore-aware, capped (see `commands.rs`'s `search_files`).
@@ -752,7 +766,7 @@ export const api = {
     }),
   setConversationBackend: (
     sessionId: string,
-    projectRoot: string,
+    projectRoot: string | null,
     backend: string,
     model: string | null,
     effort: string | null,
@@ -760,7 +774,7 @@ export const api = {
   ) =>
     invoke<void>("set_conversation_backend", {
       sessionId,
-      projectRoot,
+      projectRoot: projectRoot ?? "",
       selection: { backend, model, effort, agentMode },
     }),
   getBoard: (projectRoot: string, includeOlderDone: boolean) =>
@@ -945,13 +959,13 @@ export const api = {
   // bypass flag itself always flips in memory either way.
   setPermissionMode: (
     sessionId: string,
-    projectRoot: string,
+    projectRoot: string | null,
     bypass: boolean,
     persist: boolean,
   ) =>
     invoke<void>("set_permission_mode", {
       sessionId,
-      projectRoot,
+      projectRoot: projectRoot ?? "",
       bypass,
       persist,
     }),

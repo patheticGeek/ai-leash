@@ -48,7 +48,8 @@ project tools such as files and terminals.
 ### Collapsing the sidebar
 
 The arrow button beside the logo at the top of the sidebar collapses it to a
-narrow strip of icons: Search, New thread, Add project, a folder for each project,
+narrow strip of icons: Search, New thread, New chat, Add project, a chats icon for
+chats with no project (when there are any), a folder for each project,
 Done and Settings. Point at (or click) a project's folder to open a menu with
 its board and chats; Done works the same way. While it's collapsed, the same
 button sits at the start of the chat area's band, before its tabs; click it
@@ -61,8 +62,11 @@ including after a restart. Drag the sidebar's edge to resize it.
 The top of the sidebar has **Search** (**Ctrl+K**, or **Command+K** on
 macOS), a frosted button the sidebar's width that opens the
 [command palette](#command-palette) (an icon in the collapsed strip), then **New
-thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project, and **Add
-project**, which asks for a folder to add. Below them, **Projects** lists one
+thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project, **New
+chat** (**Ctrl+Shift+N**), which starts a chat that belongs to no project (see
+[Chats without a project](#chats-without-a-project)), and **Add
+project**, which asks for a folder to add. Below them, **Chats** lists your
+open chats without a project, when there are any, and **Projects** lists one
 group per project. Each group holds:
 
 - **Overview** first, which opens that project's
@@ -87,7 +91,10 @@ At most five projects are listed directly: the five you opened most recently
 including the one you're in. The rest are tucked behind **More projects** at
 the end of the list, most recent first; opening one from there brings it up
 into the list and the least recently opened one moves behind **More
-projects** instead. The listed projects keep their usual order (the order
+projects** instead. Chats without a project have their own section and
+never count toward the five; while one is open, no project is "the one
+you're in". Attaching such a chat to a project counts as opening that
+project. The listed projects keep their usual order (the order
 you added them), so moving between them never reshuffles the list. The
 recency is each project's last-opened time in the database
 (`projects.last_opened_at`); the rule is `splitSidebarProjects` in
@@ -120,6 +127,29 @@ two choices are in **Settings > Chat**.
 To add another project, click **Add project** and choose a folder. You can
 then open one of its existing conversations from the sidebar or start a new
 thread in that project with **New thread**.
+
+### Chats without a project
+
+Not every question belongs to a project: a general question, something
+about your system, a quick lookup. **New chat** (or **No project** in the
+new-thread screen's project picker, or **Start a chat** on the welcome
+screen) starts a chat that belongs to no project. It runs in your home
+folder and gets only your global instructions, memory and skills: no
+project `AGENTS.md`, project memory, Actions or board, and no worktree and
+branch bar. The Actions tab says so.
+
+In the grouped layout these chats are listed in their own **Chats** section
+above **Projects** (shown only while there are some; at most a third of the
+window tall, scrolling past that). In the flat layout they're in the one
+**Chats** list with **No project** in place of a project name. **New
+thread** (**Ctrl+N**) from such a chat starts another one.
+
+If the conversation turns to a project, ask the agent to attach the chat
+to it: it has an `attach_to_project` tool (see
+[tools.md](./tools.md#tie-a-chat-to-a-project)) that ties the chat to a
+project you already have, by name or folder, or adds a new project from a
+folder. The chat then moves under that project in the sidebar straight
+away, and works like any chat there from the agent's next turn.
 
 Conversations that you have marked as done move into the **Done** group at
 the bottom of the sidebar, which starts folded and shows how many there are.
@@ -381,6 +411,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 |---|---|
 | **Ctrl+K** | Open or close the [command palette](#command-palette) |
 | **Ctrl+N** | New thread in the current project |
+| **Ctrl+Shift+N** | New chat with no project |
 | **Ctrl+B** | Collapse or expand the sidebar |
 | **Ctrl+J** | [Open or close the right-hand panel](#opening-and-closing-the-panel) |
 | **Ctrl+,** | Open Settings |
@@ -452,9 +483,9 @@ outside closes it. It lists, in three groups, in this order:
   use, as "*project* Overview" (in use: an open chat, tasks on its board or
   a project chat), most recent activity first.
 - **Chats**: every open (not done) chat in every project, most recent first,
-  with its project's name at the end of the row. Choose one to switch to it.
+  with its project's name (or **No project**) at the end of the row. Choose one to switch to it.
   Typing a project's name finds its chats too.
-- **Commands**: New thread, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
+- **Commands**: New thread, New chat, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
   Open Terminal, Open Sub agents, Open Actions, New side chat and Settings,
   each with its shortcut. New side chat is left out in a new thread that
   hasn't been sent yet.

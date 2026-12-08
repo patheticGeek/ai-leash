@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { FolderOpen, PanelsTopLeft } from "lucide-react";
+import { FolderOpen, MessageSquarePlus, PanelsTopLeft } from "lucide-react";
 import { TabBody } from "../features/tabs/TabContent";
 import { useTabDropArea } from "../features/tabs/TabDnd";
 import TabStrip from "../features/tabs/TabStrip";
@@ -60,18 +61,25 @@ function NoProjectState() {
         </Heading>
         <Text color="secondary" justify="center">
           Open a local folder to give your agent context, tools, and a
-          conversation that stays with the project.
+          conversation that stays with the project. Or start a chat with no
+          project, for a general question.
         </Text>
-        <VStack paddingBlock={3}>
+        <HStack gap={2} paddingBlock={3} hAlign="center">
           <Button
             variant="primary"
             label="Open a project folder"
             icon={<FolderOpen size={15} />}
             onClick={() => void pickAndAddProject()}
           />
-        </VStack>
+          <Button
+            variant="secondary"
+            label="Start a chat"
+            icon={<MessageSquarePlus size={15} />}
+            onClick={() => void useAppStore.getState().startNewChat()}
+          />
+        </HStack>
         <Text type="supporting" size="xsm" color="secondary">
-          You can also use Add project at the top of the sidebar.
+          You can also use Add project and New chat at the top of the sidebar.
         </Text>
       </VStack>
     </Center>
@@ -86,7 +94,6 @@ export default function CenterPanel({
 }: {
   sidebarCollapse: SidebarCollapse;
 }) {
-  const projectRoot = useAppStore((s) => s.projectRoot);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const hasDraft = useAppStore((s) => s.draft !== null);
   const chatTabs = useAppStore((s) => s.chatTabs);
@@ -96,7 +103,7 @@ export default function CenterPanel({
 
   const bandStart = <CentreBandStart sidebarCollapse={sidebarCollapse} />;
 
-  if (!projectRoot || (!activeSessionId && !hasDraft)) {
+  if (!activeSessionId && !hasDraft) {
     return (
       <VStack xstyle={styles.fill}>
         <TopBand start={bandStart} end={<CentreBandEnd />} />

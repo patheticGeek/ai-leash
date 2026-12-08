@@ -51,7 +51,8 @@ function RunStatusDot({ action }: { action: ActionSummary }) {
 // where the add / edit form opens too.
 export default function ActionsTab() {
   const openPanelTab = useAppStore((s) => s.openPanelTab);
-  const { actions, checkoutPath, isLoading, error, refetch } = useActions();
+  const { actions, checkoutPath, hasProject, isLoading, error, refetch } =
+    useActions();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -105,7 +106,15 @@ export default function ActionsTab() {
   }
 
   let content: ReactNode;
-  if (isLoading) {
+  if (!hasProject) {
+    content = (
+      <PanelEmptyState
+        icon={Zap}
+        title="No project"
+        description="Actions belong to a project. This chat has none; ask the agent to attach it to a project to use that project's Actions."
+      />
+    );
+  } else if (isLoading) {
     content = <SkeletonRows />;
   } else if (error && actions.length === 0) {
     content = (

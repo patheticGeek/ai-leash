@@ -25,7 +25,8 @@ function tokens(ctx: StartingContext, isAcp: boolean): string[] {
 // The new-thread screen's "The agent starts with" row, under the composer
 // (it takes the place of the `ai-chat-landing` template's category chips):
 // what ai-leash folds into the system prompt for a thread in `checkoutPath`
-// (the primary checkout or the worktree picked in the checkout bar).
+// (the primary checkout or the worktree picked in the checkout bar), or
+// `null` for a chat with no project, which gets only the global sources.
 // Refetched on mount, so edits to AGENTS.md / memory / skills show up the
 // next time the screen opens. For an ACP agent (`acpAgentLabel` set) it
 // lists only what reaches it through the bridge, with an InfoTip saying the
@@ -35,7 +36,7 @@ export default function StartsWithRow({
   checkoutPath,
   acpAgentLabel,
 }: {
-  checkoutPath: string;
+  checkoutPath: string | null;
   // The selected agent's name when it's an ACP agent, else null.
   acpAgentLabel: string | null;
 }) {

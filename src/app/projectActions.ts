@@ -14,11 +14,17 @@ export async function pickAndAddProject() {
 // heading for changing *which* project a still-fresh new thread
 // targets instead). Falls back to the native folder picker only when no
 // project has ever been opened yet, since there's nothing to start a thread
-// in otherwise. Used by the sidebar's New thread item and Ctrl+N.
+// in otherwise. From a chat with no project it starts another such chat.
+// Used by the sidebar's New thread item and Ctrl+N.
 export async function startNewThread() {
-  const { projectRoot, startNewConversation } = useAppStore.getState();
+  const { projectRoot, activeSessionId, draft, startNewConversation } =
+    useAppStore.getState();
   if (projectRoot) {
     await startNewConversation(projectRoot);
+    return;
+  }
+  if (activeSessionId || draft) {
+    await startNewConversation(null);
     return;
   }
   await pickAndAddProject();

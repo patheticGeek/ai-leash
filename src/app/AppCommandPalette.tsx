@@ -12,6 +12,7 @@ import type {
 } from "@astryxdesign/core/Typeahead";
 import * as stylex from "@stylexjs/stylex";
 import {
+  MessageSquarePlus,
   MessageSquareText,
   MessagesSquare,
   SettingsIcon,
@@ -51,6 +52,7 @@ type PaletteItem = SearchableItem<PaletteData>;
 
 export interface PaletteCommands {
   newThread: () => void;
+  newChat: () => void;
   toggleSidebar: () => void;
   toggleSidePanel: () => void;
   settings: () => void;
@@ -102,7 +104,7 @@ export default function AppCommandPalette({
         auxiliaryData: {
           group: "Chats",
           icon: MessagesSquare,
-          hint: projectName(c.projectRoot),
+          hint: c.projectRoot ? projectName(c.projectRoot) : "No project",
           taskNumber: c.taskNumber ?? undefined,
           run: () => void openConversation(c.id),
         },
@@ -114,6 +116,7 @@ export default function AppCommandPalette({
     const lastActivity = new Map<string, number>();
     const inUse = new Set<string>(boardSummaries.map((b) => b.projectRoot));
     for (const c of conversations) {
+      if (c.projectRoot === null) continue;
       lastActivity.set(
         c.projectRoot,
         Math.max(lastActivity.get(c.projectRoot) ?? 0, c.updatedAt),
@@ -153,6 +156,7 @@ export default function AppCommandPalette({
     });
     const cmds: PaletteItem[] = [
       command("newThread", SquarePen, commands.newThread),
+      command("newChat", MessageSquarePlus, commands.newChat),
       command("focusComposer", MessageSquareText, commands.focusComposer),
       // The sidebar's collapse chevron: left while open, right once
       // collapsed (mirroring the side panel's below).
