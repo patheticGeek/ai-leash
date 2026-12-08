@@ -4,9 +4,9 @@ Every project has a Kanban board for planning work as tasks. Open it from
 the **Overview** entry at the top of the project's group in the sidebar
 (or the project's **Overview** row in the command palette).
 
-Projects whose board isn't in use yet — no tasks, no project chat, and no
-conversations — are listed behind **More projects** at the end of the
-sidebar's project list.
+The sidebar lists the five most recently opened projects directly; any
+others are behind **More projects** at the end of its project list (see
+[the sidebar](./ui-shell.md)).
 
 The overview opens as tabs, like any chat. The centre's first tab is
 **Board**, where a chat has its Agent tab. Beside it is the **project

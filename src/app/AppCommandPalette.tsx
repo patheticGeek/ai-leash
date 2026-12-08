@@ -108,9 +108,8 @@ export default function AppCommandPalette({
       }));
 
     // A board only for a project in use — an open chat, a board (tasks on
-    // it) or its board chat — the sidebar's rule for what stays out from
-    // behind "More projects" (`isIdle` in `LeftBar.tsx`). Most recent
-    // activity (any conversation in it) first.
+    // it) or its board chat. Most recent activity (any conversation in it)
+    // first.
     const lastActivity = new Map<string, number>();
     const inUse = new Set<string>(boardSummaries.map((b) => b.projectRoot));
     for (const c of conversations) {
