@@ -38,8 +38,10 @@ sidebar's **Search** button or **Ctrl+K**.
 A project's overview opens as tabs like any chat: **Board** first in the
 chat area, and the **Project chat** tab in the right-hand panel (see
 [Project boards](./project-board.md)). The board keeps its own toolbar
-inside its tab, under the band, so it goes wherever the tab goes; the
-band has no editor or Actions buttons there. The center of the window is
+inside its tab, under the band, so it goes wherever the tab goes. The
+band keeps its Actions button and **Open in external editor** there, both
+acting on the project's main checkout, and the side-panel toggle works as
+on any chat. The center of the window is
 where you chat with the agent. The panel on the right contains
 project tools such as files and terminals.
 

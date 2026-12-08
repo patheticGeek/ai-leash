@@ -50,7 +50,10 @@ Ordered: when two conflict, the earlier one wins.
 ### Layout
 
 - Three areas: sidebar (full height) | chat or board | side panel. The
-  side panel opens and closes (Ctrl+J); the board has none.
+  side panel opens and closes (Ctrl+J), on a project's overview too: there
+  it holds the **Project chat** tab beside the usual tool tabs, and the
+  centre band keeps the Actions and Open-in-editor buttons, acting on the
+  project's main checkout.
 - No separate title bar. Each pane opens with a **top band**
   (`features/tabs/TopBand.tsx`): one fixed height, one divider, so the
   chat's band and the panel's band read as one bar. Tabs sit at the
