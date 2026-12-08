@@ -172,8 +172,7 @@ function App() {
     ],
   );
 
-  // Every global shortcut (see `lib/shortcuts.ts`). The side-panel ones do
-  // nothing on a board, which has no side panel.
+  // Every global shortcut (see `lib/shortcuts.ts`).
   useShortcuts({
     palette: () =>
       setCommandPaletteOpen(!useAppStore.getState().commandPaletteOpen),
