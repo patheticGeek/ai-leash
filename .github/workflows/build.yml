@@ -19,9 +19,10 @@ jobs:
       AI_LEASH_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'pr' || '' }}
       # The run number that names this build's release tag
       # (`build-<run_number>-<sha>`); src-tauri/src/updates.rs compares it
-      # with the latest release's to offer updates. Empty for PR builds,
-      # which aren't released, so they never prompt.
-      AI_LEASH_BUILD_NUMBER: ${{ github.event_name == 'push' && github.run_number || '' }}
+      # with the latest release's to offer updates. Same condition as the
+      # `release` job below: empty for every build that isn't released (PRs,
+      # other branches), so those never prompt.
+      AI_LEASH_BUILD_NUMBER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.run_number || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
