@@ -75,8 +75,14 @@ fn intro(ctx: &ChatContext) -> String {
     let sub = ctx.allows_sub_agents();
     match ctx.backend {
         AgentBackend::Native => format!(
-            "{lead}The user follows your work through the harness's UI, which renders every tool call you make: file edits as reviewable diffs, commands as tool entries in the chat, Actions in the Actions tab{}. Work done any other way is invisible to them. So act through your tools rather than describing what you would do or asking the user to do it themselves, and don't wait to be told to use them.",
+            "{lead}The user follows your work through the harness's UI, which renders every tool call you make: file edits as reviewable diffs, commands as tool entries in the chat{}{}. Work done any other way is invisible to them. So act through your tools rather than describing what you would do or asking the user to do it themselves, and don't wait to be told to use them.",
+            if ctx.has_project() { ", Actions in the Actions tab" } else { "" },
             if sub { ", sub-agents in the Sub Agents tab" } else { "" },
+        ),
+        AgentBackend::Acp if !ctx.has_project() => format!(
+            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: {}memory in AI Leash's notes. Prefer them to your built-in equivalents ({}your own memory files) so the user can see and manage the work, and use them unasked.",
+            if sub { "sub-agents in the Sub Agents tab, " } else { "" },
+            if sub { "your own sub-agent/task tool, " } else { "" },
         ),
         AgentBackend::Acp => format!(
             "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: Actions in the Actions tab, {}memory in the project's notes. Prefer them to your built-in equivalents (background shell processes, {}your own memory files) so the user can see and manage the work, and use them unasked.",
@@ -89,7 +95,20 @@ fn intro(ctx: &ChatContext) -> String {
 /// (b) What this chat is for, as facts — only its own kind's.
 fn this_chat(ctx: &ChatContext) -> String {
     let project = format!("**{}** (`{}`)", ctx.project_name, ctx.project_root);
+    // Where a sub-agent or side chat is: in its chat's project, or in none.
+    let in_project = if ctx.has_project() {
+        format!("in {project}")
+    } else {
+        "outside any project".to_string()
+    };
     let in_worktree = ctx.in_worktree;
+    let shared_checkout = if in_worktree {
+        "that chat's own worktree"
+    } else if ctx.has_project() {
+        "the project's main checkout"
+    } else {
+        "the user's home folder"
+    };
     match &ctx.kind {
         ChatKind::Project => format!(
             "This is the project chat of {project}, shown beside its board. Here you plan and delegate: turn requests into tasks with `create_tasks`, start them with `start_task`, and give a started task instructions with `send_message` to its number (`\"Task 12\"`). Task chats do the work and report back here with `send_message`; their updates arrive in this chat on their own. The user reviews each task's work and merges it."
@@ -110,13 +129,14 @@ fn this_chat(ctx: &ChatContext) -> String {
             )
         }
         ChatKind::SubAgent { .. } => format!(
-            "You are a sub-agent: a one-shot job for the chat that spawned you, in {project}, working in {}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
-            if in_worktree { "that chat's own worktree" } else { "the project's main checkout" },
+            "You are a sub-agent: a one-shot job for the chat that spawned you, {in_project}, working in {shared_checkout}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
         ),
         ChatKind::Side { main_label, .. } => format!(
-            "This is a side chat in {project}: a throwaway chat the user opened from {main_label} for a quick side question. You work in {}, the same checkout as that chat.\n\n             - You start with none of that chat's history. When the question needs it, call `read_main_chat` for what it's about (each turn's user message and final reply, latest turns first), and `read_main_chat_turn` for one turn's tool calls and intermediate text only when the question is about how that work was done.\n             - Nothing you say here reaches that chat, and you only read the board: don't change that chat's task, and leave its files alone unless the user asks you to change something.",
-            if in_worktree { "that chat's own worktree" } else { "the project's main checkout" },
+            "This is a side chat {in_project}: a throwaway chat the user opened from {main_label} for a quick side question. You work in {shared_checkout}, the same checkout as that chat.\n\n             - You start with none of that chat's history. When the question needs it, call `read_main_chat` for what it's about (each turn's user message and final reply, latest turns first), and `read_main_chat_turn` for one turn's tool calls and intermediate text only when the question is about how that work was done.\n             - Nothing you say here reaches that chat{}: leave its files alone unless the user asks you to change something.",
+            if ctx.has_project() { ", and you only read the board: don't change that chat's task" } else { "" },
         ),
+        ChatKind::Projectless => "This chat belongs to no project: it's for general questions and work outside a project, and runs in the user's home folder. It gets no project instructions, project memory, Actions or board.\n\n\
+             - If the conversation turns to work on a particular project, offer to tie this chat to it with `attach_to_project`: a project AI Leash knows (by name or folder; call it without `project` to list them) or a new one from a folder. Do it when the user agrees. The chat then moves under that project and works like any chat there from the next turn.".to_string(),
         ChatKind::Plain => format!(
             "This is a chat in {project}, working in {}. It has no role on the board: it isn't a task's chat, and no task reports to it.",
             if in_worktree { "a worktree of its own" } else { "the project's main checkout" },
@@ -127,6 +147,15 @@ fn this_chat(ctx: &ChatContext) -> String {
 /// (c) The tool rules for this kind of agent.
 fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     let mut rules = match ctx.backend {
+        AgentBackend::Native if !ctx.has_project() => vec![
+            "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them. Don't guess at paths or file contents.",
+            "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite.",
+            "- **Commands.** Use `shell` for one-off commands that finish quickly. It has a 30 second limit and blocks your turn.",
+            "- **Memory.** When the user states a lasting preference, or corrects you in a way that should apply next time, save it to `global` memory with `update_memory` right away, without being asked. This chat has no project, so no `project` memory. Keep it to durable facts.",
+        ],
+        AgentBackend::Acp if !ctx.has_project() => vec![
+            "- **Memory** is AI Leash's notes for all projects (`global`); this chat has no project, so no `project` notes. It isn't in your context: call `read_memory` with `global` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
+        ],
         AgentBackend::Native => vec![
             "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them. Don't guess at paths or file contents.",
             "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite.",
@@ -141,10 +170,12 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     };
     // A task's chat has its own board rules in "This chat"; a sub-agent and
     // a side chat only read the board.
-    if !matches!(
-        ctx.kind,
-        ChatKind::Task { .. } | ChatKind::SubAgent { .. } | ChatKind::Side { .. }
-    ) {
+    if ctx.has_project()
+        && !matches!(
+            ctx.kind,
+            ChatKind::Task { .. } | ChatKind::SubAgent { .. } | ChatKind::Side { .. }
+        )
+    {
         rules.push(
         "- **The board.** The project has a Kanban board of tasks the user plans with. When asked to plan or break down work, add it with `create_tasks` rather than only writing a list. `list_tasks` shows what's there.",
     );
@@ -167,12 +198,23 @@ mod tests {
     /// Task chats get their own worktree, as `start_task` gives them.
     fn ctx(kind: ChatKind, backend: AgentBackend) -> ChatContext {
         let in_worktree = matches!(kind, ChatKind::Task { .. });
+        let loose = kind == ChatKind::Projectless;
         ChatContext {
             kind,
             backend,
-            project_name: "demo".into(),
-            project_root: "/proj/demo".into(),
+            project_name: if loose { "" } else { "demo" }.into(),
+            project_root: if loose { "" } else { "/proj/demo" }.into(),
             in_worktree,
+        }
+    }
+
+    /// `kind` in a chat with no project: a projectless chat's sub-agent or
+    /// side chat.
+    fn loose(kind: ChatKind, backend: AgentBackend) -> ChatContext {
+        ChatContext {
+            project_name: String::new(),
+            project_root: String::new(),
+            ..ctx(kind, backend)
         }
     }
 
@@ -190,6 +232,7 @@ mod tests {
             task(),
             ChatKind::SubAgent { parent: "p".into() },
             side(),
+            ChatKind::Projectless,
         ]
     }
 
@@ -203,7 +246,12 @@ mod tests {
     fn every_context() -> Vec<ChatContext> {
         [AgentBackend::Native, AgentBackend::Acp]
             .into_iter()
-            .flat_map(|b| kinds().into_iter().map(move |k| ctx(k, b)))
+            .flat_map(|b| {
+                kinds().into_iter().map(move |k| ctx(k, b)).chain([
+                    loose(ChatKind::SubAgent { parent: "p".into() }, b),
+                    loose(side(), b),
+                ])
+            })
             .collect()
     }
 
@@ -214,7 +262,8 @@ mod tests {
             ChatKind::Project => "This is the project chat of",
             ChatKind::Task { .. } => "This is the chat of Task ",
             ChatKind::SubAgent { .. } => "You are a sub-agent",
-            ChatKind::Side { .. } => "This is a side chat in",
+            ChatKind::Side { .. } => "This is a side chat",
+            ChatKind::Projectless => "This chat belongs to no project",
         }
     }
 
@@ -388,7 +437,13 @@ mod tests {
                 AgentBackend::Native => native.to_vec(),
                 AgentBackend::Acp => bridge.to_vec(),
             };
-            allowed.extend(board_tools::board_tools_for(&c.kind));
+            if !c.has_project() {
+                allowed.retain(|n| !crate::tools::ACTION_TOOLS.contains(n));
+            }
+            allowed.extend(board_tools::board_tools_for(&c));
+            if c.can_attach_to_project() {
+                allowed.push("attach_to_project");
+            }
             if c.allows_sub_agents() {
                 allowed.extend(sub_agents);
             }
@@ -455,5 +510,25 @@ mod tests {
         assert!(block.contains("set its status to `review`"));
         assert!(block.contains("other tasks, `update_task` only adds links"));
         assert!(block.contains("summarise what you changed"));
+    }
+
+    #[test]
+    fn a_projectless_chat_is_told_it_can_attach_and_has_no_project_tools() {
+        for b in [AgentBackend::Native, AgentBackend::Acp] {
+            let text = guidance(&ctx(ChatKind::Projectless, b));
+            assert!(text.contains("This chat belongs to no project"));
+            assert!(text.contains("`attach_to_project`"));
+            assert!(!text.contains("**The board.**"));
+            assert!(!text.contains("Actions tab"));
+            assert!(!text.contains("list_actions"));
+            for kind in [ChatKind::SubAgent { parent: "p".into() }, side()] {
+                let text = guidance(&loose(kind, b));
+                assert!(text.contains("outside any project"), "{text}");
+                assert!(text.contains("the user's home folder"), "{text}");
+                assert!(!text.contains("attach_to_project"), "{text}");
+                assert!(!text.contains("(``)"), "{text}");
+                assert!(!text.contains("read the board"), "{text}");
+            }
+        }
     }
 }

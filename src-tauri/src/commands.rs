@@ -153,10 +153,23 @@ pub struct ConversationRootInfo {
     pub project_root: PathBuf,
 }
 
-/// Resolves `session_id`'s own checkout, falling back to the single global
-/// `project_root` (with no worktree) for sessions that never called
-/// `set_conversation_root` — conversations from before this feature existed,
-/// until they're next opened, or any caller that isn't conversation-scoped.
+/// Where projectless chats run (an empty `conversations.project_root`, see
+/// `chat_context::ChatKind::Projectless`): the user's home directory.
+pub fn chats_root() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(std::env::temp_dir)
+}
+
+/// `chats_root` for the frontend: the checkout a projectless chat shows.
+#[tauri::command]
+pub fn get_chats_root() -> String {
+    chats_root().display().to_string()
+}
+
+/// Resolves `session_id`'s own checkout. A session that never called
+/// `set_conversation_root` this run (a conversation reached from Rust before
+/// anyone opened it) falls back to its saved row — so a projectless chat
+/// still runs in `chats_root`, never in whatever project is open — and
+/// failing that to the single global `project_root`, with no worktree.
 pub fn get_conversation_root(
     state: &AppState,
     session_id: &str,
@@ -166,6 +179,13 @@ pub fn get_conversation_root(
         return Ok(ConversationRootInfo {
             cwd: root.cwd.clone(),
             project_root: root.project_root.clone(),
+        });
+    }
+    if let Some(row) = db::get_conversation(&state.db, &key).filter(|r| r.project_root.is_empty()) {
+        let root = ConversationRoot::for_row(&row.project_root, row.worktree_path.as_deref());
+        return Ok(ConversationRootInfo {
+            cwd: root.cwd,
+            project_root: root.project_root,
         });
     }
     let root = get_root_path(state)?;
@@ -209,7 +229,7 @@ pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Res
     if !cwd_path.is_dir() {
         return Err("not a directory".into());
     }
-    start_fs_watcher(app, &state, &cwd_path);
+    watch_checkout(app, &state, &cwd_path);
     *state.view_root.lock().unwrap() = Some(cwd_path);
     Ok(())
 }
@@ -244,11 +264,17 @@ pub fn set_conversation_root(
     project_root: String,
     cwd: String,
 ) -> Result<(), String> {
-    let cwd_path = PathBuf::from(&cwd);
+    // A projectless chat (empty `project_root`) always runs in `chats_root`,
+    // whatever `cwd` says.
+    let cwd_path = if project_root.is_empty() {
+        chats_root()
+    } else {
+        PathBuf::from(&cwd)
+    };
     if !cwd_path.is_dir() {
         return Err("not a directory".into());
     }
-    start_fs_watcher(app, &state, &cwd_path);
+    watch_checkout(app, &state, &cwd_path);
     *state.view_root.lock().unwrap() = Some(cwd_path.clone());
     let project_root_path = PathBuf::from(&project_root);
     let mut roots = state.conversation_roots.lock().unwrap();
@@ -264,7 +290,7 @@ pub fn set_conversation_root(
     if changed {
         crate::backend::disconnect(&state, &session_id);
     }
-    let worktree_path = (cwd != project_root).then_some(cwd.as_str());
+    let worktree_path = (!project_root.is_empty() && cwd != project_root).then_some(cwd.as_str());
     db::set_conversation_worktree(&state.db, &session_id, &project_root, worktree_path);
     Ok(())
 }
@@ -326,6 +352,19 @@ pub fn set_project_root(
 /// watched (switching between conversations on the same checkout is the
 /// common case), and otherwise built on a background thread so the
 /// conversation switch that called this never waits on it.
+/// Points the file-tree watcher at `cwd`, except at `chats_root` (the home
+/// directory a projectless chat runs in): a recursive watch of a whole home
+/// folder would take one inotify watch per directory in it. There the old
+/// watcher is just dropped, and the file tree refreshes when reopened.
+fn watch_checkout(app: AppHandle, state: &State<AppState>, cwd: &Path) {
+    if cwd == chats_root() {
+        *state.fs_watch_target.lock().unwrap() = None;
+        *state.fs_watcher.lock().unwrap() = None;
+        return;
+    }
+    start_fs_watcher(app, state, cwd);
+}
+
 fn start_fs_watcher(app: AppHandle, state: &State<AppState>, root: &Path) {
     {
         let mut target = state.fs_watch_target.lock().unwrap();
@@ -587,8 +626,15 @@ pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
 
 /// The new-thread screen's "starts with" row for the checkout a fresh
 /// thread would run in (primary or a worktree) — see
-/// `context::starting_context`.
+/// `context::starting_context`. `None` for a projectless new thread.
 #[tauri::command]
-pub fn get_starting_context(checkout_path: String) -> crate::context::StartingContext {
-    crate::context::starting_context(Path::new(&checkout_path))
+pub fn get_starting_context(checkout_path: Option<String>) -> crate::context::StartingContext {
+    crate::context::starting_context(checkout_path.as_deref().map(Path::new))
+}
+
+/// Whether `session_id` belongs to a project — false for a projectless chat
+/// and its sub-agents and side chats (see `ChatKind::Projectless`).
+pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
+    get_conversation_root(state, session_id)
+        .is_ok_and(|root| !root.project_root.as_os_str().is_empty())
 }

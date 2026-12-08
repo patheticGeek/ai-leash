@@ -1,4 +1,5 @@
 pub(crate) mod action_tools;
+pub(crate) mod attach_project;
 pub(crate) mod board_tools;
 pub(crate) mod chat_info;
 mod fs_tools;
@@ -42,6 +43,24 @@ pub struct ToolCallFunction {
     #[serde(default)]
     pub arguments: Value,
 }
+
+/// What a tool that needs a project says in a projectless chat (see
+/// `ChatKind::Projectless`), instead of failing on the home directory it
+/// runs in. `what` is what it would have worked on: "board", "Actions", …
+pub(crate) fn needs_project(what: &str) -> String {
+    format!(
+        "This chat isn't in a project, so it has no {what}. A projectless chat can be tied to a project with `attach_to_project`; then it gets the project's {what} from the next turn."
+    )
+}
+
+/// The Actions tools (`action_tools`), which need a project.
+pub(crate) const ACTION_TOOLS: &[&str] = &[
+    "create_action",
+    "run_action",
+    "stop_action",
+    "list_actions",
+    "read_action",
+];
 
 pub(crate) const MAX_TOOL_OUTPUT: usize = 20_000;
 pub(crate) const DEFAULT_READ_LIMIT: usize = 2000;
@@ -133,6 +152,11 @@ pub async fn execute_tool(
         return Err("A side chat can't spawn or manage sub-agents.".into());
     }
 
+    // A projectless chat runs in the home directory, which has no Actions.
+    if ACTION_TOOLS.contains(&name) && !commands::session_has_project(state.inner(), session_id) {
+        return Err(needs_project("Actions"));
+    }
+
     match name {
         "read_file" => fs_tools::read_file(state, session_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, session_id, &root, args),
@@ -150,6 +174,9 @@ pub async fn execute_tool(
         "load_skill" => memory_tools::load_skill(state, session_id, &root, args),
         "read_guide" => guides::read_guide(args),
         "open_file" => open_file::open_file(app, state.inner(), session_id, &root, args),
+        "attach_to_project" => {
+            attach_project::attach_to_project(app, state.inner(), session_id, args)
+        }
         "chat_info" => Ok(chat_info::chat_info(
             &state.db,
             session_id,

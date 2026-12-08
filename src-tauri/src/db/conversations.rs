@@ -6,7 +6,7 @@
 //! files.
 
 use super::messages::title_from_message;
-use super::projects::ensure_project_connection;
+use super::projects::{ensure_project_connection, project_id_for};
 use super::{now, Db};
 use rusqlite::{params, Connection};
 use serde::Serialize;
@@ -18,6 +18,10 @@ use serde::Serialize;
 pub struct ConversationSummary {
     pub id: String,
     pub project_id: Option<String>,
+    /// The project folder, or empty for a projectless chat (no project at
+    /// all, run in `commands::chats_root`; `project_id` is then `None`).
+    /// Sent to the frontend as `null` in that case.
+    #[serde(serialize_with = "empty_as_null")]
     pub project_root: String,
     pub title: Option<String>,
     pub updated_at: i64,
@@ -55,6 +59,14 @@ pub struct ConversationSummary {
     /// `db/tasks.rs`.
     pub task_id: Option<String>,
     pub task_number: Option<i64>,
+}
+
+fn empty_as_null<S: serde::Serializer>(value: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    if value.is_empty() {
+        serializer.serialize_none()
+    } else {
+        serializer.serialize_str(value)
+    }
 }
 
 /// Every top-level conversation across every known project — the
@@ -142,6 +154,55 @@ pub fn ensure_project_chat(db: &Db, project_root: &str) -> String {
     id
 }
 
+/// Moves projectless chat `conversation_id` into `project_root` (creating
+/// the project the first time) along with every conversation it owns — its
+/// sub-agents and side chats — and returns the project's id. Clears any
+/// worktree: a projectless chat never has one, and it now runs in the
+/// project's main checkout. `None` if the chat has no row or already
+/// belongs to a project.
+pub fn attach_conversation_to_project(
+    db: &Db,
+    conversation_id: &str,
+    project_root: &str,
+) -> Option<String> {
+    if project_root.is_empty() {
+        return None;
+    }
+    let conn = db.0.lock().unwrap();
+    let current: String = conn
+        .query_row(
+            "SELECT project_root FROM conversations WHERE id = ?1",
+            params![conversation_id],
+            |row| row.get(0),
+        )
+        .ok()?;
+    if !current.is_empty() {
+        return None;
+    }
+    let project_id = ensure_project_connection(&conn, project_root);
+    let ts = now();
+    conn.execute(
+        "WITH RECURSIVE owned(id) AS (
+             SELECT ?1
+             UNION SELECT c.id FROM conversations c JOIN owned o ON c.owner_conversation_id = o.id
+         )
+         UPDATE conversations
+         SET project_root = ?2, project_id = ?3, worktree_path = NULL
+         WHERE id IN (SELECT id FROM owned)",
+        params![conversation_id, project_root, project_id],
+    )
+    .ok()?;
+    let _ = conn.execute(
+        "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
+        params![conversation_id, ts],
+    );
+    let _ = conn.execute(
+        "UPDATE projects SET updated_at = ?1, last_opened_at = ?1 WHERE id = ?2",
+        params![ts, project_id],
+    );
+    Some(project_id)
+}
+
 /// Persists which backend/model this conversation is using — see
 /// `ConversationSummary::backend`'s doc comment for the encoding. Upserts
 /// like `set_conversation_worktree`: a conversation picks its backend before
@@ -158,7 +219,7 @@ pub fn set_conversation_backend(
     agent_mode: Option<&str>,
 ) {
     let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let project_id = project_id_for(&conn, project_root);
     let ts = now();
     let _ = conn.execute(
         "INSERT INTO conversations
@@ -189,7 +250,7 @@ pub fn set_conversation_permission_mode(
     mode: &str,
 ) {
     let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let project_id = project_id_for(&conn, project_root);
     let ts = now();
     let _ = conn.execute(
         "INSERT INTO conversations
@@ -222,7 +283,7 @@ pub(super) fn upsert_conversation(
     project_root: &str,
     ts: i64,
 ) {
-    let project_id = ensure_project_connection(conn, project_root);
+    let project_id = project_id_for(conn, project_root);
     let _ = conn.execute(
         "INSERT INTO conversations
          (id, project_root, project_id, created_at, updated_at)
@@ -245,7 +306,7 @@ pub fn set_conversation_worktree(
     worktree_path: Option<&str>,
 ) {
     let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let project_id = project_id_for(&conn, project_root);
     let ts = now();
     let _ = conn.execute(
         "INSERT INTO conversations
@@ -461,6 +522,110 @@ mod tests {
     fn temp_db() -> Db {
         let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         Db::open(path)
+    }
+
+    fn say(db: &Db, id: &str, root: &str) {
+        save_message(
+            db,
+            id,
+            root,
+            &ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+    }
+
+    #[test]
+    fn a_projectless_chat_has_no_project_and_serializes_its_root_as_null() {
+        let db = temp_db();
+        say(&db, "loose", "");
+        set_conversation_worktree(&db, "loose", "", None);
+        set_conversation_backend(&db, "loose", "", "{}", None, None, None);
+        set_conversation_permission_mode(&db, "loose", "", "ask");
+        let row = get_conversation(&db, "loose").unwrap();
+        assert_eq!(row.project_root, "");
+        assert_eq!(row.project_id, None);
+        assert!(crate::db::list_projects(&db).is_empty());
+        let json = serde_json::to_value(&row).unwrap();
+        assert!(json["projectRoot"].is_null(), "{json}");
+
+        // Reopening the database doesn't backfill a project for it.
+        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let db = Db::open(path.clone());
+        say(&db, "loose", "");
+        drop(db);
+        let db = Db::open(path);
+        assert_eq!(get_conversation(&db, "loose").unwrap().project_id, None);
+        assert!(crate::db::list_projects(&db).is_empty());
+    }
+
+    #[test]
+    fn attaching_moves_the_chat_and_what_it_owns_into_the_project() {
+        let db = temp_db();
+        say(&db, "loose", "");
+        record_sub_agent_started(&db, "sub", "loose", "look", "m", None);
+        crate::db::ensure_side_chat(&db, "side", "loose").unwrap();
+
+        let project_id = attach_conversation_to_project(&db, "loose", "/proj/demo").unwrap();
+        for id in ["loose", "sub", "side"] {
+            let row = get_conversation(&db, id).unwrap();
+            assert_eq!(row.project_root, "/proj/demo", "{id}");
+            assert_eq!(row.project_id.as_deref(), Some(project_id.as_str()), "{id}");
+        }
+        let projects = crate::db::list_projects(&db);
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, project_id);
+
+        // Only a projectless chat can be attached, and only to a project.
+        assert_eq!(
+            attach_conversation_to_project(&db, "loose", "/proj/other"),
+            None
+        );
+        say(&db, "other", "");
+        assert_eq!(attach_conversation_to_project(&db, "other", ""), None);
+        assert_eq!(
+            attach_conversation_to_project(&db, "missing", "/proj/demo"),
+            None
+        );
+    }
+
+    #[test]
+    fn attaching_to_a_known_project_reuses_it() {
+        let db = temp_db();
+        say(&db, "in-project", "/proj/demo");
+        say(&db, "loose", "");
+        let known = get_conversation(&db, "in-project").unwrap().project_id;
+        let attached = attach_conversation_to_project(&db, "loose", "/proj/demo");
+        assert_eq!(attached, known);
+    }
+
+    #[test]
+    fn attaching_keeps_the_chat_s_queued_messages() {
+        // The queue is keyed by conversation, not project, and each message
+        // keeps the agent it was queued with: attaching leaves it as is, and
+        // the next drain runs in the new root (`chat::reconnect_after_turn`).
+        let db = temp_db();
+        say(&db, "loose", "");
+        crate::db::enqueue_message(
+            &db,
+            "loose",
+            crate::db::NewQueuedMessage {
+                text: "next",
+                attachments: &[],
+                backend_id: "claude",
+                model: "m",
+                effort: None,
+                agent_mode: None,
+            },
+        );
+        attach_conversation_to_project(&db, "loose", "/proj/demo").unwrap();
+        let queued = crate::db::list_queued_messages(&db, "loose");
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].text, "next");
+        assert_eq!(queued[0].backend_id, "claude");
     }
 
     #[test]

@@ -26,6 +26,12 @@ pub enum AgentBackend {
 pub enum ChatKind {
     /// A chat with no role on the board.
     Plain,
+    /// A chat that belongs to no project at all (an empty `project_root`),
+    /// run in `commands::chats_root`. It can be tied to one with
+    /// `attach_to_project` (`tools::attach_project`). Its sub-agents and side
+    /// chats keep their own kind; `ChatContext::has_project` says they're
+    /// projectless too.
+    Projectless,
     /// The project's board chat (`role = 'project'`).
     Project,
     /// A board task's own chat. Whether it has its own worktree is
@@ -45,7 +51,10 @@ pub enum ChatKind {
 pub struct ChatContext {
     pub kind: ChatKind,
     pub backend: AgentBackend,
+    /// Empty, like `project_root`, when the chat has no project.
     pub project_name: String,
+    /// The project folder, or empty when the chat has no project (see
+    /// `has_project`).
     pub project_root: String,
     /// Whether this chat works in a worktree of its own (a sub-agent: its
     /// parent's) rather than the project's main checkout. Only the fact is
@@ -61,6 +70,18 @@ impl ChatContext {
         !matches!(self.kind, ChatKind::SubAgent { .. } | ChatKind::Side { .. })
     }
 
+    /// Whether the chat belongs to a project. A projectless chat, and its
+    /// sub-agents and side chats, get no project AGENTS.md, memory, skills,
+    /// Actions or board.
+    pub fn has_project(&self) -> bool {
+        !self.project_root.is_empty()
+    }
+
+    /// Only a projectless chat itself gets `attach_to_project`.
+    pub fn can_attach_to_project(&self) -> bool {
+        matches!(self.kind, ChatKind::Projectless)
+    }
+
     /// Only side chats get `read_main_chat`/`read_main_chat_turn`.
     pub fn is_side_chat(&self) -> bool {
         matches!(self.kind, ChatKind::Side { .. })
@@ -71,10 +92,11 @@ impl ChatContext {
     /// `fallback_root` is used when the row doesn't exist yet.
     pub fn load(db: &Db, session_id: &str, fallback_root: &Path, backend: AgentBackend) -> Self {
         let conversation = db::get_conversation(db, session_id);
+        // A row with an empty root is a projectless chat; no row yet means
+        // the fallback.
         let project_root = conversation
             .as_ref()
             .map(|c| c.project_root.clone())
-            .filter(|r| !r.is_empty())
             .unwrap_or_else(|| fallback_root.display().to_string());
         let worktree = conversation.as_ref().and_then(|c| c.worktree_path.clone());
 
@@ -99,6 +121,7 @@ impl ChatContext {
                     };
                     (kind, worktree)
                 }
+                None if project_root.is_empty() => (ChatKind::Projectless, worktree),
                 None => (ChatKind::Plain, worktree),
             },
         };
@@ -107,7 +130,8 @@ impl ChatContext {
             kind,
             backend,
             project_name: project_name(&project_root),
-            in_worktree: worktree.is_some_and(|w| !w.is_empty() && w != project_root),
+            in_worktree: !project_root.is_empty()
+                && worktree.is_some_and(|w| !w.is_empty() && w != project_root),
             project_root,
         }
     }
@@ -129,6 +153,9 @@ fn main_chat_label(db: &Db, main: &str) -> String {
 }
 
 fn project_name(root: &str) -> String {
+    if root.is_empty() {
+        return String::new();
+    }
     Path::new(root)
         .file_name()
         .and_then(|n| n.to_str())
@@ -241,6 +268,44 @@ mod tests {
             load(&db, "side-of-plain").kind,
             ChatKind::Side { main_label, .. } if main_label == "the chat *hi*"
         ));
+    }
+
+    #[test]
+    fn a_chat_without_a_project_is_projectless_and_so_is_what_it_owns() {
+        let db = temp_db();
+        let message = ChatMessage {
+            role: "user".into(),
+            content: "hi".into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        save_message(&db, "loose", "", &message);
+        let ctx = load(&db, "loose");
+        assert_eq!(ctx.kind, ChatKind::Projectless);
+        assert!(!ctx.has_project());
+        assert!(ctx.can_attach_to_project());
+        assert!(ctx.allows_sub_agents());
+        assert_eq!(ctx.project_name, "");
+        assert!(!ctx.in_worktree);
+
+        record_sub_agent_started(&db, "sub", "loose", "look around", "m", None);
+        let sub = load(&db, "sub");
+        assert!(matches!(sub.kind, ChatKind::SubAgent { .. }));
+        assert!(!sub.has_project());
+        assert!(!sub.can_attach_to_project());
+        db::ensure_side_chat(&db, "side", "loose").unwrap();
+        let side = load(&db, "side");
+        assert!(side.is_side_chat());
+        assert!(!side.has_project());
+        assert!(!side.can_attach_to_project());
+
+        // Attached, it's a plain chat in that project.
+        db::attach_conversation_to_project(&db, "loose", "/proj/demo").unwrap();
+        let ctx = load(&db, "loose");
+        assert_eq!(ctx.kind, ChatKind::Plain);
+        assert!(ctx.has_project());
+        assert_eq!(ctx.project_name, "demo");
+        assert!(load(&db, "sub").has_project());
     }
 
     #[test]

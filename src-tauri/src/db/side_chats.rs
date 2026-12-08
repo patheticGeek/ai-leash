@@ -5,7 +5,7 @@
 //! the main chat deletes it too, and in the main chat's checkout. See
 //! `docs/features/agent-chat.md`, "Side chats".
 
-use super::projects::ensure_project_connection;
+use super::projects::project_id_for;
 use super::{now, Db};
 use rusqlite::params;
 
@@ -43,7 +43,7 @@ pub fn ensure_side_chat(db: &Db, id: &str, main_id: &str) -> Option<SideChatChec
         Some((Some(role), Some(owner))) if role == "side" && owner == main_id => {}
         Some(_) => return None,
         None => {
-            let project_id = ensure_project_connection(&conn, &project_root);
+            let project_id = project_id_for(&conn, &project_root);
             conn.execute(
                 "INSERT INTO conversations
                  (id, project_root, project_id, worktree_path, created_at, updated_at,

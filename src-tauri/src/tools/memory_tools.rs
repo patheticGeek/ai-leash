@@ -25,6 +25,9 @@ pub(super) async fn update_memory(
             ))
         }
     };
+    if !global && !crate::commands::session_has_project(state.inner(), session_id) {
+        return Err(super::needs_project("project memory"));
+    }
     let new_content = args
         .get("content")
         .and_then(|v| v.as_str())
@@ -76,10 +79,11 @@ pub(super) fn load_skill(
         .unwrap_or_default()
         .into_iter()
         .collect();
-    match context::load_skill_body(root, &touched, name) {
+    let project = crate::commands::session_has_project(state.inner(), session_id).then_some(root);
+    match context::load_skill_body(project, &touched, name) {
         Some(body) => Ok(body),
         None => {
-            let available: Vec<String> = context::list_skills(root, &touched)
+            let available: Vec<String> = context::list_skills(project, &touched)
                 .into_iter()
                 .map(|s| s.name)
                 .collect();

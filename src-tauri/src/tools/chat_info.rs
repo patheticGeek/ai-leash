@@ -53,16 +53,21 @@ fn render(ctx: &ChatContext, live: &Live) -> String {
         ChatKind::Side { main_label, .. } => {
             format!("side chat of {main_label} (read it with `read_main_chat`)")
         }
+        ChatKind::Projectless => {
+            "chat without a project (`attach_to_project` ties it to one)".to_string()
+        }
     };
     lines.push(format!("- Kind: {kind}"));
-    lines.push(format!(
-        "- Project: {} (`{}`)",
-        ctx.project_name, ctx.project_root
-    ));
+    lines.push(if ctx.has_project() {
+        format!("- Project: {} (`{}`)", ctx.project_name, ctx.project_root)
+    } else {
+        "- Project: none".to_string()
+    });
     if let Some(status) = &live.task_status {
         lines.push(format!("- Task status: {}", status.replace('_', " ")));
     }
     let place = match (ctx.in_worktree, &ctx.kind) {
+        (false, _) if !ctx.has_project() => "the user's home folder",
         (false, _) => "the project's main checkout",
         (true, ChatKind::SubAgent { .. }) => "the spawning chat's own worktree",
         (true, ChatKind::Side { .. }) => "the main chat's own worktree",
@@ -220,6 +225,31 @@ mod tests {
         assert!(text.contains("taken this chat over"), "{text}");
         for hidden in ["claude-code", "opus", "high"] {
             assert!(!text.contains(hidden), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_projectless_chat_reports_no_project() {
+        let db = temp_db();
+        let message = ChatMessage {
+            role: "user".into(),
+            content: "hi".into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        save_message(&db, "loose", "", &message);
+        record_sub_agent_started(&db, "sub", "loose", "look around", "m", None);
+        for backend in [AgentBackend::Native, AgentBackend::Acp] {
+            let text = info(&db, "loose", backend);
+            assert!(text.contains("- Kind: chat without a project"), "{text}");
+            assert!(text.contains("- Project: none"), "{text}");
+            assert!(
+                text.contains("- Working in: the user's home folder"),
+                "{text}"
+            );
+            assert!(!text.contains("/elsewhere"), "{text}");
+            let text = info(&db, "sub", backend);
+            assert!(text.contains("- Project: none"), "{text}");
         }
     }
 }
