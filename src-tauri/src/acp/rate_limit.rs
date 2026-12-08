@@ -661,7 +661,7 @@ mod tests {
             "assistant",
             "Error: You've hit your 5-hour limit",
         );
-        say(&db, "conv", "event", "Task #3 finished its turn.");
+        say(&db, "conv", "event", "Task 3 finished its turn.");
         let d = detect(&db, "conv").expect("still pending");
         assert_eq!(d.reset_at, 1_795_590_600_000);
         assert_eq!(d.kind.as_deref(), Some("five_hour"));

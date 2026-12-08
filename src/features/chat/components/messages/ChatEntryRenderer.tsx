@@ -87,7 +87,7 @@ function mentionsNotInline(content: string, mentions: string[]) {
 // them in `ChatMessage`s. A user message is a filled bubble; one another
 // chat sent, a note and a sub-agent's result (`SubAgentResult`) are
 // `MessageLine`s on the right (a follow event's note, a one-line
-// `FollowEventRow`: "You took over #70"), and what this chat sent (a
+// `FollowEventRow`: "You took over Task 70"), and what this chat sent (a
 // `send_message`, a `spawn_sub_agent`: `Outgoing.tsx`) are `MessageLine`s
 // on the left; an assistant reply is a
 // full-width ghost bubble; local notices are `SystemNotice`s; a

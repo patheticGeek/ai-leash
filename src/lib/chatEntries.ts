@@ -29,7 +29,7 @@ export interface NoteEntry {
   content: string;
   time: number;
   // A follow event about the task chat `from` (started, taken over, handed
-  // back), shown as "You started #85" rather than as a note.
+  // back), shown as "You started Task 85" rather than as a note.
   notice?: FollowNotice;
 }
 

@@ -53,7 +53,7 @@ and says nothing about the others:
 - **Project chat** (the one beside the board): it plans and delegates,
   task chats report to it with `send_message`, and you review and merge
   their work.
-- **Task chat**: it is task #N, with the task's title, and whether it works
+- **Task chat**: it is Task N, with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
   the main checkout. The branch name and worktree path aren't given: the
   agent's working folder is the worktree, and git names the branch. It keeps the task's description current, and when it's done
@@ -65,7 +65,7 @@ and says nothing about the others:
   in that chat's worktree or the main checkout, its last
   message is the result, and it can't start sub-agents of its own.
 - **Side chat**: it's a throwaway chat for a side question, opened from
-  a named chat (the project chat, task #N's chat, or a chat by its title),
+  a named chat (the project chat, Task N's chat, or a chat by its title),
   in that chat's checkout. It starts with none of that chat's history and
   reads it with `read_main_chat` when the question needs it, and
   `read_main_chat_turn` only for how a turn's work was done. Nothing it

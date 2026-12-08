@@ -48,7 +48,7 @@ fn render(ctx: &ChatContext, live: &Live) -> String {
     let kind = match &ctx.kind {
         ChatKind::Plain => "plain chat (no role on the board)".to_string(),
         ChatKind::Project => "the project chat (beside the board)".to_string(),
-        ChatKind::Task { number, title, .. } => format!("task chat of #{number}, *{title}*"),
+        ChatKind::Task { number, title, .. } => format!("the chat of Task {number}, *{title}*"),
         ChatKind::SubAgent { parent } => format!("sub-agent of chat `{parent}`"),
         ChatKind::Side { main_label, .. } => {
             format!("side chat of {main_label} (read it with `read_main_chat`)")
@@ -144,7 +144,10 @@ mod tests {
 
             let text = info(&db, "task-chat", backend);
             assert!(
-                text.contains(&format!("- Kind: task chat of #{}, *Fix it*", task.number)),
+                text.contains(&format!(
+                    "- Kind: the chat of Task {}, *Fix it*",
+                    task.number
+                )),
                 "{text}"
             );
             assert!(

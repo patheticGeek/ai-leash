@@ -3,10 +3,14 @@
 //! by).
 //!
 //! A task belongs to a `projects` row and is addressed two ways: its uuid,
-//! and a short per-project `number` (`#12`) taken from
-//! `projects.next_task_number`, which is what people and agents actually
-//! type. Numbers are never reused, even after a delete, so an old `#12` in a
+//! and a short per-project `number` (shown as `Task 12`, see `task_label`) taken
+//! from `projects.next_task_number`, which is what people and agents actually
+//! type. Numbers are never reused, even after a delete, so an old `Task 12` in a
 //! transcript can't silently start meaning a different task.
+//!
+//! Plain words (not `#12`) keep task numbers apart from GitHub PR and issue
+//! numbers in the same sentence ("PR #198 for Task 114"). Older chats and
+//! agents wrote `#12`, so `parse_task_number` still takes that and a bare `12`.
 //!
 //! Order within a column is a fractional `position`: moving a card writes
 //! only that card's row, picking the midpoint between its new neighbours.
@@ -250,13 +254,37 @@ pub fn get_task(db: &Db, task_id: &str) -> Option<Task> {
     get_task_connection(&conn, task_id)
 }
 
-/// Resolves what a person or agent typed — `#12`, `12`, or a task's uuid —
-/// to a task in `project_root`'s board.
+/// How a task number is written everywhere: in the UI, tool output, and the
+/// text agents read. Literal `Task {}` in a `format!` string must match it.
+pub fn task_label(number: i64) -> String {
+    format!("Task {number}")
+}
+
+/// The number in a task reference: `Task 12` (any case, with or without the
+/// space), or the older `#12` and a bare `12`. `None` for anything else, a
+/// task's uuid included.
+pub fn parse_task_number(reference: &str) -> Option<i64> {
+    let r = reference.trim();
+    let digits = if let Some(rest) = r.strip_prefix('#') {
+        rest
+    } else if r.len() > 4 && r.is_char_boundary(4) && r[..4].eq_ignore_ascii_case("task") {
+        r[4..].trim_start()
+    } else {
+        r
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// Resolves what a person or agent typed — `Task 12`, `#12`, `12`, or a task's
+/// uuid — to a task in `project_root`'s board.
 pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
     let reference = reference.trim();
-    if let Ok(number) = reference.trim_start_matches('#').parse::<i64>() {
+    if let Some(number) = parse_task_number(reference) {
         return conn
             .query_row(
                 &format!("SELECT {TASK_COLUMNS} FROM tasks WHERE project_id = ?1 AND number = ?2"),
@@ -762,11 +790,39 @@ mod tests {
         let a = create_task(&db, "/proj", new("a")).unwrap();
         create_task(&db, "/other", new("x")).unwrap();
 
+        assert_eq!(find_task(&db, "/proj", "Task 1").unwrap().id, a.id);
         assert_eq!(find_task(&db, "/proj", "#1").unwrap().id, a.id);
         assert_eq!(find_task(&db, "/proj", "1").unwrap().id, a.id);
         assert_eq!(find_task(&db, "/proj", &a.id).unwrap().id, a.id);
         assert!(find_task(&db, "/other", &a.id).is_none());
         assert!(find_task(&db, "/proj", "#9").is_none());
+    }
+
+    #[test]
+    fn parse_task_number_takes_the_new_form_and_the_old_ones() {
+        for r in [
+            "Task 12",
+            "task 12",
+            "TASK 12",
+            "task12",
+            "Task  12",
+            " Task 12 ",
+            "#12",
+            "12",
+        ] {
+            assert_eq!(parse_task_number(r), Some(12), "{r}");
+        }
+        for r in [
+            "", "Task", "Task ", "#", "Task #12", "Task 1x", "T-12", "-12", "+12", "PR #12", "# 12",
+        ] {
+            assert_eq!(parse_task_number(r), None, "{r}");
+        }
+        assert_eq!(
+            parse_task_number("0e5f9c1a-1d2b-4c3d-8e9f-0a1b2c3d4e5f"),
+            None
+        );
+        assert_eq!(task_label(12), "Task 12");
+        assert_eq!(parse_task_number(&task_label(121)), Some(121));
     }
 
     #[test]

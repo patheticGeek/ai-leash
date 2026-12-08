@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
 import { formatDuration } from "../../lib/format";
 import { useGenerating } from "../../lib/generatingQuery";
+import { taskLabel } from "../../lib/taskLabel";
 import type { Epic, Task, TaskStatus } from "../../lib/tauriApi";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
 
@@ -145,7 +146,7 @@ export function TaskCardBody({
       <HStack hAlign="between" vAlign="center">
         <HStack gap={2} vAlign="center">
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            #{task.number}
+            {taskLabel(task.number)}
             {task.effort ? ` · ${task.effort.toUpperCase()}` : ""}
           </Text>
           <PriorityBadge priority={task.priority} />
@@ -234,7 +235,7 @@ export default function TaskCard({
       ref={setNodeRef}
       padding={3}
       tabIndex={0}
-      aria-label={`#${task.number}: ${task.title}`}
+      aria-label={`${taskLabel(task.number)}: ${task.title}`}
       xstyle={[
         styles.card,
         styles.sortable(CSS.Translate.toString(transform), transition),

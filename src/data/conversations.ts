@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
+import { taskLabel } from "../lib/taskLabel";
 import { api, type ConversationSummary } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
@@ -7,13 +8,13 @@ import { qk } from "./keys";
 export type { ConversationSummary };
 
 // How a conversation is named in the sidebar and the command palette: a
-// board task's chat leads with its task number, `#42 · Fix app colours`.
+// board task's chat leads with its task number, `Task 42 · Fix app colours`.
 export function conversationLabel(
   conversation: Pick<ConversationSummary, "title" | "taskNumber">,
 ): string {
   const title = conversation.title || "New conversation";
   return conversation.taskNumber != null
-    ? `#${conversation.taskNumber} · ${title}`
+    ? `${taskLabel(conversation.taskNumber)} · ${title}`
     : title;
 }
 

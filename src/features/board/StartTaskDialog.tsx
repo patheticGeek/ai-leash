@@ -15,6 +15,7 @@ import { Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { effortForSize } from "../../data/board";
 import { isEdited, useDiscardGuard } from "../../hooks/useDiscardGuard";
+import { taskLabel } from "../../lib/taskLabel";
 import { type AgentDefaults, api, type Task } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import AgentFields, { resolveAgent } from "./AgentFields";
@@ -102,7 +103,7 @@ export default function StartTaskDialog({
         <Layout
           header={
             <DialogHeader
-              title={`Start task #${task?.number ?? ""}`}
+              title={`Start ${task ? taskLabel(task.number) : "task"}`}
               subtitle={task?.title}
               onOpenChange={onClose}
             />

@@ -220,7 +220,7 @@ with no card or background, and none of its text shows until you open it:
 its icon in the muted text colour (an inbox, or a bot for a sub-agent),
 which turns into a white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
-on its next turn without one being started) and the sender, **#42 ·
+on its next turn without one being started) and the sender, **Task 42 ·
 *title*** or **Project chat**. The sender is a link in the same muted
 colour as the rest of the line, brightening when you hover it, with no
 arrow. Clicking it opens that chat;
@@ -234,7 +234,7 @@ has the full name.
 In the project chat, the note that you started, took over or handed back a
 task it follows is a single small line on the right instead, capped at
 the same 60%, saying what
-you did: **You started #85 · *title***, **You took over …** or **You
+you did: **You started Task 85 · *title***, **You took over …** or **You
 handed back …**, with the task linking to its chat and the text the agent
 got in the tooltip (see the project board's following rules).
 Local notices such as

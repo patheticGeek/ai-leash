@@ -92,7 +92,7 @@ fn this_chat(ctx: &ChatContext) -> String {
     let in_worktree = ctx.in_worktree;
     match &ctx.kind {
         ChatKind::Project => format!(
-            "This is the project chat of {project}, shown beside its board. Here you plan and delegate: turn requests into tasks with `create_tasks`, start them with `start_task`, and give a started task instructions with `send_message` to its number (`\"#12\"`). Task chats do the work and report back here with `send_message`; their updates arrive in this chat on their own. The user reviews each task's work and merges it."
+            "This is the project chat of {project}, shown beside its board. Here you plan and delegate: turn requests into tasks with `create_tasks`, start them with `start_task`, and give a started task instructions with `send_message` to its number (`\"Task 12\"`). Task chats do the work and report back here with `send_message`; their updates arrive in this chat on their own. The user reviews each task's work and merges it."
         ),
         ChatKind::Task { number, title } => {
             // Only a worktree is this task's own: in the main checkout the
@@ -103,7 +103,7 @@ fn this_chat(ctx: &ChatContext) -> String {
                 "in the project's main checkout"
             };
             format!(
-                "This is the chat of task #{number}, *{title}*, on the board of {project}. You work {place}.\n\n\
+                "This is the chat of Task {number}, *{title}*, on the board of {project}. You work {place}.\n\n\
                  - Keep its description current with `update_task` as you learn. When you're done, set its status to `review` (never `done`: the user reviews and merges it) and summarise what you changed and anything left for the reviewer.\n\
                  - On other tasks, `update_task` only adds links or dependency notes. For anything bigger, or if you're blocked or need a decision, `send_message` to `\"project\"`.\n\
                  - Work outside this task's scope goes on the board as new tasks (`create_tasks`), not here."
@@ -196,7 +196,7 @@ mod tests {
     fn side() -> ChatKind {
         ChatKind::Side {
             main: "m".into(),
-            main_label: "the chat of task #12, *Fix the diff colours*".into(),
+            main_label: "the chat of Task 12, *Fix the diff colours*".into(),
         }
     }
 
@@ -212,7 +212,7 @@ mod tests {
         match kind {
             ChatKind::Plain => "It has no role on the board",
             ChatKind::Project => "This is the project chat of",
-            ChatKind::Task { .. } => "This is the chat of task #",
+            ChatKind::Task { .. } => "This is the chat of Task ",
             ChatKind::SubAgent { .. } => "You are a sub-agent",
             ChatKind::Side { .. } => "This is a side chat in",
         }
@@ -252,7 +252,7 @@ mod tests {
     fn task_chat_states_its_task_and_rules() {
         for b in [AgentBackend::Native, AgentBackend::Acp] {
             let text = guidance(&ctx(task(), b));
-            assert!(text.contains("task #12, *Fix the diff colours*"));
+            assert!(text.contains("Task 12, *Fix the diff colours*"));
             assert!(text.contains("set its status to `review` (never `done`"));
             assert!(text.contains("`send_message` to `\"project\"`"));
             assert!(text.contains("outside this task's scope"));
@@ -431,7 +431,7 @@ mod tests {
         for b in [AgentBackend::Native, AgentBackend::Acp] {
             let text = guidance(&ctx(side(), b));
             assert!(text.contains(
-                "opened from the chat of task #12, *Fix the diff colours* for a quick side question"
+                "opened from the chat of Task 12, *Fix the diff colours* for a quick side question"
             ));
             assert!(text.contains("You start with none of that chat's history."));
             assert!(text.contains("call `read_main_chat`"));

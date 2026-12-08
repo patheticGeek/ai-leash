@@ -10,6 +10,7 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { Link2, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
+import { taskLabel } from "../../../../lib/taskLabel";
 import { api } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import { useConversationTask } from "../../hooks/useConversationTask";
@@ -52,7 +53,7 @@ export default function TaskLinkBanner({
         <Button
           variant="ghost"
           size="sm"
-          label={`The project chat is following #${task.number}`}
+          label={`The project chat is following ${taskLabel(task.number)}`}
           icon={<Icon icon={Link2} size="sm" />}
           tooltip="Open the project chat"
           isDisabled={!projectRoot}
@@ -64,7 +65,7 @@ export default function TaskLinkBanner({
   return (
     <HStack gap={1} vAlign="center" xstyle={[styles.row, styles.leadingText]}>
       <Text type="supporting" color="secondary">
-        You've taken over #{task.number}
+        You've taken over {taskLabel(task.number)}
       </Text>
       <Button
         variant="ghost"

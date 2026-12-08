@@ -70,7 +70,7 @@ group per project. Each group holds:
   review (amber).
 - Then the project's conversations, most recent first. Each is one line with
   its title; a chat started for a board task starts with the task's number,
-  such as **#12 · Fix app colours**. Point at a chat to see a card with its
+  such as **Task 12 · Fix app colours**. Point at a chat to see a card with its
   full title, project, worktree (or project checkout) and branch, what it's
   waiting for if anything, and — for a task's chat — the task's status,
   effort and priority. Pointing at a project (in the flat

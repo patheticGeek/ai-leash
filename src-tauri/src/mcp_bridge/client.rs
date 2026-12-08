@@ -423,7 +423,7 @@ mod tests {
             ChatKind::SubAgent { parent: "p".into() },
             ChatKind::Side {
                 main: "m".into(),
-                main_label: "the chat of task #12345, *A fairly long task title, as titles on a real board tend to get*".into(),
+                main_label: "the chat of Task 12345, *A fairly long task title, as titles on a real board tend to get*".into(),
             },
         ]
     }
@@ -542,7 +542,7 @@ mod tests {
     fn a_stale_board_tool_call_is_refused_locally() {
         let root = Path::new("/nonexistent/ai-leash-test");
         let call = |kind: ChatKind, name: &str| {
-            let req = json!({ "params": { "name": name, "arguments": { "task": "#1" } } });
+            let req = json!({ "params": { "name": name, "arguments": { "task": "Task 1" } } });
             // Port 0: a relayed call fails with "bridge connect failed".
             let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &with_kind(kind))
             else {
