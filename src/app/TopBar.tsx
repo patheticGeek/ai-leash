@@ -11,7 +11,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Bug, Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePreference } from "@/data/preferences";
-import { useIsBoardView } from "../features/board/useIsBoardView";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
 import { withShortcut } from "../lib/shortcuts";
 import { useAppStore } from "../store";
@@ -153,7 +152,7 @@ export function CentreBandStart({
 }
 
 // The end of the centre's band: debug mode's id line, the Actions split
-// button and Open in external editor (not on a board), the ACP Events toggle,
+// button and Open in external editor, the ACP Events toggle,
 // the side-panel toggle and — when the side panel isn't showing, so its
 // band isn't there to hold them — the window controls. The
 // command palette opens from the sidebar's Search row (or Ctrl+K), not here.
@@ -164,7 +163,6 @@ export function CentreBandEnd() {
   const setDebugPanelOpen = useAppStore((s) => s.setDebugPanelOpen);
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   const setSidePanelOpen = useAppStore((s) => s.setSidePanelOpen);
-  const boardView = useIsBoardView();
 
   const debugLabel = debugPanelOpen ? "Close ACP Events" : "Open ACP Events";
   const sidePanelLabel = withShortcut(
@@ -175,14 +173,10 @@ export function CentreBandEnd() {
   return (
     <>
       {debugShowIds && <DebugIds />}
-      {/* A project's board has no checkout of its own to open or run
-          Actions in; its controls are in its own toolbar (`BoardView`). */}
-      {!boardView && (
-        <>
-          <TopBarActions />
-          <OpenInIdeButton />
-        </>
-      )}
+      {/* On a project's overview these act on the project's main checkout,
+          where the project chat works. */}
+      <TopBarActions />
+      <OpenInIdeButton />
       {debugModeEnabled && (
         <IconButton
           variant="ghost"
