@@ -27,6 +27,9 @@ export const qk = {
     ["conversation", sessionId, "acp-options"] as const,
   // A conversation's saved transcript, prefetched while switching to it —
   // see `src/data/conversationHistory.ts`.
+  // Its message queue (`data/queuedMessages.ts`).
+  queuedMessages: (sessionId: string) =>
+    ["conversation", sessionId, "queue"] as const,
   conversationHistory: (sessionId: string) =>
     ["conversation", sessionId, "history"] as const,
   // The last agent reply in a task's chat, for its details dialog

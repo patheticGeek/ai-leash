@@ -20,6 +20,7 @@ import {
 } from "../../../lib/chatEntries";
 import { createFrameBatcher, type FrameBatcher } from "../../../lib/frameBatch";
 import type { GeneratingState } from "../../../lib/generatingQuery";
+import { pickedMentionsIn } from "../../../lib/mentions";
 import { queryClient } from "../../../lib/queryClient";
 import { type Attachment, api, type FollowNotice } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
@@ -347,15 +348,30 @@ export function useChatStream(
         setRateLimit(e.payload);
       }),
     );
-    // A prompt the backend sent on the user's behalf (the rate-limit
-    // auto-resume) — typed messages are added optimistically by `ChatPanel`.
+    // A prompt the backend sent on the user's behalf — the rate-limit
+    // auto-resume (just its text) or a queued message (`chat/queue.rs`, with
+    // its files). Typed messages are added optimistically by `ChatPanel`.
     unlistens.push(
-      listen<string>(`chat://${sessionId}/user_message`, (e) => {
-        update((prev) => [
-          ...prev,
-          { kind: "text", role: "user", content: e.payload, time: Date.now() },
-        ]);
-      }),
+      listen<string | { content: string; attachments: Attachment[] }>(
+        `chat://${sessionId}/user_message`,
+        (e) => {
+          const { content, attachments = [] } =
+            typeof e.payload === "string"
+              ? { content: e.payload, attachments: [] }
+              : e.payload;
+          update((prev) => [
+            ...prev,
+            {
+              kind: "text",
+              role: "user",
+              content,
+              time: Date.now(),
+              mentions: pickedMentionsIn(content),
+              ...(attachments.length > 0 ? { attachments } : {}),
+            },
+          ]);
+        },
+      ),
     );
     // Another chat's message to this one (`board::messaging`): a turn
     // answering it follows on its own.

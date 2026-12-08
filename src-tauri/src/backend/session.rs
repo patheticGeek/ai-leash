@@ -71,7 +71,10 @@ pub async fn compact_conversation(
     model: String,
 ) -> Result<String, String> {
     let backend = registry::resolve(&state, &backend_id, &model, None, None)?;
-    backend.compact(&app, &session_id).await
+    let summary = backend.compact(&app, &session_id).await;
+    // No turn ran, so no turn end sends what was queued behind it.
+    crate::chat::queue::drain(&app, &session_id);
+    summary
 }
 
 /// Gets `backend_id` ready for `session_id` ahead of the first message — see

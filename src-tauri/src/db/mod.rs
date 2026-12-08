@@ -19,6 +19,7 @@ mod epics;
 mod messages;
 mod migrations;
 mod projects;
+mod queued_messages;
 mod rate_limit;
 mod side_chats;
 mod sub_agents;
@@ -46,6 +47,10 @@ pub use messages::{
 };
 pub use projects::{
     ensure_project, list_projects, project_root_for_id, touch_project, ProjectSummary,
+};
+pub use queued_messages::{
+    edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
+    remove_queued_message, requeue_at_head, take_queued_message, NewQueuedMessage, QueuedMessage,
 };
 pub use rate_limit::{
     armed_rate_limit_conversations, clear_pending_rate_limit, get_pending_rate_limit,
@@ -154,6 +159,8 @@ impl Db {
         .expect("failed to initialize history database schema");
         conn.execute_batch(terminals::SCHEMA)
             .expect("failed to initialize terminals table");
+        conn.execute_batch(queued_messages::SCHEMA)
+            .expect("failed to initialize queued_messages table");
         // Legacy table `v1_legacy_columns`/`v2_conversation_graph` still
         // need to see — only created for a database that hasn't reached v3
         // yet (which drops it for good); see `DROPS_SUB_AGENTS_AT_VERSION`.

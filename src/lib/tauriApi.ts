@@ -25,6 +25,20 @@ export interface TerminalStatus {
 
 export type AttachmentKind = "image" | "text" | "binary";
 
+// A message waiting in a conversation's queue (`db::QueuedMessage`).
+export interface QueuedMessage {
+  id: number;
+  conversationId: string;
+  text: string;
+  attachments: Attachment[];
+  backendId: string;
+  model: string;
+  effort: string | null;
+  agentMode: string | null;
+  // Why its last send failed; it was put back at the head.
+  error: string | null;
+}
+
 export interface Attachment {
   id: string;
   kind: AttachmentKind;
@@ -816,6 +830,39 @@ export const api = {
       attachments,
       takeOver,
     }),
+  // The message queue (#122), owned by the backend — see `chat/queue.rs`.
+  // Changes arrive on `chat://queue` (`data/queuedMessages.ts`).
+  queueMessage: (
+    sessionId: string,
+    text: string,
+    // Staged attachments' ids.
+    attachments: string[],
+    backendId: string,
+    model: string,
+    effort: string | null,
+    agentMode: string | null,
+  ) =>
+    invoke<void>("queue_message", {
+      sessionId,
+      text,
+      attachments,
+      backendId,
+      model,
+      effort,
+      agentMode,
+    }),
+  listQueuedMessages: (sessionId: string) =>
+    invoke<QueuedMessage[]>("list_queued_messages", { sessionId }),
+  editQueuedMessage: (id: number, text: string) =>
+    invoke<void>("edit_queued_message", { id, text }),
+  removeQueuedMessage: (id: number) =>
+    invoke<void>("remove_queued_message", { id }),
+  moveQueuedMessage: (id: number, index: number) =>
+    invoke<void>("move_queued_message", { id, index }),
+  // Sends it now if the chat is idle, else stops the running turn so it
+  // goes as that turn ends.
+  sendQueuedMessageNow: (id: number) =>
+    invoke<void>("send_queued_message_now", { id }),
   // Attachments (#73): copy a file from disk, or pasted bytes, into the
   // app's attachments folder.
   stageAttachmentPath: (path: string) =>

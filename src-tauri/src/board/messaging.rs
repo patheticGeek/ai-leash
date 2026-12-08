@@ -618,6 +618,11 @@ fn turn_end(followed: bool, reported: bool) -> TurnEnd {
 /// sent. Otherwise, if it's a followed task's chat, the project chat is
 /// woken with how it went; an unfollowed one sends nothing.
 pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
+    // The user's own queued message goes first; whatever else waited (and
+    // the turn-ended update) waits for the turn it starts to end.
+    if chat::queue::on_turn_end(app, session_id) {
+        return;
+    }
     let state = app.state::<AppState>();
     if let Some((from, mut text)) = state.mailroom.take_queued(session_id) {
         // Taken over since it was queued: say its reply won't come back.

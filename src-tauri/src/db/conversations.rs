@@ -407,6 +407,7 @@ fn wipe_rows(conn: &Connection, id: &str, include_row: bool) {
         let _ = conn.execute("DELETE FROM conversations WHERE id = ?1", params![id]);
         super::tasks::unlink_conversation(conn, id);
         super::terminals::delete_conversation_terminals(conn, id);
+        super::queued_messages::delete_conversation_queue(conn, id);
     }
 }
 

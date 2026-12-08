@@ -119,6 +119,8 @@ pub async fn run_shell_command(
         &format!("chat://{session_id}/tool_result"),
         json!({ "id": call_id, "result": &result }),
     );
+    // No turn ran, so no turn end sends what was queued behind it.
+    chat::queue::drain(&app, &session_id);
 
     Ok(result)
 }

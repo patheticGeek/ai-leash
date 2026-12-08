@@ -137,6 +137,9 @@ Use the stock variants only, by role:
   negative margin).
 - Size controls to their text: a copy/retry button next to a 12px meta
   line is the smallest size, not the default.
+- An action on one chip goes inside it, before its ×: a `ghost`, `sm`,
+  icon-only Button in the Token's `endContent`, with its label as tooltip
+  (the queued message's **Send now**, `SendHorizontal`).
 
 ### Icons
 

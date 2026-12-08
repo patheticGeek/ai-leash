@@ -28,6 +28,7 @@ const MIGRATIONS: &[Migration] = &[
     v9_rate_limits,
     v10_message_attachments,
     v11_follow_events,
+    v12_queued_messages,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -394,6 +395,14 @@ fn v11_follow_events(conn: &Connection) {
          ALTER TABLE projects ADD COLUMN handback_summaries INTEGER NOT NULL DEFAULT 1;",
     )
     .expect("failed to add the follow-event columns");
+}
+
+/// Messages queued while a turn runs (#122), kept per conversation in the
+/// backend — see `db::queued_messages`. The baseline schema creates the
+/// table too; this covers a database that was opened before it existed.
+fn v12_queued_messages(conn: &Connection) {
+    conn.execute_batch(super::queued_messages::SCHEMA)
+        .expect("failed to create queued_messages");
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {
