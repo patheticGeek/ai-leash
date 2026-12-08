@@ -23,8 +23,9 @@ its tab is (and every other tab) is remembered per project.
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
 then **Group by epic**, **Epics**, board settings and **New task** at its
-end; board settings appears only for projects without git. The top bar has
-no **Open** or Actions buttons on the overview. When the board is too
+end; board settings appears only for projects without git. The top bar
+keeps its Actions button and **Open in external editor** on the
+overview, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
 by epic, Epics and available board settings fold into one **⋯** menu;
 narrower still, **New task** shows only its **+** and the filter narrows.
