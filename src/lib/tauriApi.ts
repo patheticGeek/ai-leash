@@ -62,6 +62,11 @@ export interface FontFamilyInfo {
   monospaced: boolean;
 }
 
+export interface UpdateInfo {
+  version: string;
+  url: string;
+}
+
 // Wire shape of Rust's `preferences::Preferences` (camelCase). Rust owns the
 // defaults and clamps every write, so treat a value read back as authoritative.
 export interface Preferences {
@@ -667,6 +672,7 @@ export const api = {
   openInIde: (command: string, path: string) =>
     invoke<void>("open_in_ide", { command, path }),
   listSystemFonts: () => invoke<FontFamilyInfo[]>("list_system_fonts"),
+  checkForUpdate: () => invoke<UpdateInfo | null>("check_for_update"),
   getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
   setPreferences: (patch: Partial<Preferences>) =>
     invoke<Preferences>("set_preferences", { patch }),

@@ -25,6 +25,7 @@ mod run;
 mod state;
 mod terminals;
 mod tools;
+mod updates;
 
 use state::AppState;
 use std::sync::Mutex;
@@ -232,6 +233,7 @@ pub fn run() {
             crashlog::report_frontend_crash,
             crashlog::get_crash_log,
             crashlog::clear_crash_log,
+            updates::check_for_update,
         ])
         .build(context)
         .expect("error while building tauri application")
