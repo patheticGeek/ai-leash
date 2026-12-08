@@ -82,8 +82,16 @@ project is removed from AI Leash and its board and conversations are
 deleted. The project's files on disk aren't touched; add the folder again
 with **Add project** to start afresh.
 
-Projects with no conversations, tasks or project chat yet are tucked behind
-**More projects** at the end of the list (it, and the Done group's **Show
+At most five projects are listed directly: the five you opened most recently
+(opening a chat, the overview or a new thread in a project counts), always
+including the one you're in. The rest are tucked behind **More projects** at
+the end of the list, most recent first; opening one from there brings it up
+into the list and the least recently opened one moves behind **More
+projects** instead. The listed projects keep their usual order (the order
+you added them), so moving between them never reshuffles the list. The
+recency is each project's last-opened time in the database
+(`projects.last_opened_at`); the rule is `splitSidebarProjects` in
+`lib/sidebarProjects.ts`. **More projects** (and the Done group's **Show
 all** / **Show less**, are a size smaller than the rows so they don't read as
 another project). Click a project's name (or press
 Enter or Space on it) to fold or unfold its group; there's no separate
@@ -441,8 +449,7 @@ keys to move and **Enter** to choose, or click a row. **Escape** or a click
 outside closes it. It lists, in three groups, in this order:
 
 - **Projects**: the overview (board and project chat) of each project in
-  use, as "*project* Overview", the ones the sidebar
-  doesn't tuck behind **More projects** (an open chat, tasks on its board or
+  use, as "*project* Overview" (in use: an open chat, tasks on its board or
   a project chat), most recent activity first.
 - **Chats**: every open (not done) chat in every project, most recent first,
   with its project's name at the end of the row. Choose one to switch to it.

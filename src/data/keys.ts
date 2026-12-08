@@ -59,6 +59,9 @@ export const qk = {
   generating: (sessionId: string) => ["generating", sessionId] as const,
   gitBranch: (path: string) => ["git-branch", path] as const,
   preferences: ["preferences"] as const,
+  // Every project row in the database with its `lastOpenedAt` — the
+  // sidebar's recency (`data/projects.ts`).
+  projects: ["projects"] as const,
   // Agent CLIs found on PATH (`detect_agent_clis`).
   agentClis: ["agent-clis"] as const,
   // Everything cached about one backend (its registry id) sits under this

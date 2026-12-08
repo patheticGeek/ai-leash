@@ -12,6 +12,7 @@ import {
   removeConversation,
 } from "../data/conversations";
 import { getPreferences } from "../data/preferences";
+import { invalidateProjects } from "../data/projects";
 import { chatDraftKey } from "../lib/chatDraft";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
@@ -199,6 +200,8 @@ export const conversationSlice: StateCreator<
     // to load it itself, as it does for any other mount.
     const history = prefetchConversationHistory(id).catch(() => {});
     const projectId = await api.setProjectRoot(projectRoot);
+    // Opening stamps the project's `last_opened_at` — the sidebar's recency.
+    invalidateProjects();
     // Restores this conversation's own checkout (primary or worktree) —
     // separate from the global `project_root` above, which only drives the
     // file tree / terminal's "focused" project. See `BranchBar`.
@@ -346,6 +349,8 @@ export const conversationSlice: StateCreator<
 
     const token = ++latestSwitchToken;
     const projectId = await api.setProjectRoot(projectRoot);
+    // Opening stamps the project's `last_opened_at` — the sidebar's recency.
+    invalidateProjects();
     await api.setViewRoot(projectRoot);
     // See `openConversation`'s identical guard — a newer switch already won.
     if (token !== latestSwitchToken) return;

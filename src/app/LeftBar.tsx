@@ -77,12 +77,14 @@ import {
 } from "../data/board";
 import { conversationLabel, useConversations } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
+import { useProjectLastOpened } from "../data/projects";
 import { PriorityBadge, STATUS_DOT } from "../features/board/TaskMeta";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { formatDuration } from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
 import { kbdKeys, SHORTCUTS, withShortcut } from "../lib/shortcuts";
+import { splitSidebarProjects } from "../lib/sidebarProjects";
 import type {
   ElicitationRequestPayload,
   PermissionRequestPayload,
@@ -1023,9 +1025,11 @@ export default function LeftBar({
     (s) => s.resolvePendingElicitation,
   );
   const [doneExpanded, setDoneExpanded] = useState(false);
-  // Idle projects (no open chats, no tasks, no board chat) sit behind
-  // "More projects" while the sidebar is expanded.
-  const [idleExpanded, setIdleExpanded] = useState(false);
+  // All but the five most recently opened projects sit behind "More
+  // projects" while the sidebar is expanded (`lib/sidebarProjects.ts`).
+  const [moreExpanded, setMoreExpanded] = useState(false);
+  const projectRoot = useAppStore((s) => s.projectRoot);
+  const lastOpened = useProjectLastOpened();
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
   useEffect(() => {
@@ -1109,20 +1113,28 @@ export default function LeftBar({
   const flatChats = taskChatsFirst(openChats);
   const projectName = (root: string) =>
     projects.find((p) => p.path === root)?.name ?? basename(root);
-  const isIdle = (root: string) =>
-    chatsFor(root).length === 0 &&
-    !boardSummaries.some((b) => b.projectRoot === root) &&
-    !boardChatFor(root);
-  // The rail shows every project's folder; expanded, idle ones fold away.
-  const idleCount = projects.filter((p) => isIdle(p.path)).length;
+  // A project's last use: when it was last opened, or for one the database
+  // has no row for, its latest conversation.
+  const recency = (root: string) =>
+    lastOpened.get(root) ??
+    Math.max(
+      0,
+      ...conversations
+        .filter((c) => c.projectRoot === root)
+        .map((c) => c.updatedAt),
+    );
+  const split = splitSidebarProjects(projects, recency, projectRoot);
+  // The rail shows every project's folder; expanded, the less recent ones
+  // fold away behind "More projects", listed after the shown ones.
+  const moreCount = split.more.length;
   const visibleProjects =
-    collapse.isCollapsed || idleExpanded
-      ? projects
-      : projects.filter((p) => !isIdle(p.path));
+    collapse.isCollapsed || moreExpanded
+      ? [...split.visible, ...split.more]
+      : split.visible;
 
   // Flat: the Projects list's rows (the "More projects" button counts as
   // one), for its minimum height.
-  const projectRowCount = visibleProjects.length + (idleCount > 0 ? 1 : 0);
+  const projectRowCount = visibleProjects.length + (moreCount > 0 ? 1 : 0);
   const projectsMinStyle =
     projectRowCount >= 3
       ? styles.projectsMin3
@@ -1444,14 +1456,14 @@ export default function LeftBar({
                 </ProjectGroup>
               );
             })}
-            {!collapse.isCollapsed && idleCount > 0 && (
+            {!collapse.isCollapsed && moreCount > 0 && (
               <Button
                 variant="ghost"
                 size="sm"
                 label={
-                  idleExpanded ? "Show less" : `More projects (${idleCount})`
+                  moreExpanded ? "Show less" : `More projects (${moreCount})`
                 }
-                onClick={() => setIdleExpanded((v) => !v)}
+                onClick={() => setMoreExpanded((v) => !v)}
                 xstyle={styles.showMore}
               />
             )}
