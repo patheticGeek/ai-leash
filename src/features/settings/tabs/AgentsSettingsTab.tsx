@@ -373,14 +373,19 @@ export default function AgentsSettingsTab({
       </VStack>
     );
   const defaultsPointer = onOpenChat && (
-    <Text type="supporting" color="secondary">
-      New conversations start on the agent marked Default; make another the
-      default from its menu. Default models per chat type are in{" "}
-      <TextLink type="supporting" onClick={onOpenChat}>
-        Chat settings
-      </TextLink>
-      .
-    </Text>
+    <VStack gap={0.5}>
+      <Text type="supporting" color="secondary">
+        New conversations start on the agent marked Default; make another the
+        default from its menu.
+      </Text>
+      <Text type="supporting" color="secondary">
+        Default models per chat type are in{" "}
+        <TextLink type="supporting" onClick={onOpenChat}>
+          Chat settings
+        </TextLink>
+        .
+      </Text>
+    </VStack>
   );
   const note = (
     <Text type="supporting" color="secondary">
