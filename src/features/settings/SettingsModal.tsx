@@ -298,9 +298,14 @@ export default function SettingsModal() {
   const setOpen = useAppStore((s) => s.setSettingsModalOpen);
   const requestedPanel = useAppStore((s) => s.settingsPanel);
   const [active, setActive] = useState<PanelId>(requestedPanel);
-  useEffect(() => {
+  // Follow the requested panel on each open (and on a new request while
+  // open). Adjusted during render, not in an effect, so the dialog's first
+  // frame is already that panel instead of flashing the last one.
+  const [synced, setSynced] = useState({ open, requestedPanel });
+  if (synced.open !== open || synced.requestedPanel !== requestedPanel) {
+    setSynced({ open, requestedPanel });
     if (open) setActive(requestedPanel);
-  }, [open, requestedPanel]);
+  }
   const search = useSettingsSearch(setActive);
   const titleId = useId();
   const config = panelConfig(active);
