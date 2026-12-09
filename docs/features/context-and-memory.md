@@ -71,9 +71,25 @@ and says nothing about the others:
   `read_main_chat_turn` only for how a turn's work was done. Nothing it
   says reaches that chat, and it only reads the board (see [Side
   chats](./agent-chat.md#side-chats)).
+- **Chat without a project**: it belongs to no project, runs in your home
+  folder, and has no project instructions, project memory, Actions or
+  board. If the conversation turns to a project, it offers to tie the chat
+  to it with `attach_to_project` and does so when you agree. Its sub-agents
+  and side chats are told they're outside any project, in your home
+  folder.
 - **Any other chat**: which project it's in, whether it works in a
   worktree of its own or the main checkout, and that it has no role on the
   board.
+
+A chat without a project gets your global `AGENTS.md`, global memory and
+global skills, and nothing from the folder it runs in: the home folder
+isn't a project, so no `AGENTS.md`, `.ai-leash/memory` or `.skills` there is
+read, and its Actions and board tools are left out (asked for anyway, they
+say the chat has no project). The memory tools take only the `global`
+scope. The new-thread screen's **The agent starts with** row lists the
+same. In code, `ChatContext::has_project` (false when the row's
+`project_root` is empty) gates `context::build_system_prompt`, the native
+tool list (`tools::schema`) and the bridge's (`mcp_bridge::client`).
 
 The built-in agent's system prompt is rebuilt every turn, so this section
 is never lost when a long conversation is compacted (unlike a task's first

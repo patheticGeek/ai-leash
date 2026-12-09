@@ -1,8 +1,8 @@
 use crate::chat_context::ChatContext;
 use crate::context;
 use crate::tools::{
-    action_tools, board_tools, chat_info, guides, main_chat, memory_tools, open_file,
-    sub_agent_tools,
+    action_tools, attach_project, board_tools, chat_info, guides, main_chat, memory_tools,
+    open_file, sub_agent_tools,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -128,7 +128,10 @@ pub fn tool_definitions(
         arr.push(json!({ "type": "function", "function": open_file::open_file_def() }));
     }
 
-    let has_skills = root.is_some_and(|r| !context::list_skills(r, touched_dirs).is_empty());
+    // A projectless chat's root is the home directory: global skills only.
+    let project = root.filter(|_| chat.has_project());
+    let has_skills = (root.is_some() || !chat.has_project())
+        && !context::list_skills(project, touched_dirs).is_empty();
     if has_skills {
         if let Value::Array(arr) = &mut tools {
             arr.push(json!({ "type": "function", "function": memory_tools::load_skill_def() }));
@@ -164,14 +167,22 @@ pub fn tool_definitions(
     // so the agent knows this capability exists at all and can offer to set
     // one up via create_action — list_actions itself says "No actions
     // defined for this project" when there are none.
+    // A projectless chat has neither, but can be attached to a project.
     if let Value::Array(arr) = &mut tools {
-        for definition in action_tools::action_defs() {
-            arr.push(json!({ "type": "function", "function": definition }));
+        if chat.has_project() {
+            for definition in action_tools::action_defs() {
+                arr.push(json!({ "type": "function", "function": definition }));
+            }
         }
         // The project's board — always on, same reasoning as Actions, but
         // only the tools this kind of chat may use.
-        for definition in board_tools::board_defs_for(&chat.kind) {
+        for definition in board_tools::board_defs_for(chat) {
             arr.push(json!({ "type": "function", "function": definition }));
+        }
+        if chat.can_attach_to_project() {
+            arr.push(
+                json!({ "type": "function", "function": attach_project::attach_to_project_def() }),
+            );
         }
     }
 
@@ -183,14 +194,27 @@ mod tests {
     use super::*;
     use crate::chat_context::{AgentBackend, ChatKind};
 
-    fn names(kind: ChatKind) -> Vec<String> {
-        let chat = ChatContext {
+    fn ctx(kind: ChatKind) -> ChatContext {
+        ChatContext {
             kind,
             backend: AgentBackend::Native,
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             in_worktree: false,
-        };
+        }
+    }
+
+    fn names_for(chat: &ChatContext) -> Vec<String> {
+        tool_definitions(None, &[], chat)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn names(kind: ChatKind) -> Vec<String> {
+        let chat = ctx(kind);
         tool_definitions(None, &[], &chat)
             .as_array()
             .unwrap()
@@ -216,7 +240,7 @@ mod tests {
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub.clone()] {
             assert_eq!(
                 board(kind.clone()),
-                board_tools::board_tools_for(&kind),
+                board_tools::board_tools_for(&ctx(kind.clone())),
                 "{kind:?}"
             );
         }
@@ -260,5 +284,34 @@ mod tests {
                 "{kind:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_projectless_chat_can_attach_but_has_no_actions_or_board() {
+        let loose = |kind: ChatKind| ChatContext {
+            project_name: String::new(),
+            project_root: String::new(),
+            ..ctx(kind)
+        };
+        let names = names_for(&loose(ChatKind::Projectless));
+        assert!(
+            names.contains(&"attach_to_project".to_string()),
+            "{names:?}"
+        );
+        assert!(names.contains(&"spawn_sub_agent".to_string()), "{names:?}");
+        assert!(names.contains(&"update_memory".to_string()), "{names:?}");
+        for missing in ["run_action", "list_actions", "list_tasks", "create_tasks"] {
+            assert!(
+                !names.contains(&missing.to_string()),
+                "{missing}: {names:?}"
+            );
+        }
+        let sub = names_for(&loose(ChatKind::SubAgent { parent: "p".into() }));
+        assert!(!sub.contains(&"attach_to_project".to_string()), "{sub:?}");
+        assert!(!sub.contains(&"list_tasks".to_string()), "{sub:?}");
+        for kind in [ChatKind::Plain, ChatKind::Project] {
+            assert!(!names_for(&ctx(kind)).contains(&"attach_to_project".to_string()));
+        }
+        assert!(names_for(&ctx(ChatKind::Plain)).contains(&"run_action".to_string()));
     }
 }

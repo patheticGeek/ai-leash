@@ -142,17 +142,22 @@ fn collect_agents_md(root: &Path, touched_dirs: &[PathBuf]) -> Vec<(String, Stri
 /// a directory the agent has touched this session (and its ancestors up to
 /// root). Scanned deepest-touched-directory first, so a more specific scoped
 /// skill wins over a same-named root/global one (first match wins on name).
-pub fn list_skills(root: &Path, touched_dirs: &[PathBuf]) -> Vec<SkillInfo> {
-    let mut scoped: Vec<PathBuf> = vec![];
-    for touched in touched_dirs {
-        scoped.extend(ancestors_within_root(root, touched));
+///
+/// `root` is `None` in a projectless chat (`ChatContext::has_project`), which
+/// gets only the global skills.
+pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillInfo> {
+    let mut dirs_to_scan: Vec<PathBuf> = vec![];
+    if let Some(root) = root {
+        let mut scoped: Vec<PathBuf> = vec![];
+        for touched in touched_dirs {
+            scoped.extend(ancestors_within_root(root, touched));
+        }
+        scoped.sort();
+        scoped.dedup();
+        scoped.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
+        dirs_to_scan.extend(scoped.into_iter().map(|d| d.join(".skills")));
+        dirs_to_scan.push(root.join(".skills"));
     }
-    scoped.sort();
-    scoped.dedup();
-    scoped.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
-
-    let mut dirs_to_scan: Vec<PathBuf> = scoped.into_iter().map(|d| d.join(".skills")).collect();
-    dirs_to_scan.push(root.join(".skills"));
     dirs_to_scan.push(global_dir("skills"));
 
     let mut seen_names = HashSet::new();
@@ -184,7 +189,11 @@ pub fn list_skills(root: &Path, touched_dirs: &[PathBuf]) -> Vec<SkillInfo> {
     skills
 }
 
-pub fn load_skill_body(root: &Path, touched_dirs: &[PathBuf], name: &str) -> Option<String> {
+pub fn load_skill_body(
+    root: Option<&Path>,
+    touched_dirs: &[PathBuf],
+    name: &str,
+) -> Option<String> {
     let skill = list_skills(root, touched_dirs)
         .into_iter()
         .find(|s| s.name == name)?;
@@ -249,18 +258,30 @@ pub struct StartingContext {
     pub actions: usize,
 }
 
-pub fn starting_context(root: &Path) -> StartingContext {
+/// `root` is `None` for a projectless new thread: only the global sources.
+pub fn starting_context(root: Option<&Path>) -> StartingContext {
     let mut agents_md = vec![];
     if global_agents_md().is_some() {
         agents_md.push("Global AGENTS.md".to_string());
     }
+    let global_memory =
+        memory_path(Path::new(""), true).is_some_and(|p| std::fs::read_to_string(p).is_ok());
+    let Some(root) = root else {
+        return StartingContext {
+            agents_md,
+            global_memory,
+            project_memory: false,
+            skills: list_skills(None, &[]).len(),
+            actions: 0,
+        };
+    };
     agents_md.extend(collect_agents_md(root, &[]).into_iter().map(|(l, _)| l));
-    let (global_mem, project_mem) = read_memory(root);
+    let (_, project_mem) = read_memory(root);
     StartingContext {
         agents_md,
-        global_memory: global_mem.is_some(),
+        global_memory,
         project_memory: project_mem.is_some(),
-        skills: list_skills(root, &[]).len(),
+        skills: list_skills(Some(root), &[]).len(),
         actions: actions::load_actions(root).len(),
     }
 }
@@ -281,20 +302,27 @@ pub fn build_system_prompt(
         ));
     }
 
-    for (label, content) in collect_agents_md(root, touched_dirs) {
-        sections.push(format!("# Project instructions ({label})\n\n{content}"));
+    // A projectless chat runs in the home directory, which isn't a project:
+    // no project AGENTS.md, memory, Actions or skills from it.
+    let project = chat.has_project().then_some(root);
+    if let Some(root) = project {
+        for (label, content) in collect_agents_md(root, touched_dirs) {
+            sections.push(format!("# Project instructions ({label})\n\n{content}"));
+        }
     }
 
     let (global_mem, project_mem) = read_memory(root);
     if let Some(m) = global_mem {
         sections.push(format!("# Global memory\n\n{m}"));
     }
-    if let Some(m) = project_mem {
+    if let Some(m) = project_mem.filter(|_| project.is_some()) {
         sections.push(format!("# Project memory\n\n{m}"));
     }
 
-    sections.extend(actions_section(&actions::load_actions(root)));
-    sections.extend(skills_section(&list_skills(root, touched_dirs)));
+    if let Some(root) = project {
+        sections.extend(actions_section(&actions::load_actions(root)));
+    }
+    sections.extend(skills_section(&list_skills(project, touched_dirs)));
 
     Some(sections.join("\n\n---\n\n"))
 }

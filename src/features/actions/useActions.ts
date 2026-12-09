@@ -4,6 +4,7 @@ import { queryClient } from "../../lib/queryClient";
 import { type ActionSummary, api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useTauriEvent } from "../../lib/useTauriEvent";
+import { useAppStore } from "../../store";
 
 // Keyed on the resolved checkout path, not the session/conversation id: the
 // backend keys Actions and their run status by checkout path too (see
@@ -15,8 +16,13 @@ import { useTauriEvent } from "../../lib/useTauriEvent";
 // off the backend's `run://status` and `action://defs-changed` events, so
 // every caller — the Actions tab, the top bar's split button,
 // `ActionTerminalTab` — sees a run start, stop or exit the moment it happens.
+//
+// A chat with no project (`hasProject: false`) has no Actions: its checkout
+// is the home folder, which isn't a project.
 export function useActions() {
-  const checkoutPath = useActiveCheckoutPath();
+  const activeCheckout = useActiveCheckoutPath();
+  const hasProject = useAppStore((s) => s.projectRoot !== null);
+  const checkoutPath = hasProject ? activeCheckout : null;
   const query = useQuery({
     queryKey: qk.actions(checkoutPath),
     queryFn: () => api.listActions(checkoutPath as string),
@@ -26,6 +32,7 @@ export function useActions() {
   return {
     actions: checkoutPath ? (query.data ?? []) : [],
     checkoutPath,
+    hasProject,
     // For the Actions tab's loading and error states. `isPending` stays true
     // for a disabled query, so it's only "loading" with a checkout to load.
     isLoading: checkoutPath != null && query.isPending,

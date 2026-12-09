@@ -167,8 +167,13 @@ pub(crate) const BOARD_TOOLS: &[&str] = &[
 /// asks the project chat instead. A sub-agent or a side chat only reads the
 /// board: a side chat must leave the board, and its main chat's task, as
 /// they are.
-pub(crate) fn board_tools_for(kind: &ChatKind) -> &'static [&'static str] {
-    match kind {
+pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
+    // No project, no board: a projectless chat and its sub-agents and side
+    // chats get none.
+    if !chat.has_project() {
+        return &[];
+    }
+    match &chat.kind {
         ChatKind::Project => BOARD_TOOLS,
         ChatKind::Task { .. } | ChatKind::Plain => &[
             "list_tasks",
@@ -180,12 +185,13 @@ pub(crate) fn board_tools_for(kind: &ChatKind) -> &'static [&'static str] {
             "create_epic",
         ],
         ChatKind::SubAgent { .. } | ChatKind::Side { .. } => &["list_tasks", "read_task"],
+        ChatKind::Projectless => &[],
     }
 }
 
-/// `board_defs`, filtered to what `kind` is offered.
-pub(crate) fn board_defs_for(kind: &ChatKind) -> Vec<Value> {
-    let allowed = board_tools_for(kind);
+/// `board_defs`, filtered to what `chat` is offered.
+pub(crate) fn board_defs_for(chat: &ChatContext) -> Vec<Value> {
+    let allowed = board_tools_for(chat);
     board_defs()
         .into_iter()
         .filter(|d| d["name"].as_str().is_some_and(|n| allowed.contains(&n)))
@@ -195,11 +201,14 @@ pub(crate) fn board_defs_for(kind: &ChatKind) -> Vec<Value> {
 /// Why a chat of `kind` can't call the board tool `name`, or `None` if it
 /// can. An agent may still call a tool it wasn't offered (a name it
 /// remembers from an earlier list), so the call is checked too.
-pub(crate) fn refusal(kind: &ChatKind, name: &str) -> Option<String> {
-    if board_tools_for(kind).contains(&name) {
+pub(crate) fn refusal(chat: &ChatContext, name: &str) -> Option<String> {
+    if board_tools_for(chat).contains(&name) {
         return None;
     }
-    Some(match kind {
+    if !chat.has_project() {
+        return Some(super::needs_project("board"));
+    }
+    Some(match &chat.kind {
         ChatKind::Task { .. } | ChatKind::Plain => format!(
             "`{name}` can only be used from the project chat, which follows the tasks it starts. Ask the project chat to start it with `send_message` to \"project\"."
         ),
@@ -209,7 +218,7 @@ pub(crate) fn refusal(kind: &ChatKind, name: &str) -> Option<String> {
         ChatKind::Side { .. } => format!(
             "`{name}` can't be used from a side chat: side chats only read the board (`list_tasks`, `read_task`), so they never change it or the main chat's task. Tell the user what you'd change, to do from the main chat."
         ),
-        ChatKind::Project => format!("unknown board tool `{name}`"),
+        ChatKind::Project | ChatKind::Projectless => format!("unknown board tool `{name}`"),
     })
 }
 
@@ -626,7 +635,7 @@ pub(crate) async fn execute(
         std::path::Path::new(&root),
         AgentBackend::Native,
     );
-    if let Some(why) = refusal(&chat.kind, name) {
+    if let Some(why) = refusal(&chat, name) {
         return Err(why);
     }
     match name {
@@ -721,8 +730,18 @@ mod tests {
         }
     }
 
+    fn ctx(kind: &ChatKind) -> ChatContext {
+        ChatContext {
+            kind: kind.clone(),
+            backend: AgentBackend::Native,
+            project_name: "demo".into(),
+            project_root: "/proj/demo".into(),
+            in_worktree: false,
+        }
+    }
+
     fn names(kind: &ChatKind) -> Vec<String> {
-        board_defs_for(kind)
+        board_defs_for(&ctx(kind))
             .iter()
             .map(|d| d["name"].as_str().unwrap().to_string())
             .collect()
@@ -748,10 +767,10 @@ mod tests {
 
     #[test]
     fn refused_calls_say_who_can_make_them() {
-        assert_eq!(refusal(&ChatKind::Project, "start_task"), None);
-        assert_eq!(refusal(&task(), "update_task"), None);
+        assert_eq!(refusal(&ctx(&ChatKind::Project), "start_task"), None);
+        assert_eq!(refusal(&ctx(&task()), "update_task"), None);
         for kind in [task(), ChatKind::Plain] {
-            let why = refusal(&kind, "start_task").unwrap();
+            let why = refusal(&ctx(&kind), "start_task").unwrap();
             assert!(
                 why.contains("can only be used from the project chat"),
                 "{why}"
@@ -759,12 +778,31 @@ mod tests {
             assert!(why.contains("`send_message` to \"project\""), "{why}");
         }
         let sub = ChatKind::SubAgent { parent: "p".into() };
-        assert_eq!(refusal(&sub, "read_task"), None);
-        let why = refusal(&sub, "create_tasks").unwrap();
+        assert_eq!(refusal(&ctx(&sub), "read_task"), None);
+        let why = refusal(&ctx(&sub), "create_tasks").unwrap();
         assert!(
             why.contains("`create_tasks` can't be used by a sub-agent"),
             "{why}"
         );
         assert!(why.contains("the chat that spawned you"), "{why}");
+    }
+
+    #[test]
+    fn a_projectless_chat_has_no_board() {
+        let sub = ChatKind::SubAgent { parent: "p".into() };
+        for kind in [ChatKind::Projectless, sub] {
+            let loose = ChatContext {
+                project_name: String::new(),
+                project_root: String::new(),
+                ..ctx(&kind)
+            };
+            assert!(board_defs_for(&loose).is_empty(), "{kind:?}");
+            let why = refusal(&loose, "list_tasks").unwrap();
+            assert!(
+                why.contains("isn't in a project, so it has no board"),
+                "{why}"
+            );
+            assert!(why.contains("`attach_to_project`"), "{why}");
+        }
     }
 }

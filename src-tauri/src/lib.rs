@@ -136,6 +136,7 @@ pub fn run() {
             commands::get_project_root,
             commands::set_conversation_root,
             commands::set_view_root,
+            commands::get_chats_root,
             commands::list_dir,
             commands::get_starting_context,
             commands::search_files,

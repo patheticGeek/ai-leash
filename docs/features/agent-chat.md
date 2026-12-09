@@ -38,10 +38,12 @@ project and can be reopened from the project history; see
 
 A new thread (one with no message sent yet) opens as a centred landing
 column. Its heading reads **New thread in** followed by the project name,
-which is a dropdown: it lists your recent projects (with their paths) and
-**Add project…**. Choosing another project starts the new thread there
+which is a dropdown: it lists **No project** first, then your recent
+projects (with their paths) and **Add project…**. Choosing another project starts the new thread there
 instead, so the worktree and branch bar under the message box switches to
-that project's checkout. **Add project…** opens the folder picker and starts
+that project's checkout. **No project** starts a chat that belongs to no
+project, in your home folder, with no worktree and branch bar (see [Chats
+without a project](./ui-shell.md#chats-without-a-project)). **Add project…** opens the folder picker and starts
 the thread in the folder you add.
 
 **First-run setup.** A fresh install has no agents configured. On first
@@ -67,7 +69,7 @@ stepper above its content shows three steps, with Back / Next buttons:
    new-thread hints on the right.
 3. **Welcome** — four things worth knowing: staying in control of tool calls,
    Actions, project boards, and `AGENTS.md`/memory/skills. **Get started**
-   sets `onboardingDone`. The dialog is the same size on every step.
+   sets `onboardingDone` and opens a new thread with **No project** picked. The dialog is the same size on every step.
 
 A **Default backend** setting tops the Chat step and Settings → Chat: a
 conversation with nothing configured starts on it, on that agent's own

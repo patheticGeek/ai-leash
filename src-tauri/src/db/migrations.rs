@@ -29,6 +29,7 @@ const MIGRATIONS: &[Migration] = &[
     v10_message_attachments,
     v11_follow_events,
     v12_queued_messages,
+    v13_projectless_chats,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -405,6 +406,32 @@ fn v12_queued_messages(conn: &Connection) {
         .expect("failed to create queued_messages");
 }
 
+/// Projectless chats (#118): a conversation with an empty `project_root`
+/// has no project. Before them, `Db::open`'s backfill gave such rows (only
+/// ever written by mistake) a project with an empty root; drop it so the
+/// sidebar doesn't list a nameless project.
+fn v13_projectless_chats(conn: &Connection) {
+    if has_column(conn, "conversations", "project_id") {
+        conn.execute(
+            "UPDATE conversations SET project_id = NULL WHERE project_root = ''",
+            [],
+        )
+        .expect("failed to clear projectless chats' project");
+    }
+    if has_column(conn, "projects", "root_path")
+        && has_table(conn, "tasks")
+        && has_table(conn, "epics")
+    {
+        conn.execute(
+            "DELETE FROM projects WHERE root_path = ''
+                 AND id NOT IN (SELECT project_id FROM tasks)
+                 AND id NOT IN (SELECT project_id FROM epics)",
+            [],
+        )
+        .expect("failed to drop the project with an empty root");
+    }
+}
+
 fn has_table(conn: &Connection, table: &str) -> bool {
     conn.query_row(
         "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
@@ -523,6 +550,40 @@ mod tests {
         run(&conn);
         assert_eq!(user_version(&conn), MIGRATIONS.len());
     }
+    #[test]
+    fn v13_drops_the_project_with_an_empty_root() {
+        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        drop(super::super::Db::open(path.clone()));
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, root_path, name, created_at, updated_at)
+                 VALUES ('nameless', '', '', 1, 1), ('real', '/a', 'a', 1, 1);
+             INSERT INTO conversations (id, project_root, project_id, created_at, updated_at)
+                 VALUES ('loose', '', 'nameless', 1, 1), ('kept', '/a', 'real', 1, 1);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 12).unwrap();
+        drop(conn);
+
+        let db = super::super::Db::open(path);
+        let projects = super::super::list_projects(&db);
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, "real");
+        assert_eq!(
+            super::super::get_conversation(&db, "loose")
+                .unwrap()
+                .project_id,
+            None
+        );
+        assert_eq!(
+            super::super::get_conversation(&db, "kept")
+                .unwrap()
+                .project_id
+                .as_deref(),
+            Some("real")
+        );
+    }
+
     #[test]
     fn v8_drops_only_empty_project_chats() {
         let conn = Connection::open_in_memory().unwrap();

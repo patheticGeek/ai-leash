@@ -58,12 +58,39 @@ pub(crate) fn set_generating(app: &AppHandle, session_id: &str, active: bool, au
             }
         } else {
             generating.remove(session_id);
+            drop(generating);
+            if state
+                .reconnect_after_turn
+                .lock()
+                .unwrap()
+                .remove(session_id)
+            {
+                crate::backend::disconnect(&state, session_id);
+            }
         }
     }
     let _ = app.emit(
         "chat://generating",
         json!({ "sessionId": session_id, "active": active, "autonomous": autonomous }),
     );
+}
+
+/// Drops `session_id`'s live connection (`backend::disconnect`) so its next
+/// turn reconnects — now if it's idle, else once its turn in flight ends
+/// (`set_generating`), which a connection dropped mid-turn would cut short.
+/// How a chat's new checkout (`tools::attach_project`) reaches an ACP agent.
+pub(crate) fn reconnect_after_turn(state: &AppState, session_id: &str) {
+    let generating = state.generating.lock().unwrap();
+    if generating.contains(session_id) {
+        state
+            .reconnect_after_turn
+            .lock()
+            .unwrap()
+            .insert(session_id.to_string());
+    } else {
+        drop(generating);
+        crate::backend::disconnect(state, session_id);
+    }
 }
 
 /// Whether `session_id` has a turn in flight.
@@ -309,6 +336,7 @@ pub(crate) mod tests {
             backends: Mutex::new(Default::default()),
             key_storage_error: Mutex::new(None),
             runs: Default::default(),
+            reconnect_after_turn: Mutex::new(HashSet::new()),
         }
     }
 

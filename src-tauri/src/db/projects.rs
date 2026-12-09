@@ -11,7 +11,7 @@ use serde::Serialize;
 use std::path::Path;
 use uuid::Uuid;
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectSummary {
     pub id: String,
@@ -51,6 +51,13 @@ pub(super) fn ensure_project_connection(conn: &Connection, root_path: &str) -> S
     )
     .expect("failed to create project");
     id
+}
+
+/// The project id a conversation in `root_path` belongs to, created on first
+/// use, or `None` for a projectless chat (`root_path` empty — see
+/// `conversations::ConversationSummary::project_root`), which has none.
+pub(super) fn project_id_for(conn: &Connection, root_path: &str) -> Option<String> {
+    (!root_path.is_empty()).then(|| ensure_project_connection(conn, root_path))
 }
 
 pub fn ensure_project(db: &Db, root_path: &str) -> String {

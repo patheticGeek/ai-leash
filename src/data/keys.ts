@@ -10,7 +10,7 @@ export const qk = {
   actions: (checkoutPath: string | null) => ["actions", checkoutPath] as const,
   // What a fresh thread in this checkout starts with (AGENTS.md, memory,
   // skills, Actions) — the new-thread screen's "starts with" row.
-  startingContext: (checkoutPath: string) =>
+  startingContext: (checkoutPath: string | null) =>
     ["starting-context", checkoutPath] as const,
   // Every top-level conversation across every known project — see
   // `src/data/conversations.ts`. `useConversation(id)` selects from this

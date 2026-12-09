@@ -288,15 +288,23 @@ pub fn open_side_chat(
 ) -> Result<db::ConversationSummary, String> {
     let checkout = db::ensure_side_chat(&state.db, &side_session_id, &main_session_id)
         .ok_or("That chat is gone, or the id is already another chat's.")?;
-    let project_root = std::path::PathBuf::from(&checkout.project_root);
-    let cwd = checkout
-        .worktree_path
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| project_root.clone());
-    state.conversation_roots.lock().unwrap().insert(
-        side_session_id.clone(),
-        crate::state::ConversationRoot { project_root, cwd },
-    );
+    // Not `for_row`'s existence check on the worktree: the main chat is
+    // running in it, so it's there.
+    let root = if checkout.project_root.is_empty() {
+        crate::state::ConversationRoot::for_row("", None)
+    } else {
+        let project_root = std::path::PathBuf::from(&checkout.project_root);
+        let cwd = checkout
+            .worktree_path
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| project_root.clone());
+        crate::state::ConversationRoot { project_root, cwd }
+    };
+    state
+        .conversation_roots
+        .lock()
+        .unwrap()
+        .insert(side_session_id.clone(), root);
     db::get_conversation(&state.db, &side_session_id).ok_or_else(|| "The side chat is gone.".into())
 }
 

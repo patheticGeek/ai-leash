@@ -71,7 +71,10 @@ gets `start_task`, and a sub-agent can only list and read tasks (see
 [Planning by chatting](./project-board.md#planning-by-chatting)). The
 built-in agent and external agents get the same set, and a call to one
 the chat wasn't given is refused with a message saying which chat can
-make it.
+make it. A chat without a project (and its sub-agents and side chats) has
+no board, so it gets none of them; a call says the chat has no project and
+points at `attach_to_project`. The same goes for the Actions tools and for
+`project`-scoped memory.
 
 These don't need an approval prompt: they change the board, not your
 files. Moving a task to Done removes its worktree, so the agent can only do
@@ -83,7 +86,8 @@ Every chat, sub-agents included, has a `chat_info` tool that reads the
 chat's facts as they are now: its kind and project, for a task chat the
 task's number, title and status, and whether the project chat follows it
 or you've taken it over, plus whether it works in its own worktree or the
-main checkout. It leaves out what the agent can find out itself: the
+main checkout (for a chat without a project: **Project: none**, working
+in your home folder). It leaves out what the agent can find out itself: the
 branch name and worktree path (its working folder and `git branch`), and
 which agent and model it is. What the agent is told about its chat at the start (see [What
 the agent is told about its
@@ -95,6 +99,49 @@ external agent's MCP bridge relays it to the app over the same loopback
 connection as the board tools (`mcp_bridge::server`), since the context it
 was started with (`AI_LEASH_CHAT_CONTEXT`) is a snapshot from connect
 time. It needs no approval.
+
+### Tie a chat to a project
+
+A chat that belongs to no project (see [Chats without a
+project](./ui-shell.md#chats-without-a-project)) has an `attach_to_project`
+tool, and no other chat does: not one already in a project, nor a
+projectless chat's sub-agents or side chats. Its guidance tells the agent
+to offer it when the conversation turns to a project, and to use it when
+you agree. It takes one argument, `project`:
+
+- a project AI Leash knows, by name (any case) or by folder path. If
+  several projects share the name, it lists their paths to pick from; if
+  none has it, it lists the known projects;
+- or the absolute path (`~` is your home folder) of a folder to add as a
+  new project. It must exist, and can't be the home folder itself.
+
+Without `project` it lists the known projects. Attaching moves the chat,
+with its sub-agents and side chats, into the project and points its
+checkout at the project folder, so AI Leash's own tools work there at once.
+The sidebar moves the chat under the project (adding the project if it
+wasn't listed), and if it's the chat on screen, its project becomes the
+open one. From the agent's next turn it's a normal chat in that project:
+the project's `AGENTS.md`, memory, skills, Actions and board.
+
+For an external agent the working folder changes from the next turn too:
+AI Leash drops the agent's connection once the current turn ends (dropping
+it mid-turn would cut the turn short) and the next message reconnects in
+the project folder, resuming the agent's session with a plain ACP
+`session/load` that carries the new `cwd` and a fresh tool server for the
+new context. If an agent can't resume a session in a different folder, it
+says the earlier session couldn't be restored, as it does after a worktree
+switch, and the next message starts a fresh one.
+
+How it's built: `tools/attach_project.rs`. The native agent calls it
+through `tools::execute_tool`; an external agent's bridge relays it to the
+app (`mcp_bridge::server`), which answers it without needing a live ACP
+session. It updates the rows (`db::attach_conversation_to_project`) and
+`AppState::conversation_roots`, queues the reconnect
+(`chat::reconnect_after_turn`, run when `chat::set_generating` marks the
+turn done), and emits `conversation://attached` (and
+`conversation://changed`), which `conversationSlice.handleConversationAttached`
+handles. It needs no approval: it changes no files, and the guidance has
+the agent ask you first.
 
 ### Read the main chat, from a side chat
 

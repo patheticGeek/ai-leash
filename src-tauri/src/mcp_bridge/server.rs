@@ -97,6 +97,7 @@ const RELAYED_TOOLS: &[&str] = &[
     "read_action",
     "chat_info",
     "open_file",
+    "attach_to_project",
     "read_main_chat",
     "read_main_chat_turn",
 ];
@@ -117,6 +118,18 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         let result =
             tools::chat_info::chat_info(&state.db, &req.session_id, &root, AgentBackend::Acp);
         return BridgeResponse::Ok { result };
+    }
+    // Needs no ACP session either, and mustn't depend on one: it drops it.
+    if name == "attach_to_project" {
+        return match tools::attach_project::attach_to_project(
+            app,
+            &state,
+            &req.session_id,
+            &req.arguments,
+        ) {
+            Ok(result) => BridgeResponse::Ok { result },
+            Err(message) => BridgeResponse::Err { message },
+        };
     }
     // Database reads too, so no ACP session is needed.
     if tools::main_chat::MAIN_CHAT_TOOLS.contains(&name) {

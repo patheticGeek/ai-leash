@@ -3,8 +3,8 @@ use crate::actions;
 use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
 use crate::context;
 use crate::tools::{
-    action_tools, board_tools, chat_info, guidance, guides, main_chat, memory_tools, open_file,
-    sub_agent_tools,
+    action_tools, attach_project, board_tools, chat_info, guidance, guides, main_chat,
+    memory_tools, needs_project, open_file, sub_agent_tools, ACTION_TOOLS,
 };
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
@@ -167,13 +167,16 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
 
     // Always advertised (not gated on whether the project has any Actions
     // defined yet) — same as `tools::tool_definitions` — so the agent
-    // knows this capability exists and can offer create_action itself.
-    tools.extend(action_tools::action_defs().into_iter().map(mcp_tool));
-    tools.extend(
-        board_tools::board_defs_for(&chat.kind)
-            .into_iter()
-            .map(mcp_tool),
-    );
+    // knows this capability exists and can offer create_action itself. Not
+    // in a projectless chat, which has no Actions or board but can be
+    // attached to a project.
+    if chat.has_project() {
+        tools.extend(action_tools::action_defs().into_iter().map(mcp_tool));
+    }
+    tools.extend(board_tools::board_defs_for(chat).into_iter().map(mcp_tool));
+    if chat.can_attach_to_project() {
+        tools.push(mcp_tool(attach_project::attach_to_project_def()));
+    }
     if chat.is_side_chat() {
         tools.push(mcp_tool(main_chat::read_main_chat_def()));
         tools.push(mcp_tool(main_chat::read_main_chat_turn_def()));
@@ -184,7 +187,7 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
 
     // Gated like the native list: only worth a tool slot if there's a skill
     // to load. A snapshot from connect time, same as the instructions' count.
-    if !context::list_skills(root, &[]).is_empty() {
+    if !context::list_skills(project_scope(root, chat), &[]).is_empty() {
         tools.push(mcp_tool(list_skills_def()));
         tools.push(mcp_tool(memory_tools::load_skill_def()));
     }
@@ -198,11 +201,19 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
 /// is kept under `INSTRUCTIONS_BUDGET` however many there are. Snapshots
 /// from connect time; the tools give the live set.
 fn bridge_instructions(root: &Path, chat: &ChatContext) -> String {
+    let project = project_scope(root, chat);
     instructions_for(
         chat,
-        actions::load_actions(root).len(),
-        context::list_skills(root, &[]).len(),
+        project.map_or(0, |root| actions::load_actions(root).len()),
+        context::list_skills(project, &[]).len(),
     )
+}
+
+/// `root`, for the project-scoped sources (memory, skills, Actions), or
+/// `None` in a projectless chat: its root is the home directory, not a
+/// project.
+fn project_scope<'a>(root: &'a Path, chat: &ChatContext) -> Option<&'a Path> {
+    chat.has_project().then_some(root)
 }
 
 /// Well under where Claude Code truncates (about 4,096 characters).
@@ -241,7 +252,7 @@ fn list_skills_def() -> Value {
     })
 }
 
-fn list_skills_tool(root: &Path) -> Result<String, String> {
+fn list_skills_tool(root: Option<&Path>) -> Result<String, String> {
     Ok(context::skills_section(&context::list_skills(root, &[]))
         .unwrap_or_else(|| "There are no skills available in this project.".to_string()))
 }
@@ -287,9 +298,26 @@ fn tools_call_result(
                 Err(format!("`{main}` is only for side chats, and this isn't one"))
             }
         }
+        "read_memory" | "update_memory"
+            if !chat.has_project()
+                && arguments.get("scope").and_then(Value::as_str) != Some("global") =>
+        {
+            Err(needs_project("project memory"))
+        }
+        action if ACTION_TOOLS.contains(&action) && !chat.has_project() => {
+            Err(needs_project("Actions"))
+        }
+        "attach_to_project" if !chat.can_attach_to_project() => Err(if chat.has_project() {
+            format!(
+                "This chat already belongs to the project **{}** (`{}`); only a chat without a project can be attached to one.",
+                chat.project_name, chat.project_root
+            )
+        } else {
+            "Only the projectless chat itself can be attached to a project, not its sub-agents or side chats.".to_string()
+        }),
         "read_memory" => read_memory_tool(root, &arguments),
-        "load_skill" => load_skill_tool(root, &arguments),
-        "list_skills" => list_skills_tool(root),
+        "load_skill" => load_skill_tool(project_scope(root, chat), &arguments),
+        "list_skills" => list_skills_tool(project_scope(root, chat)),
         "read_guide" => guides::read_guide(&arguments),
         "update_memory" => update_memory_tool(root, &arguments),
         "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
@@ -297,11 +325,13 @@ fn tools_call_result(
         // Live from the app: the env-var context is a connect-time snapshot.
         | "chat_info"
         // Needs the app's window to open the file in.
-        | "open_file" => {
+        | "open_file"
+        // Changes the app's database and live state.
+        | "attach_to_project" => {
             relay_over_tcp(port, token, session_id, name, arguments)
         }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
-            match board_tools::refusal(&chat.kind, board) {
+            match board_tools::refusal(chat, board) {
                 Some(why) => Err(why),
                 None => relay_over_tcp(port, token, session_id, name, arguments),
             }
@@ -351,7 +381,7 @@ fn update_memory_tool(root: &Path, args: &Value) -> Result<String, String> {
     Ok("Memory updated.".to_string())
 }
 
-fn load_skill_tool(root: &Path, args: &Value) -> Result<String, String> {
+fn load_skill_tool(root: Option<&Path>, args: &Value) -> Result<String, String> {
     let name = args
         .get("name")
         .and_then(Value::as_str)
@@ -501,7 +531,11 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap())
                 .filter(|n| board_tools::BOARD_TOOLS.contains(n))
                 .collect();
-            assert_eq!(board, board_tools::board_tools_for(&kind), "{kind:?}");
+            assert_eq!(
+                board,
+                board_tools::board_tools_for(&with_kind(kind.clone())),
+                "{kind:?}"
+            );
             assert_eq!(
                 board.contains(&"start_task"),
                 kind == ChatKind::Project,
@@ -607,5 +641,65 @@ mod tests {
                 assert!(text.contains("only for side chats"), "{text}");
             }
         }
+    }
+
+    #[test]
+    fn a_projectless_chat_is_offered_attach_and_refused_project_tools() {
+        let root = Path::new("/nonexistent/ai-leash-test");
+        let loose = |kind: ChatKind| ChatContext {
+            kind,
+            project_name: String::new(),
+            project_root: String::new(),
+            ..chat_context(root)
+        };
+        let names = |chat: &ChatContext| -> Vec<String> {
+            tools_list_result(root, chat)["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let call = |chat: &ChatContext, name: &str, arguments: Value| {
+            let req = json!({ "params": { "name": name, "arguments": arguments } });
+            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, chat) else {
+                panic!("expected a result");
+            };
+            r["content"][0]["text"].as_str().unwrap().to_string()
+        };
+
+        let chat = loose(ChatKind::Projectless);
+        let listed = names(&chat);
+        assert!(
+            listed.contains(&"attach_to_project".to_string()),
+            "{listed:?}"
+        );
+        for missing in ["list_actions", "run_action", "list_tasks"] {
+            assert!(
+                !listed.contains(&missing.to_string()),
+                "{missing}: {listed:?}"
+            );
+        }
+        // Relayed to the app (port 0 makes that fail).
+        assert!(call(&chat, "attach_to_project", json!({})).starts_with("bridge connect failed"));
+        for (name, arguments) in [
+            ("list_actions", json!({})),
+            ("read_memory", json!({ "scope": "project" })),
+            (
+                "update_memory",
+                json!({ "scope": "project", "content": "x" }),
+            ),
+            ("list_tasks", json!({})),
+        ] {
+            let text = call(&chat, name, arguments);
+            assert!(text.contains("isn't in a project"), "{name}: {text}");
+        }
+
+        let sub = loose(ChatKind::SubAgent { parent: "p".into() });
+        assert!(!names(&sub).contains(&"attach_to_project".to_string()));
+        assert!(call(&sub, "attach_to_project", json!({})).contains("not its sub-agents"));
+        let plain = with_kind(ChatKind::Plain);
+        assert!(!names(&plain).contains(&"attach_to_project".to_string()));
+        assert!(call(&plain, "attach_to_project", json!({})).contains("already belongs"));
     }
 }

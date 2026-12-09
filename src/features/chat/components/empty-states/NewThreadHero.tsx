@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { Folder, FolderPlus, Sparkles } from "lucide-react";
+import { Folder, FolderPlus, MessageSquare, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
 import { useBackends } from "@/data/backends";
@@ -13,49 +13,65 @@ import { pickHint } from "@/lib/newThreadHints";
 import { useAppStore } from "@/store";
 
 const ADD_PROJECT = "\0add-project";
+const NO_PROJECT = "\0no-project";
 
 // The heading's project name is a picker: a ghost, label-less Selector
-// inline in the heading (recent projects with their paths, then "Add
-// project…"). Picking a project starts a fresh draft there
+// inline in the heading ("No project" first, then recent projects with
+// their paths, then "Add project…"). Picking a project starts a fresh draft there
 // (`startNewConversation`), which re-targets the checkout bar under the
 // composer and the "starts with" row; "Add project…" is the native folder
-// picker (`pickAndAddProject`), which starts one in the new project.
-function ProjectPicker({ projectRoot }: { projectRoot: string }) {
+// picker (`pickAndAddProject`), which starts one in the new project. "No
+// project" starts a chat with no project (`null`), in the home folder.
+function ProjectPicker({ projectRoot }: { projectRoot: string | null }) {
   const recentProjects = useAppStore((s) => s.recentProjects);
   const startNewConversation = useAppStore((s) => s.startNewConversation);
   // The open project may not be in the recent list (yet); still show it.
-  const projects = recentProjects.some((p) => p.path === projectRoot)
-    ? recentProjects
-    : [
-        {
-          path: projectRoot,
-          name: projectRoot.split(/[\\/]/).pop() || projectRoot,
-        },
-        ...recentProjects,
-      ];
+  const projects =
+    projectRoot === null || recentProjects.some((p) => p.path === projectRoot)
+      ? recentProjects
+      : [
+          {
+            path: projectRoot,
+            name: projectRoot.split(/[\\/]/).pop() || projectRoot,
+          },
+          ...recentProjects,
+        ];
   return (
     <Selector
       label="Project"
       isLabelHidden
       variant="ghost"
       size="lg"
-      value={projectRoot}
+      value={projectRoot ?? NO_PROJECT}
       onChange={(v) => {
         if (v === ADD_PROJECT) void pickAndAddProject();
-        else if (v && v !== projectRoot) void startNewConversation(v);
+        else if (v === NO_PROJECT) {
+          if (projectRoot !== null) void startNewConversation(null);
+        } else if (v && v !== projectRoot) void startNewConversation(v);
       }}
       options={[
         {
-          type: "section",
-          title: "Recent projects",
-          options: projects.map((p) => ({
-            value: p.path,
-            label: p.name,
-            description: p.path,
-            icon: Folder,
-          })),
+          value: NO_PROJECT,
+          label: "No project",
+          description: "A chat in your home folder",
+          icon: MessageSquare,
         },
-        { type: "divider" },
+        { type: "divider" as const },
+        ...(projects.length > 0
+          ? [
+              {
+                type: "section" as const,
+                title: "Recent projects",
+                options: projects.map((p) => ({
+                  value: p.path,
+                  label: p.name,
+                  description: p.path,
+                  icon: Folder,
+                })),
+              },
+              { type: "divider" as const },
+            ]
+          : []),
         { value: ADD_PROJECT, label: "Add project…", icon: FolderPlus },
       ]}
       renderValue={(o) => (
@@ -74,7 +90,7 @@ export default function NewThreadHero({
   projectRoot,
   onPrefill,
 }: {
-  projectRoot: string;
+  projectRoot: string | null;
   // Puts text in the message box (the actions hint).
   onPrefill: (text: string) => void;
 }) {

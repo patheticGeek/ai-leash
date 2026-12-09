@@ -107,6 +107,27 @@ pub struct ConversationRoot {
     pub cwd: PathBuf,
 }
 
+impl ConversationRoot {
+    /// A conversation's checkout from its saved row: its worktree when that
+    /// still exists, else `project_root` — or, for a projectless chat (an
+    /// empty root), an empty `project_root` and `commands::chats_root` as
+    /// its cwd.
+    pub fn for_row(project_root: &str, worktree_path: Option<&str>) -> Self {
+        if project_root.is_empty() {
+            return ConversationRoot {
+                project_root: PathBuf::new(),
+                cwd: crate::commands::chats_root(),
+            };
+        }
+        let project_root = PathBuf::from(project_root);
+        let cwd = worktree_path
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| project_root.clone());
+        ConversationRoot { project_root, cwd }
+    }
+}
+
 #[derive(Default)]
 pub struct AppState {
     pub project_root: Mutex<Option<PathBuf>>,
@@ -138,6 +159,9 @@ pub struct AppState {
     /// Sessions with a turn in flight right now, either backend — kept by
     /// `chat::set_generating`, the one place `chat://generating` is sent.
     pub generating: Mutex<HashSet<String>>,
+    /// Sessions whose live connection is dropped when their turn in flight
+    /// ends, so the next turn reconnects — see `chat::reconnect_after_turn`.
+    pub reconnect_after_turn: Mutex<HashSet<String>>,
     /// Board messages waiting to be delivered — see `board::messaging`.
     pub mailroom: crate::board::messaging::Mailroom,
     /// Which queued message is on its way, and which conversations were

@@ -13,23 +13,25 @@ import { useTauriEvent } from "./useTauriEvent";
 // `git.rs`'s module doc and `watch_git_branch` for the backend half. Backed
 // by `useQuery` so every caller watching the same path (sidebar rows,
 // `CheckoutBar`) shares one cache entry, and `useTauriEvent` so they share
-// one real `listen()` registration.
-export function useCurrentGitBranch(path: string): string | null {
+// one real `listen()` registration. `null` (a chat with no project, which
+// has no checkout of its own) has no branch.
+export function useCurrentGitBranch(path: string | null): string | null {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    api.watchGitBranch(path).catch(() => {});
+    if (path !== null) api.watchGitBranch(path).catch(() => {});
   }, [path]);
 
   useTauriEvent<string>("git://branch_changed", (changedPath) => {
-    if (changedPath === path) {
+    if (path !== null && changedPath === path) {
       queryClient.invalidateQueries({ queryKey: qk.gitBranch(path) });
     }
   });
 
   const query = useQuery({
-    queryKey: qk.gitBranch(path),
-    queryFn: () => api.getCurrentGitBranch(path),
+    queryKey: qk.gitBranch(path ?? ""),
+    queryFn: () => (path === null ? null : api.getCurrentGitBranch(path)),
+    enabled: path !== null,
   });
 
   return query.data ?? null;
@@ -49,7 +51,7 @@ export function useGitBranchWatchers() {
   const paths = useMemo(() => {
     const all = new Set<string>(recentProjects.map((p) => p.path));
     for (const c of conversations) {
-      all.add(c.projectRoot);
+      if (c.projectRoot) all.add(c.projectRoot);
       if (c.worktreePath) all.add(c.worktreePath);
     }
     return [...all];

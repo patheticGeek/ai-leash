@@ -102,7 +102,7 @@ export default function AppCommandPalette({
         auxiliaryData: {
           group: "Chats",
           icon: MessagesSquare,
-          hint: projectName(c.projectRoot),
+          hint: c.projectRoot ? projectName(c.projectRoot) : "No project",
           taskNumber: c.taskNumber ?? undefined,
           run: () => void openConversation(c.id),
         },
@@ -114,6 +114,7 @@ export default function AppCommandPalette({
     const lastActivity = new Map<string, number>();
     const inUse = new Set<string>(boardSummaries.map((b) => b.projectRoot));
     for (const c of conversations) {
+      if (c.projectRoot === null) continue;
       lastActivity.set(
         c.projectRoot,
         Math.max(lastActivity.get(c.projectRoot) ?? 0, c.updatedAt),

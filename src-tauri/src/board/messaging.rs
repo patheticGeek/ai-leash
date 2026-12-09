@@ -42,7 +42,6 @@ use crate::db::{self, ConversationSummary};
 use crate::state::{AppState, ConversationRoot};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -120,14 +119,7 @@ fn prepare(state: &AppState, conversation_id: &str) -> Result<ConversationSummar
         .unwrap()
         .entry(conversation_id.to_string())
         .or_insert_with(|| {
-            let project_root = PathBuf::from(&row.project_root);
-            let cwd = row
-                .worktree_path
-                .as_deref()
-                .map(PathBuf::from)
-                .filter(|p| p.is_dir())
-                .unwrap_or_else(|| project_root.clone());
-            ConversationRoot { project_root, cwd }
+            ConversationRoot::for_row(&row.project_root, row.worktree_path.as_deref())
         });
     chat::history::ensure_in_memory(state, conversation_id);
     Ok(row)

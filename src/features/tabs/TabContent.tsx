@@ -40,9 +40,7 @@ export function TabContentHost() {
   const panelTabs = useAppStore((s) => s.panelTabs);
   const viewEpoch = useAppStore((s) => s.viewEpoch);
   // Same gate as `CenterPanel`'s empty state — nothing to show tabs for.
-  const ready = useAppStore(
-    (s) => !!s.projectRoot && (!!s.activeSessionId || s.draft !== null),
-  );
+  const ready = useAppStore((s) => !!s.activeSessionId || s.draft !== null);
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   // The run button on a transcript's shell code blocks: a new terminal tab
   // with the command typed at the prompt, waiting for Enter.

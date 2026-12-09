@@ -31,10 +31,10 @@ pub use acp_sessions::{
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
 pub use conversations::{
-    clear_conversation, conversation_worktree, delete_conversation, ensure_project_chat,
-    get_conversation, get_conversation_title, list_all_conversations, set_conversation_backend,
-    set_conversation_done, set_conversation_permission_mode, set_conversation_title,
-    set_conversation_worktree, ConversationSummary,
+    attach_conversation_to_project, clear_conversation, conversation_worktree, delete_conversation,
+    ensure_project_chat, get_conversation, get_conversation_title, list_all_conversations,
+    set_conversation_backend, set_conversation_done, set_conversation_permission_mode,
+    set_conversation_title, set_conversation_worktree, ConversationSummary,
 };
 pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
@@ -186,21 +186,22 @@ impl Db {
         migrations::run(&conn);
         // Not a migration: reconciles rows the app itself may have written
         // without a project since (a conversation created before its project
-        // row existed), so it runs on every open.
+        // row existed), so it runs on every open. Projectless chats (an
+        // empty `project_root`) are left without one on purpose.
         conn.execute(
             "INSERT OR IGNORE INTO projects
              (id, root_path, name, created_at, updated_at, last_opened_at)
              SELECT lower(hex(randomblob(16))), project_root,
                     coalesce(nullif(rtrim(project_root, '/'), ''), project_root),
                     min(created_at), max(updated_at), max(updated_at)
-             FROM conversations GROUP BY project_root",
+             FROM conversations WHERE project_root <> '' GROUP BY project_root",
             [],
         )
         .expect("failed to backfill projects");
         conn.execute(
             "UPDATE conversations
              SET project_id = (SELECT id FROM projects WHERE projects.root_path = conversations.project_root)
-             WHERE project_id IS NULL",
+             WHERE project_id IS NULL AND project_root <> ''",
             [],
         )
         .expect("failed to backfill conversation project ownership");

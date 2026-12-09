@@ -31,6 +31,7 @@ import { BUILD_LABEL } from "../lib/buildChannel";
 import { useGeneratingListener } from "../lib/generatingQuery";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
+import { useTauriEvent } from "../lib/useTauriEvent";
 import { useAppStore } from "../store";
 import { PRIMARY_TAB_ID, PROJECT_CHAT_TAB_ID } from "../store/panelSlice";
 import AppCommandPalette, { type PaletteCommands } from "./AppCommandPalette";
@@ -80,6 +81,16 @@ function App() {
   // Always on — keeps the conversation list query live off the backend's
   // `conversation://changed` event (see its comment).
   useConversationsListener();
+  // Always on — an agent tied a chat without a project to one
+  // (`attach_to_project`): the sidebar moves it, and if it's the chat shown,
+  // its project becomes the open one.
+  useTauriEvent<{
+    conversationId: string;
+    projectRoot: string;
+    projectId: string;
+  }>("conversation://attached", (attached) => {
+    void useAppStore.getState().handleConversationAttached(attached);
+  });
   // Always on — keeps every open board and the sidebar's board counts live
   // off `board://changed`.
   useBoardListener();

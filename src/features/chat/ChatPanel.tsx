@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { pickedMentionsIn } from "@/lib/mentions";
 import { useConversations } from "../../data/conversations";
+import { getChatsRoot } from "../../lib/chatsRoot";
 import { useGenerating } from "../../lib/generatingQuery";
 import { type Attachment, api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
@@ -55,7 +56,9 @@ export default function ChatPanel({
   emptyState = null,
 }: {
   sessionId: string | null;
-  projectRoot: string;
+  // `null` for a chat with no project: it runs in the chats folder and has
+  // no worktree/branch bar.
+  projectRoot: string | null;
   // A slim chat for a narrow column — the board's project chat beside the
   // board: fills its column instead of a centered max width, with a flush
   // message box.
@@ -90,8 +93,8 @@ export default function ChatPanel({
   // primary checkout), else the conversation's own — fixed for the rest of
   // its life once it has started.
   const worktreeCwd = isNewThread
-    ? (draftWorktree ?? projectRoot)
-    : (conversation?.worktreePath ?? projectRoot);
+    ? (draftWorktree ?? projectRoot ?? getChatsRoot())
+    : (conversation?.worktreePath ?? projectRoot ?? getChatsRoot());
 
   // Backend-driven, independent of this component's mount lifecycle (see
   // `run_with_cancellation` in chat.rs and `useGeneratingListener`'s
@@ -449,10 +452,10 @@ export default function ChatPanel({
             onDismiss: dismissClaudeRateLimit,
           }}
           compact={compact}
-          showCheckout={showCheckout}
+          showCheckout={showCheckout && projectRoot !== null}
           takesFocusRequests={!sideChat}
           checkout={{
-            projectRoot,
+            projectRoot: projectRoot ?? worktreeCwd,
             cwd: worktreeCwd,
             editable: isNewThread,
             // Only reachable while `editable` (a new thread) — the worktree
@@ -482,7 +485,7 @@ export default function ChatPanel({
         />
         {isNewThread && (
           <StartsWithRow
-            checkoutPath={worktreeCwd}
+            checkoutPath={projectRoot === null ? null : worktreeCwd}
             acpAgentLabel={
               backendConfig?.kind === "acp" ? backendConfig.label : null
             }
