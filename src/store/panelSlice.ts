@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
+import type { PanelId } from "../features/settings/panels";
 import { chatDraftKey } from "../lib/chatDraft";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import {
@@ -308,8 +309,11 @@ void api
 export interface PanelSlice {
   settingsModalOpen: boolean;
   setSettingsModalOpen: (open: boolean) => void;
-  settingsPanel: "agents" | "chat";
-  openSettings: (panel: "agents" | "chat") => void;
+  // The panel Settings opens on: the one `openSettings` asked for, else
+  // Agents. A plain open (sidebar button, shortcut) resets it, so a hint's
+  // panel doesn't stick to every later open.
+  settingsPanel: PanelId;
+  openSettings: (panel: PanelId) => void;
   // The Ctrl+K command palette (`app/AppCommandPalette.tsx`).
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -417,7 +421,12 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   get,
 ) => ({
   settingsModalOpen: false,
-  setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
+  setSettingsModalOpen: (open) =>
+    set(
+      open
+        ? { settingsModalOpen: true, settingsPanel: "agents" }
+        : { settingsModalOpen: false },
+    ),
   settingsPanel: "agents",
   openSettings: (panel) =>
     set({ settingsPanel: panel, settingsModalOpen: true }),

@@ -118,9 +118,7 @@ export default function NewThreadHero({
           <Link
             type="supporting"
             onClick={() =>
-              hint.prefill
-                ? onPrefill(hint.prefill)
-                : openSettings(hint.panel === "agents" ? "agents" : "chat")
+              hint.prefill ? onPrefill(hint.prefill) : openSettings(hint.panel)
             }
           >
             {hint.linkLabel}
