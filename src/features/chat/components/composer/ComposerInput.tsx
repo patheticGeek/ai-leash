@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { COMPOSER_MIN_ROWS, usePreference } from "@/data/preferences";
+import { useCharacterCopy } from "@/lib/characterCopy";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 
 const styles = stylex.create({
@@ -59,8 +60,8 @@ const styles = stylex.create({
 
 // The keys to send, as symbols (⌃↵ / ⌘↵ in compose mode, ↵ otherwise). The
 // `/`-to-focus key isn't here: the `/` hint at the box's end shows it.
-const placeholderText = (composeMode: boolean) =>
-  `Ask the agent, @ for files, / for commands, ! for shell\n${formatShortcut(composeMode ? "mod+enter" : "enter")} to send`;
+const placeholderText = (composeMode: boolean, intro: string) =>
+  `${intro}, @ for files, / for commands, ! for shell\n${formatShortcut(composeMode ? "mod+enter" : "enter")} to send`;
 
 // Grows the textarea with its content between `minRows` and `maxRows`
 // lines, then scrolls. Re-measured whenever the text changes — typed or
@@ -115,6 +116,7 @@ export default function ComposerInput({
   shellMode: boolean;
 }) {
   const composeMode = usePreference("composeMode");
+  const copy = useCharacterCopy();
   const composerMaxRows = usePreference("composerMaxRows");
   useAutoGrow(textareaRef, value, COMPOSER_MIN_ROWS, composerMaxRows);
 
@@ -140,7 +142,7 @@ export default function ComposerInput({
         onChange={onChange}
         onKeyDown={(e) => onKeyDown(e as KeyboardEvent<HTMLTextAreaElement>)}
         onPaste={onPaste}
-        placeholder={placeholderText(composeMode)}
+        placeholder={placeholderText(composeMode, copy.composer)}
         rows={COMPOSER_MIN_ROWS}
         startIcon={shellMode ? SquareTerminal : undefined}
         controlXstyle={styles.bareControl}

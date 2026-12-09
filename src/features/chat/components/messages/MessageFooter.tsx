@@ -7,6 +7,7 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, RotateCcw } from "lucide-react";
+import { useCharacterCopy } from "@/lib/characterCopy";
 import { formatDuration } from "@/lib/format";
 import { turnInset } from "./turnInset";
 
@@ -39,6 +40,7 @@ export default function MessageFooter({
   turnDuration,
   isInset = false,
 }: MessageFooterProps) {
+  const copy = useCharacterCopy();
   return (
     <ChatMessageMetadata
       xstyle={isInset ? turnInset.inset : undefined}
@@ -51,7 +53,7 @@ export default function MessageFooter({
           {turnDuration !== undefined && (
             <>
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                Worked for {formatDuration(turnDuration)}
+                {copy.workedFor} {formatDuration(turnDuration)}
               </Text>
               <Text type="supporting" color="secondary" aria-hidden>
                 ·

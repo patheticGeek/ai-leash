@@ -280,6 +280,7 @@ pub(crate) mod tests {
     // must never touch.
     pub(crate) fn test_state() -> AppState {
         AppState {
+            character: Mutex::new(Default::default()),
             project_root: Mutex::new(None),
             conversation_roots: Mutex::new(HashMap::new()),
             sub_agent_parents: Mutex::new(HashMap::new()),

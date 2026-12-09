@@ -17,6 +17,7 @@ import {
   MessagesSquare,
   MoveVertical,
   ScrollText,
+  Sparkles,
   SquareCode,
   SquareTerminal,
   Type,
@@ -27,6 +28,7 @@ export type PanelId =
   | "agents"
   | "chat"
   | "fonts"
+  | "character"
   | "editor"
   | "terminal"
   | "debug"
@@ -67,6 +69,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Fonts",
         icon: Type,
         description: "Families and sizes for interface and code text.",
+      },
+      {
+        id: "character",
+        label: "Sanrio",
+        icon: Sparkles,
+        description: "Pick a Sanrio-style colour theme.",
       },
       {
         id: "editor",
@@ -180,6 +188,14 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "fonts",
     icon: Code,
     keywords: "monospace text size typeface terminal",
+  },
+  {
+    title: "Sanrio",
+    description: "Sanrio-style colour theme",
+    panel: "character",
+    icon: Sparkles,
+    keywords:
+      "character sanrio hello kitty kuromi melody cinnamoroll theme color",
   },
   {
     title: "Editor command",

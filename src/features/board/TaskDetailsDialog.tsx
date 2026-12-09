@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import { STATUS_LABELS } from "../../data/board";
 import { useConversation } from "../../data/conversations";
 import { qk } from "../../data/keys";
+import { useCharacterCopy } from "../../lib/characterCopy";
 import { useGenerating } from "../../lib/generatingQuery";
 import { taskLabel } from "../../lib/taskLabel";
 import {
@@ -72,7 +73,12 @@ function useLastReply(conversationId: string | null, isWorking: boolean) {
 }
 
 function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
-  return <Text hasTabularNumbers>Working for {useElapsed(startedAtMs)}</Text>;
+  const copy = useCharacterCopy();
+  return (
+    <Text hasTabularNumbers>
+      {copy.workingFor} {useElapsed(startedAtMs)}
+    </Text>
+  );
 }
 
 // "Its chat": Start (not started), or the chat's live state — a pulsing

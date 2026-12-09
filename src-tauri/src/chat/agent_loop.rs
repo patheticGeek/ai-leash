@@ -302,7 +302,8 @@ fn refresh_system_prompt(
 ) {
     let mut sessions = state.chat_sessions.lock().unwrap();
     let history = sessions.entry(session_id.to_string()).or_default();
-    let system_prompt = context::build_system_prompt(root, touched_dirs, chat);
+    let character = state.character.lock().unwrap().selected;
+    let system_prompt = context::build_system_prompt(root, touched_dirs, chat, character);
     let has_system_first = history.first().is_some_and(|m| m.role == "system");
 
     let _ = app.emit(
