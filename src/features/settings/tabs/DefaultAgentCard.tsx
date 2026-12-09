@@ -1,3 +1,4 @@
+import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Bot } from "lucide-react";
 import {
@@ -10,12 +11,14 @@ import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 
 const ROLES = ["sideChat", "projectChat", "subAgent", "taskChat"] as const;
 
-// The agent a chat starts on when nothing picks one. The per-chat defaults
-// below follow it (their thinking and permission pickers show its options), so
-// changing it clears the model, effort and mode of every chat type that
-// follows the default — they belonged to the old agent.
-export default function DefaultAgentCard() {
-  const enabled = useBackends().filter((b) => b.enabled);
+/**
+ * Sets the Default backend (`set_default_backend`). The per-chat defaults
+ * follow it (their thinking and permission pickers show its options), so
+ * changing it clears the model, effort and mode of every chat type that
+ * follows the default — they belonged to the old agent. Shared by this card's
+ * selector and the Agents panel's "Make default" item.
+ */
+export function useMakeDefaultBackend(): (id: string) => void {
   const defaultId = useDefaultBackendId();
   const roleBackends = {
     sideChat: usePreference("sideChatDefaultBackend"),
@@ -25,7 +28,7 @@ export default function DefaultAgentCard() {
   };
   const setPreferences = useSetPreferences();
 
-  function select(id: string) {
+  return (id: string) => {
     if (id === defaultId) return;
     const patch: Record<string, string> = {};
     for (const role of ROLES) {
@@ -36,14 +39,41 @@ export default function DefaultAgentCard() {
     }
     setPreferences(patch);
     void setDefaultBackend(id);
-  }
+  };
+}
+
+// The agent a chat starts on when nothing picks one. In Settings it links to
+// the Agents panel, where agents are added and set up; the first-run setup
+// leaves the link out (its Back button goes there).
+export default function DefaultAgentCard({
+  onOpenAgents,
+}: {
+  onOpenAgents?: () => void;
+}) {
+  const enabled = useBackends().filter((b) => b.enabled);
+  const defaultId = useDefaultBackendId();
+  const select = useMakeDefaultBackend();
 
   return (
     <SettingsCard title="New chats">
       <SettingsRow
         title="Default backend"
         icon={Bot}
-        description="The backend a new chat starts on unless you pick another."
+        description={
+          <>
+            The backend a new chat starts on unless you pick another.
+            {onOpenAgents && (
+              <>
+                {" "}
+                Add or set up agents in{" "}
+                <Link type="supporting" onClick={onOpenAgents}>
+                  Agents settings
+                </Link>
+                .
+              </>
+            )}
+          </>
+        }
         control={
           <Selector
             label="Default backend"

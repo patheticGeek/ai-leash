@@ -80,18 +80,27 @@ const RESULTS_ID = "settings-search-results";
 
 // Settings save as they change; the one exception is the Agents panel's
 // Add / Edit form, which reports whether it holds unsaved input.
+// The Agents and Chat panels link to each other (the default agent and the
+// per-chat-type defaults live in Chat; agents are added in Agents).
 function PanelBody({
   panel,
   onDirtyChange,
+  onSelectPanel,
 }: {
   panel: PanelId;
   onDirtyChange: (dirty: boolean) => void;
+  onSelectPanel: (panel: PanelId) => void;
 }) {
   switch (panel) {
     case "agents":
-      return <AgentsSettingsTab onDirtyChange={onDirtyChange} />;
+      return (
+        <AgentsSettingsTab
+          onDirtyChange={onDirtyChange}
+          onOpenChat={() => onSelectPanel("chat")}
+        />
+      );
     case "chat":
-      return <ChatSettingsTab />;
+      return <ChatSettingsTab onOpenAgents={() => onSelectPanel("agents")} />;
     case "fonts":
       return <FontsSettingsTab />;
     case "editor":
@@ -347,7 +356,11 @@ export default function SettingsModal() {
                       description wraps before it. */}
                     <VStack aria-hidden="true" width={32} />
                   </HStack>
-                  <PanelBody panel={active} onDirtyChange={setFormDirty} />
+                  <PanelBody
+                    panel={active}
+                    onDirtyChange={setFormDirty}
+                    onSelectPanel={setActive}
+                  />
                 </VStack>
               </LayoutContent>
             }

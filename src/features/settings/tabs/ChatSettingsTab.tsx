@@ -44,11 +44,16 @@ const TASK_CHAT_OPTIONS = [
   { value: "top", label: "Grouped at the top" },
   { value: "hide", label: "Hidden" },
 ];
-// The per-chat cards, shared with the first-run setup.
-export function ChatDefaultsCards() {
+// The per-chat cards, shared with the first-run setup (which leaves out the
+// link to the Agents panel).
+export function ChatDefaultsCards({
+  onOpenAgents,
+}: {
+  onOpenAgents?: () => void;
+}) {
   return (
     <>
-      <DefaultAgentCard />
+      <DefaultAgentCard onOpenAgents={onOpenAgents} />
       <SettingsCard title="Default model, effort and permission">
         <ChatDefaultsCard
           title="Side chat"
@@ -155,7 +160,11 @@ export function ChatBehaviourCards() {
   );
 }
 
-export default function ChatSettingsTab() {
+export default function ChatSettingsTab({
+  onOpenAgents,
+}: {
+  onOpenAgents?: () => void;
+}) {
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
   const handbackSummaries = usePreference("handbackSummaries");
@@ -164,7 +173,7 @@ export default function ChatSettingsTab() {
   return (
     <VStack gap={5}>
       <ChatBehaviourCards />
-      <ChatDefaultsCards />
+      <ChatDefaultsCards onOpenAgents={onOpenAgents} />
       <SettingsCard title="Handing a task back">
         <SettingsRow
           title="Summarise work when a task is handed back"

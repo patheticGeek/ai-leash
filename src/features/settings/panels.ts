@@ -49,7 +49,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Agents",
         icon: Bot,
         description:
-          "Providers and external agents the chat bar can pick from.",
+          "Providers and external agents the chat bar can pick from, and which one new chats start on.",
       },
     ],
   },
@@ -60,7 +60,8 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "chat",
         label: "Chat",
         icon: MessagesSquare,
-        description: "How the message box sends and grows, and how turns fold.",
+        description:
+          "Default agent and model per chat type, the message box, and how turns fold.",
       },
       {
         id: "fonts",
@@ -139,6 +140,15 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "The agent new conversations start with",
     panel: "agents",
     icon: Bot,
+    keywords: "default backend make default",
+  },
+  {
+    title: "Default model per chat type",
+    description: "Model, effort, mode and permission for each kind of chat",
+    panel: "chat",
+    icon: Bot,
+    keywords:
+      "default backend agent model effort thinking mode permission side project task sub-agent",
   },
   {
     title: "Compose mode",
