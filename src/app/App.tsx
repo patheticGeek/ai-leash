@@ -154,7 +154,6 @@ function App() {
   const commands = useMemo<PaletteCommands>(
     () => ({
       newThread: () => void startNewThread(),
-      newChat: () => void useAppStore.getState().startNewChat(),
       toggleSidebar: () =>
         sidebarCollapse.onCollapsedChange(!sidebarCollapse.isCollapsed),
       toggleSidePanel: () =>
@@ -189,7 +188,6 @@ function App() {
     palette: () =>
       setCommandPaletteOpen(!useAppStore.getState().commandPaletteOpen),
     newThread: commands.newThread,
-    newChat: commands.newChat,
     toggleSidebar: commands.toggleSidebar,
     settings: commands.settings,
     focusComposer: commands.focusComposer,

@@ -303,8 +303,8 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   not "Finish task Task 12").
 - A sidebar section whose way in is a row elsewhere can hide while empty
   instead of showing an empty state: the **Chats** section (chats with no
-  project) shows only while it has chats, since **New chat** in the menu
-  starts one.
+  project) shows only while it has chats, since **New thread** (with **No
+  project** picked) starts one.
 
 ## Before you finish a UI change
 

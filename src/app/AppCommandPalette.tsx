@@ -12,7 +12,6 @@ import type {
 } from "@astryxdesign/core/Typeahead";
 import * as stylex from "@stylexjs/stylex";
 import {
-  MessageSquarePlus,
   MessageSquareText,
   MessagesSquare,
   SettingsIcon,
@@ -52,7 +51,6 @@ type PaletteItem = SearchableItem<PaletteData>;
 
 export interface PaletteCommands {
   newThread: () => void;
-  newChat: () => void;
   toggleSidebar: () => void;
   toggleSidePanel: () => void;
   settings: () => void;
@@ -156,7 +154,6 @@ export default function AppCommandPalette({
     });
     const cmds: PaletteItem[] = [
       command("newThread", SquarePen, commands.newThread),
-      command("newChat", MessageSquarePlus, commands.newChat),
       command("focusComposer", MessageSquareText, commands.focusComposer),
       // The sidebar's collapse chevron: left while open, right once
       // collapsed (mirroring the side panel's below).

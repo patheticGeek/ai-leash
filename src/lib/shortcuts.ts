@@ -13,7 +13,6 @@
 export type ShortcutId =
   | "palette"
   | "newThread"
-  | "newChat"
   | "toggleSidebar"
   | "toggleSidePanel"
   | "settings"
@@ -41,7 +40,6 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     isAllowedInEditor: true,
   },
   newThread: { id: "newThread", keys: "mod+n", label: "New thread" },
-  newChat: { id: "newChat", keys: "mod+shift+n", label: "New chat" },
   toggleSidebar: {
     id: "toggleSidebar",
     keys: "mod+b",

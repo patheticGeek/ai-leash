@@ -21,6 +21,7 @@ import { useState } from "react";
 import { useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
 import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
+import { useAppStore } from "@/store";
 import SplitColumns from "./SplitColumns";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
 import { ChatBehaviourCards, ChatDefaultsCards } from "./tabs/ChatSettingsTab";
@@ -80,6 +81,12 @@ export default function OnboardingDialog() {
   // first step also needs an agent (or provider) added to move on.
   const [formOpen, setFormOpen] = useState(false);
   const last = step === STEPS.length - 1;
+  const startNewChat = useAppStore((s) => s.startNewChat);
+  // Lands on a new thread with no project picked, with the agent just added.
+  const finish = () => {
+    setPreferences({ onboardingDone: true });
+    void startNewChat();
+  };
 
   return (
     <Dialog
@@ -177,11 +184,7 @@ export default function OnboardingDialog() {
                     (step === 0 && (formOpen || !hasAgent)) ||
                     (step === 1 && loadingModels)
                   }
-                  onClick={() =>
-                    last
-                      ? setPreferences({ onboardingDone: true })
-                      : setStep(step + 1)
-                  }
+                  onClick={() => (last ? finish() : setStep(step + 1))}
                 />
               </HStack>
             </LayoutFooter>

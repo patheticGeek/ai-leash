@@ -56,7 +56,8 @@ you want to work on. You can have multiple conversations for the same
 project—for example, one for investigating a bug and another for planning a
 feature.
 
-For something outside any project, use **New chat** instead: the chat
+For something outside any project, pick **No project** in the new thread's
+project picker instead: the chat
 belongs to no project, runs in your home folder and is saved like any
 other (see [Chats without a
 project](./ui-shell.md#chats-without-a-project)). It can be tied to a project later: ask its

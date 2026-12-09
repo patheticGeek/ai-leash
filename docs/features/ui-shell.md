@@ -48,7 +48,7 @@ project tools such as files and terminals.
 ### Collapsing the sidebar
 
 The arrow button beside the logo at the top of the sidebar collapses it to a
-narrow strip of icons: Search, New thread, New chat, Add project, a chats icon for
+narrow strip of icons: Search, New thread, Add project, a chats icon for
 chats with no project (when there are any), a folder for each project,
 Done and Settings. Point at (or click) a project's folder to open a menu with
 its board and chats; Done works the same way. While it's collapsed, the same
@@ -62,8 +62,8 @@ including after a restart. Drag the sidebar's edge to resize it.
 The top of the sidebar has **Search** (**Ctrl+K**, or **Command+K** on
 macOS), a frosted button the sidebar's width that opens the
 [command palette](#command-palette) (an icon in the collapsed strip), then **New
-thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project, **New
-chat** (**Ctrl+Shift+N**), which starts a chat that belongs to no project (see
+thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project
+(or with no project, when none is open; see
 [Chats without a project](#chats-without-a-project)), and **Add
 project**, which asks for a folder to add. Below them, **Chats** lists your
 open chats without a project, when there are any, and **Projects** lists one
@@ -131,9 +131,11 @@ thread in that project with **New thread**.
 ### Chats without a project
 
 Not every question belongs to a project: a general question, something
-about your system, a quick lookup. **New chat** (or **No project** in the
-new-thread screen's project picker, or **Start a chat** on the welcome
-screen) starts a chat that belongs to no project. It runs in your home
+about your system, a quick lookup. **No project**, the first entry in the
+new-thread screen's project picker, starts a chat that belongs to no
+project. So does **New thread** when no project is open (on the
+start screen too), and finishing the first-launch welcome dialog lands on
+such a new thread. It runs in your home
 folder and gets only your global instructions, memory and skills: no
 project `AGENTS.md`, project memory, Actions or board, and no worktree and
 branch bar. The Actions tab says so.
@@ -410,8 +412,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | Shortcut | What it does |
 |---|---|
 | **Ctrl+K** | Open or close the [command palette](#command-palette) |
-| **Ctrl+N** | New thread in the current project |
-| **Ctrl+Shift+N** | New chat with no project |
+| **Ctrl+N** | New thread in the current project (no project if none is open) |
 | **Ctrl+B** | Collapse or expand the sidebar |
 | **Ctrl+J** | [Open or close the right-hand panel](#opening-and-closing-the-panel) |
 | **Ctrl+,** | Open Settings |
@@ -485,7 +486,7 @@ outside closes it. It lists, in three groups, in this order:
 - **Chats**: every open (not done) chat in every project, most recent first,
   with its project's name (or **No project**) at the end of the row. Choose one to switch to it.
   Typing a project's name finds its chats too.
-- **Commands**: New thread, New chat, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
+- **Commands**: New thread, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
   Open Terminal, Open Sub agents, Open Actions, New side chat and Settings,
   each with its shortcut. New side chat is left out in a new thread that
   hasn't been sent yet.

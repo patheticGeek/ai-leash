@@ -13,7 +13,7 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { FolderOpen, MessageSquarePlus, PanelsTopLeft } from "lucide-react";
+import { FolderOpen, PanelsTopLeft, SquarePen } from "lucide-react";
 import { TabBody } from "../features/tabs/TabContent";
 import { useTabDropArea } from "../features/tabs/TabDnd";
 import TabStrip from "../features/tabs/TabStrip";
@@ -73,13 +73,13 @@ function NoProjectState() {
           />
           <Button
             variant="secondary"
-            label="Start a chat"
-            icon={<MessageSquarePlus size={15} />}
+            label="New thread"
+            icon={<SquarePen size={15} />}
             onClick={() => void useAppStore.getState().startNewChat()}
           />
         </HStack>
         <Text type="supporting" size="xsm" color="secondary">
-          You can also use Add project and New chat at the top of the sidebar.
+          You can also use New thread and Add project at the top of the sidebar.
         </Text>
       </VStack>
     </Center>

@@ -110,7 +110,7 @@ export interface ConversationSlice {
   openProjectBoard: (projectRoot: string) => Promise<void>;
   // `null` starts a chat with no project, in the chats folder.
   startNewConversation: (projectRoot: string | null) => Promise<void>;
-  // A new thread with no project — the sidebar's New chat.
+  // A new thread with no project (New thread with none open, or "No project" in its picker).
   startNewChat: () => Promise<void>;
   // An agent tied projectless chat `conversationId` to `projectRoot`
   // (`attach_to_project`, the `conversation://attached` event): lists the

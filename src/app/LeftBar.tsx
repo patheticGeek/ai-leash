@@ -53,7 +53,6 @@ import {
   FolderPlus,
   LayoutDashboard,
   ListFilter,
-  MessageSquarePlus,
   MessagesSquare,
   QuestionMark,
   Search,
@@ -1012,7 +1011,6 @@ export default function LeftBar({
   const isFlat = usePreference("sidebarLayout") === "flat";
   const setPreferences = useSetPreferences();
   const deleteConversation = useAppStore((s) => s.deleteConversation);
-  const startNewChat = useAppStore((s) => s.startNewChat);
   const [pendingDelete, setPendingDelete] =
     useState<ConversationSummary | null>(null);
   const [pendingRemove, setPendingRemove] = useState<RecentProject | null>(
@@ -1371,12 +1369,6 @@ export default function LeftBar({
             onClick={() => void startNewThread()}
           />
           <SideNavItem
-            label="New chat"
-            icon={MessageSquarePlus}
-            endContent={<Kbd keys={kbdKeys(SHORTCUTS.newChat.keys)} />}
-            onClick={() => void startNewChat()}
-          />
-          <SideNavItem
             label="Add project"
             icon={FolderPlus}
             onClick={() => void pickAndAddProject()}
@@ -1386,7 +1378,7 @@ export default function LeftBar({
         {!isFlat && looseChats.length > 0 && (
           <>
             {/* Chats with no project, above the projects. Only while there
-              are some: New chat above is the way in. */}
+              are some: New thread, then No project in its picker, is the way in. */}
             <SideNavSection
               title="Chats"
               xstyle={

@@ -16,8 +16,8 @@ const ADD_PROJECT = "\0add-project";
 const NO_PROJECT = "\0no-project";
 
 // The heading's project name is a picker: a ghost, label-less Selector
-// inline in the heading (recent projects with their paths, then "No
-// project" and "Add project…"). Picking a project starts a fresh draft there
+// inline in the heading ("No project" first, then recent projects with
+// their paths, then "Add project…"). Picking a project starts a fresh draft there
 // (`startNewConversation`), which re-targets the checkout bar under the
 // composer and the "starts with" row; "Add project…" is the native folder
 // picker (`pickAndAddProject`), which starts one in the new project. "No
@@ -50,6 +50,13 @@ function ProjectPicker({ projectRoot }: { projectRoot: string | null }) {
         } else if (v && v !== projectRoot) void startNewConversation(v);
       }}
       options={[
+        {
+          value: NO_PROJECT,
+          label: "No project",
+          description: "A chat in your home folder",
+          icon: MessageSquare,
+        },
+        { type: "divider" as const },
         ...(projects.length > 0
           ? [
               {
@@ -65,12 +72,6 @@ function ProjectPicker({ projectRoot }: { projectRoot: string | null }) {
               { type: "divider" as const },
             ]
           : []),
-        {
-          value: NO_PROJECT,
-          label: "No project",
-          description: "A chat in your home folder",
-          icon: MessageSquare,
-        },
         { value: ADD_PROJECT, label: "Add project…", icon: FolderPlus },
       ]}
       renderValue={(o) => (
