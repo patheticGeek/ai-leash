@@ -26,6 +26,13 @@ export interface ChatBackend {
     attachments: Attachment[],
     takeOver: boolean,
   ): Promise<void>;
+  // Puts a message in the conversation's queue, to go with this backend's
+  // current picks when a turn ends (`chat/queue.rs`).
+  queue(
+    sessionId: string,
+    message: string,
+    attachments: Attachment[],
+  ): Promise<void>;
   // Only when `caps.retry`.
   retry(sessionId: string): Promise<void>;
   // Only when `caps.compaction`; resolves to the summary.
@@ -70,6 +77,16 @@ export function createChatBackend(
         message,
         attachments.map((a) => a.id),
         takeOver,
+      ),
+    queue: (sessionId, message, attachments) =>
+      api.queueMessage(
+        sessionId,
+        message,
+        attachments.map((a) => a.id),
+        id,
+        model,
+        effort,
+        agentMode,
       ),
     retry: caps.retry
       ? (sessionId) => api.retryLast(sessionId, id, model, effort)

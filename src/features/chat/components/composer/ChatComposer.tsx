@@ -236,11 +236,7 @@ export default function ChatComposer({
     onError,
   );
   const elicitation = useSessionElicitation(sessionId, onError);
-  // A queued message was asked about when it was queued, so it goes as is.
-  const queue = useMessageQueue(
-    sending,
-    ({ text, attachments }) => void onSubmit(text, false, attachments),
-  );
+  const queue = useMessageQueue(sessionId, session.backend, onError);
   // Files attached in the box — pasted, dropped anywhere on the dock, or
   // picked with the attach button.
   const attach = useAttachments(
@@ -374,7 +370,7 @@ export default function ChatComposer({
     if (takeOver) await onTakeOver();
     // The turn may have ended while the dialog was open, and the queue only
     // flushes when it does.
-    if (sendingRef.current) queue.enqueue({ text, attachments });
+    if (sendingRef.current && sessionId) queue.enqueue(text, attachments);
     else await onSubmit(text, false, attachments);
   }
 
@@ -431,13 +427,11 @@ export default function ChatComposer({
     for (const c of comments) deleteReviewComment(sessionId, c.id);
   }
 
+  // An explicit stop means "I don't want this to keep going": the backend
+  // holds the queue at that turn's end instead of sending the next one
+  // (`cancel_prompt`), and what's queued stays for Send now.
   async function stop() {
-    // An explicit stop means "I don't want this to keep going" — queued
-    // messages auto-firing right after would contradict that, so drop them
-    // all too.
-    const queued = queue.queued;
-    queue.clear();
-    if ((await onStop()) === false) queue.restore(queued);
+    await onStop();
   }
 
   function acceptSlashCommand(cmd: AcpCommandInfo) {
@@ -588,6 +582,7 @@ export default function ChatComposer({
                     <QueuedDrawer
                       messages={queue.queued}
                       onCancel={queue.remove}
+                      onSendNow={queue.sendNow}
                     />
                   )}
                 </>

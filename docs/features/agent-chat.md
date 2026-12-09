@@ -349,8 +349,8 @@ bar picker, skipped by the background connection check and model discovery,
 and cannot be the default for new conversations (the default moves to the
 next enabled agent). Turn it back on at any time. A conversation that already
 uses a turned-off backend keeps it selected, but sending is blocked (a notice
-explains why, and queued messages are dropped) until you turn it back on or
-pick another agent from the chat bar.
+explains why, and a queued message stays at the head of the queue with the
+reason) until you turn it back on or pick another agent from the chat bar.
 
 ### External agents
 
@@ -681,8 +681,59 @@ the stop takes effect.
 
 You can prepare another request while a turn is running. Select **Queue** to
 place it after the current turn (or press **Ctrl+Enter**). Queued messages
-show as chips at the top of the message box, are sent in order, and can be
-removed with a chip's **×** before they start.
+show as chips at the top of the message box and are sent in order, one per
+turn. Each chip has **Send now** and **×** (remove). Hover a chip for the
+whole message.
+
+The queue belongs to the conversation and is kept by the backend, not the
+chat on screen. Switching to another chat, the board or Settings keeps it,
+and when the conversation's turn ends its next message goes out even if you
+are looking at something else. This works the same for plain chats, task
+chats and the project chat, on native and external agents. Each message
+goes with the agent, model, effort and mode that were picked when you queued
+it, and carries its attachments.
+
+- **Stop** keeps the queue but doesn't send the next message when that turn
+  ends. What's queued waits for **Send now** or the next turn end.
+- **Send now** on an idle chat sends the message at once. While a turn is
+  running, it stops that turn and sends the message as soon as it has
+  stopped, ahead of the rest of the queue. It doesn't wait for the turn to
+  finish: you asked for it now, and waiting would make it the same as
+  moving it to the front.
+- **After a restart** the queue is still there. Nothing is sent on launch
+  (the turn it was waiting on ended when the app quit); it goes after that
+  conversation's next turn ends, or with **Send now**.
+- **A failed send** (the agent was turned off or deleted, an attachment is
+  gone, the agent process died) puts the message back at the head of the
+  queue. Its chip shows an alert icon and its tooltip says why. A turn that
+  fails once it's running already saved the message, so that error shows in
+  the chat as usual and the message isn't queued again.
+- **Attachments** on a queued message are kept by the startup cleanup of
+  unused attachments, however long they wait.
+
+How it works (`src-tauri/src/chat/queue.rs`): queued messages are rows in
+the `queued_messages` table (`db/queued_messages.rs`), ordered by
+`position`. Commands queue, edit, remove, reorder, list and send one now.
+After every change the backend emits `chat://queue` with that conversation's
+whole queue; the frontend (`data/queuedMessages.ts`) only renders it and
+calls the commands. Every turn end, native (`agent_loop`) or ACP
+(`acp::process`), goes through `board::messaging::on_turn_end`, which first
+asks the queue to send its head. The user's queued message goes before board
+messages waiting for that chat; those wait for the next turn end.
+`/compact` and `!commands` run no turn, so their commands drain the queue
+when they finish. A message is sent through the same `Backend::send` as a
+typed one, and the backend emits `chat://{id}/user_message` so an open
+transcript shows it straight away.
+
+No message is sent twice: the head is taken off the table in one step under
+the DB lock, and `QueueGate` lets only one message per conversation be on
+its way at a time, from when it's taken until its turn starts
+(`chat::set_generating`). Any other trigger in between does nothing.
+`cancel_prompt` marks the conversation held, so the stopped turn's end
+sends nothing. Send now on a busy chat moves the message to the head and
+cancels without that mark. Queueing a message into an empty queue on a chat
+that's already idle sends it straight away, in case the turn ended while it
+was on its way.
 
 Background follow-up turns caused by a completed sub-agent do not block you
 from sending another request. Your message waits its turn and is processed

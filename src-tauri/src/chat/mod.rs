@@ -1,5 +1,6 @@
 mod agent_loop;
 pub(crate) mod history;
+pub(crate) mod queue;
 mod sub_agents;
 
 use crate::backend::{self, NativeBackend};
@@ -52,6 +53,9 @@ pub(crate) fn set_generating(app: &AppHandle, session_id: &str, active: bool, au
         let mut generating = state.generating.lock().unwrap();
         if active {
             generating.insert(session_id.to_string());
+            if !autonomous {
+                state.message_queue.turn_started(session_id);
+            }
         } else {
             generating.remove(session_id);
         }
@@ -80,6 +84,9 @@ pub fn cancel_prompt(
     if take_over {
         crate::board::messaging::on_user_message(&app, &session_id);
     }
+    // Stopped means "don't keep going": its end doesn't send the next
+    // queued message (see `queue`).
+    state.message_queue.hold(&session_id);
     backend::cancel(state.inner(), &session_id);
     Ok(())
 }
@@ -255,7 +262,7 @@ pub(crate) async fn retry(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::db::Db;
     use std::collections::{HashMap, HashSet};
@@ -271,7 +278,7 @@ mod tests {
     // Built field-by-field rather than `AppState::default()` — `Db`'s
     // `Default` impl opens the *real* app config-dir database, which a test
     // must never touch.
-    fn test_state() -> AppState {
+    pub(crate) fn test_state() -> AppState {
         AppState {
             project_root: Mutex::new(None),
             conversation_roots: Mutex::new(HashMap::new()),
@@ -284,6 +291,7 @@ mod tests {
             cancellations: Mutex::new(HashMap::new()),
             generating: Mutex::new(HashSet::new()),
             mailroom: Default::default(),
+            message_queue: Default::default(),
             touched_dirs: Mutex::new(HashMap::new()),
             session_locks: Mutex::new(HashMap::new()),
             fs_watcher: Mutex::new(None),

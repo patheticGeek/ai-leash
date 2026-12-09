@@ -350,7 +350,7 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
         .collect()
 }
 
-/// Every attachment id any message still references — what
+/// Every attachment id any message (or queued message) still references — what
 /// `attachments::sweep` must keep.
 pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
     let conn = db.0.lock().unwrap();
@@ -367,6 +367,9 @@ pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
         .filter_map(|json| serde_json::from_str::<Vec<Attachment>>(json).ok())
         .flatten()
         .map(|a| a.id)
+        // A queued message's files aren't on a message yet, but are still
+        // wanted (#122).
+        .chain(super::queued_messages::queued_attachment_ids(&conn))
         .collect()
 }
 

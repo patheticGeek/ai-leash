@@ -1,39 +1,27 @@
-import { useEffect, useState } from "react";
-import type { Attachment } from "../../../lib/tauriApi";
+import { useQueuedMessages } from "../../../data/queuedMessages";
+import { type Attachment, api } from "../../../lib/tauriApi";
+import type { ChatBackend } from "../chatBackend";
 
-export interface QueuedMessage {
-  text: string;
-  attachments: Attachment[];
-}
-
-// Messages typed while a turn is in flight, held FIFO until each gets its
-// turn: whenever `sending` flips to false the head is popped and handed to
-// `submit` (the normal send path), which starts the next turn. `enqueue` is
-// only reachable while `sending` (see `ChatComposer`'s `showQueue`), so
-// there's always a turn ahead of it to wait on.
+// The open chat's view of its conversation's queue. The queue itself — and
+// sending its head when a turn ends, chat on screen or not — is the
+// backend's (`chat/queue.rs`); this only lists it and calls its commands.
 export function useMessageQueue(
-  sending: boolean,
-  submit: (message: QueuedMessage) => void,
+  sessionId: string | null,
+  backend: ChatBackend,
+  onError: (message: string | null) => void,
 ) {
-  const [queued, setQueued] = useState<QueuedMessage[]>([]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only `sending`'s transition to false should trigger this — `queued`/`submit` are read fresh, not meant to re-run the effect on their own
-  useEffect(() => {
-    if (sending || queued.length === 0) return;
-    const [next, ...rest] = queued;
-    setQueued(rest);
-    submit(next);
-  }, [sending]);
-
+  const queued = useQueuedMessages(sessionId);
+  const report = (e: unknown) => onError(String(e));
   return {
     queued,
-    enqueue: (message: QueuedMessage) =>
-      setQueued((prev) => [...prev, message]),
-    remove: (index: number) =>
-      setQueued((prev) => prev.filter((_, i) => i !== index)),
-    clear: () => setQueued([]),
-    // Puts back what `clear` dropped, ahead of anything queued since.
-    restore: (items: QueuedMessage[]) =>
-      setQueued((prev) => [...items, ...prev]),
+    enqueue: (text: string, attachments: Attachment[]) => {
+      if (sessionId) backend.queue(sessionId, text, attachments).catch(report);
+    },
+    remove: (id: number) => {
+      api.removeQueuedMessage(id).catch(report);
+    },
+    sendNow: (id: number) => {
+      api.sendQueuedMessageNow(id).catch(report);
+    },
   };
 }

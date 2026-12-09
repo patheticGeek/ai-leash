@@ -1,9 +1,15 @@
+import { Button } from "@astryxdesign/core/Button";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { ListOrdered, Paperclip } from "lucide-react";
-import type { QueuedMessage } from "../../hooks/useMessageQueue";
+import {
+  CircleAlert,
+  ListOrdered,
+  Paperclip,
+  SendHorizontal,
+} from "lucide-react";
+import type { QueuedMessage } from "../../../../lib/tauriApi";
 
 // A queued message's token shows its first line, cut to this many
 // characters. The drawer's content row doesn't bound a token's width, so
@@ -14,7 +20,10 @@ const MAX_LABEL_CHARS = 80;
 
 // The text's first line, else (a message that's only attachments) their
 // names.
-function labelOf({ text, attachments }: QueuedMessage): string {
+function labelOf({
+  text,
+  attachments,
+}: Pick<QueuedMessage, "text" | "attachments">): string {
   return text.trim()
     ? shortLabel(text)
     : shortLabel(attachments.map((a) => a.name).join(", "));
@@ -28,26 +37,30 @@ function shortLabel(text: string): string {
   return isCut ? `${shown}…` : shown;
 }
 
-// The composer's drawer: one removable `Token` per message waiting to go out
-// once the turn ahead of it finishes — see `ChatComposer`'s `queueMessage`
-// and the flush effect in `useMessageQueue.ts`. First token goes out next.
-// Always open: no `count`, so the drawer has no collapse handle. The drawer's
-// content row already lays the tokens out (wrapping, with a gap).
+// The composer's drawer: one `Token` per message waiting in the
+// conversation's queue (`chat/queue.rs`), which the backend sends one per
+// turn — first token goes out next. Each has Send now (a ghost icon tool,
+// like the other row tools) and × to remove it. One whose send failed went
+// back to the head: its icon turns to an alert and its tooltip says why.
+// Always open: no `count`, so the drawer has no collapse handle. The
+// drawer's content row already lays the tokens out (wrapping, with a gap).
 export default function QueuedDrawer({
   messages,
   onCancel,
+  onSendNow,
 }: {
   messages: QueuedMessage[];
-  onCancel: (index: number) => void;
+  onCancel: (id: number) => void;
+  onSendNow: (id: number) => void;
 }) {
   return (
     <ChatComposerDrawer label="Queued" aria-label="Queued messages">
-      {messages.map((message, i) => (
+      {messages.map((message) => (
         <Tooltip
-          // biome-ignore lint/suspicious/noArrayIndexKey: purely a FIFO display list, position is the identity that matters (first = next out)
-          key={i}
+          key={message.id}
           content={
             <Text maxLines={8}>
+              {message.error && `Not sent: ${message.error}\n\n`}
               {message.text}
               {message.attachments.length > 0 &&
                 `${message.text ? "\n" : ""}+ ${message.attachments.length} attached`}
@@ -58,13 +71,26 @@ export default function QueuedDrawer({
           <Token
             label={labelOf(message)}
             icon={
-              message.attachments.length > 0 ? (
+              message.error ? (
+                <CircleAlert size={14} />
+              ) : message.attachments.length > 0 ? (
                 <Paperclip size={14} />
               ) : (
                 <ListOrdered size={14} />
               )
             }
-            onRemove={() => onCancel(i)}
+            endContent={
+              <Button
+                label="Send now"
+                tooltip="Send now"
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                icon={<SendHorizontal size={14} />}
+                onClick={() => onSendNow(message.id)}
+              />
+            }
+            onRemove={() => onCancel(message.id)}
           />
         </Tooltip>
       ))}
