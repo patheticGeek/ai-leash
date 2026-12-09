@@ -313,7 +313,9 @@ export interface PanelSlice {
   // Agents. A plain open (sidebar button, shortcut) resets it, so a hint's
   // panel doesn't stick to every later open.
   settingsPanel: PanelId;
-  openSettings: (panel: PanelId) => void;
+  // The card or row title to scroll into view on that panel, if any.
+  settingsTarget: string | null;
+  openSettings: (panel: PanelId, setting?: string) => void;
   // The Ctrl+K command palette (`app/AppCommandPalette.tsx`).
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -424,12 +426,21 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   setSettingsModalOpen: (open) =>
     set(
       open
-        ? { settingsModalOpen: true, settingsPanel: "agents" }
+        ? {
+            settingsModalOpen: true,
+            settingsPanel: "agents",
+            settingsTarget: null,
+          }
         : { settingsModalOpen: false },
     ),
   settingsPanel: "agents",
-  openSettings: (panel) =>
-    set({ settingsPanel: panel, settingsModalOpen: true }),
+  settingsTarget: null,
+  openSettings: (panel, setting) =>
+    set({
+      settingsPanel: panel,
+      settingsTarget: setting ?? null,
+      settingsModalOpen: true,
+    }),
   commandPaletteOpen: false,
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   composerFocusRequest: 0,

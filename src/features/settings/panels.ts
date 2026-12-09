@@ -119,6 +119,8 @@ export interface SearchableSetting {
   description: string;
   panel: PanelId;
   icon: IconType;
+  /** The card or row title to scroll to, when it isn't `title`. */
+  row?: string;
   /** Extra words people reach for that aren't on the label. */
   keywords?: string;
 }
@@ -147,6 +149,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Model, effort, mode and permission for each kind of chat",
     panel: "chat",
     icon: Bot,
+    row: "Default model, effort and permission",
     keywords:
       "default backend agent model effort thinking mode permission side project task sub-agent",
   },
@@ -168,6 +171,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Show a tip when a new thread opens",
     panel: "chat",
     icon: Lightbulb,
+    row: "Show hints",
     keywords: "tips suggestions hide",
   },
   {
@@ -182,6 +186,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Family and size of normal text",
     panel: "fonts",
     icon: Type,
+    row: "Interface text",
     keywords: "text size typeface",
   },
   {
@@ -189,6 +194,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Family and size of code, terminals and the editor",
     panel: "fonts",
     icon: Code,
+    row: "Code text",
     keywords: "monospace text size typeface terminal",
   },
   {
@@ -203,6 +209,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Lines a terminal keeps and restores after a restart",
     panel: "terminal",
     icon: ScrollText,
+    row: "Scrollback",
     keywords: "history buffer lines output shell",
   },
   {

@@ -43,7 +43,7 @@ import {
   type SearchableSetting,
   settingMatchesSearch,
 } from "./panels";
-import { settingsPanel } from "./SettingsCard";
+import { settingAnchorId, settingsPanel } from "./SettingsCard";
 import AboutTab from "./tabs/AboutTab";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
 import ChatSettingsTab from "./tabs/ChatSettingsTab";
@@ -118,7 +118,9 @@ function PanelBody({
 
 /** The query, its results, and the arrow-key traversal behind
  * `aria-activedescendant`. */
-function useSettingsSearch(onSelectPanel: (panel: PanelId) => void) {
+function useSettingsSearch(
+  onSelectSetting: (setting: SearchableSetting) => void,
+) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const normalized = query.trim().toLowerCase();
@@ -136,7 +138,7 @@ function useSettingsSearch(onSelectPanel: (panel: PanelId) => void) {
   useEffect(() => setActiveIndex(0), [normalized]);
 
   const select = (setting: SearchableSetting) => {
-    onSelectPanel(setting.panel);
+    onSelectSetting(setting);
     setQuery("");
   };
 
@@ -301,12 +303,41 @@ export default function SettingsModal() {
   // Follow the requested panel on each open (and on a new request while
   // open). Adjusted during render, not in an effect, so the dialog's first
   // frame is already that panel instead of flashing the last one.
-  const [synced, setSynced] = useState({ open, requestedPanel });
-  if (synced.open !== open || synced.requestedPanel !== requestedPanel) {
-    setSynced({ open, requestedPanel });
-    if (open) setActive(requestedPanel);
+  const requestedSetting = useAppStore((s) => s.settingsTarget);
+  // The card or row to bring into view once its panel has rendered.
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
+  const [synced, setSynced] = useState({
+    open,
+    requestedPanel,
+    requestedSetting,
+  });
+  if (
+    synced.open !== open ||
+    synced.requestedPanel !== requestedPanel ||
+    synced.requestedSetting !== requestedSetting
+  ) {
+    setSynced({ open, requestedPanel, requestedSetting });
+    if (open) {
+      setActive(requestedPanel);
+      setScrollTarget(requestedSetting);
+    }
   }
-  const search = useSettingsSearch(setActive);
+  // Set in the same render as the panel switch, so the effect runs once that
+  // panel is committed; the frame wait covers the dialog mounting its content.
+  useEffect(() => {
+    if (!open || !scrollTarget) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(settingAnchorId(scrollTarget))
+        ?.scrollIntoView({ block: "center" });
+      setScrollTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, scrollTarget]);
+  const search = useSettingsSearch((setting) => {
+    setActive(setting.panel);
+    setScrollTarget(setting.row ?? setting.title);
+  });
   const titleId = useId();
   const config = panelConfig(active);
   // A backdrop click or Escape closes it, asking first only while the

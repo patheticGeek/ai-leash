@@ -106,7 +106,7 @@ the heading, with a link: a different agent per chat type, `/compact` summaries,
 collapsing finished turns, Actions, and Ask/Bypass per chat type, plus easy-to-miss
 settings: handback summaries, side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
 link fills the message box with a request to find actions worth adding;
-the others open the relevant Settings panel. **Settings → Chat → New
+the others open the relevant Settings panel, scrolled to that setting (Settings search results do the same). A plain open of Settings (sidebar button, shortcut) always starts on Agents. **Settings → Chat → New
 thread → Show hints** (`showNewThreadHints`, default on) turns them off
 globally.
 
