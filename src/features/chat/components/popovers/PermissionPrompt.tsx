@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import * as stylex from "@stylexjs/stylex";
 import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import {
@@ -45,6 +46,11 @@ const OPTIONS = [
 // open/close state of its own); `ChatComposer` decides *whether* to render
 // it via `useSessionPermissions`. A project's own request and its
 // sub-agents' can wait at once: they're stepped through with `[`/`]`.
+const styles = stylex.create({
+  // The agent's reason in full, its line breaks kept (plain text).
+  reason: { whiteSpace: "pre-wrap" },
+});
+
 export default function PermissionPrompt({
   request,
   onRespond,
@@ -151,7 +157,7 @@ export default function PermissionPrompt({
           />
         )}
         {shown.reason && (
-          <Text size="sm" color="secondary">
+          <Text size="sm" color="secondary" xstyle={styles.reason}>
             {shown.reason}
           </Text>
         )}

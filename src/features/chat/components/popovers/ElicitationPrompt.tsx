@@ -53,8 +53,42 @@ const styles = stylex.create({
   body: {
     maxHeight: "50vh",
   },
-  message: { whiteSpace: "pre-wrap" },
+  // Agents' text is plain, not Markdown: keep its line breaks (a blank
+  // line shows as a paragraph gap) and wrap it in full.
+  multiline: { whiteSpace: "pre-wrap" },
 });
+
+// Agent-written text (a question, its title, an option's label or
+// description) in full: wrapped across as many lines as it needs, `\n` kept
+// as line breaks. Inherits the type and colour of where it sits, so as an
+// Astryx row's label or description it keeps the row's look — a plain string
+// there would be cut to one line with an ellipsis.
+function AgentText({ children }: { children: string }) {
+  return (
+    <Text type="inherit" color="inherit" xstyle={styles.multiline}>
+      {children}
+    </Text>
+  );
+}
+
+// A question's title and description above its control, wrapped in full.
+// The controls' own `label`/`description` take plain strings that don't keep
+// line breaks, so they're hidden (still the control's accessible name) and
+// this shows instead.
+function FieldHeader({ field }: { field: ElicitationField }) {
+  return (
+    <VStack gap={0.5}>
+      <Text size="sm" color="secondary" xstyle={styles.multiline}>
+        {field.title}
+      </Text>
+      {field.description && (
+        <Text size="sm" color="secondary" xstyle={styles.multiline}>
+          {field.description}
+        </Text>
+      )}
+    </VStack>
+  );
+}
 
 interface ElicitationPromptProps {
   // The oldest form open for this session (`elicitationForSession`).
@@ -126,31 +160,34 @@ function FieldControl({
   const status = error ? { type: "error" as const, message: error } : undefined;
   const common = {
     label: field.title,
-    description: field.description,
+    isLabelHidden: true,
     isRequired: field.required,
     status,
     width: "100%",
   };
-  // Inputs come in the prompt's compact size (Astryx's
-  // `CheckboxList` has one size).
-  const size = "sm" as const;
   if (field.kind === "choice") {
     return field.multiple ? (
-      <CheckboxList
-        {...common}
-        value={current}
-        onChange={(v) => onChange(field.name, v)}
-      >
-        {field.choices.map((c, i) => (
-          <CheckboxListItem
-            key={c.value}
-            value={c.value}
-            label={c.title}
-            description={c.description}
-            endContent={<ChoiceKey index={i} />}
-          />
-        ))}
-      </CheckboxList>
+      <VStack gap={1}>
+        <FieldHeader field={field} />
+        <CheckboxList
+          {...common}
+          value={current}
+          onChange={(v) => onChange(field.name, v)}
+        >
+          {field.choices.map((c, i) => (
+            <CheckboxListItem
+              key={c.value}
+              value={c.value}
+              label={<AgentText>{c.title}</AgentText>}
+              description={
+                c.description && <AgentText>{c.description}</AgentText>
+              }
+              align="first-line"
+              endContent={<ChoiceKey index={i} />}
+            />
+          ))}
+        </CheckboxList>
+      </VStack>
     ) : (
       // A one-of choice is a list of rows, not radio buttons: the number
       // key leads each row and the picked one takes the selected fill.
@@ -158,17 +195,16 @@ function FieldControl({
         <List
           density="compact"
           edge="flush"
-          header={
-            <Text size="sm" color="secondary">
-              {field.title}
-            </Text>
-          }
+          header={<FieldHeader field={field} />}
         >
           {field.choices.map((c, i) => (
             <ListItem
               key={c.value}
-              label={c.title}
-              description={c.description}
+              label={<AgentText>{c.title}</AgentText>}
+              description={
+                c.description && <AgentText>{c.description}</AgentText>
+              }
+              align="first-line"
               startContent={<ChoiceKey index={i} />}
               isSelected={current[0] === c.value}
               onClick={() => onChange(field.name, [c.value])}
@@ -183,8 +219,37 @@ function FieldControl({
       </VStack>
     );
   }
-  const set = (v: string | undefined) =>
-    onChange(field.name, v === undefined || v === "" ? [] : [v]);
+  const control = inputControl(field, current, common, isBare, (v) =>
+    onChange(field.name, v === undefined || v === "" ? [] : [v]),
+  );
+  return isBare ? (
+    control
+  ) : (
+    <VStack gap={1}>
+      <FieldHeader field={field} />
+      {control}
+    </VStack>
+  );
+}
+
+// A text, number or date question's input, its label hidden (`FieldHeader`
+// shows it).
+function inputControl(
+  field: Extract<ElicitationField, { kind: "input" }>,
+  current: string[],
+  common: {
+    label: string;
+    isLabelHidden: boolean;
+    isRequired: boolean;
+    status: { type: "error"; message: string } | undefined;
+    width: string;
+  },
+  isBare: boolean,
+  set: (v: string | undefined) => void,
+) {
+  // Inputs come in the prompt's compact size (Astryx's `CheckboxList` has
+  // one size).
+  const size = "sm" as const;
   switch (field.inputType) {
     case "number":
       return (
@@ -226,8 +291,6 @@ function FieldControl({
           value={current[0] ?? ""}
           onChange={(v) => set(v)}
           {...(isBare && {
-            isLabelHidden: true,
-            description: undefined,
             placeholder: field.description ?? field.title,
           })}
         />
@@ -424,12 +487,10 @@ function ElicitationForm({
   }
 
   const title = request.schema.title;
-  const detail = [
-    title,
-    steps.length > 1 ? `question ${stepIndex + 1} of ${steps.length}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // The header line is one line, so the form's title goes in the body,
+  // wrapped in full, and the header just says which question this is.
+  const detail =
+    steps.length > 1 ? `Question ${stepIndex + 1} of ${steps.length}` : "";
 
   return (
     <PromptCard
@@ -510,11 +571,16 @@ function ElicitationForm({
     >
       <VStack ref={bodyRef} gap={2} isScrollable xstyle={styles.body}>
         <VStack gap={0.5}>
-          <Text size="lg" xstyle={styles.message}>
+          {title && (
+            <Text size="sm" color="secondary" xstyle={styles.multiline}>
+              {title}
+            </Text>
+          )}
+          <Text size="lg" xstyle={styles.multiline}>
             {request.message}
           </Text>
           {request.schema.description && (
-            <Text size="sm" color="secondary">
+            <Text size="sm" color="secondary" xstyle={styles.multiline}>
               {request.schema.description}
             </Text>
           )}
