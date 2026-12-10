@@ -1,0 +1,25 @@
+{"_meta":{"claudeCode":{"toolName":"Write"}},"toolCallId":"toolu_01Ckkm1hBMN7JMvcCWrhksGB","sessionUpdate":"tool_call","name":"Write","rawInput":{},"status":"pending","title":"Preparing file\u2026","kind":"edit","content":[],"locations":[]}
+{"_meta":{"claudeCode":{"toolName":"Write"}},"toolCallId":"toolu_01Ckkm1hBMN7JMvcCWrhksGB","sessionUpdate":"tool_call_update","rawInput":{"file_path":"/tmp/t126/scratch4/hello.txt"},"title":"Write hello.txt","locations":[{"path":"/tmp/t126/scratch4/hello.txt"}]}
+{"_meta":{"claudeCode":{"toolName":"Write"}},"toolCallId":"toolu_01Ckkm1hBMN7JMvcCWrhksGB","sessionUpdate":"tool_call_update","rawInput":{"file_path":"/tmp/t126/scratch4/hello.txt","content":"hi"},"content":[{"type":"diff","path":"/tmp/t126/scratch4/hello.txt","oldText":null,"newText":"hi"}]}
+{"_meta":{"claudeCode":{"toolResponse":{"type":"create","filePath":"/tmp/t126/scratch4/hello.txt","content":"hi","structuredPatch":[],"originalFile":null,"userModified":false},"toolName":"Write"}},"toolCallId":"toolu_01Ckkm1hBMN7JMvcCWrhksGB","sessionUpdate":"tool_call_update"}
+{"_meta":{"claudeCode":{"toolName":"Write"}},"toolCallId":"toolu_01Ckkm1hBMN7JMvcCWrhksGB","sessionUpdate":"tool_call_update","status":"completed","rawOutput":"File created successfully at: /tmp/t126/scratch4/hello.txt (file state is current in your context \u2014 no need to Read it back)"}
+{"_meta":{"claudeCode":{"toolName":"Read"}},"toolCallId":"toolu_01X9HVw19wEkZGuWWtxJ83mc","sessionUpdate":"tool_call","name":"Read","rawInput":{},"status":"pending","title":"Read File","kind":"read","content":[],"locations":[]}
+{"_meta":{"claudeCode":{"toolName":"Read"}},"toolCallId":"toolu_01X9HVw19wEkZGuWWtxJ83mc","sessionUpdate":"tool_call_update","rawInput":{"file_path":"/tmp/t126/scratch4/hello.txt"},"title":"Read hello.txt","locations":[{"path":"/tmp/t126/scratch4/hello.txt","line":1}]}
+{"_meta":{"claudeCode":{"toolResponse":{"type":"text","file":{"filePath":"/tmp/t126/scratch4/hello.txt","content":"hi","numLines":1,"startLine":1,"totalLines":1}},"toolName":"Read"}},"toolCallId":"toolu_01X9HVw19wEkZGuWWtxJ83mc","sessionUpdate":"tool_call_update"}
+{"_meta":{"claudeCode":{"toolName":"Read"}},"toolCallId":"toolu_01X9HVw19wEkZGuWWtxJ83mc","sessionUpdate":"tool_call_update","status":"completed","rawOutput":"1\thi","content":[{"type":"content","content":{"type":"text","text":"```\n1\thi\n```"}}]}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I used the Write tool to"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" create `/tmp/t"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"126/scratch4/h"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ello.txt` containing the"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" text \""},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hi\". The Write tool"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" said a"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" read-back wasn't need"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ed, but you asked for one"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":", so I op"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ened the file with the Read t"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ool. It has"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" a"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" single line that"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" says \"hi\", so"},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" the file was written correctly."},"messageId":"msg_011ChsoHWPdmj43mihZGJ7oB"}

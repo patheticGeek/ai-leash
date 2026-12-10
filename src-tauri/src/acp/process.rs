@@ -3,7 +3,7 @@ use super::discovery::{apply_config_options, format_acp_error, mcp_servers_for, 
 use super::elicitation::{bridge_acp_elicitation, cancel_pending_elicitations};
 use super::events::{
     close_segment, debug_json, emit_acp_debug, handle_session_notification, CurrentSegment,
-    PendingToolCallContent, SuppressReplay,
+    SharedMapper, SuppressReplay,
 };
 use super::permissions::bridge_acp_permission;
 use crate::backend::NativeBackend;
@@ -24,7 +24,6 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::{AcpAgent, Agent, Client, ConnectionTo};
 use serde::Serialize;
 use serde_json::json;
-use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -452,11 +451,9 @@ async fn drive_acp_connection(
     // loop below, which closes out whatever run is still open once
     // PromptRequest resolves.
     let current_segment: CurrentSegment = Arc::new(StdMutex::new(None));
-    // Tracks in-flight tool calls' most recently seen `content` across
-    // `ToolCallUpdate`s for this connection — see `PendingToolCallContent`'s
-    // doc comment for why a terminal update can't just trust its own
-    // `content` field in isolation.
-    let pending_tool_content: PendingToolCallContent = Arc::new(StdMutex::new(HashMap::new()));
+    // Maps this connection's updates onto the transcript (in-flight tool
+    // calls, message ids) — see `mapping.rs`.
+    let mapper: SharedMapper = Arc::default();
     // See `SuppressReplay`'s doc comment — held true only around the
     // `LoadSessionRequest` call below, while the agent is replaying a
     // resumed session's history we already have in SQLite.
@@ -465,7 +462,7 @@ async fn drive_acp_connection(
     let notif_app = app.clone();
     let notif_session_id = session_id.clone();
     let notif_current_segment = current_segment.clone();
-    let notif_pending_tool_content = pending_tool_content.clone();
+    let notif_mapper = mapper.clone();
     let notif_suppress_replay = suppress_replay.clone();
     let perm_app = app.clone();
     let perm_session_id = session_id.clone();
@@ -480,7 +477,7 @@ async fn drive_acp_connection(
                     &notif_app,
                     &notif_session_id,
                     &notif_current_segment,
-                    &notif_pending_tool_content,
+                    &notif_mapper,
                     &notif_suppress_replay,
                     notification.update,
                 );
@@ -751,6 +748,7 @@ async fn drive_acp_connection(
                             );
                         }
                         *current_segment.lock().unwrap() = None;
+                        mapper.lock().unwrap().start_turn();
                         crate::chat::set_generating(&app, &session_id, true, false);
 
                         // Registered for the duration of this one request so

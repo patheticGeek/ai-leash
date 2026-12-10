@@ -19,6 +19,10 @@ export interface TextEntry {
   // Files the user attached to it, or images an ACP agent sent in its reply
   // — see `AttachmentChips`.
   attachments?: Attachment[];
+  // The agent started another message after this one (a new ACP
+  // `messageId`, `chat://{id}/message_break`), so the next chunk doesn't
+  // extend it. Live only: on reload each message is its own row anyway.
+  isClosed?: boolean;
 }
 
 // A note another conversation left without waking this one — a task's
@@ -47,7 +51,20 @@ export interface ToolEntry {
   result?: string;
 }
 
-export type Entry = TextEntry | ThinkingEntry | ToolEntry | NoteEntry;
+// A status line an ACP agent sent mid-turn ("Info: <path>" while a tool
+// call ran) rather than reply text — see `acp/mapping.rs`. Shown as a row
+// of the turn's activity, like a tool call.
+export interface StatusEntry {
+  kind: "status";
+  content: string;
+}
+
+export type Entry =
+  | TextEntry
+  | ThinkingEntry
+  | ToolEntry
+  | NoteEntry
+  | StatusEntry;
 
 export interface ToolCallPayload {
   id: string | null;
@@ -63,6 +80,11 @@ export interface ToolResultPayload {
 export interface ToolCallArgsPayload {
   id: string | null;
   arguments: unknown;
+}
+
+export interface ToolCallTitlePayload {
+  id: string | null;
+  name: string;
 }
 
 export function finishThinking(prev: Entry[]): Entry[] {
@@ -81,10 +103,29 @@ export function appendThinking(prev: Entry[], payload: string): Entry[] {
   return [...prev, { kind: "thinking", content: payload, done: false }];
 }
 
+// The agent started a new message (`chat://{id}/message_break`): the open
+// reply or thought is finished, so the next chunk starts its own entry.
+export function breakMessage(prev: Entry[]): Entry[] {
+  const last = prev[prev.length - 1];
+  if (last?.kind === "text" && last.role === "assistant" && !last.isClosed) {
+    return [...prev.slice(0, -1), { ...last, isClosed: true }];
+  }
+  return finishThinking(prev);
+}
+
+export function appendStatus(prev: Entry[], payload: string): Entry[] {
+  return [...finishThinking(prev), { kind: "status", content: payload }];
+}
+
 export function appendChunk(prev: Entry[], payload: string): Entry[] {
   const withFinishedThinking = finishThinking(prev);
   const last = withFinishedThinking[withFinishedThinking.length - 1];
-  if (last && last.kind === "text" && last.role === "assistant") {
+  if (
+    last &&
+    last.kind === "text" &&
+    last.role === "assistant" &&
+    !last.isClosed
+  ) {
     return [
       ...withFinishedThinking.slice(0, -1),
       { ...last, content: last.content + payload },
@@ -104,7 +145,12 @@ export function appendAttachment(
 ): Entry[] {
   const withFinishedThinking = finishThinking(prev);
   const last = withFinishedThinking[withFinishedThinking.length - 1];
-  if (last && last.kind === "text" && last.role === "assistant") {
+  if (
+    last &&
+    last.kind === "text" &&
+    last.role === "assistant" &&
+    !last.isClosed
+  ) {
     return [
       ...withFinishedThinking.slice(0, -1),
       { ...last, attachments: [...(last.attachments ?? []), attachment] },
@@ -164,6 +210,19 @@ export function updateToolArgs(
   );
 }
 
+// A tool call's proper title, sent after the call opened (Claude Code
+// opens one as "Preparing file…" and names it once it knows the path).
+export function updateToolTitle(
+  prev: Entry[],
+  payload: ToolCallTitlePayload,
+): Entry[] {
+  return prev.map((entry) =>
+    entry.kind === "tool" && entry.callId === String(payload.id)
+      ? { ...entry, name: payload.name }
+      : entry,
+  );
+}
+
 export function isToolError(result: string | undefined): boolean {
   return result?.startsWith("Error:") ?? false;
 }
@@ -215,6 +274,8 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         time: message.createdAt * 1000,
         ...(message.notice ? { notice: message.notice } : {}),
       });
+    } else if (message.role === "status") {
+      entries.push({ kind: "status", content: message.content });
     } else if (message.role === "thinking") {
       if (message.content) {
         entries.push({

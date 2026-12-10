@@ -260,18 +260,20 @@ pub fn finish_streaming_message(
     db.1.lock().unwrap().remove(&message_id);
 }
 
-/// Patches a persisted tool call's arguments in place. `persist_tool_call`
-/// (in `acp/events.rs`) writes whatever `raw_input` the initial `ToolCall`
-/// notification carried, but some ACP agents only fill it in later via a
-/// `ToolCallUpdate`; that update is otherwise only forwarded live
-/// (`tool_call_args`, see `chatEntries.ts`'s `updateToolArgs`), so without
-/// this a reload rebuilds the entry from the original, possibly empty,
-/// arguments and the patched input silently disappears on restart.
-pub fn update_tool_call_args(
+/// Patches a persisted tool call's name and/or arguments in place.
+/// `persist_tool_call` (in `acp/events.rs`) writes whatever title and
+/// `raw_input` the initial `ToolCall` notification carried, but some ACP
+/// agents only fill them in later via a `ToolCallUpdate` (Claude Code opens
+/// a call as "Preparing file…" and names it once it knows the path); that
+/// update is otherwise only forwarded live (`tool_call_title` /
+/// `tool_call_args`, see `chatEntries.ts`), so without this a reload
+/// rebuilds the entry from the original title and arguments.
+pub fn update_tool_call(
     db: &Db,
     conversation_id: &str,
     call_id: &str,
-    arguments: &serde_json::Value,
+    name: Option<&str>,
+    arguments: Option<&serde_json::Value>,
 ) {
     let conn = db.0.lock().unwrap();
     let like_pattern = format!("%\"id\":\"{call_id}\"%");
@@ -287,7 +289,12 @@ pub fn update_tool_call_args(
     };
     for call in &mut calls {
         if call.id.as_deref() == Some(call_id) {
-            call.function.arguments = arguments.clone();
+            if let Some(name) = name {
+                call.function.name = name.to_string();
+            }
+            if let Some(arguments) = arguments {
+                call.function.arguments = arguments.clone();
+            }
         }
     }
     if let Ok(updated_json) = serde_json::to_string(&calls) {
@@ -766,7 +773,7 @@ mod tests {
     // (see `emit_tool_call_update` in `acp/events.rs`) — a restart would
     // reload from the empty arguments `persist_tool_call` originally wrote.
     #[test]
-    fn update_tool_call_args_patches_persisted_row() {
+    fn update_tool_call_patches_persisted_row() {
         let db = temp_db();
         save_message(
             &db,
@@ -786,12 +793,14 @@ mod tests {
             },
         );
 
-        update_tool_call_args(
+        update_tool_call(
             &db,
             "/proj",
             "call-1",
-            &serde_json::json!({ "path": "a.rs" }),
+            None,
+            Some(&serde_json::json!({ "path": "a.rs" })),
         );
+        update_tool_call(&db, "/proj", "call-1", Some("Read a.rs"), None);
 
         let loaded = load_messages(&db, "/proj");
         let calls = loaded[0].tool_calls.as_ref().unwrap();
@@ -799,6 +808,7 @@ mod tests {
             calls[0].function.arguments,
             serde_json::json!({ "path": "a.rs" })
         );
+        assert_eq!(calls[0].function.name, "Read a.rs");
     }
 
     #[test]
