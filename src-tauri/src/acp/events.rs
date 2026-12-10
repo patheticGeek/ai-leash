@@ -1,13 +1,11 @@
 use super::discovery::{apply_config_options, apply_current_mode, available_commands_payload};
+use super::mapping::{Effect, SegmentRole, TurnMapper};
 use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
 use crate::tools;
-use agent_client_protocol::schema::v1::{
-    ContentBlock, SessionUpdate, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate,
-};
+use agent_client_protocol::schema::v1::SessionUpdate;
 use serde_json::json;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tauri::{AppHandle, Emitter, Manager};
@@ -65,34 +63,11 @@ pub(super) fn debug_json(value: &(impl serde::Serialize + std::fmt::Debug)) -> s
     serde_json::to_value(value).unwrap_or_else(|_| json!(format!("{value:#?}")))
 }
 
-/// Per-connection state tracking each in-flight ACP tool call's most
-/// recently seen `content`, keyed by tool-call id. `ToolCallUpdateFields`
-/// replaces the content collection rather than extending it (per the ACP
-/// spec), but that replacement is per-*message* — a later update that only
-/// changes `status` to terminal, without re-including `content`, must still
-/// see whatever an earlier update last set, not empty. Entries are removed
-/// once a call reaches a terminal state.
-pub(super) type PendingToolCallContent = Arc<StdMutex<HashMap<String, Vec<ToolCallContent>>>>;
-
-/// Which kind of streamed run a `TurnSegment` is — either the agent's reply
-/// or its reasoning. Kept as its own type (rather than a bare `&str`) so a
-/// role switch can be detected with `==` and mapped to the right persisted
-/// role (and skip the chat-session bookkeeping — see `close_segment_locked`)
-/// without stringly-typed comparisons scattered around.
-#[derive(PartialEq, Eq, Clone, Copy)]
-enum SegmentRole {
-    Assistant,
-    Thinking,
-}
-
-impl SegmentRole {
-    fn as_db_role(self) -> &'static str {
-        match self {
-            Self::Assistant => "assistant",
-            Self::Thinking => "thinking",
-        }
-    }
-}
+/// Per-connection `TurnMapper` (see `mapping.rs`): which tool calls are
+/// still running, what they've sent so far, and the open run's
+/// `messageId`. Shared between the notification handler and the prompt loop
+/// (`process.rs`), which calls `start_turn` on each new prompt.
+pub(super) type SharedMapper = Arc<StdMutex<TurnMapper>>;
 
 /// One contiguous run of same-kind streamed text within a single ACP turn —
 /// the agent's reply or its reasoning. A turn can freely alternate between
@@ -172,18 +147,20 @@ pub(super) fn close_segment(app: &AppHandle, session_id: &str, current: &Current
 }
 
 /// Appends one chunk of text to the currently open run of `role`, starting a
-/// fresh run first if none is open or the open one is the other role —
-/// closing that one out in the process so its bookkeeping isn't lost (see
-/// `close_segment_locked`).
+/// fresh run first if none is open, the open one is the other role, or
+/// `new_message` says the agent started another message (a new
+/// `messageId`, see `mapping.rs`) — closing the old run out in the process
+/// so its bookkeeping isn't lost (see `close_segment_locked`).
 fn push_segment_chunk(
     app: &AppHandle,
     session_id: &str,
     current: &CurrentSegment,
     role: SegmentRole,
     text: &str,
+    new_message: bool,
 ) {
     let mut slot = current.lock().unwrap();
-    if !matches!(slot.as_ref(), Some(seg) if seg.role == role) {
+    if new_message || !matches!(slot.as_ref(), Some(seg) if seg.role == role) {
         close_segment_locked(app, session_id, &mut slot);
         let state = app.state::<AppState>();
         let message_id = chat::start_streaming_message(&state, session_id, role.as_db_role());
@@ -202,6 +179,28 @@ fn push_segment_chunk(
     seg.write.update(&state.db, &seg.buffer);
 }
 
+/// A status line from the agent (see `mapping.rs`): closes the open run and
+/// gets a `status` row of its own, which the chat shows as a notice and
+/// never sends to a model as history (`chat::history`).
+fn push_status(app: &AppHandle, session_id: &str, current: &CurrentSegment, text: &str) {
+    close_segment(app, session_id, current);
+    let state = app.state::<AppState>();
+    if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
+        db::save_message(
+            &state.db,
+            session_id,
+            &root.project_root.to_string_lossy(),
+            &ChatMessage {
+                role: "status".into(),
+                content: text.to_string(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+    }
+    let _ = app.emit(&format!("chat://{session_id}/status"), text);
+}
+
 /// Adds an image the agent sent to the open assistant run (starting one if
 /// need be), staged as an attachment (`super::attachments::stage_agent_image`)
 /// and saved on the run's row; the frontend gets it on
@@ -215,7 +214,7 @@ fn push_segment_image(
     let Some(attachment) = super::attachments::stage_agent_image(image) else {
         return;
     };
-    push_segment_chunk(app, session_id, current, SegmentRole::Assistant, "");
+    push_segment_chunk(app, session_id, current, SegmentRole::Assistant, "", false);
     let mut slot = current.lock().unwrap();
     let Some(seg) = slot.as_mut() else { return };
     seg.attachments.push(attachment.clone());
@@ -240,7 +239,7 @@ pub(super) fn handle_session_notification(
     app: &AppHandle,
     session_id: &str,
     current_segment: &CurrentSegment,
-    pending_tool_content: &PendingToolCallContent,
+    mapper: &SharedMapper,
     suppress_replay: &SuppressReplay,
     update: SessionUpdate,
 ) {
@@ -263,54 +262,14 @@ pub(super) fn handle_session_notification(
         return;
     }
     match update {
-        SessionUpdate::AgentMessageChunk(chunk) => {
-            if let ContentBlock::Image(image) = &chunk.content {
-                push_segment_image(app, session_id, current_segment, image);
-                return;
+        SessionUpdate::AgentMessageChunk(_)
+        | SessionUpdate::AgentThoughtChunk(_)
+        | SessionUpdate::ToolCall(_)
+        | SessionUpdate::ToolCallUpdate(_) => {
+            let effects = mapper.lock().unwrap().map(&update);
+            for effect in effects {
+                apply_effect(app, session_id, current_segment, effect);
             }
-            if let ContentBlock::Text(text) = chunk.content {
-                // A usage-limit notice gets a message of its own; the
-                // banner itself comes from the prompt's error.
-                if super::rate_limit::is_limit_notice(&text.text) {
-                    let _ = app.emit(&format!("chat://{session_id}/chunk"), &text.text);
-                    push_segment_chunk(
-                        app,
-                        session_id,
-                        current_segment,
-                        SegmentRole::Assistant,
-                        &text.text,
-                    );
-                    close_segment(app, session_id, current_segment);
-                    return;
-                }
-                let _ = app.emit(&format!("chat://{session_id}/chunk"), &text.text);
-                push_segment_chunk(
-                    app,
-                    session_id,
-                    current_segment,
-                    SegmentRole::Assistant,
-                    &text.text,
-                );
-            }
-        }
-        SessionUpdate::AgentThoughtChunk(chunk) => {
-            if let ContentBlock::Text(text) = chunk.content {
-                let _ = app.emit(&format!("chat://{session_id}/thinking"), &text.text);
-                push_segment_chunk(
-                    app,
-                    session_id,
-                    current_segment,
-                    SegmentRole::Thinking,
-                    &text.text,
-                );
-            }
-        }
-        SessionUpdate::ToolCall(tool_call) => {
-            close_segment(app, session_id, current_segment);
-            emit_tool_call(app, session_id, &tool_call, pending_tool_content)
-        }
-        SessionUpdate::ToolCallUpdate(update) => {
-            emit_tool_call_update(app, session_id, &update, pending_tool_content)
         }
         SessionUpdate::AvailableCommandsUpdate(update) => {
             let payload = available_commands_payload(&update.available_commands);
@@ -386,106 +345,73 @@ fn strip_context_block(title: &str) -> Option<String> {
     (!head.is_empty()).then(|| head.to_string())
 }
 
-fn emit_tool_call(
-    app: &AppHandle,
-    session_id: &str,
-    tool_call: &ToolCall,
-    pending_tool_content: &PendingToolCallContent,
-) {
-    let call_id = tool_call.tool_call_id.to_string();
-    let _ = app.emit(
-        &format!("chat://{session_id}/tool_call"),
-        json!({
-            "id": &call_id,
-            "name": tool_call.title,
-            "arguments": tool_call.raw_input,
-        }),
-    );
-    persist_tool_call(
-        app,
-        session_id,
-        &call_id,
-        &tool_call.title,
-        &tool_call.raw_input,
-    );
-    if matches!(
-        tool_call.status,
-        ToolCallStatus::Completed | ToolCallStatus::Failed
-    ) {
-        let result = summarize_tool_call_content(&tool_call.content);
-        let _ = app.emit(
-            &format!("chat://{session_id}/tool_result"),
-            json!({ "id": &call_id, "result": &result }),
-        );
-        persist_tool_result(app, session_id, &result);
-        pending_tool_content.lock().unwrap().remove(&call_id);
-    } else if !tool_call.content.is_empty() {
-        // Rare (a tool call rarely arrives non-terminal with content
-        // already attached) but cheap to handle for the same reason as the
-        // `ToolCallUpdate` branch below: don't let a later update that
-        // omits `content` read back as if there were never any output.
-        pending_tool_content
-            .lock()
-            .unwrap()
-            .insert(call_id, tool_call.content.clone());
+/// Carries out one of `TurnMapper`'s effects: the DB rows and the
+/// frontend's `chat://{session_id}/…` events.
+fn apply_effect(app: &AppHandle, session_id: &str, current: &CurrentSegment, effect: Effect) {
+    match effect {
+        Effect::Text {
+            role,
+            text,
+            new_message,
+        } => {
+            let channel = match role {
+                SegmentRole::Assistant => "chunk",
+                SegmentRole::Thinking => "thinking",
+            };
+            if new_message {
+                let _ = app.emit(&format!("chat://{session_id}/message_break"), ());
+            }
+            let _ = app.emit(&format!("chat://{session_id}/{channel}"), &text);
+            push_segment_chunk(app, session_id, current, role, &text, new_message);
+            // A usage-limit notice gets a message of its own; the banner
+            // itself comes from the prompt's error.
+            if role == SegmentRole::Assistant && super::rate_limit::is_limit_notice(&text) {
+                close_segment(app, session_id, current);
+            }
+        }
+        Effect::Image(image) => push_segment_image(app, session_id, current, &image),
+        Effect::Status(text) => push_status(app, session_id, current, &text),
+        Effect::ToolCall {
+            id,
+            title,
+            raw_input,
+        } => {
+            close_segment(app, session_id, current);
+            let _ = app.emit(
+                &format!("chat://{session_id}/tool_call"),
+                json!({ "id": &id, "name": &title, "arguments": &raw_input }),
+            );
+            persist_tool_call(app, session_id, &id, &title, &raw_input);
+        }
+        // Agents that only send a call's input or a proper title in a later
+        // `ToolCallUpdate` — see `chatEntries.ts`'s `updateToolArgs` and
+        // `updateToolTitle` for the other half.
+        Effect::ToolTitle { id, title } => {
+            let _ = app.emit(
+                &format!("chat://{session_id}/tool_call_title"),
+                json!({ "id": &id, "name": &title }),
+            );
+            let state = app.state::<AppState>();
+            db::update_tool_call(&state.db, session_id, &id, Some(&title), None);
+        }
+        Effect::ToolArgs { id, raw_input } => {
+            let _ = app.emit(
+                &format!("chat://{session_id}/tool_call_args"),
+                json!({ "id": &id, "arguments": &raw_input }),
+            );
+            let state = app.state::<AppState>();
+            db::update_tool_call(&state.db, session_id, &id, None, Some(&raw_input));
+        }
+        // No `persist_tool_call` here: the `ToolCall` for this id already
+        // persisted the assistant/tool_calls half.
+        Effect::ToolResult { id, result } => {
+            let _ = app.emit(
+                &format!("chat://{session_id}/tool_result"),
+                json!({ "id": &id, "result": &result }),
+            );
+            persist_tool_result(app, session_id, &result);
+        }
     }
-}
-
-fn emit_tool_call_update(
-    app: &AppHandle,
-    session_id: &str,
-    update: &ToolCallUpdate,
-    pending_tool_content: &PendingToolCallContent,
-) {
-    let call_id = update.tool_call_id.to_string();
-
-    // Some ACP agents don't include the tool's input in the initial
-    // `ToolCall` notification and fill it in later via an update instead —
-    // forward it live so the UI isn't stuck showing whatever (possibly
-    // nothing) the first notification happened to carry. See
-    // `chatEntries.ts`'s `updateToolArgs` for the other half.
-    if let Some(raw_input) = &update.fields.raw_input {
-        let _ = app.emit(
-            &format!("chat://{session_id}/tool_call_args"),
-            json!({ "id": &call_id, "arguments": raw_input }),
-        );
-        let state = app.state::<AppState>();
-        db::update_tool_call_args(&state.db, session_id, &call_id, raw_input);
-    }
-
-    // `content` replaces rather than extends within a single update, but
-    // across updates the last one seen is what should stick around — see
-    // `PendingToolCallContent`'s doc comment.
-    if let Some(content) = &update.fields.content {
-        pending_tool_content
-            .lock()
-            .unwrap()
-            .insert(call_id.clone(), content.clone());
-    }
-
-    let is_terminal = matches!(
-        update.fields.status,
-        Some(ToolCallStatus::Completed) | Some(ToolCallStatus::Failed)
-    );
-    if !is_terminal {
-        return;
-    }
-
-    let content = pending_tool_content
-        .lock()
-        .unwrap()
-        .remove(&call_id)
-        .unwrap_or_default();
-    let result = summarize_tool_call_content(&content);
-    let _ = app.emit(
-        &format!("chat://{session_id}/tool_result"),
-        json!({ "id": &call_id, "result": &result }),
-    );
-    // No matching `persist_tool_call` here — a `ToolCallUpdate` always
-    // follows a `ToolCall` for the same id (this is just it reaching a
-    // terminal state), and that already persisted the assistant/tool_calls
-    // half via `emit_tool_call` above.
-    persist_tool_result(app, session_id, &result);
 }
 
 /// Persists the "assistant announced this tool call" half as a real
@@ -535,27 +461,6 @@ fn persist_tool_result(app: &AppHandle, session_id: &str, result: &str) {
     );
 }
 
-pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String {
-    let parts: Vec<String> = content
-        .iter()
-        .map(|item| match item {
-            ToolCallContent::Content(c) => match &c.content {
-                ContentBlock::Text(t) => t.text.clone(),
-                ContentBlock::Image(i) => format!("[image: {}]", i.mime_type),
-                _ => "[non-text content]".to_string(),
-            },
-            ToolCallContent::Diff(d) => format!("Modified {}", d.path.display()),
-            ToolCallContent::Terminal(_) => "[terminal output not shown]".to_string(),
-            _ => "[unsupported content]".to_string(),
-        })
-        .collect();
-    if parts.is_empty() {
-        "(no output)".to_string()
-    } else {
-        parts.join("\n")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -567,19 +472,5 @@ mod tests {
         );
         assert_eq!(strip("[AI Leash, the harness…"), None);
         assert_eq!(strip("Fix bug").as_deref(), Some("Fix bug"));
-    }
-
-    use super::*;
-    use agent_client_protocol::schema::v1::TextContent;
-
-    #[test]
-    fn summarizes_mixed_tool_call_content() {
-        let content = vec![ToolCallContent::Content(
-            agent_client_protocol::schema::v1::Content::new(ContentBlock::Text(TextContent::new(
-                "hello",
-            ))),
-        )];
-        assert_eq!(summarize_tool_call_content(&content), "hello");
-        assert_eq!(summarize_tool_call_content(&[]), "(no output)");
     }
 }

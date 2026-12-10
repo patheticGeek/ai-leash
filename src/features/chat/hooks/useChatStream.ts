@@ -8,15 +8,19 @@ import { qk } from "../../../data/keys";
 import {
   appendAttachment,
   appendChunk,
+  appendStatus,
   appendThinking,
   appendToolCall,
   applyToolResult,
+  breakMessage,
   type Entry,
   messagesToEntries,
   type ToolCallArgsPayload,
   type ToolCallPayload,
+  type ToolCallTitlePayload,
   type ToolResultPayload,
   updateToolArgs,
+  updateToolTitle,
 } from "../../../lib/chatEntries";
 import { createFrameBatcher, type FrameBatcher } from "../../../lib/frameBatch";
 import type { GeneratingState } from "../../../lib/generatingQuery";
@@ -278,6 +282,18 @@ export function useChatStream(
       }),
     );
     unlistens.push(
+      listen(`chat://${sessionId}/message_break`, () => {
+        update((prev) => breakMessage(prev as Entry[]) as PanelEntry[]);
+      }),
+    );
+    unlistens.push(
+      listen<string>(`chat://${sessionId}/status`, (e) => {
+        update(
+          (prev) => appendStatus(prev as Entry[], e.payload) as PanelEntry[],
+        );
+      }),
+    );
+    unlistens.push(
       listen<Attachment>(`chat://${sessionId}/attachment`, (e) => {
         update(
           (prev) =>
@@ -305,6 +321,17 @@ export function useChatStream(
           (prev) => updateToolArgs(prev as Entry[], e.payload) as PanelEntry[],
         );
       }),
+    );
+    unlistens.push(
+      listen<ToolCallTitlePayload>(
+        `chat://${sessionId}/tool_call_title`,
+        (e) => {
+          update(
+            (prev) =>
+              updateToolTitle(prev as Entry[], e.payload) as PanelEntry[],
+          );
+        },
+      ),
     );
     unlistens.push(
       listen<{
@@ -481,6 +508,9 @@ export function useChatStream(
         follow<ToolCallPayload>("tool_call", appendToolCall);
         follow<ToolResultPayload>("tool_result", applyToolResult);
         follow<ToolCallArgsPayload>("tool_call_args", updateToolArgs);
+        follow<ToolCallTitlePayload>("tool_call_title", updateToolTitle);
+        follow<string>("status", appendStatus);
+        follow("message_break", breakMessage);
       }),
     );
 

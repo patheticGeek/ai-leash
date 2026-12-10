@@ -419,6 +419,48 @@ built-in guides. Later messages on the same connection don't repeat it, and
 it isn't added to the transcript. See [What the agent is told about its
 chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat).
 
+#### How an external agent's updates show in the chat
+
+AI Leash maps what the agent streams onto the transcript by ACP's rules
+alone, the same for every agent:
+
+- **Reply and thinking text** stream into one message per run. A run ends
+  when a tool call or the other kind of text starts, or when the agent's
+  `messageId` changes: a new `messageId` is a new message, so two messages
+  are never run together.
+- **Status lines.** An agent that tags its reply chunks with `messageId`
+  sometimes sends a chunk without one while a tool call is still running,
+  such as GitHub Copilot's `Info: <path>` after it creates a file. That
+  isn't part of the reply: it shows as a **Status** row among the turn's
+  tool calls (and folds into **Worked for** with them). An untagged chunk
+  while no tool call is running is still reply text; Copilot's end-of-turn
+  summary comes that way. A `resource_link` or embedded `resource` in a
+  reply also shows as a Status row naming it.
+- **Tool calls** take their title from later updates too, so a call that
+  opens as "Preparing file…" or "Terminal" shows its real title once the
+  agent sends it. A call's output is its `content`, or its `rawOutput` when
+  it finished without any (Copilot's file views), rather than "(no output)".
+  A failed call shows as an error, with the reason from `rawOutput` when it
+  has one.
+- **Turn ends.** Every agent is asked to end a turn that did work with a
+  short summary of what it did and what's left. How closely it follows that
+  is up to the agent: Copilot's autopilot mode ends with its own
+  `task_complete` summary, which is sometimes just "Acknowledged."
+
+Under the hood, `acp/mapping.rs`'s `TurnMapper` turns each `session/update`
+into effects (text, status, tool call, title, arguments, result), which
+`acp/events.rs` applies: DB rows and `chat://{id}/…` events
+(`chunk`, `thinking`, `message_break`, `status`, `tool_call`,
+`tool_call_title`, `tool_call_args`, `tool_result`). A status line is a
+`status` row, never sent to a model as history (`chat::history`) and
+skipped wherever the last reply is read (sub-agent results, the board's
+turn-end update). The mapper forgets running tool calls on each new prompt,
+so a call a cancelled turn never finished doesn't affect the next turn.
+Its tests replay recorded Copilot and Claude Code update sequences from
+`acp/testdata/`. On the frontend, `chatEntries.ts` adds `status` entries
+(`appendStatus`), closes a reply on a break (`breakMessage`), and renames
+calls (`updateToolTitle`).
+
 A conversation keeps its external agent's session only once something has
 been sent in it. Opening a chat that has no messages yet, such as a
 project's board chat, connects the agent but doesn't save the session, and

@@ -171,6 +171,19 @@ export function toolCallFor(
       ) : undefined,
     };
   }
+  // An agent's status line (`acp/mapping.rs`): its first line as the row,
+  // the rest (an embedded resource's text, say) as its detail.
+  if (entry.kind === "status") {
+    const [head, ...rest] = entry.content.trim().split("\n");
+    const body = rest.join("\n").trim();
+    return {
+      key,
+      name: "Status",
+      target: head,
+      status: "complete",
+      resultDetail: body ? <Markdown content={body} /> : undefined,
+    };
+  }
   if (entry.kind !== "tool") return null;
   const failed = isToolError(entry.result);
   const htmlFile =

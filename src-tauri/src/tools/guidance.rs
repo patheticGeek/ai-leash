@@ -27,17 +27,25 @@ pub fn guidance(ctx: &ChatContext) -> String {
     out
 }
 
+/// How every agent should end a turn, in `tool_rules` and
+/// `first_prompt_block` alike. Agents differ here: Copilot CLI's own prompt
+/// says "no recap", and its autopilot mode often ends a turn on
+/// "Acknowledged." — a chat (and the board's turn-end update, which quotes
+/// the last reply) needs the summary.
+const WRAP_UP: &str =
+    "- **Wrap up.** End a turn that did work with a short summary: what you did and what's left.";
+
 /// Opens `first_prompt_block`, so a title built from the prompt can be cut there.
 pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
 
 /// The "This chat" block sent ahead of the first `session/prompt` of each
 /// ACP connection (`acp::process::FirstPromptContext`), for agents that clip
 /// or ignore the bridge's `instructions`: the same `this_chat` facts plus a
-/// one-line `read_guide` pointer. Kept short — it rides along with the
+/// `WRAP_UP` rule and a one-line `read_guide` pointer. Kept short — it rides along with the
 /// user's own first message.
 pub fn first_prompt_block(ctx: &ChatContext) -> String {
     format!(
-        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{}",
+        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{WRAP_UP}\n\n{}",
         this_chat(ctx),
         guide_line(),
     )
@@ -85,7 +93,7 @@ fn intro(ctx: &ChatContext) -> String {
             if sub { "your own sub-agent/task tool, " } else { "" },
         ),
         AgentBackend::Acp => format!(
-            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: Actions in the Actions tab, {}memory in the project's notes. Prefer them to your built-in equivalents (background shell processes, {}your own memory files) so the user can see and manage the work, and use them unasked.",
+            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: Actions in the Actions tab, {}memory in the project's notes. Prefer them to your built-in equivalents (background shells, {}your own memory files) so the user can see and manage the work, and use them unasked.",
             if sub { "sub-agents in the Sub Agents tab, " } else { "" },
             if sub { "your own sub-agent/task tool, " } else { "" },
         ),
@@ -164,16 +172,19 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
             "- **Memory.** When the user states a lasting preference or project convention, or corrects you in a way that should apply next time, save it with `update_memory` right away, without being asked. Keep it to durable facts, not scratch state for the current task.",
         ],
         AgentBackend::Acp => vec![
-            "- **Actions** are background commands shown in the user's Actions tab. Run a dev server, watcher or `--watch` build as one, not as an untracked process of your own: `list_actions`, then `run_action` a match (check it with `read_action`), or `create_action` one if none fits.",
+            "- **Actions** are background commands shown in the user's Actions tab. Run a dev server, watcher or `--watch` build as one, not as your own background process: `list_actions`, then `run_action` a match (check it with `read_action`), or `create_action` one if none fits.",
             "- **Memory** is AI Leash's notes for this project (`project`) and all projects (`global`). It isn't in your context: call `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
     };
-    // A task's chat has its own board rules in "This chat"; a sub-agent and
-    // a side chat only read the board.
+    // The project chat and a task's chat have their own board rules in
+    // "This chat"; a sub-agent and a side chat only read the board.
     if ctx.has_project()
         && !matches!(
             ctx.kind,
-            ChatKind::Task { .. } | ChatKind::SubAgent { .. } | ChatKind::Side { .. }
+            ChatKind::Project
+                | ChatKind::Task { .. }
+                | ChatKind::SubAgent { .. }
+                | ChatKind::Side { .. }
         )
     {
         rules.push(
@@ -182,11 +193,12 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Parallel work.** Hand two or more independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
+            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
         );
     }
-    rules.push("- **Show documents.** After writing or reworking a doc the user should review (a spec, plan, README), `open_file` it: it opens in their side panel, Markdown rendered.");
+    rules.push("- **Show documents.** After writing a doc the user should review (spec, plan, README), `open_file` it: it opens in their side panel.");
     rules.push("- **Live facts.** `chat_info` re-checks this chat's task status and follow state.");
+    rules.push(WRAP_UP);
     rules
 }
 
@@ -510,6 +522,14 @@ mod tests {
         assert!(block.contains("set its status to `review`"));
         assert!(block.contains("other tasks, `update_task` only adds links"));
         assert!(block.contains("summarise what you changed"));
+        assert!(block.contains("**Wrap up.**"));
+    }
+
+    #[test]
+    fn every_chat_is_asked_to_wrap_up() {
+        for c in every_context() {
+            assert!(guidance(&c).contains("**Wrap up.** End a turn that did work"));
+        }
     }
 
     #[test]
