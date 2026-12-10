@@ -53,13 +53,28 @@ pub(crate) fn needs_project(what: &str) -> String {
     )
 }
 
-/// What a helper is told when its profile doesn't allow `tool`.
-pub(crate) fn profile_refusal(profile: &crate::agent_profiles::AgentProfile, tool: &str) -> String {
+/// What a helper is told when its tool limits don't allow `tool`.
+pub(crate) fn helper_refusal(helper: &crate::helpers::HelperSpec, tool: &str) -> String {
+    let who = helper
+        .role
+        .as_deref()
+        .map(|r| format!("the {r} helper"))
+        .unwrap_or_else(|| "this helper".into());
     format!(
-        "The `{}` helper profile doesn't allow `{tool}`. Do the job with the tools you have, and put what you'd have done with `{tool}` in your result for the chat that spawned you.",
-        profile.name
+        "`{tool}` isn't allowed for {who}: the chat that started you limited its tools. Do the job with the tools you have, and say in your reply what you'd have done with `{tool}`."
     )
 }
+
+/// The tools a chat manages its helpers with — not offered to helpers
+/// themselves or to side chats.
+pub(crate) const SUB_AGENT_TOOLS: &[&str] = &[
+    "spawn_sub_agent",
+    "message_sub_agent",
+    "close_sub_agent",
+    "list_sub_agents",
+    "read_sub_agent",
+    "list_agent_options",
+];
 
 /// The Actions tools (`action_tools`), which need a project.
 pub(crate) const ACTION_TOOLS: &[&str] = &[
@@ -152,20 +167,21 @@ pub async fn execute_tool(
 
     // Not offered to a side chat (`ChatContext::allows_sub_agents`), but an
     // agent may still call a name it remembers.
-    if matches!(
-        name,
-        "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
-    ) && crate::db::side_chat_main(&state.db, session_id).is_some()
-    {
-        return Err("A side chat can't spawn or manage sub-agents.".into());
+    if SUB_AGENT_TOOLS.contains(&name) {
+        if crate::db::side_chat_main(&state.db, session_id).is_some() {
+            return Err("A side chat can't spawn or manage helpers.".into());
+        }
+        if crate::db::is_sub_agent(&state.db, session_id) {
+            return Err("A helper can't start or manage helpers of its own. Put what you'd hand off in your reply to the chat that started you.".into());
+        }
     }
 
-    // A helper profile's tool rules (`agent_profiles::ToolRules`), from the
-    // snapshot stored when the sub-agent was spawned. Checked here, not only
-    // in the offered list, since an agent may call a name it remembers.
-    if let Some(profile) = crate::db::sub_agent_profile(&state.db, session_id) {
-        if !profile.tools.allows_tool(name) {
-            return Err(profile_refusal(&profile, name));
+    // A helper's tool limits (`helpers::ToolRules`), as the spawning chat
+    // set them. Checked here, not only in the offered list, since an agent
+    // may call a name it remembers.
+    if let Some(helper) = crate::db::sub_agent_helper(&state.db, session_id) {
+        if !helper.tools.allows_tool(name) {
+            return Err(helper_refusal(&helper, name));
         }
     }
 
@@ -185,11 +201,11 @@ pub async fn execute_tool(
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
         }
+        "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, session_id, args),
+        "close_sub_agent" => sub_agent_tools::close_sub_agent(app, state, session_id, args),
         "list_sub_agents" => sub_agent_tools::list_sub_agents(state, session_id),
         "read_sub_agent" => sub_agent_tools::read_sub_agent(state, session_id, args),
-        "list_agent_options" => {
-            sub_agent_tools::list_agent_options(state, session_id, backend.native()).await
-        }
+        "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,
         "load_skill" => memory_tools::load_skill(state, session_id, &root, args),
         "read_guide" => guides::read_guide(args),
         "open_file" => open_file::open_file(app, state.inner(), session_id, &root, args),

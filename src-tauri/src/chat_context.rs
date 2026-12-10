@@ -7,8 +7,8 @@
 //! (`acp::discovery::mcp_servers_for`, which hands it over as JSON in
 //! `mcp_bridge::CHAT_CONTEXT_ENV`).
 
-use crate::agent_profiles::{AgentProfile, ToolRules};
 use crate::db::{self, Db};
+use crate::helpers::{HelperSpec, ToolRules};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -38,12 +38,13 @@ pub enum ChatKind {
     /// A board task's own chat. Whether it has its own worktree is
     /// `ChatContext::in_worktree`.
     Task { number: i64, title: String },
-    /// A one-shot sub-agent; `parent` is the conversation that spawned it,
-    /// `profile` the helper profile it runs as (`agent_profiles`), if any.
+    /// A helper (`crate::helpers`): a long-lived sub-agent; `parent` is the
+    /// conversation that spawned it, `helper` what that chat said about it
+    /// (role, instructions, tool limits), if anything.
     SubAgent {
         parent: String,
         #[serde(default)]
-        profile: Option<Box<AgentProfile>>,
+        helper: Option<Box<HelperSpec>>,
     },
     /// A throwaway chat for a side question (`db::ensure_side_chat`), opened
     /// from `main`. `main_label` names that chat for the guidance: "the
@@ -76,18 +77,18 @@ impl ChatContext {
         !matches!(self.kind, ChatKind::SubAgent { .. } | ChatKind::Side { .. })
     }
 
-    /// The tool rules of the helper profile this chat runs as; `None` for
-    /// anything but a sub-agent spawned with a restricted profile.
+    /// The tool limits the spawning chat gave this helper; `None` for
+    /// anything but a helper spawned with some.
     pub fn tool_rules(&self) -> Option<&ToolRules> {
         match &self.kind {
             ChatKind::SubAgent {
-                profile: Some(p), ..
-            } if !p.tools.is_unrestricted() => Some(&p.tools),
+                helper: Some(h), ..
+            } if !h.tools.is_unrestricted() => Some(&h.tools),
             _ => None,
         }
     }
 
-    /// Whether this chat may call `tool` at all under its helper profile.
+    /// Whether this chat may call `tool` at all under its helper's limits.
     pub fn allows_tool(&self, tool: &str) -> bool {
         self.tool_rules().is_none_or(|r| r.allows_tool(tool))
     }
@@ -128,8 +129,8 @@ impl ChatContext {
                 let parent = db::sub_agent_parent(db, session_id).unwrap_or_default();
                 // A sub-agent works in its parent's checkout.
                 let checkout = db::conversation_worktree(db, &parent);
-                let profile = db::sub_agent_profile(db, session_id).map(Box::new);
-                (ChatKind::SubAgent { parent, profile }, checkout)
+                let helper = db::sub_agent_helper(db, session_id).map(Box::new);
+                (ChatKind::SubAgent { parent, helper }, checkout)
             }
             Some("side") => {
                 let main = db::side_chat_main(db, session_id).unwrap_or_default();
@@ -262,7 +263,7 @@ mod tests {
             ctx.kind,
             ChatKind::SubAgent {
                 parent: "task-chat".into(),
-                profile: None,
+                helper: None,
             }
         );
         assert!(ctx.in_worktree);

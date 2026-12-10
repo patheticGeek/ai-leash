@@ -139,10 +139,11 @@ pub fn tool_definitions(
     }
 
     if chat.allows_sub_agents() {
-        let profiles = crate::agent_profiles::effective(project);
         if let Value::Array(arr) = &mut tools {
             for definition in [
-                sub_agent_tools::spawn_sub_agent_def(&profiles),
+                sub_agent_tools::spawn_sub_agent_def(),
+                sub_agent_tools::message_sub_agent_def(),
+                sub_agent_tools::close_sub_agent_def(),
                 sub_agent_tools::list_sub_agents_def(),
                 sub_agent_tools::read_sub_agent_def(),
                 sub_agent_tools::list_agent_options_def(),
@@ -185,8 +186,8 @@ pub fn tool_definitions(
                 json!({ "type": "function", "function": attach_project::attach_to_project_def() }),
             );
         }
-        // A helper profile's tool rules: what it may not call isn't offered
-        // (and `execute_tool` refuses it anyway).
+        // A helper's tool limits: what it may not call isn't offered (and
+        // `execute_tool` refuses it anyway).
         arr.retain(|t| {
             t["function"]["name"]
                 .as_str()
@@ -231,19 +232,23 @@ mod tests {
             .collect()
     }
 
-    fn helper(name: &str) -> ChatKind {
+    fn helper(allow: &[&str], deny: &[&str]) -> ChatKind {
         ChatKind::SubAgent {
             parent: "p".into(),
-            profile: crate::agent_profiles::builtins()
-                .into_iter()
-                .find(|p| p.name == name)
-                .map(Box::new),
+            helper: Some(Box::new(crate::helpers::HelperSpec {
+                role: Some("reviewer".into()),
+                instructions: String::new(),
+                tools: crate::helpers::ToolRules {
+                    allow: allow.iter().map(|s| s.to_string()).collect(),
+                    deny: deny.iter().map(|s| s.to_string()).collect(),
+                },
+            })),
         }
     }
 
     #[test]
-    fn a_helper_profile_is_only_offered_the_tools_it_allows() {
-        let planner = names(helper("planner"));
+    fn a_helper_is_only_offered_the_tools_it_allows() {
+        let read_only = names(helper(&["read"], &[]));
         for kept in [
             "read_file",
             "grep",
@@ -253,7 +258,7 @@ mod tests {
             "list_tasks",
             "list_actions",
         ] {
-            assert!(planner.iter().any(|n| n == kept), "{kept}: {planner:?}");
+            assert!(read_only.iter().any(|n| n == kept), "{kept}: {read_only:?}");
         }
         for dropped in [
             "edit_file",
@@ -264,42 +269,36 @@ mod tests {
             "create_action",
         ] {
             assert!(
-                !planner.iter().any(|n| n == dropped),
-                "{dropped}: {planner:?}"
+                !read_only.iter().any(|n| n == dropped),
+                "{dropped}: {read_only:?}"
             );
         }
-        let reviewer = names(helper("reviewer"));
+        let reviewer = names(helper(&["read", "execute"], &["edit"]));
         assert!(reviewer.iter().any(|n| n == "shell"));
         assert!(!reviewer.iter().any(|n| n == "edit_file"));
-        // An unrestricted profile gets what any sub-agent gets.
+        // No limits: what any helper gets.
         assert_eq!(
-            names(helper("implementer")),
+            names(helper(&[], &[])),
             names(ChatKind::SubAgent {
                 parent: "p".into(),
-                profile: None
+                helper: None
             })
         );
     }
 
     #[test]
-    fn spawn_sub_agent_lists_the_helper_profiles() {
-        let tools = tool_definitions(None, &[], &ctx(ChatKind::Plain));
-        let spawn = tools
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|t| t["function"]["name"] == "spawn_sub_agent")
-            .unwrap();
-        let description = spawn["function"]["description"].as_str().unwrap();
-        for name in ["planner", "implementer", "tester", "reviewer"] {
-            assert!(description.contains(&format!("`{name}`")), "{description}");
+    fn a_chat_manages_its_helpers_but_a_helper_doesnt() {
+        let chat = names(ChatKind::Plain);
+        for tool in crate::tools::SUB_AGENT_TOOLS {
+            assert!(chat.iter().any(|n| n == tool), "{tool}");
         }
-        assert!(spawn["function"]["parameters"]["properties"]["profile"].is_object());
-        assert!(
-            spawn["function"]["parameters"]["properties"]["tasks"]["items"]["properties"]
-                ["profile"]
-                .is_object()
-        );
+        let sub = names(ChatKind::SubAgent {
+            parent: "p".into(),
+            helper: None,
+        });
+        for tool in crate::tools::SUB_AGENT_TOOLS {
+            assert!(!sub.iter().any(|n| n == tool), "{tool}");
+        }
     }
 
     fn board(kind: ChatKind) -> Vec<String> {
@@ -317,7 +316,7 @@ mod tests {
         };
         let sub = ChatKind::SubAgent {
             parent: "p".into(),
-            profile: None,
+            helper: None,
         };
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub.clone()] {
             assert_eq!(
@@ -349,7 +348,7 @@ mod tests {
             ChatKind::Plain,
             ChatKind::SubAgent {
                 parent: "p".into(),
-                profile: None,
+                helper: None,
             },
         ] {
             assert!(!has(kind.clone()), "{kind:?}");
@@ -364,7 +363,7 @@ mod tests {
         };
         let sub = ChatKind::SubAgent {
             parent: "p".into(),
-            profile: None,
+            helper: None,
         };
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub] {
             assert!(
@@ -396,7 +395,7 @@ mod tests {
         }
         let sub = names_for(&loose(ChatKind::SubAgent {
             parent: "p".into(),
-            profile: None,
+            helper: None,
         }));
         assert!(!sub.contains(&"attach_to_project".to_string()), "{sub:?}");
         assert!(!sub.contains(&"list_tasks".to_string()), "{sub:?}");

@@ -100,46 +100,25 @@ pub fn get_root_path(state: &AppState) -> Result<PathBuf, String> {
 }
 
 /// The top-level conversation `session_id` belongs to: its parent if it's a
-/// running sub-agent (see `AppState::sub_agent_parents`), else itself.
+/// helper (see `AppState::sub_agent_parents`, filled from the database the
+/// first time a helper is asked about in this run), else itself.
 /// Sub-agents are capped one level deep, and `conversation_roots` is keyed by
 /// top-level id, so one hop is always enough.
 pub fn top_level_session_id(state: &AppState, session_id: &str) -> String {
-    state
-        .sub_agent_parents
-        .lock()
-        .unwrap()
-        .get(session_id)
-        .cloned()
-        .unwrap_or_else(|| session_id.to_string())
-}
-
-/// Ties a running sub-agent to its parent in `AppState::sub_agent_parents`
-/// for as long as it lives — dropping it (normal finish, error, cancel, or a
-/// panic unwinding the task) removes the entry, so no exit path can leak one.
-pub struct SubAgentLink {
-    app: AppHandle,
-    sub_session_id: String,
-}
-
-impl SubAgentLink {
-    pub fn new(app: &AppHandle, parent_session_id: &str, sub_session_id: &str) -> Self {
-        app.state::<AppState>()
-            .sub_agent_parents
-            .lock()
-            .unwrap()
-            .insert(sub_session_id.to_string(), parent_session_id.to_string());
-        Self {
-            app: app.clone(),
-            sub_session_id: sub_session_id.to_string(),
-        }
+    if let Some(parent) = state.sub_agent_parents.lock().unwrap().get(session_id) {
+        return parent.clone();
     }
-}
-
-impl Drop for SubAgentLink {
-    fn drop(&mut self) {
-        if let Ok(mut parents) = self.app.state::<AppState>().sub_agent_parents.lock() {
-            parents.remove(&self.sub_session_id);
+    // A helper lives on across restarts, so its parent is on its row too.
+    match db::sub_agent_parent(&state.db, session_id) {
+        Some(parent) => {
+            state
+                .sub_agent_parents
+                .lock()
+                .unwrap()
+                .insert(session_id.to_string(), parent.clone());
+            parent
         }
+        None => session_id.to_string(),
     }
 }
 

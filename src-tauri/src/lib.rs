@@ -1,6 +1,5 @@
 mod acp;
 mod actions;
-mod agent_profiles;
 mod attachments;
 mod backend;
 #[cfg(test)]
@@ -16,6 +15,7 @@ mod env;
 mod file_context;
 mod fonts;
 mod git;
+mod helpers;
 pub mod mcp_bridge;
 mod mentions;
 mod paths;
@@ -133,9 +133,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            agent_profiles::list_agent_profiles,
-            agent_profiles::save_global_agent_profile,
-            agent_profiles::delete_global_agent_profile,
             commands::set_project_root,
             commands::get_project_root,
             commands::set_conversation_root,
@@ -200,6 +197,8 @@ pub fn run() {
             chat::history::set_conversation_backend,
             chat::clear_conversation,
             chat::history::list_sub_agents,
+            chat::history::open_sub_agent,
+            chat::history::close_sub_agent,
             chat::history::delete_sub_agent,
             chat::history::list_conversations,
             chat::history::list_projects,

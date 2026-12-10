@@ -1,7 +1,6 @@
 mod agent_loop;
 pub(crate) mod history;
 pub(crate) mod queue;
-mod sub_agents;
 
 use crate::backend::{self, NativeBackend};
 use crate::db;
@@ -19,7 +18,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 // plain re-export is enough here since nothing needs to name these through
 // `generate_handler!`.
 pub(crate) use agent_loop::{push_message, remember_in_memory, start_streaming_message};
-pub(crate) use sub_agents::{record_sub_agent_result, run_sub_agent};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ChatMessage {
@@ -69,10 +67,49 @@ pub(crate) fn set_generating(app: &AppHandle, session_id: &str, active: bool, au
             }
         }
     }
+    helper_turn(app, session_id, active);
     let _ = app.emit(
         "chat://generating",
         json!({ "sessionId": session_id, "active": active, "autonomous": autonomous }),
     );
+}
+
+/// How long an open helper waits for its next message before its
+/// connection (an ACP agent's subprocess) is dropped; the next message
+/// reconnects and resumes it.
+const HELPER_SLEEP_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// A helper's turn started or ended: its `lifecycle` follows ("running" /
+/// "idle", for the Sub Agents tab), and once it has been idle for
+/// `HELPER_SLEEP_AFTER` its connection goes to sleep.
+fn helper_turn(app: &AppHandle, session_id: &str, active: bool) {
+    let state = app.state::<AppState>();
+    let owner = crate::commands::top_level_session_id(&state, session_id);
+    if owner == session_id || !crate::db::is_open_sub_agent(&state.db, session_id) {
+        return;
+    }
+    let lifecycle = if active { "running" } else { "idle" };
+    crate::db::set_sub_agent_lifecycle(&state.db, session_id, lifecycle);
+    crate::tools::sub_agent_tools::emit_agent_lifecycle(app, session_id, &owner, lifecycle);
+    let turn = {
+        let mut turns = state.helper_turns.lock().unwrap();
+        let n = turns.entry(session_id.to_string()).or_insert(0);
+        *n += 1;
+        *n
+    };
+    if active {
+        return;
+    }
+    let app = app.clone();
+    let id = session_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(HELPER_SLEEP_AFTER).await;
+        let state = app.state::<AppState>();
+        let unchanged = state.helper_turns.lock().unwrap().get(&id) == Some(&turn);
+        if unchanged && !is_generating(&state, &id) {
+            crate::backend::disconnect(&state, &id);
+        }
+    });
 }
 
 /// Drops `session_id`'s live connection (`backend::disconnect`) so its next
@@ -310,6 +347,7 @@ pub(crate) mod tests {
             project_root: Mutex::new(None),
             conversation_roots: Mutex::new(HashMap::new()),
             sub_agent_parents: Mutex::new(HashMap::new()),
+            helper_turns: Mutex::new(HashMap::new()),
             ptys: Mutex::new(HashMap::new()),
             terminals: Default::default(),
             chat_sessions: Mutex::new(HashMap::new()),
@@ -338,6 +376,26 @@ pub(crate) mod tests {
             runs: Default::default(),
             reconnect_after_turn: Mutex::new(HashSet::new()),
         }
+    }
+
+    #[test]
+    fn a_helper_finds_its_parent_after_a_restart() {
+        let state = test_state();
+        crate::db::record_sub_agent_started(&state.db, "helper", "conv-1", "d", "m", None);
+        // Nothing in memory: read from its row, then cached.
+        assert_eq!(
+            crate::commands::top_level_session_id(&state, "helper"),
+            "conv-1"
+        );
+        assert_eq!(
+            state
+                .sub_agent_parents
+                .lock()
+                .unwrap()
+                .get("helper")
+                .map(String::as_str),
+            Some("conv-1")
+        );
     }
 
     #[test]

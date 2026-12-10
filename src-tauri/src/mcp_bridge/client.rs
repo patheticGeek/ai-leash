@@ -117,22 +117,18 @@ fn initialize_result(req: &Value, root: &Path, chat: &ChatContext) -> Value {
     })
 }
 
-/// Offered to every chat but sub-agents, which can't spawn their own.
-const SUB_AGENT_TOOLS: &[&str] = &[
-    "spawn_sub_agent",
-    "list_sub_agents",
-    "read_sub_agent",
-    "list_agent_options",
-];
+// Offered to every chat but helpers (which can't start their own) and
+// side chats.
+use crate::tools::SUB_AGENT_TOOLS;
 
 fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
     let mut tools = vec![];
     if chat.allows_sub_agents() {
         tools.extend(
             [
-                sub_agent_tools::spawn_sub_agent_def(&crate::agent_profiles::effective(
-                    project_scope(root, chat),
-                )),
+                sub_agent_tools::spawn_sub_agent_def(),
+                sub_agent_tools::message_sub_agent_def(),
+                sub_agent_tools::close_sub_agent_def(),
                 sub_agent_tools::list_sub_agents_def(),
                 sub_agent_tools::read_sub_agent_def(),
                 sub_agent_tools::list_agent_options_def(),
@@ -295,13 +291,13 @@ fn tools_call_result(
         // process answers itself; relayed ones are checked again in the app.
         refused if !chat.allows_tool(refused) => Err(match &chat.kind {
             ChatKind::SubAgent {
-                profile: Some(profile),
+                helper: Some(helper),
                 ..
-            } => crate::tools::profile_refusal(profile, refused),
+            } => crate::tools::helper_refusal(helper, refused),
             _ => format!("`{refused}` isn't allowed in this chat"),
         }),
         sub if SUB_AGENT_TOOLS.contains(&sub) && !chat.allows_sub_agents() => {
-            Err("this chat can't spawn or manage sub-agents: sub-agents and side chats don't get them".to_string())
+            Err("this chat can't start or manage helpers: helpers and side chats don't get them".to_string())
         }
         main if main_chat::MAIN_CHAT_TOOLS.contains(&main) => {
             if chat.is_side_chat() {
@@ -333,7 +329,8 @@ fn tools_call_result(
         "list_skills" => list_skills_tool(project_scope(root, chat)),
         "read_guide" => guides::read_guide(&arguments),
         "update_memory" => update_memory_tool(root, &arguments),
-        "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
+        "spawn_sub_agent" | "message_sub_agent" | "close_sub_agent" | "list_sub_agents"
+        | "read_sub_agent" | "list_agent_options"
         | "create_action" | "run_action" | "stop_action" | "list_actions" | "read_action"
         // Live from the app: the env-var context is a connect-time snapshot.
         | "chat_info"
@@ -463,7 +460,7 @@ mod tests {
                 number: 12345,
                 title: "A fairly long task title, as titles on a real board tend to get".into(),
             },
-            ChatKind::SubAgent { parent: "p".into(), profile: None },
+            ChatKind::SubAgent { parent: "p".into(), helper: None },
             ChatKind::Side {
                 main: "m".into(),
                 main_label: "the chat of Task 12345, *A fairly long task title, as titles on a real board tend to get*".into(),
@@ -586,15 +583,18 @@ mod tests {
     }
 
     #[test]
-    fn a_helper_profile_limits_the_listed_and_answered_tools() {
+    fn a_helpers_tool_limits_apply_to_the_listed_and_answered_tools() {
         let root = Path::new("/nonexistent/ai-leash-test");
-        let planner = crate::agent_profiles::builtins()
-            .into_iter()
-            .find(|p| p.name == "planner")
-            .unwrap();
         let chat = with_kind(ChatKind::SubAgent {
             parent: "p".into(),
-            profile: Some(Box::new(planner)),
+            helper: Some(Box::new(crate::helpers::HelperSpec {
+                role: Some("planner".into()),
+                instructions: String::new(),
+                tools: crate::helpers::ToolRules {
+                    allow: vec!["read".into()],
+                    deny: vec![],
+                },
+            })),
         });
         let listed: Vec<String> = tools_list_result(root, &chat)["tools"]
             .as_array()
@@ -637,12 +637,12 @@ mod tests {
         let (err, text) = call("update_memory");
         assert!(err);
         assert!(
-            text.contains("`planner` helper profile doesn't allow `update_memory`"),
+            text.contains("`update_memory` isn't allowed for the planner helper"),
             "{text}"
         );
         let (err, text) = call("run_action");
         assert!(err);
-        assert!(text.contains("doesn't allow"), "{text}");
+        assert!(text.contains("isn't allowed"), "{text}");
         let (err, _) = call("read_guide");
         assert!(err, "no topic given, but it's the tool's own error");
     }
@@ -671,7 +671,7 @@ mod tests {
         );
         let sub = ChatKind::SubAgent {
             parent: "p".into(),
-            profile: None,
+            helper: None,
         };
         let (err, text) = call(sub.clone(), "update_task");
         assert!(err);
@@ -775,7 +775,7 @@ mod tests {
 
         let sub = loose(ChatKind::SubAgent {
             parent: "p".into(),
-            profile: None,
+            helper: None,
         });
         assert!(!names(&sub).contains(&"attach_to_project".to_string()));
         assert!(call(&sub, "attach_to_project", json!({})).contains("not its sub-agents"));

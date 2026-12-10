@@ -128,23 +128,23 @@ fn this_chat(ctx: &ChatContext) -> String {
                  - Work outside this task's scope goes on the board as new tasks (`create_tasks`), not here."
             )
         }
-        ChatKind::SubAgent { profile, .. } => {
+        ChatKind::SubAgent { helper, .. } => {
+            let role = helper
+                .as_ref()
+                .and_then(|h| h.role.as_deref())
+                .map(|r| format!(" as its **{r}**"))
+                .unwrap_or_default();
             let mut out = format!(
-                "You are a sub-agent: a one-shot job for the chat that spawned you, {in_project}, working in {shared_checkout}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
+                "You are a helper that a chat started{role}, {in_project}, working in {shared_checkout}. You're long-lived: each reply you finish is sent to that chat automatically, and it (or the user, writing here directly) may answer, give you more work, or close you. So end every turn with a complete, self-contained reply: your result, or a clear question when you need a decision. You can't start helpers of your own.",
             );
-            if let Some(profile) = profile {
-                out.push_str(&format!(
-                    "\n\nYou run as the **{}** helper: {}",
-                    profile.name, profile.description
-                ));
-                if let Some(rules) = profile.tools.describe() {
+            if let Some(helper) = helper {
+                if let Some(rules) = helper.tools.describe() {
                     out.push_str(&format!("\n\n{rules}"));
                 }
-                if !profile.instructions.trim().is_empty() {
+                if !helper.instructions.trim().is_empty() {
                     out.push_str(&format!(
-                        "\n\n## Instructions for the {} helper\n\n{}",
-                        profile.name,
-                        profile.instructions.trim()
+                        "\n\n## Your instructions\n\n{}",
+                        helper.instructions.trim()
                     ));
                 }
             }
@@ -201,7 +201,7 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently; give planning, implementing, testing or reviewing a helper `profile` (`list_agent_options` lists them). Results arrive on their own; don't poll `list_sub_agents`.",
+            "- **Helpers.** Hand independent parts of a request to `spawn_sub_agent` in one call; give each a `role`, and `instructions` or `tools: [\"read\"]` if useful. Helpers stay open: replies arrive here on their own; answer with `message_sub_agent`, and `close_sub_agent` when done.",
         );
     }
     rules.push("- **Show documents.** After writing or reworking a doc the user should review (a spec, plan, README), `open_file` it: it opens in their side panel, Markdown rendered.");
@@ -251,7 +251,7 @@ mod tests {
             task(),
             ChatKind::SubAgent {
                 parent: "p".into(),
-                profile: None,
+                helper: None,
             },
             side(),
             ChatKind::Projectless,
@@ -273,7 +273,7 @@ mod tests {
                     loose(
                         ChatKind::SubAgent {
                             parent: "p".into(),
-                            profile: None,
+                            helper: None,
                         },
                         b,
                     ),
@@ -289,7 +289,7 @@ mod tests {
             ChatKind::Plain => "It has no role on the board",
             ChatKind::Project => "This is the project chat of",
             ChatKind::Task { .. } => "This is the chat of Task ",
-            ChatKind::SubAgent { .. } => "You are a sub-agent",
+            ChatKind::SubAgent { .. } => "You are a helper that a chat started",
             ChatKind::Side { .. } => "This is a side chat",
             ChatKind::Projectless => "This chat belongs to no project",
         }
@@ -438,7 +438,13 @@ mod tests {
     fn guidance_only_names_real_tools() {
         // Every backticked identifier that looks like a tool name must be one
         // this guidance's agent actually has.
-        let sub_agents = ["spawn_sub_agent", "list_agent_options", "list_sub_agents"];
+        let sub_agents = [
+            "spawn_sub_agent",
+            "message_sub_agent",
+            "close_sub_agent",
+            "list_agent_options",
+            "list_sub_agents",
+        ];
         let native = [
             "list_dir",
             "grep",
@@ -491,20 +497,28 @@ mod tests {
     }
 
     #[test]
-    fn a_helper_is_told_its_profile_instructions_and_limits() {
-        let planner = crate::agent_profiles::builtins().remove(0);
+    fn a_helper_is_told_its_role_instructions_and_limits() {
+        let spec = crate::helpers::HelperSpec {
+            role: Some("planner".into()),
+            instructions: "Plan; don't implement.".into(),
+            tools: crate::helpers::ToolRules {
+                allow: vec!["read".into()],
+                deny: vec![],
+            },
+        };
         for backend in [AgentBackend::Native, AgentBackend::Acp] {
             let c = ctx(
                 ChatKind::SubAgent {
                     parent: "p".into(),
-                    profile: Some(Box::new(planner.clone())),
+                    helper: Some(Box::new(spec.clone())),
                 },
                 backend,
             );
             // In the guidance and in an ACP agent's first prompt alike.
             for text in [guidance(&c), first_prompt_block(&c)] {
-                assert!(text.contains("You run as the **planner** helper"), "{text}");
-                assert!(text.contains("You plan; you don't implement."), "{text}");
+                assert!(text.contains("started as its **planner**"), "{text}");
+                assert!(text.contains("long-lived"), "{text}");
+                assert!(text.contains("Plan; don't implement."), "{text}");
                 assert!(
                     text.contains("You may only use these tools or tool groups: read."),
                     "{text}"
@@ -514,11 +528,11 @@ mod tests {
         let plain = guidance(&ctx(
             ChatKind::SubAgent {
                 parent: "p".into(),
-                profile: None,
+                helper: None,
             },
             AgentBackend::Native,
         ));
-        assert!(!plain.contains("helper:"));
+        assert!(!plain.contains("Your instructions"));
     }
 
     #[test]
@@ -583,7 +597,7 @@ mod tests {
             for kind in [
                 ChatKind::SubAgent {
                     parent: "p".into(),
-                    profile: None,
+                    helper: None,
                 },
                 side(),
             ] {

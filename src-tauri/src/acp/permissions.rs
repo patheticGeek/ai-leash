@@ -35,12 +35,12 @@ pub(super) async fn bridge_acp_permission(
     };
 
     let state = app.state::<AppState>();
-    // A helper profile's tool rules: ACP's permission request is the only
-    // point where AI Leash sees the agent's own tool calls, so a kind the
-    // profile doesn't allow is rejected here without asking the user.
-    if let Some(profile) = crate::db::sub_agent_profile(&state.db, session_id) {
+    // A helper's tool limits: ACP's permission request is the only point
+    // where AI Leash sees the agent's own tool calls, so a kind the helper
+    // isn't allowed is rejected here without asking the user.
+    if let Some(helper) = crate::db::sub_agent_helper(&state.db, session_id) {
         let kind_name = fields.kind.as_ref().map(acp_kind_name).unwrap_or("other");
-        if !profile.tools.allows_acp_kind(kind_name) {
+        if !helper.tools.allows_acp_kind(kind_name) {
             return match select_reject_option(&request.options) {
                 Some(option_id) => {
                     RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option_id))
@@ -88,7 +88,7 @@ fn execute_command(raw_input: Option<&serde_json::Value>, title: &str) -> String
         })
 }
 
-/// An ACP `ToolKind`'s wire name, as `agent_profiles::group_for_acp_kind`
+/// An ACP `ToolKind`'s wire name, as `helpers::group_for_acp_kind`
 /// reads it.
 fn acp_kind_name(kind: &ToolKind) -> &'static str {
     match kind {
@@ -203,7 +203,10 @@ mod tests {
             option("reject-always", PermissionOptionKind::RejectAlways),
             option("reject-once", PermissionOptionKind::RejectOnce),
         ];
-        assert_eq!(select_reject_option(&options).unwrap().to_string(), "reject-once");
+        assert_eq!(
+            select_reject_option(&options).unwrap().to_string(),
+            "reject-once"
+        );
         let allow_only = vec![option("allow-once", PermissionOptionKind::AllowOnce)];
         assert!(select_reject_option(&allow_only).is_none());
         assert_eq!(acp_kind_name(&ToolKind::Edit), "edit");
