@@ -347,6 +347,43 @@ of matching files, each with the folder it is in, while the box has text.
 Files ignored by git (and `node_modules`, `target`, `dist`, `.git`) are left
 out, and the list stops at 200 matches. Clear the box to return to the tree.
 
+#### Git status
+
+In a git checkout, each row shows what git thinks of it, so you can see at a
+glance what the agent (or you) changed:
+
+| Marker | Meaning |
+| --- | --- |
+| **M** (amber) | Modified |
+| **A** (green) | Added — new and staged |
+| **U** (green) | Untracked — new, not staged yet |
+| **R** (green) | Renamed |
+| **D** (red) | Deleted |
+| **C** (red) | Conflicted — a merge or rebase left conflict markers |
+
+Hover a letter to see its name, and whether the change is staged. A folder
+that holds changes, however deep, gets a small grey dot, so changes can be
+found with the tree collapsed. A deleted file is no longer on disk, so it
+has no row of its own; its folder still gets the dot. Files and folders git
+ignores are greyed out, but you can still open and browse them.
+(`node_modules`, `target`, `dist` and `.git` stay hidden, as before.)
+
+The markers follow the checkout the conversation is working in, a task's
+worktree as well as the main checkout, and show only the part of the repo
+that checkout covers. A folder that isn't in a git repository shows no
+markers. They stay up to date on their own: when files change on disk,
+after you stage, commit or switch branches (in the app's terminal or
+anywhere else), and when an agent's turn ends.
+
+Under the hood each refresh is a single `git status --porcelain=v2 -z
+--ignored=matching` for the whole checkout (`git_status.rs`), run off the
+main thread and throttled to at most one every half second while files keep
+changing, never one per file. It runs with `--no-optional-locks` so it never
+writes `.git/index` itself, which the file watcher would otherwise see as
+another change. A task worktree's git dir lives in the main repository's
+`.git/worktrees/`, outside the checkout, so the file watcher watches that
+folder too and refreshes the status when its `index` or `HEAD` changes.
+
 ### File editor
 
 Opening a file adds it as a tab in the right-hand panel. Use the editor to

@@ -283,6 +283,15 @@ fn git_dir(root: &Path) -> Result<PathBuf, String> {
     })
 }
 
+/// `root`'s git dir as an absolute path (`--absolute-git-dir`), or `None`
+/// outside a repo. For a linked worktree that's its own
+/// `.git/worktrees/<name>` in the main repo, holding its `index` and `HEAD`.
+pub fn absolute_git_dir(root: &Path) -> Option<PathBuf> {
+    run_git(root, &["rev-parse", "--absolute-git-dir"])
+        .ok()
+        .map(PathBuf::from)
+}
+
 /// Whether a watcher event on a git dir is `HEAD` actually moving. `git
 /// checkout` never edits `HEAD` in place — it writes `HEAD.lock` and renames
 /// it over `HEAD` — so the events to look for are creates/renames/writes
