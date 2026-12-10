@@ -134,9 +134,16 @@ fn this_chat(ctx: &ChatContext) -> String {
                 .and_then(|h| h.role.as_deref())
                 .map(|r| format!(" as its **{r}**"))
                 .unwrap_or_default();
-            let mut out = format!(
-                "You are a helper that a chat started{role}, {in_project}, working in {shared_checkout}. You're long-lived: each reply you finish is sent to that chat automatically, and it (or the user, writing here directly) may answer, give you more work, or close you. So end every turn with a complete, self-contained reply: your result, or a clear question when you need a decision. You can't start helpers of your own.",
-            );
+            let long_lived = helper.as_ref().is_some_and(|h| h.long_lived);
+            let mut out = if long_lived {
+                format!(
+                    "You are a helper that a chat started{role}, {in_project}, working in {shared_checkout}. You're long-lived: each reply you finish is sent to that chat automatically, and it (or the user, writing here directly) may answer, give you more work, or close you. So end every turn with a complete, self-contained reply: your result, or a clear question when you need a decision. You can't start helpers of your own.",
+                )
+            } else {
+                format!(
+                    "You are a one-shot sub-agent that a chat started{role}, {in_project}, working in {shared_checkout}. Do the task you're given, then end with your final reply: it is your result, sent to that chat, and then you're closed, so nobody can answer a question from you. Make it complete and self-contained; where something is unclear, decide sensibly and say what you assumed. You can't start sub-agents of your own.",
+                )
+            };
             if let Some(helper) = helper {
                 if let Some(rules) = helper.tools.describe() {
                     out.push_str(&format!("\n\n{rules}"));
@@ -201,7 +208,7 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Helpers.** Hand independent parts of a request to `spawn_sub_agent` in one call; give each a `role`, and `instructions` or `tools: [\"read\"]` if useful. Helpers stay open: replies arrive here on their own; answer with `message_sub_agent`, and `close_sub_agent` when done.",
+            "- **Sub-agents.** Hand independent parts of a request to `spawn_sub_agent` in one call (one-shot; results arrive on their own). Use `start_helper` for one to work with over rounds (`message_sub_agent`, then `close_sub_agent`). Give each a `role`, and `tools: [\"read\"]` if useful.",
         );
     }
     rules.push("- **Show documents.** After writing or reworking a doc the user should review (a spec, plan, README), `open_file` it: it opens in their side panel, Markdown rendered.");
@@ -289,7 +296,7 @@ mod tests {
             ChatKind::Plain => "It has no role on the board",
             ChatKind::Project => "This is the project chat of",
             ChatKind::Task { .. } => "This is the chat of Task ",
-            ChatKind::SubAgent { .. } => "You are a helper that a chat started",
+            ChatKind::SubAgent { .. } => "that a chat started",
             ChatKind::Side { .. } => "This is a side chat",
             ChatKind::Projectless => "This chat belongs to no project",
         }
@@ -440,6 +447,7 @@ mod tests {
         // this guidance's agent actually has.
         let sub_agents = [
             "spawn_sub_agent",
+            "start_helper",
             "message_sub_agent",
             "close_sub_agent",
             "list_agent_options",
@@ -505,6 +513,7 @@ mod tests {
                 allow: vec!["read".into()],
                 deny: vec![],
             },
+            long_lived: true,
         };
         for backend in [AgentBackend::Native, AgentBackend::Acp] {
             let c = ctx(
@@ -533,6 +542,21 @@ mod tests {
             AgentBackend::Native,
         ));
         assert!(!plain.contains("Your instructions"));
+        assert!(plain.contains("one-shot sub-agent"), "{plain}");
+
+        // A one-shot sub-agent with a role is told its result ends it.
+        let one_shot = guidance(&ctx(
+            ChatKind::SubAgent {
+                parent: "p".into(),
+                helper: Some(Box::new(crate::helpers::HelperSpec {
+                    long_lived: false,
+                    ..spec
+                })),
+            },
+            AgentBackend::Native,
+        ));
+        assert!(one_shot.contains("one-shot sub-agent that a chat started as its **planner**"));
+        assert!(!one_shot.contains("long-lived"));
     }
 
     #[test]

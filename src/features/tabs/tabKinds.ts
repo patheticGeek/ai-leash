@@ -1,5 +1,6 @@
 import {
   Bot,
+  BotMessageSquare,
   Eye,
   FileText,
   FolderTree,
@@ -132,12 +133,21 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   },
   subagents: {
     kind: "subagents",
-    render: () => createElement(SubAgentsTab),
+    render: () => createElement(SubAgentsTab, { kind: "subagents" }),
     mountMode: "active-only",
     openableFromPicker: true,
     label: "Sub agents",
-    hint: "Watch running sub-agent tasks",
+    hint: "Watch one-shot sub-agent tasks",
     icon: Bot,
+  },
+  helpers: {
+    kind: "helpers",
+    render: () => createElement(SubAgentsTab, { kind: "helpers" }),
+    mountMode: "active-only",
+    openableFromPicker: true,
+    label: "Helpers",
+    hint: "Watch and talk to long-lived helpers",
+    icon: BotMessageSquare,
   },
   actions: {
     kind: "actions",
@@ -211,12 +221,13 @@ export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
   (def) => def.openableFromPicker,
 ) as (TabKindDef & { kind: PanelTabKind })[];
 
-// The side-panel tools with a shortcut (⌃⇧F, T, S, A, C), in the tab
+// The side-panel tools with a shortcut (⌃⇧F, T, S, H, A, C), in the tab
 // chooser's order. The shortcut for a new side chat opens a new one each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
   ["openSubAgents", "subagents"],
+  ["openHelpers", "helpers"],
   ["openActions", "actions"],
   ["newSideChat", "sidechat"],
 ];

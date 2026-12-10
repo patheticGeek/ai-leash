@@ -69,6 +69,7 @@ pub(crate) fn helper_refusal(helper: &crate::helpers::HelperSpec, tool: &str) ->
 /// themselves or to side chats.
 pub(crate) const SUB_AGENT_TOOLS: &[&str] = &[
     "spawn_sub_agent",
+    "start_helper",
     "message_sub_agent",
     "close_sub_agent",
     "list_sub_agents",
@@ -198,9 +199,15 @@ pub async fn execute_tool(
         "write_file" => fs_tools::write_file(app, state, session_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(app, state, session_id, &root, args).await,
         "shell" => shell_tools::shell(app, state, session_id, &root, args).await,
-        "spawn_sub_agent" => {
-            sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
-        }
+        "spawn_sub_agent" | "start_helper" => sub_agent_tools::spawn_sub_agent(
+            app,
+            state,
+            session_id,
+            call_id,
+            backend,
+            args,
+            name == "start_helper",
+        ),
         "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, session_id, args),
         "close_sub_agent" => sub_agent_tools::close_sub_agent(app, state, session_id, args),
         "list_sub_agents" => sub_agent_tools::list_sub_agents(state, session_id),

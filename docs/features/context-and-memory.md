@@ -61,12 +61,14 @@ and says nothing about the others:
   changed. It changes other tasks only to add links or dependency notes;
   anything bigger, and any blocker, goes to the project chat; work outside the task's scope goes on the
   board as new tasks instead of being done there.
-- **Sub-agent** ([helper](./agent-chat.md#sub-agents-and-helpers)): it's a
-  long-lived helper of the chat that started it, working in that chat's
-  worktree or the main checkout. Each reply it finishes goes to that chat,
-  which (or the user, writing in its tab) may answer, give it more work or
-  close it, so it ends every turn with a complete reply or a clear question;
-  it can't start helpers of its own. It's also told the role its chat gave
+- **Sub-agent or helper** ([both](./agent-chat.md#sub-agents-and-helpers)):
+  it works for the chat that started it, in that chat's worktree or the main
+  checkout, and can't start agents of its own. A one-shot sub-agent is told
+  its final reply is its result and that nobody can answer it, so it
+  decides what's unclear and says what it assumed. A long-lived helper is
+  told each reply it finishes goes to that chat, which (or the user, writing
+  in its tab) may answer, give it more work or close it, so it ends every
+  turn with a complete reply or a clear question. It's also told the role its chat gave
   it, the tools it may use, and its standing instructions; an external agent
   gets these in its first prompt too.
 - **Side chat**: it's a throwaway chat for a side question, opened from

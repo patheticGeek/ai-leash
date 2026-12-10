@@ -212,6 +212,7 @@ Every tab shows an icon before its title for its kind: a folder tree for
 red after a failed run, the same tones as the top bar's Actions button; it
 stays a play icon, since the tab isn't a stop control), a lightning bolt for
 **Actions**, a robot for **Sub agents** and for a sub-agent's conversation,
+a robot with a speech bubble for **Helpers**,
 an eye for a preview, two speech bubbles for a side chat, a speech bubble
 for **Agent** and **Project chat**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
@@ -308,7 +309,7 @@ updates those defaults for conversations without saved panel state.
 Anything that opens a tool tab opens the panel again if it's closed:
 opening a file from the tree, a file chip in the chat or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
+**Sub agents** banner, **Ctrl+Shift+F**/**T**/**S**/**H**/**A**/**C**, the command palette, and
 an agent's `open_file` tool showing you a file in the chat you're viewing.
 Tabs dragged into the chat area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`) is included in
@@ -362,26 +363,30 @@ you switch between tabs. A terminal is an ordinary tab: it opens in this
 panel and can be dragged into the chat area and back. There is no separate
 bottom terminal drawer. See [Terminal](./terminal.md).
 
-### Sub agents
+### Sub agents and Helpers
 
-The **Sub agents** tab lists the [helpers](./agent-chat.md#sub-agents-and-helpers)
-started from the current conversation, newest first. Each row starts with a
-status dot (pulsing while the helper runs; grey while it waits for its next
-message; closed or failed after; point at it for the word), then its job,
-the role its chat gave it (if any), its model and when it started, and on
-the right how long it has run (not shown while it waits). A helper's lines in
-the chat name its role too ("Reviewer started", "Message from Reviewer
-helper · Check the diff"), and its tab's top line says "Reviewer helper".
-Select a row to open the helper in the center area: an open helper's tab has
-a message box, so you can write to it.
+Two tabs list the agents the current conversation started (see [Sub-agents
+and helpers](./agent-chat.md#sub-agents-and-helpers)), newest first: **Sub
+agents** the one-shot ones (`spawn_sub_agent`) and **Helpers** the
+long-lived ones (`start_helper`). Both are `SubAgentsTab.tsx`, filtered by
+kind. Each row starts with a status dot (pulsing while it runs; for a
+helper, grey while it waits for its next message; then finished, closed or
+failed; point at it for the word), then its job, the role its chat gave it
+(if any), its model and when it started, and on the right how long it has
+run (not shown while a helper waits). Their lines in the chat name the role
+too ("Reviewer started", "Result from Planner sub-agent · Map the change",
+"Message from Reviewer helper · Check the diff"), and so does their tab's top
+line. Select a row to open it in the center area: a sub-agent's tab is its
+read-only transcript, and an open helper's tab has a message box, so you can
+write to it.
 
-A running helper has a stop button on its row, which stops its current turn
-but leaves it open. Otherwise the row has a **⋯** menu with **Open its
-conversation** and either **Close**, for an open helper (it takes no more
-messages), or **Delete**, for a closed one, which removes it from the list.
+A running one has a stop button on its row; a helper stays open after it.
+Otherwise the row has a **⋯** menu with **Open its conversation** and either
+**Close**, for an open helper (it takes no more messages), or **Delete**, for
+a finished sub-agent or closed helper, which removes it from the list.
 
-Before any sub-agent has run, the tab says so and explains that they appear
-when the agent uses `spawn_sub_agent`. While the list loads it shows
+Before any has run, each tab says so and explains that they appear when the
+agent uses `spawn_sub_agent` (or `start_helper`). While the list loads it shows
 placeholder rows, and if it can't be loaded the tab says what went wrong and
 offers **Try again**.
 
@@ -397,12 +402,12 @@ keep an eye on it without losing your other terminal sessions. See
 ### Tab chooser
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
-the panel: a list with one row each for Files, Terminal, Sub agents, Actions
-and Side chat, each with a short description and its shortcut. Every tool is
+the panel: a list with one row each for Files, Terminal, Sub agents,
+Helpers, Actions and Side chat, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side chat in a
 new thread that hasn't been sent yet). Each Side chat pick opens a new one.
-The Sub agents row shows how many sub-agents are running in this
-conversation. Choosing a row opens that tab; switching to another tab closes
+The Sub agents and Helpers rows show how many of each are running in this
+conversation (so does each tab's own tab-strip badge). Choosing a row opens that tab; switching to another tab closes
 the chooser.
 
 ## Resizing the workspace
@@ -425,6 +430,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+F** | Open the panel's **Files** tab |
 | **Ctrl+Shift+T** | Open a new **Terminal** tab |
 | **Ctrl+Shift+S** | Open the panel's **Sub agents** tab |
+| **Ctrl+Shift+H** | Open the panel's **Helpers** tab |
 | **Ctrl+Shift+A** | Open the panel's **Actions** tab |
 | **Ctrl+Shift+C** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
 | **/** | Focus the message box |
@@ -493,7 +499,7 @@ outside closes it. It lists, in three groups, in this order:
   with its project's name (or **No project**) at the end of the row. Choose one to switch to it.
   Typing a project's name finds its chats too.
 - **Commands**: New thread, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
-  Open Terminal, Open Sub agents, Open Actions, New side chat and Settings,
+  Open Terminal, Open Sub agents, Open Helpers, Open Actions, New side chat and Settings,
   each with its shortcut. New side chat is left out in a new thread that
   hasn't been sent yet.
 

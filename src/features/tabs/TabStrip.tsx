@@ -20,7 +20,7 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { Pencil, Play, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { type ReactNode, useRef, useState, type WheelEvent } from "react";
-import { useSubAgents } from "@/data/subAgents";
+import { useRunningAgents, useSubAgents } from "@/data/subAgents";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
 import { tabTitle, useAppStore, type WorkspaceTab } from "../../store";
@@ -353,9 +353,7 @@ export default function TabStrip({
   const isBoard = useIsBoardView();
 
   const subAgentTasks = useSubAgents(activeSessionId);
-  const runningSubAgents = subAgentTasks.filter(
-    (t) => t.status === "running",
-  ).length;
+  const runningAgents = useRunningAgents(activeSessionId);
 
   const strip = (
     <TabList
@@ -390,8 +388,9 @@ export default function TabStrip({
               isShining={!!running && tab.id !== value}
               isSelected={tab.id === value}
               status={
-                tab.kind === "subagents" && runningSubAgents > 0 ? (
-                  <Badge variant="info" label={runningSubAgents} />
+                (tab.kind === "subagents" || tab.kind === "helpers") &&
+                runningAgents[tab.kind] > 0 ? (
+                  <Badge variant="info" label={runningAgents[tab.kind]} />
                 ) : dirty ? (
                   <StatusDot variant="neutral" label="Unsaved changes" />
                 ) : undefined

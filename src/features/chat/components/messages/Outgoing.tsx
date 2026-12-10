@@ -5,6 +5,7 @@ import { useConversation, useConversations } from "@/data/conversations";
 import { roleLabel, useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
+import { isHelperStart } from "../../entryGrouping";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import FromChat from "./FromChat";
 import MessageLine from "./MessageLine";
@@ -80,10 +81,10 @@ function spawnedTasks(args: unknown): SpawnedTask[] {
   }));
 }
 
-// A `spawn_sub_agent` call as one `MessageLine` on the left per sub-agent
-// it started: "Helper started · <task>" ("Reviewer started" when the chat
-// gave it a role; "not started", if the call
-// failed), the task linking to its transcript tab; opening the line shows
+// A `spawn_sub_agent` / `start_helper` call as one `MessageLine` on the
+// left per agent it started: "Sub-agent started · <task>" or "Helper
+// started" ("Reviewer started" when the chat gave it a role; "not
+// started", if the call failed), the task linking to its transcript tab; opening the line shows
 // the task it was given. How it went is its result's line, later. Which
 // sub-agent a task became is the call's live `subtasks` (in order), or,
 // once reloaded, the one of this chat's sub-agents with its description.
@@ -110,7 +111,7 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
             key={id ?? `${entry.callId}:${i}`}
             isOutgoing
             icon={Bot}
-            label={`${task.role ? roleLabel(task.role) : "Helper"} ${
+            label={`${task.role ? roleLabel(task.role) : isHelperStart(entry) ? "Helper" : "Sub-agent"} ${
               failed && !id ? "not started" : "started"
             } ·`}
             sender={<SubAgentName id={id} description={task.description} />}

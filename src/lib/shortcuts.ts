@@ -19,6 +19,7 @@ export type ShortcutId =
   | "openFiles"
   | "openTerminal"
   | "openSubAgents"
+  | "openHelpers"
   | "openActions"
   | "newSideChat"
   | "focusComposer";
@@ -61,6 +62,11 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     id: "openSubAgents",
     keys: "mod+shift+s",
     label: "Open Sub agents",
+  },
+  openHelpers: {
+    id: "openHelpers",
+    keys: "mod+shift+h",
+    label: "Open Helpers",
   },
   openActions: {
     id: "openActions",

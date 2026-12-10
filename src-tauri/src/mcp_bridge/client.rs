@@ -127,6 +127,7 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
         tools.extend(
             [
                 sub_agent_tools::spawn_sub_agent_def(),
+                sub_agent_tools::start_helper_def(),
                 sub_agent_tools::message_sub_agent_def(),
                 sub_agent_tools::close_sub_agent_def(),
                 sub_agent_tools::list_sub_agents_def(),
@@ -329,7 +330,7 @@ fn tools_call_result(
         "list_skills" => list_skills_tool(project_scope(root, chat)),
         "read_guide" => guides::read_guide(&arguments),
         "update_memory" => update_memory_tool(root, &arguments),
-        "spawn_sub_agent" | "message_sub_agent" | "close_sub_agent" | "list_sub_agents"
+        "spawn_sub_agent" | "start_helper" | "message_sub_agent" | "close_sub_agent" | "list_sub_agents"
         | "read_sub_agent" | "list_agent_options"
         | "create_action" | "run_action" | "stop_action" | "list_actions" | "read_action"
         // Live from the app: the env-var context is a connect-time snapshot.
@@ -594,6 +595,7 @@ mod tests {
                     allow: vec!["read".into()],
                     deny: vec![],
                 },
+                long_lived: false,
             })),
         });
         let listed: Vec<String> = tools_list_result(root, &chat)["tools"]

@@ -87,6 +87,7 @@ async fn handle_connection(app: AppHandle, stream: TcpStream, token: String) {
 /// client).
 const RELAYED_TOOLS: &[&str] = &[
     "spawn_sub_agent",
+    "start_helper",
     "message_sub_agent",
     "close_sub_agent",
     "list_sub_agents",

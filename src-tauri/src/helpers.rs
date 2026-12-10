@@ -1,15 +1,17 @@
-//! Helpers: the sub-agents a chat spawns as it needs them. Nothing is set up
-//! beforehand — the chat describes each helper in its `spawn_sub_agent`
-//! call: a role ("reviewer"), instructions, and optionally the tools it may
+//! Sub-agents and helpers: the agents a chat starts as it needs them.
+//! Nothing is set up beforehand — the chat describes each one in its
+//! `spawn_sub_agent` (one-shot) or `start_helper` (long-lived) call: a role ("reviewer"), instructions, and optionally the tools it may
 //! use (`ToolRules`), alongside the agent/model/effort it runs on. That
 //! description (`HelperSpec`) is stored on the helper's conversation row
 //! (`db::sub_agents`), where its guidance (`tools::guidance`) and every tool
 //! check — native tools, the MCP bridge, an ACP agent's permission
 //! requests — read it.
 //!
-//! A helper is long-lived: a hidden conversation owned by the chat that
-//! spawned it, whose every reply is sent back to that chat
-//! (`board::messaging::on_turn_end`), until the chat or the user closes it.
+//! Both are hidden conversations owned by the chat that started them, whose
+//! replies are sent back to that chat (`board::messaging::on_turn_end`). A
+//! one-shot sub-agent closes itself after its first reply (its result); a
+//! long-lived helper stays open, taking messages from the chat and the
+//! user, until one of them closes it.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,6 +28,10 @@ pub struct HelperSpec {
     pub instructions: String,
     #[serde(default)]
     pub tools: ToolRules,
+    /// Started with `start_helper`: it stays open after each reply. A
+    /// `spawn_sub_agent` one closes itself after its first.
+    #[serde(default)]
+    pub long_lived: bool,
 }
 
 impl HelperSpec {
@@ -68,6 +74,7 @@ impl HelperSpec {
                 allow: list("tools")?,
                 deny: list("disallowed_tools")?,
             },
+            long_lived: false,
         };
         Ok((spec != HelperSpec::default()).then_some(spec))
     }

@@ -18,9 +18,12 @@ export interface SubAgentTask {
   effort?: string;
   // The role its chat gave it, if any.
   role?: string;
-  // The registry backend it runs on; unset for an old one-shot sub-agent,
-  // which can only be read, not written to.
+  // The registry backend it runs on; unset for a sub-agent from an older
+  // version.
   backend?: string;
+  // A long-lived helper (`start_helper`), which its chat and the user can
+  // write to; otherwise a one-shot sub-agent (`spawn_sub_agent`).
+  longLived: boolean;
 }
 
 function toTask(r: SubAgentSummary): SubAgentTask {
@@ -35,6 +38,7 @@ function toTask(r: SubAgentSummary): SubAgentTask {
     effort: r.effort ?? undefined,
     role: r.role ?? undefined,
     backend: r.backend ?? undefined,
+    longLived: r.longLived,
   };
 }
 
@@ -111,7 +115,50 @@ export function roleLabel(role: string): string {
   return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
-/** Whether a helper can still be written to (not closed). */
+/** Whether it's a long-lived helper that can still be written to. */
 export function isOpenHelper(task: SubAgentTask): boolean {
-  return task.status === "running" || task.status === "idle";
+  return (
+    task.longLived && (task.status === "running" || task.status === "idle")
+  );
+}
+
+/** "Reviewer helper", "Planner sub-agent", "Helper", "Sub-agent". */
+export function agentLabel(task: SubAgentTask): string {
+  const kind = task.longLived ? "helper" : "sub-agent";
+  return task.role
+    ? `${roleLabel(task.role)} ${kind}`
+    : kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+/** Which side-panel tab lists it: one-shot sub-agents or helpers. */
+export type AgentListKind = "subagents" | "helpers";
+
+export function listKindOf(task: SubAgentTask): AgentListKind {
+  return task.longLived ? "helpers" : "subagents";
+}
+
+/** How many of `ownerId`'s sub-agents and helpers have a turn running. */
+export function useRunningAgents(
+  ownerId: string | null,
+): Record<AgentListKind, number> {
+  const tasks = useSubAgents(ownerId);
+  const running = { subagents: 0, helpers: 0 };
+  for (const t of tasks) {
+    if (t.status === "running") running[listKindOf(t)] += 1;
+  }
+  return running;
+}
+
+const STATUS_DOT = {
+  running: { variant: "accent", label: "Running" },
+  idle: { variant: "neutral", label: "Waiting" },
+  done: { variant: "success", label: "Finished" },
+  error: { variant: "error", label: "Failed" },
+} as const;
+
+/** Its `StatusDot` variant and word. A helper that's done was closed. */
+export function statusDotFor(task: Pick<SubAgentTask, "status" | "longLived">) {
+  return task.longLived && task.status === "done"
+    ? ({ variant: "neutral", label: "Closed" } as const)
+    : STATUS_DOT[task.status];
 }

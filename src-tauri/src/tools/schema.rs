@@ -142,6 +142,7 @@ pub fn tool_definitions(
         if let Value::Array(arr) = &mut tools {
             for definition in [
                 sub_agent_tools::spawn_sub_agent_def(),
+                sub_agent_tools::start_helper_def(),
                 sub_agent_tools::message_sub_agent_def(),
                 sub_agent_tools::close_sub_agent_def(),
                 sub_agent_tools::list_sub_agents_def(),
@@ -242,6 +243,7 @@ mod tests {
                     allow: allow.iter().map(|s| s.to_string()).collect(),
                     deny: deny.iter().map(|s| s.to_string()).collect(),
                 },
+                long_lived: false,
             })),
         }
     }

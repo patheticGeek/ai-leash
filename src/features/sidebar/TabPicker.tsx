@@ -7,7 +7,7 @@ import { Kbd } from "@astryxdesign/core/Kbd";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { useSubAgents } from "@/data/subAgents";
+import { useRunningAgents } from "@/data/subAgents";
 import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../../store";
 import { PANEL_TOOL_SHORTCUTS, PICKER_TAB_KINDS } from "../tabs/tabKinds";
@@ -30,9 +30,7 @@ export default function TabPicker({
   // `SidePanel.tsx`'s own badge — otherwise this would count another
   // conversation's still-running sub-agents too.
   const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const runningSubAgents = useSubAgents(activeSessionId).filter(
-    (t) => t.status === "running",
-  ).length;
+  const running = useRunningAgents(activeSessionId);
 
   return (
     <Center padding={6} xstyle={styles.fill}>
@@ -53,9 +51,10 @@ export default function TabPicker({
                 }
                 endContent={
                   <HStack gap={2} vAlign="center">
-                    {tile.kind === "subagents" && runningSubAgents > 0 && (
-                      <Badge variant="info" label={runningSubAgents} />
-                    )}
+                    {(tile.kind === "subagents" || tile.kind === "helpers") &&
+                      running[tile.kind] > 0 && (
+                        <Badge variant="info" label={running[tile.kind]} />
+                      )}
                     {keys && <Kbd keys={kbdKeys(keys)} />}
                   </HStack>
                 }

@@ -35,6 +35,8 @@ pub struct SubAgentSummary {
     pub backend: Option<String>,
     /// The role the chat gave it (`helpers::HelperSpec`), if any.
     pub role: Option<String>,
+    /// A long-lived helper (`start_helper`), not a one-shot sub-agent.
+    pub long_lived: bool,
 }
 
 pub struct SubAgentMeta {
@@ -152,6 +154,26 @@ pub fn sub_agent_helper(db: &Db, id: &str) -> Option<HelperSpec> {
     serde_json::from_str(&json).ok()
 }
 
+/// Whether `id` is an open long-lived helper (`start_helper`): one the chat
+/// and the user can still write to.
+pub fn is_open_helper(db: &Db, id: &str) -> bool {
+    is_open_sub_agent(db, id) && sub_agent_helper(db, id).is_some_and(|h| h.long_lived)
+}
+
+/// The `role` and `long_lived` a row's `helper` JSON gives a summary.
+struct HelperFields {
+    role: Option<String>,
+    long_lived: bool,
+}
+
+fn helper_fields(json: Option<String>) -> HelperFields {
+    let spec = json.and_then(|json| serde_json::from_str::<HelperSpec>(&json).ok());
+    HelperFields {
+        long_lived: spec.as_ref().is_some_and(|h| h.long_lived),
+        role: spec.and_then(|h| h.role),
+    }
+}
+
 fn query_sub_agents(
     conn: &Connection,
     where_clause: &str,
@@ -166,6 +188,7 @@ fn query_sub_agents(
     };
     let rows = stmt.query_map(params, |row| {
         let lifecycle: String = row.get(3)?;
+        let helper = helper_fields(row.get::<_, Option<String>>(8)?);
         Ok(SubAgentSummary {
             id: row.get(0)?,
             parent_session_id: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -175,11 +198,9 @@ fn query_sub_agents(
             finished_at: row.get(5)?,
             model: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
             effort: row.get(7)?,
-            role: row
-                .get::<_, Option<String>>(8)?
-                .and_then(|json| serde_json::from_str::<HelperSpec>(&json).ok())
-                .and_then(|h| h.role),
             backend: row.get(9)?,
+            role: helper.role,
+            long_lived: helper.long_lived,
         })
     });
     match rows {
@@ -309,6 +330,7 @@ mod tests {
                 allow: vec!["read".into()],
                 deny: vec![],
             },
+            long_lived: true,
         };
         set_sub_agent_helper(&db, "helper", &spec);
         // Only sub-agents take one.
@@ -325,6 +347,22 @@ mod tests {
         };
         assert_eq!(status("helper").role.as_deref(), Some("reviewer"));
         assert_eq!(status("plain").role, None);
+        assert!(status("helper").long_lived);
+        assert!(!status("plain").long_lived);
+
+        // Only a long-lived helper can be written to; a one-shot one can't.
+        record_sub_agent_started(&db, "one-shot", "parent", "d", "m", None);
+        set_sub_agent_helper(
+            &db,
+            "one-shot",
+            &HelperSpec {
+                long_lived: false,
+                ..spec.clone()
+            },
+        );
+        assert!(is_open_helper(&db, "helper"));
+        assert!(!is_open_helper(&db, "one-shot"));
+        assert!(!is_open_helper(&db, "plain"));
 
         assert!(is_open_sub_agent(&db, "helper"));
         set_sub_agent_lifecycle(&db, "helper", "idle");

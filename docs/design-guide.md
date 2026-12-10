@@ -280,9 +280,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   then the chat or sub-agent it names as a `LineLink` (muted text, primary
   on hover, no arrow icon, no button) that opens it, then at most one
   small `Token` tag (Not sent). A sub-agent's lines say how it went in
-  their label ("errored", "not started"), not in a tag, and a helper's
-  lines name the role its chat gave it in place of "Helper" ("Reviewer
-  started"); its replies arrive as "Message from" lines naming it. Clicking the
+  their label ("errored", "not started"), not in a tag, and a
+  sub-agent's or helper's lines name the role its chat gave it in place of
+  "Sub-agent"/"Helper" ("Reviewer started"); a sub-agent's result arrives
+  as a "Result from" line naming it, a helper's replies as "Message from". Clicking the
   line toggles it; opened, the text shows under it in a filled bubble like
   the user's own messages.
 - Something the user did that the agent is told about (a follow event:

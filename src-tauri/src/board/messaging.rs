@@ -678,21 +678,28 @@ pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
     let _ = wake(app, &project_chat, session_id, text);
 }
 
-/// How a helper is named in its messages: its role and job, e.g. `the
-/// reviewer helper "check the diff"`.
+/// How a helper or sub-agent is named in its messages: its role, kind and
+/// job, e.g. `the reviewer helper "check the diff"`.
 fn helper_label(db: &db::Db, id: &str) -> String {
-    let role = db::sub_agent_helper(db, id).and_then(|h| h.role);
+    let spec = db::sub_agent_helper(db, id).unwrap_or_default();
+    let kind = if spec.long_lived {
+        "helper"
+    } else {
+        "sub-agent"
+    };
     let job = db::get_conversation(db, id)
         .and_then(|c| c.title)
         .unwrap_or_default();
-    match role {
-        Some(role) => format!("the {role} helper \"{job}\""),
-        None => format!("the helper \"{job}\""),
+    match spec.role {
+        Some(role) => format!("the {role} {kind} \"{job}\""),
+        None => format!("the {kind} \"{job}\""),
     }
 }
 
-/// A helper finished a turn: its reply goes to the chat that started it,
-/// which answers it with a turn of its own (or once its current one ends).
+/// A sub-agent or helper finished a turn: its reply goes to the chat that
+/// started it, which answers it with a turn of its own (or once its current
+/// one ends). A one-shot sub-agent's first reply is its result, and it's
+/// closed; a long-lived helper stays open for more.
 fn forward_helper_reply(app: &AppHandle, state: &AppState, helper: &str) {
     let Some(owner) = db::sub_agent_parent(&state.db, helper) else {
         return;
@@ -703,10 +710,21 @@ fn forward_helper_reply(app: &AppHandle, state: &AppState, helper: &str) {
         .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
         .map(|m| crate::tools::truncate(m.content))
         .unwrap_or_else(|| "(it ended its turn without a reply)".into());
-    let text = format!(
-        "Reply from {} (`{helper}`):\n\n{reply}\n\n(It stays open: answer it or give it more work with message_sub_agent, or close_sub_agent if it's done.)",
-        helper_label(&state.db, helper)
-    );
+    let long_lived = db::sub_agent_helper(&state.db, helper).is_some_and(|h| h.long_lived);
+    let text = if long_lived {
+        format!(
+            "Reply from {} (`{helper}`):\n\n{reply}\n\n(It stays open: answer it or give it more work with message_sub_agent, or close_sub_agent if it's done.)",
+            helper_label(&state.db, helper)
+        )
+    } else {
+        format!(
+            "Result from {} (`{helper}`), now finished:\n\n{reply}",
+            helper_label(&state.db, helper)
+        )
+    };
+    if !long_lived {
+        crate::tools::sub_agent_tools::close_helper(app, state, helper);
+    }
     let _ = wake(app, &owner, helper, text);
 }
 

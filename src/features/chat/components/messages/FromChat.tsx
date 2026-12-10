@@ -5,7 +5,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
-import { roleLabel, useSubAgents } from "../../../../data/subAgents";
+import { agentLabel, useSubAgents } from "../../../../data/subAgents";
 import { taskLabel } from "../../../../lib/taskLabel";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
@@ -14,13 +14,17 @@ import MessageLine, { LineLink } from "./MessageLine";
 interface ChatSource {
   /** The whole name: "Task 42 · Fix login", "Project chat", a chat's title. */
   label: string;
-  /** Set when it is one of the active chat's helpers: its job, for its tab. */
+  /** Set when it is one of the active chat's sub-agents or helpers: its
+   * job, for its tab. */
   helperJob?: string;
+  /** A one-shot sub-agent, whose one message is its result. */
+  isOneShot?: boolean;
 }
 
 // How a message from another conversation names its sender: the project
 // chat, a task by number and title ("Task 42 · Fix login"), one of this
-// chat's helpers ("Reviewer helper · Check the diff"), or a chat by title.
+// chat's sub-agents or helpers ("Reviewer helper · Check the diff"), or a
+// chat by title.
 function useChatSource(id: string | null | undefined): ChatSource {
   const conversation = useConversation(id);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
@@ -28,10 +32,10 @@ function useChatSource(id: string | null | undefined): ChatSource {
     (t) => t.subSessionId === id,
   );
   if (helper) {
-    const who = helper.role ? `${roleLabel(helper.role)} helper` : "Helper";
     return {
-      label: `${who} · ${helper.description}`,
+      label: `${agentLabel(helper)} · ${helper.description}`,
       helperJob: helper.description,
+      isOneShot: !helper.longLived,
     };
   }
   if (!conversation) return { label: "another chat" };
@@ -80,8 +84,9 @@ export function InterChatMessage({
   content: string;
   time: number;
 }) {
-  const { label } = useChatSource(from);
-  const prefix = kind === "note" ? "Note from" : "Message from";
+  const { label, isOneShot } = useChatSource(from);
+  const prefix =
+    kind === "note" ? "Note from" : isOneShot ? "Result from" : "Message from";
   return (
     <MessageLine
       icon={Inbox}

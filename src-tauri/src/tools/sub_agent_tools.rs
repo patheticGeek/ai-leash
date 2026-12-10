@@ -10,12 +10,12 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
-/// The per-helper settings a `spawn_sub_agent` task entry (or the call, for
-/// all of them) can give, besides its description and prompt.
+/// The per-agent settings a `spawn_sub_agent`/`start_helper` task entry (or
+/// the call, for all of them) can give, besides its description and prompt.
 fn helper_properties() -> Value {
     json!({
-        "role": { "type": "string", "description": "Optional short role name you make up for this helper (e.g. \"planner\", \"reviewer\", \"test-writer\"), shown to the user." },
-        "instructions": { "type": "string", "description": "Optional standing instructions for how this helper works and what its replies should contain, beyond the task itself (e.g. a reviewer's checklist). They stay with it for its whole life." },
+        "role": { "type": "string", "description": "Optional short role name you make up for it (e.g. \"planner\", \"reviewer\", \"test-writer\"), shown to the user." },
+        "instructions": { "type": "string", "description": "Optional standing instructions for how it works and what its replies should contain, beyond the task itself (e.g. a reviewer's checklist)." },
         "tools": { "type": "array", "items": { "type": "string" }, "description": "Optional: the only tools it may use — tool names or the groups \"read\" (read/search files, memory, board), \"edit\" (change files) and \"execute\" (run commands). E.g. [\"read\"] for a read-only planner, [\"read\", \"execute\"] for a reviewer that runs tests. Omit for every tool." },
         "disallowed_tools": { "type": "array", "items": { "type": "string" }, "description": "Optional: tools or groups it may never use, even if `tools` allows them." },
         "agent": { "type": "string", "description": "Optional: WHICH BACKEND to run on — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first; do not guess. Omit for the default." },
@@ -25,15 +25,17 @@ fn helper_properties() -> Value {
     })
 }
 
-pub(crate) fn spawn_sub_agent_def() -> Value {
+/// The shared shape of `spawn_sub_agent` and `start_helper`: a `tasks` list
+/// of agents to start, each with a label, a prompt and its settings.
+fn start_agents_def(name: &str, description: &str, prompt: &str) -> Value {
     let mut item = json!({
-        "description": { "type": "string", "description": "Short (3-6 word) label for this helper's job, shown to the user" },
-        "prompt": { "type": "string", "description": "Full, self-contained instructions for its first piece of work" }
+        "description": { "type": "string", "description": "Short (3-6 word) label for its job, shown to the user" },
+        "prompt": { "type": "string", "description": prompt }
     });
     let mut call = json!({
         "tasks": {
             "type": "array",
-            "description": "One entry per helper to start; they run concurrently",
+            "description": "One entry per agent to start; they run concurrently",
             "items": { "type": "object", "properties": {}, "required": ["description", "prompt"] }
         }
     });
@@ -49,16 +51,34 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
     }
     call["tasks"]["items"]["properties"] = item;
     json!({
-        "name": "spawn_sub_agent",
-        "description": "Start helpers: fresh agents, each with its own context and your tools (except the sub-agent tools — helpers can't start helpers), that work on a piece of this request in the background. Make them up as you need them — nothing is set up beforehand: give each a `role` and, if useful, `instructions` and tool limits (`tools: [\"read\"]` keeps a planner or reviewer read-only), and pick its agent/model/effort if the default doesn't fit (list_agent_options). Independent parts go in one call so they run concurrently; for a single small thing, just do it yourself. This returns at once. A helper is long-lived: whenever it finishes a turn its reply arrives in this chat as a message, and you react on your own, without the user saying anything. Answer its questions or give it more work with `message_sub_agent`, and `close_sub_agent` when you're done with it. The user can also write to it directly. Settings named on the call apply to every task that doesn't name its own.",
+        "name": name,
+        "description": description,
         "parameters": { "type": "object", "properties": call, "required": ["tasks"] }
     })
+}
+
+const MAKE_THEM_UP: &str = "Make them up as you need them — nothing is set up beforehand: give each a `role` and, if useful, `instructions` and tool limits (`tools: [\"read\"]` keeps a planner or reviewer read-only), and pick its agent/model/effort if the default doesn't fit (list_agent_options). Independent parts go in one call so they run concurrently; for a single small thing, just do it yourself. Returns at once. Settings named on the call apply to every task that doesn't name its own.";
+
+pub(crate) fn spawn_sub_agent_def() -> Value {
+    start_agents_def(
+        "spawn_sub_agent",
+        &format!("Start one-shot sub-agents: fresh agents, each with its own context and your tools (except these sub-agent tools), that each do one self-contained piece of this request in the background and report back once. {MAKE_THEM_UP} Each one's result arrives in this chat as a message when it finishes, and you react on your own, without the user saying anything; then it's closed. For an agent to keep working with over several rounds, use start_helper instead."),
+        "Full, self-contained instructions; its final reply is its result",
+    )
+}
+
+pub(crate) fn start_helper_def() -> Value {
+    start_agents_def(
+        "start_helper",
+        &format!("Start long-lived helpers: fresh agents, each with its own context and your tools (except these sub-agent tools), that stay open and work with you over several rounds — e.g. an implementer you hand step after step, or a reviewer you send each revision. {MAKE_THEM_UP} Whenever one finishes a turn, its reply arrives in this chat as a message and you react on your own. Answer it or give it more work with message_sub_agent, and close_sub_agent when you're done with it. The user can also write to it directly. For a single self-contained job, use spawn_sub_agent instead."),
+        "Full, self-contained instructions for its first piece of work",
+    )
 }
 
 pub(crate) fn message_sub_agent_def() -> Value {
     json!({
         "name": "message_sub_agent",
-        "description": "Send a message to one of your open helpers: answer its question, give feedback, or hand it its next piece of work. It answers with a turn of its own (once its current one ends, if it's busy), and that reply arrives in this chat like its others. Returns at once.",
+        "description": "Send a message to one of your open long-lived helpers (start_helper; one-shot sub-agents take no messages): answer its question, give feedback, or hand it its next piece of work. It answers with a turn of its own (once its current one ends, if it's busy), and that reply arrives in this chat like its others. Returns at once.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -73,7 +93,7 @@ pub(crate) fn message_sub_agent_def() -> Value {
 pub(crate) fn close_sub_agent_def() -> Value {
     json!({
         "name": "close_sub_agent",
-        "description": "Close one of your helpers once its work is done or no longer needed: stops any turn in flight, and it takes no more messages. Its transcript stays readable with read_sub_agent.",
+        "description": "Close one of your helpers once its work is done or no longer needed (or stop a one-shot sub-agent early): stops any turn in flight, and it takes no more messages. Its transcript stays readable with read_sub_agent.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -87,7 +107,7 @@ pub(crate) fn close_sub_agent_def() -> Value {
 pub(crate) fn list_sub_agents_def() -> Value {
     json!({
         "name": "list_sub_agents",
-        "description": "List the helpers you've started with spawn_sub_agent, most recent first, with each one's id, role and whether it's working, waiting for you, or closed.",
+        "description": "List the sub-agents and helpers you've started, most recent first, with each one's id, kind (one-shot or helper), role and whether it's working, waiting for you, or closed.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -95,7 +115,7 @@ pub(crate) fn list_sub_agents_def() -> Value {
 pub(crate) fn read_sub_agent_def() -> Value {
     json!({
         "name": "read_sub_agent",
-        "description": "Read the full transcript (messages, tool calls, replies) of one of your helpers, by its sub_session_id. For long transcripts, prefer offset/limit over reading it all at once.",
+        "description": "Read the full transcript (messages, tool calls, replies) of one of your sub-agents or helpers, by its sub_session_id. For long transcripts, prefer offset/limit over reading it all at once.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -111,7 +131,7 @@ pub(crate) fn read_sub_agent_def() -> Value {
 pub(crate) fn list_agent_options_def() -> Value {
     json!({
         "name": "list_agent_options",
-        "description": "List the exact `agent`/`model`/`effort`/`mode` values currently valid to pass to spawn_sub_agent — real model ids/names, real ACP agent ids/labels, their effort levels and modes, never a provider name like \"ollama\" or a guess. Call this before spawn_sub_agent whenever you want anything other than the default, so you copy a value from here instead of guessing one.",
+        "description": "List the exact `agent`/`model`/`effort`/`mode` values currently valid to pass to spawn_sub_agent or start_helper — real model ids/names, real ACP agent ids/labels, their effort levels and modes, never a provider name like \"ollama\" or a guess. Call this before either whenever you want anything other than the default, so you copy a value from here instead of guessing one.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -402,11 +422,13 @@ fn native_fallback(
     }
 }
 
-/// Starts one helper per task entry. Each is a hidden conversation owned by
-/// `session_id` (`role = 'sub-agent'`), with its own agent pick on its row,
-/// so it takes turns the way any chat does. Its first prompt is delivered
-/// like a message from this chat (`messaging::wake`), and each reply it
-/// finishes goes back here the same way (`messaging::on_turn_end`).
+/// Starts one agent per task entry: a one-shot sub-agent (`spawn_sub_agent`)
+/// or, with `long_lived`, a helper (`start_helper`). Each is a hidden
+/// conversation owned by `session_id` (`role = 'sub-agent'`), with its own
+/// agent pick on its row, so it takes turns the way any chat does. Its first
+/// prompt is delivered like a message from this chat (`messaging::wake`),
+/// and each reply it finishes goes back here the same way
+/// (`messaging::on_turn_end`), which closes a one-shot one after its first.
 pub(super) fn spawn_sub_agent(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -414,14 +436,20 @@ pub(super) fn spawn_sub_agent(
     call_id: Option<&str>,
     parent: &Arc<dyn Backend>,
     args: &Value,
+    long_lived: bool,
 ) -> Result<String, String> {
-    const TASK_SHAPE_HINT: &str = "Each entry in `tasks` must be an object with two string fields: `description` (a short label) and `prompt` (full self-contained instructions for the helper), plus optional `role`, `instructions`, `tools`, `agent`, `model`, `effort`. Example: {\"tasks\": [{\"description\": \"review the diff\", \"role\": \"reviewer\", \"tools\": [\"read\", \"execute\"], \"prompt\": \"Review the uncommitted changes (git diff) for bugs and report each with path:line.\"}]}. Retry the `spawn_sub_agent` call with that exact shape.";
+    let tool = if long_lived {
+        "start_helper"
+    } else {
+        "spawn_sub_agent"
+    };
+    let task_shape_hint = format!("Each entry in `tasks` must be an object with two string fields: `description` (a short label) and `prompt` (full self-contained instructions), plus optional `role`, `instructions`, `tools`, `agent`, `model`, `effort`. Example: {{\"tasks\": [{{\"description\": \"review the diff\", \"role\": \"reviewer\", \"tools\": [\"read\", \"execute\"], \"prompt\": \"Review the uncommitted changes (git diff) for bugs and report each with path:line.\"}}]}}. Retry the `{tool}` call with that exact shape.");
 
     let tasks = args
         .get("tasks")
         .and_then(|v| v.as_array())
         .filter(|a| !a.is_empty())
-        .ok_or_else(|| format!("missing or empty `tasks`. {TASK_SHAPE_HINT}"))?;
+        .ok_or_else(|| format!("missing or empty `tasks`. {task_shape_hint}"))?;
     let catalog = state.acp_agent_catalog.lock().unwrap().clone();
     let (native_backend, native_model) = native_fallback(state.inner(), session_id, parent);
     let defaults = {
@@ -453,7 +481,7 @@ pub(super) fn spawn_sub_agent(
     struct Spec {
         description: String,
         prompt: String,
-        helper: Option<HelperSpec>,
+        helper: HelperSpec,
         target: HelperTarget,
     }
     let mut specs = Vec::with_capacity(tasks.len());
@@ -474,7 +502,7 @@ pub(super) fn spawn_sub_agent(
             .or_else(|| t.get("text"))
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
-            .ok_or_else(|| format!("a `tasks` entry is missing `prompt`. {TASK_SHAPE_HINT}"))?;
+            .ok_or_else(|| format!("a `tasks` entry is missing `prompt`. {task_shape_hint}"))?;
         // If the model omitted a real description, derive a short,
         // distinguishable one from the prompt itself rather than
         // labeling every subtask identically as "Subtask".
@@ -490,7 +518,10 @@ pub(super) fn spawn_sub_agent(
                 label
             }
         });
-        let helper = HelperSpec::from_args(t, args)?;
+        let helper = HelperSpec {
+            long_lived,
+            ..HelperSpec::from_args(t, args)?.unwrap_or_default()
+        };
         let target = resolve_target(&catalog, &defaults, &task_args(args, t))?;
         specs.push(Spec {
             description,
@@ -531,9 +562,7 @@ pub(super) fn spawn_sub_agent(
         if bypass {
             state.permission_bypass.lock().unwrap().insert(id.clone());
         }
-        if let Some(helper) = &spec.helper {
-            db::set_sub_agent_helper(&state.db, &id, helper);
-        }
+        db::set_sub_agent_helper(&state.db, &id, &spec.helper);
         // Its checkout, permission prompts and board identity are its
         // parent's (`commands::top_level_session_id`).
         state
@@ -542,7 +571,7 @@ pub(super) fn spawn_sub_agent(
             .unwrap()
             .insert(id.clone(), session_id.to_string());
         emit_agent_lifecycle(app, &id, session_id, "running");
-        let role = spec.helper.as_ref().and_then(|h| h.role.clone());
+        let role = spec.helper.role.clone();
         let _ = app.emit(
             &format!("chat://{session_id}/subtask_start"),
             json!({
@@ -553,15 +582,13 @@ pub(super) fn spawn_sub_agent(
                 "model": spec.target.model,
                 "effort": spec.target.effort,
                 "role": role,
+                "longLived": long_lived,
             }),
         );
         if let Err(e) = messaging::wake(app, &id, session_id, spec.prompt.clone()) {
             db::set_sub_agent_lifecycle(&state.db, &id, "stopped");
             emit_agent_lifecycle(app, &id, session_id, "stopped");
-            return Err(format!(
-                "couldn't start helper \"{}\": {e}",
-                spec.description
-            ));
+            return Err(format!("couldn't start \"{}\": {e}", spec.description));
         }
         started.push(match role {
             Some(r) => format!("{} \"{}\" (`{id}`)", r, spec.description),
@@ -569,11 +596,19 @@ pub(super) fn spawn_sub_agent(
         });
     }
 
-    Ok(format!(
-        "Started {} helper(s): {}. Each one's replies will arrive in this chat as messages — no need to poll; continue or stop here and wait. Answer or redirect one with message_sub_agent, and close_sub_agent when it's done.",
-        started.len(),
-        started.join(", ")
-    ))
+    Ok(if long_lived {
+        format!(
+            "Started {} helper(s): {}. Each one's replies will arrive in this chat as messages — no need to poll; continue or stop here and wait. Answer or redirect one with message_sub_agent, and close_sub_agent when it's done.",
+            started.len(),
+            started.join(", ")
+        )
+    } else {
+        format!(
+            "Started {} sub-agent(s): {}. Each one's result will arrive in this chat as a message when it finishes — no need to poll; continue or stop here and wait.",
+            started.len(),
+            started.join(", ")
+        )
+    })
 }
 
 /// Looks up `given` among `session_id`'s own helpers.
@@ -582,7 +617,7 @@ fn own_helper(state: &AppState, session_id: &str, given: &str) -> Result<(), Str
         .map(|_| ())
         .ok_or_else(|| {
             format!(
-                "no helper with id {given:?} in this conversation. Use list_sub_agents and copy the id exactly."
+                "no sub-agent or helper with id {given:?} in this conversation. Use list_sub_agents and copy the id exactly."
             )
         })
 }
@@ -606,8 +641,14 @@ pub(super) fn message_sub_agent(
         .filter(|m| !m.is_empty())
         .ok_or("missing or empty `message`")?;
     own_helper(state.inner(), session_id, id)?;
+    if !db::sub_agent_helper(&state.db, id).is_some_and(|h| h.long_lived) {
+        return Err("That's a one-shot sub-agent: it takes no messages, and its result comes on its own. Use start_helper for one you can keep talking to.".into());
+    }
     if !db::is_open_sub_agent(&state.db, id) {
-        return Err("That helper is closed. Start a new one with spawn_sub_agent if you need more work done.".into());
+        return Err(
+            "That helper is closed. Start a new one with start_helper if you need more work done."
+                .into(),
+        );
     }
     Ok(match messaging::wake(app, id, session_id, message.to_string())? {
         Delivered::Now => "Sent; its reply will arrive in this chat.",
@@ -760,7 +801,7 @@ pub(super) fn list_sub_agents(
 ) -> Result<String, String> {
     let items = db::list_sub_agents_for_parent(&state.db, session_id, 50);
     if items.is_empty() {
-        return Ok("No helpers have been started by this chat.".to_string());
+        return Ok("No sub-agents or helpers have been started by this chat.".to_string());
     }
     let lines: Vec<String> = items
         .iter()
@@ -776,7 +817,8 @@ pub(super) fn list_sub_agents(
                 .as_deref()
                 .map(|r| format!(" {r}"))
                 .unwrap_or_default();
-            format!("{}{role} [{status}] — \"{}\"", s.id, s.description)
+            let kind = if s.long_lived { "helper" } else { "one-shot" };
+            format!("{}{role} ({kind}) [{status}] — \"{}\"", s.id, s.description)
         })
         .collect();
     Ok(truncate(lines.join("\n")))

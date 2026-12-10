@@ -395,9 +395,8 @@ export interface SubAgentSummary {
   id: string;
   parentSessionId: string;
   description: string;
-  // "idle": open, waiting for its chat or the user to write to it. "done":
-  // closed. "error": a one-shot sub-agent from before helpers were
-  // long-lived that failed.
+  // "idle": a helper that's open, waiting for its chat or the user to write
+  // to it. "done": finished (one-shot) or closed (helper). "error": failed.
   status: "running" | "idle" | "done" | "error";
   startedAt: number; // epoch seconds, matches PersistedMessage.createdAt
   finishedAt: number | null;
@@ -407,6 +406,9 @@ export interface SubAgentSummary {
   backend: string | null;
   // The role its chat gave it (`helpers.rs`), if any.
   role: string | null;
+  // A long-lived helper (`start_helper`), not a one-shot sub-agent
+  // (`spawn_sub_agent`).
+  longLived: boolean;
 }
 
 // One row of `list_conversations` — every top-level conversation across

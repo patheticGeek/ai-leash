@@ -4,9 +4,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
 import {
+  agentLabel,
   isOpenHelper,
-  roleLabel,
   type SubAgentTask,
+  statusDotFor,
   useSubAgents,
 } from "../../data/subAgents";
 import {
@@ -24,31 +25,26 @@ const styles = stylex.create({
   fill: { height: "100%", minHeight: 0 },
 });
 
-const STATUS = {
-  running: { variant: "accent", label: "Running" },
-  idle: { variant: "neutral", label: "Waiting" },
-  done: { variant: "success", label: "Closed" },
-  error: { variant: "error", label: "Failed" },
-} as const;
+/** Its dot; a sub-agent the list no longer has reads as finished. */
+function dotFor(task: SubAgentTask | undefined) {
+  return statusDotFor(task ?? { status: "done", longLived: false });
+}
 
 /** "Reviewer helper · Claude Code · opus · Waiting" */
 function statusLine(task: SubAgentTask | undefined): string {
   const model = task?.model
     ? `${task.model}${task.effort ? ` (${task.effort})` : ""}`
     : null;
-  return [
-    task?.role ? `${roleLabel(task.role)} helper` : "Helper",
-    model,
-    STATUS[task?.status ?? "done"].label,
-  ]
+  return [task ? agentLabel(task) : "Sub-agent", model, dotFor(task).label]
     .filter(Boolean)
     .join(" · ");
 }
 
-// A helper's tab (`kind: "chat"` with a `subSessionId`). An open helper is a
-// whole `ChatPanel` on its own session, like a side chat, so the user can
-// write to it directly; its replies still go to the chat that started it.
-// A closed one (or an old one-shot sub-agent) is its read-only transcript.
+// A sub-agent's or helper's tab (`kind: "subagent"`). An open long-lived
+// helper is a whole `ChatPanel` on its own session, like a side chat, so
+// the user can write to it directly; its replies still go to the chat that
+// started it. A one-shot sub-agent, or a closed helper, is its read-only
+// transcript.
 export default function SubAgentChatTab({
   subSessionId,
 }: {
@@ -118,7 +114,7 @@ function HelperChat({
       </VStack>
     );
   }
-  const dot = STATUS[task.status];
+  const dot = dotFor(task);
   return (
     <ChatPanel
       sessionId={subSessionId}
@@ -214,7 +210,7 @@ function SubAgentTranscript({
     running,
     running ? (task?.startedAt ?? null) : null,
   );
-  const dot = STATUS[task?.status ?? "done"];
+  const dot = dotFor(task);
   return (
     <VStack xstyle={styles.fill}>
       <ChatEntryList

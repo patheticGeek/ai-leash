@@ -80,12 +80,13 @@ pub(crate) fn set_generating(app: &AppHandle, session_id: &str, active: bool, au
 const HELPER_SLEEP_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// A helper's turn started or ended: its `lifecycle` follows ("running" /
-/// "idle", for the Sub Agents tab), and once it has been idle for
-/// `HELPER_SLEEP_AFTER` its connection goes to sleep.
+/// "idle", for the Helpers tab), and once it has been idle for
+/// `HELPER_SLEEP_AFTER` its connection goes to sleep. A one-shot sub-agent
+/// stays "running" until `messaging::on_turn_end` closes it with its result.
 fn helper_turn(app: &AppHandle, session_id: &str, active: bool) {
     let state = app.state::<AppState>();
     let owner = crate::commands::top_level_session_id(&state, session_id);
-    if owner == session_id || !crate::db::is_open_sub_agent(&state.db, session_id) {
+    if owner == session_id || !crate::db::is_open_helper(&state.db, session_id) {
         return;
     }
     let lifecycle = if active { "running" } else { "idle" };
