@@ -403,11 +403,13 @@ the tab chooser (**+**). The selector at the top picks what to compare:
   compared with. Handy for reviewing a task's worktree before merging it.
 
 The bar also shows how many files changed and the lines added and removed.
-Each file is a row with its change letter (the same **M**/**A**/**U**/**R**/
-**D** markers as **Files**), name, folder and +/- counts. Open a row to see
-its diff: one block per hunk, syntax-highlighted in the app's code colours,
-each of which folds away on its own. **Open file** opens it in the editor
-(not for a deleted file); a renamed file says where it came from. Binary
+Files are listed as compact rows, like **Sub agents**: the change letter
+(the same **M**/**A**/**U**/**R**/**D** markers as **Files**), the file
+name with its folder underneath (plus where a rename came from, and whether
+it's staged), the +/- counts, an open icon that opens the file in the editor
+(not for a deleted file) and a chevron. Click a row to show its diff below
+it: one block per hunk, syntax-highlighted in the app's code colours, each
+of which folds away on its own. Binary
 files and very large diffs (over 3,000 lines) are listed with their counts
 but not shown. Files start open while the whole diff is small (up to 12
 files and 1,500 changed lines), closed otherwise; a closed file costs

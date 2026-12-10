@@ -1,8 +1,9 @@
-import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +12,13 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { FileDiff, FolderX } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileDiff,
+  FolderX,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { qk } from "../../data/keys";
 import { LS_KEYS } from "../../lib/localStorageKeys";
@@ -37,9 +44,6 @@ const styles = stylex.create({
   success: { color: colorVars["--color-text-success"] },
   warning: { color: colorVars["--color-text-warning"] },
   error: { color: colorVars["--color-text-error"] },
-  // The file row's name and folder share the trigger; the folder gives
-  // way first.
-  name: { flexShrink: 0, maxWidth: "70%" },
   counts: { marginInlineStart: "auto", flexShrink: 0 },
 });
 
@@ -68,85 +72,90 @@ function Counts({
 }
 
 const STAGING_LABEL = {
-  staged: "Staged",
-  partly: "Partly staged",
+  staged: "staged",
+  partly: "partly staged",
   unstaged: null,
 } as const;
 
-function FileTrigger({
+// A file's row, in the Sub agents tab's compact `ListItem` shape: its
+// change letter, name, folder (and staging or rename) underneath, +/-
+// counts, an open-in-editor icon and the expand chevron on the same line.
+// Clicking the row opens or closes its hunks below it.
+function FileRow({
   file,
   checkoutPath,
+  isOpen,
+  onToggle,
 }: {
   file: GitDiffFile;
   checkoutPath: string;
+  isOpen: boolean;
+  onToggle: () => void;
 }) {
+  const openFile = useAppStore((s) => s.openFile);
   const marker = gitMarker({
     change: file.change,
     isStaged: file.staging === "staged" || file.staging === "partly",
   });
   const { name, dir } = splitPath(checkoutPath, file.path);
   const staging = file.staging ? STAGING_LABEL[file.staging] : null;
+  const details = [
+    dir || null,
+    file.origPath ? `from ${splitPath(checkoutPath, file.origPath).rel}` : null,
+    staging,
+  ].filter(Boolean);
   return (
-    <HStack gap={2} vAlign="center">
-      <Tooltip content={marker.label} hasHoverIndication={false}>
-        <Text
-          type="code"
-          size="xsm"
-          aria-label={marker.label}
-          xstyle={styles[marker.tone]}
-        >
-          {marker.letter}
-        </Text>
-      </Tooltip>
-      <Text maxLines={1} xstyle={styles.name}>
-        {name}
-      </Text>
-      {dir && (
-        <Text type="supporting" color="secondary" maxLines={1}>
-          {dir}
-        </Text>
-      )}
-      {staging && (
-        <Text type="supporting" color="secondary">
-          {staging}
-        </Text>
-      )}
-      <Counts additions={file.additions} deletions={file.deletions} />
-    </HStack>
+    <List density="compact" edge="padded">
+      <ListItem
+        onClick={onToggle}
+        startContent={
+          <Tooltip content={marker.label} hasHoverIndication={false}>
+            <Text
+              type="code"
+              size="xsm"
+              aria-label={marker.label}
+              xstyle={styles[marker.tone]}
+            >
+              {marker.letter}
+            </Text>
+          </Tooltip>
+        }
+        label={name}
+        description={details.length > 0 ? details.join(" · ") : undefined}
+        endContent={
+          <HStack gap={1} vAlign="center">
+            <Counts additions={file.additions} deletions={file.deletions} />
+            {file.change !== "deleted" && (
+              <IconButton
+                variant="ghost"
+                size="sm"
+                label="Open file"
+                tooltip="Open file"
+                icon={<Icon icon={ExternalLink} size="sm" />}
+                onClick={() => openFile(file.path, name)}
+              />
+            )}
+            <Icon
+              icon={isOpen ? ChevronDown : ChevronRight}
+              size="sm"
+              color="secondary"
+            />
+          </HStack>
+        }
+      />
+    </List>
   );
 }
 
-function FileBody({
-  file,
-  checkoutPath,
-}: {
-  file: GitDiffFile;
-  checkoutPath: string;
-}) {
-  const openFile = useAppStore((s) => s.openFile);
-  const { name } = splitPath(checkoutPath, file.path);
+// An open file's hunks, or why there are none to show.
+function FileHunks({ file }: { file: GitDiffFile }) {
   const language = diffLanguage(file.path);
   let note: string | null = null;
   if (file.isBinary) note = "Binary file, not shown.";
   else if (file.isTooLarge) note = "Too large to show here.";
   else if (file.hunks.length === 0) note = "No line changes (mode only).";
   return (
-    <VStack gap={2}>
-      <HStack gap={2} vAlign="center">
-        {file.change !== "deleted" && (
-          <Button
-            label="Open file"
-            variant="ghost"
-            size="sm"
-            onClick={() => openFile(file.path, name)}
-          />
-        )}
-        {file.origPath && (
-          <Text type="supporting" color="secondary" maxLines={1}>
-            Renamed from {splitPath(checkoutPath, file.origPath).rel}
-          </Text>
-        )}
-      </HStack>
+    <VStack gap={2} paddingInline={3} paddingBlockEnd={3}>
       {note ? (
         <Text type="supporting" color="secondary">
           {note}
@@ -188,23 +197,22 @@ function DiffFiles({
   const openByDefault =
     files.length <= AUTO_OPEN_FILES && totalLines <= AUTO_OPEN_LINES;
   return (
-    <VStack gap={3} padding={4}>
+    <VStack gap={0}>
       {files.map((file, i) => {
         const isOpen = toggled[file.path] ?? openByDefault;
         return (
-          <VStack key={file.path} gap={3}>
+          <VStack key={file.path} gap={0}>
             {i > 0 && <Divider />}
-            <Collapsible
-              chevronPosition="start"
+            <FileRow
+              file={file}
+              checkoutPath={checkoutPath}
               isOpen={isOpen}
-              onOpenChange={(open) =>
-                setToggled((prev) => ({ ...prev, [file.path]: open }))
+              onToggle={() =>
+                setToggled((prev) => ({ ...prev, [file.path]: !isOpen }))
               }
-              trigger={<FileTrigger file={file} checkoutPath={checkoutPath} />}
-            >
-              {/* Mounted only while open: a closed file costs nothing. */}
-              {isOpen && <FileBody file={file} checkoutPath={checkoutPath} />}
-            </Collapsible>
+            />
+            {/* Mounted only while open: a closed file costs nothing. */}
+            {isOpen && <FileHunks file={file} />}
           </VStack>
         );
       })}
