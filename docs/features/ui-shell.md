@@ -361,7 +361,8 @@ glance what the agent (or you) changed:
 | **D** (red) | Deleted |
 | **C** (red) | Conflicted — a merge or rebase left conflict markers |
 
-Hover a letter to see its name, and whether the change is staged. A folder
+A changed file's name and icon take its letter's colour too. Hover a
+letter to see its name, and whether the change is staged. A folder
 that holds changes, however deep, gets a small grey dot, so changes can be
 found with the tree collapsed. A deleted file is no longer on disk, so it
 has no row of its own; its folder still gets the dot. Files and folders git

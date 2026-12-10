@@ -36,13 +36,23 @@ import {
 } from "./gitStatus";
 import { useFsDir } from "./useFsDir";
 
-// A changed file's marker letter, in its status-role tone.
+// A changed file's marker letter, name and icon, in its status-role tone.
 const toneStyles = stylex.create({
   success: { color: colorVars["--color-text-success"] },
   warning: { color: colorVars["--color-text-warning"] },
   error: { color: colorVars["--color-text-error"] },
 });
 const TONES: Record<GitTone, stylex.StyleXStyles> = toneStyles;
+
+// How a row's name and icon are tinted: a changed file (or untracked
+// folder) in its change's tone, an ignored path greyed out ("disabled").
+type RowTone = GitTone | "disabled";
+
+function rowTone(git: GitStatusIndex, path: string): RowTone | undefined {
+  if (git.isIgnored(path)) return "disabled";
+  const status = git.fileStatus(path);
+  return status ? gitMarker(status).tone : undefined;
+}
 
 // A row's git marker at its end: the change's letter for a file (with its
 // name, and whether it's staged, on hover), a neutral dot for a folder
@@ -83,15 +93,15 @@ function gitEndContent(
 // chat composer (`useMentionPicker` reads `MENTION_DRAG_TYPE` on drop) —
 // both put `@path` into the message (#24). `rel` is checkout-relative,
 // folders ending in "/".
-// `isMuted`: ignored by git, shown greyed out but still browsable.
+// `tone`: see `rowTone` (ignored paths stay browsable, just greyed out).
 function RowLabel({
   text,
   rel,
-  isMuted = false,
+  tone,
 }: {
   text: string;
   rel: string;
-  isMuted?: boolean;
+  tone?: RowTone;
 }) {
   return (
     <ContextMenu
@@ -115,7 +125,11 @@ function RowLabel({
           e.dataTransfer.effectAllowed = "copy";
         }}
       >
-        <Text maxLines={1} color={isMuted ? "disabled" : undefined}>
+        <Text
+          maxLines={1}
+          color={tone === "disabled" ? "disabled" : undefined}
+          xstyle={tone && tone !== "disabled" ? TONES[tone] : undefined}
+        >
           {text}
         </Text>
       </HStack>
@@ -201,24 +215,18 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   });
 
   function fileItem(entry: DirEntryInfo, description?: string) {
-    const isIgnored = git.isIgnored(entry.path);
+    const tone = rowTone(git, entry.path);
     return {
       id: entry.path,
       label: (
         <RowLabel
           text={entry.name}
           rel={relativePath(checkoutPath, entry.path)}
-          isMuted={isIgnored}
+          tone={tone}
         />
       ),
       description,
-      startContent: (
-        <Icon
-          icon={FileText}
-          size="xsm"
-          color={isIgnored ? "disabled" : undefined}
-        />
-      ),
+      startContent: <Icon icon={FileText} size="xsm" color={tone} />,
       endContent: gitEndContent(git, entry.path, false),
       isSelected: entry.path === activePath,
       onClick: () => openFile(entry.path, entry.name),
@@ -251,23 +259,17 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     } else {
       children = entries.map(toItem);
     }
-    const isIgnored = git.isIgnored(entry.path);
+    const tone = rowTone(git, entry.path);
     return {
       id: entry.path,
       label: (
         <RowLabel
           text={entry.name}
           rel={`${relativePath(checkoutPath, entry.path)}/`}
-          isMuted={isIgnored}
+          tone={tone}
         />
       ),
-      startContent: (
-        <Icon
-          icon={Folder}
-          size="xsm"
-          color={isIgnored ? "disabled" : undefined}
-        />
-      ),
+      startContent: <Icon icon={Folder} size="xsm" color={tone} />,
       endContent: gitEndContent(git, entry.path, true),
       children,
     };
