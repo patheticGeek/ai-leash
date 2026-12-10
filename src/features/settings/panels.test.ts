@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { NEW_THREAD_HINTS } from "../../lib/newThreadHints";
+import { SEARCHABLE_SETTINGS, settingMatchesSearch } from "./panels";
+
+// The panels' source, to read the titles of their cards and rows.
+const TABS = import.meta.glob<string>("./tabs/*.tsx", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+// Every literal `title="…"` on a settings row (`SettingsRow`, and the
+// per-chat-type `ChatDefaultsCard` rows) or card (`SettingsCard`).
+function titles(tag: "row" | "card"): Set<string> {
+  const pattern =
+    tag === "row"
+      ? /<(?:SettingsRow|ChatDefaultsCard)\b[^>]*?\btitle="([^"]+)"/gs
+      : /<SettingsCard\b[^>]*?\btitle="([^"]+)"/gs;
+  const found = new Set<string>();
+  for (const source of Object.values(TABS)) {
+    for (const match of source.matchAll(pattern)) found.add(match[1]);
+  }
+  return found;
+}
+
+// Rows that search reaches some other way: through their card's entry, or
+// read-only details of the About panel (its "Version" entry opens it).
+const FOUND_THROUGH_ANOTHER_ENTRY = new Set([
+  // "Default model per chat type" scrolls to their card.
+  "Side chat",
+  "Project chat",
+  "Sub-agent",
+  "Task and normal chat",
+  // In both font cards; "Interface font" and "Code font" scroll to those.
+  "Font family",
+  "Size",
+  // About.
+  "Build",
+  "Commit",
+  "App id",
+  "Links",
+  "Source code",
+  "Website",
+]);
+
+describe("settings search catalog", () => {
+  const rows = titles("row");
+  const anchors = new Set([
+    ...rows,
+    ...titles("card"),
+    // FontsSettingsTab's cards, titled `${name} text`.
+    "Interface text",
+    "Code text",
+  ]);
+
+  it("has an entry for every settings row", () => {
+    const searchable = new Set(
+      SEARCHABLE_SETTINGS.map((s) => s.row ?? s.title),
+    );
+    const missing = [...rows].filter(
+      (title) =>
+        !searchable.has(title) && !FOUND_THROUGH_ANOTHER_ENTRY.has(title),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("scrolls only to cards and rows that exist", () => {
+    const targets = [
+      ...SEARCHABLE_SETTINGS.filter((s) => s.panel !== "agents").map(
+        (s) => s.row ?? s.title,
+      ),
+      ...NEW_THREAD_HINTS.flatMap((h) => (h.setting ? [h.setting] : [])),
+    ];
+    expect(targets.filter((t) => !anchors.has(t))).toEqual([]);
+  });
+
+  it("matches each word of the query, in any field", () => {
+    const find = (query: string) =>
+      SEARCHABLE_SETTINGS.filter((s) => settingMatchesSearch(s, query)).map(
+        (s) => s.title,
+      );
+    expect(find("summarize work")).toContain(
+      "Summarise work when a task is handed back",
+    );
+    expect(find("summarise work")).toContain(
+      "Summarise work when a task is handed back",
+    );
+    expect(find("task chats")).toContain("Task chats in the sidebar");
+    expect(find("compose nonsense")).toEqual([]);
+  });
+});
