@@ -249,7 +249,10 @@ mod tests {
             ChatKind::Plain,
             ChatKind::Project,
             task(),
-            ChatKind::SubAgent { parent: "p".into(), profile: None },
+            ChatKind::SubAgent {
+                parent: "p".into(),
+                profile: None,
+            },
             side(),
             ChatKind::Projectless,
         ]
@@ -267,7 +270,13 @@ mod tests {
             .into_iter()
             .flat_map(|b| {
                 kinds().into_iter().map(move |k| ctx(k, b)).chain([
-                    loose(ChatKind::SubAgent { parent: "p".into(), profile: None }, b),
+                    loose(
+                        ChatKind::SubAgent {
+                            parent: "p".into(),
+                            profile: None,
+                        },
+                        b,
+                    ),
                     loose(side(), b),
                 ])
             })
@@ -488,7 +497,7 @@ mod tests {
             let c = ctx(
                 ChatKind::SubAgent {
                     parent: "p".into(),
-                    profile: Some(planner.clone()),
+                    profile: Some(Box::new(planner.clone())),
                 },
                 backend,
             );
@@ -496,11 +505,17 @@ mod tests {
             for text in [guidance(&c), first_prompt_block(&c)] {
                 assert!(text.contains("You run as the **planner** helper"), "{text}");
                 assert!(text.contains("You plan; you don't implement."), "{text}");
-                assert!(text.contains("You may only use these tools or tool groups: read."), "{text}");
+                assert!(
+                    text.contains("You may only use these tools or tool groups: read."),
+                    "{text}"
+                );
             }
         }
         let plain = guidance(&ctx(
-            ChatKind::SubAgent { parent: "p".into(), profile: None },
+            ChatKind::SubAgent {
+                parent: "p".into(),
+                profile: None,
+            },
             AgentBackend::Native,
         ));
         assert!(!plain.contains("helper:"));
@@ -565,7 +580,13 @@ mod tests {
             assert!(!text.contains("**The board.**"));
             assert!(!text.contains("Actions tab"));
             assert!(!text.contains("list_actions"));
-            for kind in [ChatKind::SubAgent { parent: "p".into(), profile: None }, side()] {
+            for kind in [
+                ChatKind::SubAgent {
+                    parent: "p".into(),
+                    profile: None,
+                },
+                side(),
+            ] {
                 let text = guidance(&loose(kind, b));
                 assert!(text.contains("outside any project"), "{text}");
                 assert!(text.contains("the user's home folder"), "{text}");

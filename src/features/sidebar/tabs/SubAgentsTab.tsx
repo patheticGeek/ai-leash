@@ -7,6 +7,7 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { Bot, ExternalLink, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { profileLabel } from "@/data/agentProfiles";
 import { type SubAgentTask, useSubAgentsQuery } from "@/data/subAgents";
 import { formatDuration, formatTime } from "@/lib/format";
 import { api } from "../../../lib/tauriApi";
@@ -37,6 +38,7 @@ function SubAgentDot({ status }: { status: SubAgentTask["status"] }) {
 
 // The side panel's Sub agents tab: the active conversation's sub-agents as
 // compact rows (`List` in a zero-padding section, the List owns the inset).
+// A row's description starts with the helper profile it runs as, if any.
 export default function SubAgentsTab() {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const { tasks, isLoading, error, refetch } =
@@ -91,7 +93,13 @@ export default function SubAgentsTab() {
             onClick={open}
             startContent={<SubAgentDot status={task.status} />}
             label={task.description}
-            description={`${task.model}${task.effort ? ` (${task.effort})` : ""} · started ${formatTime(task.startedAt)}`}
+            description={[
+              task.profile && profileLabel(task.profile),
+              `${task.model}${task.effort ? ` (${task.effort})` : ""}`,
+              `started ${formatTime(task.startedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             endContent={
               <HStack gap={1} vAlign="center">
                 <Text type="supporting" color="secondary" hasTabularNumbers>

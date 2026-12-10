@@ -43,7 +43,7 @@ pub enum ChatKind {
     SubAgent {
         parent: String,
         #[serde(default)]
-        profile: Option<AgentProfile>,
+        profile: Option<Box<AgentProfile>>,
     },
     /// A throwaway chat for a side question (`db::ensure_side_chat`), opened
     /// from `main`. `main_label` names that chat for the guidance: "the
@@ -128,7 +128,7 @@ impl ChatContext {
                 let parent = db::sub_agent_parent(db, session_id).unwrap_or_default();
                 // A sub-agent works in its parent's checkout.
                 let checkout = db::conversation_worktree(db, &parent);
-                let profile = db::sub_agent_profile(db, session_id);
+                let profile = db::sub_agent_profile(db, session_id).map(Box::new);
                 (ChatKind::SubAgent { parent, profile }, checkout)
             }
             Some("side") => {

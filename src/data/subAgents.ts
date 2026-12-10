@@ -16,6 +16,8 @@ export interface SubAgentTask {
   endedAt?: number;
   model: string;
   effort?: string;
+  // The helper profile it runs as, if any.
+  profile?: string;
 }
 
 function toTask(r: SubAgentSummary): SubAgentTask {
@@ -28,6 +30,7 @@ function toTask(r: SubAgentSummary): SubAgentTask {
     endedAt: r.finishedAt ? r.finishedAt * 1000 : undefined,
     model: r.model,
     effort: r.effort ?? undefined,
+    profile: r.profile ?? undefined,
   };
 }
 

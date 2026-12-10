@@ -594,7 +594,7 @@ mod tests {
             .unwrap();
         let chat = with_kind(ChatKind::SubAgent {
             parent: "p".into(),
-            profile: Some(planner),
+            profile: Some(Box::new(planner)),
         });
         let listed: Vec<String> = tools_list_result(root, &chat)["tools"]
             .as_array()
@@ -602,10 +602,24 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        for kept in ["read_memory", "list_actions", "read_task", "read_guide", "chat_info"] {
-            assert!(listed.iter().any(|n| n == kept), "{kept} missing: {listed:?}");
+        for kept in [
+            "read_memory",
+            "list_actions",
+            "read_task",
+            "read_guide",
+            "chat_info",
+        ] {
+            assert!(
+                listed.iter().any(|n| n == kept),
+                "{kept} missing: {listed:?}"
+            );
         }
-        for dropped in ["update_memory", "run_action", "create_action", "stop_action"] {
+        for dropped in [
+            "update_memory",
+            "run_action",
+            "create_action",
+            "stop_action",
+        ] {
             assert!(!listed.iter().any(|n| n == dropped), "{dropped} listed");
         }
 
@@ -622,7 +636,10 @@ mod tests {
         // Answered locally, so refused before it touches the memory file.
         let (err, text) = call("update_memory");
         assert!(err);
-        assert!(text.contains("`planner` helper profile doesn't allow `update_memory`"), "{text}");
+        assert!(
+            text.contains("`planner` helper profile doesn't allow `update_memory`"),
+            "{text}"
+        );
         let (err, text) = call("run_action");
         assert!(err);
         assert!(text.contains("doesn't allow"), "{text}");
@@ -652,7 +669,10 @@ mod tests {
             text.contains("can only be used from the project chat"),
             "{text}"
         );
-        let sub = ChatKind::SubAgent { parent: "p".into(), profile: None };
+        let sub = ChatKind::SubAgent {
+            parent: "p".into(),
+            profile: None,
+        };
         let (err, text) = call(sub.clone(), "update_task");
         assert!(err);
         assert!(text.contains("can't be used by a sub-agent"), "{text}");
@@ -753,7 +773,10 @@ mod tests {
             assert!(text.contains("isn't in a project"), "{name}: {text}");
         }
 
-        let sub = loose(ChatKind::SubAgent { parent: "p".into(), profile: None });
+        let sub = loose(ChatKind::SubAgent {
+            parent: "p".into(),
+            profile: None,
+        });
         assert!(!names(&sub).contains(&"attach_to_project".to_string()));
         assert!(call(&sub, "attach_to_project", json!({})).contains("not its sub-agents"));
         let plain = with_kind(ChatKind::Plain);

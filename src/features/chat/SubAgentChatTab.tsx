@@ -3,6 +3,7 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
+import { profileLabel } from "@/data/agentProfiles";
 import { useSubAgents } from "../../data/subAgents";
 import {
   messagesToEntries,
@@ -114,7 +115,15 @@ export default function SubAgentChatTab({
               />
             }
           >
-            {["Sub-agent", model, dot.label].filter(Boolean).join(" · ")}
+            {[
+              task?.profile
+                ? `${profileLabel(task.profile)} helper`
+                : "Sub-agent",
+              model,
+              dot.label,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </ChatSystemMessage>
         }
         // Live events can fill a running sub-agent's thread before its

@@ -236,18 +236,37 @@ mod tests {
             parent: "p".into(),
             profile: crate::agent_profiles::builtins()
                 .into_iter()
-                .find(|p| p.name == name),
+                .find(|p| p.name == name)
+                .map(Box::new),
         }
     }
 
     #[test]
     fn a_helper_profile_is_only_offered_the_tools_it_allows() {
         let planner = names(helper("planner"));
-        for kept in ["read_file", "grep", "list_dir", "read_guide", "chat_info", "list_tasks", "list_actions"] {
+        for kept in [
+            "read_file",
+            "grep",
+            "list_dir",
+            "read_guide",
+            "chat_info",
+            "list_tasks",
+            "list_actions",
+        ] {
             assert!(planner.iter().any(|n| n == kept), "{kept}: {planner:?}");
         }
-        for dropped in ["edit_file", "write_file", "shell", "update_memory", "run_action", "create_action"] {
-            assert!(!planner.iter().any(|n| n == dropped), "{dropped}: {planner:?}");
+        for dropped in [
+            "edit_file",
+            "write_file",
+            "shell",
+            "update_memory",
+            "run_action",
+            "create_action",
+        ] {
+            assert!(
+                !planner.iter().any(|n| n == dropped),
+                "{dropped}: {planner:?}"
+            );
         }
         let reviewer = names(helper("reviewer"));
         assert!(reviewer.iter().any(|n| n == "shell"));
@@ -255,7 +274,10 @@ mod tests {
         // An unrestricted profile gets what any sub-agent gets.
         assert_eq!(
             names(helper("implementer")),
-            names(ChatKind::SubAgent { parent: "p".into(), profile: None })
+            names(ChatKind::SubAgent {
+                parent: "p".into(),
+                profile: None
+            })
         );
     }
 
@@ -274,7 +296,8 @@ mod tests {
         }
         assert!(spawn["function"]["parameters"]["properties"]["profile"].is_object());
         assert!(
-            spawn["function"]["parameters"]["properties"]["tasks"]["items"]["properties"]["profile"]
+            spawn["function"]["parameters"]["properties"]["tasks"]["items"]["properties"]
+                ["profile"]
                 .is_object()
         );
     }
@@ -292,7 +315,10 @@ mod tests {
             number: 1,
             title: "t".into(),
         };
-        let sub = ChatKind::SubAgent { parent: "p".into(), profile: None };
+        let sub = ChatKind::SubAgent {
+            parent: "p".into(),
+            profile: None,
+        };
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub.clone()] {
             assert_eq!(
                 board(kind.clone()),
@@ -321,7 +347,10 @@ mod tests {
         for kind in [
             ChatKind::Project,
             ChatKind::Plain,
-            ChatKind::SubAgent { parent: "p".into(), profile: None },
+            ChatKind::SubAgent {
+                parent: "p".into(),
+                profile: None,
+            },
         ] {
             assert!(!has(kind.clone()), "{kind:?}");
         }
@@ -333,7 +362,10 @@ mod tests {
             number: 1,
             title: "t".into(),
         };
-        let sub = ChatKind::SubAgent { parent: "p".into(), profile: None };
+        let sub = ChatKind::SubAgent {
+            parent: "p".into(),
+            profile: None,
+        };
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub] {
             assert!(
                 names(kind.clone()).contains(&"chat_info".to_string()),
@@ -362,7 +394,10 @@ mod tests {
                 "{missing}: {names:?}"
             );
         }
-        let sub = names_for(&loose(ChatKind::SubAgent { parent: "p".into(), profile: None }));
+        let sub = names_for(&loose(ChatKind::SubAgent {
+            parent: "p".into(),
+            profile: None,
+        }));
         assert!(!sub.contains(&"attach_to_project".to_string()), "{sub:?}");
         assert!(!sub.contains(&"list_tasks".to_string()), "{sub:?}");
         for kind in [ChatKind::Plain, ChatKind::Project] {

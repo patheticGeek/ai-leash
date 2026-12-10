@@ -1,5 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import { Bot } from "lucide-react";
+import { profileLabel } from "@/data/agentProfiles";
 import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
@@ -35,7 +36,9 @@ export default function SubAgentResult({
   return (
     <MessageLine
       icon={Bot}
-      label={failed ? "Sub-agent errored ·" : "Sub-agent finished ·"}
+      label={`${task?.profile ? profileLabel(task.profile) : "Sub-agent"} ${
+        failed ? "errored" : "finished"
+      } ·`}
       sender={<SubAgentName id={subSessionId} description={description} />}
       content={entry.result ?? ""}
       persistKey={`sub-agent-result:${entry.callId}`}
