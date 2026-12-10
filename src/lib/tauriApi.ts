@@ -93,6 +93,38 @@ export interface GitStatus {
   ignored: { path: string; isDir: boolean }[];
 }
 
+// What the Diff tab compares (`git_diff.rs`'s `DiffSource`). Tagged, so a
+// later source (the last turn's edits) can carry its own fields.
+export type GitDiffSource =
+  | { kind: "uncommitted" }
+  | { kind: "staged" }
+  | { kind: "branch" };
+
+export interface GitDiffHunk {
+  header: string;
+  // Lines with their " "/"+"/"-" prefix.
+  text: string;
+}
+
+export interface GitDiffFile {
+  path: string;
+  origPath: string | null;
+  change: GitFileChange;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+  isTooLarge: boolean;
+  // Uncommitted only: whether the change is in the index.
+  staging: "staged" | "unstaged" | "partly" | null;
+  hunks: GitDiffHunk[];
+}
+
+export interface GitDiff {
+  files: GitDiffFile[];
+  // Branch only: the ref the merge base was taken with.
+  base: string | null;
+}
+
 export interface FontFamilyInfo {
   family: string;
   monospaced: boolean;
@@ -711,6 +743,9 @@ export const api = {
   // `null` outside a git repo.
   gitStatus: (checkoutPath: string) =>
     invoke<GitStatus | null>("git_status", { checkoutPath }),
+  // The Diff tab's per-file diff (`git_diff.rs`); `null` outside a repo.
+  gitDiff: (checkoutPath: string, source: GitDiffSource) =>
+    invoke<GitDiff | null>("git_diff", { checkoutPath, source }),
   // The composer's `@` picker: files and folders fuzzy-matching `query`,
   // best first, paths relative to the checkout.
   searchMentions: (checkoutPath: string, query: string) =>

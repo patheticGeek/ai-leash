@@ -212,6 +212,7 @@ Every tab shows an icon before its title for its kind: a folder tree for
 red after a failed run, the same tones as the top bar's Actions button; it
 stays a play icon, since the tab isn't a stop control), a lightning bolt for
 **Actions**, a robot for **Sub agents** and for a sub-agent's conversation,
+a page with plus and minus for **Diff**,
 an eye for a preview, two speech bubbles for a side chat, a speech bubble
 for **Agent** and **Project chat**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
@@ -385,6 +386,45 @@ another change. A task worktree's git dir lives in the main repository's
 `.git/worktrees/`, outside the checkout, so the file watcher watches that
 folder too and refreshes the status when its `index` or `HEAD` changes.
 
+### Diff
+
+**Diff** shows what changed in the conversation's checkout (a task's
+worktree or the main checkout, like **Files**), file by file. Open it from
+the tab chooser (**+**). The selector at the top picks what to compare:
+
+- **Uncommitted changes**: everything not yet committed, staged and
+  unstaged, plus new untracked files, against the last commit. A file whose
+  change is (partly) staged says **Staged** or **Partly staged** after its
+  name; pick **Staged changes** to see only those.
+- **Staged changes**: only what's staged for the next commit.
+- **Branch changes**: everything this branch would bring, against where it
+  left the default branch (the merge base with `origin/HEAD`'s branch, else
+  `main` or `master`), uncommitted work included. The bar names the branch
+  compared with. Handy for reviewing a task's worktree before merging it.
+
+The bar also shows how many files changed and the lines added and removed.
+Each file is a row with its change letter (the same **M**/**A**/**U**/**R**/
+**D** markers as **Files**), name, folder and +/- counts. Open a row to see
+its diff: one block per hunk, syntax-highlighted in the app's code colours,
+each of which folds away on its own. **Open file** opens it in the editor
+(not for a deleted file); a renamed file says where it came from. Binary
+files and very large diffs (over 3,000 lines) are listed with their counts
+but not shown. Files start open while the whole diff is small (up to 12
+files and 1,500 changed lines), closed otherwise; a closed file costs
+nothing to show.
+
+The diff refreshes on its own at the same moments as the **Files** tab's git
+status: files changing, git operations and a turn ending. Your last choice
+of comparison is remembered.
+
+Under the hood (`git_diff.rs`) each refresh runs a few `git diff` processes
+for the whole checkout, never one per file: `--numstat -z` for the exact
+paths and counts and a plain patch for the hunks, zipped together in order,
+with `--relative` so a checkout inside a bigger repo sees only its own
+files. Untracked files are read directly (up to 512 KB each, 300 files) and
+shown as all-added. The comparison is a tagged `DiffSource`, so a later
+"last turn's edits" option is one more variant.
+
 ### File editor
 
 Opening a file adds it as a tab in the right-hand panel. Use the editor to
@@ -429,8 +469,8 @@ keep an eye on it without losing your other terminal sessions. See
 ### Tab chooser
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
-the panel: a list with one row each for Files, Terminal, Sub agents, Actions
-and Side chat, each with a short description and its shortcut. Every tool is
+the panel: a list with one row each for Files, Terminal, Sub agents, Actions,
+Diff and Side chat, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side chat in a
 new thread that hasn't been sent yet). Each Side chat pick opens a new one.
 The Sub agents row shows how many sub-agents are running in this

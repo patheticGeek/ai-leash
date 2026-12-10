@@ -21,7 +21,8 @@ export type PanelTabKind =
   | "file"
   | "actions"
   | "action"
-  | "sidechat";
+  | "sidechat"
+  | "diff";
 
 // Every tab kind, either area: the panel kinds above plus the chat kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
@@ -49,6 +50,7 @@ const KNOWN_TAB_KINDS = {
   actions: true,
   action: true,
   sidechat: true,
+  diff: true,
   primary: true,
   subagent: true,
   preview: true,
@@ -589,6 +591,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       actions: "Actions",
       action: opts?.label ?? "action",
       sidechat: "Side chat",
+      diff: "Diff",
     };
     const tab: WorkspaceTab = {
       id,

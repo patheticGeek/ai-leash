@@ -121,7 +121,7 @@ export function indexGitStatus(
 // most often it can (a build writing files keeps the watcher busy).
 const REFRESH_DELAY_MS = 500;
 
-// Keeps every cached git status fresh, mounted once at the app's top level
+// Keeps every cached git status and diff fresh, mounted once at the app's top level
 // like `useFsChangeInvalidator`: a file change under the checkout
 // (`fs://changed`, already debounced by the backend), a stage or commit in a
 // worktree's git dir outside it (`git://status_changed`), `HEAD` moving
@@ -150,15 +150,21 @@ export function useGitStatusInvalidator() {
         void queryClient.invalidateQueries({
           queryKey: qk.gitStatus(checkoutPath),
         });
+        void queryClient.invalidateQueries({
+          queryKey: qk.gitDiffsOf(checkoutPath),
+        });
       }, REFRESH_DELAY_MS),
     );
   }
 
+  // Checkouts with a git status or diff cached (the Files or Diff tab).
   function cachedCheckouts(): string[] {
-    return queryClient
-      .getQueryCache()
-      .findAll({ queryKey: qk.gitStatuses })
-      .map((q) => q.queryKey[1] as string);
+    const cache = queryClient.getQueryCache();
+    const keys = [
+      ...cache.findAll({ queryKey: qk.gitStatuses }),
+      ...cache.findAll({ queryKey: qk.gitDiffs }),
+    ].map((q) => q.queryKey[1] as string);
+    return [...new Set(keys)];
   }
 
   useTauriEvent<string[]>("fs://changed", (changedDirs) => {

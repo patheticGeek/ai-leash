@@ -65,6 +65,12 @@ export const qk = {
   gitStatuses: ["git-status"] as const,
   // The Files tab's per-file git status (`git_status`).
   gitStatus: (checkoutPath: string) => ["git-status", checkoutPath] as const,
+  // The Diff tab's diffs, every source of one checkout under one prefix so
+  // the git-status triggers refresh them together.
+  gitDiffs: ["git-diff"] as const,
+  gitDiffsOf: (checkoutPath: string) => ["git-diff", checkoutPath] as const,
+  gitDiff: (checkoutPath: string, source: string) =>
+    ["git-diff", checkoutPath, source] as const,
   preferences: ["preferences"] as const,
   // Every project row in the database with its `lastOpenedAt` — the
   // sidebar's recency (`data/projects.ts`).

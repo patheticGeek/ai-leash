@@ -109,7 +109,9 @@ Ordered: when two conflict, the earlier one wins.
   `lib/codeTheme.ts`), the terminal's background, text and 16 ANSI colours
   (`lib/terminalTheme.ts`) and the JSON viewer. Don't add a stock editor
   theme (One Dark etc.) or hard-code token colours; change the palette in
-  the theme and every surface follows. Markdown source in the editor shows
+  the theme and every surface follows. Diffs are Astryx `CodeBlock` with
+  `isDiff` and the file's language (the Diff tab, one block per hunk), not
+  a hand-rolled line renderer. Markdown source in the editor shows
   hierarchy the same way the app does: prose in `secondary`, headings and
   bold in `primary` (headings stepped by size, weight 500), marks dimmed.
   Rendered Markdown (`ui/Markdown.tsx`, chat and file Preview) does the

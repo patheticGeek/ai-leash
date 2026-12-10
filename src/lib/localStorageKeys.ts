@@ -20,6 +20,8 @@ export const LS_KEYS = {
   // migration into `recentProjects` (see `projectSlice.ts`), never written.
   lastProjectRoot: "ai-leash:lastProjectRoot",
   leftBarWidth: "ai-leash:leftBarWidth",
+  // The Diff tab's last-picked source (`features/diff/DiffTab.tsx`).
+  diffSource: "ai-leash:diffSource",
   // Which of the left sidebar's groups are folded: the project roots whose
   // group is collapsed, and whether Done is open — see `sidebarSlice.ts`.
   sidebarGroups: "ai-leash:sidebarGroups",
