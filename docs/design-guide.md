@@ -227,6 +227,16 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   the picked row takes the selected fill (several-of keeps checkboxes).
   A choice's "Other" answer is just the input, its hint in the
   placeholder, no label. Form inputs are `size="sm"`.
+- Agent-written text in a prompt (the question, the form's title, each
+  question's title and description, an option's label and description) is
+  shown in full: wrapped, never truncated or line-clamped, with its `\n`
+  kept as line breaks (`whiteSpace: pre-wrap`; it's plain text, not
+  Markdown). An Astryx row cuts a plain-string `label`/`description` to one
+  line, so pass a `Text type="inherit"` node (`AgentText` in
+  `ElicitationPrompt.tsx`); form controls' labels take only strings, so
+  hide them (`isLabelHidden`) and show the title above. The form's title
+  goes in the body, not the one-line header. A long prompt scrolls inside
+  its body (`maxHeight` 50vh) so the buttons stay in view.
 - Buttons: one row of `size="sm"`, start-aligned, primary first — one
   `primary` (allow once, or the recommended choice), `secondary` for the
   alternatives and the refusal, `ghost` only for navigation (Previous) and

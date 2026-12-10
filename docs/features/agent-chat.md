@@ -461,11 +461,11 @@ turn.
 An external agent can stop mid-turn to ask you for structured input, such as a
 choice between approaches or a value it needs. When it does, the chat input is
 replaced by a short form in the same compact card, one question at a time:
-a header line ("Asked you a question", with the form's title, which
-question you're on and how long it has waited), the agent's question in
+a header line ("Asked you a question", with which question you're on and
+how long it has waited), the form's title and the agent's question in
 larger text, its options as compact rows each led by its number key (the
 one you pick is highlighted; there are no radio buttons, though questions
-where you can pick several keep their checkboxes), then one row of buttons (**Submit** or **Next** first). The conversation's row in the sidebar highlights so you can find it
+where you can pick several keep their checkboxes), then one row of buttons (**Submit** or **Next** first). Every piece of the agent's text (the question, titles, each option's label and description) shows in full, wrapped across as many lines as it needs, with its line breaks kept; agents send plain text, not Markdown. A long form scrolls inside the card so the buttons stay in reach. The conversation's row in the sidebar highlights so you can find it
 if you're in another conversation.
 
 - Pick an option, enter a value, or select several, depending on the question.
