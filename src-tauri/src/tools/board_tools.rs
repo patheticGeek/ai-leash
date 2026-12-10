@@ -761,7 +761,7 @@ mod tests {
         ];
         assert_eq!(names(&ChatKind::Plain), all_but_start_task);
         assert_eq!(names(&task()), all_but_start_task);
-        let sub = ChatKind::SubAgent { parent: "p".into() };
+        let sub = ChatKind::SubAgent { parent: "p".into(), profile: None };
         assert_eq!(names(&sub), ["list_tasks", "read_task"]);
     }
 
@@ -777,7 +777,7 @@ mod tests {
             );
             assert!(why.contains("`send_message` to \"project\""), "{why}");
         }
-        let sub = ChatKind::SubAgent { parent: "p".into() };
+        let sub = ChatKind::SubAgent { parent: "p".into(), profile: None };
         assert_eq!(refusal(&ctx(&sub), "read_task"), None);
         let why = refusal(&ctx(&sub), "create_tasks").unwrap();
         assert!(
@@ -789,7 +789,7 @@ mod tests {
 
     #[test]
     fn a_projectless_chat_has_no_board() {
-        let sub = ChatKind::SubAgent { parent: "p".into() };
+        let sub = ChatKind::SubAgent { parent: "p".into(), profile: None };
         for kind in [ChatKind::Projectless, sub] {
             let loose = ChatContext {
                 project_name: String::new(),

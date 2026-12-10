@@ -35,6 +35,20 @@ pub(super) async fn bridge_acp_permission(
     };
 
     let state = app.state::<AppState>();
+    // A helper profile's tool rules: ACP's permission request is the only
+    // point where AI Leash sees the agent's own tool calls, so a kind the
+    // profile doesn't allow is rejected here without asking the user.
+    if let Some(profile) = crate::db::sub_agent_profile(&state.db, session_id) {
+        let kind_name = fields.kind.as_ref().map(acp_kind_name).unwrap_or("other");
+        if !profile.tools.allows_acp_kind(kind_name) {
+            return match select_reject_option(&request.options) {
+                Some(option_id) => {
+                    RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option_id))
+                }
+                None => RequestPermissionOutcome::Cancelled,
+            };
+        }
+    }
     let approved =
         tools::request_permission_with_reason(app, &state, session_id, kind, title, detail, reason)
             .await;
@@ -72,6 +86,38 @@ fn execute_command(raw_input: Option<&serde_json::Value>, title: &str) -> String
                 .unwrap_or(t)
                 .to_string()
         })
+}
+
+/// An ACP `ToolKind`'s wire name, as `agent_profiles::group_for_acp_kind`
+/// reads it.
+fn acp_kind_name(kind: &ToolKind) -> &'static str {
+    match kind {
+        ToolKind::Read => "read",
+        ToolKind::Edit => "edit",
+        ToolKind::Delete => "delete",
+        ToolKind::Move => "move",
+        ToolKind::Search => "search",
+        ToolKind::Execute => "execute",
+        ToolKind::Think => "think",
+        ToolKind::Fetch => "fetch",
+        ToolKind::SwitchMode => "switch_mode",
+        _ => "other",
+    }
+}
+
+/// A reject option, preferring `RejectOnce`, so the agent hears "no" to this
+/// one call and carries on; `None` when it offers none (then the request is
+/// cancelled).
+fn select_reject_option(options: &[PermissionOption]) -> Option<PermissionOptionId> {
+    options
+        .iter()
+        .find(|o| o.kind == PermissionOptionKind::RejectOnce)
+        .or_else(|| {
+            options
+                .iter()
+                .find(|o| o.kind == PermissionOptionKind::RejectAlways)
+        })
+        .map(|o| o.option_id.clone())
 }
 
 /// Collapses ACP's multi-option permission request down to our existing
@@ -148,6 +194,20 @@ mod tests {
         let options = vec![option("reject-once", PermissionOptionKind::RejectOnce)];
         let picked = select_permission_option(&options, true).unwrap();
         assert_eq!(picked.to_string(), "reject-once");
+    }
+
+    #[test]
+    fn a_profile_refusal_picks_a_reject_option() {
+        let options = vec![
+            option("allow-once", PermissionOptionKind::AllowOnce),
+            option("reject-always", PermissionOptionKind::RejectAlways),
+            option("reject-once", PermissionOptionKind::RejectOnce),
+        ];
+        assert_eq!(select_reject_option(&options).unwrap().to_string(), "reject-once");
+        let allow_only = vec![option("allow-once", PermissionOptionKind::AllowOnce)];
+        assert!(select_reject_option(&allow_only).is_none());
+        assert_eq!(acp_kind_name(&ToolKind::Edit), "edit");
+        assert_eq!(acp_kind_name(&ToolKind::Execute), "execute");
     }
 
     #[test]

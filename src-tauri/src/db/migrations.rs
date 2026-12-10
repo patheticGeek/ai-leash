@@ -30,6 +30,7 @@ const MIGRATIONS: &[Migration] = &[
     v11_follow_events,
     v12_queued_messages,
     v13_projectless_chats,
+    v14_sub_agent_profiles,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -430,6 +431,12 @@ fn v13_projectless_chats(conn: &Connection) {
         )
         .expect("failed to drop the project with an empty root");
     }
+}
+
+/// The helper profile a sub-agent runs as (`agent_profiles`), as a JSON
+/// snapshot taken when it was spawned; `NULL` for a plain sub-agent.
+fn v14_sub_agent_profiles(conn: &Connection) {
+    add_column_if_missing(conn, "conversations", "profile", "TEXT");
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {

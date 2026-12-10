@@ -7,6 +7,7 @@
 //! (`acp::discovery::mcp_servers_for`, which hands it over as JSON in
 //! `mcp_bridge::CHAT_CONTEXT_ENV`).
 
+use crate::agent_profiles::{AgentProfile, ToolRules};
 use crate::db::{self, Db};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -37,8 +38,13 @@ pub enum ChatKind {
     /// A board task's own chat. Whether it has its own worktree is
     /// `ChatContext::in_worktree`.
     Task { number: i64, title: String },
-    /// A one-shot sub-agent; `parent` is the conversation that spawned it.
-    SubAgent { parent: String },
+    /// A one-shot sub-agent; `parent` is the conversation that spawned it,
+    /// `profile` the helper profile it runs as (`agent_profiles`), if any.
+    SubAgent {
+        parent: String,
+        #[serde(default)]
+        profile: Option<AgentProfile>,
+    },
     /// A throwaway chat for a side question (`db::ensure_side_chat`), opened
     /// from `main`. `main_label` names that chat for the guidance: "the
     /// project chat", "the chat of Task 12, *Fix it*", or "the chat
@@ -68,6 +74,22 @@ impl ChatContext {
     /// a sub-agent can't nest them, and a side chat is a quick question.
     pub fn allows_sub_agents(&self) -> bool {
         !matches!(self.kind, ChatKind::SubAgent { .. } | ChatKind::Side { .. })
+    }
+
+    /// The tool rules of the helper profile this chat runs as; `None` for
+    /// anything but a sub-agent spawned with a restricted profile.
+    pub fn tool_rules(&self) -> Option<&ToolRules> {
+        match &self.kind {
+            ChatKind::SubAgent {
+                profile: Some(p), ..
+            } if !p.tools.is_unrestricted() => Some(&p.tools),
+            _ => None,
+        }
+    }
+
+    /// Whether this chat may call `tool` at all under its helper profile.
+    pub fn allows_tool(&self, tool: &str) -> bool {
+        self.tool_rules().is_none_or(|r| r.allows_tool(tool))
     }
 
     /// Whether the chat belongs to a project. A projectless chat, and its
@@ -106,7 +128,8 @@ impl ChatContext {
                 let parent = db::sub_agent_parent(db, session_id).unwrap_or_default();
                 // A sub-agent works in its parent's checkout.
                 let checkout = db::conversation_worktree(db, &parent);
-                (ChatKind::SubAgent { parent }, checkout)
+                let profile = db::sub_agent_profile(db, session_id);
+                (ChatKind::SubAgent { parent, profile }, checkout)
             }
             Some("side") => {
                 let main = db::side_chat_main(db, session_id).unwrap_or_default();
@@ -238,7 +261,8 @@ mod tests {
         assert_eq!(
             ctx.kind,
             ChatKind::SubAgent {
-                parent: "task-chat".into()
+                parent: "task-chat".into(),
+                profile: None,
             }
         );
         assert!(ctx.in_worktree);

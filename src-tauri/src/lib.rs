@@ -1,5 +1,6 @@
 mod acp;
 mod actions;
+mod agent_profiles;
 mod attachments;
 mod backend;
 #[cfg(test)]
@@ -132,6 +133,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            agent_profiles::list_agent_profiles,
+            agent_profiles::save_global_agent_profile,
+            agent_profiles::delete_global_agent_profile,
             commands::set_project_root,
             commands::get_project_root,
             commands::set_conversation_root,

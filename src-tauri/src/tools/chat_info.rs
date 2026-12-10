@@ -49,7 +49,7 @@ fn render(ctx: &ChatContext, live: &Live) -> String {
         ChatKind::Plain => "plain chat (no role on the board)".to_string(),
         ChatKind::Project => "the project chat (beside the board)".to_string(),
         ChatKind::Task { number, title, .. } => format!("the chat of Task {number}, *{title}*"),
-        ChatKind::SubAgent { parent } => format!("sub-agent of chat `{parent}`"),
+        ChatKind::SubAgent { parent, .. } => format!("sub-agent of chat `{parent}`"),
         ChatKind::Side { main_label, .. } => {
             format!("side chat of {main_label} (read it with `read_main_chat`)")
         }

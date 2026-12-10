@@ -345,7 +345,7 @@ mod tests {
         };
         assert_eq!(refusal(&base), None);
         let sub = ChatContext {
-            kind: ChatKind::SubAgent { parent: "p".into() },
+            kind: ChatKind::SubAgent { parent: "p".into(), profile: None },
             ..base.clone()
         };
         assert!(refusal(&sub).unwrap().contains("sub-agent"));

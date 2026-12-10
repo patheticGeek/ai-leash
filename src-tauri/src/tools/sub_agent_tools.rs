@@ -1,5 +1,6 @@
 use super::{paginate_lines, truncate, DEFAULT_READ_LIMIT};
 use crate::acp::AcpBackend;
+use crate::agent_profiles::{self, AgentProfile};
 use crate::backend::{Backend, NativeBackend, TaskResult};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
@@ -10,10 +11,25 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
-pub(crate) fn spawn_sub_agent_def() -> Value {
+pub(crate) fn spawn_sub_agent_def(profiles: &[AgentProfile]) -> Value {
+    let profile_help = if profiles.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " To hand a piece of work to a specialist, set `profile` to one of these helper profiles (on the whole call, or per task) — it brings its own instructions and tool limits, and may pick its own agent/model; pick the one whose description fits the work, unprompted:\n{}",
+            agent_profiles::catalog_lines(profiles)
+        )
+    };
+    let names: Vec<&str> = profiles.iter().map(|p| p.name.as_str()).collect();
+    let profile_schema = |scope: &str| {
+        json!({
+            "type": "string",
+            "description": format!("Optional: the helper profile to run {scope} as — one of: {}. Omit for a generic sub-agent.", names.join(", ")),
+        })
+    };
     json!({
         "name": "spawn_sub_agent",
-        "description": "Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting.",
+        "description": format!("Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting.{profile_help}"),
         "parameters": {
             "type": "object",
             "properties": {
@@ -24,14 +40,16 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
                         "type": "object",
                         "properties": {
                             "description": { "type": "string", "description": "Short (3-6 word) label for this subtask, shown to the user" },
-                            "prompt": { "type": "string", "description": "Full, self-contained instructions for the sub-agent" }
+                            "prompt": { "type": "string", "description": "Full, self-contained instructions for the sub-agent" },
+                            "profile": profile_schema("this subtask")
                         },
                         "required": ["description", "prompt"]
                     }
                 },
-                "agent": { "type": "string", "description": "Optional: WHICH BACKEND to run all subtasks through — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first to see exactly what's configured; do not guess. Omit entirely to use AI Leash's own native provider instead of any ACP agent." },
-                "model": { "type": "string", "description": "Optional: a real, concrete model id for all subtasks — call list_agent_options first and copy one of the exact names/ids it lists; do not guess. Without `agent`: one of the native provider's actual model ids (e.g. an Ollama tag like `llama3.1:8b`, or a real OpenAI-compatible model id) — NOT the provider's own name (never pass `\"ollama\"` here, that names the backend, not a model). With `agent` set: one of that specific agent's own listed models (e.g. `sonnet`, `opus`, `claude-opus-4-1`) — NOT the agent's own label (never pass `\"Claude Code\"` here, that goes in `agent`). Omit to reuse the current model." },
-                "effort": { "type": "string", "description": "Optional reasoning effort for all subtasks — call list_agent_options first to see valid values, do not guess. Without `agent`: exactly one of low/medium/high, forwarded as the native provider's reasoning effort. With `agent`: one of that agent's own listed effort/thought-level values instead. Omit for the default." }
+                "profile": profile_schema("every subtask without its own `profile`"),
+                "agent": { "type": "string", "description": "Optional: WHICH BACKEND to run all subtasks through — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first to see exactly what's configured; do not guess. Omit to use the profile's agent if it names one, else the default." },
+                "model": { "type": "string", "description": "Optional: a real, concrete model id for all subtasks — call list_agent_options first and copy one of the exact names/ids it lists; do not guess. Without `agent`: one of the native provider's actual model ids (e.g. an Ollama tag like `llama3.1:8b`, or a real OpenAI-compatible model id) — NOT the provider's own name (never pass `\"ollama\"` here, that names the backend, not a model). With `agent` set: one of that specific agent's own listed models (e.g. `sonnet`, `opus`, `claude-opus-4-1`) — NOT the agent's own label (never pass `\"Claude Code\"` here, that goes in `agent`). Omit to reuse the profile's or the current model." },
+                "effort": { "type": "string", "description": "Optional reasoning effort for all subtasks — call list_agent_options first to see valid values, do not guess. Without `agent`: exactly one of low/medium/high, forwarded as the native provider's reasoning effort. With `agent`: one of that agent's own listed effort/thought-level values instead. Omit for the profile's or the default." }
             },
             "required": ["tasks"]
         }
@@ -65,7 +83,7 @@ pub(crate) fn read_sub_agent_def() -> Value {
 pub(crate) fn list_agent_options_def() -> Value {
     json!({
         "name": "list_agent_options",
-        "description": "List the exact `agent`/`model`/`effort` values currently valid to pass to spawn_sub_agent — real model ids/names, real ACP agent ids/labels, and real effort levels, never a provider name like \"ollama\" or a guess. Call this before spawn_sub_agent whenever you want anything other than the default model, so you copy a value from here instead of guessing one.",
+        "description": "List the exact `profile`/`agent`/`model`/`effort` values currently valid to pass to spawn_sub_agent — the helper profiles with their descriptions, real model ids/names, real ACP agent ids/labels, and real effort levels, never a provider name like \"ollama\" or a guess. Call this before spawn_sub_agent whenever you want anything other than the default, so you copy a value from here instead of guessing one.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -97,6 +115,7 @@ struct AcpSubAgentTarget {
     launch_command: String,
     model_value: Option<String>,
     effort_value: Option<String>,
+    mode_value: Option<String>,
 }
 
 /// Finds a `value` or `name` (case-insensitively) inside a cached
@@ -169,12 +188,57 @@ fn resolve_acp_target(
         None => None,
     };
 
+    // Only a profile sets one (`with_profile`); there's no call argument.
+    let mode_value = match args.get("mode").and_then(Value::as_str) {
+        Some(wanted) => Some(
+            resolve_acp_option_value(entry.mode_options.as_ref(), wanted).ok_or_else(|| {
+                format!(
+                    "agent {:?} has no cached mode matching {wanted:?} (asked for by the helper profile). Fix the profile's `mode`, or open a chat with this agent once so its modes are discovered.",
+                    entry.label
+                )
+            })?,
+        ),
+        None => None,
+    };
+
     Ok(Some(AcpSubAgentTarget {
         label: entry.label,
         launch_command: entry.launch_command,
         model_value,
         effort_value,
+        mode_value,
     }))
+}
+
+/// `args` with a helper profile's agent/model/effort/mode filled in where the
+/// call named nothing. What the call names wins; and a call naming another
+/// agent than the profile's (or any agent, for a profile without one) keeps
+/// the profile's model/effort/mode out, since they belong to its agent.
+fn with_profile(args: &Value, profile: Option<&AgentProfile>) -> Value {
+    let mut args = args.clone();
+    let (Some(profile), Some(map)) = (profile, args.as_object_mut()) else {
+        return args;
+    };
+    let compatible = match (map.get("agent").and_then(Value::as_str), &profile.agent) {
+        (None, _) => true,
+        (Some(given), Some(own)) => given.eq_ignore_ascii_case(own),
+        (Some(_), None) => false,
+    };
+    if !compatible {
+        return args;
+    }
+    for (key, value) in [
+        ("agent", &profile.agent),
+        ("model", &profile.model),
+        ("effort", &profile.effort),
+        ("mode", &profile.mode),
+    ] {
+        if let Some(value) = value.as_deref().filter(|v| !v.trim().is_empty()) {
+            map.entry(key)
+                .or_insert_with(|| Value::String(value.trim().to_string()));
+        }
+    }
+    args
 }
 
 /// `args` with the sub-agent defaults from Settings filled in where the call
@@ -222,9 +286,98 @@ fn with_acp_defaults(
     args
 }
 
+/// What one sub-agent runs on, resolved from the call, its profile and the
+/// Settings defaults.
+struct SubAgentTarget {
+    backend: Arc<dyn Backend>,
+    /// What the Sub Agents tab shows: an ACP agent's label (plus its model),
+    /// or the native model.
+    display_model: String,
+    display_effort: Option<String>,
+}
+
+/// The Settings defaults for sub-agents, read once per call.
+struct SubAgentDefaults {
+    backend: String,
+    model: String,
+    effort: String,
+    /// The configured backend is native (or unset), so the native path may
+    /// take the configured model/effort.
+    native: bool,
+}
+
+/// Resolves what a sub-agent with these `args` (the call's, with its
+/// profile's filled in) runs on. Precedence: the call, then the profile,
+/// then Settings, then the parent's own native model.
+fn resolve_target(
+    parent: &Arc<dyn Backend>,
+    catalog: &[AcpAgentCatalogEntry],
+    defaults: &SubAgentDefaults,
+    args: &Value,
+) -> Result<SubAgentTarget, String> {
+    let args = &with_acp_defaults(
+        args,
+        catalog,
+        &defaults.backend,
+        &defaults.model,
+        &defaults.effort,
+    );
+    // `agent` switches this sub-agent to run through an external ACP agent
+    // instead of the native provider — `model`/`effort` mean something
+    // different in that case (that agent's own config options, validated
+    // inside `resolve_acp_target`), so the native-only enum check below only
+    // applies when no `agent` was given.
+    let acp_target = resolve_acp_target(catalog, args)?;
+    Ok(match acp_target {
+        Some(target) => {
+            let model_suffix = target
+                .model_value
+                .as_deref()
+                .map(|v| format!(" · {v}"))
+                .unwrap_or_default();
+            SubAgentTarget {
+                display_model: format!("{}{model_suffix}", target.label),
+                display_effort: target.effort_value.clone(),
+                backend: Arc::new(AcpBackend {
+                    launch_command: target.launch_command,
+                    model_value: target.model_value,
+                    effort_value: target.effort_value,
+                    mode_value: target.mode_value,
+                    native: parent.native().clone(),
+                }),
+            }
+        }
+        None => {
+            let model = args
+                .get("model")
+                .and_then(Value::as_str)
+                .filter(|model| !model.trim().is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    (defaults.native && !defaults.model.is_empty())
+                        .then(|| defaults.model.clone())
+                })
+                .unwrap_or_else(|| parent.native().model.clone());
+            let effort = requested_effort(args)?.or_else(|| {
+                (defaults.native && !defaults.effort.is_empty()).then(|| defaults.effort.clone())
+            });
+            SubAgentTarget {
+                display_model: model.clone(),
+                display_effort: effort.clone(),
+                backend: Arc::new(NativeBackend {
+                    provider: parent.native().provider.clone(),
+                    model,
+                    effort,
+                    settings: parent.native().settings.clone(),
+                }),
+            }
+        }
+    })
+}
+
 /// `parent` is the conversation's own backend: its sub-agents run on its
-/// native provider unless `agent` names an ACP agent, and each one's result
-/// goes back through it (`Backend::deliver_task_result`).
+/// native provider unless `agent` (or their profile) names an ACP agent, and
+/// each one's result goes back through it (`Backend::deliver_task_result`).
 pub(super) fn spawn_sub_agent(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -233,94 +386,47 @@ pub(super) fn spawn_sub_agent(
     parent: &Arc<dyn Backend>,
     args: &Value,
 ) -> Result<String, String> {
-    const TASK_SHAPE_HINT: &str = "Each entry in `tasks` must be an object with exactly two string fields: `description` (a short label) and `prompt` (full self-contained instructions for the sub-agent). Example: {\"tasks\": [{\"description\": \"count rs files\", \"prompt\": \"Count how many .rs files exist in the project and report the number.\"}]}. Retry the `spawn_sub_agent` call with that exact shape.";
+    const TASK_SHAPE_HINT: &str = "Each entry in `tasks` must be an object with two string fields: `description` (a short label) and `prompt` (full self-contained instructions for the sub-agent), plus an optional `profile`. Example: {\"tasks\": [{\"description\": \"count rs files\", \"prompt\": \"Count how many .rs files exist in the project and report the number.\"}]}. Retry the `spawn_sub_agent` call with that exact shape.";
 
     let tasks = args
         .get("tasks")
         .and_then(|v| v.as_array())
         .filter(|a| !a.is_empty())
         .ok_or_else(|| format!("missing or empty `tasks`. {TASK_SHAPE_HINT}"))?;
-    // `agent` switches this whole batch to run through an external ACP
-    // agent instead of the native provider — `model`/`effort` mean
-    // something different in that case (that agent's own config options,
-    // validated inside `resolve_acp_target`), so the native-only enum
-    // check below only applies when no `agent` was given.
     let acp_catalog_snapshot = state.acp_agent_catalog.lock().unwrap().clone();
-    let (configured_backend, configured_model, configured_effort) = {
+    let defaults = {
         let prefs = state.preferences.lock().unwrap();
-        (
-            prefs.default_backend("sub-agent").trim().to_string(),
-            prefs.default_model("sub-agent").trim().to_string(),
-            prefs.default_effort("sub-agent").trim().to_string(),
-        )
-    };
-    let args = &with_acp_defaults(
-        args,
-        &acp_catalog_snapshot,
-        &configured_backend,
-        &configured_model,
-        &configured_effort,
-    );
-    let acp_target = resolve_acp_target(&acp_catalog_snapshot, args)?;
-    // The configured model/effort belong to the configured backend, so the
-    // native path only takes them when that backend is native (or unset).
-    let native_defaults = configured_backend.is_empty()
-        || state
-            .backends
-            .lock()
-            .unwrap()
-            .is_native(&configured_backend);
-    let requested_model = args
-        .get("model")
-        .and_then(Value::as_str)
-        .filter(|model| !model.trim().is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            (native_defaults && !configured_model.is_empty()).then(|| configured_model.clone())
-        })
-        .unwrap_or_else(|| parent.native().model.clone());
-    let requested_effort = if acp_target.is_some() {
-        None
-    } else {
-        requested_effort(args)?.or_else(|| {
-            (native_defaults && !configured_effort.is_empty()).then(|| configured_effort.clone())
-        })
-    };
-    // What gets persisted/shown in the Sub Agents tab — distinct from
-    // `requested_model`/`requested_effort` above (which drive the native
-    // path only): an ACP-backed batch shows the agent's label (plus its
-    // selected model, if any) instead of the parent's native model string.
-    let (display_model, display_effort): (String, Option<String>) = match &acp_target {
-        Some(target) => {
-            let model_suffix = target
-                .model_value
-                .as_deref()
-                .map(|v| format!(" · {v}"))
-                .unwrap_or_default();
-            (
-                format!("{}{model_suffix}", target.label),
-                target.effort_value.clone(),
-            )
+        let backend = prefs.default_backend("sub-agent").trim().to_string();
+        let native = backend.is_empty() || state.backends.lock().unwrap().is_native(&backend);
+        SubAgentDefaults {
+            model: prefs.default_model("sub-agent").trim().to_string(),
+            effort: prefs.default_effort("sub-agent").trim().to_string(),
+            backend,
+            native,
         }
-        None => (requested_model.clone(), requested_effort.clone()),
     };
-    // What this batch's sub-agents run on.
-    let task_backend: Arc<dyn Backend> = match acp_target {
-        Some(target) => Arc::new(AcpBackend {
-            launch_command: target.launch_command,
-            model_value: target.model_value,
-            effort_value: target.effort_value,
-            mode_value: None,
-            native: parent.native().clone(),
-        }),
-        None => Arc::new(NativeBackend {
-            provider: parent.native().provider.clone(),
-            model: requested_model,
-            effort: requested_effort,
-            settings: parent.native().settings.clone(),
-        }),
-    };
+    let default_permission = state
+        .preferences
+        .lock()
+        .unwrap()
+        .default_permission("sub-agent")
+        .to_string();
+    // The helper profiles this chat can use: built-ins, global, and its
+    // project's (none for a projectless chat).
+    let project = crate::commands::get_session_root(state.inner(), session_id)
+        .ok()
+        .filter(|_| crate::commands::session_has_project(state.inner(), session_id));
+    let profiles = agent_profiles::effective(project.as_deref());
+    let call_profile = args.get("profile").and_then(Value::as_str);
 
+    // Everything is validated before anything starts, so a bad entry
+    // doesn't leave half a batch running.
+    struct Spec {
+        description: String,
+        prompt: String,
+        profile: Option<AgentProfile>,
+        target: SubAgentTarget,
+    }
     let mut specs = Vec::with_capacity(tasks.len());
     for t in tasks {
         // Small/local models calling this schema sometimes reach for
@@ -356,22 +462,46 @@ pub(super) fn spawn_sub_agent(
                 label
             }
         });
+        let profile = t
+            .get("profile")
+            .and_then(Value::as_str)
+            .or(call_profile)
+            .filter(|name| !name.trim().is_empty())
+            .map(|name| agent_profiles::find_in(&profiles, name))
+            .transpose()?;
+        let target = resolve_target(
+            parent,
+            &acp_catalog_snapshot,
+            &defaults,
+            &with_profile(args, profile.as_ref()),
+        )
+        .map_err(|e| match &profile {
+            Some(p) => format!("helper profile `{}`: {e}", p.name),
+            None => e,
+        })?;
+        specs.push(Spec {
+            description,
+            prompt,
+            profile,
+            target,
+        });
+    }
+
+    let mut started = Vec::with_capacity(specs.len());
+    for spec in specs {
         let sub_session_id = Uuid::new_v4().to_string();
         // Inherit the parent's bypass setting — same reasoning as
         // sharing its cancellation flag (see `run_sub_agent`'s doc
         // comment in chat.rs): a sub-agent has no textarea of its
-        // own to show a permission popover above anyway.
+        // own to show a permission popover above anyway. A profile's own
+        // `permission` wins over both.
         {
             let mut bypass_set = state.permission_bypass.lock().unwrap();
-            if bypass_set.contains(session_id)
-                || (!bypass_set.contains(session_id)
-                    && state
-                        .preferences
-                        .lock()
-                        .unwrap()
-                        .default_permission("sub-agent")
-                        == "bypass")
-            {
+            let bypass = match spec.profile.as_ref().and_then(|p| p.permission.as_deref()) {
+                Some(permission) => permission == "bypass",
+                None => bypass_set.contains(session_id) || default_permission == "bypass",
+            };
+            if bypass {
                 bypass_set.insert(sub_session_id.clone());
             }
         }
@@ -384,23 +514,37 @@ pub(super) fn spawn_sub_agent(
             &state.db,
             &sub_session_id,
             session_id,
-            &description,
-            &display_model,
-            display_effort.as_deref(),
+            &spec.description,
+            &spec.target.display_model,
+            spec.target.display_effort.as_deref(),
         );
+        // Before its first turn reads its `ChatContext`, so its guidance and
+        // tool rules are the profile's from the start.
+        if let Some(profile) = &spec.profile {
+            db::set_sub_agent_profile(&state.db, &sub_session_id, profile);
+        }
         emit_agent_lifecycle(app, &sub_session_id, session_id, "running");
+        let profile_name = spec.profile.as_ref().map(|p| p.name.clone());
         let _ = app.emit(
             &format!("chat://{session_id}/subtask_start"),
             json!({
                 "callId": call_id,
                 "subSessionId": sub_session_id,
-                "description": description,
-                "prompt": prompt,
-                "model": display_model,
-                "effort": display_effort,
+                "description": spec.description,
+                "prompt": spec.prompt,
+                "model": spec.target.display_model,
+                "effort": spec.target.display_effort,
+                "profile": profile_name,
             }),
         );
-        specs.push((description, prompt, sub_session_id, link));
+        started.push((
+            spec.description,
+            spec.prompt,
+            sub_session_id,
+            link,
+            spec.target.backend,
+            profile_name,
+        ));
     }
 
     // Every sub-agent always runs fully detached — this call never waits on
@@ -409,14 +553,19 @@ pub(super) fn spawn_sub_agent(
     // (see `Backend::deliver_task_result`). Each gets its own fresh cancel
     // flag rather than sharing the parent's, since nothing here awaits them
     // together.
-    let count = specs.len();
-    let labels: Vec<String> = specs.iter().map(|(d, _, _, _)| d.clone()).collect();
+    let count = started.len();
+    let labels: Vec<String> = started
+        .iter()
+        .map(|(d, _, _, _, _, profile)| match profile {
+            Some(p) => format!("{d} (as {p})"),
+            None => d.clone(),
+        })
+        .collect();
 
-    for (description, prompt, sub_session_id, link) in specs {
+    for (description, prompt, sub_session_id, link, task_backend, _) in started {
         let app = app.clone();
         let session_id = session_id.to_string();
         let parent = parent.clone();
-        let task_backend = task_backend.clone();
         tokio::spawn(async move {
             let state = app.state::<AppState>();
             let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -490,9 +639,20 @@ fn emit_agent_lifecycle(app: &AppHandle, conversation_id: &str, owner_id: &str, 
 
 pub(super) async fn list_agent_options(
     state: &State<'_, AppState>,
+    session_id: &str,
     native: &NativeBackend,
 ) -> Result<String, String> {
-    let mut output = String::from(
+    let project = crate::commands::get_session_root(state.inner(), session_id)
+        .ok()
+        .filter(|_| crate::commands::session_has_project(state.inner(), session_id));
+    let profiles = agent_profiles::effective(project.as_deref());
+    let mut output = String::new();
+    if !profiles.is_empty() {
+        output.push_str("HELPER PROFILES — pass one as `profile` (on the call or per task) to run a subtask as that specialist. A profile brings its own instructions and tool limits, and may set its own agent/model/effort; anything you pass explicitly below still wins:\n");
+        output.push_str(&agent_profiles::catalog_lines(&profiles));
+        output.push_str("\n\n");
+    }
+    output.push_str(
         "NATIVE PROVIDER — pass these to spawn_sub_agent WITHOUT an `agent` argument (omit `agent` entirely):\n",
     );
     let client = native.provider.client();
@@ -681,9 +841,105 @@ mod tests {
                     { "value": "high", "name": "High" },
                 ],
             })),
-            mode_options: None,
+            mode_options: Some(json!({
+                "id": "mode",
+                "name": "Mode",
+                "currentValue": "default",
+                "options": [
+                    { "value": "default", "name": "Default" },
+                    { "value": "plan", "name": "Plan Mode" },
+                ],
+            })),
             discovering: false,
         }
+    }
+
+    fn profile(agent: Option<&str>, model: Option<&str>, mode: Option<&str>) -> AgentProfile {
+        let mut p = agent_profiles::builtins().remove(0);
+        p.agent = agent.map(str::to_string);
+        p.model = model.map(str::to_string);
+        p.mode = mode.map(str::to_string);
+        p
+    }
+
+    fn parent() -> Arc<dyn Backend> {
+        Arc::new(NativeBackend {
+            provider: crate::provider::ProviderConfig::Ollama { host: String::new() },
+            model: "parent-model".into(),
+            effort: None,
+            settings: Default::default(),
+        })
+    }
+
+    fn no_defaults() -> SubAgentDefaults {
+        SubAgentDefaults {
+            backend: String::new(),
+            model: String::new(),
+            effort: String::new(),
+            native: true,
+        }
+    }
+
+    #[test]
+    fn a_profile_fills_in_what_the_call_leaves_out() {
+        let p = profile(Some("Claude Code"), Some("opus"), Some("plan"));
+        assert_eq!(
+            with_profile(&json!({}), Some(&p)),
+            json!({ "agent": "Claude Code", "model": "opus", "mode": "plan" })
+        );
+        // The call's own values win.
+        assert_eq!(
+            with_profile(&json!({ "model": "sonnet" }), Some(&p)),
+            json!({ "agent": "Claude Code", "model": "sonnet", "mode": "plan" })
+        );
+        // Another agent keeps the profile's model and mode out.
+        assert_eq!(
+            with_profile(&json!({ "agent": "Copilot" }), Some(&p)),
+            json!({ "agent": "Copilot" })
+        );
+        // A profile without an agent leaves a call naming one alone.
+        let native = profile(None, Some("llama3.1:8b"), None);
+        assert_eq!(
+            with_profile(&json!({ "agent": "Claude Code" }), Some(&native)),
+            json!({ "agent": "Claude Code" })
+        );
+        assert_eq!(with_profile(&json!({}), None), json!({}));
+    }
+
+    #[test]
+    fn spawning_by_profile_runs_on_its_agent_model_and_mode() {
+        let catalog = [test_agent("claude-code", "Claude Code")];
+        let p = profile(Some("Claude Code"), Some("opus"), Some("Plan Mode"));
+        let args = with_profile(&json!({}), Some(&p));
+        let acp = resolve_acp_target(&catalog, &args).unwrap().unwrap();
+        assert_eq!(acp.model_value.as_deref(), Some("opus"));
+        assert_eq!(acp.mode_value.as_deref(), Some("plan"));
+        let target = resolve_target(&parent(), &catalog, &no_defaults(), &args).unwrap();
+        assert_eq!(target.display_model, "Claude Code · opus");
+
+        // A native profile's model; without one, the parent's.
+        let native = profile(None, Some("llama3.1:8b"), None);
+        let target = resolve_target(
+            &parent(),
+            &catalog,
+            &no_defaults(),
+            &with_profile(&json!({}), Some(&native)),
+        )
+        .unwrap();
+        assert_eq!(target.display_model, "llama3.1:8b");
+        let target = resolve_target(&parent(), &catalog, &no_defaults(), &json!({})).unwrap();
+        assert_eq!(target.display_model, "parent-model");
+    }
+
+    #[test]
+    fn a_profile_naming_a_mode_or_agent_that_isnt_there_is_refused() {
+        let catalog = [test_agent("claude-code", "Claude Code")];
+        let bad_mode = with_profile(&json!({}), Some(&profile(Some("claude-code"), None, Some("yolo"))));
+        assert!(resolve_acp_target(&catalog, &bad_mode)
+            .unwrap_err()
+            .contains("mode"));
+        let bad_agent = with_profile(&json!({}), Some(&profile(Some("nope"), None, None)));
+        assert!(resolve_target(&parent(), &catalog, &no_defaults(), &bad_agent).is_err());
     }
 
     #[test]

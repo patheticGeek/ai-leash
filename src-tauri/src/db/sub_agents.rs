@@ -13,6 +13,7 @@
 
 use super::conversations::wipe_conversation_and_sub_agents;
 use super::{now, Db};
+use crate::agent_profiles::AgentProfile;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
@@ -29,6 +30,8 @@ pub struct SubAgentSummary {
     pub finished_at: Option<i64>,
     pub model: String,
     pub effort: Option<String>,
+    /// The helper profile it ran as (`agent_profiles`), if any.
+    pub profile: Option<String>,
 }
 
 pub struct SubAgentMeta {
@@ -94,6 +97,32 @@ pub fn record_sub_agent_started(
     );
 }
 
+/// Stores the helper profile sub-agent `id` runs as — a snapshot, so the
+/// rules it's held to don't change if the profile file does while it runs.
+pub fn set_sub_agent_profile(db: &Db, id: &str, profile: &AgentProfile) {
+    let conn = db.0.lock().unwrap();
+    let json = serde_json::to_string(profile).unwrap_or_default();
+    let _ = conn.execute(
+        "UPDATE conversations SET profile = ?1 WHERE id = ?2 AND role = 'sub-agent'",
+        params![json, id],
+    );
+}
+
+/// The helper profile sub-agent `id` runs as; `None` for a plain sub-agent
+/// or any other conversation.
+pub fn sub_agent_profile(db: &Db, id: &str) -> Option<AgentProfile> {
+    let conn = db.0.lock().unwrap();
+    let json: String = conn
+        .query_row(
+            "SELECT profile FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+            params![id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .ok()
+        .flatten()?;
+    serde_json::from_str(&json).ok()
+}
+
 /// Records a sub-agent finishing. Callers (`chat::run_sub_agent`,
 /// `AcpBackend::run_task`) already guarantee the transcript's own last
 /// message is whatever result they're about to hand back to their caller —
@@ -117,7 +146,7 @@ fn query_sub_agents(
     params: &[&dyn rusqlite::ToSql],
 ) -> Vec<SubAgentSummary> {
     let sql = format!(
-        "SELECT id, owner_conversation_id, title, lifecycle, created_at, finished_at, model, effort \
+        "SELECT id, owner_conversation_id, title, lifecycle, created_at, finished_at, model, effort, profile \
          FROM conversations {where_clause} ORDER BY created_at DESC"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
@@ -134,6 +163,10 @@ fn query_sub_agents(
             finished_at: row.get(5)?,
             model: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
             effort: row.get(7)?,
+            profile: row
+                .get::<_, Option<String>>(8)?
+                .and_then(|json| serde_json::from_str::<AgentProfile>(&json).ok())
+                .map(|p| p.name),
         })
     });
     match rows {
@@ -248,6 +281,26 @@ mod tests {
                 attachments: Vec::new(),
             },
         );
+    }
+
+    #[test]
+    fn a_sub_agent_keeps_the_profile_it_was_spawned_as() {
+        let db = temp_db();
+        push(&db, "parent", "user", "hi");
+        record_sub_agent_started(&db, "plain", "parent", "d", "m", None);
+        record_sub_agent_started(&db, "helper", "parent", "d", "m", None);
+        let planner = crate::agent_profiles::builtins().remove(0);
+        set_sub_agent_profile(&db, "helper", &planner);
+        // Only sub-agents take one.
+        set_sub_agent_profile(&db, "parent", &planner);
+
+        assert_eq!(sub_agent_profile(&db, "helper"), Some(planner.clone()));
+        assert_eq!(sub_agent_profile(&db, "plain"), None);
+        assert_eq!(sub_agent_profile(&db, "parent"), None);
+        let listed = list_sub_agents_for_parent(&db, "parent", 10);
+        let profile_of = |id: &str| listed.iter().find(|s| s.id == id).unwrap().profile.clone();
+        assert_eq!(profile_of("helper").as_deref(), Some("planner"));
+        assert_eq!(profile_of("plain"), None);
     }
 
     #[test]

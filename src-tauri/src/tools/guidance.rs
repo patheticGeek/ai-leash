@@ -128,9 +128,28 @@ fn this_chat(ctx: &ChatContext) -> String {
                  - Work outside this task's scope goes on the board as new tasks (`create_tasks`), not here."
             )
         }
-        ChatKind::SubAgent { .. } => format!(
-            "You are a sub-agent: a one-shot job for the chat that spawned you, {in_project}, working in {shared_checkout}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
-        ),
+        ChatKind::SubAgent { profile, .. } => {
+            let mut out = format!(
+                "You are a sub-agent: a one-shot job for the chat that spawned you, {in_project}, working in {shared_checkout}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
+            );
+            if let Some(profile) = profile {
+                out.push_str(&format!(
+                    "\n\nYou run as the **{}** helper: {}",
+                    profile.name, profile.description
+                ));
+                if let Some(rules) = profile.tools.describe() {
+                    out.push_str(&format!("\n\n{rules}"));
+                }
+                if !profile.instructions.trim().is_empty() {
+                    out.push_str(&format!(
+                        "\n\n## Instructions for the {} helper\n\n{}",
+                        profile.name,
+                        profile.instructions.trim()
+                    ));
+                }
+            }
+            out
+        }
         ChatKind::Side { main_label, .. } => format!(
             "This is a side chat {in_project}: a throwaway chat the user opened from {main_label} for a quick side question. You work in {shared_checkout}, the same checkout as that chat.\n\n             - You start with none of that chat's history. When the question needs it, call `read_main_chat` for what it's about (each turn's user message and final reply, latest turns first), and `read_main_chat_turn` for one turn's tool calls and intermediate text only when the question is about how that work was done.\n             - Nothing you say here reaches that chat{}: leave its files alone unless the user asks you to change something.",
             if ctx.has_project() { ", and you only read the board: don't change that chat's task" } else { "" },
@@ -182,7 +201,7 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Parallel work.** Hand two or more independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
+            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently; give planning, implementing, testing or reviewing a helper `profile` (`list_agent_options` lists them). Results arrive on their own; don't poll `list_sub_agents`.",
         );
     }
     rules.push("- **Show documents.** After writing or reworking a doc the user should review (a spec, plan, README), `open_file` it: it opens in their side panel, Markdown rendered.");
@@ -230,7 +249,7 @@ mod tests {
             ChatKind::Plain,
             ChatKind::Project,
             task(),
-            ChatKind::SubAgent { parent: "p".into() },
+            ChatKind::SubAgent { parent: "p".into(), profile: None },
             side(),
             ChatKind::Projectless,
         ]
@@ -248,7 +267,7 @@ mod tests {
             .into_iter()
             .flat_map(|b| {
                 kinds().into_iter().map(move |k| ctx(k, b)).chain([
-                    loose(ChatKind::SubAgent { parent: "p".into() }, b),
+                    loose(ChatKind::SubAgent { parent: "p".into(), profile: None }, b),
                     loose(side(), b),
                 ])
             })
@@ -463,6 +482,31 @@ mod tests {
     }
 
     #[test]
+    fn a_helper_is_told_its_profile_instructions_and_limits() {
+        let planner = crate::agent_profiles::builtins().remove(0);
+        for backend in [AgentBackend::Native, AgentBackend::Acp] {
+            let c = ctx(
+                ChatKind::SubAgent {
+                    parent: "p".into(),
+                    profile: Some(planner.clone()),
+                },
+                backend,
+            );
+            // In the guidance and in an ACP agent's first prompt alike.
+            for text in [guidance(&c), first_prompt_block(&c)] {
+                assert!(text.contains("You run as the **planner** helper"), "{text}");
+                assert!(text.contains("You plan; you don't implement."), "{text}");
+                assert!(text.contains("You may only use these tools or tool groups: read."), "{text}");
+            }
+        }
+        let plain = guidance(&ctx(
+            ChatKind::SubAgent { parent: "p".into(), profile: None },
+            AgentBackend::Native,
+        ));
+        assert!(!plain.contains("helper:"));
+    }
+
+    #[test]
     fn first_prompt_block_is_this_chat_and_a_guide_pointer() {
         for kind in kinds() {
             let c = ctx(kind, AgentBackend::Acp);
@@ -521,7 +565,7 @@ mod tests {
             assert!(!text.contains("**The board.**"));
             assert!(!text.contains("Actions tab"));
             assert!(!text.contains("list_actions"));
-            for kind in [ChatKind::SubAgent { parent: "p".into() }, side()] {
+            for kind in [ChatKind::SubAgent { parent: "p".into(), profile: None }, side()] {
                 let text = guidance(&loose(kind, b));
                 assert!(text.contains("outside any project"), "{text}");
                 assert!(text.contains("the user's home folder"), "{text}");
