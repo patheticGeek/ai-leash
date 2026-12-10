@@ -9,7 +9,13 @@ import {
 import { usePreference, useSetPreferences } from "../../../data/preferences";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 
-const ROLES = ["sideChat", "projectChat", "subAgent", "taskChat"] as const;
+const ROLES = [
+  "sideChat",
+  "projectChat",
+  "subAgent",
+  "helper",
+  "taskChat",
+] as const;
 
 /**
  * Sets the Default backend (`set_default_backend`). The per-chat defaults
@@ -24,6 +30,7 @@ export function useMakeDefaultBackend(): (id: string) => void {
     sideChat: usePreference("sideChatDefaultBackend"),
     projectChat: usePreference("projectChatDefaultBackend"),
     subAgent: usePreference("subAgentDefaultBackend"),
+    helper: usePreference("helperDefaultBackend"),
     taskChat: usePreference("taskChatDefaultBackend"),
   };
   const setPreferences = useSetPreferences();

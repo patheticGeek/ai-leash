@@ -118,6 +118,13 @@ export interface Preferences {
   subAgentDefaultAgentMode: string;
   subAgentDefaultEffort: string;
   subAgentDefaultPermission: "ask" | "bypass";
+  // Long-lived helpers (`start_helper`); one-shot sub-agents use the
+  // `subAgent*` defaults above.
+  helperDefaultBackend: string;
+  helperDefaultModel: string;
+  helperDefaultAgentMode: string;
+  helperDefaultEffort: string;
+  helperDefaultPermission: "ask" | "bypass";
   taskChatDefaultBackend: string;
   taskChatDefaultModel: string;
   taskChatDefaultAgentMode: string;

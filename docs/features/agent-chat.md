@@ -11,9 +11,10 @@ an external agent such as Claude Code or GitHub Copilot in a third without
 changing the other conversations.
 
 Settings > Chat also has global defaults for the model, thinking effort, and
-permission mode of side chats, project chats, sub-agents, and task/normal
-chats. They apply when that kind of chat has no explicit choice; an explicit
-conversation, task, or `spawn_sub_agent` choice always wins. These are global
+permission mode of side chats, project chats, one-shot sub-agents,
+long-lived helpers, and task/normal chats. They apply when that kind of chat
+has no explicit choice; an explicit conversation, task, or `spawn_sub_agent`
+/ `start_helper` choice always wins. These are global
 app preferences, not board or project settings. Each role picks an agent and
 model with the same pickers as the chat footer; the thinking and permission
 pickers follow that agent, showing its own levels and modes from the catalog
@@ -21,8 +22,10 @@ AI Leash caches (no session is started), and Ask/Bypass for a native provider.
 "<Agent>'s default" (the empty value, named after the default agent) leaves the agent, model, thinking and mode
 to whichever backend answers; a configured model, thinking level or mode only
 applies to its own agent. Permission defaults to Ask. A side chat with its own
-default agent no longer inherits its main chat's agent. A sub-agent default
-that names an ACP agent spawns that agent unless the call names another.
+default agent no longer inherits its main chat's agent. A sub-agent or
+helper default that names an ACP agent spawns that agent unless the call
+names another, so you can, say, run helpers on Claude Code and one-shot
+sub-agents on a fast local model.
 
 ## Start a conversation
 
@@ -289,8 +292,8 @@ you use it. Each Ollama connection and OpenAI-compatible provider remembers
 the model last used on it, so a new conversation on it starts with that model.
 Sub-agents started from an ACP agent's conversation run on the default
 built-in provider (or the first enabled one, if the default is an ACP agent)
-with the configured sub-agent default model, or its last-used model when that
-setting is empty, unless the agent asks for another.
+with the configured sub-agent (or helper) default model, or its last-used
+model when that setting is empty, unless the agent asks for another.
 
 The picker also shows an ACP agent's model choices when that agent advertises
 them. If an agent has not advertised model choices, it still appears as an
@@ -526,7 +529,8 @@ in its call. Both tools take the same fields per agent:
 - `agent`, `model`, `effort`, `mode` (optional): which agent and model to run
   on, from `list_agent_options`. It can run on a different agent than its
   chat, such as a Claude Code helper for a chat on a local model. With none,
-  it runs on the Settings > Chat sub-agent default.
+  it runs on the Settings > Chat default for its kind (**Sub-agent** or
+  **Helper**).
 
 One call can start several, which work concurrently. The agent's guidance
 tells it to delegate independent parts this way unprompted, and to pick a

@@ -163,7 +163,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     icon: Bot,
     row: "Default model, effort and permission",
     keywords:
-      "default backend agent model effort thinking mode permission ask bypass side chat project chat task chat normal chat sub-agent",
+      "default backend agent model effort thinking mode permission ask bypass side chat project chat task chat normal chat sub-agent helper",
   },
   {
     title: "Compose mode",

@@ -252,14 +252,19 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(&state, to)?;
+    // Whose Settings defaults apply: a long-lived helper has its own.
     let role = match row.role.as_deref() {
         Some("project") => "project",
+        Some("sub-agent") if db::sub_agent_helper(&state.db, to).is_some_and(|h| h.long_lived) => {
+            "helper"
+        }
         Some("sub-agent") => "sub-agent",
         _ => "task",
     };
     // A helper's permission mode is on its row from the start; after a
     // restart, Bypass has to be put back in memory before its turn.
-    if role == "sub-agent" && row.permission_mode.as_deref() == Some("bypass") {
+    if row.role.as_deref() == Some("sub-agent") && row.permission_mode.as_deref() == Some("bypass")
+    {
         state
             .permission_bypass
             .lock()

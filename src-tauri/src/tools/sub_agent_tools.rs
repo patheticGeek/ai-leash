@@ -450,15 +450,17 @@ pub(super) fn spawn_sub_agent(
         .and_then(|v| v.as_array())
         .filter(|a| !a.is_empty())
         .ok_or_else(|| format!("missing or empty `tasks`. {task_shape_hint}"))?;
+    // Settings > Chat has a default agent for each kind.
+    let prefs_role = if long_lived { "helper" } else { "sub-agent" };
     let catalog = state.acp_agent_catalog.lock().unwrap().clone();
     let (native_backend, native_model) = native_fallback(state.inner(), session_id, parent);
     let defaults = {
         let prefs = state.preferences.lock().unwrap();
-        let backend = prefs.default_backend("sub-agent").trim().to_string();
+        let backend = prefs.default_backend(prefs_role).trim().to_string();
         let native = backend.is_empty() || state.backends.lock().unwrap().is_native(&backend);
         SubAgentDefaults {
-            model: prefs.default_model("sub-agent").trim().to_string(),
-            effort: prefs.default_effort("sub-agent").trim().to_string(),
+            model: prefs.default_model(prefs_role).trim().to_string(),
+            effort: prefs.default_effort(prefs_role).trim().to_string(),
             backend,
             native,
             native_backend,
@@ -470,7 +472,7 @@ pub(super) fn spawn_sub_agent(
             .preferences
             .lock()
             .unwrap()
-            .default_permission("sub-agent")
+            .default_permission(prefs_role)
             == "bypass";
     let project_root = db::get_conversation(&state.db, session_id)
         .map(|c| c.project_root)
