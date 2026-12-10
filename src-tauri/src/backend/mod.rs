@@ -1,9 +1,10 @@
 //! The `Backend` trait: whoever answers a conversation — a native provider
 //! driven by our own agent loop (`NativeBackend`) or an external ACP agent
-//! that runs its own (`crate::acp::AcpBackend`). Sending a message, running a
-//! sub-agent's task and handing a finished sub-agent's result back all go
+//! that runs its own (`crate::acp::AcpBackend`). Sending a message and
+//! taking a turn on one another chat (or a helper's parent) sent all go
 //! through it, so `chat/`, `tools/` and `mcp_bridge` never branch on which
-//! kind they're talking to. The frontend counterpart is `ChatBackend`
+//! kind they're talking to. A helper (`crate::helpers`) is a conversation
+//! like any other, so it needs nothing of its own here. The frontend counterpart is `ChatBackend`
 //! (`src/features/chat/chatBackend.ts`).
 //!
 //! Methods return boxed futures rather than using `async fn`: the trait is
@@ -22,8 +23,6 @@ use crate::attachments::Attachment;
 use crate::state::AppState;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
 use tauri::AppHandle;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -54,8 +53,8 @@ pub struct Capabilities {
 pub trait Backend: Send + Sync {
     fn capabilities(&self) -> Capabilities;
 
-    /// The native provider and model this conversation's sub-agents run on
-    /// when `spawn_sub_agent` names no ACP agent. For an ACP backend that's
+    /// The native provider and model this conversation's helpers fall back
+    /// to when `spawn_sub_agent` names no agent. For an ACP backend that's
     /// the one the frontend sent along with the agent (until the backend
     /// registry replaces it — PLAN.md, Phase 5 step 3).
     fn native(&self) -> &NativeBackend;
@@ -90,17 +89,6 @@ pub trait Backend: Send + Sync {
         prompt: String,
     ) -> BoxFuture<'a, Result<(), String>>;
 
-    /// Runs a sub-agent's one task under its own `sub_session_id` and
-    /// resolves to its final text. `cancel_flag` is the sub-agent's Stop.
-    fn run_task<'a>(
-        &'a self,
-        app: &'a AppHandle,
-        parent_session_id: &'a str,
-        sub_session_id: &'a str,
-        prompt: &'a str,
-        cancel_flag: &'a Arc<AtomicBool>,
-    ) -> BoxFuture<'a, Result<String, String>>;
-
     /// Answers the last user message again from scratch. Only when
     /// `capabilities().retry` — an ACP agent keeps its own history.
     fn retry<'a>(
@@ -120,23 +108,6 @@ pub trait Backend: Send + Sync {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async { Err("This agent can't compact a conversation.".to_string()) })
     }
-
-    /// A sub-agent `session_id` spawned has finished: records its result in
-    /// `session_id`'s transcript and lets this backend react to it with a
-    /// new turn nobody typed.
-    fn deliver_task_result<'a>(
-        &'a self,
-        app: &'a AppHandle,
-        session_id: &'a str,
-        result: TaskResult,
-    ) -> BoxFuture<'a, ()>;
-}
-
-/// A finished sub-agent, as its parent hears about it.
-pub struct TaskResult {
-    pub sub_session_id: String,
-    pub description: String,
-    pub result: String,
 }
 
 /// Stops whatever is running on `session_id` — the native loop's

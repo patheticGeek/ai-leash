@@ -48,11 +48,18 @@ For longer-running work, see [terminal.md](./terminal.md).
 ### Work with additional agent help
 
 When available, the agent can delegate separate pieces of work to background
-sub-agents. It can then show you which sub-agents are running and read their
-results. Any actions those sub-agents want to take are still subject to the
-permission rules.
+agents, making each one up as it goes: a role such as planner or reviewer,
+standing instructions, and optionally a limit on the tools it may use
+(`tools: ["read"]` keeps it read-only). `spawn_sub_agent` starts one-shot
+sub-agents, whose results come back to the chat once. `start_helper` starts
+long-lived helpers, which stay open: their replies come back to the chat,
+which answers them or hands over more work with `message_sub_agent` and
+closes them with `close_sub_agent`. It can also list both and read their
+transcripts. Any actions they want to take are still subject to the permission
+rules, and tools one may not use aren't offered to it and are refused.
 
-For more about this, see [agent-chat.md](./agent-chat.md#sub-agents).
+For more about this, see [Sub-agents and
+helpers](./agent-chat.md#sub-agents-and-helpers).
 
 ### Plan and track work on the board
 
@@ -208,7 +215,7 @@ reach for each one: look through the
 project before answering, run long-lived commands such as a development
 server as an Action instead of a one-off command, save lasting preferences to
 memory when you state them, split independent parts of a request across
-sub-agents, put planned work on the board as tasks, and open a document it
+one-shot sub-agents (or helpers it works with over several rounds), put planned work on the board as tasks, and open a document it
 wrote for you to review with `open_file`. The longer how-tos —
 [rich replies](./agent-chat.md#rich-replies), [HTML
 previews](./agent-chat.md#html-previews), the board and Actions — are

@@ -41,8 +41,8 @@ export type RenderItem =
   // cut short before any reply (see `groupEntries`).
   | { kind: "work"; indices: number[]; replyIndex: number | null };
 
-// The tool entries that stand for a sub-agent: the `spawn_sub_agent` call
-// that starts one (or several) and the `sub_agent_result` entry its finished
+// The tool entries that stand for a sub-agent: the `spawn_sub_agent` (or
+// `start_helper`) call that starts one (or several) and the `sub_agent_result` entry its finished
 // result arrives as in the parent (`chat::record_sub_agent_result`), for the
 // built-in agent and external agents alike. An external agent reports our
 // MCP tool under its own name for it (`mcp__ai-leash__spawn_sub_agent`,
@@ -50,7 +50,13 @@ export type RenderItem =
 // as a whole word; a live `spawn_sub_agent` also carries the `subtasks` it
 // started.
 const SUB_AGENT_TOOL =
-  /(^|[^a-z0-9])(spawn_sub_agent|sub_agent_result)($|[^a-z0-9_])/i;
+  /(^|[^a-z0-9])(spawn_sub_agent|start_helper|sub_agent_result)($|[^a-z0-9_])/i;
+const START_HELPER = /(^|[^a-z0-9])start_helper($|[^a-z0-9_])/i;
+
+// A `start_helper` call: the agents it starts are long-lived helpers.
+export function isHelperStart(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && START_HELPER.test(entry.name);
+}
 const SUB_AGENT_RESULT = /(^|[^a-z0-9])sub_agent_result($|[^a-z0-9_])/i;
 
 export function isSubAgentEntry(entry: PanelEntry): boolean {

@@ -67,8 +67,13 @@ export function ChatDefaultsCards({
         />
         <ChatDefaultsCard
           title="Sub-agent"
-          description="Used when a sub-agent has no explicit choice."
+          description="Used when a one-shot sub-agent has no explicit choice."
           kind="subAgent"
+        />
+        <ChatDefaultsCard
+          title="Helper"
+          description="Used when a long-lived helper has no explicit choice."
+          kind="helper"
         />
         <ChatDefaultsCard
           title="Task and normal chat"

@@ -312,16 +312,51 @@ pub fn open_side_chat(
 /// sidebar's own scope, scoped to whichever conversation is currently
 /// active (`SubAgentsTab.tsx` re-fetches this whenever `activeSessionId`
 /// changes). See `db::list_sub_agents_for_parent`.
+/// A helper on an ACP agent shows that agent's label with its model
+/// ("Claude Code · opus"); a native one, just the model.
 #[tauri::command]
 pub fn list_sub_agents(
     state: State<AppState>,
     session_id: String,
 ) -> Result<Vec<db::SubAgentSummary>, String> {
-    Ok(db::list_sub_agents_for_parent(
-        &state.db,
-        &session_id,
-        usize::MAX,
-    ))
+    let mut items = db::list_sub_agents_for_parent(&state.db, &session_id, usize::MAX);
+    let registry = state.backends.lock().unwrap();
+    for item in &mut items {
+        let Some(config) = item.backend.as_deref().and_then(|id| registry.get(id)) else {
+            continue;
+        };
+        if !registry.is_native(&config.id) {
+            item.model = if item.model.is_empty() {
+                config.label.clone()
+            } else {
+                format!("{} · {}", config.label, item.model)
+            };
+        }
+    }
+    Ok(items)
+}
+
+/// Opens helper `sub_session_id` in a tab with a message box: registers its
+/// checkout (its parent's) and returns its row, so the tab can restore its
+/// agent pick (a hidden row isn't in `list_conversations`).
+#[tauri::command]
+pub fn open_sub_agent(
+    state: State<'_, AppState>,
+    sub_session_id: String,
+) -> Result<db::ConversationSummary, String> {
+    if !db::is_sub_agent(&state.db, &sub_session_id) {
+        return Err("That helper is gone.".into());
+    }
+    // Resolves its checkout through its parent from here on.
+    crate::commands::top_level_session_id(&state, &sub_session_id);
+    db::get_conversation(&state.db, &sub_session_id).ok_or_else(|| "That helper is gone.".into())
+}
+
+/// Closes a helper from the Sub Agents tab — the same as its chat's
+/// `close_sub_agent`.
+#[tauri::command]
+pub fn close_sub_agent(app: AppHandle, state: State<'_, AppState>, sub_session_id: String) {
+    crate::tools::sub_agent_tools::close_helper(&app, &state, &sub_session_id);
 }
 
 /// Removes one entry from the Sub Agents sidebar for good — see

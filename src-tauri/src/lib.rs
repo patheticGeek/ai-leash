@@ -15,6 +15,7 @@ mod env;
 mod file_context;
 mod fonts;
 mod git;
+mod helpers;
 pub mod mcp_bridge;
 mod mentions;
 mod paths;
@@ -196,6 +197,8 @@ pub fn run() {
             chat::history::set_conversation_backend,
             chat::clear_conversation,
             chat::history::list_sub_agents,
+            chat::history::open_sub_agent,
+            chat::history::close_sub_agent,
             chat::history::delete_sub_agent,
             chat::history::list_conversations,
             chat::history::list_projects,

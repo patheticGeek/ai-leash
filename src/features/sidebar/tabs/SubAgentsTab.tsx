@@ -5,9 +5,24 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import { Bot, ExternalLink, Square, Trash2 } from "lucide-react";
+import {
+  Bot,
+  BotMessageSquare,
+  ExternalLink,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import { type SubAgentTask, useSubAgentsQuery } from "@/data/subAgents";
+import {
+  type AgentListKind,
+  isOpenHelper,
+  listKindOf,
+  roleLabel,
+  type SubAgentTask,
+  statusDotFor,
+  useSubAgentsQuery,
+} from "@/data/subAgents";
 import { formatDuration, formatTime } from "@/lib/format";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
@@ -17,14 +32,28 @@ import {
   SkeletonRows,
 } from "./PanelListState";
 
-const STATUS_DOT = {
-  running: { variant: "accent", label: "Running" },
-  done: { variant: "success", label: "Finished" },
-  error: { variant: "error", label: "Failed" },
+const COPY = {
+  subagents: {
+    noun: "sub-agent",
+    errorTitle: "Couldn't load sub-agents",
+    emptyTitle: "No sub-agents yet",
+    emptyDescription:
+      "When the agent hands a one-shot job to a sub-agent with spawn_sub_agent, it shows up here.",
+    icon: Bot,
+  },
+  helpers: {
+    noun: "helper",
+    errorTitle: "Couldn't load helpers",
+    emptyTitle: "No helpers yet",
+    emptyDescription:
+      "When the agent starts a long-lived helper with start_helper, it shows up here. Open one to talk to it.",
+    icon: BotMessageSquare,
+  },
 } as const;
 
-function SubAgentDot({ status }: { status: SubAgentTask["status"] }) {
-  const dot = STATUS_DOT[status];
+function SubAgentDot({ task }: { task: SubAgentTask }) {
+  const dot = statusDotFor(task);
+  const status = task.status;
   return (
     <StatusDot
       variant={dot.variant}
@@ -35,12 +64,18 @@ function SubAgentDot({ status }: { status: SubAgentTask["status"] }) {
   );
 }
 
-// The side panel's Sub agents tab: the active conversation's sub-agents as
-// compact rows (`List` in a zero-padding section, the List owns the inset).
-export default function SubAgentsTab() {
+// The side panel's Sub agents and Helpers tabs (`kind`): the active
+// conversation's one-shot sub-agents, or its long-lived helpers, as compact
+// rows (`List` in a zero-padding section, the List owns the inset). A row's
+// description starts with the role its chat gave it, if any. A running one
+// can be stopped; an open helper (running or waiting for its next message)
+// can be closed; a finished or closed one can be deleted.
+export default function SubAgentsTab({ kind }: { kind: AgentListKind }) {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const { tasks, isLoading, error, refetch } =
-    useSubAgentsQuery(activeSessionId);
+  const query = useSubAgentsQuery(activeSessionId);
+  const { isLoading, error, refetch } = query;
+  const tasks = query.tasks.filter((t) => listKindOf(t) === kind);
+  const copy = COPY[kind];
   const openChatTab = useAppStore((s) => s.openChatTab);
   const deleteSubAgentTask = useAppStore((s) => s.deleteSubAgentTask);
 
@@ -59,7 +94,7 @@ export default function SubAgentsTab() {
   if (error && tasks.length === 0) {
     return (
       <PanelErrorState
-        title="Couldn't load sub-agents"
+        title={copy.errorTitle}
         error={error}
         onRetry={() => void refetch()}
       />
@@ -68,9 +103,9 @@ export default function SubAgentsTab() {
   if (tasks.length === 0) {
     return (
       <PanelEmptyState
-        icon={Bot}
-        title="No sub-agents yet"
-        description="When the agent hands work to a sub-agent with spawn_sub_agent, it shows up here."
+        icon={copy.icon}
+        title={copy.emptyTitle}
+        description={copy.emptyDescription}
       />
     );
   }
@@ -89,27 +124,35 @@ export default function SubAgentsTab() {
           <ListItem
             key={task.subSessionId}
             onClick={open}
-            startContent={<SubAgentDot status={task.status} />}
+            startContent={<SubAgentDot task={task} />}
             label={task.description}
-            description={`${task.model}${task.effort ? ` (${task.effort})` : ""} · started ${formatTime(task.startedAt)}`}
+            description={[
+              task.role && roleLabel(task.role),
+              `${task.model}${task.effort ? ` (${task.effort})` : ""}`,
+              `started ${formatTime(task.startedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             endContent={
               <HStack gap={1} vAlign="center">
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {duration}
-                </Text>
+                {task.status !== "idle" && (
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {duration}
+                  </Text>
+                )}
                 {running ? (
                   <IconButton
                     variant="ghost"
                     size="sm"
-                    label="Stop sub-agent"
-                    tooltip="Stop sub-agent"
+                    label={`Stop ${copy.noun}`}
+                    tooltip={`Stop ${copy.noun}`}
                     icon={<Icon icon={Square} size="sm" />}
                     onClick={() => void api.cancelPrompt(task.subSessionId)}
                   />
                 ) : (
                   <MoreMenu
                     size="sm"
-                    label="Sub-agent options"
+                    label={`${roleLabel(copy.noun)} options`}
                     items={[
                       {
                         label: "Open its conversation",
@@ -117,17 +160,24 @@ export default function SubAgentsTab() {
                         onClick: open,
                       },
                       { type: "divider" },
-                      {
-                        label: "Delete",
-                        icon: <Icon icon={Trash2} size="sm" />,
-                        variant: "destructive",
-                        onClick: () =>
-                          activeSessionId &&
-                          deleteSubAgentTask(
-                            activeSessionId,
-                            task.subSessionId,
-                          ),
-                      },
+                      isOpenHelper(task)
+                        ? {
+                            label: "Close",
+                            icon: <Icon icon={X} size="sm" />,
+                            onClick: () =>
+                              void api.closeSubAgent(task.subSessionId),
+                          }
+                        : {
+                            label: "Delete",
+                            icon: <Icon icon={Trash2} size="sm" />,
+                            variant: "destructive",
+                            onClick: () =>
+                              activeSessionId &&
+                              deleteSubAgentTask(
+                                activeSessionId,
+                                task.subSessionId,
+                              ),
+                          },
                     ]}
                   />
                 )}

@@ -118,6 +118,13 @@ export interface Preferences {
   subAgentDefaultAgentMode: string;
   subAgentDefaultEffort: string;
   subAgentDefaultPermission: "ask" | "bypass";
+  // Long-lived helpers (`start_helper`); one-shot sub-agents use the
+  // `subAgent*` defaults above.
+  helperDefaultBackend: string;
+  helperDefaultModel: string;
+  helperDefaultAgentMode: string;
+  helperDefaultEffort: string;
+  helperDefaultPermission: "ask" | "bypass";
   taskChatDefaultBackend: string;
   taskChatDefaultModel: string;
   taskChatDefaultAgentMode: string;
@@ -395,11 +402,20 @@ export interface SubAgentSummary {
   id: string;
   parentSessionId: string;
   description: string;
-  status: "running" | "done" | "error";
+  // "idle": a helper that's open, waiting for its chat or the user to write
+  // to it. "done": finished (one-shot) or closed (helper). "error": failed.
+  status: "running" | "idle" | "done" | "error";
   startedAt: number; // epoch seconds, matches PersistedMessage.createdAt
   finishedAt: number | null;
   model: string;
   effort: string | null;
+  // The registry backend it runs on; null for an old one-shot sub-agent.
+  backend: string | null;
+  // The role its chat gave it (`helpers.rs`), if any.
+  role: string | null;
+  // A long-lived helper (`start_helper`), not a one-shot sub-agent
+  // (`spawn_sub_agent`).
+  longLived: boolean;
 }
 
 // One row of `list_conversations` — every top-level conversation across
@@ -937,6 +953,11 @@ export const api = {
     invoke<void>("set_session_mode", { sessionId, value }),
   getAcpAgentCatalog: () =>
     invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
+  // A helper's row, with its checkout registered, for its tab's ChatPanel.
+  openSubAgent: (subSessionId: string) =>
+    invoke<ConversationSummary>("open_sub_agent", { subSessionId }),
+  closeSubAgent: (subSessionId: string) =>
+    invoke<void>("close_sub_agent", { subSessionId }),
   listSubAgents: (sessionId: string) =>
     invoke<SubAgentSummary[]>("list_sub_agents", { sessionId }),
   deleteSubAgent: (subSessionId: string) =>

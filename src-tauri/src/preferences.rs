@@ -73,6 +73,13 @@ pub struct Preferences {
     pub sub_agent_default_agent_mode: String,
     pub sub_agent_default_effort: String,
     pub sub_agent_default_permission: String,
+    /// Long-lived helpers (`start_helper`); one-shot sub-agents use the
+    /// `sub_agent_*` defaults above.
+    pub helper_default_backend: String,
+    pub helper_default_model: String,
+    pub helper_default_agent_mode: String,
+    pub helper_default_effort: String,
+    pub helper_default_permission: String,
     pub task_chat_default_backend: String,
     pub task_chat_default_model: String,
     pub task_chat_default_agent_mode: String,
@@ -119,6 +126,11 @@ impl Default for Preferences {
             sub_agent_default_agent_mode: String::new(),
             sub_agent_default_effort: String::new(),
             sub_agent_default_permission: "ask".to_string(),
+            helper_default_backend: String::new(),
+            helper_default_model: String::new(),
+            helper_default_agent_mode: String::new(),
+            helper_default_effort: String::new(),
+            helper_default_permission: "ask".to_string(),
             task_chat_default_backend: String::new(),
             task_chat_default_model: String::new(),
             task_chat_default_agent_mode: String::new(),
@@ -135,6 +147,7 @@ impl Preferences {
             "side" => &self.side_chat_default_backend,
             "project" => &self.project_chat_default_backend,
             "sub-agent" => &self.sub_agent_default_backend,
+            "helper" => &self.helper_default_backend,
             _ => &self.task_chat_default_backend,
         }
     }
@@ -145,6 +158,7 @@ impl Preferences {
             "side" => &self.side_chat_default_agent_mode,
             "project" => &self.project_chat_default_agent_mode,
             "sub-agent" => &self.sub_agent_default_agent_mode,
+            "helper" => &self.helper_default_agent_mode,
             _ => &self.task_chat_default_agent_mode,
         }
     }
@@ -161,6 +175,7 @@ impl Preferences {
             "side" => &self.side_chat_default_model,
             "project" => &self.project_chat_default_model,
             "sub-agent" => &self.sub_agent_default_model,
+            "helper" => &self.helper_default_model,
             _ => &self.task_chat_default_model,
         }
     }
@@ -170,6 +185,7 @@ impl Preferences {
             "side" => &self.side_chat_default_effort,
             "project" => &self.project_chat_default_effort,
             "sub-agent" => &self.sub_agent_default_effort,
+            "helper" => &self.helper_default_effort,
             _ => &self.task_chat_default_effort,
         }
     }
@@ -179,6 +195,7 @@ impl Preferences {
             "side" => &self.side_chat_default_permission,
             "project" => &self.project_chat_default_permission,
             "sub-agent" => &self.sub_agent_default_permission,
+            "helper" => &self.helper_default_permission,
             _ => &self.task_chat_default_permission,
         }
     }
@@ -212,6 +229,7 @@ impl Preferences {
             &mut self.side_chat_default_permission,
             &mut self.project_chat_default_permission,
             &mut self.sub_agent_default_permission,
+            &mut self.helper_default_permission,
             &mut self.task_chat_default_permission,
         ] {
             if permission != "ask" && permission != "bypass" {
@@ -366,12 +384,20 @@ mod tests {
                 "sideChatDefaultModel": "side",
                 "projectChatDefaultModel": "project",
                 "subAgentDefaultModel": "sub",
+                "helperDefaultBackend": "claude-code",
+                "helperDefaultModel": "opus",
+                "helperDefaultPermission": "nonsense",
                 "taskChatDefaultModel": "task"
             }))
             .unwrap();
         assert_eq!(preferences.default_model("side"), "side");
         assert_eq!(preferences.default_model("project"), "project");
         assert_eq!(preferences.default_model("sub-agent"), "sub");
+        // Long-lived helpers have their own defaults, apart from sub-agents'.
+        assert_eq!(preferences.default_backend("helper"), "claude-code");
+        assert_eq!(preferences.default_model("helper"), "opus");
+        assert_eq!(preferences.default_backend("sub-agent"), "");
+        assert_eq!(preferences.default_permission("helper"), "ask");
         assert_eq!(preferences.default_model("task"), "task");
         assert!(preferences.default_applies_to("side", "b1"));
         assert!(!preferences.default_applies_to("side", "b2"));

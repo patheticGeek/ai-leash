@@ -1,11 +1,11 @@
 //! Sub-agent queries. A sub-agent is just a `conversations` row owned by
 //! whoever spawned it (`owner_conversation_id`), `hidden` from the sidebar,
 //! `role = 'sub-agent'` (see `record_sub_agent_started`) — its transcript
-//! lives in `messages` like any other session, its prompt is that
-//! transcript's own first user message, and its result is guaranteed (by
-//! `chat::run_sub_agent`/`AcpBackend::run_task`, which push a message for
-//! it either way, even a synthesized "no response"/error one) to be the
-//! last assistant one. There used to be a dedicated `sub_agents` table for
+//! lives in `messages` like any other session, and its first prompt is that
+//! transcript's own first user message. Since helpers became long-lived
+//! (`crate::helpers`), the row also holds its agent pick (`backend`,
+//! `model`, `effort`, `agent_mode`, `permission_mode`, like any chat's) and
+//! what its chat said about it (`helper`). There used to be a dedicated `sub_agents` table for
 //! this; migration v3 retired it once every field it held had a home here
 //! instead (see `db/migrations.rs`'s doc comment on `v3_drop_sub_agents`).
 //! This file is only the handful of queries the Sub Agents sidebar and
@@ -13,6 +13,7 @@
 
 use super::conversations::wipe_conversation_and_sub_agents;
 use super::{now, Db};
+use crate::helpers::HelperSpec;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
@@ -29,6 +30,13 @@ pub struct SubAgentSummary {
     pub finished_at: Option<i64>,
     pub model: String,
     pub effort: Option<String>,
+    /// The registry backend it runs on (`backend::registry`); `None` for a
+    /// sub-agent from before helpers were long-lived.
+    pub backend: Option<String>,
+    /// The role the chat gave it (`helpers::HelperSpec`), if any.
+    pub role: Option<String>,
+    /// A long-lived helper (`start_helper`), not a one-shot sub-agent.
+    pub long_lived: bool,
 }
 
 pub struct SubAgentMeta {
@@ -37,17 +45,43 @@ pub struct SubAgentMeta {
 }
 
 /// `conversations.lifecycle` ("idle|running|waiting|stopped|failed|archived",
-/// shared with every other conversation) read back as the narrower
-/// "running"|"done"|"error" the frontend's `SubAgentSummary`/`SubAgentMeta`
-/// have always used. `"stopped"` (the normal finished case) and anything
-/// unexpected both read as `"done"` rather than silently dropping the row.
+/// shared with every other conversation) read back as what the Sub Agents
+/// tab shows: "running" (a turn in flight), "idle" (open, waiting for its
+/// chat or the user to write to it), "done" (closed — `"stopped"`, and
+/// anything unexpected rather than dropping the row) or "error" (a sub-agent
+/// from before helpers were long-lived that failed).
 fn status_from_lifecycle(lifecycle: &str) -> String {
     match lifecycle {
         "running" => "running",
+        "idle" => "idle",
         "failed" => "error",
         _ => "done",
     }
     .to_string()
+}
+
+/// Sets helper `id`'s `lifecycle` ("running", "idle" or "stopped" once
+/// closed); `finished_at` is stamped when it's closed.
+pub fn set_sub_agent_lifecycle(db: &Db, id: &str, lifecycle: &str) {
+    let conn = db.0.lock().unwrap();
+    let finished = (lifecycle == "stopped").then(now);
+    let _ = conn.execute(
+        "UPDATE conversations SET lifecycle = ?1, finished_at = COALESCE(?2, finished_at)
+         WHERE id = ?3 AND role = 'sub-agent'",
+        params![lifecycle, finished, id],
+    );
+}
+
+/// Whether `id` is a helper that hasn't been closed: it can be written to,
+/// and its replies go to its chat.
+pub fn is_open_sub_agent(db: &Db, id: &str) -> bool {
+    let conn = db.0.lock().unwrap();
+    conn.query_row(
+        "SELECT lifecycle FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+        params![id],
+        |row| row.get::<_, String>(0),
+    )
+    .is_ok_and(|l| l == "running" || l == "idle")
 }
 
 /// Records a sub-agent starting: its conversation row, owned by
@@ -94,21 +128,50 @@ pub fn record_sub_agent_started(
     );
 }
 
-/// Records a sub-agent finishing. Callers (`chat::run_sub_agent`,
-/// `AcpBackend::run_task`) already guarantee the transcript's own last
-/// message is whatever result they're about to hand back to their caller —
-/// this only needs to flip `lifecycle` and stamp `finished_at`.
-pub fn record_sub_agent_finished(db: &Db, id: &str, status: &str) {
+/// Stores what the spawning chat said about helper `id` (role,
+/// instructions, tool limits).
+pub fn set_sub_agent_helper(db: &Db, id: &str, helper: &HelperSpec) {
     let conn = db.0.lock().unwrap();
-    let lifecycle = if status == "error" {
-        "failed"
-    } else {
-        "stopped"
-    };
+    let json = serde_json::to_string(helper).unwrap_or_default();
     let _ = conn.execute(
-        "UPDATE conversations SET lifecycle = ?1, finished_at = ?2 WHERE id = ?3",
-        params![lifecycle, now(), id],
+        "UPDATE conversations SET helper = ?1 WHERE id = ?2 AND role = 'sub-agent'",
+        params![json, id],
     );
+}
+
+/// What the spawning chat said about helper `id`; `None` for a plain helper
+/// or any other conversation.
+pub fn sub_agent_helper(db: &Db, id: &str) -> Option<HelperSpec> {
+    let conn = db.0.lock().unwrap();
+    let json: String = conn
+        .query_row(
+            "SELECT helper FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+            params![id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .ok()
+        .flatten()?;
+    serde_json::from_str(&json).ok()
+}
+
+/// Whether `id` is an open long-lived helper (`start_helper`): one the chat
+/// and the user can still write to.
+pub fn is_open_helper(db: &Db, id: &str) -> bool {
+    is_open_sub_agent(db, id) && sub_agent_helper(db, id).is_some_and(|h| h.long_lived)
+}
+
+/// The `role` and `long_lived` a row's `helper` JSON gives a summary.
+struct HelperFields {
+    role: Option<String>,
+    long_lived: bool,
+}
+
+fn helper_fields(json: Option<String>) -> HelperFields {
+    let spec = json.and_then(|json| serde_json::from_str::<HelperSpec>(&json).ok());
+    HelperFields {
+        long_lived: spec.as_ref().is_some_and(|h| h.long_lived),
+        role: spec.and_then(|h| h.role),
+    }
 }
 
 fn query_sub_agents(
@@ -117,7 +180,7 @@ fn query_sub_agents(
     params: &[&dyn rusqlite::ToSql],
 ) -> Vec<SubAgentSummary> {
     let sql = format!(
-        "SELECT id, owner_conversation_id, title, lifecycle, created_at, finished_at, model, effort \
+        "SELECT id, owner_conversation_id, title, lifecycle, created_at, finished_at, model, effort, helper, backend \
          FROM conversations {where_clause} ORDER BY created_at DESC"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
@@ -125,6 +188,7 @@ fn query_sub_agents(
     };
     let rows = stmt.query_map(params, |row| {
         let lifecycle: String = row.get(3)?;
+        let helper = helper_fields(row.get::<_, Option<String>>(8)?);
         Ok(SubAgentSummary {
             id: row.get(0)?,
             parent_session_id: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -134,6 +198,9 @@ fn query_sub_agents(
             finished_at: row.get(5)?,
             model: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
             effort: row.get(7)?,
+            backend: row.get(9)?,
+            role: helper.role,
+            long_lived: helper.long_lived,
         })
     });
     match rows {
@@ -251,6 +318,64 @@ mod tests {
     }
 
     #[test]
+    fn a_helper_keeps_its_spec_and_goes_idle_between_turns() {
+        let db = temp_db();
+        push(&db, "parent", "user", "hi");
+        record_sub_agent_started(&db, "plain", "parent", "d", "m", None);
+        record_sub_agent_started(&db, "helper", "parent", "d", "m", None);
+        let spec = HelperSpec {
+            role: Some("reviewer".into()),
+            instructions: "Find bugs.".into(),
+            tools: crate::helpers::ToolRules {
+                allow: vec!["read".into()],
+                deny: vec![],
+            },
+            long_lived: true,
+        };
+        set_sub_agent_helper(&db, "helper", &spec);
+        // Only sub-agents take one.
+        set_sub_agent_helper(&db, "parent", &spec);
+
+        assert_eq!(sub_agent_helper(&db, "helper"), Some(spec.clone()));
+        assert_eq!(sub_agent_helper(&db, "plain"), None);
+        assert_eq!(sub_agent_helper(&db, "parent"), None);
+        let status = |id: &str| {
+            list_sub_agents_for_parent(&db, "parent", 10)
+                .into_iter()
+                .find(|s| s.id == id)
+                .unwrap()
+        };
+        assert_eq!(status("helper").role.as_deref(), Some("reviewer"));
+        assert_eq!(status("plain").role, None);
+        assert!(status("helper").long_lived);
+        assert!(!status("plain").long_lived);
+
+        // Only a long-lived helper can be written to; a one-shot one can't.
+        record_sub_agent_started(&db, "one-shot", "parent", "d", "m", None);
+        set_sub_agent_helper(
+            &db,
+            "one-shot",
+            &HelperSpec {
+                long_lived: false,
+                ..spec.clone()
+            },
+        );
+        assert!(is_open_helper(&db, "helper"));
+        assert!(!is_open_helper(&db, "one-shot"));
+        assert!(!is_open_helper(&db, "plain"));
+
+        assert!(is_open_sub_agent(&db, "helper"));
+        set_sub_agent_lifecycle(&db, "helper", "idle");
+        assert_eq!(status("helper").status, "idle");
+        assert!(is_open_sub_agent(&db, "helper"));
+        set_sub_agent_lifecycle(&db, "helper", "stopped");
+        assert_eq!(status("helper").status, "done");
+        assert!(status("helper").finished_at.is_some());
+        assert!(!is_open_sub_agent(&db, "helper"));
+        assert!(!is_open_sub_agent(&db, "parent"));
+    }
+
+    #[test]
     fn delete_sub_agent_drops_its_stored_acp_session() {
         use crate::db::{get_acp_agent_session_id, set_acp_agent_session_id, AgentSessionId};
 
@@ -308,7 +433,7 @@ mod tests {
         assert_eq!(running[0].effort.as_deref(), Some("high"));
 
         push(&db, "sub-abc", "assistant", "there are 3 files");
-        record_sub_agent_finished(&db, "sub-abc", "done");
+        set_sub_agent_lifecycle(&db, "sub-abc", "stopped");
 
         let meta = get_sub_agent_for_parent(&db, "/proj", "sub-abc").expect("sub-agent exists");
         assert_eq!(meta.status, "done");
@@ -323,7 +448,14 @@ mod tests {
     fn an_errored_sub_agent_reads_as_error() {
         let db = temp_db();
         record_sub_agent_started(&db, "sub-1", "/proj", "d", "m", None);
-        record_sub_agent_finished(&db, "sub-1", "error");
+        // A failed one-shot sub-agent from before helpers were long-lived.
+        db.0.lock()
+            .unwrap()
+            .execute(
+                "UPDATE conversations SET lifecycle = 'failed' WHERE id = 'sub-1'",
+                [],
+            )
+            .unwrap();
 
         assert_eq!(
             list_sub_agents_for_parent(&db, "/proj", 50)[0].status,

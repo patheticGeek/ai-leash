@@ -138,14 +138,16 @@ pub struct AppState {
     /// in which case callers fall back to the single global `project_root`
     /// above, same as before this map existed.
     pub conversation_roots: Mutex<HashMap<String, ConversationRoot>>,
-    /// Running sub-agent id → the top-level conversation that spawned it.
-    /// Registered when `spawn_sub_agent` starts one and dropped when it
-    /// finishes (see `commands::SubAgentLink`); sub-agents never outlive the
-    /// process, so unlike `conversations.owner_conversation_id` (the
-    /// persisted record, used for listing/cleanup) this never needs to
-    /// survive a restart. It's how a sub-agent id is turned back into its
-    /// parent — ids themselves are opaque and never parsed.
+    /// Helper id → the top-level conversation that started it: a cache of
+    /// `conversations.owner_conversation_id`, filled by `spawn_sub_agent`
+    /// and, after a restart, by `commands::top_level_session_id` the first
+    /// time a helper is asked about. It's how a helper id is turned back into
+    /// its parent — ids themselves are opaque and never parsed.
     pub sub_agent_parents: Mutex<HashMap<String, String>>,
+    /// How many turns each helper has started or ended, so an idle helper's
+    /// connection is only put to sleep if nothing happened since
+    /// (`chat::helper_turn`).
+    pub helper_turns: Mutex<HashMap<String, u64>>,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
     /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
     pub terminals: crate::terminals::LiveTerminals,

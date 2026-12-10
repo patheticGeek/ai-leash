@@ -213,6 +213,15 @@ impl Registry {
         self.get(id).is_some_and(BackendConfig::is_native)
     }
 
+    /// The id of the backend `default_native` picks, if any is set up.
+    pub fn default_native_id(&self) -> Option<String> {
+        let native = |b: &&BackendConfig| b.enabled && b.is_native();
+        self.get(&self.default_backend_id)
+            .filter(native)
+            .or_else(|| self.backends.iter().find(native))
+            .map(|b| b.id.clone())
+    }
+
     /// What an ACP conversation's sub-agents run on when `spawn_sub_agent`
     /// names no agent: the default backend if it's native, else the first
     /// enabled native one, with the model last used on it.

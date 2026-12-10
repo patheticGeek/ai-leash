@@ -55,12 +55,9 @@ pub(crate) async fn request_permission_with_reason(
         return true;
     }
     let id = Uuid::new_v4().to_string();
-    let parent_session_id = state
-        .sub_agent_parents
-        .lock()
-        .unwrap()
-        .get(session_id)
-        .cloned();
+    // A helper's prompts show in the chat that started it too.
+    let parent_session_id = Some(crate::commands::top_level_session_id(state, session_id))
+        .filter(|parent| parent != session_id);
     let (tx, rx) = tokio::sync::oneshot::channel();
     state
         .pending_permissions

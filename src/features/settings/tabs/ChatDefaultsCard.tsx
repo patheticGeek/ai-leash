@@ -27,7 +27,7 @@ import { SettingsRow } from "../SettingsCard";
 // Sentinel for "the backend's own default" — the pickers need a non-empty key.
 const DEFAULT_VALUE = "__backend_default__";
 
-type Role = "sideChat" | "projectChat" | "subAgent" | "taskChat";
+type Role = "sideChat" | "projectChat" | "subAgent" | "helper" | "taskChat";
 
 type Field = "Backend" | "Model" | "Effort" | "AgentMode" | "Permission";
 
@@ -49,6 +49,8 @@ const FALLBACK_NOTE: Record<Role, string> = {
   projectChat:
     "Uses the default agent, with its last-used or own default model.",
   subAgent:
+    "Uses the parent chat's provider and model, unless the call names an agent.",
+  helper:
     "Uses the parent chat's provider and model, unless the call names an agent.",
   taskChat: "Task overrides win; otherwise uses the default agent.",
 };

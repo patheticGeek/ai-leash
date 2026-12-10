@@ -7,9 +7,10 @@ import { formatDuration } from "../../../../lib/format";
 import { useAppStore } from "../../../../store";
 
 // The last row of the banner stack, right above the composer, while any of
-// this chat's sub-agents is running (#26): a spinner, "N sub-agents running"
-// and the longest one's elapsed time, with "View" revealing the Sub agents
-// tab in the side panel. Gone once none is running. Reads the same
+// this chat's sub-agents or helpers has a turn running (#26): a spinner,
+// "2 sub-agents, 1 helper running" and the longest one's elapsed time, with
+// "View" revealing the Sub agents tab in the side panel (or the Helpers tab,
+// when only helpers are running). Waiting helpers don't count. Gone once none is running. Reads the same
 // lifecycle-driven query as that tab (`useSubAgents`), so native and ACP
 // chats both work and nothing polls; the 1s tick only advances the time.
 export default function SubAgentsBanner({
@@ -30,7 +31,14 @@ export default function SubAgentsBanner({
 
   if (!isRunning) return null;
   const longest = Math.max(...running.map((t) => now - t.startedAt));
-  const count = `${running.length} sub-agent${running.length === 1 ? "" : "s"}`;
+  const subAgents = running.filter((t) => !t.longLived).length;
+  const helpers = running.length - subAgents;
+  const count = [
+    subAgents && `${subAgents} sub-agent${subAgents === 1 ? "" : "s"}`,
+    helpers && `${helpers} helper${helpers === 1 ? "" : "s"}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <Banner
       status="info"
@@ -43,7 +51,7 @@ export default function SubAgentsBanner({
           variant="secondary"
           size="sm"
           label="View"
-          onClick={() => openPanelTab("subagents")}
+          onClick={() => openPanelTab(subAgents > 0 ? "subagents" : "helpers")}
         />
       }
     />

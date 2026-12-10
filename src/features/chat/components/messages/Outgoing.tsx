@@ -2,9 +2,10 @@ import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Bot, Send } from "lucide-react";
 import { useConversation, useConversations } from "@/data/conversations";
-import { useSubAgents } from "@/data/subAgents";
+import { roleLabel, useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
+import { isHelperStart } from "../../entryGrouping";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import FromChat from "./FromChat";
 import MessageLine from "./MessageLine";
@@ -64,21 +65,26 @@ export function OutgoingMessage({ entry }: { entry: ToolEntry }) {
 interface SpawnedTask {
   description: string;
   prompt: string;
+  // The role its chat gave the helper: its own, or the call's.
+  role?: string;
 }
 
 function spawnedTasks(args: unknown): SpawnedTask[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   const tasks = (args as Record<string, unknown>).tasks;
   if (!Array.isArray(tasks)) return [];
+  const callRole = argString(args, "role");
   return tasks.map((t) => ({
     description: argString(t, "description") ?? "Sub-agent",
     prompt: argString(t, "prompt") ?? "",
+    role: argString(t, "role") ?? callRole,
   }));
 }
 
-// A `spawn_sub_agent` call as one `MessageLine` on the left per sub-agent
-// it started: "Sub-agent started · <task>" (or "not started", if the call
-// failed), the task linking to its transcript tab; opening the line shows
+// A `spawn_sub_agent` / `start_helper` call as one `MessageLine` on the
+// left per agent it started: "Sub-agent started · <task>" or "Helper
+// started" ("Reviewer started" when the chat gave it a role; "not
+// started", if the call failed), the task linking to its transcript tab; opening the line shows
 // the task it was given. How it went is its result's line, later. Which
 // sub-agent a task became is the call's live `subtasks` (in order), or,
 // once reloaded, the one of this chat's sub-agents with its description.
@@ -105,9 +111,9 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
             key={id ?? `${entry.callId}:${i}`}
             isOutgoing
             icon={Bot}
-            label={
-              failed && !id ? "Sub-agent not started ·" : "Sub-agent started ·"
-            }
+            label={`${task.role ? roleLabel(task.role) : isHelperStart(entry) ? "Helper" : "Sub-agent"} ${
+              failed && !id ? "not started" : "started"
+            } ·`}
             sender={<SubAgentName id={id} description={task.description} />}
             content={task.prompt}
             persistKey={`spawned:${entry.callId}:${i}`}

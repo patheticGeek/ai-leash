@@ -53,6 +53,30 @@ pub(crate) fn needs_project(what: &str) -> String {
     )
 }
 
+/// What a helper is told when its tool limits don't allow `tool`.
+pub(crate) fn helper_refusal(helper: &crate::helpers::HelperSpec, tool: &str) -> String {
+    let who = helper
+        .role
+        .as_deref()
+        .map(|r| format!("the {r} helper"))
+        .unwrap_or_else(|| "this helper".into());
+    format!(
+        "`{tool}` isn't allowed for {who}: the chat that started you limited its tools. Do the job with the tools you have, and say in your reply what you'd have done with `{tool}`."
+    )
+}
+
+/// The tools a chat manages its helpers with — not offered to helpers
+/// themselves or to side chats.
+pub(crate) const SUB_AGENT_TOOLS: &[&str] = &[
+    "spawn_sub_agent",
+    "start_helper",
+    "message_sub_agent",
+    "close_sub_agent",
+    "list_sub_agents",
+    "read_sub_agent",
+    "list_agent_options",
+];
+
 /// The Actions tools (`action_tools`), which need a project.
 pub(crate) const ACTION_TOOLS: &[&str] = &[
     "create_action",
@@ -144,12 +168,22 @@ pub async fn execute_tool(
 
     // Not offered to a side chat (`ChatContext::allows_sub_agents`), but an
     // agent may still call a name it remembers.
-    if matches!(
-        name,
-        "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
-    ) && crate::db::side_chat_main(&state.db, session_id).is_some()
-    {
-        return Err("A side chat can't spawn or manage sub-agents.".into());
+    if SUB_AGENT_TOOLS.contains(&name) {
+        if crate::db::side_chat_main(&state.db, session_id).is_some() {
+            return Err("A side chat can't spawn or manage helpers.".into());
+        }
+        if crate::db::is_sub_agent(&state.db, session_id) {
+            return Err("A helper can't start or manage helpers of its own. Put what you'd hand off in your reply to the chat that started you.".into());
+        }
+    }
+
+    // A helper's tool limits (`helpers::ToolRules`), as the spawning chat
+    // set them. Checked here, not only in the offered list, since an agent
+    // may call a name it remembers.
+    if let Some(helper) = crate::db::sub_agent_helper(&state.db, session_id) {
+        if !helper.tools.allows_tool(name) {
+            return Err(helper_refusal(&helper, name));
+        }
     }
 
     // A projectless chat runs in the home directory, which has no Actions.
@@ -165,9 +199,17 @@ pub async fn execute_tool(
         "write_file" => fs_tools::write_file(app, state, session_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(app, state, session_id, &root, args).await,
         "shell" => shell_tools::shell(app, state, session_id, &root, args).await,
-        "spawn_sub_agent" => {
-            sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
-        }
+        "spawn_sub_agent" | "start_helper" => sub_agent_tools::spawn_sub_agent(
+            app,
+            state,
+            session_id,
+            call_id,
+            backend,
+            args,
+            name == "start_helper",
+        ),
+        "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, session_id, args),
+        "close_sub_agent" => sub_agent_tools::close_sub_agent(app, state, session_id, args),
         "list_sub_agents" => sub_agent_tools::list_sub_agents(state, session_id),
         "read_sub_agent" => sub_agent_tools::read_sub_agent(state, session_id, args),
         "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,
