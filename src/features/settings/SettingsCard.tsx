@@ -15,6 +15,15 @@ import { Children, type ReactNode } from "react";
 /** Width of a row's control column (selectors, text inputs). */
 export const CONTROL_WIDTH = 192;
 
+/** The DOM id of a card or row with this title, so a hint or a search result
+ * can scroll it into view (`SettingsModal`). */
+export function settingAnchorId(title: string): string {
+  return `setting-${title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}`;
+}
+
 const ROW_STACK = "@container settings-panel (max-width: 480px)";
 
 export const settingsPanel = stylex.create({
@@ -44,7 +53,7 @@ export function SettingsCard({
 }) {
   const rows = Children.toArray(children);
   return (
-    <VStack gap={1.5}>
+    <VStack gap={1.5} id={title != null ? settingAnchorId(title) : undefined}>
       {title != null && (
         <Text type="supporting" weight="semibold" color="secondary">
           {title}
@@ -81,7 +90,7 @@ export function SettingsRow({
   detail?: ReactNode;
 }) {
   return (
-    <VStack padding={4} gap={2}>
+    <VStack padding={4} gap={2} id={settingAnchorId(title)}>
       <Stack xstyle={row.line}>
         <StackItem size="fill">
           <HStack gap={2} align="start">

@@ -43,7 +43,7 @@ import {
   type SearchableSetting,
   settingMatchesSearch,
 } from "./panels";
-import { settingsPanel } from "./SettingsCard";
+import { settingAnchorId, settingsPanel } from "./SettingsCard";
 import AboutTab from "./tabs/AboutTab";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
 import ChatSettingsTab from "./tabs/ChatSettingsTab";
@@ -80,18 +80,27 @@ const RESULTS_ID = "settings-search-results";
 
 // Settings save as they change; the one exception is the Agents panel's
 // Add / Edit form, which reports whether it holds unsaved input.
+// The Agents and Chat panels link to each other (the default agent and the
+// per-chat-type defaults live in Chat; agents are added in Agents).
 function PanelBody({
   panel,
   onDirtyChange,
+  onSelectPanel,
 }: {
   panel: PanelId;
   onDirtyChange: (dirty: boolean) => void;
+  onSelectPanel: (panel: PanelId) => void;
 }) {
   switch (panel) {
     case "agents":
-      return <AgentsSettingsTab onDirtyChange={onDirtyChange} />;
+      return (
+        <AgentsSettingsTab
+          onDirtyChange={onDirtyChange}
+          onOpenChat={() => onSelectPanel("chat")}
+        />
+      );
     case "chat":
-      return <ChatSettingsTab />;
+      return <ChatSettingsTab onOpenAgents={() => onSelectPanel("agents")} />;
     case "fonts":
       return <FontsSettingsTab />;
     case "editor":
@@ -109,7 +118,9 @@ function PanelBody({
 
 /** The query, its results, and the arrow-key traversal behind
  * `aria-activedescendant`. */
-function useSettingsSearch(onSelectPanel: (panel: PanelId) => void) {
+function useSettingsSearch(
+  onSelectSetting: (setting: SearchableSetting) => void,
+) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const normalized = query.trim().toLowerCase();
@@ -127,7 +138,7 @@ function useSettingsSearch(onSelectPanel: (panel: PanelId) => void) {
   useEffect(() => setActiveIndex(0), [normalized]);
 
   const select = (setting: SearchableSetting) => {
-    onSelectPanel(setting.panel);
+    onSelectSetting(setting);
     setQuery("");
   };
 
@@ -289,10 +300,44 @@ export default function SettingsModal() {
   const setOpen = useAppStore((s) => s.setSettingsModalOpen);
   const requestedPanel = useAppStore((s) => s.settingsPanel);
   const [active, setActive] = useState<PanelId>(requestedPanel);
+  // Follow the requested panel on each open (and on a new request while
+  // open). Adjusted during render, not in an effect, so the dialog's first
+  // frame is already that panel instead of flashing the last one.
+  const requestedSetting = useAppStore((s) => s.settingsTarget);
+  // The card or row to bring into view once its panel has rendered.
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
+  const [synced, setSynced] = useState({
+    open,
+    requestedPanel,
+    requestedSetting,
+  });
+  if (
+    synced.open !== open ||
+    synced.requestedPanel !== requestedPanel ||
+    synced.requestedSetting !== requestedSetting
+  ) {
+    setSynced({ open, requestedPanel, requestedSetting });
+    if (open) {
+      setActive(requestedPanel);
+      setScrollTarget(requestedSetting);
+    }
+  }
+  // Set in the same render as the panel switch, so the effect runs once that
+  // panel is committed; the frame wait covers the dialog mounting its content.
   useEffect(() => {
-    if (open) setActive(requestedPanel);
-  }, [open, requestedPanel]);
-  const search = useSettingsSearch(setActive);
+    if (!open || !scrollTarget) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(settingAnchorId(scrollTarget))
+        ?.scrollIntoView({ block: "center" });
+      setScrollTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, scrollTarget]);
+  const search = useSettingsSearch((setting) => {
+    setActive(setting.panel);
+    setScrollTarget(setting.row ?? setting.title);
+  });
   const titleId = useId();
   const config = panelConfig(active);
   // A backdrop click or Escape closes it, asking first only while the
@@ -347,7 +392,11 @@ export default function SettingsModal() {
                       description wraps before it. */}
                     <VStack aria-hidden="true" width={32} />
                   </HStack>
-                  <PanelBody panel={active} onDirtyChange={setFormDirty} />
+                  <PanelBody
+                    panel={active}
+                    onDirtyChange={setFormDirty}
+                    onSelectPanel={setActive}
+                  />
                 </VStack>
               </LayoutContent>
             }

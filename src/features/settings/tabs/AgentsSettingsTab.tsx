@@ -1,6 +1,9 @@
 // Agents: every configured backend as a settings row — external ACP agents in
 // one card, the built-in providers (Ollama, OpenAI-compatible) in another.
-// Each row has an on/off Switch and a MoreMenu (Edit, Delete). The setup card
+// Each row has an on/off Switch and a MoreMenu (Make default, Edit, Delete);
+// the agent new chats start on carries a "Default" Token. The Default backend
+// and the per-chat-type defaults are owned by Settings → Chat; this panel only
+// marks and sets the former, and links there for the rest. The setup card
 // has a button per kind; Add and Edit swap the panel for that kind's form. Which loop a
 // backend runs on is otherwise not shown — to the user each is "an agent",
 // the same framing the chat bar's picker uses.
@@ -8,11 +11,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
+import { Link as TextLink } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { Token } from "@astryxdesign/core/Token";
 import {
   Box,
   Cloud,
@@ -28,6 +33,7 @@ import {
   deleteBackend,
   saveBackend,
   useBackends,
+  useDefaultBackendId,
   useKeyStorageError,
 } from "../../../data/backends";
 import { isEdited } from "../../../hooks/useDiscardGuard";
@@ -35,6 +41,7 @@ import type { BackendConfig, NativeSettings } from "../../../lib/tauriApi";
 import AgentSetupCard, { AddAgentButtons } from "../AgentSetupCard";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 import SplitColumns from "../SplitColumns";
+import { useMakeDefaultBackend } from "./DefaultAgentCard";
 
 type Kind = BackendConfig["kind"];
 
@@ -143,7 +150,11 @@ function FieldRow({
 export default function AgentsSettingsTab({
   onDirtyChange,
   split = false,
+  onOpenChat,
 }: {
+  // Opens Settings → Chat, where the per-chat-type defaults live. Left out by
+  // the first-run setup, whose next step is those settings.
+  onOpenChat?: () => void;
   // Two columns: what to add on the left (the form replaces it), what's added
   // on the right. Otherwise one column, add first.
   split?: boolean;
@@ -152,6 +163,8 @@ export default function AgentsSettingsTab({
 }) {
   const backends = useBackends();
   const keyStorageError = useKeyStorageError();
+  const defaultId = useDefaultBackendId();
+  const makeDefault = useMakeDefaultBackend();
 
   const [view, setView] = useState<View>({ step: "list" });
   const [ollamaForm, setOllamaForm] = useState(newOllamaForm);
@@ -288,10 +301,14 @@ export default function AgentsSettingsTab({
   }
 
   const agentRow = (c: BackendConfig) => {
+    const isDefault = c.enabled && c.id === defaultId;
     return (
       <SettingsRow
         key={c.id}
         title={c.label}
+        titleAccessory={
+          isDefault ? <Token size="sm" label="Default" /> : undefined
+        }
         icon={KIND_META[c.kind].icon}
         description={subtitle(c)}
         control={
@@ -306,6 +323,14 @@ export default function AgentsSettingsTab({
               size="sm"
               label={`${c.label} options`}
               items={[
+                ...(c.enabled && !isDefault
+                  ? [
+                      {
+                        label: "Make default",
+                        onClick: () => makeDefault(c.id),
+                      },
+                    ]
+                  : []),
                 { label: "Edit", onClick: () => startEdit(c) },
                 { type: "divider" as const },
                 {
@@ -347,12 +372,26 @@ export default function AgentsSettingsTab({
         )}
       </VStack>
     );
+  const defaultsPointer = onOpenChat && (
+    <VStack gap={0.5}>
+      <Text type="supporting" color="secondary">
+        New conversations start on the agent marked Default; make another the
+        default from its menu.
+      </Text>
+      <Text type="supporting" color="secondary">
+        Default models per chat type are in{" "}
+        <TextLink type="supporting" onClick={onOpenChat}>
+          Chat settings
+        </TextLink>
+        .
+      </Text>
+    </VStack>
+  );
   const note = (
     <Text type="supporting" color="secondary">
-      New conversations start on the default agent (Settings → Chat); each
-      conversation remembers its own once you pick one from the chat bar. A
-      turned-off agent stays saved but is hidden from the chat bar and no longer
-      checked in the background.
+      Each conversation remembers its own agent once you pick one from the chat
+      bar. A turned-off agent stays saved but is hidden from the chat bar and no
+      longer checked in the background.
     </Text>
   );
 
@@ -574,6 +613,7 @@ export default function AgentsSettingsTab({
   return (
     <VStack gap={5}>
       <AgentSetupCard onAdd={startAdd} withButtons={false} hideAdded />
+      {backends.length > 0 && defaultsPointer}
       {backends.length > 0 && added}
       <AddAgentButtons onAdd={startAdd} />
       {note}

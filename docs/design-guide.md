@@ -286,6 +286,17 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - When an action reveals something off-screen, bring it into view (opening
   the board's Done column scrolls to it).
 
+### Settings
+
+- One setting, one owner panel. When people look for it elsewhere, that
+  panel gets a supporting line with an inline `Link` to the owner (Agents →
+  "Default models per chat type are in Chat settings"), not a copy of the
+  control.
+- A row that is the current choice among its siblings (the default agent)
+  says so with a small `Token` beside its title (`SettingsRow`'s
+  `titleAccessory`), never a Badge; picking another goes in the row's ⋯
+  menu ("Make default"), not a second always-visible button.
+
 ### States and copy
 
 - Every list, panel and column has an empty state that says what goes

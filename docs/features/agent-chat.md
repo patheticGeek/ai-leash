@@ -86,6 +86,17 @@ home directory when no project is open yet), the chat-type rows show
 "Loading models…" and the welcome dialog's Next stays disabled.
 Any model picker's tooltip reads "Provider > Model".
 
+Settings → Chat owns these defaults; Settings → Agents doesn't repeat the
+controls but points at them. The agent new chats start on carries a
+**Default** Token on its row there, and every other enabled agent's ⋯ menu
+has **Make default**, which sets the same Default backend (and clears the
+following chat types' model, effort and mode, as the selector does). A line
+above the agent list says so and links to Chat settings for the default model
+per chat type; the Default backend row in Settings → Chat links back to Agents
+for adding or setting up agents. The first-run setup leaves both links out
+(its Back and Next buttons move between those steps). Settings search finds
+"Default agent" (Agents) and "Default model per chat type" (Chat).
+
 It only shows at launch when `onboardingDone` is unset and no agent is
 enabled. With no enabled agent the new-thread screen shows the setup card
 instead of a hint, and the card of detected CLIs also sits at the top of Settings → Agents while any is not yet added.
@@ -95,7 +106,7 @@ the heading, with a link: a different agent per chat type, `/compact` summaries,
 collapsing finished turns, Actions, and Ask/Bypass per chat type, plus easy-to-miss
 settings: handback summaries, side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
 link fills the message box with a request to find actions worth adding;
-the others open the relevant Settings panel. **Settings → Chat → New
+the others open the relevant Settings panel, scrolled to that setting (Settings search results do the same). A plain open of Settings (sidebar button, shortcut) always starts on Agents. **Settings → Chat → New
 thread → Show hints** (`showNewThreadHints`, default on) turns them off
 globally.
 
@@ -346,7 +357,8 @@ to Ollama's `num_predict` and `temperature` or the OpenAI-compatible
 supports these parameters. Context compaction remains manual via `/compact`.
 
 Every provider and external agent row in **Settings > Agents** has a switch
-to turn it off. A turned-off agent stays saved, but it is hidden from the chat
+to turn it off, and a ⋯ menu with Make default (enabled, non-default agents),
+Edit and Delete. A turned-off agent stays saved, but it is hidden from the chat
 bar picker, skipped by the background connection check and model discovery,
 and cannot be the default for new conversations (the default moves to the
 next enabled agent). Turn it back on at any time. A conversation that already

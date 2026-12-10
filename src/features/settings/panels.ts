@@ -1,7 +1,8 @@
 // The settings registry: the nav's groups and panels (label, icon, the
 // subtitle under the panel heading) and the search catalog. Add a panel or a
 // searchable setting here; the side nav, the panel heading and the search
-// results all read from these lists.
+// results all read from these lists. `panels.test.ts` fails when a settings row
+// has no search entry, or an entry or hint points at a title that isn't there.
 
 import type { IconType } from "@astryxdesign/core/Icon";
 import {
@@ -10,14 +11,17 @@ import {
   CircleAlert,
   Code,
   Fingerprint,
+  FolderTree,
   Info,
   Keyboard,
   Lightbulb,
   ListCollapse,
   MessagesSquare,
   MoveVertical,
+  NotebookPen,
   ScrollText,
   SquareCode,
+  SquareKanban,
   SquareTerminal,
   Type,
 } from "lucide-react";
@@ -49,7 +53,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Agents",
         icon: Bot,
         description:
-          "Providers and external agents the chat bar can pick from.",
+          "Providers and external agents the chat bar can pick from, and which one new chats start on.",
       },
     ],
   },
@@ -60,7 +64,8 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "chat",
         label: "Chat",
         icon: MessagesSquare,
-        description: "How the message box sends and grows, and how turns fold.",
+        description:
+          "Default agent and model per chat type, the message box, and how turns fold.",
       },
       {
         id: "fonts",
@@ -118,6 +123,8 @@ export interface SearchableSetting {
   description: string;
   panel: PanelId;
   icon: IconType;
+  /** The card or row title to scroll to, when it isn't `title`. */
+  row?: string;
   /** Extra words people reach for that aren't on the label. */
   keywords?: string;
 }
@@ -132,13 +139,31 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Add, edit, turn off or delete an agent",
     panel: "agents",
     icon: Bot,
-    keywords: "ollama acp claude copilot openai api key provider backend",
+    keywords:
+      "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off",
   },
   {
     title: "Default agent",
     description: "The agent new conversations start with",
     panel: "agents",
     icon: Bot,
+    keywords: "default backend make default",
+  },
+  {
+    title: "Default backend",
+    description: "The agent a new chat starts on unless you pick another",
+    panel: "chat",
+    icon: Bot,
+    keywords: "default agent new chats",
+  },
+  {
+    title: "Default model per chat type",
+    description: "Model, effort, mode and permission for each kind of chat",
+    panel: "chat",
+    icon: Bot,
+    row: "Default model, effort and permission",
+    keywords:
+      "default backend agent model effort thinking mode permission ask bypass side chat project chat task chat normal chat sub-agent",
   },
   {
     title: "Compose mode",
@@ -158,6 +183,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Show a tip when a new thread opens",
     panel: "chat",
     icon: Lightbulb,
+    row: "Show hints",
     keywords: "tips suggestions hide",
   },
   {
@@ -168,10 +194,34 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     keywords: "composer rows lines",
   },
   {
+    title: "Summarise work when a task is handed back",
+    description: "The task's chat tells the project chat what it did",
+    panel: "chat",
+    icon: NotebookPen,
+    keywords: "summarize summary handback hand back board take over",
+  },
+  {
+    title: "Sidebar chats",
+    description: "Group chats under their project, or one flat list",
+    panel: "chat",
+    icon: FolderTree,
+    row: "Chats",
+    keywords: "layout flat grouped project list",
+  },
+  {
+    title: "Task chats in the sidebar",
+    description: "Mixed in, grouped at the top, or hidden",
+    panel: "chat",
+    icon: SquareKanban,
+    row: "Task chats",
+    keywords: "board hide group sidebar",
+  },
+  {
     title: "Interface font",
     description: "Family and size of normal text",
     panel: "fonts",
     icon: Type,
+    row: "Interface text",
     keywords: "text size typeface",
   },
   {
@@ -179,6 +229,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Family and size of code, terminals and the editor",
     panel: "fonts",
     icon: Code,
+    row: "Code text",
     keywords: "monospace text size typeface terminal",
   },
   {
@@ -186,6 +237,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "The command the Open button runs",
     panel: "editor",
     icon: SquareCode,
+    row: "Command",
     keywords: "ide vscode code zed cursor open",
   },
   {
@@ -193,6 +245,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Lines a terminal keeps and restores after a restart",
     panel: "terminal",
     icon: ScrollText,
+    row: "Scrollback",
     keywords: "history buffer lines output shell",
   },
   {
@@ -213,6 +266,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Panics and errors, for bug reports",
     panel: "crashlog",
     icon: CircleAlert,
+    row: "Recorded crashes",
     keywords: "error panic",
   },
   {
@@ -220,18 +274,27 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     description: "Version, commit and source code",
     panel: "about",
     icon: Info,
-    keywords: "about github",
+    keywords: "about github build commit app id website source",
   },
 ];
 
+/** Every word of the query appears somewhere in the setting's title,
+ * description, keywords or panel name, so "summarize work" finds
+ * "Summarise work…" through its keyword plus its title. */
 export function settingMatchesSearch(
   setting: SearchableSetting,
   normalizedQuery: string,
 ): boolean {
-  return [
+  const text = [
     setting.title,
     setting.description,
     setting.keywords ?? "",
     panelConfig(setting.panel).label,
-  ].some((s) => s.toLowerCase().includes(normalizedQuery));
+  ]
+    .join(" ")
+    .toLowerCase();
+  return normalizedQuery
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => text.includes(word));
 }
