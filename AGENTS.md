@@ -81,7 +81,10 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   are documented in `docs/features/agent-chat.md` — check there before
   changing anything in `tools/sub_agent_tools.rs`'s sub-agent handling
   or the `Backend` trait's `run_task`/`deliver_task_result`
-  (`backend/native.rs`, `acp/backend.rs`).
+  (`backend/native.rs`, `acp/backend.rs`). Helper-agent profiles
+  (`agent_profiles.rs`) ride on that same path: `spawn_sub_agent`'s
+  `profile`, a snapshot on the sub-agent's row, enforced through
+  `ChatKind::SubAgent`'s profile — see "Helper agents" in that doc.
 - **Read `docs/design-guide.md` before any UI change.** It is the app's
   design guide: the principles (keep the leash visible, speed, the work
   is the centre, calm defaults) and the concrete rules that follow from

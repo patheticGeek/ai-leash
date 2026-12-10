@@ -367,8 +367,11 @@ bottom terminal drawer. See [Terminal](./terminal.md).
 The **Sub agents** tab lists the sub-agent tasks created for the current
 conversation, newest first. Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed; point at it for the word), then
-the task's description, its model and when it started, and on the right how
-long it has run. Select a row to open its conversation in the center area.
+the task's description, the [helper profile](./agent-chat.md#helper-agents)
+it runs as (if any), its model and when it started, and on the right how
+long it has run. A helper's lines in the chat name it too ("Planner started",
+"Reviewer finished"), and its conversation tab's top line says "Planner
+helper" instead of "Sub-agent". Select a row to open its conversation in the center area.
 
 A running sub-agent has a stop button on its row. A finished one has a **⋯**
 menu with **Open its conversation** and **Delete**, which removes it from
@@ -534,8 +537,11 @@ dialog (Astryx's `settings-dialog` template, `src/features/settings/`): a
 side nav on the left and the selected panel on the right, with a close
 button pinned to the panel's top corner. The nav has three groups:
 
-- **Agents**: the agents the chat bar can pick from; see
-  [Agent chat](./agent-chat.md#built-in-providers).
+- **Agents**: **Agents**, the agents the chat bar can pick from (see
+  [Agent chat](./agent-chat.md#built-in-providers)), and **Helper agents**,
+  the profiles a chat can hand work to: the project's, your own (create,
+  edit, delete) and the built-ins (see [Helper
+  agents](./agent-chat.md#helper-agents)).
 - **Preferences**: **Chat**, **Fonts**, **External editor** and **Debug**
   (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
@@ -550,8 +556,8 @@ first, then closes the dialog. The searchable list lives in
 `src/features/settings/panels.ts`, next to the panel registry.
 
 Clicking outside the dialog closes it too. Settings save as you change
-them, so it just closes — except while an agent's **Add** / **Edit** form
-holds something you haven't saved, when it asks **Discard changes?** first.
+them, so it just closes — except while an agent's or a helper's
+**Add** / **Edit** form holds something you haven't saved, when it asks **Discard changes?** first.
 
 ## Dialogs
 

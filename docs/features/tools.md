@@ -52,7 +52,17 @@ sub-agents. It can then show you which sub-agents are running and read their
 results. Any actions those sub-agents want to take are still subject to the
 permission rules.
 
-For more about this, see [agent-chat.md](./agent-chat.md#sub-agents).
+A sub-agent can run as a helper agent, such as a planner, implementer,
+tester or reviewer, by passing `spawn_sub_agent` a `profile`. The helpers
+on offer and their descriptions are listed in that tool's description and by
+`list_agent_options`. A profile can limit which tools its helper may use:
+the built-in planner only reads, and the reviewer reads and runs commands but
+never edits. Tools a profile doesn't allow aren't offered to the helper, and
+calls to them are refused.
+
+For more about this, see [agent-chat.md](./agent-chat.md#sub-agents) and
+[Helper agents](./agent-chat.md#helper-agents), which also covers writing
+your own profiles.
 
 ### Plan and track work on the board
 
@@ -208,7 +218,8 @@ reach for each one: look through the
 project before answering, run long-lived commands such as a development
 server as an Action instead of a one-off command, save lasting preferences to
 memory when you state them, split independent parts of a request across
-sub-agents, put planned work on the board as tasks, and open a document it
+sub-agents (with a helper profile for planning, implementing, testing or
+reviewing), put planned work on the board as tasks, and open a document it
 wrote for you to review with `open_file`. The longer how-tos —
 [rich replies](./agent-chat.md#rich-replies), [HTML
 previews](./agent-chat.md#html-previews), the board and Actions — are

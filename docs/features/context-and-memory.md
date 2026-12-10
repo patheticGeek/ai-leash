@@ -63,7 +63,10 @@ and says nothing about the others:
   board as new tasks instead of being done there.
 - **Sub-agent**: it's a one-shot job for the chat that spawned it, working
   in that chat's worktree or the main checkout, its last
-  message is the result, and it can't start sub-agents of its own.
+  message is the result, and it can't start sub-agents of its own. A
+  [helper agent](./agent-chat.md#helper-agents) is also told which helper
+  it runs as, the tools its profile allows, and the profile's instructions;
+  an external agent gets these in its first prompt too.
 - **Side chat**: it's a throwaway chat for a side question, opened from
   a named chat (the project chat, Task N's chat, or a chat by its title),
   in that chat's checkout. It starts with none of that chat's history and
@@ -214,6 +217,16 @@ Use a project skill for guidance that belongs to one project, and a general
 skill for expertise you want available in multiple projects. A skill should
 describe what to do and when to use it; keep permanent project rules and
 personal preferences in `AGENTS.md` or memory instead.
+
+## Helper agent profiles
+
+Helper agents (a planner, implementer, tester, reviewer, or your own) are
+defined the same way as skills: Markdown files with frontmatter, loaded from
+a global folder (`agents/` in AI Leash's config folder) and from the
+project's `.ai-leash/agents/`, next to its memory and skills, so a team can
+check them in. A project's profile replaces a global one of the same name,
+and a global one replaces a built-in. See [Helper
+agents](./agent-chat.md#helper-agents) for the format and how they're used.
 
 Skills complement the agent's normal tools. They provide the instructions for
 how to approach a task, while the agent still asks for permission before
