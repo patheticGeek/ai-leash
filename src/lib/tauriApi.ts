@@ -395,45 +395,18 @@ export interface SubAgentSummary {
   id: string;
   parentSessionId: string;
   description: string;
-  status: "running" | "done" | "error";
+  // "idle": open, waiting for its chat or the user to write to it. "done":
+  // closed. "error": a one-shot sub-agent from before helpers were
+  // long-lived that failed.
+  status: "running" | "idle" | "done" | "error";
   startedAt: number; // epoch seconds, matches PersistedMessage.createdAt
   finishedAt: number | null;
   model: string;
   effort: string | null;
-  // The helper profile it ran as (`agent_profiles.rs`), or null for a plain
-  // sub-agent.
-  profile: string | null;
-}
-
-// A helper-agent profile (`agent_profiles.rs`): a named kind of sub-agent
-// `spawn_sub_agent` can run a task as. `tools` entries are tool names or the
-// groups `read`, `edit`, `execute`; an empty `allow` means every tool.
-export interface AgentProfile {
-  name: string;
-  description: string;
-  instructions: string;
-  agent: string | null;
-  model: string | null;
-  effort: string | null;
-  mode: string | null;
-  permission: "ask" | "bypass" | null;
-  tools: { allow: string[]; deny: string[] };
-  source: "builtIn" | "global" | "project";
-  path: string | null;
-}
-
-export type AgentProfileInput = Omit<AgentProfile, "source" | "path">;
-
-export interface AgentProfilesView {
-  builtin: AgentProfile[];
-  global: AgentProfile[];
-  project: AgentProfile[];
-  // What a chat in this project delegates to: project over global over
-  // built-in, by name.
-  effective: AgentProfile[];
-  errors: { path: string; message: string }[];
-  globalDir: string;
-  projectDir: string | null;
+  // The registry backend it runs on; null for an old one-shot sub-agent.
+  backend: string | null;
+  // The role its chat gave it (`helpers.rs`), if any.
+  role: string | null;
 }
 
 // One row of `list_conversations` — every top-level conversation across
@@ -971,18 +944,11 @@ export const api = {
     invoke<void>("set_session_mode", { sessionId, value }),
   getAcpAgentCatalog: () =>
     invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
-  listAgentProfiles: (projectRoot: string | null) =>
-    invoke<AgentProfilesView>("list_agent_profiles", { projectRoot }),
-  saveGlobalAgentProfile: (
-    profile: AgentProfileInput,
-    previousName: string | null,
-  ) =>
-    invoke<AgentProfile>("save_global_agent_profile", {
-      profile,
-      previousName,
-    }),
-  deleteGlobalAgentProfile: (name: string) =>
-    invoke<void>("delete_global_agent_profile", { name }),
+  // A helper's row, with its checkout registered, for its tab's ChatPanel.
+  openSubAgent: (subSessionId: string) =>
+    invoke<ConversationSummary>("open_sub_agent", { subSessionId }),
+  closeSubAgent: (subSessionId: string) =>
+    invoke<void>("close_sub_agent", { subSessionId }),
   listSubAgents: (sessionId: string) =>
     invoke<SubAgentSummary[]>("list_sub_agents", { sessionId }),
   deleteSubAgent: (subSessionId: string) =>

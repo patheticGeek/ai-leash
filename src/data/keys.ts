@@ -77,10 +77,4 @@ export const qk = {
   modelVision: (id: string, model: string) =>
     ["backend", id, "vision", model] as const,
   systemFonts: ["system-fonts"] as const,
-  // Helper-agent profiles (`data/agentProfiles.ts`): built-in, global and
-  // one project's. Every project's variant sits under `agentProfilesAll`, so
-  // saving a global profile refreshes them all.
-  agentProfilesAll: ["agent-profiles"] as const,
-  agentProfiles: (projectRoot: string | null) =>
-    ["agent-profiles", projectRoot] as const,
 };

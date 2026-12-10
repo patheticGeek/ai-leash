@@ -498,194 +498,131 @@ To run a command yourself rather than asking the agent to use a tool, use
 shell mode from the chat input when it is available. The input is visibly
 marked as shell mode, and the command's output is shown in the conversation.
 
-## Sub-agents
+## Sub-agents and helpers
 
-For requests with independent parts, the main agent can delegate separate
-pieces of work to background sub-agents. For example, it might ask one
-sub-agent to inspect the user interface while another checks the service
-logic, then combine their findings.
+For requests with independent parts, the main agent can hand pieces of the
+work to **helpers** (sub-agents). For example, it might start a read-only
+planner to map out a change, then an implementer to make it and a reviewer
+to check it, and combine what they report.
 
-Sub-agents:
+Nothing is set up beforehand: the agent makes each helper up when it needs
+one, in its `spawn_sub_agent` call. Per helper it gives:
 
-- Start in the background, so the main conversation does not wait for every
-  piece to finish before returning control to you.
-- Work from a focused task and their own fresh conversation context.
-- Can inspect the project and use the same project tools as the main agent,
-  but cannot create more sub-agents. Their guidance says so: they're told
-  they're a one-shot job for the chat that spawned them and that their
-  last message is the result (see [What the agent is told about its
+- `description`: a short label for its job, shown to you, and `prompt`: its
+  first piece of work.
+- `role` (optional): a short name it makes up, such as `planner`,
+  `reviewer` or `test-writer`, shown to you ("Reviewer helper").
+- `instructions` (optional): standing instructions for how this helper works
+  and what its replies should contain (a reviewer's checklist, say). They
+  stay with it for its whole life.
+- `tools` / `disallowed_tools` (optional): the only tools it may use, or ones
+  it may never use; see [Tool limits](#tool-limits).
+- `agent`, `model`, `effort`, `mode` (optional): which agent and model to run
+  on, from `list_agent_options`. A helper can run on a different agent than
+  its chat, such as a Claude Code helper for a chat on a local model. With
+  none, it runs on the Settings > Chat sub-agent default.
+
+One call can start several helpers, which work concurrently. The agent's
+guidance tells it to delegate independent parts this way unprompted, and
+you can also just ask ("have a reviewer look at this").
+
+Helpers:
+
+- Start in the background, so the main conversation does not wait for them.
+- Work from their own fresh conversation, with the chat's project and
+  checkout and the same project tools, except the sub-agent tools: a helper
+  can't start helpers of its own, so nesting stops at one level. Their
+  guidance says so, and that each reply they finish goes to the chat that
+  started them (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
-  An ACP sub-agent isn't offered AI Leash's sub-agent tools either.
-- Return their final result to the main agent, which can then react to it
-  automatically.
+  An ACP helper isn't offered AI Leash's sub-agent tools either.
+- **Stay open and talk back and forth with their chat.** Each time a helper
+  finishes a turn, its reply is delivered to the chat that started it, which
+  reacts with a turn of its own (or once its current one ends). The chat
+  answers a question, gives feedback or hands over the next piece of work
+  with `message_sub_agent`, and the helper picks it up with everything it
+  already knows. When its work is done, the chat closes it with
+  `close_sub_agent`. A helper can also ask its chat something partway through
+  by ending its turn with the question.
+- **Sleep while they wait.** An open helper with no turn in flight is
+  "waiting". After 5 minutes of that, its connection (an external agent's
+  process) is shut down; the next message starts it again and resumes the
+  same session, so nothing is lost.
 
-When a sub-agent is started, the `spawn_sub_agent` row says how many it
-started. Open the row to see one line per sub-agent: whether it is running,
-finished or failed, its task, model, how long it ran and its latest step, and
-a button that opens its full transcript in a tab. Multiple sub-agents can run
-at once. You can also open a sub-agent's transcript from the Sub Agents view;
-see [the UI shell guide](./ui-shell.md). A sub-agent's tab is the same transcript a
-conversation uses, without the message box: the same grouping, rows, fades,
-scroll-to-bottom button and empty / loading / error states, opening at the
-end and following new output. A line at its top shows its model and whether
-it is running, finished or failed.
+Helpers ride on the same messaging as task chats and the project chat
+(`board::messaging`): messages to a busy helper queue until its turn ends,
+Stop works as in any chat, and the same loop guard applies, so a chat and
+its helper can exchange at most 8 messages in a row with no message from you
+before the exchange pauses.
 
-While any sub-agent of the conversation is running, a compact banner sits
+### Watching and talking to helpers
+
+When helpers are started, the `spawn_sub_agent` row says how many. Open the
+row to see one line per helper: whether it is running, waiting, closed or
+failed, its job, role and model, how long it ran and its latest step, and a
+button that opens it in a tab. A helper's replies show in its chat as
+"Message from Reviewer helper · Check the diff" lines, and what the chat
+sends back as messages to it.
+
+A helper's tab is a chat of its own, like a [side chat](#side-chats): the
+same transcript, with a message box, so **you can write to a helper
+directly**, to steer it, answer it or add to its work. Its reply still goes
+to the chat that started it. A line at the top of the tab shows its role,
+model and whether it is running, waiting or closed. A closed helper (or a
+one-shot sub-agent from an older version) opens as its read-only
+transcript. You can also open a helper from the Sub Agents view; see [the UI
+shell guide](./ui-shell.md), where its menu also closes it.
+
+While any helper of the conversation is running, a compact banner sits
 just above the message box, as the last row of the banner stack: a spinner,
 "3 sub-agents running" and how long the longest has been going, with a
 "View" button that reveals the Sub Agents view in the side panel. It's gone
-as soon as none is running. Starting a sub-agent doesn't switch the side
-panel to the Sub Agents view on its own: the banner is the cue, and its
-"View" button the way there. It reads the same live list as the Sub Agents
-view (updated by each sub-agent's start/finish event, no polling), so it
-works the same for local and ACP conversations. It's
+as soon as none is running (waiting helpers don't count). Starting a helper
+doesn't switch the side panel to the Sub Agents view on its own: the banner
+is the cue, and its "View" button the way there. It reads the same live list
+as the Sub Agents view (updated by each helper's lifecycle event, no
+polling), so it works the same for local and ACP conversations. It's
 `banners/SubAgentsBanner.tsx`.
 
 The main conversation may briefly show a background activity indicator again
-when a sub-agent finishes and the main agent processes its result. This is an
-automatic follow-up, not a new message you need to send. A project indicator
-in the sidebar also shows activity when work continues while you view another
-project.
+when a helper replies and the main agent reacts to it. This is an automatic
+follow-up, not a new message you need to send. A project indicator in the
+sidebar also shows activity when work continues while you view another
+project. Helpers are saved with the conversation; clearing or deleting the
+parent conversation also deletes its helpers.
 
-A finished sub-agent's result appears in the parent conversation as its own
-entry, whether the parent is the built-in agent or an external agent, so the
-agent's follow-up reply is attached to it rather than to the previous
-message. Sub-agent results are saved with the conversation. Clearing the
-parent conversation also clears its sub-agent history.
+Helpers are for pieces of one request. For longer work that deserves its own
+branch, put it on the [project board](./project-board.md) as a task instead:
+a started task gets a full chat of its own (in its own git worktree), which
+reports back to the project chat.
 
-A sub-agent can run as a **helper agent** (a planner, implementer, tester,
-reviewer, or one you define) instead of a generic one; see [Helper
-agents](#helper-agents).
+### Tool limits
 
-Sub-agents are for short, self-contained pieces of one request; you can
-watch them but not talk to them. For longer work you want to steer
-yourself, put it on the [project board](./project-board.md) as a task
-instead: a started task gets a full chat of its own (in its own git
-worktree), which you can write in like any other, and which reports back
-to the project chat.
-
-## Helper agents
-
-A helper agent is a sub-agent with a **profile**: a name, a one-line
-description, its own instructions, and optionally the agent, model,
-thinking level, mode and permission it runs with and the tools it may use.
-The chat's agent picks a helper by its description and hands it a task
-through the same `spawn_sub_agent` call, passing the profile's name as
-`profile` (for the whole call, or per task, so one call can start a planner
-and a tester together). There is no second way to delegate: a helper is a
-sub-agent in every other respect. It runs in the background, reports its
-result back as its own entry, can't spawn sub-agents of its own, and shows
-in the Sub Agents view.
-
-Four helpers are built in:
-
-| Helper | What it's for | Tools |
-|---|---|---|
-| `planner` | Investigates the code and writes a step-by-step plan | read-only: reads and searches, no edits or commands |
-| `implementer` | Makes a decided change, then builds and tests it | all |
-| `tester` | Writes and runs tests and reports failures, leaving non-test code alone | all |
-| `reviewer` | Reviews a change for bugs, regressions and missed cases | reads and runs commands (`git diff`, tests), never edits |
-
-The agent sees every available helper with its description in
-`spawn_sub_agent`'s description and in `list_agent_options`, and its
-guidance tells it to use a helper for planning, implementing, testing or
-reviewing work, so it does so unprompted. You can also just ask ("have the
-reviewer look at this").
-
-### Where profiles come from
-
-Profiles are loaded from three places. A later one replaces an earlier one
-of the same name:
-
-1. **Built-in**: the four above.
-2. **Yours**: global profiles in AI Leash's config folder, under `agents/`
-   (`~/.config/ai-leash/agents/` on Linux, `agents.dev/` for a development
-   build). Create and edit them in **Settings > Helper agents**.
-3. **The project's**: Markdown files under `.ai-leash/agents/` in the
-   project, next to its memory and skills. Check them into the repository
-   so everyone working on the project gets the same helpers.
-
-So a project's `reviewer.md` replaces your own `reviewer`, which replaces the
-built-in one. A projectless chat sees the built-in and global profiles.
-Profiles are read from disk whenever they're needed: `spawn_sub_agent` and
-`list_agent_options` always see the current files, and the built-in agent's
-tool description is rebuilt every turn (an external agent's is a snapshot
-from when it connected). A running helper keeps the profile it
-started with: AI Leash stores a copy on the sub-agent, so its instructions
-and limits don't change mid-run if the file does.
-
-**Settings > Helper agents** shows the project's profiles (read-only, since
-they're files in the repository), your own (with **Edit** and **Delete** in
-each row's menu and **New helper** at the bottom) and the built-ins, whose
-menu has **Customize** to start your own copy of the same name. A profile
-another one replaces is marked **Overridden**, and a file that can't be read
-is named in a warning with the reason.
-
-### Writing a profile
-
-A profile is a Markdown file whose frontmatter holds the settings and whose
-body holds the instructions:
-
-```markdown
----
-name: security-reviewer
-description: Reviews a change for security problems (injection, auth, secrets); read-only.
-tools: read
----
-
-You review for security only. Look at the change and the code it touches,
-and list each problem with `path:line`, how it could be exploited, and a fix.
-Say plainly if you found nothing.
-```
-
-| Key | Meaning |
-|---|---|
-| `name` | Lowercase letters, digits, `-` and `_`. Defaults to the file name. |
-| `description` | Required. One line the agent reads to choose the helper, so say what it does and what it doesn't. |
-| `agent` | An external agent's id or label (e.g. `Claude Code`) to run on. Omit for the Settings > Chat sub-agent default. |
-| `model` | A model of that agent (or, with no `agent`, of the sub-agent default). |
-| `effort` | Thinking level: `low`/`medium`/`high` for a built-in provider, or the agent's own levels. |
-| `mode` | An external agent's session mode, such as `plan`. Built-in providers have no modes and ignore it. |
-| `permission` | `ask` or `bypass`. Omit to follow the chat that spawns the helper. |
-| `tools` | Allowed tools. Omit to allow every tool. |
-| `disallowed_tools` | Tools it may never use, even if `tools` allows them. |
-
-Lists can be written inline (`tools: read, execute`, or `[read, execute]`)
-or as a block of `- item` lines. Tool entries are tool names (`read_file`,
-`shell`, `run_action`, …) or groups:
+`tools` and `disallowed_tools` take tool names (`read_file`, `shell`,
+`run_action`, …) or groups:
 
 - `read`: reading and searching files, memory, skills, Actions' output and
   the board.
 - `edit`: `edit_file`, `write_file` and `update_memory`.
 - `execute`: `shell` and the Actions tools that run or stop a command.
 
-`read_guide` and `chat_info` are always allowed. The body is folded into the
-helper's "This chat" guidance under its name, together with a sentence
-naming the tools it may use. Keep it to how the helper works and what its
-result must contain; the task itself comes from the agent that spawns it.
+`read_guide` and `chat_info` are always allowed. The limits are stored on
+the helper when it starts and named in its guidance, and they hold for its
+whole life.
 
-What the call names wins over the profile: an explicit `agent`, `model` or
-`effort` in the `spawn_sub_agent` call replaces the profile's, and a call
-naming a different agent drops the profile's model, thinking level and mode,
-which belong to its own agent. A profile naming an agent that isn't set up,
-or a model or mode that agent doesn't offer, makes the call fail with the
-reason, rather than run on something else.
-
-### How tool limits are enforced
-
-For the built-in agent, a tool the profile doesn't allow isn't offered to the
-helper at all, and a call to it anyway (a name the model remembers) is
-refused with a message telling it to put what it would have done in its
-result. The same goes for the AI Leash tools an external agent reaches over
-its MCP bridge (memory, Actions, the board).
+For the built-in agent, a tool the helper may not use isn't offered to it at
+all, and a call to it anyway (a name the model remembers) is refused with a
+message telling it to say in its reply what it would have done. The same
+goes for the AI Leash tools an external agent reaches over its MCP bridge
+(memory, Actions, the board).
 
 An external agent uses its own tools for files and commands, and ACP gives
 AI Leash no way to switch those off. What it does give is the permission
-request: when such a helper asks to run a tool whose kind the profile
-doesn't allow (an edit, delete or move for `edit`; a command for `execute`;
+request: when such a helper asks to run a tool whose kind its limits
+don't allow (an edit, delete or move for `edit`; a command for `execute`;
 a read, search or fetch for `read`), AI Leash refuses it without asking you.
 That only works for calls the agent asks permission for, so for a read-only
-external helper also set a `mode` that asks before acting (or one that's
+external helper also pass a `mode` that asks before acting (or one that's
 read-only, like Claude Code's `plan`). A tool call of kind "other" is
 refused only when `disallowed_tools` names `other`.
 

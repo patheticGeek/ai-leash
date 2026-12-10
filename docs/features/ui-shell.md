@@ -364,18 +364,21 @@ bottom terminal drawer. See [Terminal](./terminal.md).
 
 ### Sub agents
 
-The **Sub agents** tab lists the sub-agent tasks created for the current
-conversation, newest first. Each row starts with a status dot (pulsing while
-the sub-agent runs, then finished or failed; point at it for the word), then
-the task's description, the [helper profile](./agent-chat.md#helper-agents)
-it runs as (if any), its model and when it started, and on the right how
-long it has run. A helper's lines in the chat name it too ("Planner started",
-"Reviewer finished"), and its conversation tab's top line says "Planner
-helper" instead of "Sub-agent". Select a row to open its conversation in the center area.
+The **Sub agents** tab lists the [helpers](./agent-chat.md#sub-agents-and-helpers)
+started from the current conversation, newest first. Each row starts with a
+status dot (pulsing while the helper runs; grey while it waits for its next
+message; closed or failed after; point at it for the word), then its job,
+the role its chat gave it (if any), its model and when it started, and on
+the right how long it has run (not shown while it waits). A helper's lines in
+the chat name its role too ("Reviewer started", "Message from Reviewer
+helper · Check the diff"), and its tab's top line says "Reviewer helper".
+Select a row to open the helper in the center area: an open helper's tab has
+a message box, so you can write to it.
 
-A running sub-agent has a stop button on its row. A finished one has a **⋯**
-menu with **Open its conversation** and **Delete**, which removes it from
-the list.
+A running helper has a stop button on its row, which stops its current turn
+but leaves it open. Otherwise the row has a **⋯** menu with **Open its
+conversation** and either **Close**, for an open helper (it takes no more
+messages), or **Delete**, for a closed one, which removes it from the list.
 
 Before any sub-agent has run, the tab says so and explains that they appear
 when the agent uses `spawn_sub_agent`. While the list loads it shows
@@ -538,10 +541,7 @@ side nav on the left and the selected panel on the right, with a close
 button pinned to the panel's top corner. The nav has three groups:
 
 - **Agents**: **Agents**, the agents the chat bar can pick from (see
-  [Agent chat](./agent-chat.md#built-in-providers)), and **Helper agents**,
-  the profiles a chat can hand work to: the project's, your own (create,
-  edit, delete) and the built-ins (see [Helper
-  agents](./agent-chat.md#helper-agents)).
+  [Agent chat](./agent-chat.md#built-in-providers)).
 - **Preferences**: **Chat**, **Fonts**, **External editor** and **Debug**
   (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and

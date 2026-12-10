@@ -51,7 +51,6 @@ import CrashLogTab from "./tabs/CrashLogTab";
 import DebugSettingsTab from "./tabs/DebugSettingsTab";
 import EditorSettingsTab from "./tabs/EditorSettingsTab";
 import FontsSettingsTab from "./tabs/FontsSettingsTab";
-import HelperAgentsSettingsTab from "./tabs/HelperAgentsSettingsTab";
 import TerminalSettingsTab from "./tabs/TerminalSettingsTab";
 
 const styles = stylex.create({
@@ -79,9 +78,8 @@ const styles = stylex.create({
 
 const RESULTS_ID = "settings-search-results";
 
-// Settings save as they change; the exceptions are the Agents and Helper
-// agents panels' Add / Edit forms, which report whether they hold unsaved
-// input.
+// Settings save as they change; the one exception is the Agents panel's
+// Add / Edit form, which reports whether it holds unsaved input.
 // The Agents and Chat panels link to each other (the default agent and the
 // per-chat-type defaults live in Chat; agents are added in Agents).
 function PanelBody({
@@ -101,8 +99,6 @@ function PanelBody({
           onOpenChat={() => onSelectPanel("chat")}
         />
       );
-    case "helpers":
-      return <HelperAgentsSettingsTab onDirtyChange={onDirtyChange} />;
     case "chat":
       return <ChatSettingsTab onOpenAgents={() => onSelectPanel("agents")} />;
     case "fonts":

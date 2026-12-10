@@ -1,7 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import { Bot } from "lucide-react";
-import { profileLabel } from "@/data/agentProfiles";
-import { useSubAgents } from "@/data/subAgents";
+import { roleLabel, useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
 import type { PanelEntry } from "../../hooks/useChatStream";
@@ -15,7 +14,9 @@ function argString(args: unknown, key: string): string | undefined {
   return undefined;
 }
 
-// A sub-agent's finished result (`chat::record_sub_agent_result`) as a
+// An old one-shot sub-agent's finished result (a `sub_agent_result` tool
+// pair, from before helpers were long-lived; a helper's replies now arrive
+// as "Message from" lines, `FromChat`) as a
 // `MessageLine` on the right, outside any activity group or Worked-for
 // fold: "Sub-agent finished" (or "errored") and its task, linking to its
 // transcript tab (`SubAgentChatTab`); the result shows only once the line
@@ -36,7 +37,7 @@ export default function SubAgentResult({
   return (
     <MessageLine
       icon={Bot}
-      label={`${task?.profile ? profileLabel(task.profile) : "Sub-agent"} ${
+      label={`${task?.role ? roleLabel(task.role) : "Sub-agent"} ${
         failed ? "errored" : "finished"
       } ·`}
       sender={<SubAgentName id={subSessionId} description={description} />}

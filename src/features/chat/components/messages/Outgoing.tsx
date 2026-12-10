@@ -1,9 +1,8 @@
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Bot, Send } from "lucide-react";
-import { profileLabel } from "@/data/agentProfiles";
 import { useConversation, useConversations } from "@/data/conversations";
-import { useSubAgents } from "@/data/subAgents";
+import { roleLabel, useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
 import type { PanelEntry } from "../../hooks/useChatStream";
@@ -65,25 +64,25 @@ export function OutgoingMessage({ entry }: { entry: ToolEntry }) {
 interface SpawnedTask {
   description: string;
   prompt: string;
-  // The helper profile it was spawned as: its own, or the call's.
-  profile?: string;
+  // The role its chat gave the helper: its own, or the call's.
+  role?: string;
 }
 
 function spawnedTasks(args: unknown): SpawnedTask[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   const tasks = (args as Record<string, unknown>).tasks;
   if (!Array.isArray(tasks)) return [];
-  const callProfile = argString(args, "profile");
+  const callRole = argString(args, "role");
   return tasks.map((t) => ({
     description: argString(t, "description") ?? "Sub-agent",
     prompt: argString(t, "prompt") ?? "",
-    profile: argString(t, "profile") ?? callProfile,
+    role: argString(t, "role") ?? callRole,
   }));
 }
 
 // A `spawn_sub_agent` call as one `MessageLine` on the left per sub-agent
-// it started: "Sub-agent started · <task>" ("Planner started" for a helper
-// profile; "not started", if the call
+// it started: "Helper started · <task>" ("Reviewer started" when the chat
+// gave it a role; "not started", if the call
 // failed), the task linking to its transcript tab; opening the line shows
 // the task it was given. How it went is its result's line, later. Which
 // sub-agent a task became is the call's live `subtasks` (in order), or,
@@ -111,7 +110,7 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
             key={id ?? `${entry.callId}:${i}`}
             isOutgoing
             icon={Bot}
-            label={`${task.profile ? profileLabel(task.profile) : "Sub-agent"} ${
+            label={`${task.role ? roleLabel(task.role) : "Helper"} ${
               failed && !id ? "not started" : "started"
             } ·`}
             sender={<SubAgentName id={id} description={task.description} />}

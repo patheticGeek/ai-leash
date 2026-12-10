@@ -77,14 +77,15 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   joining embedded newlines within inline code spans before MDX sees
   them (safe per CommonMark: an embedded code-span line ending already
   renders as a single space); fenced ` ``` ` blocks are left alone.
-- Sub-agent conventions and the always-async `spawn_sub_agent` model
+- Sub-agent (helper) conventions and the always-async `spawn_sub_agent` model
   are documented in `docs/features/agent-chat.md` — check there before
   changing anything in `tools/sub_agent_tools.rs`'s sub-agent handling
-  or the `Backend` trait's `run_task`/`deliver_task_result`
-  (`backend/native.rs`, `acp/backend.rs`). Helper-agent profiles
-  (`agent_profiles.rs`) ride on that same path: `spawn_sub_agent`'s
-  `profile`, a snapshot on the sub-agent's row, enforced through
-  `ChatKind::SubAgent`'s profile — see "Helper agents" in that doc.
+  or `board::messaging`'s helper handling. Helpers are long-lived hidden
+  conversations defined on the fly by the chat (`helpers.rs`'s
+  `HelperSpec`: role, instructions, tool limits, stored on the row and
+  enforced through `ChatKind::SubAgent`'s `helper`); they take turns
+  through `messaging::wake` like task chats, and each finished turn is
+  forwarded to the parent — see "Sub-agents and helpers" in that doc.
 - **Read `docs/design-guide.md` before any UI change.** It is the app's
   design guide: the principles (keep the leash visible, speed, the work
   is the centre, calm defaults) and the concrete rules that follow from

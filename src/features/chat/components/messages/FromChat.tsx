@@ -5,6 +5,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useConversation } from "../../../../data/conversations";
+import { roleLabel, useSubAgents } from "../../../../data/subAgents";
 import { taskLabel } from "../../../../lib/taskLabel";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
@@ -13,12 +14,26 @@ import MessageLine, { LineLink } from "./MessageLine";
 interface ChatSource {
   /** The whole name: "Task 42 · Fix login", "Project chat", a chat's title. */
   label: string;
+  /** Set when it is one of the active chat's helpers: its job, for its tab. */
+  helperJob?: string;
 }
 
 // How a message from another conversation names its sender: the project
-// chat, a task by number and title ("Task 42 · Fix login"), or a chat by title.
+// chat, a task by number and title ("Task 42 · Fix login"), one of this
+// chat's helpers ("Reviewer helper · Check the diff"), or a chat by title.
 function useChatSource(id: string | null | undefined): ChatSource {
   const conversation = useConversation(id);
+  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const helper = useSubAgents(activeSessionId).find(
+    (t) => t.subSessionId === id,
+  );
+  if (helper) {
+    const who = helper.role ? `${roleLabel(helper.role)} helper` : "Helper";
+    return {
+      label: `${who} · ${helper.description}`,
+      helperJob: helper.description,
+    };
+  }
   if (!conversation) return { label: "another chat" };
   if (conversation.role === "project") return { label: "Project chat" };
   if (conversation.taskNumber != null) {
@@ -33,13 +48,18 @@ function useChatSource(id: string | null | undefined): ChatSource {
 // a task as "Task 42 · title", the project chat, or a chat's name, truncating
 // when the line runs out of room. The tooltip has the full name.
 export default function FromChat({ id }: { id: string }) {
-  const { label } = useChatSource(id);
+  const { label, helperJob } = useChatSource(id);
   const openConversation = useAppStore((s) => s.openConversation);
+  const openChatTab = useAppStore((s) => s.openChatTab);
   return (
     <LineLink
       label={label}
       tooltip={`Open ${label}`}
-      onClick={() => void openConversation(id)}
+      onClick={() =>
+        helperJob === undefined
+          ? void openConversation(id)
+          : openChatTab(id, helperJob)
+      }
     />
   );
 }

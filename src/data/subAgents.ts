@@ -16,8 +16,11 @@ export interface SubAgentTask {
   endedAt?: number;
   model: string;
   effort?: string;
-  // The helper profile it runs as, if any.
-  profile?: string;
+  // The role its chat gave it, if any.
+  role?: string;
+  // The registry backend it runs on; unset for an old one-shot sub-agent,
+  // which can only be read, not written to.
+  backend?: string;
 }
 
 function toTask(r: SubAgentSummary): SubAgentTask {
@@ -30,7 +33,8 @@ function toTask(r: SubAgentSummary): SubAgentTask {
     endedAt: r.finishedAt ? r.finishedAt * 1000 : undefined,
     model: r.model,
     effort: r.effort ?? undefined,
-    profile: r.profile ?? undefined,
+    role: r.role ?? undefined,
+    backend: r.backend ?? undefined,
   };
 }
 
@@ -100,4 +104,14 @@ export function useSubAgentsListener() {
       });
     },
   );
+}
+
+/** A helper's role as a label: "reviewer" → "Reviewer". */
+export function roleLabel(role: string): string {
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}
+
+/** Whether a helper can still be written to (not closed). */
+export function isOpenHelper(task: SubAgentTask): boolean {
+  return task.status === "running" || task.status === "idle";
 }

@@ -24,13 +24,11 @@ import {
   SquareKanban,
   SquareTerminal,
   Type,
-  UsersRound,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
 
 export type PanelId =
   | "agents"
-  | "helpers"
   | "chat"
   | "fonts"
   | "editor"
@@ -56,13 +54,6 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         icon: Bot,
         description:
           "Providers and external agents the chat bar can pick from, and which one new chats start on.",
-      },
-      {
-        id: "helpers",
-        label: "Helper agents",
-        icon: UsersRound,
-        description:
-          "Specialists a chat can hand work to — planner, implementer, tester, reviewer — and your own.",
       },
     ],
   },
@@ -157,16 +148,6 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "agents",
     icon: Bot,
     keywords: "default backend make default",
-  },
-  {
-    title: "Helper agents",
-    description:
-      "Profiles for planner, implementer, tester, reviewer and your own",
-    panel: "helpers",
-    icon: UsersRound,
-    row: "Your helpers",
-    keywords:
-      "sub-agent subagent profile specialist planner implementer tester reviewer delegate tools read-only agents folder",
   },
   {
     title: "Default backend",

@@ -3,15 +3,21 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
-import { profileLabel } from "@/data/agentProfiles";
-import { useSubAgents } from "../../data/subAgents";
+import {
+  isOpenHelper,
+  roleLabel,
+  type SubAgentTask,
+  useSubAgents,
+} from "../../data/subAgents";
 import {
   messagesToEntries,
   reconcileWithPersisted,
 } from "../../lib/chatEntries";
-import { api } from "../../lib/tauriApi";
+import { api, type ConversationSummary } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
+import ChatPanel from "./ChatPanel";
 import ChatEntryList from "./components/messages/ChatEntryList";
+import TranscriptState from "./components/messages/TranscriptState";
 import { useTurnDurations } from "./hooks/useTurnDurations";
 
 const styles = stylex.create({
@@ -20,9 +26,122 @@ const styles = stylex.create({
 
 const STATUS = {
   running: { variant: "accent", label: "Running" },
-  done: { variant: "success", label: "Finished" },
+  idle: { variant: "neutral", label: "Waiting" },
+  done: { variant: "success", label: "Closed" },
   error: { variant: "error", label: "Failed" },
 } as const;
+
+/** "Reviewer helper · Claude Code · opus · Waiting" */
+function statusLine(task: SubAgentTask | undefined): string {
+  const model = task?.model
+    ? `${task.model}${task.effort ? ` (${task.effort})` : ""}`
+    : null;
+  return [
+    task?.role ? `${roleLabel(task.role)} helper` : "Helper",
+    model,
+    STATUS[task?.status ?? "done"].label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// A helper's tab (`kind: "chat"` with a `subSessionId`). An open helper is a
+// whole `ChatPanel` on its own session, like a side chat, so the user can
+// write to it directly; its replies still go to the chat that started it.
+// A closed one (or an old one-shot sub-agent) is its read-only transcript.
+export default function SubAgentChatTab({
+  subSessionId,
+}: {
+  subSessionId: string;
+}) {
+  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const task = useSubAgents(activeSessionId).find(
+    (t) => t.subSessionId === subSessionId,
+  );
+  if (task && isOpenHelper(task) && task.backend) {
+    return <HelperChat subSessionId={subSessionId} task={task} />;
+  }
+  return <SubAgentTranscript subSessionId={subSessionId} task={task} />;
+}
+
+// Before the helper's `ChatPanel` mounts (it reads its agent pick once, at
+// mount), put the agent pick and permission mode stored on its row in place.
+function seedSelection(row: ConversationSummary) {
+  const s = useAppStore.getState();
+  if (!s.conversationBackend[row.id] && row.backend) {
+    s.setConversationBackend(row.id, {
+      backendId: row.backend,
+      model: row.model ?? "",
+      effort: row.effort,
+      agentMode: row.agentMode,
+    });
+  }
+  if (!s.permissionMode[row.id] && row.permissionMode === "bypass") {
+    s.setPermissionMode(row.id, "bypass");
+  }
+}
+
+function HelperChat({
+  subSessionId,
+  task,
+}: {
+  subSessionId: string;
+  task: SubAgentTask;
+}) {
+  const projectRoot = useAppStore((s) => s.projectRoot);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .openSubAgent(subSessionId)
+      .then((row) => {
+        if (cancelled) return;
+        seedSelection(row);
+        setReady(true);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subSessionId]);
+
+  if (error) {
+    return <SubAgentTranscript subSessionId={subSessionId} task={task} />;
+  }
+  if (!ready) {
+    return (
+      <VStack xstyle={styles.fill} padding={4}>
+        <TranscriptState state="loading" />
+      </VStack>
+    );
+  }
+  const dot = STATUS[task.status];
+  return (
+    <ChatPanel
+      sessionId={subSessionId}
+      projectRoot={projectRoot}
+      compact
+      showCheckout={false}
+      sideChat
+      leading={
+        <ChatSystemMessage
+          icon={
+            <StatusDot
+              variant={dot.variant}
+              label={dot.label}
+              isPulsing={task.status === "running"}
+            />
+          }
+        >
+          {statusLine(task)}
+        </ChatSystemMessage>
+      }
+    />
+  );
+}
 
 // A sub-agent's own transcript: the very `ChatEntryList` a top-level
 // conversation's `ChatPanel` renders, with the same props and density, so
@@ -32,17 +151,15 @@ const STATUS = {
 // since a sub-agent can't re-run a turn. Its status and model are a system
 // line at the top, where the main chat's system prompt line goes; what it
 // was asked is its tab's title and its first message.
-export default function SubAgentChatTab({
+function SubAgentTranscript({
   subSessionId,
+  task,
 }: {
   subSessionId: string;
+  task: SubAgentTask | undefined;
 }) {
   const entries = useAppStore((s) => s.subAgentThreads[subSessionId]) ?? [];
   const setSubAgentEntries = useAppStore((s) => s.setSubAgentEntries);
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const task = useSubAgents(activeSessionId).find(
-    (t) => t.subSessionId === subSessionId,
-  );
 
   // The persisted transcript is the source of truth for what a sub-agent was
   // asked to do (its opening user message is written by the backend before
@@ -98,9 +215,6 @@ export default function SubAgentChatTab({
     running ? (task?.startedAt ?? null) : null,
   );
   const dot = STATUS[task?.status ?? "done"];
-  const model = task?.model
-    ? `${task.model}${task.effort ? ` (${task.effort})` : ""}`
-    : null;
   return (
     <VStack xstyle={styles.fill}>
       <ChatEntryList
@@ -115,15 +229,7 @@ export default function SubAgentChatTab({
               />
             }
           >
-            {[
-              task?.profile
-                ? `${profileLabel(task.profile)} helper`
-                : "Sub-agent",
-              model,
-              dot.label,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {statusLine(task)}
           </ChatSystemMessage>
         }
         // Live events can fill a running sub-agent's thread before its
