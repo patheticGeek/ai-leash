@@ -1,0 +1,106 @@
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"**Creating files and verifying**\n\nI"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" need"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" to"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" create"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" files"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" in"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" the"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" current"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" working"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" directory"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"."},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" It"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" seems"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" like"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" there"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" might"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" not"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" be"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" a"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" need"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" for"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" deferred"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" tools"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" this"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" time"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"."},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" I"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" should"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" use"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" the"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" apply"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"_patch"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" function"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" first"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" and"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" then"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" verify"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" the"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" results"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" afterward"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"."},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" I"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" also"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" noted"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" that"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" one"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" line"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" in"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" the"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" notes"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" is"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" unspecified"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":","},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" so"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" I"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"\u2019ll"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" need"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" to"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" address"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" that"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" later"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"."},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" Al"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"right"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":","},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" let"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"\u2019s"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" get"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" started"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" on"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" this"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":" process"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"!"},"messageId":"842bf9c5-1be8-45d0-b38d-94ecd786b49f"}
+{"sessionUpdate":"tool_call","toolCallId":"custom_call_a8503b1cf46242b4878f899939420d1a","title":"apply_patch","kind":"edit","status":"pending","rawInput":"*** Begin Patch\n*** Add File: hello.txt\n+hi\n*** Add File: notes.md\n+This is a one-line note.\n*** Update File: hello.txt\n@@\n-hi\n+hello\n*** End Patch\n"}
+{"sessionUpdate":"tool_call_update","toolCallId":"custom_call_a8503b1cf46242b4878f899939420d1a","status":"completed","content":[{"type":"diff","path":"/tmp/t126/scratch/hello.txt","oldText":"","newText":"hi\n"},{"type":"diff","path":"/tmp/t126/scratch/notes.md","oldText":"","newText":"This is a one-line note.\n"},{"type":"diff","path":"/tmp/t126/scratch/hello.txt","oldText":"hi\n","newText":"hello\n"}],"rawOutput":{"content":"Added 2 file(s): /tmp/t126/scratch/hello.txt, /tmp/t126/scratch/notes.md\nModified 1 file(s): /tmp/t126/scratch/hello.txt","detailedContent":"\ndiff --git a/tmp/t126/scratch/hello.txt b/tmp/t126/scratch/hello.txt\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/tmp/t126/scratch/hello.txt\ncopilot:whole-file-v1\n@@ -1,0 +1,1 @@\n+hi\n\n\n\ndiff --git a/tmp/t126/scratch/notes.md b/tmp/t126/scratch/notes.md\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/tmp/t126/scratch/notes.md\ncopilot:whole-file-v1\n@@ -1,0 +1,1 @@\n+This is a one-line note.\n\n\n\ndiff --git a/tmp/t126/scratch/hello.txt b/tmp/t126/scratch/hello.txt\nindex 0000000..0000000 100644\n--- a/tmp/t126/scratch/hello.txt\n+++ b/tmp/t126/scratch/hello.txt\n@@ -1,2 +1,2 @@\n-hi\n+hello\n \n"}}
+{"sessionUpdate":"tool_call","toolCallId":"call_9db83fff632f46d5bc8360f36f4fe7a9","title":"Viewing /tmp/t126/scratch/hello.txt","kind":"read","status":"pending","rawInput":{"path":"/tmp/t126/scratch/hello.txt"},"locations":[{"path":"/tmp/t126/scratch/hello.txt"}]}
+{"sessionUpdate":"tool_call","toolCallId":"call_1d20df8b5fb7400c825ca835e353ac53","title":"Viewing /tmp/t126/scratch/notes.md","kind":"read","status":"pending","rawInput":{"path":"/tmp/t126/scratch/notes.md"},"locations":[{"path":"/tmp/t126/scratch/notes.md"}]}
+{"sessionUpdate":"tool_call_update","toolCallId":"call_9db83fff632f46d5bc8360f36f4fe7a9","status":"completed","rawOutput":{"content":"hello\n","detailedContent":"\ndiff --git a/tmp/t126/scratch/hello.txt b/tmp/t126/scratch/hello.txt\nindex 0000000..0000000 100644\n--- a/tmp/t126/scratch/hello.txt\n+++ b/tmp/t126/scratch/hello.txt\n@@ -1,2 +1,2 @@\n hello\n \n"}}
+{"sessionUpdate":"tool_call_update","toolCallId":"call_1d20df8b5fb7400c825ca835e353ac53","status":"completed","rawOutput":{"content":"This is a one-line note.\n","detailedContent":"\ndiff --git a/tmp/t126/scratch/notes.md b/tmp/t126/scratch/notes.md\nindex 0000000..0000000 100644\n--- a/tmp/t126/scratch/notes.md\n+++ b/tmp/t126/scratch/notes.md\n@@ -1,2 +1,2 @@\n This is a one-line note.\n \n"}}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Created"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" `"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":".txt"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"`"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" and"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" `"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"notes"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":".md"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"`,"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" then"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" edited"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" `"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":".txt"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"`"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" from"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" `"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hi"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"`"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" to"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" `"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"`."},"messageId":"2070ed27-d3dc-43d6-9b87-2b90e136aaf6"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"You're"},"messageId":"fca01e33-c1ff-4c95-a0e4-9a0456a4f24b"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" welcome"},"messageId":"fca01e33-c1ff-4c95-a0e4-9a0456a4f24b"}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"!"},"messageId":"fca01e33-c1ff-4c95-a0e4-9a0456a4f24b"}
