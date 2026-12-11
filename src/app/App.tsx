@@ -15,6 +15,7 @@ import DebugDevtoolsOverlay from "../features/debug/DebugDevtoolsOverlay";
 import OnboardingDialog from "../features/settings/OnboardingDialog";
 import SettingsModal from "../features/settings/SettingsModal";
 import SidePanel from "../features/sidebar/SidePanel";
+import { useGitStatusInvalidator } from "../features/sidebar/tabs/gitStatus";
 import { useAgentOpenFile } from "../features/sidebar/tabs/useAgentOpenFile";
 import { useFsChangeInvalidator } from "../features/sidebar/tabs/useFsDir";
 import { TabContentHost } from "../features/tabs/TabContent";
@@ -71,6 +72,7 @@ function App() {
   // Always on regardless of which sidebar tab is open — see its comment for
   // why this can't just live inside `FileTree`.
   useFsChangeInvalidator();
+  useGitStatusInvalidator();
   // Always on — the agent's `open_file` tool, for whichever conversation
   // made the call (see its comment).
   useAgentOpenFile();

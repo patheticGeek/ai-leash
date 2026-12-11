@@ -396,24 +396,53 @@ fn start_fs_watcher(app: AppHandle, state: &State<AppState>, root: &Path) {
     });
 }
 
+/// Besides the checkout itself, a task worktree's own git dir is watched
+/// (non-recursively): it lives in the main repo's `.git/worktrees/<name>`,
+/// outside the checkout, and its `index`/`HEAD` change on every stage,
+/// commit or checkout made there. Changes there emit `git://status_changed`
+/// (payload: the checkout root) instead of `fs://changed`, so the Files
+/// tab's git status refreshes after git operations in a worktree too. A
+/// main checkout's `.git` is inside the recursive watch already.
+///
+/// Reads (`Access` events: the inotify backend reports every open) are
+/// dropped, except a close after writing: they change nothing, and counting them would loop — refreshing
+/// the git status runs `git status`, which opens files and directories all
+/// over the checkout.
 fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWatcher, String> {
     let (tx, rx) = std::sync::mpsc::channel::<Vec<PathBuf>>();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
-            let _ = tx.send(event.paths);
+            if !is_read_only(&event.kind) {
+                let _ = tx.send(event.paths);
+            }
         }
     })
     .map_err(|e| e.to_string())?;
     watcher
         .watch(root, RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
+    let external_git_dir = crate::git::absolute_git_dir(root).filter(|dir| !dir.starts_with(root));
+    if let Some(dir) = &external_git_dir {
+        if let Err(e) = watcher.watch(dir, RecursiveMode::NonRecursive) {
+            eprintln!("fs watcher for {}: {e}", dir.display());
+        }
+    }
+    let root_string = root.display().to_string();
 
     std::thread::spawn(move || {
         const DEBOUNCE: Duration = Duration::from_millis(300);
         while let Ok(first) = rx.recv() {
             let mut changed_dirs: HashSet<String> = HashSet::new();
+            let mut git_changed = false;
             let mut collect = |paths: Vec<PathBuf>| {
                 for path in paths {
+                    if external_git_dir
+                        .as_deref()
+                        .is_some_and(|dir| path.starts_with(dir))
+                    {
+                        git_changed = true;
+                        continue;
+                    }
                     let dir = path.parent().unwrap_or(&path);
                     changed_dirs.insert(dir.display().to_string());
                 }
@@ -429,6 +458,12 @@ fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWa
                     Err(_) => break,
                 }
             }
+            if git_changed && app.emit("git://status_changed", &root_string).is_err() {
+                break;
+            }
+            if changed_dirs.is_empty() {
+                continue;
+            }
             let dirs: Vec<String> = changed_dirs.into_iter().collect();
             if app.emit("fs://changed", dirs).is_err() {
                 break;
@@ -437,6 +472,13 @@ fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWa
     });
 
     Ok(watcher)
+}
+
+/// An event that only read something — anything `Access` but a close after
+/// writing (which `notify` files under `Access` too).
+fn is_read_only(kind: &notify::EventKind) -> bool {
+    use notify::event::{AccessKind, AccessMode};
+    matches!(kind, notify::EventKind::Access(access) if *access != AccessKind::Close(AccessMode::Write))
 }
 
 #[tauri::command]
@@ -637,4 +679,26 @@ pub fn get_starting_context(checkout_path: Option<String>) -> crate::context::St
 pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
     get_conversation_root(state, session_id)
         .is_ok_and(|root| !root.project_root.as_os_str().is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_read_only;
+    use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind};
+    use notify::EventKind;
+
+    #[test]
+    fn opens_and_reads_are_not_changes_but_a_close_after_writing_is() {
+        assert!(is_read_only(&EventKind::Access(AccessKind::Open(
+            AccessMode::Any
+        ))));
+        assert!(is_read_only(&EventKind::Access(AccessKind::Close(
+            AccessMode::Read
+        ))));
+        assert!(!is_read_only(&EventKind::Access(AccessKind::Close(
+            AccessMode::Write
+        ))));
+        assert!(!is_read_only(&EventKind::Modify(ModifyKind::Any)));
+        assert!(!is_read_only(&EventKind::Create(CreateKind::File)));
+    }
 }

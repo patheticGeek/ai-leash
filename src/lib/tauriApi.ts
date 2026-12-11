@@ -71,6 +71,28 @@ export interface DirEntryInfo {
   isDir: boolean;
 }
 
+// `git_status.rs`'s `FileChange`: the most significant kind of change only.
+export type GitFileChange =
+  | "modified"
+  | "added"
+  | "untracked"
+  | "deleted"
+  | "renamed"
+  | "conflicted";
+
+export interface GitFileStatus {
+  path: string;
+  change: GitFileChange;
+  isStaged: boolean;
+  isDir: boolean;
+  origPath: string | null;
+}
+
+export interface GitStatus {
+  files: GitFileStatus[];
+  ignored: { path: string; isDir: boolean }[];
+}
+
 export interface FontFamilyInfo {
   family: string;
   monospaced: boolean;
@@ -685,6 +707,10 @@ export const api = {
   // gitignore-aware, capped (see `commands.rs`'s `search_files`).
   searchFiles: (checkoutPath: string, query: string) =>
     invoke<DirEntryInfo[]>("search_files", { checkoutPath, query }),
+  // One `git status` of the checkout, absolute paths (`git_status.rs`);
+  // `null` outside a git repo.
+  gitStatus: (checkoutPath: string) =>
+    invoke<GitStatus | null>("git_status", { checkoutPath }),
   // The composer's `@` picker: files and folders fuzzy-matching `query`,
   // best first, paths relative to the checkout.
   searchMentions: (checkoutPath: string, query: string) =>

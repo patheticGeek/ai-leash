@@ -39,6 +39,28 @@ export type TabKind =
 
 export type TabArea = "center" | "side";
 
+// Every kind this build knows, checked against `TabKind` both ways so a new
+// kind can't be left out.
+const KNOWN_TAB_KINDS = {
+  filetree: true,
+  subagents: true,
+  terminal: true,
+  file: true,
+  actions: true,
+  action: true,
+  sidechat: true,
+  primary: true,
+  subagent: true,
+  preview: true,
+  projectchat: true,
+} satisfies Record<TabKind, true>;
+
+const KNOWN_KINDS = new Set<unknown>(Object.keys(KNOWN_TAB_KINDS));
+
+function isKnownTab(tab: { kind?: unknown }): tab is WorkspaceTab {
+  return KNOWN_KINDS.has(tab.kind);
+}
+
 export interface WorkspaceTab {
   id: string;
   kind: TabKind;
@@ -281,11 +303,33 @@ interface PersistedTabState
   extends ConversationPanelState,
     ConversationChatState {}
 
+// Saved tabs of a kind this build doesn't know are dropped: tab state is
+// shared by every build on the machine (another worktree's app may have
+// added a kind), and an unknown kind has nothing to render.
 function loadPersistedTabState(): Record<string, PersistedTabState> {
   const parsed = localStorageJson.read<unknown>(LS_KEYS.tabState, {});
-  return parsed && typeof parsed === "object"
-    ? (parsed as Record<string, PersistedTabState>)
-    : {};
+  if (!parsed || typeof parsed !== "object") return {};
+  const map = parsed as Record<string, PersistedTabState>;
+  return Object.fromEntries(
+    Object.entries(map).map(([id, v]) => [id, withKnownTabs(v)]),
+  );
+}
+
+function withKnownTabs(v: PersistedTabState): PersistedTabState {
+  const next = { ...v };
+  if (Array.isArray(v.chatTabs)) {
+    next.chatTabs = v.chatTabs.filter(isKnownTab);
+    if (!next.chatTabs.some((t) => t.id === v.activeChatTabId)) {
+      next.activeChatTabId = PRIMARY_TAB_ID;
+    }
+  }
+  if (Array.isArray(v.panelTabs)) {
+    next.panelTabs = v.panelTabs.filter(isKnownTab);
+    if (!next.panelTabs.some((t) => t.id === v.activePanelTabId)) {
+      next.activePanelTabId = next.panelTabs[0]?.id ?? null;
+    }
+  }
+  return next;
 }
 
 function savePersistedTabState(map: Record<string, PersistedTabState>) {

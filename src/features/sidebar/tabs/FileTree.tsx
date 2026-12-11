@@ -2,9 +2,13 @@ import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { AtSign, FileText, Folder, Search } from "lucide-react";
 import {
@@ -23,13 +27,82 @@ import {
 import { api, type DirEntryInfo } from "../../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../../store";
+import {
+  type GitStatusIndex,
+  type GitTone,
+  gitMarker,
+  indexGitStatus,
+  useGitStatus,
+} from "./gitStatus";
 import { useFsDir } from "./useFsDir";
+
+// A changed file's marker letter, name and icon, in its status-role tone.
+const toneStyles = stylex.create({
+  success: { color: colorVars["--color-text-success"] },
+  warning: { color: colorVars["--color-text-warning"] },
+  error: { color: colorVars["--color-text-error"] },
+});
+const TONES: Record<GitTone, stylex.StyleXStyles> = toneStyles;
+
+// How a row's name and icon are tinted: a changed file (or untracked
+// folder) in its change's tone, an ignored path greyed out ("disabled").
+type RowTone = GitTone | "disabled";
+
+function rowTone(git: GitStatusIndex, path: string): RowTone | undefined {
+  if (git.isIgnored(path)) return "disabled";
+  const status = git.fileStatus(path);
+  return status ? gitMarker(status).tone : undefined;
+}
+
+// A row's git marker at its end: the change's letter for a file (with its
+// name, and whether it's staged, on hover), a neutral dot for a folder
+// holding changes so they can be found with it collapsed.
+function gitEndContent(
+  git: GitStatusIndex,
+  path: string,
+  isDir: boolean,
+): ReactNode {
+  // An untracked folder (or one inside it) gets the letter like a file.
+  const status = git.fileStatus(path);
+  if (!status) {
+    if (!isDir || !git.folderHasChanges(path)) return undefined;
+    return (
+      <StatusDot
+        variant="neutral"
+        label="Contains changes"
+        tooltip="Contains changes"
+      />
+    );
+  }
+  const marker = gitMarker(status);
+  return (
+    <Tooltip content={marker.label} hasHoverIndication={false}>
+      <Text
+        type="code"
+        size="xsm"
+        aria-label={marker.label}
+        xstyle={TONES[marker.tone]}
+      >
+        {marker.letter}
+      </Text>
+    </Tooltip>
+  );
+}
 
 // A row's label: right-click for "Mention in chat", and draggable onto the
 // chat composer (`useMentionPicker` reads `MENTION_DRAG_TYPE` on drop) —
 // both put `@path` into the message (#24). `rel` is checkout-relative,
 // folders ending in "/".
-function RowLabel({ text, rel }: { text: string; rel: string }) {
+// `tone`: see `rowTone` (ignored paths stay browsable, just greyed out).
+function RowLabel({
+  text,
+  rel,
+  tone,
+}: {
+  text: string;
+  rel: string;
+  tone?: RowTone;
+}) {
   return (
     <ContextMenu
       label={`${text} actions`}
@@ -52,7 +125,13 @@ function RowLabel({ text, rel }: { text: string; rel: string }) {
           e.dataTransfer.effectAllowed = "copy";
         }}
       >
-        <Text maxLines={1}>{text}</Text>
+        <Text
+          maxLines={1}
+          color={tone === "disabled" ? "disabled" : undefined}
+          xstyle={tone && tone !== "disabled" ? TONES[tone] : undefined}
+        >
+          {text}
+        </Text>
       </HStack>
     </ContextMenu>
   );
@@ -126,6 +205,9 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     if (data) loaded.set(path, data);
   });
 
+  const { data: gitStatus } = useGitStatus(checkoutPath);
+  const git = indexGitStatus(gitStatus);
+
   const search = useQuery({
     queryKey: qk.fileSearch(checkoutPath, debounced),
     queryFn: () => api.searchFiles(checkoutPath, debounced),
@@ -133,16 +215,19 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   });
 
   function fileItem(entry: DirEntryInfo, description?: string) {
+    const tone = rowTone(git, entry.path);
     return {
       id: entry.path,
       label: (
         <RowLabel
           text={entry.name}
           rel={relativePath(checkoutPath, entry.path)}
+          tone={tone}
         />
       ),
       description,
-      startContent: <Icon icon={FileText} size="xsm" />,
+      startContent: <Icon icon={FileText} size="xsm" color={tone} />,
+      endContent: gitEndContent(git, entry.path, false),
       isSelected: entry.path === activePath,
       onClick: () => openFile(entry.path, entry.name),
     } satisfies TreeListItemData;
@@ -174,15 +259,18 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     } else {
       children = entries.map(toItem);
     }
+    const tone = rowTone(git, entry.path);
     return {
       id: entry.path,
       label: (
         <RowLabel
           text={entry.name}
           rel={`${relativePath(checkoutPath, entry.path)}/`}
+          tone={tone}
         />
       ),
-      startContent: <Icon icon={Folder} size="xsm" />,
+      startContent: <Icon icon={Folder} size="xsm" color={tone} />,
+      endContent: gitEndContent(git, entry.path, true),
       children,
     };
   }
@@ -230,7 +318,9 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
 // conversation is pinned to (primary or worktree), not just whichever
 // project is globally "open" — see `commands.rs`'s `list_dir` doc comment.
 // Search matches paths across the whole checkout (`search_files`), not just
-// the folders opened so far.
+// the folders opened so far. Rows carry their git status (`gitStatus.ts`):
+// a tinted letter per changed file, a dot on folders holding changes, and
+// ignored paths greyed out.
 export default function FileTree() {
   const checkoutPath = useActiveCheckoutPath();
   return (

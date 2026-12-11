@@ -61,6 +61,10 @@ export const qk = {
     ["mention-search", checkoutPath, query] as const,
   generating: (sessionId: string) => ["generating", sessionId] as const,
   gitBranch: (path: string) => ["git-branch", path] as const,
+  // Prefix of every `gitStatus` key — a turn ending refreshes them all.
+  gitStatuses: ["git-status"] as const,
+  // The Files tab's per-file git status (`git_status`).
+  gitStatus: (checkoutPath: string) => ["git-status", checkoutPath] as const,
   preferences: ["preferences"] as const,
   // Every project row in the database with its `lastOpenedAt` — the
   // sidebar's recency (`data/projects.ts`).

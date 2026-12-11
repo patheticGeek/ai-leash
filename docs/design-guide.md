@@ -82,6 +82,14 @@ Ordered: when two conflict, the earlier one wins.
   cards, Activity): **blue** = an agent is running, **amber** = waiting on
   the user (approval, question), **red** = failed, **green** = done.
   Nothing else gets those colours.
+  The one exception is git's own change kinds, which every developer
+  already reads in these colours: a changed file in the Files tab
+  (`FileTree.tsx`) is amber for modified, green for added, untracked or
+  renamed, red for deleted or conflicted. Its marker letter, name and icon
+  take the tone, never the row's background; a folder holding changes
+  gets a neutral `StatusDot`; ignored paths use `disabled` text. Future
+  git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
+  than picking their own.
 - Tooltips are popover-coloured (`popover` background, `primary` text,
   `--shadow-low`), set on the `tooltip` part in the theme, never the stock
   inverted light chip, which glares on the near-black app. Don't restyle a
