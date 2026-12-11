@@ -88,8 +88,8 @@ Ordered: when two conflict, the earlier one wins.
   renamed, red for deleted or conflicted. Its marker letter, name and icon
   take the tone, never the row's background; a folder holding changes
   takes the strongest tone inside it (red over amber over green) on its
-  name, icon and a `StatusDot`; ignored paths use `disabled` text. Future
-  git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
+  name and icon, with no marker of its own; ignored paths use `disabled`
+  text. Future git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
   than picking their own.
 - Tooltips are popover-coloured (`popover` background, `primary` text,
   `--shadow-low`), set on the `tooltip` part in the theme, never the stock
