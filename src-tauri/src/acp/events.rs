@@ -414,7 +414,7 @@ fn emit_tool_call(
         tool_call.status,
         ToolCallStatus::Completed | ToolCallStatus::Failed
     ) {
-        let result = summarize_tool_call_content(&tool_call.content);
+        let result = summarize_for_transcript(app, session_id, &tool_call.content);
         let _ = app.emit(
             &format!("chat://{session_id}/tool_result"),
             json!({ "id": &call_id, "result": &result }),
@@ -478,7 +478,7 @@ fn emit_tool_call_update(
         .unwrap()
         .remove(&call_id)
         .unwrap_or_default();
-    let result = summarize_tool_call_content(&content);
+    let result = summarize_for_transcript(app, session_id, &content);
     let _ = app.emit(
         &format!("chat://{session_id}/tool_result"),
         json!({ "id": &call_id, "result": &result }),
@@ -538,6 +538,38 @@ fn persist_tool_result(app: &AppHandle, session_id: &str, result: &str) {
 }
 
 pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String {
+    summarize_tool_call_content_with(content, &|_| None)
+}
+
+/// `summarize_tool_call_content`, with an embedded ACP terminal (a command
+/// the agent ran through `terminal/create`, see `acp::terminals`) shown as
+/// its output rather than a placeholder.
+fn summarize_for_transcript(
+    app: &AppHandle,
+    session_id: &str,
+    content: &[ToolCallContent],
+) -> String {
+    summarize_tool_call_content_with(content, &|id| {
+        let term = app.state::<AppState>().bg_terminals.get(id)?;
+        if term.session_id != session_id {
+            return None;
+        }
+        let (_, _, mut text) = term.plain_output(None);
+        if crate::bg_terminals::keep_tail(&mut text, crate::tools::MAX_TOOL_OUTPUT) {
+            text.insert_str(0, "…\n");
+        }
+        Some(if text.trim().is_empty() {
+            "(no output)".to_string()
+        } else {
+            text.trim_end().to_string()
+        })
+    })
+}
+
+fn summarize_tool_call_content_with(
+    content: &[ToolCallContent],
+    terminal_text: &dyn Fn(&str) -> Option<String>,
+) -> String {
     let parts: Vec<String> = content
         .iter()
         .map(|item| match item {
@@ -547,7 +579,8 @@ pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String
                 _ => "[non-text content]".to_string(),
             },
             ToolCallContent::Diff(d) => format!("Modified {}", d.path.display()),
-            ToolCallContent::Terminal(_) => "[terminal output not shown]".to_string(),
+            ToolCallContent::Terminal(t) => terminal_text(&t.terminal_id.to_string())
+                .unwrap_or_else(|| "[terminal output not shown]".to_string()),
             _ => "[unsupported content]".to_string(),
         })
         .collect();
@@ -583,5 +616,22 @@ mod tests {
         )];
         assert_eq!(summarize_tool_call_content(&content), "hello");
         assert_eq!(summarize_tool_call_content(&[]), "(no output)");
+    }
+
+    #[test]
+    fn an_embedded_terminal_shows_its_output_when_known() {
+        let content = vec![ToolCallContent::Terminal(
+            agent_client_protocol::schema::v1::Terminal::new(
+                agent_client_protocol::schema::v1::TerminalId::new("t1"),
+            ),
+        )];
+        assert_eq!(
+            summarize_tool_call_content_with(&content, &|id| Some(format!("output of {id}"))),
+            "output of t1"
+        );
+        assert_eq!(
+            summarize_tool_call_content(&content),
+            "[terminal output not shown]"
+        );
     }
 }

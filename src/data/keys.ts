@@ -21,6 +21,9 @@ export const qk = {
   // the owner can sweep it with the rest of that conversation's data.
   subAgents: (ownerId: string) =>
     ["conversation", ownerId, "sub-agents"] as const,
+  // The agents' background terminals listed under a chat (`bg_terminals.rs`).
+  bgTerminals: (ownerId: string) =>
+    ["conversation", ownerId, "bg-terminals"] as const,
   // What the conversation's live ACP connection offers — see
   // `src/data/acpSessionOptions.ts`.
   acpSessionOptions: (sessionId: string) =>

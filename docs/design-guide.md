@@ -103,6 +103,10 @@ Ordered: when two conflict, the earlier one wins.
   (`RunIcon isStatusOnly`).
   A terminal tab does the same: its `SquareTerminal` icon is amber while a
   program runs in it, secondary at an idle prompt.
+  An agent's background command is agent work, so its output tab's
+  `Terminal` icon uses the agent colours (`bgTerminalState`):
+  blue while running, green after a clean exit, red after a failure,
+  secondary once stopped.
 - Code has one palette, the theme's `--color-syntax-*` tokens (set in the
   theme editor, dark mode: raised `#161617` background, dimmed comments and
   punctuation). Every code surface reads it: chat code blocks and tool

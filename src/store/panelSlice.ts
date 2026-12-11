@@ -21,6 +21,7 @@ export type PanelTabKind =
   | "file"
   | "actions"
   | "action"
+  | "bgterminal"
   | "sidechat"
   | "diff";
 
@@ -49,6 +50,7 @@ const KNOWN_TAB_KINDS = {
   file: true,
   actions: true,
   action: true,
+  bgterminal: true,
   sidechat: true,
   diff: true,
   primary: true,
@@ -66,8 +68,9 @@ function isKnownTab(tab: { kind?: unknown }): tab is WorkspaceTab {
 export interface WorkspaceTab {
   id: string;
   kind: TabKind;
-  /** Also doubles as the Action id when kind is "action", same as it
-   * already doubles as a filesystem path when kind is "file". */
+  /** Also doubles as the Action id when kind is "action", and the
+   * background terminal's id when kind is "bgterminal", same as it already
+   * doubles as a filesystem path when kind is "file". */
   path?: string;
   /** Terminal tabs only: text typed (not executed) at the prompt on open. */
   command?: string;
@@ -277,6 +280,7 @@ export function endTerminalTabs(tabs: WorkspaceTab[]) {
 export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
   if (kind === "file") return `file:${path}`;
   if (kind === "action") return `action:${path}`;
+  if (kind === "bgterminal") return `bgterminal:${path}`;
   if (kind === "terminal") return `terminal:${crypto.randomUUID()}`;
   if (kind === "sidechat") return `sidechat:${crypto.randomUUID()}`;
   return kind;
@@ -572,7 +576,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       return;
     }
     const id =
-      kind === "file" || kind === "action"
+      kind === "file" || kind === "action" || kind === "bgterminal"
         ? panelTabIdFor(kind, opts?.path)
         : panelTabIdFor(kind);
     if (tabAreaOf(get(), id)) {
@@ -590,6 +594,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       file: opts?.label ?? "file",
       actions: "Actions",
       action: opts?.label ?? "action",
+      bgterminal: opts?.label ?? "Background terminal",
       sidechat: "Side chat",
       diff: "Diff",
     };

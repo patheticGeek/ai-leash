@@ -213,7 +213,8 @@ red after a failed run, the same tones as the top bar's Actions button; it
 stays a play icon, since the tab isn't a stop control), a lightning bolt for
 **Actions**, a robot for **Sub agents** and for a sub-agent's conversation,
 a page with plus and minus for **Diff**,
-an eye for a preview, two speech bubbles for a side chat, a speech bubble
+a prompt symbol for one background command's output (blue while it runs,
+green or red once it exited), an eye for a preview, two speech bubbles for a side chat, a speech bubble
 for **Agent** and **Project chat**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 

@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo } from "react";
 import { useAcpSessionOptionsListener } from "../data/acpSessionOptions";
 import { useBackendModels, useBackendsListener } from "../data/backends";
+import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { useConversationsListener } from "../data/conversations";
 import { useSubAgentsListener } from "../data/subAgents";
@@ -98,6 +99,9 @@ function App() {
   useBoardListener();
   // Always on — keeps every open sub-agent list live off `agent://lifecycle`.
   useSubAgentsListener();
+  // Always on — keeps every chat's background terminal list live off
+  // `bg-terminal://changed`.
+  useBgTerminalsListener();
   // Always on — keeps each conversation's ACP connection options live off
   // `acp://session-options`.
   useAcpSessionOptionsListener();

@@ -4,6 +4,7 @@ mod attachments;
 mod backend;
 #[cfg(test)]
 mod bench;
+mod bg_terminals;
 mod board;
 mod chat;
 mod chat_context;
@@ -242,6 +243,8 @@ pub fn run() {
             actions::run_action_cmd,
             actions::stop_action_cmd,
             actions::run_snapshot,
+            bg_terminals::list_bg_terminals,
+            bg_terminals::stop_bg_terminal,
             crashlog::report_frontend_crash,
             crashlog::get_crash_log,
             crashlog::clear_crash_log,
@@ -273,6 +276,8 @@ pub fn run() {
                 for id in pty_ids {
                     let _ = pty::pty_kill(state.clone(), id);
                 }
+                // Agents' background terminals too (`bg_terminals.rs`).
+                bg_terminals::stop_all(&state);
             }
         });
 }

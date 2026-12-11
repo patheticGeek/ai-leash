@@ -80,9 +80,14 @@ export default function PermissionPrompt({
 
   const isSubAgent = shown.parentSessionId != null;
   const who = isSubAgent ? "A sub-agent" : "The agent";
-  // A shell request's title is just "Run shell command": the command itself
-  // is the detail. Others name their target ("Edit src/app.ts").
-  const target = shown.kind === "shell" ? null : shown.title;
+  // A plain shell request's title is just "Run shell command": the command
+  // itself is the detail. Others name their target ("Edit src/app.ts"), and
+  // so do the terminal tools' shell requests ("Run command in the
+  // background", "Type into background terminal `npm run dev`").
+  const target =
+    shown.kind === "shell" && shown.title === "Run shell command"
+      ? null
+      : shown.title;
 
   return (
     <PromptCard
