@@ -17,6 +17,7 @@ pub(crate) mod permissions;
 mod schema;
 pub(crate) mod shell_tools;
 pub(crate) mod sub_agent_tools;
+pub(crate) mod terminal_tools;
 
 use crate::backend::Backend;
 use crate::commands;
@@ -27,7 +28,9 @@ use similar::{ChangeTag, TextDiff};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
-pub(crate) use permissions::{request_permission, request_permission_with_reason};
+pub(crate) use permissions::{
+    approved_by_agent, request_permission, request_permission_with_reason,
+};
 pub use schema::tool_definitions;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -164,7 +167,9 @@ pub async fn execute_tool(
         "edit_file" => fs_tools::edit_file(app, state, session_id, &root, args).await,
         "write_file" => fs_tools::write_file(app, state, session_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(app, state, session_id, &root, args).await,
-        "shell" => shell_tools::shell(app, state, session_id, &root, args).await,
+        term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
+            terminal_tools::execute(app, state, session_id, &root, backend, term, args).await
+        }
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
         }

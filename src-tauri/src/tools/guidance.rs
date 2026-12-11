@@ -37,11 +37,16 @@ pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
 /// user's own first message.
 pub fn first_prompt_block(ctx: &ChatContext) -> String {
     format!(
-        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{}",
+        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{}\n\n{BACKGROUND_LINE}",
         this_chat(ctx),
         guide_line(),
     )
 }
+
+/// The background-command rule, repeated in the first message: agents
+/// with a shell of their own (Claude Code's `run_in_background`) follow
+/// their prompt over the MCP instructions.
+const BACKGROUND_LINE: &str = "Start anything long-running (a server, watcher, long build or test run) with AI Leash's `shell` tool and `background: true`, not your own shell's background mode, `&` or `nohup`: only then does the user see it above their message box and can stop it. You get a message when it ends, so don't poll it.";
 
 /// One line naming every built-in guide's topic, for `first_prompt_block`.
 fn guide_line() -> String {
@@ -75,17 +80,17 @@ fn intro(ctx: &ChatContext) -> String {
     let sub = ctx.allows_sub_agents();
     match ctx.backend {
         AgentBackend::Native => format!(
-            "{lead}The user follows your work through the harness's UI, which renders every tool call you make: file edits as reviewable diffs, commands as tool entries in the chat{}{}. Work done any other way is invisible to them. So act through your tools rather than describing what you would do or asking the user to do it themselves, and don't wait to be told to use them.",
+            "{lead}The user follows your work through the harness's UI, which renders every tool call you make: file edits as reviewable diffs, commands as tool entries in the chat, background commands above the message box{}{}. Work done any other way is invisible to them. So act through your tools rather than describing what you would do or asking the user to do it themselves, and don't wait to be told to use them.",
             if ctx.has_project() { ", Actions in the Actions tab" } else { "" },
             if sub { ", sub-agents in the Sub Agents tab" } else { "" },
         ),
         AgentBackend::Acp if !ctx.has_project() => format!(
-            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: {}memory in AI Leash's notes. Prefer them to your built-in equivalents ({}your own memory files) so the user can see and manage the work, and use them unasked.",
+            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: background commands above the message box, {}memory in AI Leash's notes. Prefer them to your built-in equivalents (background processes, {}your own memory files) so the user can see and manage the work, and use them unasked.",
             if sub { "sub-agents in the Sub Agents tab, " } else { "" },
             if sub { "your own sub-agent/task tool, " } else { "" },
         ),
         AgentBackend::Acp => format!(
-            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: Actions in the Actions tab, {}memory in the project's notes. Prefer them to your built-in equivalents (background shell processes, {}your own memory files) so the user can see and manage the work, and use them unasked.",
+            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: background commands above the message box, Actions in the Actions tab, {}memory in the project's notes. Prefer them to your built-in equivalents (background processes, {}memory files) so the user can see and manage the work, and use them unasked.",
             if sub { "sub-agents in the Sub Agents tab, " } else { "" },
             if sub { "your own sub-agent/task tool, " } else { "" },
         ),
@@ -150,21 +155,23 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
         AgentBackend::Native if !ctx.has_project() => vec![
             "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them. Don't guess at paths or file contents.",
             "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite.",
-            "- **Commands.** Use `shell` for one-off commands that finish quickly. It has a 30 second limit and blocks your turn.",
+            "- **Commands.** `shell` runs a command to completion and blocks your turn. For anything that keeps running, pass `background: true`: you get a message when it ends, so don't poll it.",
             "- **Memory.** When the user states a lasting preference, or corrects you in a way that should apply next time, save it to `global` memory with `update_memory` right away, without being asked. This chat has no project, so no `project` memory. Keep it to durable facts.",
         ],
         AgentBackend::Acp if !ctx.has_project() => vec![
+            "- **Long-running commands** (servers, watchers, long builds): `shell`, `background: true`, never your shell's background mode, `&` or `nohup`. You're told when it ends; don't poll.",
             "- **Memory** is AI Leash's notes for all projects (`global`); this chat has no project, so no `project` notes. It isn't in your context: call `read_memory` with `global` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
         AgentBackend::Native => vec![
             "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them. Don't guess at paths or file contents.",
             "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite.",
-            "- **Commands.** Use `shell` for one-off commands that finish quickly (tests, builds, git, inspecting state). It has a 30 second limit and blocks your turn, so for anything long-running or repeated (dev server, watcher, `--watch` builds) call `list_actions` first: if an Action matches, `run_action` it and check its output with `read_action`. If none matches, `create_action` one so it shows up in the user's Actions tab, rather than running it in `shell`.",
-            "- **Verify.** After starting or changing something, check the outcome (`read_action`, re-run the tests) instead of assuming it worked.",
+            "- **Commands.** `shell` runs a command to completion and blocks your turn (tests, builds, git, inspecting state). For anything that keeps running or takes minutes, pass `background: true`: it starts a background terminal the user can watch and stop, and returns its id at once. When it ends you get a message with its exit status and last output, so don't poll or wait for it. `read_terminal` shows its output so far, `write_terminal` answers prompts, `stop_terminal` ends it.",
+            "- **Actions** are the project's saved commands. For a dev server, watcher or `--watch` build the user will want again, call `list_actions` first: `run_action` a match and check it with `read_action`, or `create_action` one if none fits.",
+            "- **Verify.** After starting or changing something, check the outcome (`read_terminal`, `read_action`, re-run the tests) instead of assuming it worked.",
             "- **Memory.** When the user states a lasting preference or project convention, or corrects you in a way that should apply next time, save it with `update_memory` right away, without being asked. Keep it to durable facts, not scratch state for the current task.",
         ],
         AgentBackend::Acp => vec![
-            "- **Actions** are background commands shown in the user's Actions tab. Run a dev server, watcher or `--watch` build as one, not as an untracked process of your own: `list_actions`, then `run_action` a match (check it with `read_action`), or `create_action` one if none fits.",
+            "- **Long-running commands** (servers, watchers, long builds): `shell`, `background: true`, never your shell's background mode, `&` or `nohup`. You're told when it ends; don't poll. A dev server or watcher fits an Action better (`list_actions`, `run_action`, `create_action`).",
             "- **Memory** is AI Leash's notes for this project (`project`) and all projects (`global`). It isn't in your context: call `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
     };
@@ -377,6 +384,22 @@ mod tests {
     }
 
     #[test]
+    fn every_agent_is_steered_to_shell_and_background_terminals() {
+        for c in every_context() {
+            let text = guidance(&c);
+            assert!(text.contains("`background: true`"), "{:?}", c.kind);
+            assert!(text.contains("above the message box"), "{:?}", c.kind);
+            assert!(text.contains("poll"), "{:?}", c.kind);
+        }
+        let acp = guidance(&ctx(ChatKind::Plain, AgentBackend::Acp));
+        assert!(acp.contains("never your shell's background mode"));
+        for kind in kinds() {
+            let block = first_prompt_block(&ctx(kind, AgentBackend::Acp));
+            assert!(block.contains(BACKGROUND_LINE));
+        }
+    }
+
+    #[test]
     fn every_agent_is_told_about_chat_info() {
         for c in every_context() {
             assert!(
@@ -418,6 +441,9 @@ mod tests {
             "edit_file",
             "write_file",
             "shell",
+            "read_terminal",
+            "write_terminal",
+            "stop_terminal",
             "list_actions",
             "run_action",
             "read_action",
@@ -425,6 +451,10 @@ mod tests {
             "update_memory",
         ];
         let bridge = [
+            "shell",
+            "read_terminal",
+            "write_terminal",
+            "stop_terminal",
             "list_actions",
             "run_action",
             "read_action",

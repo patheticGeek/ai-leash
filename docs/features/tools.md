@@ -35,8 +35,33 @@ before deciding whether to approve it.
 ### Run commands
 
 The agent can run a command in your project to inspect its output, perform a
-task, or check its work. Commands run for a limited time and the result is
-returned to the conversation.
+task, or check its work, with the `shell` tool. By default the command runs
+to completion and its output and exit code come back to the conversation;
+it's stopped after two minutes unless the agent asks for longer (up to ten).
+
+For a command that keeps running or takes a while (a dev server, a test
+watcher, a long build), the agent starts it in the background instead
+(`background: true`): it gets the terminal's id back at once and carries
+on, and the command appears above the message box, where you can open its
+output and stop it (see [Background
+terminals](./terminal.md#background-terminals)). When the command ends on
+its own, or you stop it, the agent is told in a new turn with its exit
+status and the last part of its output, so it never has to poll or wait.
+The agent also has:
+
+- `read_terminal`: the command's status (running, stopped, or exited with
+  its code) and its output as plain text, colours and cursor moves removed.
+  It can ask for only the output since its last read.
+- `write_terminal`: type into the command, such as an answer to a prompt.
+  This asks for approval like a command does.
+- `stop_terminal`: stop it. Its output stays readable.
+- `list_terminals`: the chat's background terminals and their status.
+
+Starting a command, in the foreground or the background, asks for approval
+in Ask mode; reading, listing and stopping don't. An external agent's calls
+to these tools (and to every other AI Leash tool) never ask here: the agent
+already asked you, or didn't, as its own mode says (see [Why permission
+prompts appear](#why-permission-prompts-appear)).
 
 You can also create named Actions for recurring commands, such as starting a
 development server. Creating an Action requires approval. Once you have
@@ -221,15 +246,32 @@ reuse them without having to look them up first. Your own `AGENTS.md`
 instructions are added after this guidance, so they can refine or override it.
 
 External agents connected over ACP get the same guidance, from the same
-builder, for the AI Leash tools they can reach (Actions, memory, sub-agents,
-the board, `read_guide`, `chat_info`, `open_file`, and in a side chat
-`read_main_chat` and `read_main_chat_turn`), with the same "This chat" section and guide
+builder, for the AI Leash tools they can reach (`shell` and the background
+terminal tools, Actions, memory, sub-agents, the board, `read_guide`,
+`chat_info`, `open_file`, and in a side chat `read_main_chat` and
+`read_main_chat_turn`), with the same "This chat" section and guide
 pointers, when they connect, including a preference for those over their own
-built-in equivalents so the work shows up in the app. Instead of the lists,
-they're told how many Actions and skills exist and which tool lists them
-(`list_actions`, `list_skills`), which keeps the instructions short enough
-that Claude Code doesn't cut them off. They keep their own tools for files
-and commands.
+built-in equivalents so the work shows up in the app: they're told to
+start anything long-running (a server, watcher, long build or test run)
+with `shell` and `background: true`, never their own shell's background
+mode, `&` or `nohup`. Short commands can still go through their own shell;
+those show as tool calls in the chat. The first message repeats the
+background rule, since agents with a background mode of their own (Claude
+Code's Bash) follow their prompt more than the tool server's instructions. Instead of the
+lists, they're told how many Actions and skills exist and which tool lists
+them (`list_actions`, `list_skills`), which keeps the instructions short
+enough that Claude Code doesn't cut them off. They keep their own tools for
+files.
+
+AI Leash also tells every external agent, when it connects, that it can run
+terminals for it (ACP's `terminal` client capability). An agent that uses
+it runs its own shell commands through AI Leash's terminals instead of its
+own processes, so they appear above the message box too, and a
+tool call that shows a terminal shows that terminal's output in the
+transcript. Whether an agent does so is its own choice; nothing is
+agent-specific. Claude Code's adapter (`claude-agent-acp`) doesn't: it runs
+Bash itself and only reports its output, so for Claude the instructions
+above are what keeps background commands in AI Leash's terminals.
 
 ## Why permission prompts appear
 
@@ -249,6 +291,15 @@ you answer, and explains what the agent wants to do:
 
 The agent waits for your decision. Nothing is changed or run until you
 approve it.
+
+An external agent (Claude Code, Copilot CLI and other ACP agents) asks for
+its own tool calls through its own permission mode, and that includes the
+AI Leash tools it calls (`shell`, `write_terminal`, `create_action`,
+`update_memory`…). AI Leash doesn't ask a second time for those: whatever the
+agent's mode allowed runs. How: the MCP bridge
+(`mcp_bridge/server.rs`) runs each relayed call inside
+`tools::approved_by_agent`, a task-local scope that `request_permission`
+treats like Bypass.
 
 ## Your choices
 

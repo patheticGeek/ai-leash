@@ -2,7 +2,7 @@
 //! loop — `chat/agent_loop.rs` calls the provider's `ModelClient` turn by
 //! turn and runs the tools itself.
 
-use super::{Backend, BoxFuture, Capabilities, TaskResult};
+use super::{Backend, BackgroundResult, BoxFuture, Capabilities};
 use crate::attachments::Attachment;
 use crate::chat;
 use crate::provider::ProviderConfig;
@@ -118,20 +118,21 @@ impl Backend for NativeBackend {
         })
     }
 
-    fn deliver_task_result<'a>(
+    fn deliver_background_result<'a>(
         &'a self,
         app: &'a AppHandle,
         session_id: &'a str,
-        result: TaskResult,
+        result: BackgroundResult,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let state = app.state::<AppState>();
-            chat::record_sub_agent_result(
+            chat::await_idle(&state, session_id).await;
+            chat::record_background_result(
                 app,
                 &state,
                 session_id,
-                &result.sub_session_id,
-                &result.description,
+                result.tool,
+                result.arguments,
                 &result.result,
             );
             // Nobody typed this turn — the model reacting to the result on

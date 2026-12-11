@@ -1,4 +1,5 @@
 import type { AcpCommandInfo } from "../../../../lib/tauriApi";
+import BackgroundCommandsBanner from "./BackgroundCommandsBanner";
 import ClaudeRateLimitBanner, {
   type ClaudeRateLimit,
 } from "./ClaudeRateLimitBanner";
@@ -32,7 +33,8 @@ export interface ChatBannersProps {
 // Banner's `status` is the severity: error = something broke, warning =
 // needs a decision, info = state you can change. The theme backs banner
 // frames with the solid card surface, so they read over the transcript.
-// Last, docked right above the composer: the running sub-agents banner (#26).
+// Last, docked right above the composer: the running sub-agents banner (#26)
+// and the agent's running background commands.
 export default function ChatBanners({
   sessionId,
   notices,
@@ -61,6 +63,7 @@ export default function ChatBanners({
       <TaskLinkBanner sessionId={sessionId} />
       {helpOpen && <HelpBanner commands={commands} onClose={onCloseHelp} />}
       <SubAgentsBanner sessionId={sessionId} />
+      <BackgroundCommandsBanner sessionId={sessionId} />
     </>
   );
 }

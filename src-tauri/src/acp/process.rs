@@ -15,10 +15,12 @@ use crate::state::{AcpSession, AppState};
 use crate::tools::guidance;
 use agent_client_protocol::schema::v1::{
     CancelNotification, ClientCapabilities, ContentBlock, CreateElicitationRequest,
-    CreateElicitationResponse, ElicitationCapabilities, ElicitationFormCapabilities,
-    InitializeRequest, LoadSessionRequest, McpServer, NewSessionRequest, PromptRequest,
-    RequestPermissionRequest, RequestPermissionResponse, SessionConfigId, SessionConfigOption,
-    SessionId, SessionNotification, SetSessionConfigOptionRequest, TextContent,
+    CreateElicitationResponse, CreateTerminalRequest, ElicitationCapabilities,
+    ElicitationFormCapabilities, InitializeRequest, KillTerminalRequest, LoadSessionRequest,
+    McpServer, NewSessionRequest, PromptRequest, ReleaseTerminalRequest, RequestPermissionRequest,
+    RequestPermissionResponse, SessionConfigId, SessionConfigOption, SessionId,
+    SessionNotification, SetSessionConfigOptionRequest, TerminalOutputRequest, TextContent,
+    WaitForTerminalExitRequest, WaitForTerminalExitResponse,
 };
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::{AcpAgent, Agent, Client, ConnectionTo};
@@ -471,8 +473,22 @@ async fn drive_acp_connection(
     let perm_session_id = session_id.clone();
     let elicit_app = app.clone();
     let elicit_session_id = session_id.clone();
+    // ACP terminals this connection created (`acp::terminals`), released
+    // when it ends.
+    let created_terminals: Arc<StdMutex<Vec<String>>> = Arc::new(StdMutex::new(Vec::new()));
+    let term_create = (
+        app.clone(),
+        session_id.clone(),
+        cwd.clone(),
+        created_terminals.clone(),
+    );
+    let term_output = (app.clone(), session_id.clone());
+    let term_wait = (app.clone(), session_id.clone());
+    let term_kill = (app.clone(), session_id.clone());
+    let term_release = (app.clone(), session_id.clone());
+    let end_app = app.clone();
 
-    Client
+    let result = Client
         .builder()
         .on_receive_notification(
             async move |notification: SessionNotification, _cx| {
@@ -531,14 +547,84 @@ async fn drive_acp_connection(
             },
             agent_client_protocol::on_receive_request!(),
         )
+        .on_receive_request(
+            async move |request: CreateTerminalRequest, responder, _cx| {
+                let (app, session_id, cwd, created) = &term_create;
+                emit_acp_debug(
+                    app,
+                    session_id,
+                    "received",
+                    "terminal/create",
+                    debug_json(&request),
+                );
+                let response = super::terminals::create(app, session_id, cwd, &request);
+                if let Ok(r) = &response {
+                    created.lock().unwrap().push(r.terminal_id.to_string());
+                }
+                responder.respond_with_result(response)
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |request: TerminalOutputRequest, responder, _cx| {
+                let (app, session_id) = &term_output;
+                responder.respond_with_result(super::terminals::output(app, session_id, &request))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |request: WaitForTerminalExitRequest, responder, _cx| {
+                let (app, session_id) = &term_wait;
+                let term = match super::terminals::find(app, session_id, &request.terminal_id) {
+                    Ok(term) => term,
+                    Err(e) => return responder.respond_with_error(e),
+                };
+                // Answered from its own task: a handler blocks the
+                // connection's dispatch loop until it returns, and a dev
+                // server may never exit.
+                tauri::async_runtime::spawn(async move {
+                    term.wait_exit(None).await;
+                    let status = super::terminals::exit_status(&term).unwrap_or_default();
+                    let _ = responder.respond(WaitForTerminalExitResponse::new(status));
+                });
+                Ok(())
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |request: KillTerminalRequest, responder, _cx| {
+                let (app, session_id) = &term_kill;
+                emit_acp_debug(
+                    app,
+                    session_id,
+                    "received",
+                    "terminal/kill",
+                    debug_json(&request),
+                );
+                responder.respond_with_result(super::terminals::kill(app, session_id, &request))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |request: ReleaseTerminalRequest, responder, _cx| {
+                let (app, session_id) = &term_release;
+                responder.respond_with_result(super::terminals::release(app, session_id, &request))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
         .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
             emit_acp_debug(&app, &session_id, "sent", "initialize", json!({}));
             let init_response = connection
                 .send_request(
                     InitializeRequest::new(ProtocolVersion::V1).client_capabilities(
-                        ClientCapabilities::new().elicitation(
-                            ElicitationCapabilities::new().form(ElicitationFormCapabilities::new()),
-                        ),
+                        ClientCapabilities::new()
+                            .elicitation(
+                                ElicitationCapabilities::new()
+                                    .form(ElicitationFormCapabilities::new()),
+                            )
+                            // `terminal/*` lands in our background terminals
+                            // (`acp::terminals`).
+                            .terminal(true),
                     ),
                 )
                 .block_task()
@@ -904,7 +990,11 @@ async fn drive_acp_connection(
 
             Ok(())
         })
-        .await
+        .await;
+    // Ended (closed, errored or replaced): its terminals go with it.
+    let created = std::mem::take(&mut *created_terminals.lock().unwrap());
+    crate::bg_terminals::release_acp(&end_app, &created);
+    result
 }
 
 #[cfg(test)]

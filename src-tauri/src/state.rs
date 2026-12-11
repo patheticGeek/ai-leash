@@ -245,4 +245,6 @@ pub struct AppState {
     /// the key. Kept after a run ends so its outcome and output stay
     /// readable. Action *definitions* live in `.ai-leash/actions.json`.
     pub runs: RunRegistry,
+    /// Agents' background terminals — see `bg_terminals.rs`.
+    pub bg_terminals: crate::bg_terminals::BgTerminals,
 }

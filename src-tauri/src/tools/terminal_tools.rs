@@ -1,0 +1,403 @@
+//! The terminal tools: `shell` (a command run to completion, or with
+//! `background: true` started in a background terminal and left running)
+//! and the companions that drive a background terminal — `read_terminal`,
+//! `write_terminal`, `stop_terminal`, `list_terminals`. Native agents call
+//! them directly; ACP agents get the same tools over the MCP bridge, so
+//! their long-running commands show above the composer too
+//! (`bg_terminals.rs` holds the terminals themselves). When a background
+//! command ends on its own, its chat is told with a new turn
+//! (`watch_exit`), so the agent never has to poll.
+
+use super::{request_permission, shell_tools, MAX_TOOL_OUTPUT};
+use crate::backend::{Backend, BackgroundResult};
+use crate::bg_terminals::{self, BgTerminal, Origin};
+use crate::pty::PtyCommand;
+use crate::state::AppState;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::{AppHandle, State};
+
+/// The names of every terminal tool.
+pub(crate) const TERMINAL_TOOLS: &[&str] = &[
+    "shell",
+    "read_terminal",
+    "write_terminal",
+    "stop_terminal",
+    "list_terminals",
+];
+
+/// A foreground `shell` call's time limit, unless it asks for another.
+pub(crate) const DEFAULT_TIMEOUT_SECS: u64 = 120;
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 600;
+/// How much of a finished command's output its exit notice carries.
+const EXIT_NOTICE_OUTPUT: usize = 4_000;
+
+pub(crate) async fn execute(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    session_id: &str,
+    root: &Path,
+    backend: &Arc<dyn Backend>,
+    name: &str,
+    args: &Value,
+) -> Result<String, String> {
+    match name {
+        "shell" => shell(app, state, session_id, root, backend, args).await,
+        "read_terminal" => read_terminal(state, session_id, args),
+        "write_terminal" => write_terminal(app, state, session_id, args).await,
+        "stop_terminal" => stop_terminal(app, state, session_id, args),
+        "list_terminals" => Ok(list_terminals(state, session_id)),
+        other => Err(format!("unknown tool `{other}`")),
+    }
+}
+
+async fn shell(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    session_id: &str,
+    root: &Path,
+    backend: &Arc<dyn Backend>,
+    args: &Value,
+) -> Result<String, String> {
+    let command = args
+        .get("command")
+        .and_then(Value::as_str)
+        .ok_or("missing `command`")?;
+    let background = args
+        .get("background")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let approved = request_permission(
+        app,
+        state,
+        session_id,
+        "shell",
+        if background {
+            "Run command in the background".into()
+        } else {
+            "Run shell command".into()
+        },
+        command.into(),
+    )
+    .await;
+    if !approved {
+        return Ok("The user denied permission to run this command.".into());
+    }
+    if !background {
+        let timeout = args
+            .get("timeout_secs")
+            .and_then(Value::as_u64)
+            .unwrap_or(DEFAULT_TIMEOUT_SECS)
+            .clamp(1, MAX_TIMEOUT_SECS);
+        return shell_tools::run_shell(command, root, Duration::from_secs(timeout)).await;
+    }
+    let term = bg_terminals::start(
+        app,
+        bg_terminals::Spec {
+            session_id: session_id.to_string(),
+            command: PtyCommand::Shell(command.to_string()),
+            cwd: root.to_path_buf(),
+            env: Vec::new(),
+            origin: Origin::Tool,
+            output_byte_limit: None,
+        },
+    )?;
+    watch_exit(app, state, backend, &term);
+    Ok(format!(
+        "Started background terminal `{id}` running `{command}`. It keeps running after this call; the user sees it above their message box and can stop it. When it ends you'll get a message with its exit status and last output, so don't poll or wait for it: carry on, or end your turn. read_terminal (id \"{id}\") shows its output so far, write_terminal sends it input, stop_terminal ends it.",
+        id = term.id
+    ))
+}
+
+/// Once `term` ends, hands its exit status and last output to the chat
+/// that started it as a new turn (`Backend::deliver_background_result`),
+/// unless that chat stopped it itself or was closed (`BgTerminal::silence`).
+/// A sub-agent is a one-shot job that may have finished by then, so its
+/// terminals end quietly; it reads them with `read_terminal`.
+fn watch_exit(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    backend: &Arc<dyn Backend>,
+    term: &Arc<BgTerminal>,
+) {
+    if state
+        .sub_agent_parents
+        .lock()
+        .unwrap()
+        .contains_key(&term.session_id)
+    {
+        return;
+    }
+    let (app, backend, term) = (app.clone(), backend.clone(), term.clone());
+    tauri::async_runtime::spawn(async move {
+        term.wait_exit(None).await;
+        if term.is_quiet() {
+            return;
+        }
+        backend
+            .deliver_background_result(&app, &term.session_id, exit_notice(&term))
+            .await;
+    });
+}
+
+fn exit_notice(term: &BgTerminal) -> BackgroundResult {
+    let (_, _, mut text) = term.plain_output(None);
+    let cut = bg_terminals::keep_tail(&mut text, EXIT_NOTICE_OUTPUT);
+    let mut result = header(term);
+    if text.trim().is_empty() {
+        result.push_str("\n(no output)");
+    } else {
+        result.push_str(&format!(
+            "\n{}---\n{}",
+            if cut {
+                "Last part of its output:\n"
+            } else {
+                ""
+            },
+            text.trim_end()
+        ));
+    }
+    BackgroundResult {
+        tool: "terminal_exited",
+        arguments: json!({ "id": term.id, "command": term.command }),
+        header: format!("[Background terminal `{}` ended]", term.id),
+        result,
+    }
+}
+
+/// A terminal the caller may drive: one it started, or one its sub-agents
+/// started.
+fn find(state: &AppState, session_id: &str, args: &Value) -> Result<Arc<BgTerminal>, String> {
+    let id = args
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or("missing `id`")?;
+    state
+        .bg_terminals
+        .get(id)
+        .filter(|t| t.session_id == session_id || t.owner_id == session_id)
+        .ok_or_else(|| {
+            format!("No background terminal `{id}` in this chat; list_terminals shows them.")
+        })
+}
+
+fn header(term: &BgTerminal) -> String {
+    let status = term.run.lock().unwrap().describe_status();
+    format!("Terminal `{}` (`{}`): {status}", term.id, term.command)
+}
+
+fn read_terminal(
+    state: &State<'_, AppState>,
+    session_id: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let term = find(state, session_id, args)?;
+    let since = args.get("since").and_then(Value::as_u64);
+    Ok(read_text(&term, since))
+}
+
+/// `read_terminal`'s reply: a status header, then the output from byte
+/// offset `since` on as plain text. Over the tool-output cap it keeps the
+/// end — the newest lines say whether a server is up or a build failed.
+fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
+    let (from, end, mut text) = term.plain_output(since);
+    let mut notes = Vec::new();
+    if since.is_some_and(|s| s < from) {
+        notes.push("older output was already discarded");
+    }
+    if bg_terminals::keep_tail(&mut text, MAX_TOOL_OUTPUT) {
+        notes.push("only the newest part is shown");
+    }
+    let mut out = format!("{}\nOutput bytes {from}-{end}", header(term));
+    if !notes.is_empty() {
+        out.push_str(&format!(" ({})", notes.join("; ")));
+    }
+    out.push_str(&format!(
+        ". Call read_terminal with since={end} to read only newer output."
+    ));
+    if text.trim().is_empty() {
+        out.push_str("\n---\n(no new output)");
+    } else {
+        out.push_str(&format!("\n---\n{text}"));
+    }
+    out
+}
+
+async fn write_terminal(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    session_id: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let term = find(state, session_id, args)?;
+    let input = args
+        .get("input")
+        .and_then(Value::as_str)
+        .ok_or("missing `input`")?;
+    let approved = request_permission(
+        app,
+        state,
+        session_id,
+        "shell",
+        format!("Type into background terminal `{}`", term.command),
+        input.escape_debug().to_string(),
+    )
+    .await;
+    if !approved {
+        return Ok("The user denied permission to send this input.".into());
+    }
+    term.write(state, input)?;
+    Ok(format!(
+        "Sent {} bytes to terminal `{}`. Read its response with read_terminal.",
+        input.len(),
+        term.id
+    ))
+}
+
+fn stop_terminal(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    session_id: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let term = find(state, session_id, args)?;
+    // The agent asked for this; it needn't be told the command ended.
+    term.silence();
+    if bg_terminals::stop(app, &term) {
+        Ok(format!(
+            "Stopped terminal `{}`. Its output stays readable with read_terminal.",
+            term.id
+        ))
+    } else {
+        Ok(format!("{}; nothing to stop.", header(&term)))
+    }
+}
+
+fn list_terminals(state: &State<'_, AppState>, session_id: &str) -> String {
+    let app_state: &AppState = state.inner();
+    let owner = app_state
+        .sub_agent_parents
+        .lock()
+        .unwrap()
+        .get(session_id)
+        .cloned()
+        .unwrap_or_else(|| session_id.to_string());
+    let list: Vec<String> = app_state
+        .bg_terminals
+        .for_owner(&owner)
+        .iter()
+        .filter(|t| t.session_id == session_id || t.owner_id == session_id)
+        .map(|t| format!("- {}", header(t)))
+        .collect();
+    if list.is_empty() {
+        "No background terminals in this chat. Start one with shell and background: true.".into()
+    } else {
+        list.join("\n")
+    }
+}
+
+/// The definitions of every terminal tool, shared by the native tool list
+/// (`schema.rs`) and the MCP bridge (`mcp_bridge::client`).
+pub(crate) fn terminal_defs() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "shell",
+            "description": format!("Run a shell command in the project root. Requires user approval. By default it runs to completion and returns its combined stdout/stderr and exit code (time limit `timeout_secs`, default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS}; it's killed if it runs over). With `background: true` it starts in a background terminal the user sees above their message box and returns its id at once: use that for anything that keeps running or takes a while (dev server, watcher, `--watch` build, a long test suite). When it ends you get a message with its exit status and last output, so don't poll it. Prefer this over your own shell's background mode so the user can see and stop what you run."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "The shell command to execute" },
+                    "background": { "type": "boolean", "description": "Start it in a background terminal and return its id immediately instead of waiting for it to finish" },
+                    "timeout_secs": { "type": "integer", "description": format!("Foreground only: seconds to wait before killing it (default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS})") }
+                },
+                "required": ["command"]
+            }
+        }),
+        json!({
+            "name": "read_terminal",
+            "description": "Read a background terminal's status (running, stopped, or exited with its exit code) and its output as plain text. The header gives byte offsets: pass `since` from a previous read to get only newer output. You don't need it to learn that a command ended: that arrives as a message.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "The terminal's id, from shell or list_terminals" },
+                    "since": { "type": "integer", "description": "Optional byte offset from a previous read_terminal's header; returns only output after it" }
+                },
+                "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "write_terminal",
+            "description": "Type input into a running background terminal, e.g. an answer to a prompt or a key for a watcher. Include \"\\n\" to press Enter; \"\\u0003\" is Ctrl+C. Requires user approval.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "The terminal's id" },
+                    "input": { "type": "string", "description": "The text to send" }
+                },
+                "required": ["id", "input"]
+            }
+        }),
+        json!({
+            "name": "stop_terminal",
+            "description": "Stop a background terminal's command. Its output stays readable with read_terminal.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "The terminal's id" }
+                },
+                "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "list_terminals",
+            "description": "List this chat's background terminals: each one's id, command and status.",
+            "parameters": { "type": "object", "properties": {}, "required": [] }
+        }),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exit_notice_carries_status_and_last_output() {
+        let t = crate::bg_terminals::tests::term("ab12", "chat", 0, None);
+        t.run.lock().unwrap().output.append(b"tests failed\r\n");
+        t.run.lock().unwrap().finish(Some(1), 5);
+        let notice = exit_notice(&t);
+        assert_eq!(notice.tool, "terminal_exited");
+        assert_eq!(notice.arguments["id"], "ab12");
+        assert!(notice.header.contains("`ab12` ended"));
+        assert!(notice.result.starts_with("Terminal `ab12` (`true`): "));
+        assert!(
+            notice.result.ends_with("---\ntests failed"),
+            "{}",
+            notice.result
+        );
+    }
+
+    #[test]
+    fn defs_cover_every_terminal_tool() {
+        let names: Vec<String> = terminal_defs()
+            .iter()
+            .map(|d| d["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(names, TERMINAL_TOOLS);
+    }
+
+    #[test]
+    fn shell_def_steers_to_background_for_long_commands() {
+        let shell = &terminal_defs()[0];
+        let text = shell["description"].as_str().unwrap();
+        assert!(text.contains("background: true"));
+        assert!(text.contains("above their message box"));
+        assert!(text.contains("don't poll it"));
+        assert!(terminal_defs()[1]["parameters"]["properties"]
+            .get("wait_secs")
+            .is_none());
+        assert!(shell["parameters"]["properties"]["background"].is_object());
+    }
+}

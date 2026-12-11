@@ -10,6 +10,7 @@ import {
   Play,
   SquareKanban,
   SquareTerminal,
+  Terminal,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -31,6 +32,7 @@ import DiffTab from "../diff/DiffTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
 import ActionsTab from "../sidebar/tabs/ActionsTab";
 import ActionTerminalTab from "../sidebar/tabs/ActionTerminalTab";
+import BgTerminalTab from "../sidebar/tabs/BgTerminalTab";
 import FileEditorTab from "../sidebar/tabs/FileEditorTab";
 import FileTree from "../sidebar/tabs/FileTree";
 import SubAgentsTab from "../sidebar/tabs/SubAgentsTab";
@@ -199,6 +201,16 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     mountMode: "keep-mounted-per-tab",
     openableFromPicker: false,
     icon: Play,
+  },
+  // One agent background terminal's output; `path` is its id. Keep-mounted
+  // like an Action's output tab: an xterm following a live stream.
+  bgterminal: {
+    kind: "bgterminal",
+    render: (tab) =>
+      tab.path ? createElement(BgTerminalTab, { terminalId: tab.path }) : null,
+    mountMode: "keep-mounted-per-tab",
+    openableFromPicker: false,
+    icon: Terminal,
   },
 };
 

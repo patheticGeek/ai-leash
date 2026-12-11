@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 // plain re-export is enough here since nothing needs to name these through
 // `generate_handler!`.
 pub(crate) use agent_loop::{push_message, remember_in_memory, start_streaming_message};
-pub(crate) use sub_agents::{record_sub_agent_result, run_sub_agent};
+pub(crate) use sub_agents::{record_background_result, run_sub_agent};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ChatMessage {
@@ -134,6 +134,12 @@ pub fn cancel_prompt(
 /// moment after it was deleted.
 pub(crate) async fn cancel_and_await_idle(state: &AppState, session_id: &str) {
     backend::cancel(state, session_id);
+    await_idle(state, session_id).await;
+}
+
+/// Waits for `session_id`'s turn in flight, if any, to end — so a
+/// background result isn't written into the middle of it.
+pub(crate) async fn await_idle(state: &AppState, session_id: &str) {
     let lock = state.session_locks.lock().unwrap().get(session_id).cloned();
     if let Some(lock) = lock {
         let _guard = lock.lock().await;
@@ -343,6 +349,7 @@ pub(crate) mod tests {
             key_storage_error: Mutex::new(None),
             runs: Default::default(),
             reconnect_after_turn: Mutex::new(HashSet::new()),
+            bg_terminals: Default::default(),
         }
     }
 

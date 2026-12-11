@@ -14,6 +14,14 @@ pub struct PtyHandle {
     child: Box<dyn Child + Send + Sync>,
 }
 
+impl PtyHandle {
+    /// Writes `data` to the process's input, as if typed.
+    pub(crate) fn write(&mut self, data: &[u8]) -> Result<(), String> {
+        self.writer.write_all(data).map_err(|e| e.to_string())?;
+        self.writer.flush().map_err(|e| e.to_string())
+    }
+}
+
 /// Called with each raw output chunk as it's read — `actions.rs` uses this
 /// to buffer output for `read_action`/backlog replay; `pty_spawn`'s plain
 /// interactive terminals pass `None`.
@@ -140,6 +148,51 @@ pub(crate) fn spawn_command_pty(
     if let Some(dir) = cwd {
         cmd.cwd(dir);
     }
+    spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
+}
+
+/// What an agent's background terminal runs (`bg_terminals.rs`): a command
+/// line for the shell, or — from an ACP `terminal/create` that passed
+/// `args` — a program run directly with its arguments.
+pub(crate) enum PtyCommand {
+    Shell(String),
+    Exec { program: String, args: Vec<String> },
+}
+
+/// Spawns an agent's background terminal. Like `spawn_command_pty`, plus
+/// the caller's extra environment, and with pagers turned off: nobody is at
+/// this terminal to press `q`, so `git log` paging into `less` would just
+/// hang.
+pub(crate) fn spawn_agent_pty(
+    app: &AppHandle,
+    state: &State<AppState>,
+    cwd: &std::path::Path,
+    command: &PtyCommand,
+    env: &[(String, String)],
+    on_data: PtyDataCallback,
+    on_exit: PtyExitCallback,
+) -> Result<String, String> {
+    let mut cmd = match command {
+        PtyCommand::Shell(line) => {
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
+            let mut cmd = CommandBuilder::new(shell);
+            cmd.arg("-c");
+            cmd.arg(line);
+            cmd
+        }
+        PtyCommand::Exec { program, args } => {
+            let mut cmd = CommandBuilder::new(program);
+            cmd.args(args);
+            cmd
+        }
+    };
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("PAGER", "cat");
+    cmd.env("GIT_PAGER", "cat");
+    for (name, value) in env {
+        cmd.env(name, value);
+    }
+    cmd.cwd(cwd);
     spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
 }
 

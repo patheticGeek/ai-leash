@@ -1,50 +1,39 @@
-use super::{request_permission, truncate, ToolCall, ToolCallFunction};
+use super::{truncate, ToolCall, ToolCallFunction};
 use crate::chat;
 use crate::commands;
 use crate::state::AppState;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::path::Path;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
-pub(super) async fn shell(
-    app: &AppHandle,
-    state: &State<'_, AppState>,
-    session_id: &str,
-    root: &Path,
-    args: &Value,
+/// Runs `command` to completion through `sh -c` in `cwd`, killed after
+/// `timeout` — the foreground half of the `shell` tool
+/// (`terminal_tools.rs`) and the `!command` chat escape. Its stdin is
+/// closed, so a command waiting for input fails instead of hanging.
+pub(super) async fn run_shell(
+    command: &str,
+    cwd: &Path,
+    timeout: Duration,
 ) -> Result<String, String> {
-    let command = args
-        .get("command")
-        .and_then(|v| v.as_str())
-        .ok_or("missing `command`")?;
-    let approved = request_permission(
-        app,
-        state,
-        session_id,
-        "shell",
-        "Run shell command".into(),
-        command.into(),
-    )
-    .await;
-    if !approved {
-        return Ok("The user denied permission to run this command.".into());
-    }
-    run_shell(command, root).await
-}
-
-async fn run_shell(command: &str, cwd: &Path) -> Result<String, String> {
     let output = tokio::time::timeout(
-        Duration::from_secs(30),
+        timeout,
         tokio::process::Command::new("sh")
             .arg("-c")
             .arg(command)
             .current_dir(cwd)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
             .output(),
     )
     .await
-    .map_err(|_| "command timed out after 30s".to_string())?
+    .map_err(|_| {
+        format!(
+            "command timed out after {}s and was killed; run it with background: true to keep it running",
+            timeout.as_secs()
+        )
+    })?
     .map_err(|e| e.to_string())?;
 
     let mut combined = String::new();
@@ -77,9 +66,13 @@ pub async fn run_shell_command(
     command: String,
 ) -> Result<String, String> {
     let root = commands::get_session_root(state.inner(), &session_id)?;
-    let result = run_shell(&command, &root)
-        .await
-        .unwrap_or_else(|e| format!("Error: {e}"));
+    let result = run_shell(
+        &command,
+        &root,
+        Duration::from_secs(super::terminal_tools::DEFAULT_TIMEOUT_SECS),
+    )
+    .await
+    .unwrap_or_else(|e| format!("Error: {e}"));
 
     let call_id = Uuid::new_v4().to_string();
     let arguments = json!({ "command": command });

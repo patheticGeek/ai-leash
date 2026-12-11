@@ -126,22 +126,21 @@ pub(crate) fn run_sub_agent<'a>(
 /// pairing) instead of being an invisible, dangling `tool`-role message with
 /// nothing to attach it to.
 ///
-/// Shared by both backends' `deliver_task_result` — native
+/// Shared by both backends' `deliver_background_result` — native
 /// (`backend/native.rs`) and ACP (`acp/backend.rs`). For the ACP case this is
 /// *purely* AI Leash's own UI/history — ACP has no way to inject a synthetic
 /// historical tool call into the agent's own context, so what's actually
 /// sent to that subprocess is still a plain-text prompt; without this call,
 /// that prompt would have no visible transcript entry in AI Leash at all.
-pub(crate) fn record_sub_agent_result(
+pub(crate) fn record_background_result(
     app: &AppHandle,
     state: &State<'_, AppState>,
     session_id: &str,
-    sub_session_id: &str,
-    description: &str,
+    tool: &str,
+    arguments: serde_json::Value,
     result: &str,
 ) {
     let call_id = Uuid::new_v4().to_string();
-    let arguments = json!({ "sub_session_id": sub_session_id, "description": description });
 
     push_message(
         state,
@@ -152,7 +151,7 @@ pub(crate) fn record_sub_agent_result(
             tool_calls: Some(vec![ToolCall {
                 id: Some(call_id.clone()),
                 function: ToolCallFunction {
-                    name: "sub_agent_result".into(),
+                    name: tool.into(),
                     arguments: arguments.clone(),
                 },
             }]),
@@ -161,7 +160,7 @@ pub(crate) fn record_sub_agent_result(
     );
     let _ = app.emit(
         &format!("chat://{session_id}/tool_call"),
-        json!({ "id": call_id, "name": "sub_agent_result", "arguments": arguments }),
+        json!({ "id": call_id, "name": tool, "arguments": arguments }),
     );
 
     push_message(

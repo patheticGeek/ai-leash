@@ -134,6 +134,48 @@ output, and opening the tab later still shows it. When you run the Action
 again, the tab follows the new run and clears the previous output as soon as
 the new run starts.
 
+## Background terminals
+
+When an agent starts a command that should keep running while it works —
+a development server, a test watcher, a long build — it runs it in a
+background terminal instead of waiting for it (the `shell` tool's
+background mode; see [Run commands](./tools.md#run-commands)). External
+agents that use AI Leash's terminals for their own shell commands (ACP's
+terminal support) land here too.
+
+While a background command runs in the chat (or one of its sub-agents), a
+banner sits right above the message box, under the running sub-agents one:
+the command and how long it has run, with **View** and a stop button. With
+several running, the banner says how many and expands to one row each.
+It goes away once none is running; there's no list of finished ones.
+
+**View** opens the command's output in a terminal tab of its own in the
+side panel. It follows the output live and keeps it after the command
+ends; while the command runs you can type into it, as in an Action's
+terminal. The tab's icon is blue while the command runs, green after a
+clean exit, red after a failure and grey once stopped.
+
+When the command ends on its own, or you stop it, the agent is told in a
+new turn, as when a sub-agent finishes: the transcript gets a
+`terminal_exited` entry with the command's status and the last part of its
+output, and the agent reacts to it. It doesn't need to poll. If the agent
+stopped the command itself, or the chat was cleared or deleted, nothing is
+sent; a sub-agent's commands end quietly too, since a sub-agent is a
+one-shot job. The agent can also read the output at any time with
+`read_terminal` (as plain text, without colours or redrawn progress lines),
+type into the command or stop it.
+
+What's kept, and when commands end:
+
+- Each command keeps its last 256 KB of output; older output is dropped
+  from the front.
+- A chat keeps its 20 most recent finished background terminals; older
+  finished ones are dropped as new ones start. Running ones are never
+  dropped.
+- Clearing or deleting the chat ends its background terminals and forgets
+  them. An external agent's own terminals end when its connection does.
+  Quitting AI Leash ends them all. Nothing is kept across restarts.
+
 ## Everyday use with an agent
 
 The terminal is a convenient place to verify or complement the agent's work:
@@ -202,5 +244,42 @@ another one.
   built for. Windows isn't a build target; there the pseudo-console has no
   foreground process group, so a tab would get no running cue.
 - Action terminals don't use any of this; they keep their last run's output as
-  described in [Actions](./actions.md). Agents can't read terminal titles or
-  output.
+  described in [Actions](./actions.md). Agents can't read terminal tabs'
+  titles or output.
+- Background terminals (`src-tauri/src/bg_terminals.rs`) are ptys started by
+  `pty::spawn_agent_pty` (the command through `$SHELL -c`, or an ACP
+  program with its arguments, with `PAGER=cat`/`GIT_PAGER=cat` since nobody
+  is there to page). Their output goes into a `run::Run`, the same bounded,
+  offset-addressed buffer an Action's run uses, whose id is the terminal's
+  id, so the output tab is the same `RunTerminal` component an Action's
+  tab uses (`attachRunOutput`, `run_snapshot`, `run://output`). The end line
+  says `[command exited]`. `bg-terminal://changed {ownerId}` tells the
+  frontend to refetch `list_bg_terminals(ownerId)`
+  (`src/data/bgTerminals.ts`). A terminal is owned by the chat that started
+  it and listed under its owner (the parent chat for a sub-agent's).
+  `backend::close` (clear or delete) kills a chat's processes and drops its
+  terminals; the app's exit hook kills every process.
+- The exit notice: `terminal_tools::watch_exit` waits on a `shell`
+  background terminal's end and hands `exit_notice` (its status line and
+  the last 4,000 characters of its plain output) to the chat's backend as a
+  `BackgroundResult` (`Backend::deliver_background_result`, which sub-agent
+  results use too). The native backend waits for any turn in flight
+  (`chat::await_idle`), records a `terminal_exited` tool entry and runs a
+  turn nobody typed; the ACP backend records the same entry and sends the
+  agent a prompt. `stop_terminal`, `backend::close` and app exit
+  `silence()` a terminal first, so it ends without a notice. The frontend
+  banner is `chat/components/banners/BackgroundCommandsBanner.tsx`.
+- The agent-facing tools are in `tools/terminal_tools.rs`, shared by the
+  native agent and the MCP bridge. `read_terminal`'s text is
+  `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a
+  line redrawn with `\r` kept as its last state.
+- ACP terminals (`src-tauri/src/acp/terminals.rs`): the client advertises
+  `clientCapabilities.terminal`; `terminal/create` starts a background
+  terminal (origin `acp`, in the request's `cwd` or the chat's checkout,
+  with its `env`), `terminal/output` returns the plain text cut to the
+  request's `outputByteLimit`, `terminal/wait_for_exit` answers from its own
+  task once the process ends (a request handler blocks the connection's
+  dispatch loop, and a server may never exit), `terminal/kill` stops it,
+  and `terminal/release` stops it and stops answering for it while it stays
+  listed. A terminal only answers the session that created it. When the
+  connection ends, every terminal it created is released.

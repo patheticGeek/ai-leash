@@ -455,7 +455,12 @@ pub fn stop_action_cmd(
 /// run too. Errors if the run is gone (the Action was run again or deleted).
 #[tauri::command]
 pub fn run_snapshot(state: State<AppState>, run_id: String) -> Result<RunOutputChunk, String> {
-    let run = state.runs.by_id(&run_id).ok_or("no such run")?;
+    // An agent's background terminal's run, or an Action's.
+    let run = state
+        .bg_terminals
+        .run(&run_id)
+        .or_else(|| state.runs.by_id(&run_id))
+        .ok_or("no such run")?;
     let run = run.lock().unwrap();
     Ok(run.chunk_since(None))
 }

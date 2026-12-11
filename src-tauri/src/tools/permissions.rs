@@ -30,6 +30,21 @@ struct PermissionRequest {
     reason: Option<String>,
 }
 
+tokio::task_local! {
+    /// Set while a tool call relayed from an ACP agent runs
+    /// (`approved_by_agent`).
+    static APPROVED_BY_AGENT: ();
+}
+
+/// Runs `call`, a tool call an ACP agent made through the MCP bridge,
+/// without our own permission prompt: the agent already asked the user
+/// (`session/request_permission`) or not, as its selected mode says, before
+/// it called the tool. Asking again would double every prompt and ignore
+/// the agent's mode.
+pub(crate) async fn approved_by_agent<F: std::future::Future>(call: F) -> F::Output {
+    APPROVED_BY_AGENT.scope((), call).await
+}
+
 pub(crate) async fn request_permission(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -51,7 +66,9 @@ pub(crate) async fn request_permission_with_reason(
     detail: String,
     reason: Option<String>,
 ) -> bool {
-    if state.permission_bypass.lock().unwrap().contains(session_id) {
+    if state.permission_bypass.lock().unwrap().contains(session_id)
+        || APPROVED_BY_AGENT.try_with(|_| ()).is_ok()
+    {
         return true;
     }
     let id = Uuid::new_v4().to_string();
@@ -90,6 +107,19 @@ pub(crate) async fn request_permission_with_reason(
 /// `store.ts`) is keyed by `sessionId`, not `id`, so the event only needs to
 /// carry `id` — the store already knows how to find which session's entry
 /// that belongs to.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_calls_relayed_from_an_agent_count_as_approved() {
+        assert!(APPROVED_BY_AGENT.try_with(|_| ()).is_err());
+        let inside = approved_by_agent(async { APPROVED_BY_AGENT.try_with(|_| ()).is_ok() }).await;
+        assert!(inside);
+        assert!(APPROVED_BY_AGENT.try_with(|_| ()).is_err());
+    }
+}
+
 #[tauri::command]
 pub fn respond_permission(
     app: AppHandle,

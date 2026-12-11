@@ -82,10 +82,17 @@ async fn handle_connection(app: AppHandle, stream: TcpStream, token: String) {
 }
 
 /// The tool names this bridge is willing to relay from an ACP subprocess —
-/// deliberately not the full native tool set (no `read_file`/`shell`/etc,
+/// deliberately not the full native tool set (no `read_file`/`edit_file`,
 /// which the ACP agent already has its own equivalents for as a normal ACP
-/// client).
+/// client). The terminal tools are relayed: an agent's own shell runs out
+/// of the user's sight, while `shell`'s background terminals show above
+/// the composer.
 const RELAYED_TOOLS: &[&str] = &[
+    "shell",
+    "read_terminal",
+    "write_terminal",
+    "stop_terminal",
+    "list_terminals",
     "spawn_sub_agent",
     "list_sub_agents",
     "read_sub_agent",
@@ -158,7 +165,8 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         mode_value: None,
         native: session.native,
     });
-    match tools::execute_tool(
+    // The agent applied its own permission mode before calling us.
+    match tools::approved_by_agent(tools::execute_tool(
         app,
         &state,
         &req.session_id,
@@ -166,7 +174,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         &backend,
         &req.name,
         &req.arguments,
-    )
+    ))
     .await
     {
         Ok(result) => BridgeResponse::Ok { result },
@@ -176,7 +184,14 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::bind;
+    use super::{bind, RELAYED_TOOLS};
+
+    #[test]
+    fn every_terminal_tool_is_relayed() {
+        for tool in crate::tools::terminal_tools::TERMINAL_TOOLS {
+            assert!(RELAYED_TOOLS.contains(tool), "{tool}");
+        }
+    }
 
     /// Regression test for a real startup panic: tokio refuses (as of
     /// tokio-rs/tokio#7172) to register a still-blocking-mode socket with
