@@ -113,19 +113,21 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   respace it further; build each surface from its Astryx template and keep the
   template's frame, gaps and padding. The other theme edits are chrome text on
   the 12px scale step (tabs, small buttons/inputs/selectors), sidebar
-  text at 14px (`side-nav-item` font-size and `--text-supporting-size` on
-  `side-nav-section`, #55) and sidebar rows (`side-nav-item`: secondary
+  rows at 14px (`side-nav-item` font-size, #55) under 12px section titles at
+  weight 500 (`--text-supporting-size` and `--font-weight-semibold` on
+  `side-nav-section`, Task 130) and sidebar rows (`side-nav-item`: secondary
   text at weight 500, primary when selected or hovered, #48). The
   sidebar's ghost "More projects"/"Show all" buttons are muted via
   `xstyle` in `LeftBar.tsx`, since the theme can't target buttons only
   inside the side nav; likewise the flat layout's two-line chat rows
   (Astryx `Item`, not `SideNavItem`) copy the side-nav-item look with
   `Text` + `xstyle` there, as an `item` theme change would be app-wide; and
-  open chat/task title rows set primary text at rest with `xstyle`
-  (`chatTitle`/`rowLabel`, Task 130), since the theme has one `side-nav-item`
-  part for every row and can't target the nested chat rows apart from
-  project names, Overview and the menu rows, which keep the theme's
-  secondary tone — change the theme only through `astryx
+  open chat/task title rows set primary text at rest, and metadata and done
+  chats a muted third tone (`MUTED_TEXT`, a `color-mix` of the secondary and
+  disabled tokens), with `xstyle` (Task 130), since the theme has one
+  `side-nav-item` part for every row and can't target the nested chat rows
+  apart from project names, Overview and the menu rows, which keep the
+  theme's secondary tone — change the theme only through `astryx
   experimental theme editor`, with a reason from Astryx's docs.
   The theme is `ai-leash` (`themes/ai-leash/` is the editor's source,
   `themes/ai-leash/ai-leash.settings.json` its checked settings;

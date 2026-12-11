@@ -133,21 +133,32 @@ Ordered: when two conflict, the earlier one wins.
 
 ### Sidebar rows
 
-- Text hierarchy by colour and size, never weight: an open chat's or
-  task's title is `primary` text at rest, the brightest thing in the
-  sidebar. Everything around it sits behind in `secondary`: project names,
-  Overview, the menu rows, section titles, Settings, and Done rows (quieter
-  than open chats, but the same row). Metadata (the reply age, counts, the
-  flat layout's project · branch line) is `secondary` one step down, at
-  12px. Selected and hovered rows stand out by the theme's fill.
+- Text hierarchy by colour and size, never weight — three tones, two sizes:
+  1. **Primary, 14px:** an open chat's or task's title, even at rest — the
+     brightest thing in the sidebar, since chats are what you came for.
+  2. **Secondary, 14px:** navigation around them — project names, Overview,
+     the menu rows, Settings, the Done header. **Secondary, 12px:** section
+     titles (Projects, Chats), labels over their lists, not rows.
+  3. **Muted, 12px:** metadata — reply ages, the Done count, the flat
+     rows' project · branch line, More projects / Show all. Done chats take
+     the muted tone at 14px: kept, not current. The muted tone is
+     `MUTED_TEXT`, halfway from `secondary` to `disabled` (`color-mix` of the
+     two tokens), the theme having no third text colour.
+  Selected and hovered rows stand out by the theme's fill, and a muted row
+  turns primary when pointed at or opened.
+- Status colour only where something needs you or is running (the blue
+  timer, a spinner, the amber attention icons). No counts on navigation
+  rows: the Overview rows used to carry in-progress/review badges, which
+  competed with the chats for attention; the board shows them.
 - The theme sets the `secondary` tone for every `side-nav-item` and can't
-  target nested rows, so the chat rows set `primary` themselves with
-  `xstyle` (`chatTitle` and `rowLabel` in `LeftBar.tsx`). Don't add more
-  per-row colours; a change to every row goes through the theme.
+  target nested rows, so the chat rows, metadata and done chats set their
+  tone themselves with `xstyle` (`chatTitle`, `rowLabel`, `muted`,
+  `doneTitle` in `LeftBar.tsx`). Don't add more per-row colours; a change
+  to every row goes through the theme.
 - A chat row's end shows its status, one at a time: the blue working timer
   while a turn runs, otherwise how long ago the agent last replied (`5m`,
-  `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in
-  `secondary`. Relative ages tick on the one shared minute clock
+  `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in the
+  muted tone. Relative ages tick on the one shared minute clock
   (`useMinuteClock`), never a timer per row; the hover card gives the exact
   time.
 - A Done row is the same `ConversationRow` as an open one: same title
@@ -220,8 +231,8 @@ Use the stock variants only, by role:
   row. ⌃ on Linux/Windows, ⌘ on macOS — the registry handles it.
 - Key badges are ghost keycaps: transparent, a thin
   `--color-border-emphasized` border all round, `--color-text-secondary`
-  text, at a fixed 12px (not the supporting size, which the sidebar raises
-  to 14px), so a badge stays a step smaller than the label beside it.
+  text, at a fixed 12px (not the supporting size, which varies by
+  surface), so a badge stays a step smaller than the label beside it.
   That's the theme's `kbd-key` part — don't restyle a `Kbd` locally.
 - Show modifier keys as symbols (⌃ ⌘ ⇧ ⌥) via `kbdKeys`: pass
   `kbdKeys(keys)` to every `Kbd`, and `formatShortcut(keys)` for a key in a

@@ -580,11 +580,6 @@ export const aiLeashTheme = {
         }
       }
     },
-    "side-nav-section": {
-      "base": {
-        "--text-supporting-size": "0.875rem"
-      }
-    },
     "tooltip": {
       "base": {
         "backgroundColor": "var(--color-background-popover)",
@@ -601,6 +596,12 @@ export const aiLeashTheme = {
         "color": "var(--color-text-secondary)",
         "fontSize": "0.75rem",
         "lineHeight": "1rem"
+      }
+    },
+    "side-nav-section": {
+      "base": {
+        "--text-supporting-size": "0.75rem",
+        "--font-weight-semibold": "500"
       }
     }
   },

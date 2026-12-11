@@ -1,5 +1,4 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -39,7 +38,6 @@ import {
   sizeVars,
   spacingVars,
   textSizeVars,
-  typeScaleVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { listen } from "@tauri-apps/api/event";
@@ -69,12 +67,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  type BoardSummary,
-  STATUS_LABELS,
-  useBoard,
-  useBoardSummaries,
-} from "../data/board";
+import { STATUS_LABELS, useBoard } from "../data/board";
 import { conversationLabel, useConversations } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectLastOpened } from "../data/projects";
@@ -110,6 +103,11 @@ import DeleteConversationDialog from "./DeleteConversationDialog";
 import { pickAndAddProject, startNewThread } from "./projectActions";
 import RemoveProjectDialog from "./RemoveProjectDialog";
 import type { SidebarCollapse } from "./sidebarCollapse";
+
+// The sidebar's third text tone, behind `secondary`: halfway from it to
+// `disabled`, so metadata and done chats recede without going unreadable. The
+// theme has only primary, secondary and disabled text colours.
+const MUTED_TEXT = `color-mix(in oklab, ${colorVars["--color-text-secondary"]}, ${colorVars["--color-text-disabled"]})`;
 
 const styles = stylex.create({
   // The Search button's icon and text at its start and its Ctrl+K badge at
@@ -155,10 +153,18 @@ const styles = stylex.create({
   // target nested rows, so a chat row sets its own colour. Selected and
   // hovered chat rows still stand out by the theme's fill.
   chatTitle: { color: colorVars["--color-text-primary"] },
+  // Metadata — reply ages, counts, the flat rows' project · branch line — in
+  // the muted third tone.
+  muted: { color: MUTED_TEXT },
+  // A done chat: the muted tone, like metadata, until pointed at or opened.
+  doneTitle: {
+    color: { default: MUTED_TEXT, ":hover": colorVars["--color-text-primary"] },
+  },
+  doneTitleOn: { color: colorVars["--color-text-primary"] },
   // A flat-layout chat row's label (an `Item`, not a `SideNavItem`): the
-  // side-nav-section's 14px, primary like `chatTitle`.
+  // interface size (14px, like the rows), primary like `chatTitle`.
   rowLabel: {
-    fontSize: typeScaleVars["--text-supporting-size"],
+    fontSize: textSizeVars["--font-size-base"],
     color: colorVars["--color-text-primary"],
   },
   flatTitle: { minWidth: 0, flexShrink: 1 },
@@ -254,15 +260,15 @@ const styles = stylex.create({
     backgroundImage: `linear-gradient(to top, ${colorVars["--color-background-body"]}, transparent)`,
   },
   scrollFadeShown: { opacity: 1 },
-  // "More projects" / "Show all" / "Show less": muted like an at-rest
-  // sidebar row, primary on hover, one type-scale step (12px) below the rows
-  // so they don't read as another project or chat. The theme can't single
-  // out buttons in the side nav (`editor how "muted ghost buttons in the side
-  // nav"`), so this is the one row that sets it.
+  // "More projects" / "Show all" / "Show less": the muted third tone,
+  // primary on hover, one type-scale step (12px) below the rows so they
+  // don't read as another project or chat. The theme can't single out
+  // buttons in the side nav (`editor how "muted ghost buttons in the side
+  // nav"`), so they set it here.
   showMore: {
     alignSelf: "flex-start",
     color: {
-      default: colorVars["--color-text-secondary"],
+      default: MUTED_TEXT,
       ":hover": colorVars["--color-text-primary"],
     },
     fontSize: textSizeVars["--font-size-sm"],
@@ -291,9 +297,8 @@ const styles = stylex.create({
   revealEnd: { position: "absolute", insetInlineEnd: 0 },
   // A row's status at its end: the working timer or the last reply's age.
   // Never shrinks, so it stays on one line and only the title gives way. One
-  // type-scale step (12px) below the title: it's `supporting` text, but the
-  // side-nav-section raises `--text-supporting-size` to the title's 14px, so
-  // it sets the step itself.
+  // type-scale step (12px) below the title, set here rather than left to
+  // `--text-supporting-size` so it holds outside a side-nav-section too.
   rowStatus: {
     flexShrink: 0,
     fontSize: textSizeVars["--font-size-sm"],
@@ -378,10 +383,9 @@ function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
   return (
     <Text
       type="supporting"
-      color="secondary"
       textWrap="nowrap"
       hasTabularNumbers
-      xstyle={styles.rowStatus}
+      xstyle={[styles.rowStatus, styles.muted]}
     >
       {formatRelativeAge(now / 1000 - lastReplyAt)}
     </Text>
@@ -725,7 +729,7 @@ function ConversationRow({
                     color="secondary"
                     maxLines={1}
                     hasTruncateTooltip={false}
-                    xstyle={styles.projectName}
+                    xstyle={[styles.projectName, styles.muted]}
                   >
                     {projectName}
                   </Text>
@@ -736,7 +740,7 @@ function ConversationRow({
                       color="secondary"
                       maxLines={1}
                       hasTruncateTooltip={false}
-                      xstyle={styles.branchName}
+                      xstyle={[styles.branchName, styles.muted]}
                     >
                       {branchName}
                     </Text>
@@ -760,8 +764,14 @@ function ConversationRow({
             onClick={onClick}
             endContent={hasStatus ? status : undefined}
             actions={actions}
-            // Done rows keep the theme's quieter secondary tone.
-            xstyle={!isDone && styles.chatTitle}
+            // Done rows recede to the muted tone.
+            xstyle={
+              isDone
+                ? isSelected
+                  ? styles.doneTitleOn
+                  : styles.doneTitle
+                : styles.chatTitle
+            }
           />
         );
       }}
@@ -772,28 +782,23 @@ function ConversationRow({
 // A project group's first row, Overview, or (in the flat layout) a row of
 // the Projects section named after its project. It opens the project's
 // board view (the Board and Project chat tabs); that view is its board chat
-// (`chatId`, once it exists), so the row spins while that chat works; the counts are
-// tasks in progress (blue) and waiting for review (amber). Order at the end:
-// counts, then the spinner, then the ⋯ (SideNavItem puts `actions` last).
+// (`chatId`, once it exists), so the row spins while that chat works, before
+// the ⋯ (SideNavItem puts `actions` last). No task counts: they competed with
+// the chat rows' status for attention; the board itself shows them.
 function BoardRow({
   label = "Overview",
-  summary,
   chatId,
   isSelected,
   onClick,
   actions,
 }: {
   label?: string;
-  summary: BoardSummary | undefined;
   chatId: string | undefined;
   isSelected: boolean;
   onClick: () => void;
   actions?: ReactNode;
 }) {
   const { active: generating } = useGenerating(chatId ?? "");
-  const inProgress = summary?.inProgress ?? 0;
-  const review = summary?.review ?? 0;
-  const hasEnd = generating || !!inProgress || !!review;
   return (
     <SideNavItem
       label={label}
@@ -802,26 +807,7 @@ function BoardRow({
       onClick={onClick}
       actions={actions}
       endContent={
-        hasEnd ? (
-          <HStack gap={1.5} vAlign="center">
-            {!!inProgress && (
-              <Badge
-                variant="info"
-                label={inProgress}
-                aria-label={`${inProgress} in progress`}
-              />
-            )}
-            {!!review && (
-              <Badge
-                variant="warning"
-                label={review}
-                aria-label={`${review} in review`}
-              />
-            )}
-            {/* Last, so it reads counts, spinner, then the row's ⋯. */}
-            {generating && <Spinner size="sm" aria-label="Working" />}
-          </HStack>
-        ) : undefined
+        generating ? <Spinner size="sm" aria-label="Working" /> : undefined
       }
     />
   );
@@ -1020,7 +1006,6 @@ export default function LeftBar({
   const recentProjects = useAppStore((s) => s.recentProjects);
   const openConversation = useAppStore((s) => s.openConversation);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
-  const boardSummaries = useBoardSummaries();
   const taskChats = usePreference("sidebarTaskChats");
   const isFlat = usePreference("sidebarLayout") === "flat";
   const setPreferences = useSetPreferences();
@@ -1285,7 +1270,11 @@ export default function LeftBar({
                   onClick={() => setDoneOpen(!isDoneOpen)}
                   aria-description={isDoneOpen ? "Expanded" : "Collapsed"}
                   endContent={
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                    <Text
+                      type="supporting"
+                      hasTabularNumbers
+                      xstyle={styles.muted}
+                    >
                       {doneConversations.length}
                     </Text>
                   }
@@ -1484,9 +1473,6 @@ export default function LeftBar({
                     {({ actions }) => (
                       <BoardRow
                         label={p.name}
-                        summary={boardSummaries.find(
-                          (b) => b.projectRoot === p.path,
-                        )}
                         chatId={boardChat?.id}
                         isSelected={
                           !!boardChat && boardChat.id === activeSessionId
@@ -1511,9 +1497,6 @@ export default function LeftBar({
                 >
                   <VStack gap={1} xstyle={styles.nested}>
                     <BoardRow
-                      summary={boardSummaries.find(
-                        (b) => b.projectRoot === p.path,
-                      )}
                       chatId={boardChat?.id}
                       isSelected={
                         !!boardChat && boardChat.id === activeSessionId

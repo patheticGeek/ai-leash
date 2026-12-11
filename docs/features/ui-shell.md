@@ -70,8 +70,8 @@ open chats without a project, when there are any, and **Projects** lists one
 group per project. Each group holds:
 
 - **Overview** first, which opens that project's
-  [board](./project-board.md) and project chat. It shows how many tasks are in progress (blue) and in
-  review (amber).
+  [board](./project-board.md) and project chat. It spins while the project
+  chat is working; task counts stay on the board.
 - Then the project's conversations, most recent first. Each is one line with
   its title; a chat started for a board task starts with the task's number,
   such as **Task 12 · Fix app colours**. Point at a chat to see a card with its
@@ -111,7 +111,7 @@ The filter button beside **Projects** chooses how chats are listed:
   **Flat list** lists every open chat in one **Chats** section, most recent
   first, whatever its project; point at a chat to see its project.
   **Projects** then lists one **Overview** row per project, named after the
-  project, with its in-progress and review counts and its **⋯** menu.
+  project, with its **⋯** menu.
   However many chats there are, **Projects** keeps room for about three
   rows (or all of them, if there are fewer; **More projects** counts as a
   row) and scrolls inside it; **Chats** takes the rest of the height. In
@@ -160,13 +160,16 @@ conversation's menu to mark it as not done. A done row is the same row as an
 open one — the same title (task chats lead with their task, `Task 12 · …`),
 hover card and reply age — only quieter, and always one line.
 
-The sidebar's text has a clear hierarchy without any bold: open chat and task
-titles are the brightest text (primary, even at rest); project names,
-Overview, the menu rows, section titles, Settings and done chats sit behind
-them in the secondary tone; timers, reply ages, counts and the flat layout's
-project · branch line are secondary and a step smaller. The theme colours
-every sidebar row alike, so the chat rows set their brighter colour
-themselves (`chatTitle`/`rowLabel` in `LeftBar.tsx`). Each conversation has a **⋯**
+The sidebar's text has a clear hierarchy without any bold, in three tones
+and two sizes: open chat and task titles are the brightest text (primary,
+even at rest, 14px); project names, Overview, the menu rows and Settings sit
+behind them in the secondary tone at 14px; section titles (**Projects**,
+**Chats**) are secondary at 12px, labels over their lists; reply ages, the
+Done count, the flat layout's project · branch line, **More projects** /
+**Show all** and done chats are in a third, muted tone (halfway from
+secondary to disabled), metadata at 12px. The theme colours every sidebar
+row alike, so the chat rows and metadata set their tone themselves
+(`chatTitle`, `rowLabel`, `muted`, `doneTitle` in `LeftBar.tsx`). Each conversation has a **⋯**
 menu that appears when you point at it (or right-click it), with **Mark as
 done** and **Delete conversation**. Titles use the whole row; while you
 point at a chat, its **⋯** appears after its timer, which stays whole and
@@ -198,7 +201,7 @@ it shows how long the current turn has been running, stays on one line, and
 is one type-scale step (12px) smaller than the chat's 14px title, in both the
 flat and the grouped layout. On a row that isn't working, the same spot shows
 how long ago the agent last replied — `now`, `5m`, `2h`, `3d`, `2w`, rounded
-down — at the timer's size in the muted secondary tone. It comes from the
+down — at the timer's size in the sidebar's muted tone. It comes from the
 conversation's latest assistant message (`lastReplyAt`, computed by
 `db::conversations::query_conversations`; `updatedAt` also moves on your own
 messages), is refetched when a turn ends, and every row's label ticks on one
