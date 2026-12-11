@@ -21,7 +21,7 @@ import {
   FileDiff,
   FolderX,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useDeferredValue, useState } from "react";
 import { qk } from "../../data/keys";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { api, type GitDiffFile } from "../../lib/tauriApi";
@@ -65,11 +65,6 @@ const styles = stylex.create({
   // because StyleX's types reject a style made only of a custom property.)
   tightCode: { "--spacing-4": spacingVars["--spacing-2"], minWidth: 0 },
 });
-
-// Files open by default while the whole diff is small; past either limit
-// they start closed and you open the ones you want.
-const AUTO_OPEN_FILES = 12;
-const AUTO_OPEN_LINES = 1500;
 
 function Counts({
   additions,
@@ -204,12 +199,6 @@ function FileHunks({ file }: { file: GitDiffFile }) {
   );
 }
 
-// Files open by default while the whole diff is small.
-function opensByDefault(files: GitDiffFile[]): boolean {
-  const totalLines = files.reduce((n, f) => n + f.additions + f.deletions, 0);
-  return files.length <= AUTO_OPEN_FILES && totalLines <= AUTO_OPEN_LINES;
-}
-
 function DiffFiles({
   files,
   checkoutPath,
@@ -252,20 +241,22 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
     const saved = localStorageJson.read<unknown>(LS_KEYS.diffSource, null);
     return isDiffSourceKind(saved) ? saved : "uncommitted";
   });
+  // The selector shows a pick at once; the (possibly large) list for it
+  // renders behind, interruptibly, so the click never waits on it.
+  const shownSource = useDeferredValue(source);
   const diff = useQuery({
-    queryKey: qk.gitDiff(checkoutPath, source),
-    queryFn: () => api.gitDiff(checkoutPath, { kind: source }),
+    queryKey: qk.gitDiff(checkoutPath, shownSource),
+    queryFn: () => api.gitDiff(checkoutPath, { kind: shownSource }),
   });
   const files = diff.data?.files ?? [];
-  // Only files whose open state was toggled (one by one or all at once);
-  // the rest follow `opensByDefault`. Cleared when the source changes, so a
-  // different comparison starts with its own open files.
+  // Files start closed (a closed file mounts no code block, so a big diff
+  // stays cheap); this holds the ones opened, one by one or all at once.
+  // Cleared when the source changes.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const openByDefault = opensByDefault(files);
-  const isOpen = (file: GitDiffFile) => toggled[file.path] ?? openByDefault;
+  const isOpen = (file: GitDiffFile) => toggled[file.path] ?? false;
   // Collapse all while any file is open; expand all only once none is.
   const anyOpen = files.some(isOpen);
-  const sourceDef = DIFF_SOURCES.find((s) => s.value === source);
+  const sourceDef = DIFF_SOURCES.find((s) => s.value === shownSource);
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
 

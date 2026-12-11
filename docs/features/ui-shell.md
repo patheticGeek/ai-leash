@@ -417,9 +417,9 @@ where a rename came from; hover the letter to see whether it's staged), the
 it: all its hunks, `@@` lines included, in one syntax-highlighted block in
 the app's code colours. Binary
 files and very large diffs (over 3,000 lines) are listed with their counts
-but not shown. Files start open while the whole diff is small (up to 12
-files and 1,500 changed lines), closed otherwise; a closed file costs
-nothing to show.
+but not shown. Every file starts closed, whatever the comparison; a
+closed file costs nothing to show. Picking another comparison updates the
+selector at once and loads its list behind it.
 
 The diff refreshes on its own at the same moments as the **Files** tab's git
 status: files changing, git operations and a turn ending. Your last choice
