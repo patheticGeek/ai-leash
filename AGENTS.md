@@ -120,7 +120,12 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   `xstyle` in `LeftBar.tsx`, since the theme can't target buttons only
   inside the side nav; likewise the flat layout's two-line chat rows
   (Astryx `Item`, not `SideNavItem`) copy the side-nav-item look with
-  `Text` + `xstyle` there, as an `item` theme change would be app-wide — change the theme only through `astryx
+  `Text` + `xstyle` there, as an `item` theme change would be app-wide; and
+  open chat/task title rows set primary text at rest with `xstyle`
+  (`chatTitle`/`rowLabel`, Task 130), since the theme has one `side-nav-item`
+  part for every row and can't target the nested chat rows apart from
+  project names, Overview and the menu rows, which keep the theme's
+  secondary tone — change the theme only through `astryx
   experimental theme editor`, with a reason from Astryx's docs.
   The theme is `ai-leash` (`themes/ai-leash/` is the editor's source,
   `themes/ai-leash/ai-leash.settings.json` its checked settings;

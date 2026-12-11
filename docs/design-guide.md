@@ -131,6 +131,29 @@ Ordered: when two conflict, the earlier one wins.
 - Weight 500 at most; the board has **no bold at all**, titles included.
   Emphasis is colour (`primary` vs `secondary` text) and size.
 
+### Sidebar rows
+
+- Text hierarchy by colour and size, never weight: an open chat's or
+  task's title is `primary` text at rest, the brightest thing in the
+  sidebar. Everything around it sits behind in `secondary`: project names,
+  Overview, the menu rows, section titles, Settings, and Done rows (quieter
+  than open chats, but the same row). Metadata (the reply age, counts, the
+  flat layout's project · branch line) is `secondary` one step down, at
+  12px. Selected and hovered rows stand out by the theme's fill.
+- The theme sets the `secondary` tone for every `side-nav-item` and can't
+  target nested rows, so the chat rows set `primary` themselves with
+  `xstyle` (`chatTitle` and `rowLabel` in `LeftBar.tsx`). Don't add more
+  per-row colours; a change to every row goes through the theme.
+- A chat row's end shows its status, one at a time: the blue working timer
+  while a turn runs, otherwise how long ago the agent last replied (`5m`,
+  `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in
+  `secondary`. Relative ages tick on the one shared minute clock
+  (`useMinuteClock`), never a timer per row; the hover card gives the exact
+  time.
+- A Done row is the same `ConversationRow` as an open one: same title
+  (`conversationLabel`), hover card and status; only its tone and menu
+  differ.
+
 ### Buttons
 
 Use the stock variants only, by role:

@@ -156,7 +156,17 @@ away, and works like any chat there from the agent's next turn.
 Conversations that you have marked as done move into the **Done** group at
 the bottom of the sidebar, which starts folded and shows how many there are.
 Click it to open it and see the most recent ones (**Show all** lists the rest), and use a
-conversation's menu to mark it as not done. Each conversation has a **⋯**
+conversation's menu to mark it as not done. A done row is the same row as an
+open one — the same title (task chats lead with their task, `Task 12 · …`),
+hover card and reply age — only quieter, and always one line.
+
+The sidebar's text has a clear hierarchy without any bold: open chat and task
+titles are the brightest text (primary, even at rest); project names,
+Overview, the menu rows, section titles, Settings and done chats sit behind
+them in the secondary tone; timers, reply ages, counts and the flat layout's
+project · branch line are secondary and a step smaller. The theme colours
+every sidebar row alike, so the chat rows set their brighter colour
+themselves (`chatTitle`/`rowLabel` in `LeftBar.tsx`). Each conversation has a **⋯**
 menu that appears when you point at it (or right-click it), with **Mark as
 done** and **Delete conversation**. Titles use the whole row; while you
 point at a chat, its **⋯** appears after its timer, which stays whole and
@@ -186,7 +196,14 @@ The sidebar can show activity while you are viewing another conversation. A
 blue timer at the end of a chat's row means the agent is still processing it;
 it shows how long the current turn has been running, stays on one line, and
 is one type-scale step (12px) smaller than the chat's 14px title, in both the
-flat and the grouped layout. An
+flat and the grouped layout. On a row that isn't working, the same spot shows
+how long ago the agent last replied — `now`, `5m`, `2h`, `3d`, `2w`, rounded
+down — at the timer's size in the muted secondary tone. It comes from the
+conversation's latest assistant message (`lastReplyAt`, computed by
+`db::conversations::query_conversations`; `updatedAt` also moves on your own
+messages), is refetched when a turn ends, and every row's label ticks on one
+shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
+exact time as **Last reply** in its hover card. An
 amber icon at the start of the row means that conversation is waiting for
 you: a shield to approve a requested action, or a question mark when the
 agent has asked you a question. When chats are grouped by project it sits in the

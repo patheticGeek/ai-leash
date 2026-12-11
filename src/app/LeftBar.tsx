@@ -147,16 +147,20 @@ const styles = stylex.create({
   nested: { contain: "inline-size" },
   // The filter button stays lit while a task-chat filter is on.
   filterOn: { color: colorVars["--color-text-accent"] },
-  // A flat-layout chat row's label (an `Item`, not a `SideNavItem`); the
-  // size is the side-nav-section's 14px, the colours follow side-nav-item.
+  // The sidebar's text hierarchy: an open chat's or task's title is primary
+  // text even at rest, a step brighter than everything around it (project
+  // names, Overview, the menu rows, section titles, Done rows: the theme's
+  // secondary side-nav-item tone; metadata: secondary at 12px). The theme
+  // can't do this: it has one `side-nav-item` part for every row and can't
+  // target nested rows, so a chat row sets its own colour. Selected and
+  // hovered chat rows still stand out by the theme's fill.
+  chatTitle: { color: colorVars["--color-text-primary"] },
+  // A flat-layout chat row's label (an `Item`, not a `SideNavItem`): the
+  // side-nav-section's 14px, primary like `chatTitle`.
   rowLabel: {
     fontSize: typeScaleVars["--text-supporting-size"],
-    color: {
-      default: colorVars["--color-text-secondary"],
-      [stylex.when.ancestor(":hover")]: colorVars["--color-text-primary"],
-    },
+    color: colorVars["--color-text-primary"],
   },
-  rowLabelOn: { color: colorVars["--color-text-primary"] },
   flatTitle: { minWidth: 0, flexShrink: 1 },
   // Holds the title line's room for the ⋯ while it shows. The ⋯ itself can't
   // sit in the title line (that's inside the row's button), so it's laid over
@@ -687,11 +691,11 @@ function ConversationRow({
         return hasProjectLine && !isDone ? (
           <>
             <Item
-              // Styled like a side-nav-item row (the theme's side-nav-item
+              // Styled like a grouped chat row (the theme's side-nav-item
               // settings don't reach Item, and an `item` theme change would
-              // hit every menu and list): 14px weight-500 label, secondary at
-              // rest and primary when hovered or selected; the description a
-              // step smaller, muted: project on the left, branch on the right.
+              // hit every menu and list): 14px weight-500 label in primary
+              // (`chatTitle`); the description a step smaller, muted:
+              // project on the left, branch on the right.
               // The status and ⋯ sit on the title line, so only the title
               // truncates for them and the second line keeps the full width.
               label={
@@ -701,11 +705,7 @@ function ConversationRow({
                     weight="medium"
                     maxLines={1}
                     hasTruncateTooltip={false}
-                    xstyle={[
-                      styles.rowLabel,
-                      styles.flatTitle,
-                      isSelected && styles.rowLabelOn,
-                    ]}
+                    xstyle={[styles.rowLabel, styles.flatTitle]}
                   >
                     {conversationLabel(conversation)}
                   </Text>
@@ -760,6 +760,8 @@ function ConversationRow({
             onClick={onClick}
             endContent={hasStatus ? status : undefined}
             actions={actions}
+            // Done rows keep the theme's quieter secondary tone.
+            xstyle={!isDone && styles.chatTitle}
           />
         );
       }}
