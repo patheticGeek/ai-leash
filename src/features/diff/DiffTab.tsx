@@ -320,10 +320,9 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
                   setToggled({});
                   localStorageJson.write(LS_KEYS.diffSource, v);
                 }}
-                options={DIFF_SOURCES.map(({ value, label, description }) => ({
+                options={DIFF_SOURCES.map(({ value, label }) => ({
                   value,
                   label,
-                  description,
                 }))}
               />
             }
