@@ -509,6 +509,7 @@ export const conversationSlice: StateCreator<
         projectId: currentRoot === projectRoot ? currentProjectId : null,
         title: null,
         updatedAt: nowSeconds(),
+        lastReplyAt: null,
         done: false,
         // Not yet known — this placeholder row is only for the sidebar
         // list; `conversationBackend`/`permissionMode` (seeded from the

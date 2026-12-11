@@ -25,6 +25,13 @@ pub struct ConversationSummary {
     pub project_root: String,
     pub title: Option<String>,
     pub updated_at: i64,
+    /// When the conversation's latest assistant message was written (epoch
+    /// seconds), or `None` before its first reply. Unlike `updated_at`, which
+    /// also moves on the user's own messages and on moving the chat to
+    /// another project, this is only the agent's replies — the sidebar shows
+    /// its age on each idle row. A streamed reply's row is written when it
+    /// starts, so this is the start of the last reply, not its end.
+    pub last_reply_at: Option<i64>,
     /// Whether the conversation has been marked done in the sidebar — see
     /// `set_conversation_done`. Completing a task chat also finishes its task.
     pub done: bool,
@@ -99,7 +106,10 @@ fn query_conversations(
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT c.id, c.project_id, c.project_root, c.title, c.updated_at, c.worktree_path, \
                 c.done, c.backend, c.model, c.effort, c.permission_mode, c.agent_mode, c.role, \
-                t.id, t.number \
+                t.id, t.number, \
+                (SELECT m.created_at FROM messages m \
+                 WHERE m.conversation_id = c.id AND m.role = 'assistant' \
+                 ORDER BY m.id DESC LIMIT 1) \
          FROM conversations c LEFT JOIN tasks t ON t.conversation_id = c.id \
          WHERE {filter} ORDER BY c.updated_at DESC"
     )) else {
@@ -122,6 +132,7 @@ fn query_conversations(
             role: row.get(12)?,
             task_id: row.get(13)?,
             task_number: row.get(14)?,
+            last_reply_at: row.get(15)?,
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
@@ -560,6 +571,40 @@ mod tests {
         let db = Db::open(path);
         assert_eq!(get_conversation(&db, "loose").unwrap().project_id, None);
         assert!(crate::db::list_projects(&db).is_empty());
+    }
+
+    #[test]
+    fn last_reply_at_is_the_latest_assistant_message_only() {
+        let db = temp_db();
+        say(&db, "chat", "/proj/demo");
+        assert_eq!(get_conversation(&db, "chat").unwrap().last_reply_at, None);
+
+        save_message(
+            &db,
+            "chat",
+            "/proj/demo",
+            &ChatMessage {
+                role: "assistant".into(),
+                content: "hello".into(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+        {
+            let conn = db.0.lock().unwrap();
+            conn.execute(
+                "UPDATE messages SET created_at = 100 WHERE conversation_id = 'chat' AND role = 'assistant'",
+                [],
+            )
+            .unwrap();
+        }
+        // A later user message moves `updated_at` but not the last reply.
+        say(&db, "chat", "/proj/demo");
+        let row = get_conversation(&db, "chat").unwrap();
+        assert_eq!(row.last_reply_at, Some(100));
+        assert!(row.updated_at > 100);
+        let json = serde_json::to_value(&row).unwrap();
+        assert_eq!(json["lastReplyAt"], 100);
     }
 
     #[test]

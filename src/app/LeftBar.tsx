@@ -81,8 +81,13 @@ import { useProjectLastOpened } from "../data/projects";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
+import { useMinuteClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
-import { formatDuration } from "../lib/format";
+import {
+  formatDateTime,
+  formatDuration,
+  formatRelativeAge,
+} from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
 import { kbdKeys, SHORTCUTS, withShortcut } from "../lib/shortcuts";
 import { splitSidebarProjects } from "../lib/sidebarProjects";
@@ -280,16 +285,18 @@ const styles = stylex.create({
   // row's label colour (the ⋯ is outside the Item, so the Item can't).
   revealRow: { position: "relative" },
   revealEnd: { position: "absolute", insetInlineEnd: 0 },
-  // The working timer, in the theme's blue (its accent is neutral, so
-  // `color="accent"` would be white). Never shrinks, so it stays on one line
-  // and only the title gives way. One type-scale step (12px) below the
-  // title: it's `supporting` text, but the side-nav-section raises
-  // `--text-supporting-size` to the title's 14px, so it sets the step itself.
-  working: {
-    color: colorVars["--color-text-blue"],
+  // A row's status at its end: the working timer or the last reply's age.
+  // Never shrinks, so it stays on one line and only the title gives way. One
+  // type-scale step (12px) below the title: it's `supporting` text, but the
+  // side-nav-section raises `--text-supporting-size` to the title's 14px, so
+  // it sets the step itself.
+  rowStatus: {
     flexShrink: 0,
     fontSize: textSizeVars["--font-size-sm"],
   },
+  // The working timer, in the theme's blue (its accent is neutral, so
+  // `color="accent"` would be white).
+  working: { color: colorVars["--color-text-blue"] },
   attention: { flexShrink: 0, display: "inline-flex" },
   // The row's hover card: wide enough for a long title or path to wrap
   // over a few lines rather than one per word.
@@ -351,11 +358,41 @@ function ElapsedTime({ conversationId }: { conversationId: string }) {
       type="supporting"
       textWrap="nowrap"
       hasTabularNumbers
-      xstyle={styles.working}
+      xstyle={[styles.rowStatus, styles.working]}
     >
       {formatDuration((now - startedAtMs) / 1000)}
     </Text>
   );
+}
+
+// How long ago the agent last replied ("5m", "2h", "3d"), where an idle row
+// would show the working timer: the timer's size, in the muted secondary
+// tone. Every row reads the one shared minute clock (`useMinuteClock`), so
+// the labels tick together without a timer each.
+function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
+  const now = useMinuteClock();
+  return (
+    <Text
+      type="supporting"
+      color="secondary"
+      textWrap="nowrap"
+      hasTabularNumbers
+      xstyle={styles.rowStatus}
+    >
+      {formatRelativeAge(now / 1000 - lastReplyAt)}
+    </Text>
+  );
+}
+
+// A chat row's end status: the working timer while a turn runs, otherwise
+// the last reply's age, or nothing before the first reply.
+function RowStatus({ conversation }: { conversation: ConversationSummary }) {
+  const { active, startedAtMs } = useGenerating(conversation.id);
+  if (active && startedAtMs != null) {
+    return <ElapsedTime conversationId={conversation.id} />;
+  }
+  if (conversation.lastReplyAt == null) return null;
+  return <ReplyAge lastReplyAt={conversation.lastReplyAt} />;
 }
 
 // A warning icon at the start of a chat row saying what the chat needs from
@@ -481,6 +518,11 @@ function ConversationHoverCard({
             <Text xstyle={styles.hoverCardText}>{branchName}</Text>
           </MetadataListItem>
         )}
+        {conversation.lastReplyAt != null && (
+          <MetadataListItem label="Last reply">
+            <Text>{formatDateTime(conversation.lastReplyAt * 1000)}</Text>
+          </MetadataListItem>
+        )}
       </MetadataList>
       {conversation.taskId && conversation.projectRoot && (
         <HoverCardTask
@@ -570,23 +612,28 @@ function RevealRow({
 // In the flat layout (`hasProjectLine`) the row adds a second line,
 // project · branch, since no project group header says which project it's
 // from. `SideNavItem` takes a string label only, so that row is Astryx's
-// two-line `Item` instead.
+// two-line `Item` instead. A Done row (`isDone`, the Done group) is the same
+// row — title, hover card, status — with "Mark as not done" in its menu, and
+// stays one line in the secondary tone so it reads quieter than open chats.
 function ConversationRow({
   conversation,
   projectName,
   hasProjectLine,
   isSelected,
+  isDone = false,
   onClick,
   onDelete,
-  onMarkDone,
+  onToggleDone,
 }: {
   conversation: ConversationSummary;
   projectName: string;
   hasProjectLine: boolean;
   isSelected: boolean;
+  isDone?: boolean;
   onClick: () => void;
   onDelete: () => void;
-  onMarkDone: () => void;
+  // Mark as done, or (`isDone`) as not done.
+  onToggleDone: () => void;
 }) {
   // Live — same watcher-backed hook `CheckoutBar` uses, so a branch switch
   // made from there (or from outside the app entirely) shows up here too.
@@ -599,6 +646,10 @@ function ConversationRow({
     : conversation.projectRoot
       ? "Project checkout"
       : "Home folder";
+  // Only while there's something to show: an empty end slot still adds a
+  // row gap.
+  const hasStatus =
+    (active && startedAtMs != null) || conversation.lastReplyAt != null;
   return (
     <RevealRow
       menuLabel="Conversation options"
@@ -611,11 +662,17 @@ function ConversationRow({
         />
       }
       items={[
-        {
-          label: "Mark as done",
-          icon: <Check size={14} />,
-          onClick: onMarkDone,
-        },
+        isDone
+          ? {
+              label: "Mark as not done",
+              icon: <Undo2 size={14} />,
+              onClick: onToggleDone,
+            }
+          : {
+              label: "Mark as done",
+              icon: <Check size={14} />,
+              onClick: onToggleDone,
+            },
         { type: "divider" },
         {
           label: "Delete conversation",
@@ -626,8 +683,8 @@ function ConversationRow({
       ]}
     >
       {({ actions, isRevealed }) => {
-        const status = <ElapsedTime conversationId={conversation.id} />;
-        return hasProjectLine ? (
+        const status = <RowStatus conversation={conversation} />;
+        return hasProjectLine && !isDone ? (
           <>
             <Item
               // Styled like a side-nav-item row (the theme's side-nav-item
@@ -701,57 +758,11 @@ function ConversationRow({
             icon={<ChatAttention conversationId={conversation.id} inIndent />}
             isSelected={isSelected}
             onClick={onClick}
-            // Only while it runs: an empty end slot still adds a row gap.
-            endContent={active && startedAtMs != null ? status : undefined}
+            endContent={hasStatus ? status : undefined}
             actions={actions}
           />
         );
       }}
-    </RevealRow>
-  );
-}
-
-// Done conversations only show their title and a way back — see `LeftBar`'s
-// Done group.
-function DoneConversationRow({
-  conversation,
-  isSelected,
-  onClick,
-  onDelete,
-  onUndo,
-}: {
-  conversation: ConversationSummary;
-  isSelected: boolean;
-  onClick: () => void;
-  onDelete: () => void;
-  onUndo: () => void;
-}) {
-  return (
-    <RevealRow
-      menuLabel="Conversation options"
-      items={[
-        {
-          label: "Mark as not done",
-          icon: <Undo2 size={14} />,
-          onClick: onUndo,
-        },
-        { type: "divider" },
-        {
-          label: "Delete conversation",
-          icon: <Trash2 size={14} />,
-          variant: "destructive",
-          onClick: onDelete,
-        },
-      ]}
-    >
-      {({ actions }) => (
-        <SideNavItem
-          label={conversation.title || "New conversation"}
-          isSelected={isSelected}
-          onClick={onClick}
-          actions={actions}
-        />
-      )}
     </RevealRow>
   );
 }
@@ -1215,7 +1226,7 @@ export default function LeftBar({
       isSelected={c.id === activeSessionId}
       onClick={() => openConversation(c.id)}
       onDelete={() => setPendingDelete(c)}
-      onMarkDone={() => finishConversation(c.id)}
+      onToggleDone={() => finishConversation(c.id)}
     />
   );
 
@@ -1280,13 +1291,20 @@ export default function LeftBar({
                   {(collapse.isCollapsed || isDoneOpen) && (
                     <VStack gap={1} xstyle={[styles.nested, styles.doneList]}>
                       {visibleDoneConversations.map((c) => (
-                        <DoneConversationRow
+                        <ConversationRow
                           key={c.id}
                           conversation={c}
+                          projectName={
+                            c.projectRoot
+                              ? projectName(c.projectRoot)
+                              : "No project"
+                          }
+                          hasProjectLine={false}
                           isSelected={c.id === activeSessionId}
+                          isDone
                           onClick={() => openConversation(c.id)}
                           onDelete={() => setPendingDelete(c)}
-                          onUndo={() => setConversationDone(c.id, false)}
+                          onToggleDone={() => setConversationDone(c.id, false)}
                         />
                       ))}
                       {doneConversations.length > DEFAULT_VISIBLE_DONE && (
