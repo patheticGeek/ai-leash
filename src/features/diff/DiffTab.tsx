@@ -91,9 +91,9 @@ function Counts({
 }
 
 // A file's row, in the Sub agents tab's compact `ListItem` shape: its
-// change letter (its kind and staging on hover), name (its full path, and
-// where a rename came from, on hover) with its folder on one line
-// underneath, +/- counts, an open-in-editor icon and the expand chevron on
+// change letter (its kind and staging on hover), its checkout-relative
+// path on one line (in full, with where a rename came from, on hover), +/-
+// counts, an open-in-editor icon and the expand chevron on
 // the same line. Clicking the row opens or closes its hunks below it.
 function FileRow({
   file,
@@ -115,7 +115,7 @@ function FileRow({
     file.staging === "partly"
       ? `${marker.label} (partly staged)`
       : marker.label;
-  const { name, dir, rel } = splitPath(checkoutPath, file.path);
+  const { name, rel } = splitPath(checkoutPath, file.path);
   const fullPath = file.origPath
     ? `${rel} (from ${splitPath(checkoutPath, file.origPath).rel})`
     : rel;
@@ -141,10 +141,9 @@ function FileRow({
         }
         label={
           <Tooltip content={fullPath} hasHoverIndication={false}>
-            <Text maxLines={1}>{name}</Text>
+            <Text maxLines={1}>{rel}</Text>
           </Tooltip>
         }
-        description={dir || undefined}
         endContent={
           <HStack gap={1} vAlign="center">
             <Counts additions={file.additions} deletions={file.deletions} />

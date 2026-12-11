@@ -112,7 +112,9 @@ Ordered: when two conflict, the earlier one wins.
   theme (One Dark etc.) or hard-code token colours; change the palette in
   the theme and every surface follows. Diffs are Astryx `CodeBlock` with
   `isDiff` and the file's language (the Diff tab, one block per file), not
-  a hand-rolled line renderer. Markdown source in the editor shows
+  a hand-rolled line renderer. A hunk's `@@` line starts in the +/-
+  column, through the one diff rule in `src/index.css` (CodeBlock has no
+  prop for it). Markdown source in the editor shows
   hierarchy the same way the app does: prose in `secondary`, headings and
   bold in `primary` (headings stepped by size, weight 500), marks dimmed.
   Rendered Markdown (`ui/Markdown.tsx`, chat and file Preview) does the

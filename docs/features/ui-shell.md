@@ -410,9 +410,9 @@ all when none is. An open file's row stays pinned at the top while its diff
 scrolls past, and the diff's text can be selected and copied.
 Files are listed as compact rows, like **Sub agents**: the change letter
 (the same **M**/**A**/**U**/**R**/**D** markers as **Files**), the file
-name with its folder on one line underneath (hover the name for its full
-path and where a rename came from; hover the letter to see whether it's
-staged), the +/- counts, an open icon that opens the file in the editor
+path on one line (hover it for the whole path when it's cut short, and
+where a rename came from; hover the letter to see whether it's staged), the
++/- counts, an open icon that opens the file in the editor
 (not for a deleted file) and a chevron. Click a row to show its diff below
 it: all its hunks, `@@` lines included, in one syntax-highlighted block in
 the app's code colours. Binary

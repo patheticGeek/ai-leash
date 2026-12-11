@@ -68,3 +68,17 @@ textarea,
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Diff code blocks (Astryx `CodeBlock` with `isDiff`): start a hunk's `@@`
+   line in the +/- column, not the code column. CodeBlock lays every diff
+   line on a two-column grid (marker, code) and leaves a header row's marker
+   cell empty; drop that cell and let the text span the row. Keys off
+   CodeBlock's `data-diff`/`data-diff-marker` attributes; if an Astryx update
+   renames them this stops matching and the `@@` line is indented again.
+   Assumes no line numbers (a third grid column), which no diff here uses. */
+[data-diff="header"] > [data-diff-marker] {
+  display: none;
+}
+[data-diff="header"] > [data-diff-marker] + * {
+  grid-column: 1 / -1;
+}
