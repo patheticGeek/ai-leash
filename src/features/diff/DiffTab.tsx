@@ -149,9 +149,9 @@ function FileRow({
   );
 }
 
-// An open file's hunks, or why there are none to show.
+// An open file's diff: every hunk, `@@` lines included, in one code block
+// with no header, so the whole file scrolls as one. Or why there's none.
 function FileHunks({ file }: { file: GitDiffFile }) {
-  const language = diffLanguage(file.path);
   let note: string | null = null;
   if (file.isBinary) note = "Binary file, not shown.";
   else if (file.isTooLarge) note = "Too large to show here.";
@@ -163,24 +163,16 @@ function FileHunks({ file }: { file: GitDiffFile }) {
           {note}
         </Text>
       ) : (
-        file.hunks.map((hunk, i) => (
-          <CodeBlock
-            // Hunks have no id of their own; their order is stable per diff.
-            // biome-ignore lint/suspicious/noArrayIndexKey: see above
-            key={i}
-            code={hunk.text}
-            isDiff
-            language={language}
-            title={hunk.header}
-            hasLanguageLabel={false}
-            hasCopyButton={false}
-            isCollapsible
-            collapsibleThreshold={0}
-            size="sm"
-            container="section"
-            width="100%"
-          />
-        ))
+        <CodeBlock
+          code={file.hunks.map((h) => `${h.header}\n${h.text}`).join("\n")}
+          isDiff
+          language={diffLanguage(file.path)}
+          hasLanguageLabel={false}
+          hasCopyButton={false}
+          size="sm"
+          container="section"
+          width="100%"
+        />
       )}
     </VStack>
   );

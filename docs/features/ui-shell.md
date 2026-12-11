@@ -409,8 +409,8 @@ Files are listed as compact rows, like **Sub agents**: the change letter
 name with its folder underneath (plus where a rename came from, and whether
 it's staged), the +/- counts, an open icon that opens the file in the editor
 (not for a deleted file) and a chevron. Click a row to show its diff below
-it: one block per hunk, syntax-highlighted in the app's code colours, each
-of which folds away on its own. Binary
+it: all its hunks, `@@` lines included, in one syntax-highlighted block in
+the app's code colours. Binary
 files and very large diffs (over 3,000 lines) are listed with their counts
 but not shown. Files start open while the whole diff is small (up to 12
 files and 1,500 changed lines), closed otherwise; a closed file costs
