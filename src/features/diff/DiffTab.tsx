@@ -15,6 +15,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ExternalLink,
   FileDiff,
   FolderX,
@@ -155,7 +157,7 @@ function FileHunks({ file }: { file: GitDiffFile }) {
   else if (file.isTooLarge) note = "Too large to show here.";
   else if (file.hunks.length === 0) note = "No line changes (mode only).";
   return (
-    <VStack gap={2} paddingInline={3} paddingBlockEnd={3}>
+    <VStack gap={1} paddingInline={1} paddingBlockEnd={1}>
       {note ? (
         <Text type="supporting" color="secondary">
           {note}
@@ -184,22 +186,29 @@ function FileHunks({ file }: { file: GitDiffFile }) {
   );
 }
 
+// Files open by default while the whole diff is small.
+function opensByDefault(files: GitDiffFile[]): boolean {
+  const totalLines = files.reduce((n, f) => n + f.additions + f.deletions, 0);
+  return files.length <= AUTO_OPEN_FILES && totalLines <= AUTO_OPEN_LINES;
+}
+
 function DiffFiles({
   files,
   checkoutPath,
+  isOpen: isFileOpen,
+  setToggled,
 }: {
   files: GitDiffFile[];
   checkoutPath: string;
+  isOpen: (file: GitDiffFile) => boolean;
+  setToggled: (
+    update: (prev: Record<string, boolean>) => Record<string, boolean>,
+  ) => void;
 }) {
-  // Only files whose open state was toggled; the rest follow the default.
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const totalLines = files.reduce((n, f) => n + f.additions + f.deletions, 0);
-  const openByDefault =
-    files.length <= AUTO_OPEN_FILES && totalLines <= AUTO_OPEN_LINES;
   return (
     <VStack gap={0}>
       {files.map((file, i) => {
-        const isOpen = toggled[file.path] ?? openByDefault;
+        const isOpen = isFileOpen(file);
         return (
           <VStack key={file.path} gap={0}>
             {i > 0 && <Divider />}
@@ -230,6 +239,13 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
     queryFn: () => api.gitDiff(checkoutPath, { kind: source }),
   });
   const files = diff.data?.files ?? [];
+  // Only files whose open state was toggled (one by one or all at once);
+  // the rest follow `opensByDefault`. Cleared when the source changes, so a
+  // different comparison starts with its own open files.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const openByDefault = opensByDefault(files);
+  const isOpen = (file: GitDiffFile) => toggled[file.path] ?? openByDefault;
+  const allOpen = files.length > 0 && files.every(isOpen);
   const sourceDef = DIFF_SOURCES.find((s) => s.value === source);
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
@@ -262,9 +278,14 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
       />
     );
   } else {
-    // Keyed by source: a different comparison starts with its own open
-    // files.
-    body = <DiffFiles key={source} files={files} checkoutPath={checkoutPath} />;
+    body = (
+      <DiffFiles
+        files={files}
+        checkoutPath={checkoutPath}
+        isOpen={isOpen}
+        setToggled={setToggled}
+      />
+    );
   }
 
   return (
@@ -286,6 +307,7 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
                 onChange={(v) => {
                   if (!isDiffSourceKind(v)) return;
                   setSource(v);
+                  setToggled({});
                   localStorageJson.write(LS_KEYS.diffSource, v);
                 }}
                 options={DIFF_SOURCES.map(({ value, label, description }) => ({
@@ -307,6 +329,25 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
                     {files.length === 1 ? "1 file" : `${files.length} files`}
                   </Text>
                   <Counts additions={additions} deletions={deletions} />
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    label={allOpen ? "Collapse all" : "Expand all"}
+                    tooltip={allOpen ? "Collapse all" : "Expand all"}
+                    icon={
+                      <Icon
+                        icon={allOpen ? ChevronsDownUp : ChevronsUpDown}
+                        size="sm"
+                      />
+                    }
+                    onClick={() =>
+                      setToggled(() =>
+                        Object.fromEntries(
+                          files.map((f) => [f.path, !allOpen]),
+                        ),
+                      )
+                    }
+                  />
                 </HStack>
               )
             }

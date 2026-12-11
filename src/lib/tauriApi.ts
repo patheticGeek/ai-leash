@@ -95,10 +95,7 @@ export interface GitStatus {
 
 // What the Diff tab compares (`git_diff.rs`'s `DiffSource`). Tagged, so a
 // later source (the last turn's edits) can carry its own fields.
-export type GitDiffSource =
-  | { kind: "uncommitted" }
-  | { kind: "staged" }
-  | { kind: "branch" };
+export type GitDiffSource = { kind: "uncommitted" } | { kind: "branch" };
 
 export interface GitDiffHunk {
   header: string;

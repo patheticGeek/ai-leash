@@ -394,15 +394,16 @@ the tab chooser (**+**). The selector at the top picks what to compare:
 
 - **Uncommitted changes**: everything not yet committed, staged and
   unstaged, plus new untracked files, against the last commit. A file whose
-  change is (partly) staged says **Staged** or **Partly staged** after its
-  name; pick **Staged changes** to see only those.
-- **Staged changes**: only what's staged for the next commit.
+  change is (partly) staged says **Staged** or **Partly staged** under its
+  name. Staged and unstaged work are shown together on purpose: you usually
+  want to review them as one.
 - **Branch changes**: everything this branch would bring, against where it
   left the default branch (the merge base with `origin/HEAD`'s branch, else
   `main` or `master`), uncommitted work included. The bar names the branch
   compared with. Handy for reviewing a task's worktree before merging it.
 
-The bar also shows how many files changed and the lines added and removed.
+The bar also shows how many files changed and the lines added and removed,
+and a button that expands or collapses every file at once.
 Files are listed as compact rows, like **Sub agents**: the change letter
 (the same **M**/**A**/**U**/**R**/**D** markers as **Files**), the file
 name with its folder underneath (plus where a rename came from, and whether

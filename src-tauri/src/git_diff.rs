@@ -22,14 +22,13 @@ use std::process::Command;
 
 use crate::git_status::FileChange;
 
-/// What to diff. Tagged so later sources can carry their own arguments.
+/// What to diff. Staged and unstaged work are one source, each file
+/// marked with its `Staging`. Tagged so later sources can carry their own arguments.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DiffSource {
     /// Working tree and index vs `HEAD`, plus untracked files.
     Uncommitted,
-    /// Index vs `HEAD`.
-    Staged,
     /// Working tree vs the merge base with the default branch, plus
     /// untracked files: everything this branch would bring.
     Branch,
@@ -102,7 +101,6 @@ fn read_diff(root: &Path, source: DiffSource) -> Result<Option<GitDiff>, String>
     }
     let mut base = None;
     let mut files = match source {
-        DiffSource::Staged => diff_files(root, &["--cached"])?,
         DiffSource::Uncommitted => {
             let head = head_or_empty_tree(root)?;
             let mut files = diff_files(root, &[&head])?;
@@ -578,7 +576,7 @@ Binary files a/img.png and b/img.png differ
     }
 
     #[test]
-    fn uncommitted_staged_and_branch_diffs_of_a_real_repo() {
+    fn uncommitted_and_branch_diffs_of_a_real_repo() {
         let root = temp_repo();
         std::fs::write(root.join("a.txt"), "one\ntwo\n").unwrap();
         std::fs::write(root.join("b.txt"), "b\n").unwrap();
@@ -612,15 +610,6 @@ Binary files a/img.png and b/img.png differ
         assert_eq!((a.additions, a.deletions), (2, 2));
         assert_eq!(uncommitted.files[2].additions, 2);
         assert_eq!(uncommitted.files[2].hunks[0].text, "+new\n+lines");
-
-        let staged = read_diff(&root, DiffSource::Staged).unwrap().unwrap();
-        assert_eq!(
-            names(&staged, &root),
-            [
-                ("a.txt".into(), FileChange::Modified, None),
-                ("b.txt".into(), FileChange::Modified, None),
-            ]
-        );
 
         let branch = read_diff(&root, DiffSource::Branch).unwrap().unwrap();
         assert_eq!(branch.base.as_deref(), Some("main"));
@@ -656,7 +645,7 @@ Binary files a/img.png and b/img.png differ
         std::fs::write(root.join("old.txt"), "same\ncontent\nhere\n").unwrap();
         commit_all(&root, "init");
         git(&root, &["mv", "old.txt", "new.txt"]).unwrap();
-        let diff = read_diff(&root, DiffSource::Staged).unwrap().unwrap();
+        let diff = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
         assert_eq!(diff.files.len(), 1);
         assert_eq!(diff.files[0].change, FileChange::Renamed);
         assert_eq!(

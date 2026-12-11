@@ -2,7 +2,8 @@ import type { GitDiffSource } from "../../lib/tauriApi";
 
 export type DiffSourceKind = GitDiffSource["kind"];
 
-// The Diff tab's selector, in order. A later "Last turn's edits" source is
+// The Diff tab's selector, in order. Staged and unstaged work share one
+// source (each file says which it is): you usually want to see them together. A later "Last turn's edits" source is
 // one more entry here and one more `DiffSource` variant in `git_diff.rs`.
 export const DIFF_SOURCES: {
   value: DiffSourceKind;
@@ -15,12 +16,6 @@ export const DIFF_SOURCES: {
     label: "Uncommitted changes",
     description: "Staged and unstaged, plus new files, vs the last commit",
     emptyText: "The working tree matches the last commit.",
-  },
-  {
-    value: "staged",
-    label: "Staged changes",
-    description: "Only what's staged for the next commit",
-    emptyText: "Nothing is staged.",
   },
   {
     value: "branch",
