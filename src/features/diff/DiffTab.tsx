@@ -90,16 +90,11 @@ function Counts({
   );
 }
 
-const STAGING_LABEL = {
-  staged: "staged",
-  partly: "partly staged",
-  unstaged: null,
-} as const;
-
 // A file's row, in the Sub agents tab's compact `ListItem` shape: its
-// change letter, name, folder (and staging or rename) underneath, +/-
-// counts, an open-in-editor icon and the expand chevron on the same line.
-// Clicking the row opens or closes its hunks below it.
+// change letter (its kind and staging on hover), name (its full path, and
+// where a rename came from, on hover) with its folder on one line
+// underneath, +/- counts, an open-in-editor icon and the expand chevron on
+// the same line. Clicking the row opens or closes its hunks below it.
 function FileRow({
   file,
   checkoutPath,
@@ -114,15 +109,16 @@ function FileRow({
   const openFile = useAppStore((s) => s.openFile);
   const marker = gitMarker({
     change: file.change,
-    isStaged: file.staging === "staged" || file.staging === "partly",
+    isStaged: file.staging === "staged",
   });
-  const { name, dir } = splitPath(checkoutPath, file.path);
-  const staging = file.staging ? STAGING_LABEL[file.staging] : null;
-  const details = [
-    dir || null,
-    file.origPath ? `from ${splitPath(checkoutPath, file.origPath).rel}` : null,
-    staging,
-  ].filter(Boolean);
+  const markerLabel =
+    file.staging === "partly"
+      ? `${marker.label} (partly staged)`
+      : marker.label;
+  const { name, dir, rel } = splitPath(checkoutPath, file.path);
+  const fullPath = file.origPath
+    ? `${rel} (from ${splitPath(checkoutPath, file.origPath).rel})`
+    : rel;
   return (
     <List
       density="compact"
@@ -132,19 +128,23 @@ function FileRow({
       <ListItem
         onClick={onToggle}
         startContent={
-          <Tooltip content={marker.label} hasHoverIndication={false}>
+          <Tooltip content={markerLabel} hasHoverIndication={false}>
             <Text
               type="code"
               size="xsm"
-              aria-label={marker.label}
+              aria-label={markerLabel}
               xstyle={styles[marker.tone]}
             >
               {marker.letter}
             </Text>
           </Tooltip>
         }
-        label={name}
-        description={details.length > 0 ? details.join(" · ") : undefined}
+        label={
+          <Tooltip content={fullPath} hasHoverIndication={false}>
+            <Text maxLines={1}>{name}</Text>
+          </Tooltip>
+        }
+        description={dir || undefined}
         endContent={
           <HStack gap={1} vAlign="center">
             <Counts additions={file.additions} deletions={file.deletions} />

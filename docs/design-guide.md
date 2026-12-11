@@ -87,7 +87,8 @@ Ordered: when two conflict, the earlier one wins.
   (`FileTree.tsx`) is amber for modified, green for added, untracked or
   renamed, red for deleted or conflicted. Its marker letter, name and icon
   take the tone, never the row's background; a folder holding changes
-  gets a neutral `StatusDot`; ignored paths use `disabled` text. Future
+  gets a `StatusDot` in the strongest tone inside it (red over amber over
+  green); ignored paths use `disabled` text. Future
   git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
   than picking their own.
 - Tooltips are popover-coloured (`popover` background, `primary` text,

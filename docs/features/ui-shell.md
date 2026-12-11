@@ -364,8 +364,10 @@ glance what the agent (or you) changed:
 
 A changed file's name and icon take its letter's colour too. Hover a
 letter to see its name, and whether the change is staged. A folder
-that holds changes, however deep, gets a small grey dot, so changes can be
-found with the tree collapsed. A deleted file is no longer on disk, so it
+that holds changes, however deep, gets a small dot, so changes can be
+found with the tree collapsed. The dot takes the colour of the strongest
+change inside: red if anything is deleted or conflicted, else amber if
+anything is modified, else green. A deleted file is no longer on disk, so it
 has no row of its own; its folder still gets the dot. Files and folders git
 ignores are greyed out, but you can still open and browse them.
 (`node_modules`, `target`, `dist` and `.git` stay hidden, as before.)
@@ -393,9 +395,8 @@ worktree or the main checkout, like **Files**), file by file. Open it from
 the tab chooser (**+**). The selector at the top picks what to compare:
 
 - **Uncommitted changes**: everything not yet committed, staged and
-  unstaged, plus new untracked files, against the last commit. A file whose
-  change is (partly) staged says **Staged** or **Partly staged** under its
-  name. Staged and unstaged work are shown together on purpose: you usually
+  unstaged, plus new untracked files, against the last commit. Hover a file's
+  letter to see whether its change is staged, partly staged or not. Staged and unstaged work are shown together on purpose: you usually
   want to review them as one.
 - **Branch changes**: everything this branch would bring, against where it
   left the default branch (the merge base with `origin/HEAD`'s branch, else
@@ -408,8 +409,9 @@ all when none is. An open file's row stays pinned at the top while its diff
 scrolls past, and the diff's text can be selected and copied.
 Files are listed as compact rows, like **Sub agents**: the change letter
 (the same **M**/**A**/**U**/**R**/**D** markers as **Files**), the file
-name with its folder underneath (plus where a rename came from, and whether
-it's staged), the +/- counts, an open icon that opens the file in the editor
+name with its folder on one line underneath (hover the name for its full
+path and where a rename came from; hover the letter to see whether it's
+staged), the +/- counts, an open icon that opens the file in the editor
 (not for a deleted file) and a chevron. Click a row to show its diff below
 it: all its hunks, `@@` lines included, in one syntax-highlighted block in
 the app's code colours. Binary

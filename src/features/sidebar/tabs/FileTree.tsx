@@ -55,8 +55,9 @@ function rowTone(git: GitStatusIndex, path: string): RowTone | undefined {
 }
 
 // A row's git marker at its end: the change's letter for a file (with its
-// name, and whether it's staged, on hover), a neutral dot for a folder
-// holding changes so they can be found with it collapsed.
+// name, and whether it's staged, on hover), a dot for a folder holding
+// changes so they can be found with it collapsed, in the strongest tone of
+// what's inside (red over amber over green).
 function gitEndContent(
   git: GitStatusIndex,
   path: string,
@@ -65,10 +66,11 @@ function gitEndContent(
   // An untracked folder (or one inside it) gets the letter like a file.
   const status = git.fileStatus(path);
   if (!status) {
-    if (!isDir || !git.folderHasChanges(path)) return undefined;
+    const tone = isDir ? git.folderTone(path) : null;
+    if (!tone) return undefined;
     return (
       <StatusDot
-        variant="neutral"
+        variant={tone}
         label="Contains changes"
         tooltip="Contains changes"
       />
