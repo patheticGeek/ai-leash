@@ -392,7 +392,7 @@ folder too and refreshes the status when its `index` or `HEAD` changes.
 
 **Diff** shows what changed in the conversation's checkout (a task's
 worktree or the main checkout, like **Files**), file by file. Open it from
-the tab chooser (**+**). The selector at the top picks what to compare:
+the tab chooser (**+**) or with **Ctrl+Shift+D**. The selector at the top picks what to compare:
 
 - **Uncommitted changes**: everything not yet committed, staged and
   unstaged, plus new untracked files, against the last commit. Hover a file's
@@ -505,6 +505,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+T** | Open a new **Terminal** tab |
 | **Ctrl+Shift+S** | Open the panel's **Sub agents** tab |
 | **Ctrl+Shift+A** | Open the panel's **Actions** tab |
+| **Ctrl+Shift+D** | Open the panel's **[Diff](#diff)** tab |
 | **Ctrl+Shift+C** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
 | **/** | Focus the message box |
 
