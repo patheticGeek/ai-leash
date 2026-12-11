@@ -17,6 +17,7 @@ pub(crate) mod permissions;
 mod schema;
 pub(crate) mod shell_tools;
 pub(crate) mod sub_agent_tools;
+pub(crate) mod terminal_tools;
 
 use crate::backend::Backend;
 use crate::chat_context::AgentBackend;
@@ -173,7 +174,10 @@ pub async fn execute_tool(
         "update_memory" => {
             memory_tools::update_memory(app, state, caller, session_id, &root, args).await
         }
-        "shell" => shell_tools::shell(app, state, caller, session_id, &root, args).await,
+        term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
+            terminal_tools::execute(app, state, caller, session_id, &root, backend, term, args)
+                .await
+        }
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
         }

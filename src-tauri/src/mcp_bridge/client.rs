@@ -4,7 +4,7 @@ use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
 use crate::context;
 use crate::tools::{
     action_tools, attach_project, board_tools, chat_info, guidance, guides, main_chat,
-    memory_tools, needs_project, open_file, sub_agent_tools, ACTION_TOOLS,
+    memory_tools, needs_project, open_file, sub_agent_tools, terminal_tools, ACTION_TOOLS,
 };
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
@@ -173,6 +173,7 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
     if chat.has_project() {
         tools.extend(action_tools::action_defs().into_iter().map(mcp_tool));
     }
+    tools.extend(terminal_tools::terminal_defs().into_iter().map(mcp_tool));
     tools.extend(board_tools::board_defs_for(chat).into_iter().map(mcp_tool));
     if chat.can_attach_to_project() {
         tools.push(mcp_tool(attach_project::attach_to_project_def()));
@@ -322,6 +323,8 @@ fn tools_call_result(
         "update_memory" => update_memory_tool(root, &arguments),
         "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
         | "create_action" | "run_action" | "stop_action" | "list_actions" | "read_action"
+        // Run in the app, where the background terminals live.
+        | "shell" | "read_terminal" | "write_terminal" | "stop_terminal" | "list_terminals"
         // Live from the app: the env-var context is a connect-time snapshot.
         | "chat_info"
         // Needs the app's window to open the file in.
@@ -500,6 +503,9 @@ mod tests {
             .collect();
         assert!(names.contains(&"read_guide"));
         assert!(!names.contains(&"list_skills"));
+        for tool in terminal_tools::TERMINAL_TOOLS {
+            assert!(names.contains(tool), "{tool} offered over the bridge");
+        }
         let req = json!({ "params": { "name": "read_guide", "arguments": { "topic": "board" } } });
         // Port 0: a relayed call would fail, so this proves it's local.
         let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &chat) else {

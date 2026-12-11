@@ -7,6 +7,7 @@ mod mapping;
 mod permissions;
 mod process;
 pub mod rate_limit;
+mod terminals;
 
 use crate::backend::registry::BackendKind;
 use crate::commands;

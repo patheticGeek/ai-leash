@@ -1,6 +1,6 @@
 use super::{paginate_lines, truncate, DEFAULT_READ_LIMIT};
 use crate::acp::AcpBackend;
-use crate::backend::{Backend, NativeBackend, TaskResult};
+use crate::backend::{Backend, BackgroundResult, NativeBackend};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
 use crate::state::{AcpAgentCatalogEntry, AppState};
@@ -224,7 +224,7 @@ fn with_acp_defaults(
 
 /// `parent` is the conversation's own backend: its sub-agents run on its
 /// native provider unless `agent` names an ACP agent, and each one's result
-/// goes back through it (`Backend::deliver_task_result`).
+/// goes back through it (`Backend::deliver_background_result`).
 pub(super) fn spawn_sub_agent(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -406,7 +406,7 @@ pub(super) fn spawn_sub_agent(
     // Every sub-agent always runs fully detached — this call never waits on
     // any of them. Each independently records its own finish and hands its
     // result back to the parent, which reacts with a new turn nobody typed
-    // (see `Backend::deliver_task_result`). Each gets its own fresh cancel
+    // (see `Backend::deliver_background_result`). Each gets its own fresh cancel
     // flag rather than sharing the parent's, since nothing here awaits them
     // together.
     let count = specs.len();
@@ -452,12 +452,13 @@ pub(super) fn spawn_sub_agent(
             drop(link);
 
             parent
-                .deliver_task_result(
+                .deliver_background_result(
                     &app,
                     &session_id,
-                    TaskResult {
-                        sub_session_id,
-                        description,
+                    BackgroundResult {
+                        tool: "sub_agent_result",
+                        arguments: json!({ "sub_session_id": sub_session_id, "description": description }),
+                        header: format!("[Sub-agent \"{description}\" finished]"),
                         result,
                     },
                 )

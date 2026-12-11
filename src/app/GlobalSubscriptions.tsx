@@ -1,5 +1,6 @@
 import { useAcpSessionOptionsListener } from "../data/acpSessionOptions";
 import { useBackendModels, useBackendsListener } from "../data/backends";
+import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { useConversationsListener } from "../data/conversations";
 import { useSubAgentsListener } from "../data/subAgents";
@@ -50,6 +51,7 @@ export default function GlobalSubscriptions() {
   useBoardListener();
   // Always on — keeps every open sub-agent list live off `agent://lifecycle`.
   useSubAgentsListener();
+  useBgTerminalsListener();
   // Always on — keeps each conversation's ACP connection options live off
   // `acp://session-options`.
   useAcpSessionOptionsListener();
