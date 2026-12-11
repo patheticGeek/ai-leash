@@ -264,6 +264,7 @@ pub async fn delete_conversation(
     }
     for id in &ids {
         crate::backend::close(state.inner(), id, true);
+        super::usage::forget(&app, state.inner(), id);
     }
     db::delete_conversation(&state.db, &session_id);
     emit_conversation_changed(&app, &session_id, "deleted");

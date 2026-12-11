@@ -199,6 +199,7 @@ pub fn run() {
             chat::history::set_conversation_done,
             chat::history::set_conversation_backend,
             chat::clear_conversation,
+            chat::usage::get_context_usage,
             chat::history::list_sub_agents,
             chat::history::delete_sub_agent,
             chat::history::list_conversations,

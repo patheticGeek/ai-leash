@@ -64,11 +64,16 @@ pub fn get_acp_session_options(
 /// own since there'd be nothing to set a model on yet.
 #[tauri::command]
 pub async fn set_session_model(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     session_id: String,
     value: String,
 ) -> Result<(), String> {
-    send_set_config(&state, &session_id, ConfigKind::Model, value)
+    send_set_config(&state, &session_id, ConfigKind::Model, value)?;
+    // The new model's window may differ from the one the last usage
+    // figure was measured against.
+    crate::chat::usage::forget_context_length(&app, &state, &session_id);
+    Ok(())
 }
 
 #[tauri::command]

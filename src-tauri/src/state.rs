@@ -171,6 +171,9 @@ pub struct AppState {
     /// edit_file, write_file, list_dir, grep), used to scope AGENTS.md/skills
     /// discovery to subfolders the agent is actually working in.
     pub touched_dirs: Mutex<HashMap<String, HashSet<PathBuf>>>,
+    /// Each conversation's latest context usage, in memory only (gone on
+    /// restart) — see `chat::usage`.
+    pub context_usage: Mutex<HashMap<String, crate::chat::usage::ContextUsage>>,
     /// One async lock per session, held for the duration of any turn (user-
     /// initiated or a background subtask's autonomous resume) so the two can
     /// never run concurrently and interleave writes to the same history.
