@@ -6,14 +6,12 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { createContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BOOT_KEY,
   buildPreviewDocument,
   HEIGHT_KEY,
 } from "./htmlPreviewDocument";
-
-export { isHtmlDocument } from "./htmlPreviewDocument";
 
 // A live, sandboxed render of agent-written HTML (a prototype, a mockup, a
 // small demo) — used by `Markdown`'s ```html blocks and the preview tab.
@@ -40,18 +38,6 @@ export { isHtmlDocument } from "./htmlPreviewDocument";
 // The app's own Tauri IPC also needs an invoke key that only the top
 // frame's init script holds, so a frame that somehow reached the webview's
 // message handler still couldn't call a command.
-
-/** What the transcript's host lets a preview do outside its frame: open it
- * in a tab of its own, save it as a file. Provided by `TabContentHost`, like
- * `RunCommandContext`; without it those buttons just don't show. */
-export interface HtmlPreviewActions {
-  open: (html: string) => void;
-  save: (html: string) => void;
-}
-
-export const HtmlPreviewContext = createContext<HtmlPreviewActions | null>(
-  null,
-);
 
 // How long after a frame `load` its bootstrap's hello may still arrive.
 const BOOT_GRACE_MS = 1000;

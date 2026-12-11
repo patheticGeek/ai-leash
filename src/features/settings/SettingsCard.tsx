@@ -3,6 +3,7 @@
 // title, description, a control in a fixed column, and an optional full-width
 // detail under it. Copied from the template; the row stacks once the panel is
 // 480px wide or less (`settingsPanel` is the container).
+
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon, type IconType } from "@astryxdesign/core/Icon";
@@ -11,24 +12,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Children, type ReactNode } from "react";
+import { settingAnchorId } from "./settingsLayout";
 
 /** Width of a row's control column (selectors, text inputs). */
 export const CONTROL_WIDTH = 192;
 
-/** The DOM id of a card or row with this title, so a hint or a search result
- * can scroll it into view (`SettingsModal`). */
-export function settingAnchorId(title: string): string {
-  return `setting-${title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")}`;
-}
-
 const ROW_STACK = "@container settings-panel (max-width: 480px)";
-
-export const settingsPanel = stylex.create({
-  root: { containerType: "inline-size", containerName: "settings-panel" },
-});
 
 const row = stylex.create({
   line: {

@@ -7,7 +7,7 @@ import { getChatsRoot } from "../../lib/chatsRoot";
 import { useGenerating } from "../../lib/generatingQuery";
 import { type Attachment, api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
-import { UiSendContext } from "../../ui/UiBlock";
+import { UiSendContext } from "../../ui/uiBlockContext";
 import ChatComposer from "./components/composer/ChatComposer";
 import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";

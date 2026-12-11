@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { SquareTerminal } from "lucide-react";
 import type { AcpCommandInfo } from "../../../../lib/tauriApi";
 import { MenuRow } from "../popovers/ComposerMenu";
-import { commandIcon, isLocalCommand } from "../popovers/SlashCommandMenu";
+import { commandIcon, isLocalCommand } from "../popovers/commandIcon";
 
 const styles = stylex.create({
   // A long agent command list scrolls inside the banner instead of pushing

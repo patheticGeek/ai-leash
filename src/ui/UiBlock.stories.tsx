@@ -1,6 +1,7 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import UiBlock, { UiSendContext } from "./UiBlock";
+import UiBlock from "./UiBlock";
+import { UiSendContext } from "./uiBlockContext";
 
 const comparison = [
   { type: "heading", text: "Model comparison" },

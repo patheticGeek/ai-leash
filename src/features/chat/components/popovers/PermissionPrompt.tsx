@@ -12,7 +12,8 @@ import {
 } from "../../../../lib/promptKeys";
 import type { PermissionRequestPayload } from "../../../../lib/tauriApi";
 import { permissionsForSession, useAppStore } from "../../../../store";
-import PromptCard, { ButtonKbd, focusComposerAfterAnswer } from "./PromptCard";
+import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
+import PromptCard, { ButtonKbd } from "./PromptCard";
 
 interface PermissionPromptProps {
   // The oldest request waiting on this project (`permissionForSession`).

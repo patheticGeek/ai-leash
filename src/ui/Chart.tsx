@@ -112,7 +112,7 @@ function compact(n: number): string {
   }).format(n);
 }
 
-export function Chart({
+function Chart({
   kind = "bar",
   labels,
   series,

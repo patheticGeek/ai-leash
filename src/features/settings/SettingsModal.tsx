@@ -43,7 +43,7 @@ import {
   type SearchableSetting,
   settingMatchesSearch,
 } from "./panels";
-import { settingAnchorId, settingsPanel } from "./SettingsCard";
+import { settingAnchorId, settingsPanel } from "./settingsLayout";
 import AboutTab from "./tabs/AboutTab";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
 import ChatSettingsTab from "./tabs/ChatSettingsTab";

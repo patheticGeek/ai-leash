@@ -81,7 +81,8 @@ import NewTaskDialog from "./NewTaskDialog";
 import StartTaskDialog from "./StartTaskDialog";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
 import TaskDetailsDialog from "./TaskDetailsDialog";
-import { EpicToken, STATUS_DOT } from "./TaskMeta";
+import { EpicToken } from "./TaskMeta";
+import { STATUS_DOT } from "./taskColors";
 import { useBoardViewPrefs } from "./useBoardViewPrefs";
 import { useFinishTask } from "./useFinishTask";
 

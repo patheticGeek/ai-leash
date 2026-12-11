@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { formatDuration } from "@/lib/format";
 import type { PanelEntry } from "../../hooks/useChatStream";
-import { activitySummary } from "./toolCalls";
+import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 
 const styles = stylex.create({

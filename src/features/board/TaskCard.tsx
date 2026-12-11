@@ -15,13 +15,12 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { MessageSquare, Play } from "lucide-react";
-import { useEffect, useState } from "react";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
-import { formatDuration } from "../../lib/format";
 import { useGenerating } from "../../lib/generatingQuery";
 import { taskLabel } from "../../lib/taskLabel";
 import type { Epic, Task, TaskStatus } from "../../lib/tauriApi";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
+import { useElapsed } from "./useElapsed";
 
 const styles = stylex.create({
   // The kanban-board template's card, lifts on hover. A pointer rather than
@@ -55,17 +54,6 @@ const styles = stylex.create({
   // The floating clone under the pointer (`DragOverlay`).
   floating: { cursor: "grabbing" },
 });
-
-// How long its chat's turn has been running ("3m 12s"); ticks once a
-// second. Also the task details dialog's "Working for".
-export function useElapsed(startedAtMs: number): string {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, []);
-  return formatDuration(Math.max(0, now - startedAtMs) / 1000);
-}
 
 function Elapsed({ startedAtMs }: { startedAtMs: number }) {
   return (

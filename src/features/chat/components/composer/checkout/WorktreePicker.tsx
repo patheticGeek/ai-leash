@@ -16,11 +16,7 @@ import { CreatePanel, NewBranchFields } from "./CreatePanel";
 import DeletableRow from "./DeletableRow";
 import PickerList from "./PickerList";
 import PickerTrigger from "./PickerTrigger";
-
-export function worktreeLabel(w: GitWorktree): string {
-  if (w.isPrimary) return "primary";
-  return w.path.split(/[\\/]/).filter(Boolean).pop() ?? w.path;
-}
+import { worktreeLabel } from "./worktreeLabel";
 
 const LOCKED_TOOLTIP =
   "The worktree is fixed once the conversation has started";

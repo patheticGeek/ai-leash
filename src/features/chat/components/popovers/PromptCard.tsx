@@ -24,7 +24,6 @@ import {
   promptKeyTarget,
 } from "../../../../lib/promptKeys";
 import { kbdKeys } from "../../../../lib/shortcuts";
-import { useAppStore } from "../../../../store";
 
 // How long a fresh prompt ignores Enter and the number keys. The prompt
 // takes the message box's place, so an Enter meant for the message the user
@@ -83,13 +82,6 @@ export interface PromptQueue {
   index: number;
   count: number;
   onStep: (delta: 1 | -1) => void;
-}
-
-// Sends focus back to the message box once a prompt's been answered and the
-// composer is back in its place (the next frame). Nothing happens if another
-// prompt took its place instead — that one focuses itself.
-export function focusComposerAfterAnswer() {
-  requestAnimationFrame(() => useAppStore.getState().requestComposerFocus());
 }
 
 // Focus is somewhere the user types, outside this card.

@@ -6,9 +6,8 @@ import EffortPickerPopover from "../popovers/EffortPickerPopover";
 import ModelPickerPopover, {
   type PickerOption,
 } from "../popovers/ModelPickerPopover";
-import PermissionModePopover, {
-  ASK_BYPASS_OPTIONS,
-} from "../popovers/PermissionModePopover";
+import PermissionModePopover from "../popovers/PermissionModePopover";
+import { ASK_BYPASS_OPTIONS } from "../popovers/permissionModes";
 
 interface ChatToolbarProps {
   // Model/agent picker. `open` is owned by the caller so "/model" can pop it

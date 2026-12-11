@@ -29,6 +29,7 @@ import {
   type SourcePosition,
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
+import { MentionBadgeContext, RunCommandContext } from "./markdownContexts";
 import UiBlock from "./UiBlock";
 
 // Flattens a rendered node back to the source text it came from.
@@ -40,13 +41,6 @@ function nodeText(node: ReactNode): string {
   }
   return "";
 }
-
-// What the run button on a shell code block does with its command. Provided by
-// whoever hosts the transcript (this file doesn't know about terminals); with
-// no provider, shell blocks just don't get a run button.
-export const RunCommandContext = createContext<
-  ((command: string) => void) | null
->(null);
 
 // The message being rendered, for a ```ui block to tell whether its closing
 // fence has arrived yet (react-markdown runs an unclosed fence to the end).
@@ -62,13 +56,6 @@ function languageOf(children: ReactNode): string | undefined {
     : undefined;
   return /language-(\S+)/.exec(className ?? "")?.[1];
 }
-
-// How an inline `@path` mention (`splitInlineMentions`) is drawn — a
-// badge, supplied by the transcript (this file doesn't know about files or
-// tabs). Only used when `Markdown` is given `mentions`.
-export const MentionBadgeContext = createContext<
-  ((mention: InlineMention) => ReactNode) | null
->(null);
 
 const SHELL_LANGUAGES = new Set(["bash", "sh", "shell", "zsh"]);
 

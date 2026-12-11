@@ -35,18 +35,19 @@ import {
 import { useAppStore } from "../../store";
 import Markdown from "../../ui/Markdown";
 import TakeOverDialog from "../chat/components/TakeOverDialog";
-import AgentFields, { AgentSummary, resolveAgent } from "./AgentFields";
-import { startTaskWith } from "./StartTaskDialog";
-import { useElapsed } from "./TaskCard";
-import { STATUS_DOT } from "./TaskMeta";
+import AgentFields, { AgentSummary } from "./AgentFields";
+import { projectName } from "./projectName";
+import { resolveAgent } from "./resolveAgent";
+import { startTaskWith } from "./startTaskWith";
+import { STATUS_DOT } from "./taskColors";
 import {
   CheckoutSection,
   ModalSection,
-  projectName,
   TaskFieldRow,
   type TaskFields,
   TaskModalFrame,
 } from "./taskModal";
+import { useElapsed } from "./useElapsed";
 
 // The last thing its chat's agent said, re-read whenever a turn ends.
 function useLastReply(conversationId: string | null, isWorking: boolean) {

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type GitWorktree } from "@/lib/tauriApi";
 import { useCurrentGitBranch } from "@/lib/useCurrentGitBranch";
 import BranchPicker from "./BranchPicker";
-import WorktreePicker, { worktreeLabel } from "./WorktreePicker";
+import WorktreePicker from "./WorktreePicker";
+import { worktreeLabel } from "./worktreeLabel";
 
 export interface CheckoutBarProps {
   projectRoot: string;
