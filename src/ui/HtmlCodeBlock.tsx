@@ -10,11 +10,9 @@ import {
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
-import {
-  HtmlPreviewContext,
-  HtmlPreviewFrame,
-  isHtmlDocument,
-} from "./HtmlPreview";
+import { HtmlPreviewFrame } from "./HtmlPreview";
+import { HtmlPreviewContext } from "./htmlPreviewContext";
+import { isHtmlDocument } from "./htmlPreviewDocument";
 
 // The ```html part of `Markdown`'s code blocks: a Preview / Code switch once
 // the block's closing fence has streamed in, opening on the preview when

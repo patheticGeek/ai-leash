@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
 import { WindowControls } from "../../app/TopBar";
 import { type PanelTabKind, useAppStore } from "../../store";
 import { TabBody } from "../tabs/TabContent";
-import { useTabDropArea } from "../tabs/TabDnd";
 import TabStrip from "../tabs/TabStrip";
+import { useTabDropArea } from "../tabs/useTabDnd";
 import TabPicker from "./TabPicker";
 
 const styles = stylex.create({

@@ -6,7 +6,8 @@ import {
   type InlineMention,
   splitInlineMentions,
 } from "../../../../lib/mentions";
-import Markdown, { MentionBadgeContext } from "../../../../ui/Markdown";
+import Markdown from "../../../../ui/Markdown";
+import { MentionBadgeContext } from "../../../../ui/markdownContexts";
 import {
   isOutgoingMessage,
   isSubAgentResult,

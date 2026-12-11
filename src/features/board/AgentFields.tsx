@@ -30,9 +30,8 @@ import EffortPickerPopover from "../chat/components/popovers/EffortPickerPopover
 import ModelPickerPopover, {
   type PickerOption,
 } from "../chat/components/popovers/ModelPickerPopover";
-import PermissionModePopover, {
-  ASK_BYPASS_OPTIONS,
-} from "../chat/components/popovers/PermissionModePopover";
+import PermissionModePopover from "../chat/components/popovers/PermissionModePopover";
+import { ASK_BYPASS_OPTIONS } from "../chat/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../chat/hooks/useChatSession";
 
 // Stands for "unset: fall back to `inheritLabel`" as a real option, so the
@@ -435,14 +434,4 @@ export function AgentSummary({
       ))}
     </MetadataList>
   );
-}
-
-export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
-  return {
-    backendId: task.modelBackendId ?? null,
-    model: task.model ?? null,
-    thinking: task.thinking ?? null,
-    agentMode: task.agentMode ?? null,
-    permissionMode: task.permissionMode ?? null,
-  };
 }

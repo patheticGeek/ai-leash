@@ -78,7 +78,8 @@ import {
 import { conversationLabel, useConversations } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectLastOpened } from "../data/projects";
-import { PriorityBadge, STATUS_DOT } from "../features/board/TaskMeta";
+import { PriorityBadge } from "../features/board/TaskMeta";
+import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { formatDuration } from "../lib/format";

@@ -19,7 +19,7 @@ import { Archive, ArchiveRestore, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useDiscardGuard } from "../../hooks/useDiscardGuard";
 import { api, type Epic } from "../../lib/tauriApi";
-import { EPIC_COLORS, hexTokenColor } from "./TaskMeta";
+import { EPIC_COLORS, hexTokenColor } from "./taskColors";
 
 const COLOR_OPTIONS = EPIC_COLORS.map((c) => ({
   value: c.hex,

@@ -28,9 +28,9 @@ import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
-import { useSortableTab } from "./TabDnd";
 import TopBand from "./TopBand";
 import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
+import { useSortableTab } from "./useTabDnd";
 
 // The highlight sits mid-image and the image is 3x the text's width, so at
 // both ends of the sweep the text only sees flat dim text — the loop restarts

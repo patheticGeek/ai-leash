@@ -18,9 +18,8 @@ import EffortPickerPopover from "../../chat/components/popovers/EffortPickerPopo
 import ModelPickerPopover, {
   type PickerOption,
 } from "../../chat/components/popovers/ModelPickerPopover";
-import PermissionModePopover, {
-  ASK_BYPASS_OPTIONS,
-} from "../../chat/components/popovers/PermissionModePopover";
+import PermissionModePopover from "../../chat/components/popovers/PermissionModePopover";
+import { ASK_BYPASS_OPTIONS } from "../../chat/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../../chat/hooks/useChatSession";
 import { SettingsRow } from "../SettingsCard";
 

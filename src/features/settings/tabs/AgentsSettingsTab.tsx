@@ -41,7 +41,7 @@ import type { BackendConfig, NativeSettings } from "../../../lib/tauriApi";
 import AgentSetupCard, { AddAgentButtons } from "../AgentSetupCard";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 import SplitColumns from "../SplitColumns";
-import { useMakeDefaultBackend } from "./DefaultAgentCard";
+import { useMakeDefaultBackend } from "./useMakeDefaultBackend";
 
 type Kind = BackendConfig["kind"];
 

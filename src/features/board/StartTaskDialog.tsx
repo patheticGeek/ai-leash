@@ -16,29 +16,11 @@ import { useEffect, useState } from "react";
 import { effortForSize } from "../../data/board";
 import { isEdited, useDiscardGuard } from "../../hooks/useDiscardGuard";
 import { taskLabel } from "../../lib/taskLabel";
-import { type AgentDefaults, api, type Task } from "../../lib/tauriApi";
+import type { AgentDefaults, Task } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
-import AgentFields, { resolveAgent } from "./AgentFields";
-
-// Starts `task`'s chat (and worktree) with `agent` — what this dialog's
-// Start does, and the task modals' Start / "Start it right away" with the
-// task's saved settings. Resolves to the chat's id.
-export function startTaskWith(
-  task: Task,
-  agent: AgentDefaults,
-  follow = true,
-): Promise<string> {
-  return api.startTask(task.id, {
-    backendId: agent.backendId ?? undefined,
-    model: agent.model ?? undefined,
-    effort: agent.thinking ?? null,
-    agentMode: agent.agentMode ?? null,
-    bypassPermissions: agent.permissionMode
-      ? agent.permissionMode === "bypass"
-      : undefined,
-    engagedWithProject: follow,
-  });
-}
+import AgentFields from "./AgentFields";
+import { resolveAgent } from "./resolveAgent";
+import { startTaskWith } from "./startTaskWith";
 
 // Picks how to start a task — which agent, model, thinking level and
 // permission its chat runs with, prefilled from the task's saved settings —

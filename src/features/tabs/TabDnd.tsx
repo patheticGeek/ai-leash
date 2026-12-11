@@ -11,12 +11,9 @@ import {
   type DragStartEvent,
   PointerSensor,
   pointerWithin,
-  useDroppable,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import {
@@ -28,6 +25,7 @@ import {
 import { tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { clipTitle, tabIcon } from "./tabKinds";
+import { AREA_PREFIX, isAreaDropId } from "./useTabDnd";
 
 const styles = stylex.create({
   // As big as the tab picked up (DragOverlay sizes itself to it), with no
@@ -46,11 +44,6 @@ const styles = stylex.create({
 // rather than HTML5 drag and drop, which Tauri's native file-drop handling
 // intercepts. The store does the actual moving (`moveTab`); a chat's
 // Agent tab is pinned to the centre.
-
-const AREA_PREFIX = "area:";
-const areaDropId = (area: TabArea) => `${AREA_PREFIX}${area}`;
-const isAreaDropId = (id: string | number) =>
-  String(id).startsWith(AREA_PREFIX);
 
 // Tabs win over the panel they sit in; a panel catches drops anywhere else
 // in it.
@@ -147,27 +140,4 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
       </DragOverlay>
     </DndContext>
   );
-}
-
-/** Makes a whole panel a drop target for tabs dragged in from the other. */
-export function useTabDropArea(area: TabArea) {
-  return useDroppable({ id: areaDropId(area) }).setNodeRef;
-}
-
-// Makes a tab draggable within its strip and into the other area. Spread the
-// result straight onto the `Tab` (it forwards its ref, style and pointer
-// handlers to its button), so no wrapper sits between the TabList and its
-// tabs. Only the pointer listener: the strip's own arrow-key handling stays
-// the keyboard path, and the tab keeps TabList's roving tab stop.
-export function useSortableTab(id: string) {
-  const { setNodeRef, listeners, transform, transition, isDragging } =
-    useSortable({ id });
-  return {
-    ref: setNodeRef,
-    // dnd-kit positions the tab while it's dragged; there's no token for a
-    // live pointer offset.
-    style: { transform: CSS.Translate.toString(transform), transition },
-    ...listeners,
-    isDragging,
-  };
 }

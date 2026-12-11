@@ -28,7 +28,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import {
   Component,
-  createContext,
   memo,
   type ReactNode,
   useContext,
@@ -37,6 +36,7 @@ import {
 } from "react";
 import { type Cell, formatCell, parseUiSpec, type UiNode } from "@/lib/uiSpec";
 import Chart from "./Chart";
+import { UiSendContext } from "./uiBlockContext";
 
 // Renders a ```ui block from an agent's reply (the spec is `lib/uiSpec.ts`)
 // with Astryx components, in place of the fenced code `Markdown` would
@@ -44,15 +44,6 @@ import Chart from "./Chart";
 // invalid block (bad JSON, unknown node, wrong field type) or one that
 // throws while rendering falls back to its raw source with the error above
 // it. Hand-written, as Astryx has no "render this JSON tree" component.
-
-/**
- * Sends a `choices` option's message to the chat as the user's next turn.
- * Provided by the chat panel while a send is possible; with no provider
- * (or `null`, e.g. mid-reply) the options show but are disabled.
- */
-export const UiSendContext = createContext<((message: string) => void) | null>(
-  null,
-);
 
 const styles = stylex.create({
   block: { marginBlock: spacingVars["--spacing-2"], minWidth: 0 },

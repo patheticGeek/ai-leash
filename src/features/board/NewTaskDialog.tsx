@@ -14,12 +14,13 @@ import {
   type TaskAgentSettings,
   type TaskStatus,
 } from "../../lib/tauriApi";
-import AgentFields, { resolveAgent } from "./AgentFields";
-import { startTaskWith } from "./StartTaskDialog";
+import AgentFields from "./AgentFields";
+import { projectName } from "./projectName";
+import { resolveAgent } from "./resolveAgent";
+import { startTaskWith } from "./startTaskWith";
 import {
   CheckoutSection,
   ModalSection,
-  projectName,
   TaskFieldRow,
   type TaskFields,
   TaskModalFrame,

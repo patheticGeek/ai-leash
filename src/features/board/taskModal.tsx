@@ -43,7 +43,9 @@ import type {
 } from "../../lib/tauriApi";
 import { useCopyToClipboard } from "../../lib/useCopyToClipboard";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
-import { EpicToken, PriorityBadge, STATUS_DOT } from "./TaskMeta";
+import { projectName } from "./projectName";
+import { EpicToken, PriorityBadge } from "./TaskMeta";
+import { STATUS_DOT } from "./taskColors";
 
 const MODAL_WIDTH = 1120;
 const RAIL_WIDTH = 320;
@@ -53,10 +55,6 @@ const styles = stylex.create({
   // from any field; it has to fill the dialog like the Layout would.
   form: { flex: 1, minHeight: 0, height: "100%" },
 });
-
-export function projectName(projectRoot: string): string {
-  return projectRoot.split(/[\\/]/).filter(Boolean).pop() ?? projectRoot;
-}
 
 export function TaskModalFrame({
   isOpen,

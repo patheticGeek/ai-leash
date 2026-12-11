@@ -38,11 +38,8 @@ import type {
   ElicitationRequestPayload,
 } from "../../../../lib/tauriApi";
 import { elicitationsForSession, useAppStore } from "../../../../store";
-import PromptCard, {
-  ButtonKbd,
-  focusComposerAfterAnswer,
-  type PromptQueue,
-} from "./PromptCard";
+import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
+import PromptCard, { ButtonKbd, type PromptQueue } from "./PromptCard";
 
 const styles = stylex.create({
   // A one-of choice's validation message (the field status a RadioList
