@@ -13,9 +13,25 @@ export function formatDuration(seconds: number): string {
   return `${total}s`;
 }
 
-// "1.2k" for 1200 — a token count short enough for a tight label.
+// "1.2k", "200k", "1M", "1.5M" — a token count short enough for a tight
+// label. One decimal under 100 of a unit, none above, never a trailing ".0";
+// a value that would round up to 1000 of a unit rolls over to the next one
+// (999,999 is "1M", not "1000k").
 export function formatTokenCount(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+  const units: [number, string][] = [
+    [1_000_000, "M"],
+    [1_000, "k"],
+  ];
+  for (let i = 0; i < units.length; i++) {
+    const [size, suffix] = units[i];
+    if (n < size) continue;
+    const value = n / size;
+    const text = value < 100 ? value.toFixed(1) : value.toFixed(0);
+    // Rounded up into the next unit: 999,999 -> "1000k" becomes "1M".
+    if (Number(text) >= 1000 && i > 0) return formatTokenCount(units[i - 1][0]);
+    return `${text.replace(/\.0$/, "")}${suffix}`;
+  }
+  return String(n);
 }
 
 // "3:05 PM" — a wall-clock time in the user's locale, e.g. when a limit resets.

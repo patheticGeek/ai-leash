@@ -22,7 +22,12 @@ import { createFrameBatcher, type FrameBatcher } from "../../../lib/frameBatch";
 import type { GeneratingState } from "../../../lib/generatingQuery";
 import { pickedMentionsIn } from "../../../lib/mentions";
 import { queryClient } from "../../../lib/queryClient";
-import { type Attachment, api, type FollowNotice } from "../../../lib/tauriApi";
+import {
+  type Attachment,
+  api,
+  type ContextUsagePayload,
+  type FollowNotice,
+} from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 
 export interface SubtaskThread {
@@ -306,19 +311,34 @@ export function useChatStream(
         );
       }),
     );
+    // Context usage: Rust keeps each conversation's latest figure for the
+    // app's lifetime (`chat::usage`), so seed from it — the chat may have
+    // reported usage while it was off screen — then follow the live event.
+    // `null` means the backend dropped it (cleared/deleted). A live event
+    // that lands before the seed resolves is newer, so the seed yields.
+    let usageHeard = false;
+    const applyUsage = (u: ContextUsagePayload | null) =>
+      setUsage(
+        u
+          ? {
+              prompt: u.promptTokens,
+              completion: u.completionTokens,
+              contextLength: u.contextLength,
+            }
+          : null,
+      );
     unlistens.push(
-      listen<{
-        promptTokens: number;
-        completionTokens: number;
-        contextLength?: number;
-      }>(`chat://${sessionId}/usage`, (e) => {
-        setUsage({
-          prompt: e.payload.promptTokens,
-          completion: e.payload.completionTokens,
-          contextLength: e.payload.contextLength,
-        });
+      listen<ContextUsagePayload | null>(`chat://${sessionId}/usage`, (e) => {
+        usageHeard = true;
+        applyUsage(e.payload);
       }),
     );
+    api
+      .getContextUsage(sessionId)
+      .then((u) => {
+        if (!usageHeard && u) applyUsage(u);
+      })
+      .catch(() => {});
     // No `done` handler needed here for `sending` — that's derived from the
     // backend-driven `generating` global state instead (see `ChatPanel.tsx`),
     // which is cleared right alongside `done`/`error` in `run_with_cancellation`.

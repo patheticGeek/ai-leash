@@ -1000,7 +1000,24 @@ This is a snapshot for the latest request, not a lifetime token counter.
 Because the conversation is included in later requests, the prompt portion
 reflects the history the agent had to process for that turn. Some
 OpenAI-compatible providers do not report a context size, so for them it
-shows the tokens used without a percentage or total.
+shows the tokens used without a percentage or total. Counts read as `950`,
+`1.2k`, `200k`, `1M` or `1.5M`.
+
+Rust keeps each conversation's latest figure in memory
+(`AppState::context_usage`, `chat/usage.rs`) for as long as the app is open,
+and never writes it to disk. Both backends record it there: the built-in loop
+after each model response, and ACP on the agent's `usage_update`. Each record
+also goes out live as `chat://{id}/usage`. Because the figure lives in Rust,
+a chat that reported usage while it was off screen (a background task chat,
+a queued send) shows it as soon as it's opened. The composer reads it with
+`get_context_usage` on mount, then follows the live event.
+
+Clearing or deleting a conversation drops its figure, and its sub-agents'
+figures too. The event then carries `null` and the indicator hides until the
+next turn reports. The built-in `/compact` drops the figure as well, since it
+measured the transcript the summary replaced. Picking a different ACP model
+keeps the used-token count but drops the agent's reported window size, which
+may belong to the old model, until the agent reports again.
 
 The built-in agent's `/compact` command can summarize an existing
 conversation so you can continue with a shorter context. The summary

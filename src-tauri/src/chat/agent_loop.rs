@@ -99,7 +99,6 @@ pub(super) async fn run_agent_loop(
     let error_event = format!("chat://{}/error", session_id);
     let tool_call_event = format!("chat://{}/tool_call", session_id);
     let tool_result_event = format!("chat://{}/tool_result", session_id);
-    let usage_event = format!("chat://{}/usage", session_id);
 
     let root = commands::get_session_root(state.inner(), scope_id).ok();
     // What kind of chat this is — read once per turn, from this session's
@@ -188,9 +187,15 @@ pub(super) async fn run_agent_loop(
         };
 
         if let (Some(p), Some(c)) = (turn.prompt_tokens, turn.completion_tokens) {
-            let _ = app.emit(
-                &usage_event,
-                json!({ "promptTokens": p, "completionTokens": c }),
+            super::usage::record(
+                app,
+                state.inner(),
+                session_id,
+                super::usage::ContextUsage {
+                    prompt_tokens: p,
+                    completion_tokens: c,
+                    context_length: None,
+                },
             );
         }
 

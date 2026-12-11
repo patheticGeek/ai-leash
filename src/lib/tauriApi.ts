@@ -26,6 +26,15 @@ export interface TerminalStatus {
 export type AttachmentKind = "image" | "text" | "binary";
 
 // A message waiting in a conversation's queue (`db::QueuedMessage`).
+// A conversation's latest context usage — `chat://{id}/usage` and
+// `get_context_usage` (Rust `chat::usage::ContextUsage`). `contextLength` is
+// absent when the backend doesn't report the window (the native loop).
+export interface ContextUsagePayload {
+  promptTokens: number;
+  completionTokens: number;
+  contextLength?: number;
+}
+
 export interface QueuedMessage {
   id: number;
   conversationId: string;
@@ -874,6 +883,10 @@ export const api = {
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
   deleteProjectBoard: (projectRoot: string) =>
     invoke<void>("delete_project_board", { projectRoot }),
+  // The conversation's latest context usage, kept in memory by Rust for the
+  // app's lifetime (`chat::usage`); null until a turn has reported one.
+  getContextUsage: (sessionId: string) =>
+    invoke<ContextUsagePayload | null>("get_context_usage", { sessionId }),
   clearConversation: (sessionId: string) =>
     invoke<void>("clear_conversation", { sessionId }),
   // Every chat operation names the backend by id; Rust resolves it.

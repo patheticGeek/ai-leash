@@ -346,15 +346,17 @@ pub(super) fn handle_session_notification(
             }
         }
         SessionUpdate::UsageUpdate(update) => {
-            let _ = app.emit(
-                &format!("chat://{session_id}/usage"),
-                json!({
+            crate::chat::usage::record(
+                app,
+                &app.state::<AppState>(),
+                session_id,
+                crate::chat::usage::ContextUsage {
                     // ACP reports the total currently-used context rather
                     // than separate prompt/completion counts.
-                    "promptTokens": update.used,
-                    "completionTokens": 0,
-                    "contextLength": update.size,
-                }),
+                    prompt_tokens: update.used,
+                    completion_tokens: 0,
+                    context_length: Some(update.size),
+                },
             );
         }
         SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {

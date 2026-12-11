@@ -2,6 +2,7 @@ mod agent_loop;
 pub(crate) mod history;
 pub(crate) mod queue;
 mod sub_agents;
+pub(crate) mod usage;
 
 use crate::backend::{self, NativeBackend};
 use crate::db;
@@ -175,6 +176,7 @@ pub fn clear_conversation(
             .collect();
     for id in std::iter::once(session_id.clone()).chain(sub_agent_ids) {
         backend::close(state.inner(), &id, false);
+        usage::forget(&app, state.inner(), &id);
     }
     db::clear_conversation(&state.db, &session_id);
     // The row itself stays (see `db::clear_conversation`), but its sub-agents
@@ -237,6 +239,9 @@ pub(crate) async fn compact(
 
     state.chat_sessions.lock().unwrap().remove(session_id);
     state.touched_dirs.lock().unwrap().remove(session_id);
+    // The old figure counted the transcript that's just been replaced by
+    // its summary; the next turn reports a fresh one.
+    state.context_usage.lock().unwrap().remove(session_id);
     db::clear_conversation(&state.db, session_id);
     push_message(
         state,
@@ -320,6 +325,7 @@ pub(crate) mod tests {
             mailroom: Default::default(),
             message_queue: Default::default(),
             touched_dirs: Mutex::new(HashMap::new()),
+            context_usage: Mutex::new(HashMap::new()),
             session_locks: Mutex::new(HashMap::new()),
             fs_watcher: Mutex::new(None),
             fs_watch_target: Mutex::new(None),
