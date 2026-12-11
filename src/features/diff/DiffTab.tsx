@@ -47,6 +47,17 @@ const styles = stylex.create({
   warning: { color: colorVars["--color-text-warning"] },
   error: { color: colorVars["--color-text-error"] },
   counts: { marginInlineStart: "auto", flexShrink: 0 },
+  // An open file's row stays at the top while its diff is in view; it
+  // sticks within its own file, so the next file's row pushes it away.
+  stickyRow: {
+    position: "sticky",
+    top: 0,
+    zIndex: 1,
+    backgroundColor: colorVars["--color-background-body"],
+  },
+  // The body turns text selection off app-wide (`index.css`); code is
+  // meant to be selected and copied.
+  selectable: { userSelect: "text", WebkitUserSelect: "text" },
 });
 
 // Files open by default while the whole diff is small; past either limit
@@ -107,7 +118,11 @@ function FileRow({
     staging,
   ].filter(Boolean);
   return (
-    <List density="compact" edge="padded">
+    <List
+      density="compact"
+      edge="padded"
+      xstyle={isOpen ? styles.stickyRow : undefined}
+    >
       <ListItem
         onClick={onToggle}
         startContent={
@@ -157,7 +172,12 @@ function FileHunks({ file }: { file: GitDiffFile }) {
   else if (file.isTooLarge) note = "Too large to show here.";
   else if (file.hunks.length === 0) note = "No line changes (mode only).";
   return (
-    <VStack gap={1} paddingInline={1} paddingBlockEnd={1}>
+    <VStack
+      gap={1}
+      paddingInline={1}
+      paddingBlockEnd={1}
+      xstyle={styles.selectable}
+    >
       {note ? (
         <Text type="supporting" color="secondary">
           {note}
@@ -237,7 +257,8 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const openByDefault = opensByDefault(files);
   const isOpen = (file: GitDiffFile) => toggled[file.path] ?? openByDefault;
-  const allOpen = files.length > 0 && files.every(isOpen);
+  // Collapse all while any file is open; expand all only once none is.
+  const anyOpen = files.some(isOpen);
   const sourceDef = DIFF_SOURCES.find((s) => s.value === source);
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
@@ -324,18 +345,18 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
                   <IconButton
                     variant="ghost"
                     size="sm"
-                    label={allOpen ? "Collapse all" : "Expand all"}
-                    tooltip={allOpen ? "Collapse all" : "Expand all"}
+                    label={anyOpen ? "Collapse all" : "Expand all"}
+                    tooltip={anyOpen ? "Collapse all" : "Expand all"}
                     icon={
                       <Icon
-                        icon={allOpen ? ChevronsDownUp : ChevronsUpDown}
+                        icon={anyOpen ? ChevronsDownUp : ChevronsUpDown}
                         size="sm"
                       />
                     }
                     onClick={() =>
                       setToggled(() =>
                         Object.fromEntries(
-                          files.map((f) => [f.path, !allOpen]),
+                          files.map((f) => [f.path, !anyOpen]),
                         ),
                       )
                     }

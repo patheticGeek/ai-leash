@@ -403,7 +403,9 @@ the tab chooser (**+**). The selector at the top picks what to compare:
   compared with. Handy for reviewing a task's worktree before merging it.
 
 The bar also shows how many files changed and the lines added and removed,
-and a button that expands or collapses every file at once.
+and a button that collapses every file while any is open, or expands them
+all when none is. An open file's row stays pinned at the top while its diff
+scrolls past, and the diff's text can be selected and copied.
 Files are listed as compact rows, like **Sub agents**: the change letter
 (the same **M**/**A**/**U**/**R**/**D** markers as **Files**), the file
 name with its folder underneath (plus where a rename came from, and whether
