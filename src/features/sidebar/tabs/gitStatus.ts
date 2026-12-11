@@ -41,6 +41,9 @@ const MARKERS: Record<
   conflicted: { letter: "C", name: "Conflicted", tone: "error" },
 };
 
+// Which tone wins when a folder holds several kinds of change.
+const TONE_RANK: Record<GitTone, number> = { success: 0, warning: 1, error: 2 };
+
 export function gitMarker(
   entry: Pick<GitFileStatus, "change" | "isStaged">,
 ): GitMarker {
@@ -58,16 +61,17 @@ function parentOf(path: string): string | null {
 export interface GitStatusIndex {
   // The path's own change, or the untracked folder it is (or sits in).
   fileStatus(path: string): GitFileStatus | null;
-  // Whether a folder holds any change, however deep — its marker in a
+  // The strongest tone of the changes a folder holds, however deep (error
+  // over warning over success), or null when it holds none: its dot in a
   // collapsed tree.
-  folderHasChanges(path: string): boolean;
+  folderTone(path: string): GitTone | null;
   // Ignored itself or inside an ignored folder.
   isIgnored(path: string): boolean;
 }
 
 const EMPTY_INDEX: GitStatusIndex = {
   fileStatus: () => null,
-  folderHasChanges: () => false,
+  folderTone: () => null,
   isIgnored: () => false,
 };
 
@@ -77,17 +81,25 @@ export function indexGitStatus(
   if (!status) return EMPTY_INDEX;
   const byPath = new Map<string, GitFileStatus>();
   const untrackedDirs = new Map<string, GitFileStatus>();
-  const changedFolders = new Set<string>();
+  const folderTones = new Map<string, GitTone>();
+  // Raise a folder's tone to `tone` if that's stronger; false when it
+  // already was at least that strong (so its parents are too).
+  const raise = (dir: string, tone: GitTone): boolean => {
+    const had = folderTones.get(dir);
+    if (had && TONE_RANK[had] >= TONE_RANK[tone]) return false;
+    folderTones.set(dir, tone);
+    return true;
+  };
   for (const file of status.files) {
+    const { tone } = MARKERS[file.change];
     if (file.isDir) {
       untrackedDirs.set(file.path, file);
-      changedFolders.add(file.path);
+      raise(file.path, tone);
     } else {
       byPath.set(file.path, file);
     }
     for (let dir = parentOf(file.path); dir; dir = parentOf(dir)) {
-      if (changedFolders.has(dir)) break;
-      changedFolders.add(dir);
+      if (!raise(dir, tone)) break;
     }
   }
   const ignored = new Set<string>();
@@ -106,7 +118,7 @@ export function indexGitStatus(
       }
       return null;
     },
-    folderHasChanges: (path) => changedFolders.has(path),
+    folderTone: (path) => folderTones.get(path) ?? null,
     isIgnored(path) {
       if (ignored.has(path)) return true;
       for (let dir: string | null = path; dir; dir = parentOf(dir)) {
@@ -121,7 +133,7 @@ export function indexGitStatus(
 // most often it can (a build writing files keeps the watcher busy).
 const REFRESH_DELAY_MS = 500;
 
-// Keeps every cached git status fresh, mounted once at the app's top level
+// Keeps every cached git status and diff fresh, mounted once at the app's top level
 // like `useFsChangeInvalidator`: a file change under the checkout
 // (`fs://changed`, already debounced by the backend), a stage or commit in a
 // worktree's git dir outside it (`git://status_changed`), `HEAD` moving
@@ -150,15 +162,21 @@ export function useGitStatusInvalidator() {
         void queryClient.invalidateQueries({
           queryKey: qk.gitStatus(checkoutPath),
         });
+        void queryClient.invalidateQueries({
+          queryKey: qk.gitDiffsOf(checkoutPath),
+        });
       }, REFRESH_DELAY_MS),
     );
   }
 
+  // Checkouts with a git status or diff cached (the Files or Diff tab).
   function cachedCheckouts(): string[] {
-    return queryClient
-      .getQueryCache()
-      .findAll({ queryKey: qk.gitStatuses })
-      .map((q) => q.queryKey[1] as string);
+    const cache = queryClient.getQueryCache();
+    const keys = [
+      ...cache.findAll({ queryKey: qk.gitStatuses }),
+      ...cache.findAll({ queryKey: qk.gitDiffs }),
+    ].map((q) => q.queryKey[1] as string);
+    return [...new Set(keys)];
   }
 
   useTauriEvent<string[]>("fs://changed", (changedDirs) => {

@@ -20,6 +20,7 @@ export type ShortcutId =
   | "openTerminal"
   | "openSubAgents"
   | "openActions"
+  | "openDiff"
   | "newSideChat"
   | "focusComposer";
 
@@ -67,6 +68,7 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     keys: "mod+shift+a",
     label: "Open Actions",
   },
+  openDiff: { id: "openDiff", keys: "mod+shift+d", label: "Open Diff" },
   newSideChat: {
     id: "newSideChat",
     keys: "mod+shift+c",

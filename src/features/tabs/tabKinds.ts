@@ -1,6 +1,7 @@
 import {
   Bot,
   Eye,
+  FileDiff,
   FileText,
   FolderTree,
   type LucideIcon,
@@ -26,6 +27,7 @@ import ProjectChatTab from "../board/ProjectChatTab";
 import ChatPanel from "../chat/ChatPanel";
 import SideChatTab from "../chat/SideChatTab";
 import SubAgentChatTab from "../chat/SubAgentChatTab";
+import DiffTab from "../diff/DiffTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
 import ActionsTab from "../sidebar/tabs/ActionsTab";
 import ActionTerminalTab from "../sidebar/tabs/ActionTerminalTab";
@@ -148,6 +150,17 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Run and manage project actions",
     icon: Zap,
   },
+  // Active-only: it reads everything from the git-diff query cache, and
+  // hidden it would keep refreshing on every file change for nothing.
+  diff: {
+    kind: "diff",
+    render: () => createElement(DiffTab),
+    mountMode: "active-only",
+    openableFromPicker: true,
+    label: "Diff",
+    hint: "Review what changed in this checkout",
+    icon: FileDiff,
+  },
   // Keep-mounted: a live chat, like a sub-agent's. Each pick of its tile
   // opens a new one, for the chat on screen (`openPanelTab`).
   sidechat: {
@@ -211,12 +224,13 @@ export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
   (def) => def.openableFromPicker,
 ) as (TabKindDef & { kind: PanelTabKind })[];
 
-// The side-panel tools with a shortcut (⌃⇧F, T, S, A, C), in the tab
+// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C), in the tab
 // chooser's order. The shortcut for a new side chat opens a new one each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
   ["openSubAgents", "subagents"],
   ["openActions", "actions"],
+  ["openDiff", "diff"],
   ["newSideChat", "sidechat"],
 ];

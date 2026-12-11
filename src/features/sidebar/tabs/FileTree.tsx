@@ -2,7 +2,6 @@ import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -51,29 +50,18 @@ type RowTone = GitTone | "disabled";
 function rowTone(git: GitStatusIndex, path: string): RowTone | undefined {
   if (git.isIgnored(path)) return "disabled";
   const status = git.fileStatus(path);
-  return status ? gitMarker(status).tone : undefined;
+  if (status) return gitMarker(status).tone;
+  // A folder holding changes takes the same tone as its dot.
+  return git.folderTone(path) ?? undefined;
 }
 
-// A row's git marker at its end: the change's letter for a file (with its
-// name, and whether it's staged, on hover), a neutral dot for a folder
-// holding changes so they can be found with it collapsed.
-function gitEndContent(
-  git: GitStatusIndex,
-  path: string,
-  isDir: boolean,
-): ReactNode {
-  // An untracked folder (or one inside it) gets the letter like a file.
+// A row's git marker at its end: the change's letter (with its name, and
+// whether it's staged, on hover). An untracked folder (or one inside it)
+// gets it like a file; a folder that only holds changes has no marker, its
+// tinted name and icon (`rowTone`) say so.
+function gitEndContent(git: GitStatusIndex, path: string): ReactNode {
   const status = git.fileStatus(path);
-  if (!status) {
-    if (!isDir || !git.folderHasChanges(path)) return undefined;
-    return (
-      <StatusDot
-        variant="neutral"
-        label="Contains changes"
-        tooltip="Contains changes"
-      />
-    );
-  }
+  if (!status) return undefined;
   const marker = gitMarker(status);
   return (
     <Tooltip content={marker.label} hasHoverIndication={false}>
@@ -227,7 +215,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
       ),
       description,
       startContent: <Icon icon={FileText} size="xsm" color={tone} />,
-      endContent: gitEndContent(git, entry.path, false),
+      endContent: gitEndContent(git, entry.path),
       isSelected: entry.path === activePath,
       onClick: () => openFile(entry.path, entry.name),
     } satisfies TreeListItemData;
@@ -270,7 +258,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
         />
       ),
       startContent: <Icon icon={Folder} size="xsm" color={tone} />,
-      endContent: gitEndContent(git, entry.path, true),
+      endContent: gitEndContent(git, entry.path),
       children,
     };
   }

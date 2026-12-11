@@ -72,12 +72,44 @@ describe("indexGitStatus", () => {
     expect(index.fileStatus("/r/new dir")?.change).toBe("untracked");
   });
 
-  it("marks every folder above a change", () => {
-    expect(index.folderHasChanges("/r/src")).toBe(true);
-    expect(index.folderHasChanges("/r/src/app")).toBe(true);
-    expect(index.folderHasChanges("/r/new dir")).toBe(true);
-    expect(index.folderHasChanges("/r/über")).toBe(true);
-    expect(index.folderHasChanges("/r/target")).toBe(false);
+  it("marks every folder above a change in its strongest tone", () => {
+    expect(index.folderTone("/r/src")).toBe("warning");
+    expect(index.folderTone("/r/src/app")).toBe("warning");
+    expect(index.folderTone("/r/new dir")).toBe("success");
+    expect(index.folderTone("/r/über")).toBe("success");
+    expect(index.folderTone("/r/target")).toBeNull();
+  });
+
+  it("lets a stronger change win in a shared folder", () => {
+    const mixed = indexGitStatus({
+      files: [
+        {
+          path: "/r/a/new.ts",
+          change: "added",
+          isStaged: true,
+          isDir: false,
+          origPath: null,
+        },
+        {
+          path: "/r/a/b/gone.ts",
+          change: "deleted",
+          isStaged: false,
+          isDir: false,
+          origPath: null,
+        },
+        {
+          path: "/r/a/b/c/edit.ts",
+          change: "modified",
+          isStaged: false,
+          isDir: false,
+          origPath: null,
+        },
+      ],
+      ignored: [],
+    });
+    expect(mixed.folderTone("/r/a")).toBe("error");
+    expect(mixed.folderTone("/r/a/b")).toBe("error");
+    expect(mixed.folderTone("/r/a/b/c")).toBe("warning");
   });
 
   it("greys out ignored paths and everything inside ignored folders", () => {
@@ -91,7 +123,7 @@ describe("indexGitStatus", () => {
   it("shows nothing outside a git repo", () => {
     const none = indexGitStatus(null);
     expect(none.fileStatus("/r/a")).toBeNull();
-    expect(none.folderHasChanges("/r")).toBe(false);
+    expect(none.folderTone("/r")).toBeNull();
     expect(none.isIgnored("/r/a")).toBe(false);
   });
 });

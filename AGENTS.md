@@ -129,7 +129,9 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   Button variants (`primary` / `secondary` / `ghost` / `destructive`);
   don't add custom ones. The only CSS bridge onto the theme is the
   font-preference one in `src/index.css` (families and the interface
-  size → `--font-size-base`). Theme pictures (`editor show ai-leash
+  size → `--font-size-base`). The one other rule there lines a diff
+  `CodeBlock`'s `@@` rows up with the +/- column (Astryx has no prop for
+  it); don't add more. Theme pictures (`editor show ai-leash
   --png`) need Playwright: `npm i --no-save playwright && npx playwright
   install chromium-headless-shell`.
 - **Icons are `lucide-react` only**, at its default stroke — the icon set

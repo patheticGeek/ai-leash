@@ -15,6 +15,7 @@ mod env;
 mod file_context;
 mod fonts;
 mod git;
+mod git_diff;
 mod git_status;
 pub mod mcp_bridge;
 mod mentions;
@@ -142,6 +143,7 @@ pub fn run() {
             commands::get_starting_context,
             commands::search_files,
             git_status::git_status,
+            git_diff::git_diff,
             mentions::search_mentions,
             attachments::stage_attachment_path,
             attachments::stage_attachment_bytes,

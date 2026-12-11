@@ -87,8 +87,9 @@ Ordered: when two conflict, the earlier one wins.
   (`FileTree.tsx`) is amber for modified, green for added, untracked or
   renamed, red for deleted or conflicted. Its marker letter, name and icon
   take the tone, never the row's background; a folder holding changes
-  gets a neutral `StatusDot`; ignored paths use `disabled` text. Future
-  git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
+  takes the strongest tone inside it (red over amber over green) on its
+  name and icon, with no marker of its own; ignored paths use `disabled`
+  text. Future git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
   than picking their own.
 - Tooltips are popover-coloured (`popover` background, `primary` text,
   `--shadow-low`), set on the `tooltip` part in the theme, never the stock
@@ -109,7 +110,11 @@ Ordered: when two conflict, the earlier one wins.
   `lib/codeTheme.ts`), the terminal's background, text and 16 ANSI colours
   (`lib/terminalTheme.ts`) and the JSON viewer. Don't add a stock editor
   theme (One Dark etc.) or hard-code token colours; change the palette in
-  the theme and every surface follows. Markdown source in the editor shows
+  the theme and every surface follows. Diffs are Astryx `CodeBlock` with
+  `isDiff` and the file's language (the Diff tab, one block per file), not
+  a hand-rolled line renderer. A hunk's `@@` line starts in the +/-
+  column, through the one diff rule in `src/index.css` (CodeBlock has no
+  prop for it). Markdown source in the editor shows
   hierarchy the same way the app does: prose in `secondary`, headings and
   bold in `primary` (headings stepped by size, weight 500), marks dimmed.
   Rendered Markdown (`ui/Markdown.tsx`, chat and file Preview) does the
