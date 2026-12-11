@@ -9,7 +9,7 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -58,6 +58,12 @@ const styles = stylex.create({
   // The body turns text selection off app-wide (`index.css`); code is
   // meant to be selected and copied.
   selectable: { userSelect: "text", WebkitUserSelect: "text" },
+  // CodeBlock pads its code (and bleeds its row tints) by `--spacing-4` on
+  // each side; half that keeps a narrow side panel's diff on the code.
+  // Scoped to these blocks, so the theme's spacing is untouched elsewhere.
+  // (`minWidth: 0` just lets the block shrink in its column; it's here
+  // because StyleX's types reject a style made only of a custom property.)
+  tightCode: { "--spacing-4": spacingVars["--spacing-2"], minWidth: 0 },
 });
 
 // Files open by default while the whole diff is small; past either limit
@@ -192,6 +198,7 @@ function FileHunks({ file }: { file: GitDiffFile }) {
           size="sm"
           container="section"
           width="100%"
+          xstyle={styles.tightCode}
         />
       )}
     </VStack>
