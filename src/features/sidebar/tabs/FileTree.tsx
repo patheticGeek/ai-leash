@@ -51,7 +51,9 @@ type RowTone = GitTone | "disabled";
 function rowTone(git: GitStatusIndex, path: string): RowTone | undefined {
   if (git.isIgnored(path)) return "disabled";
   const status = git.fileStatus(path);
-  return status ? gitMarker(status).tone : undefined;
+  if (status) return gitMarker(status).tone;
+  // A folder holding changes takes the same tone as its dot.
+  return git.folderTone(path) ?? undefined;
 }
 
 // A row's git marker at its end: the change's letter for a file (with its

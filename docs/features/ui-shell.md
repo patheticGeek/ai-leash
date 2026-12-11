@@ -365,7 +365,8 @@ glance what the agent (or you) changed:
 A changed file's name and icon take its letter's colour too. Hover a
 letter to see its name, and whether the change is staged. A folder
 that holds changes, however deep, gets a small dot, so changes can be
-found with the tree collapsed. The dot takes the colour of the strongest
+found with the tree collapsed. The dot, and the folder's name and icon,
+take the colour of the strongest
 change inside: red if anything is deleted or conflicted, else amber if
 anything is modified, else green. A deleted file is no longer on disk, so it
 has no row of its own; its folder still gets the dot. Files and folders git
