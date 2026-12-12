@@ -67,8 +67,9 @@ const GROUPS: PaletteData["group"][] = ["Projects", "Chats", "Commands"];
 // The Ctrl+K palette: jump to a project board or any open chat, or run a
 // command. Astryx's `CommandPalette` owns the arrow keys, Enter and Escape;
 // this builds its list, grouped by `auxiliaryData.group`, and filters it
-// itself (`fuzzyFilter`: case- and separator-blind, every word somewhere in
-// the title, project, `#task` or group, best matches first within a group).
+// itself (`fuzzyFilter`: fzf's ranking, case- and separator-blind, every
+// word somewhere in the title, project, `#task` or group, best matches first
+// within a group).
 export default function AppCommandPalette({
   commands,
   isSidebarCollapsed,

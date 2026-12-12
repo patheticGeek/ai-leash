@@ -22,6 +22,11 @@ const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 // upward move of the viewport made by the user unpins, and following happens
 // in a `ResizeObserver` callback (after layout, before paint) so there's no
 // one-frame lag behind each streamed chunk.
+//
+// Not `use-stick-to-bottom` (checked in Task 133): its ResizeObserver callback
+// only schedules the scroll, in a `requestAnimationFrame`, so each streamed
+// chunk paints one frame before the view follows; and its "at bottom" is a
+// fixed 70px band rather than the end.
 export function useStickToEnd<
   V extends HTMLElement = HTMLDivElement,
   C extends HTMLElement = HTMLDivElement,

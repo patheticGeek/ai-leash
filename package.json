@@ -57,6 +57,7 @@
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/xterm": "^6.0.0",
     "codemirror": "^6.0.2",
+    "fzf": "^0.5.2",
     "lucide-react": "^1.42.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

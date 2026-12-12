@@ -378,8 +378,15 @@ of matching files, each with the folder it is in, while the box has text.
 Files ignored by git (and `node_modules`, `target`, `dist`, `.git`) are left
 out, and the list stops at 200 matches. Clear the box to return to the tree.
 
-The tree's file watcher (`commands.rs`'s `build_fs_watcher`) drops noise
-before it is debounced (`WatchFilter`):
+The tree's file watcher (`commands.rs`'s `build_fs_watcher`) is `notify`
+behind `notify-debouncer-full` at its defaults: changes are delivered once a
+path has been quiet for 500 ms, only creates, removes and modifications
+count (opening or reading a file doesn't), and the two halves of a rename
+arrive together. Each delivered batch becomes at most one tree refresh
+(`fs://changed`, the folders whose listings changed) and one git status
+refresh (`git://status_changed`). The branch labels' `HEAD` watcher
+(`git.rs`'s `watch_git_branch`, `git://branch_changed`) is debounced the
+same way. Before a batch reaches the frontend, `WatchFilter` drops noise:
 
 - **Settings > Files > Excluded from watching** (`watcherExclude`): glob
   patterns, one per line, with VS Code's `files.watcherExclude` semantics.
@@ -639,15 +646,18 @@ outside closes it. It lists, in three groups, in this order:
   each with its shortcut. New side chat is left out in a new thread that
   hasn't been sent yet.
 
-Matching is fuzzy and forgiving. Case doesn't matter, and `-`, `_`, `/`,
+Matching is fzf's own algorithm (the `fzf` package, fzf-for-js), the same
+one the `@` file picker ranks with, and forgiving. Case doesn't matter, and `-`, `_`, `/`,
 `.`, `#` and spaces all count as the same separator, so `ai leash` finds
 every chat in `ai-leash`. Every word you type has to match somewhere in the
 row's title, project name, `#task` number or group name (each word may hit
 a different one); a word that matches nothing hides the row. Within a word
 the letters may be skipped over, so `alsh` finds `ai-leash`. Within each
-group the best matches come first: the whole query matching a field exactly
-or as its start, then every word starting a word, then a word found inside
-a word, then subsequence matches; ties keep the group's own order.
+group the best matches come first: the whole query matching a field exactly,
+then a field starting with it, then fzf's ranking, which puts letters at the
+start of words above a run inside a word above letters scattered through it
+(each word scores in the field it matches best, and a row's score is the
+sum); ties keep the group's own order.
 
 The palette is Astryx's `CommandPalette` (`src/app/AppCommandPalette.tsx`),
 which handles the keys; the list and its filtering are ours, through its

@@ -12,14 +12,15 @@
 //! relevant git dir for `HEAD` moving, live, so the frontend can always show
 //! the true current branch.
 
-use notify::{RecursiveMode, Watcher};
+use notify::RecursiveMode;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
+#[cfg(test)]
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
-use crate::state::{blocking, off_main, AppState};
+use crate::state::{blocking, off_main, AppState, GitWatcher};
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
@@ -295,16 +296,16 @@ pub fn absolute_git_dir(root: &Path) -> Option<PathBuf> {
 /// Whether a watcher event on a git dir is `HEAD` actually moving. `git
 /// checkout` never edits `HEAD` in place — it writes `HEAD.lock` and renames
 /// it over `HEAD` — so the events to look for are creates/renames/writes
-/// touching either name. Reads (`Access`) are excluded: refetching the
-/// branch runs `git`, which reads `HEAD`, so counting them would loop.
+/// touching either name. Reads never get here: `head_watcher` subscribes to
+/// creates/removes/modifications only (refetching the branch runs `git`,
+/// which reads `HEAD`, so counting reads would loop).
 fn is_head_change(event: &notify::Event) -> bool {
-    !matches!(event.kind, notify::EventKind::Access(_))
-        && event.paths.iter().any(|p| {
-            matches!(
-                p.file_name().and_then(|n| n.to_str()),
-                Some("HEAD" | "HEAD.lock")
-            )
-        })
+    event.paths.iter().any(|p| {
+        matches!(
+            p.file_name().and_then(|n| n.to_str()),
+            Some("HEAD" | "HEAD.lock")
+        )
+    })
 }
 
 #[derive(Serialize)]
@@ -480,7 +481,7 @@ pub async fn delete_git_branch(
 
 /// Starts watching `root_path`'s git dir (see `git_dir`) for `HEAD` moving and
 /// emits `git://branch_changed` (payload: `root_path`, verbatim) on every
-/// change, debounced the same way `commands::start_fs_watcher` is — a
+/// change, debounced (see `head_watcher`) — a
 /// `git checkout`/rebase/branch switch touches `HEAD` in a quick burst of
 /// writes, not just one. Watches the directory, not the `HEAD` file: git
 /// replaces the file on every switch, and a watch on the old file dies with
@@ -505,41 +506,34 @@ fn watch_git_branch_blocking(
         return Ok(());
     }
     let dir = git_dir(&root)?;
-    let (tx, rx) = std::sync::mpsc::channel();
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        if res.is_ok_and(|event| is_head_change(&event)) {
-            let _ = tx.send(());
-        }
-    })
-    .map_err(|e| e.to_string())?;
+    let mut watcher = head_watcher(move || {
+        let _ = app.emit("git://branch_changed", &root_path);
+    })?;
     watcher
         .watch(&dir, RecursiveMode::NonRecursive)
         .map_err(|e| e.to_string())?;
     let mut watchers = state.git_watchers.lock().unwrap();
     // Another call for the same path may have won the race since the check
     // above — keep its watcher, drop ours.
-    if watchers.contains_key(&root) {
-        return Ok(());
-    }
-    watchers.insert(root, watcher);
-    drop(watchers);
-
-    std::thread::spawn(move || {
-        const DEBOUNCE: Duration = Duration::from_millis(300);
-        while rx.recv().is_ok() {
-            let deadline = Instant::now() + DEBOUNCE;
-            while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-                if remaining.is_zero() || rx.recv_timeout(remaining).is_err() {
-                    break;
-                }
-            }
-            if app.emit("git://branch_changed", &root_path).is_err() {
-                break;
-            }
-        }
-    });
-
+    watchers.entry(root).or_insert(watcher);
     Ok(())
+}
+
+/// A debounced watcher (`notify-debouncer-full` at its defaults: 500 ms,
+/// creates/removes/modifications only) that calls `on_change` once per
+/// delivered batch that touches `HEAD` — see `is_head_change`. Not watching
+/// anything yet; the caller points it at a git dir.
+fn head_watcher(mut on_change: impl FnMut() + Send + 'static) -> Result<GitWatcher, String> {
+    notify_debouncer_full::new_debouncer_opt(
+        notify_debouncer_full::Config::default(),
+        move |result: notify_debouncer_full::DebounceEventResult| {
+            if result.is_ok_and(|events| events.iter().any(|e| is_head_change(&e.event))) {
+                on_change();
+            }
+        },
+        notify_debouncer_full::RecommendedCache::new(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -575,12 +569,6 @@ mod tests {
         assert_eq!(names, ["main", "c", "a", "b", "d"]);
     }
 
-    #[test]
-    fn reads_of_head_are_ignored() {
-        let read = EventKind::Access(notify::event::AccessKind::Any);
-        assert!(!is_head_change(&event(read, "/r/.git/HEAD")));
-    }
-
     /// The regression this module's watcher exists for: switching branches
     /// replaces `HEAD` (lock file + rename), and every switch — not just
     /// the first — must still be seen.
@@ -610,14 +598,12 @@ mod tests {
         }
 
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
-            if res.is_ok_and(|e| is_head_change(&e)) {
-                let _ = tx.send(());
-            }
+        let mut watcher = head_watcher(move || {
+            let _ = tx.send(());
         })
         .unwrap();
         watcher
-            .watch(&git_dir(&root).unwrap(), RecursiveMode::NonRecursive)
+            .watch(git_dir(&root).unwrap(), RecursiveMode::NonRecursive)
             .unwrap();
 
         for branch in ["one", "two", "three"] {
