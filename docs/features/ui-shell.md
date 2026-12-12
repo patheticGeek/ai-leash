@@ -161,8 +161,8 @@ open one — the same title (task chats lead with their task, `Task 12 · …`),
 hover card and reply age — only quieter, and always one line.
 
 The sidebar's text has a clear hierarchy without any bold, in three tones
-and two sizes: open chat and task titles are the brightest text (primary,
-even at rest, 14px); project names, Overview, the menu rows and Settings sit
+and two sizes: open chat and task titles are the brightest text at rest
+(a soft white short of primary, 14px; primary when hovered or opened); project names, Overview, the menu rows and Settings sit
 behind them in the secondary tone at 14px; section titles (**Projects**,
 **Chats**) are secondary at 12px, labels over their lists; reply ages, the
 Done count, the flat layout's project · branch line, **More projects** /

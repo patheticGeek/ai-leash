@@ -134,16 +134,19 @@ Ordered: when two conflict, the earlier one wins.
 ### Sidebar rows
 
 - Text hierarchy by colour and size, never weight — three tones, two sizes:
-  1. **Primary, 14px:** an open chat's or task's title, even at rest — the
-     brightest thing in the sidebar, since chats are what you came for.
+  1. **Title tone, 14px:** an open chat's or task's title at rest
+     (`TITLE_TEXT`, most of the way from `disabled` to `primary`) — the
+     brightest thing at rest, since chats are what you came for, but short
+     of primary's near-white, which glares in a list and is kept for the
+     hovered or selected row.
   2. **Secondary, 14px:** navigation around them — project names, Overview,
      the menu rows, Settings, the Done header. **Secondary, 12px:** section
      titles (Projects, Chats), labels over their lists, not rows.
   3. **Muted, 12px:** metadata — reply ages, the Done count, the flat
      rows' project · branch line, More projects / Show all. Done chats take
      the muted tone at 14px: kept, not current. The muted tone is
-     `MUTED_TEXT`, halfway from `secondary` to `disabled` (`color-mix` of the
-     two tokens), the theme having no third text colour.
+     `MUTED_TEXT`, a third of the way from `disabled` to `primary`. Both are
+     `color-mix`es of the theme's tokens, the theme having no such colours.
   Selected and hovered rows stand out by the theme's fill, and a muted row
   turns primary when pointed at or opened.
 - Status colour only where something needs you or is running (the blue
@@ -153,12 +156,16 @@ Ordered: when two conflict, the earlier one wins.
 - The theme sets the `secondary` tone for every `side-nav-item` and can't
   target nested rows, so the chat rows, metadata and done chats set their
   tone themselves with `xstyle` (`chatTitle`, `rowLabel`, `muted`,
-  `doneTitle` in `LeftBar.tsx`). Don't add more per-row colours; a change
-  to every row goes through the theme.
+  `doneTitle` in `LeftBar.tsx`). On a `SideNavItem` that re-points
+  `--color-text-secondary` rather than setting `color`, as `xstyle` lands on
+  the row's wrapper and the theme colours the button inside it. Don't add
+  more per-row colours; a change to every row goes through the theme.
 - A chat row's end shows its status, one at a time: the blue working timer
   while a turn runs, otherwise how long ago the agent last replied (`5m`,
   `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in the
-  muted tone. Relative ages tick on the one shared minute clock
+  muted tone. It always sits at the row's right edge: in the flat layout
+  the title takes the line's spare width, so a short title doesn't pull it
+  left. Relative ages tick on the one shared minute clock
   (`useMinuteClock`), never a timer per row; the hover card gives the exact
   time.
 - A Done row is the same `ConversationRow` as an open one: same title

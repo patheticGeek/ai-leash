@@ -39,6 +39,7 @@ import {
   spacingVars,
   textSizeVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
+import type { StyleXStyles } from "@stylexjs/stylex";
 import * as stylex from "@stylexjs/stylex";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -104,10 +105,16 @@ import { pickAndAddProject, startNewThread } from "./projectActions";
 import RemoveProjectDialog from "./RemoveProjectDialog";
 import type { SidebarCollapse } from "./sidebarCollapse";
 
-// The sidebar's third text tone, behind `secondary`: halfway from it to
-// `disabled`, so metadata and done chats recede without going unreadable. The
-// theme has only primary, secondary and disabled text colours.
-const MUTED_TEXT = `color-mix(in oklab, ${colorVars["--color-text-secondary"]}, ${colorVars["--color-text-disabled"]})`;
+// The sidebar's extra text tones. The theme has only primary, secondary and
+// disabled text colours: primary (near-white) glares on a chat title at
+// rest, and there's no tone behind secondary for metadata. Both are mixed
+// from primary and disabled, never from secondary, since the rows below
+// re-point `--color-text-secondary` at them (see `chatTitle`).
+// A chat title at rest: clearly above secondary, short of primary, which
+// stays for the hovered and selected row.
+const TITLE_TEXT = `color-mix(in oklab, ${colorVars["--color-text-primary"]} 78%, ${colorVars["--color-text-disabled"]})`;
+// Metadata and done chats: behind secondary, still readable.
+const MUTED_TEXT = `color-mix(in oklab, ${colorVars["--color-text-primary"]} 32%, ${colorVars["--color-text-disabled"]})`;
 
 const styles = stylex.create({
   // The Search button's icon and text at its start and its Ctrl+K badge at
@@ -145,29 +152,35 @@ const styles = stylex.create({
   nested: { contain: "inline-size" },
   // The filter button stays lit while a task-chat filter is on.
   filterOn: { color: colorVars["--color-text-accent"] },
-  // The sidebar's text hierarchy: an open chat's or task's title is primary
-  // text even at rest, a step brighter than everything around it (project
-  // names, Overview, the menu rows, section titles, Done rows: the theme's
-  // secondary side-nav-item tone; metadata: secondary at 12px). The theme
-  // can't do this: it has one `side-nav-item` part for every row and can't
-  // target nested rows, so a chat row sets its own colour. Selected and
-  // hovered chat rows still stand out by the theme's fill.
-  chatTitle: { color: colorVars["--color-text-primary"] },
-  // Metadata — reply ages, counts, the flat rows' project · branch line — in
-  // the muted third tone.
+  // The sidebar's text hierarchy: an open chat's or task's title
+  // (`TITLE_TEXT`) is a step brighter than everything around it (project
+  // names, Overview, the menu rows, section titles: the theme's secondary
+  // side-nav-item tone); metadata and done chats sit behind (`MUTED_TEXT`).
+  // The theme can't do this: it has one `side-nav-item` part for every row
+  // and can't target nested rows. And `xstyle` lands on SideNavItem's outer
+  // wrapper while the theme colours the row's button inside it, so a `color`
+  // here never reaches the text. Instead these re-point the token the theme
+  // reads for the at-rest colour, which the button inherits
+  // (`titleTone`); hovered and selected rows still turn primary through the
+  // theme.
+  chatTitle: { "--color-text-secondary": TITLE_TEXT },
+  doneTitle: { "--color-text-secondary": MUTED_TEXT },
+  // Metadata — reply ages, counts, the flat rows' project · branch line.
   muted: { color: MUTED_TEXT },
-  // A done chat: the muted tone, like metadata, until pointed at or opened.
-  doneTitle: {
-    color: { default: MUTED_TEXT, ":hover": colorVars["--color-text-primary"] },
-  },
-  doneTitleOn: { color: colorVars["--color-text-primary"] },
   // A flat-layout chat row's label (an `Item`, not a `SideNavItem`): the
-  // interface size (14px, like the rows), primary like `chatTitle`.
+  // interface size (14px, like the rows), the grouped rows' title tone,
+  // primary when hovered or selected.
   rowLabel: {
     fontSize: textSizeVars["--font-size-base"],
-    color: colorVars["--color-text-primary"],
+    color: {
+      default: TITLE_TEXT,
+      [stylex.when.ancestor(":hover")]: colorVars["--color-text-primary"],
+    },
   },
-  flatTitle: { minWidth: 0, flexShrink: 1 },
+  rowLabelOn: { color: colorVars["--color-text-primary"] },
+  // Takes the line's spare width, so the status after it sits at the row's
+  // right edge however short the title is.
+  flatTitle: { minWidth: 0, flexShrink: 1, flexGrow: 1 },
   // Holds the title line's room for the ⋯ while it shows. The ⋯ itself can't
   // sit in the title line (that's inside the row's button), so it's laid over
   // the row's end from outside the Item (`flatActions`), out of the flow, and
@@ -319,6 +332,13 @@ const styles = stylex.create({
     marginInlineStart: `calc(-1 * ${spacingVars["--spacing-6"]})`,
   },
 });
+
+// `xstyle`'s type lists CSS properties only, not custom properties, though
+// StyleX compiles them and Astryx passes `xstyle` straight to
+// `stylex.props`; hence the one cast.
+function titleTone(isDone: boolean): StyleXStyles {
+  return (isDone ? styles.doneTitle : styles.chatTitle) as StyleXStyles;
+}
 
 // A row's ⋯ slot: empty at rest (so the title keeps the full row), about the
 // dots' width while revealed — see `revealAnchor`.
@@ -709,7 +729,11 @@ function ConversationRow({
                     weight="medium"
                     maxLines={1}
                     hasTruncateTooltip={false}
-                    xstyle={[styles.rowLabel, styles.flatTitle]}
+                    xstyle={[
+                      styles.rowLabel,
+                      styles.flatTitle,
+                      isSelected && styles.rowLabelOn,
+                    ]}
                   >
                     {conversationLabel(conversation)}
                   </Text>
@@ -765,13 +789,7 @@ function ConversationRow({
             endContent={hasStatus ? status : undefined}
             actions={actions}
             // Done rows recede to the muted tone.
-            xstyle={
-              isDone
-                ? isSelected
-                  ? styles.doneTitleOn
-                  : styles.doneTitle
-                : styles.chatTitle
-            }
+            xstyle={titleTone(isDone)}
           />
         );
       }}

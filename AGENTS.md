@@ -122,9 +122,12 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   inside the side nav; likewise the flat layout's two-line chat rows
   (Astryx `Item`, not `SideNavItem`) copy the side-nav-item look with
   `Text` + `xstyle` there, as an `item` theme change would be app-wide; and
-  open chat/task title rows set primary text at rest, and metadata and done
-  chats a muted third tone (`MUTED_TEXT`, a `color-mix` of the secondary and
-  disabled tokens), with `xstyle` (Task 130), since the theme has one
+  open chat/task title rows set a title tone at rest, and metadata and done
+  chats a muted tone (`TITLE_TEXT`/`MUTED_TEXT`, `color-mix`es of the
+  primary and disabled tokens), with `xstyle` (Task 130). On a
+  `SideNavItem` that `xstyle` must re-point `--color-text-secondary`, not
+  set `color`: `xstyle` lands on the row's wrapper while the theme colours
+  the button inside it. This is needed because the theme has one
   `side-nav-item` part for every row and can't target the nested chat rows
   apart from project names, Overview and the menu rows, which keep the
   theme's secondary tone — change the theme only through `astryx
