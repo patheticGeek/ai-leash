@@ -178,8 +178,8 @@ Use the stock variants only, by role:
 
 | Variant | Use for | Examples |
 |---|---|---|
-| `secondary` (frosted) | a chrome entry point the user reaches for often | sidebar **Search**, the **Actions** split button |
-| `ghost` | icon tools and toggles | open in editor, panel toggle, tab **+**, window controls, row ⋯ |
+| `secondary` (frosted) | a chrome entry point the user reaches for often | the **Actions** split button |
+| `ghost` | icon tools, toggles and quiet chrome | sidebar **Search** / New thread / Add project, open in editor, panel toggle, tab **+**, window controls, row ⋯ |
 | `primary` | the one main action of a surface | board **New task**, a dialog's confirm |
 | `destructive` | deleting or discarding | delete task, force-delete worktree |
 

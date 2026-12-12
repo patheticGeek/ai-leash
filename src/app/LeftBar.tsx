@@ -1359,13 +1359,11 @@ export default function LeftBar({
         {/* Same order as the shell-side-nav template: the menu, a rule, the
           projects (and, flat, a rule and the chats). Done is in the footer. */}
         <SideNavSection title="Menu" isHeaderHidden>
-          {/* One compact toolbar line: Search, a frosted (secondary) button
-              filling the line, the look the top bar's old "Jump to or run…"
-              button had, so it reads as the place to type; then New thread
-              and Add project as square ghost icon buttons with tooltips, so
-              only Search is frosted. The
-              collapsed rail has no room for a line, so there they're icon
-              rows. */}
+          {/* One compact toolbar line, all ghost so the chrome stays quiet
+              next to the chats: Search fills the line (its Ctrl+K badge says
+              it's the place to type), then New thread and Add project as
+              square icon buttons with tooltips. The collapsed rail has no
+              room for a line, so there they're icon rows. */}
           {collapse.isCollapsed ? (
             <>
               <SideNavItem
@@ -1388,7 +1386,7 @@ export default function LeftBar({
             <HStack gap={1} vAlign="center">
               <StackItem size="fill">
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   width="100%"
                   label="Search"
                   onClick={() => setCommandPaletteOpen(true)}
