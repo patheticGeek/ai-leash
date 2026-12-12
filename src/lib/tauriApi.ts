@@ -473,6 +473,10 @@ export interface ConversationSummary {
   projectRoot: string | null;
   title: string | null;
   updatedAt: number; // epoch seconds, matches SubAgentSummary.startedAt
+  // When the agent last replied (its latest assistant message, epoch
+  // seconds), or null before the first reply. `updatedAt` also moves on the
+  // user's own messages, so the sidebar's reply age reads this instead.
+  lastReplyAt: number | null;
   // Completing a task chat also finishes its associated task.
   done: boolean;
   // Non-null only when this conversation runs in a worktree instead of the

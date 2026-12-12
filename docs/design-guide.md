@@ -131,20 +131,69 @@ Ordered: when two conflict, the earlier one wins.
 - Weight 500 at most; the board has **no bold at all**, titles included.
   Emphasis is colour (`primary` vs `secondary` text) and size.
 
+### Sidebar rows
+
+- Text hierarchy by colour and size, never weight — three tones, two sizes:
+  1. **Title tone, 14px:** an open chat's or task's title at rest
+     (`TITLE_TEXT`, most of the way from `disabled` to `primary`) — the
+     brightest thing at rest, since chats are what you came for, but short
+     of primary's near-white, which glares in a list and is kept for the
+     hovered or selected row.
+  2. **Secondary, 14px:** navigation around them — project names, Overview,
+     the menu rows, Settings, the Done header. **Secondary, 12px:** section
+     titles (Projects, Chats), labels over their lists, not rows.
+  3. **Muted, 12px:** metadata — reply ages, the Done count, the flat
+     rows' project · branch line, More projects / Show all. Done chats take
+     the muted tone at 14px: kept, not current. The muted tone is
+     `MUTED_TEXT`, a third of the way from `disabled` to `primary`. Both are
+     `color-mix`es of the theme's tokens, the theme having no such colours.
+  Selected and hovered rows stand out by the theme's fill, and a muted row
+  turns primary when pointed at or opened.
+- Status colour only where something needs you or is running (the blue
+  timer, a spinner, the amber attention icons), plus **Update available**,
+  green (icon and label, at rest and on hover; it re-points both
+  `--color-text-secondary` and `--color-text-primary`) so a new release is
+  noticed without shouting. It shows no version number while releases
+  aren't versioned for users. No counts on navigation
+  rows: the Overview rows used to carry in-progress/review badges, which
+  competed with the chats for attention; the board shows them.
+- The theme sets the `secondary` tone for every `side-nav-item` and can't
+  target nested rows, so the chat rows, metadata and done chats set their
+  tone themselves with `xstyle` (`chatTitle`, `rowLabel`, `muted`,
+  `doneTitle` in `LeftBar.tsx`). On a `SideNavItem` that re-points
+  `--color-text-secondary` rather than setting `color`, as `xstyle` lands on
+  the row's wrapper and the theme colours the button inside it. Don't add
+  more per-row colours; a change to every row goes through the theme.
+- A chat row's end shows its status, one at a time: the blue working timer
+  while a turn runs, otherwise how long ago the agent last replied (`5m`,
+  `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in the
+  muted tone. It always sits at the row's right edge: in the flat layout
+  the title takes the line's spare width, so a short title doesn't pull it
+  left. Relative ages tick on the one shared minute clock
+  (`useMinuteClock`), never a timer per row; the hover card gives the exact
+  time.
+- A Done row is the same `ConversationRow` as an open one: same title
+  (`conversationLabel`), hover card and status; only its tone and menu
+  differ.
+
 ### Buttons
 
 Use the stock variants only, by role:
 
 | Variant | Use for | Examples |
 |---|---|---|
-| `secondary` (frosted) | a chrome entry point the user reaches for often | sidebar **Search**, the **Actions** split button |
-| `ghost` | icon tools and toggles | open in editor, panel toggle, tab **+**, window controls, row ⋯ |
+| `secondary` (frosted) | a chrome entry point the user reaches for often | the **Actions** split button |
+| `ghost` | icon tools, toggles and quiet chrome | sidebar **Search** / New thread / Add project (with a hairline outline), open in editor, panel toggle, tab **+**, window controls, row ⋯ |
 | `primary` | the one main action of a surface | board **New task**, a dialog's confirm |
 | `destructive` | deleting or discarding | delete task, force-delete worktree |
 
 - Neighbours line up: when a button sits among rows (e.g. sidebar
-  Search above New thread), give it the rows' inline padding so icons,
+  Search above the chat rows), give it the rows' inline padding so icons,
   labels and shortcut badges form straight columns.
+- Secondary actions beside a main one share its line as square ghost
+  icon buttons with a tooltip (and shortcut), not rows of their own: the
+  sidebar's Search fills its line and New thread and Add project sit at
+  its end.
 - Optical alignment counts: an icon button's glyph, not its box, lines up
   with the content edge (see the sidebar collapse button's
   negative margin).
@@ -197,8 +246,8 @@ Use the stock variants only, by role:
   row. ⌃ on Linux/Windows, ⌘ on macOS — the registry handles it.
 - Key badges are ghost keycaps: transparent, a thin
   `--color-border-emphasized` border all round, `--color-text-secondary`
-  text, at a fixed 12px (not the supporting size, which the sidebar raises
-  to 14px), so a badge stays a step smaller than the label beside it.
+  text, at a fixed 12px (not the supporting size, which varies by
+  surface), so a badge stays a step smaller than the label beside it.
   That's the theme's `kbd-key` part — don't restyle a `Kbd` locally.
 - Show modifier keys as symbols (⌃ ⌘ ⇧ ⌥) via `kbdKeys`: pass
   `kbdKeys(keys)` to every `Kbd`, and `formatShortcut(keys)` for a key in a

@@ -54,6 +54,7 @@ const row = (id: string, projectRoot: string | null) =>
     projectId: projectRoot ? "project-id" : null,
     worktreePath: null,
     updatedAt: 1,
+    lastReplyAt: null,
     role: null,
     done: false,
   }) as unknown as ConversationSummary;

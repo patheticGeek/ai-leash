@@ -432,9 +432,8 @@ open (`isEdited`, which ignores key order and unset values). See
 
 ## In the sidebar
 
-Each project's **Board** entry shows how many of its tasks are in progress
-(blue) and in review (amber), and a spinner while the project chat is
-working. Chats started for a task appear in the same project group as
+Each project's **Board** entry shows a spinner while the project chat is
+working (task counts are on the board itself, not in the sidebar). Chats started for a task appear in the same project group as
 **Task 12 · task title**. Use the filter button beside **Projects** to choose how
 they're listed:
 
@@ -445,7 +444,7 @@ they're listed:
 
 The same menu can show a **Flat list** instead of project groups: each
 project's board is then a row of its own under **Projects**, named after the
-project and keeping its counts, and every chat (task chats included, unless
+project, and every chat (task chats included, unless
 hidden) is in one **Chats** list below, most recent first. **Grouped at the
 top** then puts all task chats at the top of that list. Both choices are also
 in **Settings > Chat**.

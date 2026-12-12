@@ -54,3 +54,29 @@ export function formatBytes(bytes: number): string {
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
+
+// "now", "5m", "2h", "3d", "2w", "1y" — how long ago something happened,
+// given in seconds, rounded down to its largest whole unit. Under a minute is
+// "now"; no seconds, so a label built on a minute clock never shows a stale
+// one. The sidebar's reply age on idle chat rows.
+export function formatRelativeAge(seconds: number): string {
+  const minutes = Math.floor(Math.max(0, seconds) / 60);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  const weeks = Math.floor(days / 7);
+  if (days < 365) return `${weeks}w`;
+  return `${Math.floor(days / 365)}y`;
+}
+
+// "12 Dec 2026, 14:05" — a full date and time in the user's locale, for a
+// hover card that explains a short relative age.
+export function formatDateTime(epochMs: number): string {
+  return new Date(epochMs).toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}

@@ -1,5 +1,4 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -35,12 +34,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import {
+  borderVars,
   colorVars,
   sizeVars,
   spacingVars,
   textSizeVars,
-  typeScaleVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
+import type { StyleXStyles } from "@stylexjs/stylex";
 import * as stylex from "@stylexjs/stylex";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -69,20 +69,20 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  type BoardSummary,
-  STATUS_LABELS,
-  useBoard,
-  useBoardSummaries,
-} from "../data/board";
+import { STATUS_LABELS, useBoard } from "../data/board";
 import { conversationLabel, useConversations } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectLastOpened } from "../data/projects";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
+import { useMinuteClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
-import { formatDuration } from "../lib/format";
+import {
+  formatDateTime,
+  formatDuration,
+  formatRelativeAge,
+} from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
 import { kbdKeys, SHORTCUTS, withShortcut } from "../lib/shortcuts";
 import { splitSidebarProjects } from "../lib/sidebarProjects";
@@ -106,6 +106,17 @@ import { pickAndAddProject, startNewThread } from "./projectActions";
 import RemoveProjectDialog from "./RemoveProjectDialog";
 import type { SidebarCollapse } from "./sidebarCollapse";
 
+// The sidebar's extra text tones. The theme has only primary, secondary and
+// disabled text colours: primary (near-white) glares on a chat title at
+// rest, and there's no tone behind secondary for metadata. Both are mixed
+// from primary and disabled, never from secondary, since the rows below
+// re-point `--color-text-secondary` at them (see `chatTitle`).
+// A chat title at rest: clearly above secondary, short of primary, which
+// stays for the hovered and selected row.
+const TITLE_TEXT = `color-mix(in oklab, ${colorVars["--color-text-primary"]} 78%, ${colorVars["--color-text-disabled"]})`;
+// Metadata and done chats: behind secondary, still readable.
+const MUTED_TEXT = `color-mix(in oklab, ${colorVars["--color-text-primary"]} 32%, ${colorVars["--color-text-disabled"]})`;
+
 const styles = stylex.create({
   // The Search button's icon and text at its start and its Ctrl+K badge at
   // its end, like the rows' badges below it. Button wraps its content in a
@@ -126,6 +137,19 @@ const styles = stylex.create({
     paddingInline: spacingVars["--spacing-2"],
   },
   searchContent: { width: "100cqw" },
+  // The top line's buttons are ghost with a hairline outline: findable as
+  // buttons without a frosted fill pulling the eye. Astryx has no outline
+  // variant; an inset shadow draws the border without changing their size.
+  outlined: {
+    boxShadow: `inset 0 0 0 ${borderVars["--border-width"]} ${colorVars["--color-border"]}`,
+  },
+  // Update available: green text at rest and on hover. The theme colours
+  // the row's inner button `--color-text-secondary`, and primary on hover,
+  // so re-point both on the wrapper.
+  updateRow: {
+    "--color-text-secondary": colorVars["--color-text-green"],
+    "--color-text-primary": colorVars["--color-text-green"],
+  },
   // "No projects / chats yet", inset like the rows' text.
   emptyNote: {
     paddingInline: spacingVars["--spacing-2"],
@@ -142,17 +166,35 @@ const styles = stylex.create({
   nested: { contain: "inline-size" },
   // The filter button stays lit while a task-chat filter is on.
   filterOn: { color: colorVars["--color-text-accent"] },
-  // A flat-layout chat row's label (an `Item`, not a `SideNavItem`); the
-  // size is the side-nav-section's 14px, the colours follow side-nav-item.
+  // The sidebar's text hierarchy: an open chat's or task's title
+  // (`TITLE_TEXT`) is a step brighter than everything around it (project
+  // names, Overview, the menu rows, section titles: the theme's secondary
+  // side-nav-item tone); metadata and done chats sit behind (`MUTED_TEXT`).
+  // The theme can't do this: it has one `side-nav-item` part for every row
+  // and can't target nested rows. And `xstyle` lands on SideNavItem's outer
+  // wrapper while the theme colours the row's button inside it, so a `color`
+  // here never reaches the text. Instead these re-point the token the theme
+  // reads for the at-rest colour, which the button inherits
+  // (`titleTone`); hovered and selected rows still turn primary through the
+  // theme.
+  chatTitle: { "--color-text-secondary": TITLE_TEXT },
+  doneTitle: { "--color-text-secondary": MUTED_TEXT },
+  // Metadata — reply ages, counts, the flat rows' project · branch line.
+  muted: { color: MUTED_TEXT },
+  // A flat-layout chat row's label (an `Item`, not a `SideNavItem`): the
+  // interface size (14px, like the rows), the grouped rows' title tone,
+  // primary when hovered or selected.
   rowLabel: {
-    fontSize: typeScaleVars["--text-supporting-size"],
+    fontSize: textSizeVars["--font-size-base"],
     color: {
-      default: colorVars["--color-text-secondary"],
+      default: TITLE_TEXT,
       [stylex.when.ancestor(":hover")]: colorVars["--color-text-primary"],
     },
   },
   rowLabelOn: { color: colorVars["--color-text-primary"] },
-  flatTitle: { minWidth: 0, flexShrink: 1 },
+  // Takes the line's spare width, so the status after it sits at the row's
+  // right edge however short the title is.
+  flatTitle: { minWidth: 0, flexShrink: 1, flexGrow: 1 },
   // Holds the title line's room for the ⋯ while it shows. The ⋯ itself can't
   // sit in the title line (that's inside the row's button), so it's laid over
   // the row's end from outside the Item (`flatActions`), out of the flow, and
@@ -245,15 +287,15 @@ const styles = stylex.create({
     backgroundImage: `linear-gradient(to top, ${colorVars["--color-background-body"]}, transparent)`,
   },
   scrollFadeShown: { opacity: 1 },
-  // "More projects" / "Show all" / "Show less": muted like an at-rest
-  // sidebar row, primary on hover, one type-scale step (12px) below the rows
-  // so they don't read as another project or chat. The theme can't single
-  // out buttons in the side nav (`editor how "muted ghost buttons in the side
-  // nav"`), so this is the one row that sets it.
+  // "More projects" / "Show all" / "Show less": the muted third tone,
+  // primary on hover, one type-scale step (12px) below the rows so they
+  // don't read as another project or chat. The theme can't single out
+  // buttons in the side nav (`editor how "muted ghost buttons in the side
+  // nav"`), so they set it here.
   showMore: {
     alignSelf: "flex-start",
     color: {
-      default: colorVars["--color-text-secondary"],
+      default: MUTED_TEXT,
       ":hover": colorVars["--color-text-primary"],
     },
     fontSize: textSizeVars["--font-size-sm"],
@@ -280,16 +322,17 @@ const styles = stylex.create({
   // row's label colour (the ⋯ is outside the Item, so the Item can't).
   revealRow: { position: "relative" },
   revealEnd: { position: "absolute", insetInlineEnd: 0 },
-  // The working timer, in the theme's blue (its accent is neutral, so
-  // `color="accent"` would be white). Never shrinks, so it stays on one line
-  // and only the title gives way. One type-scale step (12px) below the
-  // title: it's `supporting` text, but the side-nav-section raises
-  // `--text-supporting-size` to the title's 14px, so it sets the step itself.
-  working: {
-    color: colorVars["--color-text-blue"],
+  // A row's status at its end: the working timer or the last reply's age.
+  // Never shrinks, so it stays on one line and only the title gives way. One
+  // type-scale step (12px) below the title, set here rather than left to
+  // `--text-supporting-size` so it holds outside a side-nav-section too.
+  rowStatus: {
     flexShrink: 0,
     fontSize: textSizeVars["--font-size-sm"],
   },
+  // The working timer, in the theme's blue (its accent is neutral, so
+  // `color="accent"` would be white).
+  working: { color: colorVars["--color-text-blue"] },
   attention: { flexShrink: 0, display: "inline-flex" },
   // The row's hover card: wide enough for a long title or path to wrap
   // over a few lines rather than one per word.
@@ -303,6 +346,13 @@ const styles = stylex.create({
     marginInlineStart: `calc(-1 * ${spacingVars["--spacing-6"]})`,
   },
 });
+
+// `xstyle`'s type lists CSS properties only, not custom properties, though
+// StyleX compiles them and Astryx passes `xstyle` straight to
+// `stylex.props`; hence the one cast.
+function titleTone(isDone: boolean): StyleXStyles {
+  return (isDone ? styles.doneTitle : styles.chatTitle) as StyleXStyles;
+}
 
 // A row's ⋯ slot: empty at rest (so the title keeps the full row), about the
 // dots' width while revealed — see `revealAnchor`.
@@ -351,11 +401,40 @@ function ElapsedTime({ conversationId }: { conversationId: string }) {
       type="supporting"
       textWrap="nowrap"
       hasTabularNumbers
-      xstyle={styles.working}
+      xstyle={[styles.rowStatus, styles.working]}
     >
       {formatDuration((now - startedAtMs) / 1000)}
     </Text>
   );
+}
+
+// How long ago the agent last replied ("5m", "2h", "3d"), where an idle row
+// would show the working timer: the timer's size, in the muted secondary
+// tone. Every row reads the one shared minute clock (`useMinuteClock`), so
+// the labels tick together without a timer each.
+function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
+  const now = useMinuteClock();
+  return (
+    <Text
+      type="supporting"
+      textWrap="nowrap"
+      hasTabularNumbers
+      xstyle={[styles.rowStatus, styles.muted]}
+    >
+      {formatRelativeAge(now / 1000 - lastReplyAt)}
+    </Text>
+  );
+}
+
+// A chat row's end status: the working timer while a turn runs, otherwise
+// the last reply's age, or nothing before the first reply.
+function RowStatus({ conversation }: { conversation: ConversationSummary }) {
+  const { active, startedAtMs } = useGenerating(conversation.id);
+  if (active && startedAtMs != null) {
+    return <ElapsedTime conversationId={conversation.id} />;
+  }
+  if (conversation.lastReplyAt == null) return null;
+  return <ReplyAge lastReplyAt={conversation.lastReplyAt} />;
 }
 
 // A warning icon at the start of a chat row saying what the chat needs from
@@ -481,6 +560,11 @@ function ConversationHoverCard({
             <Text xstyle={styles.hoverCardText}>{branchName}</Text>
           </MetadataListItem>
         )}
+        {conversation.lastReplyAt != null && (
+          <MetadataListItem label="Last reply">
+            <Text>{formatDateTime(conversation.lastReplyAt * 1000)}</Text>
+          </MetadataListItem>
+        )}
       </MetadataList>
       {conversation.taskId && conversation.projectRoot && (
         <HoverCardTask
@@ -570,23 +654,28 @@ function RevealRow({
 // In the flat layout (`hasProjectLine`) the row adds a second line,
 // project · branch, since no project group header says which project it's
 // from. `SideNavItem` takes a string label only, so that row is Astryx's
-// two-line `Item` instead.
+// two-line `Item` instead. A Done row (`isDone`, the Done group) is the same
+// row — title, hover card, status — with "Mark as not done" in its menu, and
+// stays one line in the secondary tone so it reads quieter than open chats.
 function ConversationRow({
   conversation,
   projectName,
   hasProjectLine,
   isSelected,
+  isDone = false,
   onClick,
   onDelete,
-  onMarkDone,
+  onToggleDone,
 }: {
   conversation: ConversationSummary;
   projectName: string;
   hasProjectLine: boolean;
   isSelected: boolean;
+  isDone?: boolean;
   onClick: () => void;
   onDelete: () => void;
-  onMarkDone: () => void;
+  // Mark as done, or (`isDone`) as not done.
+  onToggleDone: () => void;
 }) {
   // Live — same watcher-backed hook `CheckoutBar` uses, so a branch switch
   // made from there (or from outside the app entirely) shows up here too.
@@ -599,6 +688,10 @@ function ConversationRow({
     : conversation.projectRoot
       ? "Project checkout"
       : "Home folder";
+  // Only while there's something to show: an empty end slot still adds a
+  // row gap.
+  const hasStatus =
+    (active && startedAtMs != null) || conversation.lastReplyAt != null;
   return (
     <RevealRow
       menuLabel="Conversation options"
@@ -611,11 +704,17 @@ function ConversationRow({
         />
       }
       items={[
-        {
-          label: "Mark as done",
-          icon: <Check size={14} />,
-          onClick: onMarkDone,
-        },
+        isDone
+          ? {
+              label: "Mark as not done",
+              icon: <Undo2 size={14} />,
+              onClick: onToggleDone,
+            }
+          : {
+              label: "Mark as done",
+              icon: <Check size={14} />,
+              onClick: onToggleDone,
+            },
         { type: "divider" },
         {
           label: "Delete conversation",
@@ -626,15 +725,15 @@ function ConversationRow({
       ]}
     >
       {({ actions, isRevealed }) => {
-        const status = <ElapsedTime conversationId={conversation.id} />;
-        return hasProjectLine ? (
+        const status = <RowStatus conversation={conversation} />;
+        return hasProjectLine && !isDone ? (
           <>
             <Item
-              // Styled like a side-nav-item row (the theme's side-nav-item
+              // Styled like a grouped chat row (the theme's side-nav-item
               // settings don't reach Item, and an `item` theme change would
-              // hit every menu and list): 14px weight-500 label, secondary at
-              // rest and primary when hovered or selected; the description a
-              // step smaller, muted: project on the left, branch on the right.
+              // hit every menu and list): 14px weight-500 label in primary
+              // (`chatTitle`); the description a step smaller, muted:
+              // project on the left, branch on the right.
               // The status and ⋯ sit on the title line, so only the title
               // truncates for them and the second line keeps the full width.
               label={
@@ -668,7 +767,7 @@ function ConversationRow({
                     color="secondary"
                     maxLines={1}
                     hasTruncateTooltip={false}
-                    xstyle={styles.projectName}
+                    xstyle={[styles.projectName, styles.muted]}
                   >
                     {projectName}
                   </Text>
@@ -679,7 +778,7 @@ function ConversationRow({
                       color="secondary"
                       maxLines={1}
                       hasTruncateTooltip={false}
-                      xstyle={styles.branchName}
+                      xstyle={[styles.branchName, styles.muted]}
                     >
                       {branchName}
                     </Text>
@@ -701,9 +800,10 @@ function ConversationRow({
             icon={<ChatAttention conversationId={conversation.id} inIndent />}
             isSelected={isSelected}
             onClick={onClick}
-            // Only while it runs: an empty end slot still adds a row gap.
-            endContent={active && startedAtMs != null ? status : undefined}
+            endContent={hasStatus ? status : undefined}
             actions={actions}
+            // Done rows recede to the muted tone.
+            xstyle={titleTone(isDone)}
           />
         );
       }}
@@ -711,76 +811,26 @@ function ConversationRow({
   );
 }
 
-// Done conversations only show their title and a way back — see `LeftBar`'s
-// Done group.
-function DoneConversationRow({
-  conversation,
-  isSelected,
-  onClick,
-  onDelete,
-  onUndo,
-}: {
-  conversation: ConversationSummary;
-  isSelected: boolean;
-  onClick: () => void;
-  onDelete: () => void;
-  onUndo: () => void;
-}) {
-  return (
-    <RevealRow
-      menuLabel="Conversation options"
-      items={[
-        {
-          label: "Mark as not done",
-          icon: <Undo2 size={14} />,
-          onClick: onUndo,
-        },
-        { type: "divider" },
-        {
-          label: "Delete conversation",
-          icon: <Trash2 size={14} />,
-          variant: "destructive",
-          onClick: onDelete,
-        },
-      ]}
-    >
-      {({ actions }) => (
-        <SideNavItem
-          label={conversation.title || "New conversation"}
-          isSelected={isSelected}
-          onClick={onClick}
-          actions={actions}
-        />
-      )}
-    </RevealRow>
-  );
-}
-
 // A project group's first row, Overview, or (in the flat layout) a row of
 // the Projects section named after its project. It opens the project's
 // board view (the Board and Project chat tabs); that view is its board chat
-// (`chatId`, once it exists), so the row spins while that chat works; the counts are
-// tasks in progress (blue) and waiting for review (amber). Order at the end:
-// counts, then the spinner, then the ⋯ (SideNavItem puts `actions` last).
+// (`chatId`, once it exists), so the row spins while that chat works, before
+// the ⋯ (SideNavItem puts `actions` last). No task counts: they competed with
+// the chat rows' status for attention; the board itself shows them.
 function BoardRow({
   label = "Overview",
-  summary,
   chatId,
   isSelected,
   onClick,
   actions,
 }: {
   label?: string;
-  summary: BoardSummary | undefined;
   chatId: string | undefined;
   isSelected: boolean;
   onClick: () => void;
   actions?: ReactNode;
 }) {
   const { active: generating } = useGenerating(chatId ?? "");
-  const inProgress = summary?.inProgress ?? 0;
-  const review = summary?.review ?? 0;
-  const hasEnd = generating || !!inProgress || !!review;
   return (
     <SideNavItem
       label={label}
@@ -789,26 +839,7 @@ function BoardRow({
       onClick={onClick}
       actions={actions}
       endContent={
-        hasEnd ? (
-          <HStack gap={1.5} vAlign="center">
-            {!!inProgress && (
-              <Badge
-                variant="info"
-                label={inProgress}
-                aria-label={`${inProgress} in progress`}
-              />
-            )}
-            {!!review && (
-              <Badge
-                variant="warning"
-                label={review}
-                aria-label={`${review} in review`}
-              />
-            )}
-            {/* Last, so it reads counts, spinner, then the row's ⋯. */}
-            {generating && <Spinner size="sm" aria-label="Working" />}
-          </HStack>
-        ) : undefined
+        generating ? <Spinner size="sm" aria-label="Working" /> : undefined
       }
     />
   );
@@ -1007,7 +1038,6 @@ export default function LeftBar({
   const recentProjects = useAppStore((s) => s.recentProjects);
   const openConversation = useAppStore((s) => s.openConversation);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
-  const boardSummaries = useBoardSummaries();
   const taskChats = usePreference("sidebarTaskChats");
   const isFlat = usePreference("sidebarLayout") === "flat";
   const setPreferences = useSetPreferences();
@@ -1215,7 +1245,7 @@ export default function LeftBar({
       isSelected={c.id === activeSessionId}
       onClick={() => openConversation(c.id)}
       onDelete={() => setPendingDelete(c)}
-      onMarkDone={() => finishConversation(c.id)}
+      onToggleDone={() => finishConversation(c.id)}
     />
   );
 
@@ -1272,7 +1302,11 @@ export default function LeftBar({
                   onClick={() => setDoneOpen(!isDoneOpen)}
                   aria-description={isDoneOpen ? "Expanded" : "Collapsed"}
                   endContent={
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                    <Text
+                      type="supporting"
+                      hasTabularNumbers
+                      xstyle={styles.muted}
+                    >
                       {doneConversations.length}
                     </Text>
                   }
@@ -1280,13 +1314,20 @@ export default function LeftBar({
                   {(collapse.isCollapsed || isDoneOpen) && (
                     <VStack gap={1} xstyle={[styles.nested, styles.doneList]}>
                       {visibleDoneConversations.map((c) => (
-                        <DoneConversationRow
+                        <ConversationRow
                           key={c.id}
                           conversation={c}
+                          projectName={
+                            c.projectRoot
+                              ? projectName(c.projectRoot)
+                              : "No project"
+                          }
+                          hasProjectLine={false}
                           isSelected={c.id === activeSessionId}
+                          isDone
                           onClick={() => openConversation(c.id)}
                           onDelete={() => setPendingDelete(c)}
-                          onUndo={() => setConversationDone(c.id, false)}
+                          onToggleDone={() => setConversationDone(c.id, false)}
                         />
                       ))}
                       {doneConversations.length > DEFAULT_VISIBLE_DONE && (
@@ -1312,9 +1353,13 @@ export default function LeftBar({
           )}
           <SideNavSection title="App" isHeaderHidden>
             {update && (
+              // A green icon and label, so a new release is noticed without
+              // shouting; green is the "good news" role. No version number:
+              // releases aren't versioned for users yet.
               <SideNavItem
                 label="Update available"
-                icon={Download}
+                icon={<Icon icon={Download} color="success" />}
+                xstyle={styles.updateRow as StyleXStyles}
                 onClick={() => void openUrl(update.url)}
               />
             )}
@@ -1328,54 +1373,78 @@ export default function LeftBar({
       }
     >
       <VStack xstyle={collapse.isCollapsed ? styles.navRail : styles.navFill}>
-        {/* Same order as the shell-side-nav template: the menu, a rule, the
-          projects (and, flat, a rule and the chats). Done is in the footer. */}
+        {/* Same order as the shell-side-nav template: the menu, the projects
+          (and, flat, a rule and the chats). No rule under the menu: its
+          outlined buttons already set it apart. Done is in the footer. */}
         <SideNavSection title="Menu" isHeaderHidden>
-          {/* Search: a frosted (secondary) button the sidebar's width, the
-              look the top bar's old "Jump to or run…" button had, so it
-              reads as the place to type rather than one more row. The
-              collapsed rail has no room for it, so there it's an icon row
-              like its neighbours. */}
+          {/* One compact toolbar line of ghost buttons with a hairline
+              outline, so the chrome stays quiet next to the chats: Search
+              fills the line (its Ctrl+K badge says it's the place to type),
+              then New thread and Add project as square icon buttons with
+              tooltips. The collapsed rail has no
+              room for a line, so there they're icon rows. */}
           {collapse.isCollapsed ? (
-            <SideNavItem
-              label="Search"
-              icon={Search}
-              onClick={() => setCommandPaletteOpen(true)}
-            />
+            <>
+              <SideNavItem
+                label="Search"
+                icon={Search}
+                onClick={() => setCommandPaletteOpen(true)}
+              />
+              <SideNavItem
+                label="New thread"
+                icon={SquarePen}
+                onClick={() => void startNewThread()}
+              />
+              <SideNavItem
+                label="Add project"
+                icon={FolderPlus}
+                onClick={() => void pickAndAddProject()}
+              />
+            </>
           ) : (
-            <Button
-              variant="secondary"
-              width="100%"
-              label="Search"
-              onClick={() => setCommandPaletteOpen(true)}
-              xstyle={styles.searchButton}
-            >
-              <HStack
-                as="span"
-                align="center"
-                gap={2}
-                xstyle={styles.searchContent}
-              >
-                <Icon icon={Search} size="sm" />
-                <Text>Search</Text>
-                <StackItem size="fill" />
-                <Kbd keys={kbdKeys(SHORTCUTS.palette.keys)} />
-              </HStack>
-            </Button>
+            <HStack gap={1} vAlign="center">
+              <StackItem size="fill">
+                <Button
+                  variant="ghost"
+                  width="100%"
+                  label="Search"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  xstyle={[styles.searchButton, styles.outlined]}
+                >
+                  <HStack
+                    as="span"
+                    align="center"
+                    gap={2}
+                    xstyle={styles.searchContent}
+                  >
+                    <Icon icon={Search} size="sm" />
+                    <Text>Search</Text>
+                    <StackItem size="fill" />
+                    <Kbd keys={kbdKeys(SHORTCUTS.palette.keys)} />
+                  </HStack>
+                </Button>
+              </StackItem>
+              <Button
+                variant="ghost"
+                isIconOnly
+                label="New thread"
+                tooltip={withShortcut("New thread", "newThread")}
+                icon={<Icon icon={SquarePen} size="sm" />}
+                onClick={() => void startNewThread()}
+                xstyle={styles.outlined}
+              />
+              <Button
+                variant="ghost"
+                isIconOnly
+                label="Add project"
+                tooltip="Add project"
+                icon={<Icon icon={FolderPlus} size="sm" />}
+                onClick={() => void pickAndAddProject()}
+                xstyle={styles.outlined}
+              />
+            </HStack>
           )}
-          <SideNavItem
-            label="New thread"
-            icon={SquarePen}
-            endContent={<Kbd keys={kbdKeys(SHORTCUTS.newThread.keys)} />}
-            onClick={() => void startNewThread()}
-          />
-          <SideNavItem
-            label="Add project"
-            icon={FolderPlus}
-            onClick={() => void pickAndAddProject()}
-          />
         </SideNavSection>
-        <Divider />
         {!isFlat && looseChats.length > 0 && (
           <>
             {/* Chats with no project, above the projects. Only while there
@@ -1464,9 +1533,6 @@ export default function LeftBar({
                     {({ actions }) => (
                       <BoardRow
                         label={p.name}
-                        summary={boardSummaries.find(
-                          (b) => b.projectRoot === p.path,
-                        )}
                         chatId={boardChat?.id}
                         isSelected={
                           !!boardChat && boardChat.id === activeSessionId
@@ -1491,9 +1557,6 @@ export default function LeftBar({
                 >
                   <VStack gap={1} xstyle={styles.nested}>
                     <BoardRow
-                      summary={boardSummaries.find(
-                        (b) => b.projectRoot === p.path,
-                      )}
                       chatId={boardChat?.id}
                       isSelected={
                         !!boardChat && boardChat.id === activeSessionId

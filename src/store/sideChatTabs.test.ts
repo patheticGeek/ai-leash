@@ -150,6 +150,7 @@ describe("the primary tab", () => {
         projectRoot: "/project",
         worktreePath: null,
         updatedAt: 1,
+        lastReplyAt: null,
         role: null,
       }) as unknown as ConversationSummary;
 

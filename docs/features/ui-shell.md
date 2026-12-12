@@ -59,19 +59,20 @@ including after a restart. Drag the sidebar's edge to resize it.
 
 ## Choosing a project and conversation
 
-The top of the sidebar has **Search** (**Ctrl+K**, or **Command+K** on
-macOS), a frosted button the sidebar's width that opens the
-[command palette](#command-palette) (an icon in the collapsed strip), then **New
+The top of the sidebar is one compact line: **Search** (**Ctrl+K**, or
+**Command+K** on macOS), an outlined button filling the line that opens the
+[command palette](#command-palette), then two outlined icon buttons: **New
 thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project
 (or with no project, when none is open; see
 [Chats without a project](#chats-without-a-project)), and **Add
-project**, which asks for a folder to add. Below them, **Chats** lists your
+project**, which asks for a folder to add. Hover an icon for its name.
+In the collapsed strip the three are icons stacked like the other rows. Below them, **Chats** lists your
 open chats without a project, when there are any, and **Projects** lists one
 group per project. Each group holds:
 
 - **Overview** first, which opens that project's
-  [board](./project-board.md) and project chat. It shows how many tasks are in progress (blue) and in
-  review (amber).
+  [board](./project-board.md) and project chat. It spins while the project
+  chat is working; task counts stay on the board.
 - Then the project's conversations, most recent first. Each is one line with
   its title; a chat started for a board task starts with the task's number,
   such as **Task 12 · Fix app colours**. Point at a chat to see a card with its
@@ -111,7 +112,7 @@ The filter button beside **Projects** chooses how chats are listed:
   **Flat list** lists every open chat in one **Chats** section, most recent
   first, whatever its project; point at a chat to see its project.
   **Projects** then lists one **Overview** row per project, named after the
-  project, with its in-progress and review counts and its **⋯** menu.
+  project, with its **⋯** menu.
   However many chats there are, **Projects** keeps room for about three
   rows (or all of them, if there are fewer; **More projects** counts as a
   row) and scrolls inside it; **Chats** takes the rest of the height. In
@@ -156,7 +157,20 @@ away, and works like any chat there from the agent's next turn.
 Conversations that you have marked as done move into the **Done** group at
 the bottom of the sidebar, which starts folded and shows how many there are.
 Click it to open it and see the most recent ones (**Show all** lists the rest), and use a
-conversation's menu to mark it as not done. Each conversation has a **⋯**
+conversation's menu to mark it as not done. A done row is the same row as an
+open one — the same title (task chats lead with their task, `Task 12 · …`),
+hover card and reply age — only quieter, and always one line.
+
+The sidebar's text has a clear hierarchy without any bold, in three tones
+and two sizes: open chat and task titles are the brightest text at rest
+(a soft white short of primary, 14px; primary when hovered or opened); project names, Overview, the menu rows and Settings sit
+behind them in the secondary tone at 14px; section titles (**Projects**,
+**Chats**) are secondary at 12px, labels over their lists; reply ages, the
+Done count, the flat layout's project · branch line, **More projects** /
+**Show all** and done chats are in a third, muted tone (halfway from
+secondary to disabled), metadata at 12px. The theme colours every sidebar
+row alike, so the chat rows and metadata set their tone themselves
+(`chatTitle`, `rowLabel`, `muted`, `doneTitle` in `LeftBar.tsx`). Each conversation has a **⋯**
 menu that appears when you point at it (or right-click it), with **Mark as
 done** and **Delete conversation**. Titles use the whole row; while you
 point at a chat, its **⋯** appears after its timer, which stays whole and
@@ -166,7 +180,7 @@ titles stay in place; only the lists under them scroll, with a fade at an edge
 while there's more out of view that way.
 
 When a newer GitHub release is available, an **Update available** button appears
-directly above **Settings**. It checks GitHub on launch and every four hours
+directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
 afterward (using the public releases API at
 `/repos/patheticGeek/ai-leash/releases/latest`), stays hidden when the check
 fails or the app is current, and opens the release page in the system browser;
@@ -186,7 +200,14 @@ The sidebar can show activity while you are viewing another conversation. A
 blue timer at the end of a chat's row means the agent is still processing it;
 it shows how long the current turn has been running, stays on one line, and
 is one type-scale step (12px) smaller than the chat's 14px title, in both the
-flat and the grouped layout. An
+flat and the grouped layout. On a row that isn't working, the same spot shows
+how long ago the agent last replied — `now`, `5m`, `2h`, `3d`, `2w`, rounded
+down — at the timer's size in the sidebar's muted tone. It comes from the
+conversation's latest assistant message (`lastReplyAt`, computed by
+`db::conversations::query_conversations`; `updatedAt` also moves on your own
+messages), is refetched when a turn ends, and every row's label ticks on one
+shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
+exact time as **Last reply** in its hover card. An
 amber icon at the start of the row means that conversation is waiting for
 you: a shield to approve a requested action, or a question mark when the
 agent has asked you a question. When chats are grouped by project it sits in the

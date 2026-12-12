@@ -85,6 +85,9 @@ export function useGeneratingListener() {
           );
           api.setMessageDuration(payload.sessionId, seconds).catch(() => {});
         }
+        // The turn's replies are on disk now: refetch the list so the row's
+        // `lastReplyAt` (the sidebar's reply age) catches up.
+        void queryClient.invalidateQueries({ queryKey: qk.conversations });
       }
       queryClient.setQueryData(key, {
         active: payload.active,

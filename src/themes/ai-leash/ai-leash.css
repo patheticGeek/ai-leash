@@ -677,10 +677,6 @@
     color: var(--color-text-primary);
   }
 
-  .astryx-side-nav-section {
-    --text-supporting-size: 0.875rem;
-  }
-
   .astryx-tooltip {
     background-color: var(--color-background-popover);
     color: var(--color-text-primary);
@@ -695,6 +691,11 @@
     color: var(--color-text-secondary);
     font-size: 0.75rem;
     line-height: 1rem;
+  }
+
+  .astryx-side-nav-section {
+    --text-supporting-size: 0.75rem;
+    --font-weight-semibold: 500;
   }
 
   .astryx-text[data-color="primary"] { color: var(--color-text-primary); }
