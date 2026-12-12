@@ -61,7 +61,7 @@ including after a restart. Drag the sidebar's edge to resize it.
 
 The top of the sidebar is one compact line: **Search** (**Ctrl+K**, or
 **Command+K** on macOS), a frosted button filling the line that opens the
-[command palette](#command-palette), then two icon buttons: **New
+[command palette](#command-palette), then two plain icon buttons: **New
 thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project
 (or with no project, when none is open; see
 [Chats without a project](#chats-without-a-project)), and **Add

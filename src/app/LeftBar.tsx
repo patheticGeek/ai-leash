@@ -1362,7 +1362,8 @@ export default function LeftBar({
           {/* One compact toolbar line: Search, a frosted (secondary) button
               filling the line, the look the top bar's old "Jump to or run…"
               button had, so it reads as the place to type; then New thread
-              and Add project as square icon buttons with tooltips. The
+              and Add project as square ghost icon buttons with tooltips, so
+              only Search is frosted. The
               collapsed rail has no room for a line, so there they're icon
               rows. */}
           {collapse.isCollapsed ? (
@@ -1407,14 +1408,14 @@ export default function LeftBar({
                 </Button>
               </StackItem>
               <IconButton
-                variant="secondary"
+                variant="ghost"
                 label="New thread"
                 tooltip={withShortcut("New thread", "newThread")}
                 icon={<Icon icon={SquarePen} size="sm" />}
                 onClick={() => void startNewThread()}
               />
               <IconButton
-                variant="secondary"
+                variant="ghost"
                 label="Add project"
                 tooltip="Add project"
                 icon={<Icon icon={FolderPlus} size="sm" />}
