@@ -12,7 +12,6 @@ import {
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { useContainerReveal } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import {
@@ -35,6 +34,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import {
+  borderVars,
   colorVars,
   sizeVars,
   spacingVars,
@@ -137,6 +137,12 @@ const styles = stylex.create({
     paddingInline: spacingVars["--spacing-2"],
   },
   searchContent: { width: "100cqw" },
+  // The top line's buttons are ghost with a hairline outline: findable as
+  // buttons without a frosted fill pulling the eye. Astryx has no outline
+  // variant; an inset shadow draws the border without changing their size.
+  outlined: {
+    boxShadow: `inset 0 0 0 ${borderVars["--border-width"]} ${colorVars["--color-border"]}`,
+  },
   // "No projects / chats yet", inset like the rows' text.
   emptyNote: {
     paddingInline: spacingVars["--spacing-2"],
@@ -1359,10 +1365,11 @@ export default function LeftBar({
         {/* Same order as the shell-side-nav template: the menu, a rule, the
           projects (and, flat, a rule and the chats). Done is in the footer. */}
         <SideNavSection title="Menu" isHeaderHidden>
-          {/* One compact toolbar line, all ghost so the chrome stays quiet
-              next to the chats: Search fills the line (its Ctrl+K badge says
-              it's the place to type), then New thread and Add project as
-              square icon buttons with tooltips. The collapsed rail has no
+          {/* One compact toolbar line of ghost buttons with a hairline
+              outline, so the chrome stays quiet next to the chats: Search
+              fills the line (its Ctrl+K badge says it's the place to type),
+              then New thread and Add project as square icon buttons with
+              tooltips. The collapsed rail has no
               room for a line, so there they're icon rows. */}
           {collapse.isCollapsed ? (
             <>
@@ -1390,7 +1397,7 @@ export default function LeftBar({
                   width="100%"
                   label="Search"
                   onClick={() => setCommandPaletteOpen(true)}
-                  xstyle={styles.searchButton}
+                  xstyle={[styles.searchButton, styles.outlined]}
                 >
                   <HStack
                     as="span"
@@ -1405,19 +1412,23 @@ export default function LeftBar({
                   </HStack>
                 </Button>
               </StackItem>
-              <IconButton
+              <Button
                 variant="ghost"
+                isIconOnly
                 label="New thread"
                 tooltip={withShortcut("New thread", "newThread")}
                 icon={<Icon icon={SquarePen} size="sm" />}
                 onClick={() => void startNewThread()}
+                xstyle={styles.outlined}
               />
-              <IconButton
+              <Button
                 variant="ghost"
+                isIconOnly
                 label="Add project"
                 tooltip="Add project"
                 icon={<Icon icon={FolderPlus} size="sm" />}
                 onClick={() => void pickAndAddProject()}
+                xstyle={styles.outlined}
               />
             </HStack>
           )}

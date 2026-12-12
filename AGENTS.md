@@ -118,7 +118,9 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
   `side-nav-section`, Task 130) and sidebar rows (`side-nav-item`: secondary
   text at weight 500, primary when selected or hovered, #48). The
   sidebar's ghost "More projects"/"Show all" buttons are muted via
-  `xstyle` in `LeftBar.tsx`, since the theme can't target buttons only
+  `xstyle` in `LeftBar.tsx`, and its top line's ghost Search / New thread /
+  Add project buttons get a hairline outline (an inset `--color-border`
+  shadow) there, since the theme can't target buttons only
   inside the side nav; likewise the flat layout's two-line chat rows
   (Astryx `Item`, not `SideNavItem`) copy the side-nav-item look with
   `Text` + `xstyle` there, as an `item` theme change would be app-wide; and

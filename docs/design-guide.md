@@ -179,7 +179,7 @@ Use the stock variants only, by role:
 | Variant | Use for | Examples |
 |---|---|---|
 | `secondary` (frosted) | a chrome entry point the user reaches for often | the **Actions** split button |
-| `ghost` | icon tools, toggles and quiet chrome | sidebar **Search** / New thread / Add project, open in editor, panel toggle, tab **+**, window controls, row ⋯ |
+| `ghost` | icon tools, toggles and quiet chrome | sidebar **Search** / New thread / Add project (with a hairline outline), open in editor, panel toggle, tab **+**, window controls, row ⋯ |
 | `primary` | the one main action of a surface | board **New task**, a dialog's confirm |
 | `destructive` | deleting or discarding | delete task, force-delete worktree |
 
@@ -187,7 +187,7 @@ Use the stock variants only, by role:
   Search above the chat rows), give it the rows' inline padding so icons,
   labels and shortcut badges form straight columns.
 - Secondary actions beside a main one share its line as square ghost
-  `IconButton`s with a tooltip (and shortcut), not rows of their own: the
+  icon buttons with a tooltip (and shortcut), not rows of their own: the
   sidebar's Search fills its line and New thread and Add project sit at
   its end.
 - Optical alignment counts: an icon button's glyph, not its box, lines up
