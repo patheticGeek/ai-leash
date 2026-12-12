@@ -1362,8 +1362,9 @@ export default function LeftBar({
       }
     >
       <VStack xstyle={collapse.isCollapsed ? styles.navRail : styles.navFill}>
-        {/* Same order as the shell-side-nav template: the menu, a rule, the
-          projects (and, flat, a rule and the chats). Done is in the footer. */}
+        {/* Same order as the shell-side-nav template: the menu, the projects
+          (and, flat, a rule and the chats). No rule under the menu: its
+          outlined buttons already set it apart. Done is in the footer. */}
         <SideNavSection title="Menu" isHeaderHidden>
           {/* One compact toolbar line of ghost buttons with a hairline
               outline, so the chrome stays quiet next to the chats: Search
@@ -1433,7 +1434,6 @@ export default function LeftBar({
             </HStack>
           )}
         </SideNavSection>
-        <Divider />
         {!isFlat && looseChats.length > 0 && (
           <>
             {/* Chats with no project, above the projects. Only while there
