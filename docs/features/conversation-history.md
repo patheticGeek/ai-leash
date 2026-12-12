@@ -35,6 +35,17 @@ History is stored on the computer running AI Leash. It is not dependent on
 keeping the app window open, and it is not lost simply because you switch to
 another project or start a new conversation.
 
+Opening a transcript, the sidebar's lists and a board never wait on a reply
+being saved. The history is a SQLite file in WAL mode. Writes go through one
+connection, and the UI's busiest reads (a transcript, the conversation and
+project lists, a board, sub-agent lists) go through a second, read-only one
+(`Db::reader` in `db/mod.rs`), which WAL lets read while the other writes.
+Every history, board, file and git command the UI calls runs off the main
+thread (`state::off_main`), so a slow one never freezes the window. A
+transcript opened mid-reply shows the reply as it stands: text not yet
+written to its row is kept in memory, and `load_messages` takes whichever
+copy is longer.
+
 ## Finding and managing conversations
 
 The left sidebar lists your conversations grouped by project, with the most

@@ -147,7 +147,7 @@ pub fn list_sub_agents_for_parent(
     parent_session_id: &str,
     limit: usize,
 ) -> Vec<SubAgentSummary> {
-    let conn = db.0.lock().unwrap();
+    let conn = db.reader();
     let mut items = query_sub_agents(
         &conn,
         "WHERE owner_conversation_id = ?1 AND role = 'sub-agent'",

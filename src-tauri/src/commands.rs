@@ -1,5 +1,5 @@
 use crate::db;
-use crate::state::{AppState, ConversationRoot};
+use crate::state::{blocking, off_main, AppState, ConversationRoot};
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -257,9 +257,21 @@ pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Res
 /// reopening an already-focused conversation with its own unchanged root
 /// still means "the file tree should be looking at this cwd right now."
 #[tauri::command]
-pub fn set_conversation_root(
+pub async fn set_conversation_root(
     app: AppHandle,
-    state: State<AppState>,
+    session_id: String,
+    project_root: String,
+    cwd: String,
+) -> Result<(), String> {
+    off_main(&app, move |app, state| {
+        set_conversation_root_blocking(app, state, session_id, project_root, cwd)
+    })
+    .await
+}
+
+fn set_conversation_root_blocking(
+    app: &AppHandle,
+    state: &AppState,
     session_id: String,
     project_root: String,
     cwd: String,
@@ -274,7 +286,7 @@ pub fn set_conversation_root(
     if !cwd_path.is_dir() {
         return Err("not a directory".into());
     }
-    watch_checkout(app, &state, &cwd_path);
+    watch_checkout(app.clone(), state, &cwd_path);
     *state.view_root.lock().unwrap() = Some(cwd_path.clone());
     let project_root_path = PathBuf::from(&project_root);
     let mut roots = state.conversation_roots.lock().unwrap();
@@ -288,7 +300,7 @@ pub fn set_conversation_root(
     );
     drop(roots);
     if changed {
-        crate::backend::disconnect(&state, &session_id);
+        crate::backend::disconnect(state, &session_id);
     }
     let worktree_path = (!project_root.is_empty() && cwd != project_root).then_some(cwd.as_str());
     db::set_conversation_worktree(&state.db, &session_id, &project_root, worktree_path);
@@ -299,9 +311,16 @@ pub fn set_conversation_root(
 /// so the frontend can show/compare a real project identity instead of only
 /// having the filesystem path — see `projectSlice.ts`'s `projectId`.
 #[tauri::command]
-pub fn set_project_root(
-    app: AppHandle,
-    state: State<AppState>,
+pub async fn set_project_root(app: AppHandle, path: String) -> Result<String, String> {
+    off_main(&app, move |app, state| {
+        set_project_root_blocking(app, state, path)
+    })
+    .await
+}
+
+fn set_project_root_blocking(
+    app: &AppHandle,
+    state: &AppState,
     path: String,
 ) -> Result<String, String> {
     let p = PathBuf::from(&path);
@@ -324,7 +343,7 @@ pub fn set_project_root(
         .acp_catalog_refresh_started
         .swap(true, std::sync::atomic::Ordering::SeqCst)
     {
-        tauri::async_runtime::spawn(crate::acp::refresh_acp_catalog_in_background(app));
+        tauri::async_runtime::spawn(crate::acp::refresh_acp_catalog_in_background(app.clone()));
     }
     Ok(project_id)
 }
@@ -356,7 +375,7 @@ pub fn set_project_root(
 /// directory a projectless chat runs in): a recursive watch of a whole home
 /// folder would take one inotify watch per directory in it. There the old
 /// watcher is just dropped, and the file tree refreshes when reopened.
-fn watch_checkout(app: AppHandle, state: &State<AppState>, cwd: &Path) {
+fn watch_checkout(app: AppHandle, state: &AppState, cwd: &Path) {
     if cwd == chats_root() {
         *state.fs_watch_target.lock().unwrap() = None;
         *state.fs_watcher.lock().unwrap() = None;
@@ -365,7 +384,7 @@ fn watch_checkout(app: AppHandle, state: &State<AppState>, cwd: &Path) {
     start_fs_watcher(app, state, cwd);
 }
 
-fn start_fs_watcher(app: AppHandle, state: &State<AppState>, root: &Path) {
+fn start_fs_watcher(app: AppHandle, state: &AppState, root: &Path) {
     {
         let mut target = state.fs_watch_target.lock().unwrap();
         if target.as_deref() == Some(root) {
@@ -376,7 +395,8 @@ fn start_fs_watcher(app: AppHandle, state: &State<AppState>, root: &Path) {
     let root = root.to_path_buf();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        match build_fs_watcher(app.clone(), &root) {
+        let exclude = state.preferences.lock().unwrap().watcher_exclude.clone();
+        match build_fs_watcher(app.clone(), &root, &exclude) {
             Ok(watcher) => {
                 // Only install it if no newer switch has retargeted the
                 // watcher while this one was being built.
@@ -396,6 +416,15 @@ fn start_fs_watcher(app: AppHandle, state: &State<AppState>, root: &Path) {
     });
 }
 
+/// Builds the file-tree watcher afresh for the checkout it's watching, if
+/// any — after Settings > Files' exclude patterns change.
+pub fn restart_fs_watcher(app: AppHandle, state: &AppState) {
+    let target = state.fs_watch_target.lock().unwrap().take();
+    if let Some(root) = target {
+        start_fs_watcher(app, state, &root);
+    }
+}
+
 /// Besides the checkout itself, a task worktree's own git dir is watched
 /// (non-recursively): it lives in the main repo's `.git/worktrees/<name>`,
 /// outside the checkout, and its `index`/`HEAD` change on every stage,
@@ -408,12 +437,19 @@ fn start_fs_watcher(app: AppHandle, state: &State<AppState>, root: &Path) {
 /// dropped, except a close after writing: they change nothing, and counting them would loop — refreshing
 /// the git status runs `git status`, which opens files and directories all
 /// over the checkout.
-fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWatcher, String> {
-    let (tx, rx) = std::sync::mpsc::channel::<Vec<PathBuf>>();
+fn build_fs_watcher(
+    app: AppHandle,
+    root: &Path,
+    exclude: &[String],
+) -> Result<notify::RecommendedWatcher, String> {
+    let (tx, rx) = std::sync::mpsc::channel::<WatchedChange>();
+    let filter = WatchFilter::new(root, exclude);
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
             if !is_read_only(&event.kind) {
-                let _ = tx.send(event.paths);
+                for change in event.paths.into_iter().filter_map(|p| filter.classify(p)) {
+                    let _ = tx.send(change);
+                }
             }
         }
     })
@@ -421,9 +457,8 @@ fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWa
     watcher
         .watch(root, RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
-    let external_git_dir = crate::git::absolute_git_dir(root).filter(|dir| !dir.starts_with(root));
-    if let Some(dir) = &external_git_dir {
-        if let Err(e) = watcher.watch(dir, RecursiveMode::NonRecursive) {
+    if let Some(dir) = crate::git::absolute_git_dir(root).filter(|dir| !dir.starts_with(root)) {
+        if let Err(e) = watcher.watch(&dir, RecursiveMode::NonRecursive) {
             eprintln!("fs watcher for {}: {e}", dir.display());
         }
     }
@@ -434,16 +469,9 @@ fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWa
         while let Ok(first) = rx.recv() {
             let mut changed_dirs: HashSet<String> = HashSet::new();
             let mut git_changed = false;
-            let mut collect = |paths: Vec<PathBuf>| {
-                for path in paths {
-                    if external_git_dir
-                        .as_deref()
-                        .is_some_and(|dir| path.starts_with(dir))
-                    {
-                        git_changed = true;
-                        continue;
-                    }
-                    let dir = path.parent().unwrap_or(&path);
+            let mut collect = |change: WatchedChange| match change {
+                WatchedChange::Git => git_changed = true,
+                WatchedChange::Listing(dir) => {
                     changed_dirs.insert(dir.display().to_string());
                 }
             };
@@ -454,7 +482,7 @@ fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWa
                     break;
                 }
                 match rx.recv_timeout(remaining) {
-                    Ok(paths) => collect(paths),
+                    Ok(change) => collect(change),
                     Err(_) => break,
                 }
             }
@@ -472,6 +500,105 @@ fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWa
     });
 
     Ok(watcher)
+}
+
+/// What one changed path means to the frontend: a directory listing that
+/// changed (`fs://changed`), or the checkout's git state (`git://status_changed`).
+#[derive(Debug, PartialEq)]
+enum WatchedChange {
+    Listing(PathBuf),
+    Git,
+}
+
+/// The patterns of Settings > Files' "Excluded from watching"
+/// (`Preferences::watcher_exclude`) as one matcher, VS Code's
+/// `files.watcherExclude` semantics: a glob matched against the path
+/// relative to the watched folder, or against the absolute path; `*` stays
+/// within one folder, `**` spans any. A pattern that isn't a valid glob is
+/// skipped (`set_preferences` refuses to save one).
+pub fn exclude_matcher(patterns: &[String]) -> globset::GlobSet {
+    let mut builder = globset::GlobSetBuilder::new();
+    for pattern in patterns {
+        match exclude_glob(pattern) {
+            Ok(glob) => {
+                builder.add(glob);
+            }
+            Err(e) => eprintln!("watcher exclude {pattern:?}: {e}"),
+        }
+    }
+    builder
+        .build()
+        .unwrap_or_else(|_| globset::GlobSet::empty())
+}
+
+pub fn exclude_glob(pattern: &str) -> Result<globset::Glob, String> {
+    globset::GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// Decides, in the watcher's own callback, which changed paths are worth
+/// the debounce channel at all — see `classify`.
+struct WatchFilter {
+    root: PathBuf,
+    /// A linked worktree's git dir, outside the checkout (see `build_fs_watcher`).
+    external_git_dir: Option<PathBuf>,
+    exclude: globset::GlobSet,
+    gitignore: ignore::gitignore::Gitignore,
+}
+
+impl WatchFilter {
+    fn new(root: &Path, exclude: &[String]) -> Self {
+        let mut builder = ignore::gitignore::GitignoreBuilder::new(root);
+        // Only the checkout's top-level rules (plus the repo's own excludes),
+        // without walking the tree for nested `.gitignore`s. A missing file
+        // is not an error here.
+        let _ = builder.add(root.join(".gitignore"));
+        let _ = builder.add(root.join(".git/info/exclude"));
+        WatchFilter {
+            root: root.to_path_buf(),
+            external_git_dir: crate::git::absolute_git_dir(root)
+                .filter(|dir| !dir.starts_with(root)),
+            exclude: exclude_matcher(exclude),
+            gitignore: builder
+                .build()
+                .unwrap_or_else(|_| ignore::gitignore::Gitignore::empty()),
+        }
+    }
+
+    /// A path in a linked worktree's git dir is a git change. Inside the
+    /// checkout, a path matching an exclude pattern is dropped; one under a
+    /// `.git` is a git change (the git status refreshes, throttled, rather
+    /// than the tree); any other path is a change to its parent's listing,
+    /// unless that parent is gitignored.
+    fn classify(&self, path: PathBuf) -> Option<WatchedChange> {
+        if self
+            .external_git_dir
+            .as_deref()
+            .is_some_and(|dir| path.starts_with(dir))
+        {
+            return Some(WatchedChange::Git);
+        }
+        let rel = path.strip_prefix(&self.root).ok()?;
+        if self.exclude.is_match(rel) || self.exclude.is_match(&path) {
+            return None;
+        }
+        if rel.iter().any(|p| p == ".git") {
+            return Some(WatchedChange::Git);
+        }
+        let parent_rel = rel.parent()?;
+        if !parent_rel.as_os_str().is_empty()
+            && self
+                .gitignore
+                .matched_path_or_any_parents(parent_rel, true)
+                .is_ignore()
+        {
+            return None;
+        }
+        path.parent()
+            .map(|dir| WatchedChange::Listing(dir.to_path_buf()))
+    }
 }
 
 /// An event that only read something — anything `Access` but a close after
@@ -496,7 +623,17 @@ pub fn get_project_root(state: State<AppState>) -> Option<String> {
 /// checkout itself, not to any particular conversation pinned to it, and
 /// the frontend's `useQuery` cache key is (and must be) this same path.
 #[tauri::command]
-pub fn list_dir(checkout_path: String, path: Option<String>) -> Result<Vec<DirEntryInfo>, String> {
+pub async fn list_dir(
+    checkout_path: String,
+    path: Option<String>,
+) -> Result<Vec<DirEntryInfo>, String> {
+    blocking(move || list_dir_blocking(checkout_path, path)).await
+}
+
+fn list_dir_blocking(
+    checkout_path: String,
+    path: Option<String>,
+) -> Result<Vec<DirEntryInfo>, String> {
     let root = PathBuf::from(checkout_path);
     let target = match path {
         Some(p) => resolve_within_root(&root, &p)?,
@@ -536,7 +673,17 @@ const MAX_FILE_SEARCH_RESULTS: usize = 200;
 /// `list_dir`. Backs the Files tab's search box; scoped to the checkout
 /// path like `list_dir`.
 #[tauri::command]
-pub fn search_files(checkout_path: String, query: String) -> Result<Vec<DirEntryInfo>, String> {
+pub async fn search_files(
+    checkout_path: String,
+    query: String,
+) -> Result<Vec<DirEntryInfo>, String> {
+    blocking(move || search_files_blocking(checkout_path, query)).await
+}
+
+pub fn search_files_blocking(
+    checkout_path: String,
+    query: String,
+) -> Result<Vec<DirEntryInfo>, String> {
     let root = PathBuf::from(&checkout_path);
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     if words.is_empty() {
@@ -574,34 +721,40 @@ pub fn search_files(checkout_path: String, query: String) -> Result<Vec<DirEntry
 }
 
 #[tauri::command]
-pub fn read_file_text(
-    state: State<AppState>,
+pub async fn read_file_text(
+    app: AppHandle,
     session_id: Option<String>,
     path: String,
 ) -> Result<String, String> {
-    let root = get_session_or_view_root(state.inner(), session_id.as_deref())?;
-    let resolved = resolve_within_root(&root, &path)?;
-    std::fs::read_to_string(resolved).map_err(|e| e.to_string())
+    off_main(&app, move |_, state| {
+        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let resolved = resolve_within_root(&root, &path)?;
+        std::fs::read_to_string(resolved).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn write_file_text(
-    state: State<AppState>,
+pub async fn write_file_text(
+    app: AppHandle,
     session_id: Option<String>,
     path: String,
     contents: String,
 ) -> Result<(), String> {
-    let root = get_session_or_view_root(state.inner(), session_id.as_deref())?;
-    let resolved = resolve_within_root(&root, &path)?;
-    std::fs::write(resolved, contents).map_err(|e| e.to_string())
+    off_main(&app, move |_, state| {
+        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let resolved = resolve_within_root(&root, &path)?;
+        std::fs::write(resolved, contents).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Writes `contents` to a path the user picked in a native Save dialog (an
 /// HTML preview's "Save as file") — unlike `write_file_text`, not confined
 /// to the checkout, since the user chose where it goes.
 #[tauri::command]
-pub fn save_text_file_as(path: String, contents: String) -> Result<(), String> {
-    std::fs::write(path, contents).map_err(|e| e.to_string())
+pub async fn save_text_file_as(path: String, contents: String) -> Result<(), String> {
+    blocking(move || std::fs::write(path, contents).map_err(|e| e.to_string())).await
 }
 
 /// Launches the user's configured IDE command (`code`, `zed`, `code -n`, ...)
@@ -670,8 +823,15 @@ pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
 /// thread would run in (primary or a worktree) — see
 /// `context::starting_context`. `None` for a projectless new thread.
 #[tauri::command]
-pub fn get_starting_context(checkout_path: Option<String>) -> crate::context::StartingContext {
-    crate::context::starting_context(checkout_path.as_deref().map(Path::new))
+pub async fn get_starting_context(
+    checkout_path: Option<String>,
+) -> Result<crate::context::StartingContext, String> {
+    blocking(move || {
+        Ok(crate::context::starting_context(
+            checkout_path.as_deref().map(Path::new),
+        ))
+    })
+    .await
 }
 
 /// Whether `session_id` belongs to a project — false for a projectless chat
@@ -683,9 +843,53 @@ pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_read_only;
+    use super::{is_read_only, WatchFilter, WatchedChange};
+    use crate::preferences::Preferences;
     use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind};
     use notify::EventKind;
+    use std::path::PathBuf;
+
+    #[test]
+    fn the_watch_filter_drops_excluded_and_gitignored_paths() {
+        let root = std::env::temp_dir().join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+        let filter = WatchFilter::new(&root, &Preferences::default().watcher_exclude);
+        let at = |p: &str| filter.classify(root.join(p));
+        let listing = |p: &str| {
+            let dir = if p.is_empty() {
+                root.clone()
+            } else {
+                root.join(p)
+            };
+            Some(WatchedChange::Listing(dir))
+        };
+
+        assert_eq!(at("src/main.rs"), listing("src"));
+        assert_eq!(at("README.md"), listing(""));
+        // VS Code's default patterns.
+        assert_eq!(at(".git/objects/ab/cdef"), None);
+        assert_eq!(at("sub/.git/objects/ab/cdef"), None);
+        assert_eq!(at(".hg/store/data"), None);
+        // The rest of `.git` refreshes the git status.
+        assert_eq!(at(".git/HEAD"), Some(WatchedChange::Git));
+        assert_eq!(at(".git/index"), Some(WatchedChange::Git));
+        // A gitignored folder appearing changes its parent's listing; what's
+        // written inside it doesn't.
+        assert_eq!(at("build"), listing(""));
+        assert_eq!(at("build/out.js"), None);
+        // Nothing is excluded by name alone.
+        assert_eq!(at("node_modules/x/index.js"), listing("node_modules/x"));
+        assert_eq!(filter.classify(PathBuf::from("/elsewhere/file")), None);
+
+        let custom = WatchFilter::new(&root, &["**/node_modules/**".to_string()]);
+        assert_eq!(custom.classify(root.join("web/node_modules/x/i.js")), None);
+        assert_eq!(
+            custom.classify(root.join("web/node_modules")),
+            listing("web")
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn opens_and_reads_are_not_changes_but_a_close_after_writing_is() {

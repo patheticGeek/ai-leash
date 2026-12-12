@@ -1,5 +1,5 @@
 import type { ResizableRegion } from "@astryxdesign/core/Resizable";
-import { useMemo } from "react";
+import { createContext, use, useMemo } from "react";
 
 // One controlled collapse config shared by the sidebar and the centre's top
 // band (`SideNavCollapseButton`'s docs: a button outside the SideNav gets the
@@ -24,4 +24,18 @@ export function useSidebarCollapse(region: ResizableRegion): SidebarCollapse {
     }),
     [isCollapsed, collapse, expand],
   );
+}
+
+// The sidebar's collapse config for everything outside the sidebar (the
+// centre's band, the palette, the shortcuts). Provided by `SidebarShell`,
+// which owns the sidebar's resizable region: only it re-renders while the
+// sidebar is dragged, and this value changes only on collapse or expand.
+export const SidebarCollapseContext = createContext<SidebarCollapse | null>(
+  null,
+);
+
+export function useSidebarCollapseContext(): SidebarCollapse {
+  const value = use(SidebarCollapseContext);
+  if (!value) throw new Error("outside SidebarShell");
+  return value;
 }

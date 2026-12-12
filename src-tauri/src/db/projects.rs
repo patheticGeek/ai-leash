@@ -53,6 +53,17 @@ pub(super) fn ensure_project_connection(conn: &Connection, root_path: &str) -> S
     id
 }
 
+/// `root_path`'s project id if it has a row — never creates one, so it
+/// works on `Db::reader`.
+pub(super) fn existing_project_id(conn: &Connection, root_path: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT id FROM projects WHERE root_path = ?1",
+        params![root_path],
+        |row| row.get::<_, String>(0),
+    )
+    .ok()
+}
+
 /// The project id a conversation in `root_path` belongs to, created on first
 /// use, or `None` for a projectless chat (`root_path` empty — see
 /// `conversations::ConversationSummary::project_root`), which has none.
@@ -87,7 +98,7 @@ pub fn touch_project(db: &Db, root_path: &str) {
 }
 
 pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
-    let conn = db.0.lock().unwrap();
+    let conn = db.reader();
     let Ok(mut stmt) = conn.prepare(
         "SELECT id, root_path, name, created_at, updated_at, last_opened_at
          FROM projects ORDER BY COALESCE(last_opened_at, updated_at) DESC",

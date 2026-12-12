@@ -264,7 +264,15 @@ strip; the strip's scroll arrows hide so they don't read as part of the
 preview.
 
 A moved tab carries on where it was: a terminal keeps its shell and
-scrollback, and a sub-agent conversation keeps streaming. An open file
+scrollback, and a sub-agent conversation keeps streaming.
+
+A tab in the background stays mounted, hidden. Terminals, Action output and
+the Files tab are also paused there: `TabContentHost` wraps them in React's
+`<Activity>`, which keeps their state but stops rendering them and detaches
+their effects until they show again (the terminal reattaches and measures
+itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`.
+Chats don't: their stream listeners are effects, so a paused chat would
+miss its reply. An open file
 reloads its editor, so its undo history starts over. **Ctrl+S**
 (**Command+S** on macOS) saves the file whose editor you are typing in.
 
@@ -369,6 +377,25 @@ appear in the file's path, in any case. The tree is replaced by a flat list
 of matching files, each with the folder it is in, while the box has text.
 Files ignored by git (and `node_modules`, `target`, `dist`, `.git`) are left
 out, and the list stops at 200 matches. Clear the box to return to the tree.
+
+The tree's file watcher (`commands.rs`'s `build_fs_watcher`) drops noise
+before it is debounced (`WatchFilter`):
+
+- **Settings > Files > Excluded from watching** (`watcherExclude`): glob
+  patterns, one per line, with VS Code's `files.watcherExclude` semantics.
+  A pattern matches the path relative to the checkout (or the absolute
+  path); `*` stays within one folder and `**` spans any. The default is VS
+  Code's own default (VS Code 1.147): `.git/objects/**`,
+  `.git/subtree-cache/**`, `.hg/store/**` and the same three under `*/`.
+  Saving the list rebuilds the watcher, and a pattern that isn't a valid
+  glob isn't saved; the field shows why.
+- **The checkout's top-level `.gitignore`** and `.git/info/exclude`:
+  changes inside an ignored folder are dropped. The folder appearing or
+  going away still refreshes its parent's listing.
+
+What's left under a `.git` refreshes the git status (throttled) rather
+than the tree. Listing, searching, reading and saving files all run off
+the main thread, so a slow disk or a big checkout never freezes the window.
 
 #### Git status
 
@@ -512,6 +539,17 @@ Drag the dividers between the conversation sidebar, chat area, and right-hand
 panel to change their widths. AI Leash remembers those widths for the next
 time you use the app.
 
+Each width is held by the component that draws its pane (`SidebarShell` and
+`SidePanelRegion` in `app/ShellRegions.tsx`), not by `App`: Astryx's
+`useResizable` re-renders its owner on every pointer move, so a drag
+re-renders only that pane, never the chat. The sidebar's collapse state
+reaches the centre's band, the palette and the shortcuts through
+`SidebarCollapseContext`. Likewise the app-wide listeners live in
+`app/GlobalSubscriptions.tsx`, a component that renders nothing, so what
+they subscribe to doesn't re-render the shell. The floating composer's
+height reaches the transcript as a CSS variable (`composerInset.ts`), not as
+state, so typing a long message doesn't re-render the transcript.
+
 ## Keyboard shortcuts
 
 On macOS, use **Command** wherever this table says **Ctrl**.
@@ -561,12 +599,14 @@ Linux and Windows, ⇧ for Shift, ⌥ for Option on macOS (Alt stays a word
 elsewhere), ↵ for Enter. `kbdKeys` turns a registry string into what Astryx's
 `Kbd` takes, swapping in a literal ⌃ or ⇧ where `Kbd` would write "Ctrl" or
 "Shift", so a tooltip reads "Toggle side panel (⌃J)" and the badge shows ⌃ J. `useShortcuts`
-(`src/hooks/useShortcuts.ts`), mounted once in `App.tsx`, is the single
+(`src/hooks/useShortcuts.ts`), mounted once in `ShellRegions.tsx`'s
+`ShellCommands`, is the single
 document listener that runs them. It ignores a key another handler has
 already claimed (`defaultPrevented`), held-down repeats and IME
 composition. The terminals hand **Ctrl+K** back to the app through xterm's
 `attachCustomKeyEventHandler` (`terminalKeyFilter`). To add a shortcut, add
-it to `SHORTCUTS` and give it a handler in `App.tsx`'s `useShortcuts` call.
+it to `SHORTCUTS` and give it a handler in `ShellCommands`'s `useShortcuts`
+call.
 
 A shortcut with no modifier in its keys (`/`) is a bare-key one. It matches
 only with no Ctrl, Command or Alt held (Ctrl+/ isn't `/`), by the character
@@ -578,7 +618,7 @@ typed rather than the physical key, so it follows the keyboard layout.
 leaves tooltips and toasts out). **/** runs `requestComposerFocus`, a counter
 in the store (`panelSlice.ts`) that the mounted `ChatComposer` subscribes to
 (`useComposerFocusRequest`, which a side chat's composer opts out of with
-`takesFocusRequests`); `App.tsx` only bumps it when the primary chat tab is
+`takesFocusRequests`); `ShellCommands` only bumps it when the primary chat tab is
 in front, or on a board after activating the project chat's tab.
 
 ## Command palette

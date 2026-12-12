@@ -50,6 +50,7 @@ import ChatSettingsTab from "./tabs/ChatSettingsTab";
 import CrashLogTab from "./tabs/CrashLogTab";
 import DebugSettingsTab from "./tabs/DebugSettingsTab";
 import EditorSettingsTab from "./tabs/EditorSettingsTab";
+import FilesSettingsTab from "./tabs/FilesSettingsTab";
 import FontsSettingsTab from "./tabs/FontsSettingsTab";
 import TerminalSettingsTab from "./tabs/TerminalSettingsTab";
 
@@ -105,6 +106,8 @@ function PanelBody({
       return <FontsSettingsTab />;
     case "editor":
       return <EditorSettingsTab />;
+    case "files":
+      return <FilesSettingsTab />;
     case "terminal":
       return <TerminalSettingsTab />;
     case "debug":

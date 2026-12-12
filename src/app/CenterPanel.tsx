@@ -20,7 +20,7 @@ import TopBand from "../features/tabs/TopBand";
 import { useTabDropArea } from "../features/tabs/useTabDnd";
 import { useAppStore } from "../store";
 import { pickAndAddProject } from "./projectActions";
-import type { SidebarCollapse } from "./sidebarCollapse";
+import { useSidebarCollapseContext } from "./sidebarCollapse";
 import { CentreBandEnd, CentreBandStart } from "./TopBar";
 
 const styles = stylex.create({
@@ -89,11 +89,8 @@ function NoProjectState() {
 // The centre pane: its top band (its tabs, or where you are when there are
 // none, then the palette, actions and panel toggle — see `TopBand`), then
 // the selected tab's body.
-export default function CenterPanel({
-  sidebarCollapse,
-}: {
-  sidebarCollapse: SidebarCollapse;
-}) {
+export default function CenterPanel() {
+  const sidebarCollapse = useSidebarCollapseContext();
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const hasDraft = useAppStore((s) => s.draft !== null);
   const chatTabs = useAppStore((s) => s.chatTabs);

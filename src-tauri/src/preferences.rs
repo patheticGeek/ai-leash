@@ -8,7 +8,7 @@ use crate::paths;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 pub const MIN_FONT_SIZE: f64 = 8.0;
 pub const MAX_FONT_SIZE: f64 = 32.0;
@@ -81,7 +81,21 @@ pub struct Preferences {
     /// Whether a task chat handed back to the project chat summarises its
     /// work for it. Global, not per board.
     pub handback_summaries: bool,
+    /// Settings > Files: glob patterns the file-tree watcher ignores (see
+    /// `commands::exclude_matcher`). Defaults to VS Code's own
+    /// `files.watcherExclude` default (VS Code 1.147).
+    pub watcher_exclude: Vec<String>,
 }
+
+/// VS Code's `files.watcherExclude` default, verbatim (VS Code 1.147).
+pub const DEFAULT_WATCHER_EXCLUDE: &[&str] = &[
+    ".git/objects/**",
+    ".git/subtree-cache/**",
+    ".hg/store/**",
+    "*/.git/objects/**",
+    "*/.git/subtree-cache/**",
+    "*/.hg/store/**",
+];
 
 pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
 pub const SIDEBAR_LAYOUTS: &[&str] = &["project", "flat"];
@@ -125,6 +139,10 @@ impl Default for Preferences {
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask".to_string(),
             handback_summaries: true,
+            watcher_exclude: DEFAULT_WATCHER_EXCLUDE
+                .iter()
+                .map(|p| p.to_string())
+                .collect(),
         }
     }
 }
@@ -208,6 +226,13 @@ impl Preferences {
         if !SIDEBAR_LAYOUTS.contains(&self.sidebar_layout.as_str()) {
             self.sidebar_layout = defaults.sidebar_layout;
         }
+        // Trimmed, blank lines dropped, each pattern once.
+        let mut seen = std::collections::HashSet::new();
+        self.watcher_exclude = std::mem::take(&mut self.watcher_exclude)
+            .into_iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty() && seen.insert(p.clone()))
+            .collect();
         for permission in [
             &mut self.side_chat_default_permission,
             &mut self.project_chat_default_permission,
@@ -276,15 +301,28 @@ pub fn get_preferences(state: State<'_, AppState>) -> PreferencesSnapshot {
 
 /// Applies a partial update and returns the full, clamped result so the
 /// caller's cache can't drift from what was actually stored.
+///
+/// A changed `watcherExclude` rebuilds the file-tree watcher; a pattern
+/// that isn't a valid glob refuses the whole patch, naming it.
 #[tauri::command]
 pub fn set_preferences(
+    app: AppHandle,
     state: State<'_, AppState>,
     patch: serde_json::Value,
 ) -> Result<Preferences, String> {
     let mut current = state.preferences.lock().unwrap();
     let next = current.merged(patch)?;
+    for pattern in &next.watcher_exclude {
+        crate::commands::exclude_glob(pattern)
+            .map_err(|e| format!("{pattern} isn't a valid glob pattern: {e}"))?;
+    }
     save_preferences_to_disk(&next)?;
+    let exclude_changed = current.watcher_exclude != next.watcher_exclude;
     *current = next.clone();
+    drop(current);
+    if exclude_changed {
+        crate::commands::restart_fs_watcher(app, &state);
+    }
     Ok(next)
 }
 

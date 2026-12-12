@@ -403,13 +403,14 @@ pub(crate) async fn finish(
     })
 }
 
+/// Runs off the main thread: starting a task runs `git worktree add`.
 #[tauri::command]
-pub fn start_task(
+pub async fn start_task(
     app: AppHandle,
     task_id: String,
     options: StartOptions,
 ) -> Result<String, String> {
-    start(&app, &task_id, options)
+    crate::state::off_main(&app, move |app, _| start(app, &task_id, options)).await
 }
 
 #[tauri::command]

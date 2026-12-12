@@ -246,3 +246,33 @@ pub struct AppState {
     /// readable. Action *definitions* live in `.ai-leash/actions.json`.
     pub runs: RunRegistry,
 }
+
+/// Runs `f` on the async runtime's blocking pool, with the app's state.
+/// Sync `#[tauri::command]`s run on the main (UI) thread, so one that does
+/// IO, runs git or waits on the `Db` lock freezes the window meanwhile; an
+/// `async` command that hands its work to this doesn't.
+pub async fn off_main<T, F>(app: &tauri::AppHandle, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&tauri::AppHandle, &AppState) -> Result<T, String> + Send + 'static,
+{
+    use tauri::Manager;
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        f(&app, &state)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// `off_main` for work that needs no app state (plain file or git calls).
+pub async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+}

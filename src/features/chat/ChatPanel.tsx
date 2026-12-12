@@ -1,6 +1,13 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { pickedMentionsIn } from "@/lib/mentions";
 import { useConversations } from "../../data/conversations";
 import { getChatsRoot } from "../../lib/chatsRoot";
@@ -13,6 +20,7 @@ import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";
 import ChatEntryList from "./components/messages/ChatEntryList";
 import TakeOverDialog, { type TakeOverAsk } from "./components/TakeOverDialog";
+import { COMPOSER_INSET_VAR } from "./composerInset";
 import { useBackendWarmup } from "./hooks/useBackendWarmup";
 import { useChatSession } from "./hooks/useChatSession";
 import { useChatStream } from "./hooks/useChatStream";
@@ -113,11 +121,22 @@ export default function ChatPanel({
   } | null>(null);
   // The composer floats over the bottom of the transcript; this is how much
   // room the transcript leaves for it (see `ChatComposer`'s `onHeightChange`).
-  const [composerHeight, setComposerHeightState] = useState(lastComposerHeight);
+  // Set straight on the transcript's element as `COMPOSER_INSET_VAR`, which
+  // `ChatEntryList` reads, not kept as state: the composer resizes as you
+  // type, and each change re-rendered the whole transcript.
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const setComposerHeight = useCallback((height: number) => {
     lastComposerHeight = height;
-    setComposerHeightState(height);
+    transcriptRef.current?.style.setProperty(COMPOSER_INSET_VAR, `${height}px`);
   }, []);
+  // The first paint leaves room for the last measured composer, before this
+  // one measures itself.
+  useLayoutEffect(() => {
+    transcriptRef.current?.style.setProperty(
+      COMPOSER_INSET_VAR,
+      `${lastComposerHeight}px`,
+    );
+  });
   // Initialized from the global (backend-driven) state so a session that's
   // already generating shows correctly on first paint, not just after the
   // sync effect below runs. `submitPrompt`/`retry`/`stop` still set this
@@ -401,7 +420,7 @@ export default function ChatPanel({
             onPrefill={(text) => setNewThreadPrefill({ text })}
           />
         ) : (
-          <VStack xstyle={styles.transcript}>
+          <VStack ref={transcriptRef} xstyle={styles.transcript}>
             <UiSendContext.Provider value={uiSend}>
               <ChatEntryList
                 entries={entries}
@@ -417,7 +436,6 @@ export default function ChatPanel({
                 replyStartedAt={replyStartedAt}
                 onRetry={retry}
                 isCompact={compact}
-                bottomInset={composerHeight}
               />
             </UiSendContext.Provider>
           </VStack>
