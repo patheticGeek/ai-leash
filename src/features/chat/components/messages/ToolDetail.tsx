@@ -5,7 +5,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Eye } from "lucide-react";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
-import type { PanelEntry } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../chatStreams";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
 // module exports no components and this one only components (Fast Refresh).

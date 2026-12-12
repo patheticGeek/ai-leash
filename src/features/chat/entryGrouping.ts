@@ -1,4 +1,4 @@
-import type { PanelEntry } from "./hooks/useChatStream";
+import type { PanelEntry } from "./chatStreams";
 
 // The assistant text entries that are the last chunk of their reply group,
 // and so show the copy/timestamp/"Worked for" footer — a turn's reply can be

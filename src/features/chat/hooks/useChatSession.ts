@@ -22,11 +22,11 @@ import {
   api,
   type BackendConfig,
 } from "../../../lib/tauriApi";
-import { useTauriEvent } from "../../../lib/useTauriEvent";
 import { type ConversationBackendSelection, useAppStore } from "../../../store";
 import { isOpenSideChat } from "../../../store/panelSlice";
 import { type ChatBackend, createChatBackend } from "../chatBackend";
 import type { PickerOption } from "../components/popovers/ModelPickerPopover";
+import { useChatStreamField } from "./useChatStream";
 
 // Commands we handle ourselves, client-side, rather than sending as a
 // prompt — no ACP agent implements a matching request (the protocol
@@ -256,9 +256,19 @@ export function useChatSession(
 
   // Reachability, for a backend that's checked (`caps.healthCheck`).
   const connected = useBackendHealth(config);
+  // Only on a change: this effect runs again when a hidden chat is shown
+  // (`pauseWhenHidden`), and mustn't clear an error that landed meanwhile.
+  const reportedHealth = useRef<{
+    message: string | null;
+    setError: typeof setError;
+  } | null>(null);
   useEffect(() => {
     if (!config || sendBlockedReason || connected === null) return;
-    setError(connected ? null : unreachableMessage(config));
+    const message = connected ? null : unreachableMessage(config);
+    const last = reportedHealth.current;
+    if (last && last.message === message && last.setError === setError) return;
+    reportedHealth.current = { message, setError };
+    setError(message);
   }, [connected, config, sendBlockedReason, setError]);
 
   // Sends this conversation's remembered model/effort choice to the agent
@@ -326,15 +336,20 @@ export function useChatSession(
   // reconnect restores where the agent actually is rather than re-applying
   // the old one. Rust only sends this for the agent's own changes, never as
   // an echo of a pick made here.
-  useTauriEvent<string>(
-    sessionId && `chat://${sessionId}/agent_mode`,
-    (mode) => {
-      appliedRef.current.agentMode = mode;
-      setSelection((s) =>
-        s.agentMode === mode ? s : { ...s, agentMode: mode },
-      );
-    },
-  );
+  // The stream (`chatStreams.ts`) keeps the latest such change, so one made
+  // while this chat was hidden is picked up when it's shown; one from before
+  // this mounted is already in the saved pick it started from.
+  const agentModeChange = useChatStreamField(sessionId, "agentMode");
+  const seenAgentModeChange = useRef(agentModeChange);
+  useEffect(() => {
+    if (!agentModeChange || agentModeChange === seenAgentModeChange.current) {
+      return;
+    }
+    seenAgentModeChange.current = agentModeChange;
+    const { mode } = agentModeChange;
+    appliedRef.current.agentMode = mode;
+    setSelection((s) => (s.agentMode === mode ? s : { ...s, agentMode: mode }));
+  }, [agentModeChange]);
 
   // Every enabled backend in one picker, grouped by backend (`section`):
   // one row per model where its models are known — an Ollama connection's

@@ -8,12 +8,12 @@ import {
 } from "../../../../lib/mentions";
 import Markdown from "../../../../ui/Markdown";
 import { MentionBadgeContext } from "../../../../ui/markdownContexts";
+import type { PanelEntry } from "../../chatStreams";
 import {
   isOutgoingMessage,
   isSubAgentResult,
   isSubAgentSpawn,
 } from "../../entryGrouping";
-import type { PanelEntry } from "../../hooks/useChatStream";
 import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";

@@ -4,7 +4,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { isToolError } from "../../../../lib/chatEntries";
 import Markdown from "../../../../ui/Markdown";
-import type { PanelEntry } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../chatStreams";
 import { PreviewFileButton, ToolDetail } from "./ToolDetail";
 
 // How a transcript's thinking and tool entries become rows of Astryx's

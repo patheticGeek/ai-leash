@@ -15,6 +15,12 @@ import { useGenerating } from "../../lib/generatingQuery";
 import { type Attachment, api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import { UiSendContext } from "../../ui/uiBlockContext";
+import {
+  setChatStreamEntries,
+  setChatStreamError,
+  startNewThreadStream,
+  whenChatStreamListening,
+} from "./chatStreams";
 import ChatComposer from "./components/composer/ChatComposer";
 import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";
@@ -115,7 +121,6 @@ export default function ChatPanel({
   const generatingState = useGenerating(sessionId ?? "");
   const generating = generatingState.active && !generatingState.autonomous;
 
-  const [chatError, setChatError] = useState<string | null>(null);
   const [newThreadPrefill, setNewThreadPrefill] = useState<{
     text: string;
   } | null>(null);
@@ -146,8 +151,6 @@ export default function ChatPanel({
     setSending(generating);
   }, [generating]);
 
-  const session = useChatSession(sessionId, setChatError);
-  const { backend, backendConfig } = session;
   const {
     entries,
     setEntries,
@@ -156,8 +159,8 @@ export default function ChatPanel({
     reloadHistory,
     usage,
     setUsage,
-    sessionTitle,
     systemPrompt,
+    error: streamError,
     acpRestoreFailed,
     clearAcpRestoreFailed,
     acpHistoryTruncated,
@@ -165,13 +168,23 @@ export default function ChatPanel({
     claudeAutoResumeArmed,
     armClaudeAutoResume,
     dismissClaudeRateLimit,
-    whenListening,
-  } = useChatStream(sessionId, setChatError);
-  useEffect(() => {
-    if (sessionId && sessionTitle !== null) {
-      setConversationTitle(sessionId, sessionTitle);
-    }
-  }, [sessionId, sessionTitle, setConversationTitle]);
+    turnEndedAt,
+  } = useChatStream(sessionId);
+  // The error banner is the stream's (`chatStreams.ts`), so one that lands
+  // while the chat is hidden is still there when it's shown — but a new
+  // thread has no stream yet, so its errors stay here until it has an id.
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const chatError = sessionId ? streamError : draftError;
+  const setChatError = useCallback(
+    (message: string | null) =>
+      sessionId
+        ? setChatStreamError(sessionId, message)
+        : setDraftError(message),
+    [sessionId],
+  );
+
+  const session = useChatSession(sessionId, setChatError);
+  const { backend, backendConfig } = session;
 
   const { reconnect } = useBackendWarmup(sessionId, backend);
   const retryAcpSession = () => {
@@ -183,6 +196,7 @@ export default function ChatPanel({
     entries,
     sending,
     generatingState.startedAtMs,
+    turnEndedAt,
   );
   const replyStartedAt = sending ? generatingState.startedAtMs : null;
 
@@ -255,7 +269,7 @@ export default function ChatPanel({
     try {
       await api.runShellCommand(id, command);
     } catch (e) {
-      setChatError(String(e));
+      setChatStreamError(id, String(e));
     }
     setSending(false);
   }
@@ -294,7 +308,7 @@ export default function ChatPanel({
       const title = await api.getConversationTitle(id);
       setConversationTitle(id, title);
     } catch (e) {
-      setChatError(String(e));
+      setChatStreamError(id, String(e));
       setSending(false);
     }
   }
@@ -311,8 +325,12 @@ export default function ChatPanel({
     const cwd = worktreeCwd;
     const id = promoteDraft();
     if (!id) return null;
+    // Its stream starts from what's on screen — no history to load. From
+    // here on its errors go to that stream (`setChatStreamError(id, …)`):
+    // this closure's `sessionId` is still null.
+    startNewThreadStream(id);
     if (text !== undefined) {
-      setEntries((prev) => [
+      setChatStreamEntries(id, (prev) => [
         ...prev,
         {
           kind: "text",
@@ -327,10 +345,10 @@ export default function ChatPanel({
     }
     try {
       await api.setConversationRoot(id, projectRoot, cwd);
-      await whenListening(id);
+      await whenChatStreamListening(id);
       return id;
     } catch (e) {
-      setChatError(String(e));
+      setChatStreamError(id, String(e));
       setSending(false);
       return null;
     }

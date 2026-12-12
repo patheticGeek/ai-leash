@@ -217,8 +217,8 @@ export const conversationSlice: StateCreator<
     const token = ++latestSwitchToken;
     // Loaded alongside the round trips below rather than after the switch,
     // so the transcript is ready the moment `ChatPanel` mounts — see
-    // `data/conversationHistory.ts`. A failure just leaves `useChatStream`
-    // to load it itself, as it does for any other mount.
+    // `data/conversationHistory.ts`. A failure just leaves its chat stream
+    // (`chatStreams.ts`) to load it itself, as it does for any other open.
     const history = prefetchConversationHistory(id).catch(() => {});
     // A projectless chat has no project to open; the last one opened stays
     // the global root in Rust, which nothing of this chat reads.

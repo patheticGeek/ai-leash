@@ -266,13 +266,17 @@ preview.
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent conversation keeps streaming.
 
-A tab in the background stays mounted, hidden. Terminals, Action output and
-the Files tab are also paused there: `TabContentHost` wraps them in React's
+A tab in the background stays mounted, hidden. Terminals, Action output,
+the Files tab and chats (the main chat, the project chat, side chats and
+sub-agents) are also paused there: `TabContentHost` wraps them in React's
 `<Activity>`, which keeps their state but stops rendering them and detaches
 their effects until they show again (the terminal reattaches and measures
-itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`.
-Chats don't: their stream listeners are effects, so a paused chat would
-miss its reply. An open file
+itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`. A
+chat keeps listening while paused: its transcript and the rest of its
+stream live in `features/chat/chatStreams.ts`, outside the component, held
+open by a `ChatStreamKeeper` the tab renders outside its `<Activity>`
+(`keepAlive`). A chat streaming in the background doesn't re-render, and
+shows the whole reply so far when it's shown again. An open file
 reloads its editor, so its undo history starts over. **Ctrl+S**
 (**Command+S** on macOS) saves the file whose editor you are typing in.
 

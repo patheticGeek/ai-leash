@@ -114,7 +114,12 @@ export function TabContentHost() {
         {tabs.map((tab) =>
           createPortal(
             TAB_KINDS[tab.kind].pauseWhenHidden ? (
-              <Pausable id={tab.id}>{TAB_KINDS[tab.kind].render(tab)}</Pausable>
+              <>
+                {TAB_KINDS[tab.kind].keepAlive?.(tab)}
+                <Pausable id={tab.id}>
+                  {TAB_KINDS[tab.kind].render(tab)}
+                </Pausable>
+              </>
             ) : (
               TAB_KINDS[tab.kind].render(tab)
             ),
