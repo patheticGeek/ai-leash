@@ -185,6 +185,18 @@ another one.
   instant prompt appears and restore it, then erase below, once zsh has
   loaded, a second or more later. A resize in between reflows the screen
   under the saved position, and the erase wipes the lines above the prompt.
+- Resizing is refitted at most once a frame (the container's
+  `ResizeObserver` is coalesced with `requestAnimationFrame`), a hidden tab
+  (no size) isn't refitted, and `pty_resize` is only sent when the size in
+  cells actually changed, in both `terminalSessions.ts` and
+  `ActionTerminalTab.tsx`.
+- A terminal tab's output (`pty://{id}/data`) is batched in `pty.rs`
+  (`batch_output`): a chunk after a quiet spell goes out at once, so typing
+  echoes without delay, and anything arriving within 16 ms of the last
+  event waits and goes out with the rest of that interval's output, so a
+  flood of output is about one event a frame rather than one per read. The
+  exit event follows the last batch. An Action's output is batched by
+  `run.rs` instead (every 30 ms).
 - A row is keyed by the tab's own id (`terminal:<uuid>`), which the tab keeps
   in the saved tab state, so after a restart the tab finds its output.
   `pty_spawn` takes that id; for a saved row it returns the saved snapshot,

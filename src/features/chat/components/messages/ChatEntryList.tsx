@@ -11,11 +11,13 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { usePreference } from "@/data/preferences";
-import { useStickToEnd } from "@/hooks/useStickToEnd";
+import { type Flag, useAtEnd, useStickToEnd } from "@/hooks/useStickToEnd";
 import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import {
@@ -23,9 +25,10 @@ import {
   groupActivity,
   groupEntries,
   hasTurnActivity,
-  isVisibleFinalChunk,
   type RenderItem,
+  type Row,
   toRows,
+  visibleFinalChunks,
 } from "../../entryGrouping";
 import type { PanelEntry } from "../../hooks/useChatStream";
 import ActivityGroup from "./ActivityGroup";
@@ -39,6 +42,15 @@ import WorkSummary from "./WorkSummary";
 // the ai-chat template's layout density.
 // The messages themselves stay at `ChatMessageList`'s balanced density.
 const COLUMN_WIDTH = 800;
+
+// How many rows (a user message, an agent turn, …) of a transcript are
+// mounted at first; scrolling near the top mounts this many more at a time.
+// A long chat (thousands of messages) would otherwise lay out and parse the
+// Markdown of every one of them when it opens and on every streamed chunk.
+const PAGE_ROWS = 40;
+// How close (in viewport heights) to the top of what's mounted the view has
+// to be before older rows are mounted above it.
+const REVEAL_MARGIN = 1;
 
 const styles = stylex.create({
   root: {
@@ -59,6 +71,10 @@ const styles = stylex.create({
     overflowY: "auto",
     overflowX: "hidden",
     overscrollBehavior: "contain",
+    // Mounting older rows above the view keeps its place by hand
+    // (`ChatEntryList`); the browser's own scroll anchoring (Chromium's;
+    // WebKit has none) would adjust for it a second time.
+    overflowAnchor: "none",
     contain: "content",
   },
   column: {
@@ -133,6 +149,102 @@ function useScrolledFromTop(viewportRef: RefObject<HTMLElement | null>) {
     return () => viewport.removeEventListener("scroll", update);
   }, [viewportRef]);
   return isScrolled;
+}
+
+// Astryx's scroll-to-bottom pill, shown while the view is away from the end.
+// Its own component so that crossing the end's threshold while scrolling
+// re-renders just this, not the transcript.
+function LatestButton({
+  atEnd,
+  onClick,
+}: {
+  atEnd: Flag;
+  onClick: () => void;
+}) {
+  const isAtEnd = useAtEnd(atEnd);
+  return (
+    <ChatLayoutScrollButton
+      isVisible={!isAtEnd}
+      onClick={onClick}
+      xstyle={[styles.latest, styles.latestAt]}
+    />
+  );
+}
+
+// Which of `rows` are mounted: from `start` to the end. Only the last
+// `PAGE_ROWS` at first; scrolling to within `REVEAL_MARGIN` screens of the
+// top mounts another page above, keeping the view where it was. While the
+// view follows the end, what's mounted is trimmed back to the last page as
+// new rows arrive. The first mounted row is remembered by its key (its first
+// entry's index, stable as `entries` only grows), not by a count from the
+// end, so new rows arriving while you read further up don't unmount the
+// rows above you and shift the view.
+function useRowWindow(
+  rows: Row[],
+  viewportRef: RefObject<HTMLElement | null>,
+  isStuck: () => boolean,
+) {
+  const [firstKey, setFirstKey] = useState<number | null>(null);
+  let start =
+    firstKey === null ? -1 : rows.findIndex((r) => Number(r.key) >= firstKey);
+  if (start === -1) start = Math.max(0, rows.length - PAGE_ROWS);
+  const startKey = rows.length > 0 ? Number(rows[start].key) : null;
+  const trimKey =
+    rows.length - start > 2 * PAGE_ROWS
+      ? Number(rows[rows.length - PAGE_ROWS].key)
+      : null;
+  const olderKey =
+    start > 0 ? Number(rows[Math.max(0, start - PAGE_ROWS)].key) : null;
+
+  // Pin the window's start once there's something to show, and trim it
+  // while following the end.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const overflows =
+      !!viewport && viewport.scrollHeight > 2 * viewport.clientHeight;
+    if (trimKey !== null && overflows && isStuck()) setFirstKey(trimKey);
+    else if (firstKey === null && startKey !== null) setFirstKey(startKey);
+  }, [trimKey, startKey, firstKey, isStuck, viewportRef]);
+
+  // Where the view was when older rows were asked for, to restore it once
+  // they're laid out above it.
+  const pending = useRef<{ top: number; height: number } | null>(null);
+  const olderKeyRef = useRef(olderKey);
+  const revealOlder = useCallback(() => {
+    const viewport = viewportRef.current;
+    const key = olderKeyRef.current;
+    if (!viewport || key === null || pending.current) return;
+    if (viewport.scrollTop > viewport.clientHeight * REVEAL_MARGIN) return;
+    pending.current = {
+      top: viewport.scrollTop,
+      height: viewport.scrollHeight,
+    };
+    setFirstKey(key);
+  }, [viewportRef]);
+
+  useLayoutEffect(() => {
+    olderKeyRef.current = olderKey;
+    const viewport = viewportRef.current;
+    const was = pending.current;
+    if (viewport && was) {
+      pending.current = null;
+      viewport.scrollTop = was.top + (viewport.scrollHeight - was.height);
+    }
+    // Too little mounted to scroll at all: there'd be no scroll to reveal
+    // more on, so keep going until there is (or nothing's left).
+    if (viewport && viewport.scrollHeight <= viewport.clientHeight) {
+      revealOlder();
+    }
+  }, [olderKey, viewportRef, revealOlder]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    viewport.addEventListener("scroll", revealOlder, { passive: true });
+    return () => viewport.removeEventListener("scroll", revealOlder);
+  }, [viewportRef, revealOlder]);
+
+  return start;
 }
 
 // Sending a message always jumps to the bottom and resumes following, even if
@@ -228,11 +340,18 @@ export default function ChatEntryList({
   const retry = useCallback(() => retryRef.current(), []);
   // Following the end — including the initial jump there — and whether to
   // offer the scroll-to-bottom button are `useStickToEnd`'s.
-  const { viewportRef, contentRef, stick, atEnd } = useStickToEnd();
+  const { viewportRef, contentRef, stick, isStuck, atEnd } = useStickToEnd();
   const isScrolledFromTop = useScrolledFromTop(viewportRef);
   useStickOnUserMessage(entries, stick);
 
-  const items = groupEntries(entries, sending, collapseFinishedTurns);
+  const items = useMemo(
+    () => groupEntries(entries, sending, collapseFinishedTurns),
+    [entries, sending, collapseFinishedTurns],
+  );
+  const finalChunks = useMemo(
+    () => visibleFinalChunks(entries, sending),
+    [entries, sending],
+  );
   // Replies whose turn time is already shown on their `WorkSummary` row, so
   // the footer doesn't repeat it.
   const summarizedReplies = new Set(
@@ -244,8 +363,7 @@ export default function ChatEntryList({
   function renderEntry(i: number) {
     const entry = entries[i];
     const showFooter =
-      entry.kind === "text" &&
-      (entry.role === "user" || isVisibleFinalChunk(entries, i, sending));
+      entry.kind === "text" && (entry.role === "user" || finalChunks.has(i));
     return (
       <ChatEntryRenderer
         key={i}
@@ -267,8 +385,11 @@ export default function ChatEntryList({
     return item.kind === "activitygroup" ? (
       <ActivityGroup
         key={itemKey(item)}
-        entries={entries}
+        steps={item.indices.map((i) => entries[i])}
         indices={item.indices}
+        endsTranscript={
+          item.indices[item.indices.length - 1] === entries.length - 1
+        }
       />
     ) : (
       renderEntry(item.index)
@@ -280,8 +401,8 @@ export default function ChatEntryList({
     return (
       <WorkSummary
         key={itemKey(item)}
-        entries={entries}
-        indices={item.indices}
+        steps={item.indices.map((i) => entries[i])}
+        firstIndex={item.indices[0]}
         turnDuration={
           item.replyIndex === null ? undefined : turnDurations[item.replyIndex]
         }
@@ -291,7 +412,8 @@ export default function ChatEntryList({
     );
   }
 
-  const rows = toRows(entries, items);
+  const rows = useMemo(() => toRows(entries, items), [entries, items]);
+  const start = useRowWindow(rows, viewportRef, isStuck);
   const working = sending ? (
     <WorkingForIndicator
       hasActivity={hasTurnActivity(entries)}
@@ -352,11 +474,12 @@ export default function ChatEntryList({
             {loading ??
               (state === null ? (
                 <>
-                  {leading}
-                  {systemPrompt && (
+                  {start === 0 && leading}
+                  {start === 0 && systemPrompt && (
                     <SystemPromptRow systemPrompt={systemPrompt} />
                   )}
-                  {rows.map((row, r) => {
+                  {rows.slice(start).map((row, n) => {
+                    const r = start + n;
                     if (row.kind === "user" || row.kind === "incoming") {
                       return (
                         <ChatMessage key={row.key} sender="user">
@@ -386,11 +509,7 @@ export default function ChatEntryList({
           </ChatMessageList>
         </VStack>
       </VStack>
-      <ChatLayoutScrollButton
-        isVisible={!atEnd}
-        onClick={stick}
-        xstyle={[styles.latest, styles.latestAt]}
-      />
+      <LatestButton atEnd={atEnd} onClick={stick} />
     </VStack>
   );
 }

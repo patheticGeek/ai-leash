@@ -41,9 +41,12 @@ const styles = stylex.create({
 });
 
 interface ActivityGroupProps {
-  entries: PanelEntry[];
-  /** Indices into `entries` of this run of consecutive thinking/tool entries. */
+  /** This run of consecutive thinking/tool entries, in order. */
+  steps: PanelEntry[];
+  /** Their indices in the transcript's `entries`. */
   indices: number[];
+  /** Whether the run's last step is the transcript's last entry. */
+  endsTranscript: boolean;
 }
 
 // A run of consecutive thinking/tool entries (`groupActivity`): one
@@ -55,15 +58,17 @@ interface ActivityGroupProps {
 // the turn's left edge (`turnInset`). Its parent keys it on the run's first
 // index, which stays stable as long as `entries` only ever grows (it does),
 // so the expanded state can live here.
-function ActivityGroup({ entries, indices }: ActivityGroupProps) {
+function ActivityGroup({ steps, indices, endsTranscript }: ActivityGroupProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const last = entries.length - 1;
-  const hidden = hiddenSteps(indices.length);
-  const visible = hidden > 0 && !isExpanded ? indices.slice(-1) : indices;
+  const last = steps.length - 1;
+  const hidden = hiddenSteps(steps.length);
+  const from = hidden > 0 && !isExpanded ? last : 0;
   return (
     <VStack xstyle={styles.group}>
-      {visible.map((i) => {
-        const call = toolCallFor(entries[i], i, i === last);
+      {steps.slice(from).map((step, n) => {
+        const k = from + n;
+        const i = indices[k];
+        const call = toolCallFor(step, i, endsTranscript && k === last);
         return call ? (
           <ChatToolCalls
             key={i}
@@ -91,20 +96,14 @@ function ActivityGroup({ entries, indices }: ActivityGroupProps) {
   );
 }
 
-// It gets the whole `entries` array, which is a new one on every streamed
-// chunk: re-render only when one of its own entries (or whether its last one
-// ends the transcript, which decides "Thinking…") actually changed.
+// Its `steps` and `indices` are new arrays on every render of the
+// transcript: re-render only when one of its own entries (or whether its last
+// one ends the transcript, which decides "Thinking…") actually changed.
 function sameRun(prev: ActivityGroupProps, next: ActivityGroupProps) {
-  if (prev.indices.length !== next.indices.length) return false;
-  const lastIndex = next.indices[next.indices.length - 1];
-  if (
-    (lastIndex === prev.entries.length - 1) !==
-    (lastIndex === next.entries.length - 1)
-  ) {
-    return false;
-  }
-  return next.indices.every(
-    (i, n) => prev.indices[n] === i && prev.entries[i] === next.entries[i],
+  if (prev.steps.length !== next.steps.length) return false;
+  if (prev.endsTranscript !== next.endsTranscript) return false;
+  return next.steps.every(
+    (step, n) => prev.steps[n] === step && prev.indices[n] === next.indices[n],
   );
 }
 

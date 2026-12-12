@@ -39,17 +39,35 @@ const TARGET_KEYS = [
   "name",
 ];
 
+// The row's target text is all it shows of a fallback JSON, so it's cut to
+// this; and it's worked out once per arguments object (`targetCache`), not on
+// every render of the row.
+const TARGET_MAX = 200;
+const targetCache = new WeakMap<object, string | undefined>();
+
 function toolTarget(args: unknown): string | undefined {
-  if (args && typeof args === "object" && !Array.isArray(args)) {
+  if (!args || typeof args !== "object") return jsonTarget(args);
+  if (targetCache.has(args)) return targetCache.get(args);
+  let target: string | undefined;
+  if (!Array.isArray(args)) {
     const record = args as Record<string, unknown>;
     for (const key of TARGET_KEYS) {
       const value = record[key];
-      if (typeof value === "string" && value.trim()) return firstLine(value);
+      if (typeof value === "string" && value.trim()) {
+        target = firstLine(value);
+        break;
+      }
     }
   }
+  target ??= jsonTarget(args);
+  targetCache.set(args, target);
+  return target;
+}
+
+function jsonTarget(args: unknown): string | undefined {
   const json = JSON.stringify(args);
   if (!json || json === "{}" || json === "null") return undefined;
-  return json;
+  return json.length > TARGET_MAX ? `${json.slice(0, TARGET_MAX)}…` : json;
 }
 
 // The `.html`/`.htm` file a tool call wrote or read, if any — its row gets a

@@ -5,6 +5,7 @@ import {
   groupEntries,
   hiddenSteps,
   toRows,
+  visibleFinalChunks,
 } from "./entryGrouping";
 import type { PanelEntry } from "./hooks/useChatStream";
 
@@ -146,5 +147,22 @@ describe("outgoing messages", () => {
       { kind: "work", indices: [4], replyIndex: 5 },
       { kind: "single", index: 5 },
     ]);
+  });
+});
+
+describe("visibleFinalChunks", () => {
+  it("marks only each reply group's last chunk", () => {
+    const entries = [user(), reply(), tool(), reply(), user(), reply()];
+    expect([...visibleFinalChunks(entries, false)].sort()).toEqual([3, 5]);
+  });
+
+  it("hides the trailing group's footer while sending", () => {
+    const entries = [user(), reply(), user(), reply(), tool()];
+    expect([...visibleFinalChunks(entries, true)]).toEqual([1]);
+  });
+
+  it("shows a closed group's footer even while a new turn sends", () => {
+    const entries = [user(), reply(), user()];
+    expect([...visibleFinalChunks(entries, true)]).toEqual([1]);
   });
 });

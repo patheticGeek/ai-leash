@@ -266,6 +266,14 @@ button with a down arrow appears just above the message box to jump back
 down. While there is more transcript scrolled away above, its top edge fades
 out under the tab strip.
 
+A long conversation opens with only its latest 40 rows (a message, or one
+agent turn) laid out; scrolling up to within a screen of the top lays out
+the next 40 above, keeping your place, so a chat of thousands of messages
+opens and scrolls as quickly as a short one. While you're following the end,
+what's laid out is trimmed back to the latest rows as new ones arrive
+(`useRowWindow` in `ChatEntryList.tsx`; the whole history is still loaded,
+only the rendering is windowed).
+
 ## Choose who answers
 
 The picker in the chat bar combines all available ways to answer the

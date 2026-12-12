@@ -69,13 +69,33 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
     termRef.current = term;
     fitRef.current = fit;
 
+    // The size the process was last told, so a refit that didn't change it
+    // sends nothing; a new run is told again (`sync` clears it).
+    let ptySize = "";
     const refit = () => {
+      // Hidden (a background tab is `display: none`): nothing to measure,
+      // and fitting to it would squash the terminal to its minimum.
+      const box = containerRef.current;
+      if (!box?.clientWidth || !box.clientHeight) return;
+      const dims = fit.proposeDimensions();
+      if (!dims || !(dims.cols > 0) || !(dims.rows > 0)) return;
       fit.fit();
-      if (livePtyIdRef.current) {
+      const size = `${term.cols}x${term.rows}`;
+      if (livePtyIdRef.current && size !== ptySize) {
+        ptySize = size;
         api.ptyResize(livePtyIdRef.current, term.cols, term.rows);
       }
     };
-    const resizeObserver = new ResizeObserver(refit);
+    // At most one refit per frame: dragging a pane edge fires the observer
+    // many times a frame, and each fit measures and reflows the terminal.
+    let frame = 0;
+    const resizeObserver = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        refit();
+      });
+    });
     resizeObserver.observe(containerRef.current);
     const unwatchFonts = watchTerminalFonts(term, refit);
 
@@ -91,6 +111,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
       detachRef.current = null;
       attachedRunIdRef.current = runId;
       term.reset();
+      ptySize = "";
       if (runId) {
         detachRef.current = attachRunOutput(runId, (bytes) =>
           term.write(bytes),
@@ -109,6 +130,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
     return () => {
       disposed = true;
       syncRef.current = null;
+      cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       unwatchFonts();
       detachRef.current?.();

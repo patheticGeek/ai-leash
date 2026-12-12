@@ -13,13 +13,16 @@ const SESSION_ID_EVENTS = new Set(["session/new/response", "session/load"]);
  * of those events for this conversation.
  */
 export function latestAcpSessionId(
-  events: AcpDebugEvent[],
+  events: {
+    readonly length: number;
+    at(i: number): AcpDebugEvent | undefined;
+  },
   conversationId: string | null,
 ): string | undefined {
   if (!conversationId) return undefined;
   for (let i = events.length - 1; i >= 0; i--) {
-    const item = events[i];
-    if (item.sessionId !== conversationId) continue;
+    const item = events.at(i);
+    if (!item || item.sessionId !== conversationId) continue;
     if (!SESSION_ID_EVENTS.has(item.event)) continue;
     const payload = item.payload;
     if (

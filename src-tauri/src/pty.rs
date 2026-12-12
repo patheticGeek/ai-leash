@@ -5,6 +5,7 @@ use crate::terminals;
 use base64::{engine::general_purpose, Engine as _};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
@@ -198,22 +199,37 @@ fn spawn_pty(
     );
     let app_handle = app.clone();
     let reader_id = id.clone();
+    // A terminal tab's output goes through `batch_output` on a thread of its
+    // own, which also sends the exit event once the last of it is out. An
+    // Action's pty hands its output to `on_data` instead — `run.rs` streams
+    // it as offset-addressed `run://output`, batched there (see
+    // `actions.rs`).
+    let batched = on_data.is_none().then(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let emitter = app.clone();
+        let exit_event = exit_event.clone();
+        std::thread::spawn(move || {
+            batch_output(rx, OUTPUT_BATCH_INTERVAL, |bytes| {
+                let encoded = general_purpose::STANDARD.encode(bytes);
+                emitter.emit(&data_event, encoded).is_ok()
+            });
+            let _ = emitter.emit(&exit_event, ());
+        });
+        tx
+    });
     std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
         loop {
             match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => {
-                    // An Action's pty hands its output to `on_data` only —
-                    // `run.rs` streams it as offset-addressed `run://output`
-                    // instead of this per-pty event (see `actions.rs`).
                     if let Some(cb) = &on_data {
                         cb(&buf[..n]);
-                        continue;
-                    }
-                    let encoded = general_purpose::STANDARD.encode(&buf[..n]);
-                    if app_handle.emit(&data_event, encoded).is_err() {
-                        break;
+                    } else if let Some(tx) = &batched {
+                        // The emitter gave up (the webview's gone).
+                        if tx.send(buf[..n].to_vec()).is_err() {
+                            break;
+                        }
                     }
                 }
                 Err(_) => break,
@@ -222,10 +238,65 @@ fn spawn_pty(
         if let Some(on_exit) = on_exit {
             on_exit(wait_for_exit_code(&app_handle, &reader_id));
         }
-        let _ = app_handle.emit(&exit_event, ());
+        // A terminal tab's exit event follows its last output, from the
+        // emitter, once this sender is dropped.
+        if batched.is_none() {
+            let _ = app_handle.emit(&exit_event, ());
+        }
     });
 
     Ok(id)
+}
+
+/// How often a terminal tab's output is emitted at most: about one event a
+/// frame, like `run.rs`'s Actions, rather than one per read — a program
+/// printing a flood (a build, `cat` of a big file) otherwise sends thousands
+/// of tiny events a second, each one an IPC message and an xterm write.
+const OUTPUT_BATCH_INTERVAL: Duration = Duration::from_millis(16);
+
+/// Hands what arrives on `rx` to `emit`, coalesced: a chunk that arrives
+/// after a quiet spell goes out at once (a keystroke's echo isn't delayed),
+/// and whatever arrives within `interval` of the last emit waits and goes
+/// out with the rest of that interval's output. Returns once `rx`'s sender
+/// is dropped and everything it sent has been emitted, or once `emit`
+/// returns false (nobody's listening any more).
+fn batch_output(
+    rx: std::sync::mpsc::Receiver<Vec<u8>>,
+    interval: Duration,
+    mut emit: impl FnMut(&[u8]) -> bool,
+) {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut last_emit: Option<Instant> = None;
+    loop {
+        let received = if pending.is_empty() {
+            rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        } else {
+            let due = last_emit.map_or(Instant::now(), |t| t + interval);
+            rx.recv_timeout(due.saturating_duration_since(Instant::now()))
+        };
+        match received {
+            Ok(bytes) => {
+                pending.extend_from_slice(&bytes);
+                let due = last_emit.is_none_or(|t| t.elapsed() >= interval);
+                if !due {
+                    continue;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                if !pending.is_empty() {
+                    emit(&pending);
+                }
+                return;
+            }
+        }
+        if !emit(&pending) {
+            return;
+        }
+        pending.clear();
+        last_emit = Some(Instant::now());
+    }
 }
 
 /// Once a pty's output has ended, its process has exited or is about to —
@@ -333,4 +404,49 @@ pub fn terminal_close(state: State<AppState>, terminal_id: String) {
 #[tauri::command]
 pub fn terminal_prune(app: AppHandle, state: State<AppState>, keep: Vec<String>) {
     db::prune_terminals(&state.db, &keep, &terminals::live_ids(&app));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    #[test]
+    fn batch_output_sends_a_lone_chunk_at_once_and_coalesces_a_burst() {
+        let (tx, rx) = channel::<Vec<u8>>();
+        let emitter = std::thread::spawn(move || {
+            let mut emitted: Vec<Vec<u8>> = Vec::new();
+            batch_output(rx, Duration::from_millis(100), |bytes| {
+                emitted.push(bytes.to_vec());
+                true
+            });
+            emitted
+        });
+        // The first chunk goes straight out; the burst right behind it
+        // waits for the interval and goes out as one.
+        tx.send(b"a".to_vec()).unwrap();
+        std::thread::sleep(Duration::from_millis(10));
+        for chunk in [b"b", b"c", b"d"] {
+            tx.send(chunk.to_vec()).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        tx.send(b"e".to_vec()).unwrap();
+        drop(tx);
+        let emitted = emitter.join().unwrap();
+        assert_eq!(emitted, vec![b"a".to_vec(), b"bcd".to_vec(), b"e".to_vec()]);
+    }
+
+    #[test]
+    fn batch_output_flushes_what_is_pending_when_the_sender_closes() {
+        let (tx, rx) = channel::<Vec<u8>>();
+        tx.send(b"x".to_vec()).unwrap();
+        tx.send(b"y".to_vec()).unwrap();
+        drop(tx);
+        let mut emitted: Vec<Vec<u8>> = Vec::new();
+        batch_output(rx, Duration::from_secs(10), |bytes| {
+            emitted.push(bytes.to_vec());
+            true
+        });
+        assert_eq!(emitted.concat(), b"xy".to_vec());
+    }
 }
