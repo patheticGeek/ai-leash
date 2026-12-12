@@ -150,7 +150,11 @@ Ordered: when two conflict, the earlier one wins.
   Selected and hovered rows stand out by the theme's fill, and a muted row
   turns primary when pointed at or opened.
 - Status colour only where something needs you or is running (the blue
-  timer, a spinner, the amber attention icons). No counts on navigation
+  timer, a spinner, the amber attention icons), plus **Update available**,
+  green (icon and label, at rest and on hover; it re-points both
+  `--color-text-secondary` and `--color-text-primary`) so a new release is
+  noticed without shouting. It shows no version number while releases
+  aren't versioned for users. No counts on navigation
   rows: the Overview rows used to carry in-progress/review badges, which
   competed with the chats for attention; the board shows them.
 - The theme sets the `secondary` tone for every `side-nav-item` and can't

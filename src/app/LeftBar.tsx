@@ -143,6 +143,13 @@ const styles = stylex.create({
   outlined: {
     boxShadow: `inset 0 0 0 ${borderVars["--border-width"]} ${colorVars["--color-border"]}`,
   },
+  // Update available: green text at rest and on hover. The theme colours
+  // the row's inner button `--color-text-secondary`, and primary on hover,
+  // so re-point both on the wrapper.
+  updateRow: {
+    "--color-text-secondary": colorVars["--color-text-green"],
+    "--color-text-primary": colorVars["--color-text-green"],
+  },
   // "No projects / chats yet", inset like the rows' text.
   emptyNote: {
     paddingInline: spacingVars["--spacing-2"],
@@ -1346,9 +1353,13 @@ export default function LeftBar({
           )}
           <SideNavSection title="App" isHeaderHidden>
             {update && (
+              // A green icon and label, so a new release is noticed without
+              // shouting; green is the "good news" role. No version number:
+              // releases aren't versioned for users yet.
               <SideNavItem
                 label="Update available"
-                icon={Download}
+                icon={<Icon icon={Download} color="success" />}
+                xstyle={styles.updateRow as StyleXStyles}
                 onClick={() => void openUrl(update.url)}
               />
             )}

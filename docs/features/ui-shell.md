@@ -180,7 +180,7 @@ titles stay in place; only the lists under them scroll, with a fade at an edge
 while there's more out of view that way.
 
 When a newer GitHub release is available, an **Update available** button appears
-directly above **Settings**. It checks GitHub on launch and every four hours
+directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
 afterward (using the public releases API at
 `/repos/patheticGeek/ai-leash/releases/latest`), stays hidden when the check
 fails or the app is current, and opens the release page in the system browser;
