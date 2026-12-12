@@ -4,10 +4,14 @@ use std::time::Duration;
 const LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/patheticGeek/ai-leash/releases/latest";
 
+/// Where the update button sends the user: GitHub's always-current redirect
+/// to the newest release, rather than the specific release that was latest
+/// when the check ran (a newer one may have shipped since).
+const LATEST_RELEASE_PAGE: &str = "https://github.com/patheticGeek/ai-leash/releases/latest";
+
 #[derive(Debug, Deserialize)]
 struct GithubRelease {
     tag_name: String,
-    html_url: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,7 +66,7 @@ pub async fn check_for_update() -> Option<UpdateInfo> {
 
     is_newer(&release.tag_name, installed).then_some(UpdateInfo {
         version: release.tag_name,
-        url: release.html_url,
+        url: LATEST_RELEASE_PAGE.to_string(),
     })
 }
 

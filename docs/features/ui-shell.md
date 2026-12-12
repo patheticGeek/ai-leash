@@ -183,8 +183,9 @@ When a newer GitHub release is available, an **Update available** button appears
 directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
 afterward (using the public releases API at
 `/repos/patheticGeek/ai-leash/releases/latest`), stays hidden when the check
-fails or the app is current, and opens the release page in the system browser;
-AI Leash never downloads or installs updates itself.
+fails or the app is current, and opens the latest release page
+(`/releases/latest`, not the specific release the check found) in the system
+browser; AI Leash never downloads or installs updates itself.
 
 Releases are tagged `build-<run_number>-<sha>` by the `release` job in
 `.github/workflows/build.yml`, and the app's own version (`0.1.0`) never
