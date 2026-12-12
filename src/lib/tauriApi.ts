@@ -186,6 +186,8 @@ export interface Preferences {
   // Whether a handed-back task chat summarises its work for the project
   // chat. Global, on by default.
   handbackSummaries: boolean;
+  // Glob patterns the file-tree watcher ignores (Settings > Files).
+  watcherExclude: string[];
 }
 
 export interface PreferencesSnapshot {

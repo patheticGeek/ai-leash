@@ -10,6 +10,7 @@ import {
   Bug,
   CircleAlert,
   Code,
+  EyeOff,
   Fingerprint,
   FolderTree,
   Info,
@@ -32,6 +33,7 @@ export type PanelId =
   | "chat"
   | "fonts"
   | "editor"
+  | "files"
   | "terminal"
   | "debug"
   | "crashlog"
@@ -78,6 +80,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "External editor",
         icon: SquareCode,
         description: "What the top bar's Open button runs.",
+      },
+      {
+        id: "files",
+        label: "Files",
+        icon: FolderTree,
+        description: "What the Files tab watches for changes.",
       },
       {
         id: "terminal",
@@ -239,6 +247,14 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     icon: SquareCode,
     row: "Command",
     keywords: "ide vscode code zed cursor open",
+  },
+  {
+    title: "Excluded from watching",
+    description: "Glob patterns the Files tab doesn't watch for changes",
+    panel: "files",
+    icon: EyeOff,
+    keywords:
+      "file watcher exclude ignore glob patterns watcherexclude vs code node_modules build output",
   },
   {
     title: "Terminal scrollback",

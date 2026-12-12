@@ -395,7 +395,8 @@ fn start_fs_watcher(app: AppHandle, state: &AppState, root: &Path) {
     let root = root.to_path_buf();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        match build_fs_watcher(app.clone(), &root) {
+        let exclude = state.preferences.lock().unwrap().watcher_exclude.clone();
+        match build_fs_watcher(app.clone(), &root, &exclude) {
             Ok(watcher) => {
                 // Only install it if no newer switch has retargeted the
                 // watcher while this one was being built.
@@ -415,6 +416,15 @@ fn start_fs_watcher(app: AppHandle, state: &AppState, root: &Path) {
     });
 }
 
+/// Builds the file-tree watcher afresh for the checkout it's watching, if
+/// any — after Settings > Files' exclude patterns change.
+pub fn restart_fs_watcher(app: AppHandle, state: &AppState) {
+    let target = state.fs_watch_target.lock().unwrap().take();
+    if let Some(root) = target {
+        start_fs_watcher(app, state, &root);
+    }
+}
+
 /// Besides the checkout itself, a task worktree's own git dir is watched
 /// (non-recursively): it lives in the main repo's `.git/worktrees/<name>`,
 /// outside the checkout, and its `index`/`HEAD` change on every stage,
@@ -427,9 +437,13 @@ fn start_fs_watcher(app: AppHandle, state: &AppState, root: &Path) {
 /// dropped, except a close after writing: they change nothing, and counting them would loop — refreshing
 /// the git status runs `git status`, which opens files and directories all
 /// over the checkout.
-fn build_fs_watcher(app: AppHandle, root: &Path) -> Result<notify::RecommendedWatcher, String> {
+fn build_fs_watcher(
+    app: AppHandle,
+    root: &Path,
+    exclude: &[String],
+) -> Result<notify::RecommendedWatcher, String> {
     let (tx, rx) = std::sync::mpsc::channel::<WatchedChange>();
-    let filter = WatchFilter::new(root);
+    let filter = WatchFilter::new(root, exclude);
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
             if !is_read_only(&event.kind) {
@@ -496,10 +510,33 @@ enum WatchedChange {
     Git,
 }
 
-/// Directories whose contents never refresh the file tree, wherever they
-/// sit: build output and dependencies churn by the thousand during a build.
-/// Their own appearance or removal still does (that's their parent's listing).
-const UNWATCHED_DIRS: &[&str] = &["target", "node_modules", "dist", ".next"];
+/// The patterns of Settings > Files' "Excluded from watching"
+/// (`Preferences::watcher_exclude`) as one matcher, VS Code's
+/// `files.watcherExclude` semantics: a glob matched against the path
+/// relative to the watched folder, or against the absolute path; `*` stays
+/// within one folder, `**` spans any. A pattern that isn't a valid glob is
+/// skipped (`set_preferences` refuses to save one).
+pub fn exclude_matcher(patterns: &[String]) -> globset::GlobSet {
+    let mut builder = globset::GlobSetBuilder::new();
+    for pattern in patterns {
+        match exclude_glob(pattern) {
+            Ok(glob) => {
+                builder.add(glob);
+            }
+            Err(e) => eprintln!("watcher exclude {pattern:?}: {e}"),
+        }
+    }
+    builder
+        .build()
+        .unwrap_or_else(|_| globset::GlobSet::empty())
+}
+
+pub fn exclude_glob(pattern: &str) -> Result<globset::Glob, String> {
+    globset::GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
+        .map_err(|e| e.to_string())
+}
 
 /// Decides, in the watcher's own callback, which changed paths are worth
 /// the debounce channel at all — see `classify`.
@@ -507,32 +544,34 @@ struct WatchFilter {
     root: PathBuf,
     /// A linked worktree's git dir, outside the checkout (see `build_fs_watcher`).
     external_git_dir: Option<PathBuf>,
+    exclude: globset::GlobSet,
     gitignore: ignore::gitignore::Gitignore,
 }
 
 impl WatchFilter {
-    fn new(root: &Path) -> Self {
+    fn new(root: &Path, exclude: &[String]) -> Self {
         let mut builder = ignore::gitignore::GitignoreBuilder::new(root);
-        // Only the checkout's top-level rules (plus the repo's own excludes):
-        // enough for the usual build and cache folders, without walking the
-        // tree for nested `.gitignore`s. A missing file is not an error here.
+        // Only the checkout's top-level rules (plus the repo's own excludes),
+        // without walking the tree for nested `.gitignore`s. A missing file
+        // is not an error here.
         let _ = builder.add(root.join(".gitignore"));
         let _ = builder.add(root.join(".git/info/exclude"));
         WatchFilter {
             root: root.to_path_buf(),
             external_git_dir: crate::git::absolute_git_dir(root)
                 .filter(|dir| !dir.starts_with(root)),
+            exclude: exclude_matcher(exclude),
             gitignore: builder
                 .build()
                 .unwrap_or_else(|_| ignore::gitignore::Gitignore::empty()),
         }
     }
 
-    /// A path in a linked worktree's git dir, or `HEAD`, `index` or a
-    /// branch ref in the checkout's own `.git`, is a git change; anything
-    /// else under a `.git` is dropped (objects, logs, lock files). Any other
-    /// path is a change to its parent's listing, unless that parent is
-    /// gitignored or inside one of `UNWATCHED_DIRS`.
+    /// A path in a linked worktree's git dir is a git change. Inside the
+    /// checkout, a path matching an exclude pattern is dropped; one under a
+    /// `.git` is a git change (the git status refreshes, throttled, rather
+    /// than the tree); any other path is a change to its parent's listing,
+    /// unless that parent is gitignored.
     fn classify(&self, path: PathBuf) -> Option<WatchedChange> {
         if self
             .external_git_dir
@@ -542,20 +581,13 @@ impl WatchFilter {
             return Some(WatchedChange::Git);
         }
         let rel = path.strip_prefix(&self.root).ok()?;
-        let parts: Vec<&std::ffi::OsStr> = rel.iter().collect();
-        if let Some(git) = parts.iter().position(|p| *p == ".git") {
-            let inside: Vec<&str> = parts[git + 1..].iter().filter_map(|p| p.to_str()).collect();
-            let is_git_state = matches!(inside.as_slice(), ["HEAD"] | ["index"])
-                || matches!(inside.as_slice(), ["refs", "heads", ..]);
-            return is_git_state.then_some(WatchedChange::Git);
-        }
-        let parent_rel = rel.parent()?;
-        if parent_rel
-            .iter()
-            .any(|p| UNWATCHED_DIRS.iter().any(|d| p == *d))
-        {
+        if self.exclude.is_match(rel) || self.exclude.is_match(&path) {
             return None;
         }
+        if rel.iter().any(|p| p == ".git") {
+            return Some(WatchedChange::Git);
+        }
+        let parent_rel = rel.parent()?;
         if !parent_rel.as_os_str().is_empty()
             && self
                 .gitignore
@@ -812,14 +844,17 @@ pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{is_read_only, WatchFilter, WatchedChange};
+    use crate::preferences::Preferences;
+    use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind};
+    use notify::EventKind;
     use std::path::PathBuf;
 
     #[test]
-    fn the_watch_filter_drops_build_output_and_git_internals() {
+    fn the_watch_filter_drops_excluded_and_gitignored_paths() {
         let root = std::env::temp_dir().join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join(".gitignore"), "build/\n*.log\n").unwrap();
-        let filter = WatchFilter::new(&root);
+        std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+        let filter = WatchFilter::new(&root, &Preferences::default().watcher_exclude);
         let at = |p: &str| filter.classify(root.join(p));
         let listing = |p: &str| {
             let dir = if p.is_empty() {
@@ -832,23 +867,29 @@ mod tests {
 
         assert_eq!(at("src/main.rs"), listing("src"));
         assert_eq!(at("README.md"), listing(""));
-        // A build folder appearing changes its parent's listing...
-        assert_eq!(at("target"), listing(""));
-        assert_eq!(at("build"), listing(""));
-        // ...but what's written inside it doesn't.
-        assert_eq!(at("target/debug/app"), None);
-        assert_eq!(at("web/node_modules/x/index.js"), None);
-        assert_eq!(at("build/out.js"), None);
+        // VS Code's default patterns.
+        assert_eq!(at(".git/objects/ab/cdef"), None);
+        assert_eq!(at("sub/.git/objects/ab/cdef"), None);
+        assert_eq!(at(".hg/store/data"), None);
+        // The rest of `.git` refreshes the git status.
         assert_eq!(at(".git/HEAD"), Some(WatchedChange::Git));
         assert_eq!(at(".git/index"), Some(WatchedChange::Git));
-        assert_eq!(at(".git/refs/heads/main"), Some(WatchedChange::Git));
-        assert_eq!(at(".git/objects/ab/cdef"), None);
-        assert_eq!(at(".git/index.lock"), None);
+        // A gitignored folder appearing changes its parent's listing; what's
+        // written inside it doesn't.
+        assert_eq!(at("build"), listing(""));
+        assert_eq!(at("build/out.js"), None);
+        // Nothing is excluded by name alone.
+        assert_eq!(at("node_modules/x/index.js"), listing("node_modules/x"));
         assert_eq!(filter.classify(PathBuf::from("/elsewhere/file")), None);
+
+        let custom = WatchFilter::new(&root, &["**/node_modules/**".to_string()]);
+        assert_eq!(custom.classify(root.join("web/node_modules/x/i.js")), None);
+        assert_eq!(
+            custom.classify(root.join("web/node_modules")),
+            listing("web")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
-    use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind};
-    use notify::EventKind;
 
     #[test]
     fn opens_and_reads_are_not_changes_but_a_close_after_writing_is() {

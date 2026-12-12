@@ -104,6 +104,7 @@ dependencies = [
  "fontdb",
  "futures",
  "futures-util",
+ "globset",
  "ignore",
  "image",
  "infer",

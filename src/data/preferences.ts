@@ -20,6 +20,17 @@ export const MAX_COMPOSER_MAX_ROWS = 12;
 // Settings > Terminal's choices; Rust clamps to 100–100,000.
 export const DEFAULT_TERMINAL_SCROLLBACK = 5000;
 export const TERMINAL_SCROLLBACK_CHOICES = [1000, 5000, 10000, 50000, 100000];
+// Settings > Files' "Excluded from watching": VS Code's own
+// `files.watcherExclude` default (VS Code 1.147), as Rust's
+// `DEFAULT_WATCHER_EXCLUDE`.
+export const DEFAULT_WATCHER_EXCLUDE = [
+  ".git/objects/**",
+  ".git/subtree-cache/**",
+  ".hg/store/**",
+  "*/.git/objects/**",
+  "*/.git/subtree-cache/**",
+  "*/.hg/store/**",
+];
 
 const SET_MUTATION_KEY = ["preferences", "set"] as const;
 

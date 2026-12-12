@@ -379,15 +379,23 @@ Files ignored by git (and `node_modules`, `target`, `dist`, `.git`) are left
 out, and the list stops at 200 matches. Clear the box to return to the tree.
 
 The tree's file watcher (`commands.rs`'s `build_fs_watcher`) drops noise
-before it is debounced (`WatchFilter`): changes inside `target`,
-`node_modules`, `dist` or `.next` (wherever they sit), inside a folder the
-checkout's top-level `.gitignore` or `.git/info/exclude` ignores, and
-anything under `.git` but `HEAD`, `index` and `refs/heads/`, which refresh
-the git status instead of the tree. Such a folder appearing or going away
-still refreshes its parent's listing. A build writing thousands of files
-therefore sends nothing to the frontend. Listing, searching, reading and
-saving files all run off the main thread, so a slow disk or a big checkout
-never freezes the window.
+before it is debounced (`WatchFilter`):
+
+- **Settings > Files > Excluded from watching** (`watcherExclude`): glob
+  patterns, one per line, with VS Code's `files.watcherExclude` semantics.
+  A pattern matches the path relative to the checkout (or the absolute
+  path); `*` stays within one folder and `**` spans any. The default is VS
+  Code's own default (VS Code 1.147): `.git/objects/**`,
+  `.git/subtree-cache/**`, `.hg/store/**` and the same three under `*/`.
+  Saving the list rebuilds the watcher, and a pattern that isn't a valid
+  glob isn't saved; the field shows why.
+- **The checkout's top-level `.gitignore`** and `.git/info/exclude`:
+  changes inside an ignored folder are dropped. The folder appearing or
+  going away still refreshes its parent's listing.
+
+What's left under a `.git` refreshes the git status (throttled) rather
+than the tree. Listing, searching, reading and saving files all run off
+the main thread, so a slow disk or a big checkout never freezes the window.
 
 #### Git status
 
