@@ -67,6 +67,6 @@ fn bench_commands() {
         crate::mentions::search_mentions(repo.clone(), "chat".into())
     });
     time("search_files (this repo, \"tsx\")", 5, || {
-        crate::commands::search_files(repo.clone(), "tsx".into())
+        crate::commands::search_files_blocking(repo.clone(), "tsx".into())
     });
 }

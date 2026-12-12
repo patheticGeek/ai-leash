@@ -77,9 +77,15 @@ pub use terminals::{
 /// throttle hasn't written to their rows yet (message id → whole content so
 /// far). `load_messages` reads through it, so a transcript opened mid-stream
 /// shows the reply as it stands, not as of its last throttled write.
+///
+/// The third field is a second, read-only connection to the same file (see
+/// `Db::reader`): WAL lets it read while the first one writes, so the UI's
+/// hot reads (a transcript, the sidebar, a board) don't queue behind a
+/// streaming turn's writes.
 pub struct Db(
     Mutex<Connection>,
     Mutex<std::collections::HashMap<i64, String>>,
+    Mutex<Connection>,
 );
 
 fn db_path() -> PathBuf {
@@ -95,7 +101,7 @@ fn now() -> i64 {
 
 impl Db {
     pub(crate) fn open(path: PathBuf) -> Self {
-        let conn = Connection::open(path).expect("failed to open history database");
+        let conn = Connection::open(&path).expect("failed to open history database");
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
         // WAL makes NORMAL safe: a power cut can lose the last few commits,
         // never corrupt the file — and it skips the fsync on every commit
@@ -205,8 +211,32 @@ impl Db {
             [],
         )
         .expect("failed to backfill conversation project ownership");
-        Db(Mutex::new(conn), Mutex::default())
+        let reader = open_reader(&path).unwrap_or_else(|e| {
+            // Never expected; reading through the writer is only slower.
+            eprintln!("read-only history connection: {e}; sharing the writer's");
+            Connection::open(&path).expect("failed to open history database")
+        });
+        Db(Mutex::new(conn), Mutex::default(), Mutex::new(reader))
     }
+
+    /// The read-only connection, for queries that never write. Lock order
+    /// where both are needed: `Db.1` (the unsaved map) → this, never the
+    /// writer while holding it.
+    pub(crate) fn reader(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.2.lock().unwrap()
+    }
+}
+
+fn open_reader(path: &std::path::Path) -> rusqlite::Result<Connection> {
+    use rusqlite::OpenFlags;
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_URI
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(conn)
 }
 
 impl Default for Db {

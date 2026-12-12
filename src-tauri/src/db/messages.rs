@@ -302,7 +302,13 @@ pub fn update_tool_call_args(
 /// used both to re-seed `chat_sessions` (so the conversation can continue)
 /// and, as-is, for the frontend to render.
 pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
-    let conn = db.0.lock().unwrap();
+    // Streaming text not yet written (see `Db`'s second field), taken
+    // before the read-only connection (lock order: unsaved → reader). The
+    // writer commits a row before clearing its entry here, so a row may be
+    // newer than its entry but never the reverse: whichever is longer
+    // (both are the whole reply so far) is current.
+    let unsaved = db.1.lock().unwrap();
+    let conn = db.reader();
     let mut stmt = match conn.prepare(
         "SELECT id, role, content, tool_calls, created_at, duration_seconds, from_conversation_id, attachments, notice FROM messages WHERE conversation_id = ?1 ORDER BY id ASC",
     ) {
@@ -337,12 +343,9 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
         })
     });
     let Ok(iter) = rows else { return vec![] };
-    // Streaming text not yet written (see `Db`'s second field) — lock
-    // order connection → unsaved, the same as `StreamingWrite::write`.
-    let unsaved = db.1.lock().unwrap();
     iter.filter_map(Result::ok)
         .map(|mut m| {
-            if let Some(content) = unsaved.get(&m.id) {
+            if let Some(content) = unsaved.get(&m.id).filter(|c| c.len() > m.content.len()) {
                 m.content.clone_from(content);
             }
             m

@@ -8,7 +8,7 @@ use crate::backend::{self, NativeBackend};
 use crate::db;
 use crate::state::AppState;
 use crate::tools::ToolCall;
-use history::{emit_conversation_changed, load_conversation_history};
+use history::emit_conversation_changed;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -162,27 +162,30 @@ pub(crate) async fn cancel_and_await_idle(state: &AppState, session_id: &str) {
 /// `retry_last`), so there's no live turn whose `push_message` calls could
 /// otherwise land in the freshly-cleared history right after this runs.
 #[tauri::command]
-pub fn clear_conversation(
-    app: AppHandle,
-    state: State<AppState>,
-    session_id: String,
-) -> Result<(), String> {
+pub async fn clear_conversation(app: AppHandle, session_id: String) -> Result<(), String> {
+    crate::state::off_main(&app, move |app, state| {
+        clear_conversation_blocking(app, state, &session_id);
+        Ok(())
+    })
+    .await
+}
+
+fn clear_conversation_blocking(app: &AppHandle, state: &AppState, session_id: &str) {
     // Sub-agent ids must be read *before* the DB wipe below deletes their
     // conversation rows — there'd be nothing left to query afterward.
     let sub_agent_ids: Vec<String> =
-        db::list_sub_agents_for_parent(&state.db, &session_id, usize::MAX)
+        db::list_sub_agents_for_parent(&state.db, session_id, usize::MAX)
             .into_iter()
             .map(|s| s.id)
             .collect();
-    for id in std::iter::once(session_id.clone()).chain(sub_agent_ids) {
-        backend::close(state.inner(), &id, false);
-        usage::forget(&app, state.inner(), &id);
+    for id in std::iter::once(session_id.to_string()).chain(sub_agent_ids) {
+        backend::close(state, &id, false);
+        usage::forget(app, state, &id);
     }
-    db::clear_conversation(&state.db, &session_id);
+    db::clear_conversation(&state.db, session_id);
     // The row itself stays (see `db::clear_conversation`), but its sub-agents
     // and activity don't — let the sidebar refresh.
-    emit_conversation_changed(&app, &session_id, "cleared");
-    Ok(())
+    emit_conversation_changed(app, session_id, "cleared");
 }
 
 /// The native backend's "/compact" (`Backend::compact`). An ACP agent's
@@ -205,7 +208,7 @@ pub(crate) async fn compact(
     session_id: &str,
     native: &NativeBackend,
 ) -> Result<String, String> {
-    let history = load_conversation_history(state.clone(), session_id.to_string())?;
+    let history = history::load_and_hydrate(state, session_id);
     if history.is_empty() {
         return Err("Nothing to compact yet.".to_string());
     }

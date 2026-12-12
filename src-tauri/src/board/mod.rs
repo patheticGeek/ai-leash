@@ -8,10 +8,10 @@ pub mod lifecycle;
 pub mod messaging;
 
 use crate::db::{self, BoardSummary, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
-use crate::state::AppState;
+use crate::state::{off_main, AppState};
 use serde::Serialize;
 use serde_json::json;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter};
 
 /// How far back the Done column reaches by default, in seconds — the
 /// rest is behind "load older".
@@ -66,142 +66,164 @@ fn now() -> i64 {
 }
 
 #[tauri::command]
-pub fn get_board(
-    state: State<AppState>,
+pub async fn get_board(
+    app: AppHandle,
     project_root: String,
     include_older_done: bool,
 ) -> Result<Board, String> {
     let done_since = (!include_older_done).then(|| now() - RECENT_DONE_WINDOW_SECS);
-    Ok(Board {
-        tasks: db::list_tasks(&state.db, &project_root, done_since),
-        epics: db::list_epics(&state.db, &project_root),
-        done_count: db::count_done_tasks(&state.db, &project_root),
-        parallel_main_checkout_tasks: db::parallel_main_checkout_tasks(&state.db, &project_root),
+    off_main(&app, move |_, state| {
+        Ok(Board {
+            tasks: db::list_tasks(&state.db, &project_root, done_since),
+            epics: db::list_epics(&state.db, &project_root),
+            done_count: db::count_done_tasks(&state.db, &project_root),
+            parallel_main_checkout_tasks: db::parallel_main_checkout_tasks(
+                &state.db,
+                &project_root,
+            ),
+        })
     })
+    .await
 }
 
 /// Per-column counts for every project with a board — see
 /// `db::board_summaries`.
 #[tauri::command]
-pub fn list_board_summaries(state: State<AppState>) -> Result<Vec<BoardSummary>, String> {
-    Ok(db::board_summaries(&state.db))
+pub async fn list_board_summaries(app: AppHandle) -> Result<Vec<BoardSummary>, String> {
+    off_main(&app, |_, state| Ok(db::board_summaries(&state.db))).await
 }
 
 /// The id of `project_root`'s board chat, created on first use — opening a
 /// project's board is opening this conversation.
 #[tauri::command]
-pub fn open_project_chat(
-    app: AppHandle,
-    state: State<AppState>,
-    project_root: String,
-) -> Result<String, String> {
-    let id = db::ensure_project_chat(&state.db, &project_root);
-    crate::chat::history::emit_conversation_changed(&app, &id, "created");
-    Ok(id)
+pub async fn open_project_chat(app: AppHandle, project_root: String) -> Result<String, String> {
+    off_main(&app, move |app, state| {
+        let id = db::ensure_project_chat(&state.db, &project_root);
+        crate::chat::history::emit_conversation_changed(app, &id, "created");
+        Ok(id)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn create_task(
+pub async fn create_task(
     app: AppHandle,
-    state: State<AppState>,
     project_root: String,
     task: NewTask,
 ) -> Result<Task, String> {
-    let task = db::create_task(&state.db, &project_root, task)?;
-    emit_board_changed(&app, &project_root, Some(&task.id), "created");
-    Ok(task)
+    off_main(&app, move |app, state| {
+        let task = db::create_task(&state.db, &project_root, task)?;
+        emit_board_changed(app, &project_root, Some(&task.id), "created");
+        Ok(task)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn update_task(
+pub async fn update_task(
     app: AppHandle,
-    state: State<AppState>,
     task_id: String,
     patch: TaskPatch,
 ) -> Result<Task, String> {
-    let task = db::update_task(&state.db, &task_id, patch)?;
-    emit_board_changed_for(&app, &state, &task.project_id, Some(&task.id), "updated");
-    Ok(task)
+    off_main(&app, move |app, state| {
+        let task = db::update_task(&state.db, &task_id, patch)?;
+        emit_board_changed_for(app, state, &task.project_id, Some(&task.id), "updated");
+        Ok(task)
+    })
+    .await
 }
 
 /// Drag and drop: `task_id` goes into `status`, just before
 /// `before_task_id` (or at the end of the column).
 #[tauri::command]
-pub fn move_task(
+pub async fn move_task(
     app: AppHandle,
-    state: State<AppState>,
     task_id: String,
     status: String,
     before_task_id: Option<String>,
 ) -> Result<Task, String> {
-    let task = db::move_task(&state.db, &task_id, &status, before_task_id.as_deref())?;
-    emit_board_changed_for(&app, &state, &task.project_id, Some(&task.id), "moved");
-    Ok(task)
+    off_main(&app, move |app, state| {
+        let task = db::move_task(&state.db, &task_id, &status, before_task_id.as_deref())?;
+        emit_board_changed_for(app, state, &task.project_id, Some(&task.id), "moved");
+        Ok(task)
+    })
+    .await
 }
 
 /// Removes a task from the board. Its chat, if it was started, stays as an
 /// ordinary conversation.
 #[tauri::command]
-pub fn delete_task(app: AppHandle, state: State<AppState>, task_id: String) -> Result<(), String> {
-    if let Some(task) = db::delete_task(&state.db, &task_id) {
-        emit_board_changed_for(&app, &state, &task.project_id, Some(&task.id), "deleted");
-    }
-    Ok(())
+pub async fn delete_task(app: AppHandle, task_id: String) -> Result<(), String> {
+    off_main(&app, move |app, state| {
+        if let Some(task) = db::delete_task(&state.db, &task_id) {
+            emit_board_changed_for(app, state, &task.project_id, Some(&task.id), "deleted");
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn create_epic(
+pub async fn create_epic(
     app: AppHandle,
-    state: State<AppState>,
     project_root: String,
     epic: NewEpic,
 ) -> Result<Epic, String> {
-    let epic = db::create_epic(&state.db, &project_root, epic)?;
-    emit_board_changed(&app, &project_root, None, "epic");
-    Ok(epic)
+    off_main(&app, move |app, state| {
+        let epic = db::create_epic(&state.db, &project_root, epic)?;
+        emit_board_changed(app, &project_root, None, "epic");
+        Ok(epic)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn update_epic(
+pub async fn update_epic(
     app: AppHandle,
-    state: State<AppState>,
     epic_id: String,
     patch: EpicPatch,
 ) -> Result<Epic, String> {
-    let epic = db::update_epic(&state.db, &epic_id, patch)?;
-    emit_board_changed_for(&app, &state, &epic.project_id, None, "epic");
-    Ok(epic)
+    off_main(&app, move |app, state| {
+        let epic = db::update_epic(&state.db, &epic_id, patch)?;
+        emit_board_changed_for(app, state, &epic.project_id, None, "epic");
+        Ok(epic)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn delete_epic(app: AppHandle, state: State<AppState>, epic_id: String) -> Result<(), String> {
-    if let Some(epic) = db::delete_epic(&state.db, &epic_id) {
-        emit_board_changed_for(&app, &state, &epic.project_id, None, "epic");
-    }
-    Ok(())
+pub async fn delete_epic(app: AppHandle, epic_id: String) -> Result<(), String> {
+    off_main(&app, move |app, state| {
+        if let Some(epic) = db::delete_epic(&state.db, &epic_id) {
+            emit_board_changed_for(app, state, &epic.project_id, None, "epic");
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn set_parallel_main_checkout_tasks(
+pub async fn set_parallel_main_checkout_tasks(
     app: AppHandle,
-    state: State<AppState>,
     project_root: String,
     allowed: bool,
 ) -> Result<(), String> {
-    db::set_parallel_main_checkout_tasks(&state.db, &project_root, allowed);
-    emit_board_changed(&app, &project_root, None, "settings");
-    Ok(())
+    off_main(&app, move |app, state| {
+        db::set_parallel_main_checkout_tasks(&state.db, &project_root, allowed);
+        emit_board_changed(app, &project_root, None, "settings");
+        Ok(())
+    })
+    .await
 }
 
 /// Forgets a project's whole board, for when the project itself is removed
 /// from the app.
 #[tauri::command]
-pub fn delete_project_board(
-    app: AppHandle,
-    state: State<AppState>,
-    project_root: String,
-) -> Result<(), String> {
-    db::delete_project_board(&state.db, &project_root);
-    emit_board_changed(&app, &project_root, None, "deleted");
-    Ok(())
+pub async fn delete_project_board(app: AppHandle, project_root: String) -> Result<(), String> {
+    off_main(&app, move |app, state| {
+        db::delete_project_board(&state.db, &project_root);
+        emit_board_changed(app, &project_root, None, "deleted");
+        Ok(())
+    })
+    .await
 }

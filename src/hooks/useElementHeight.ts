@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
-// Reports an element's rendered height — once on mount, then whenever it
-// changes (content growing, a banner appearing, …) — through `onChange`.
+// Reports an element's rendered height, rounded to whole pixels — once on
+// mount, then whenever it changes (content growing, a banner appearing, …) —
+// through `onChange`. Sub-pixel jitter and repeats of the same height aren't
+// reported.
 // Returns the ref to put on the element. A callback rather than state so the
 // component that owns the element doesn't re-render just to measure itself;
 // only whoever consumes the number does.
@@ -22,10 +24,15 @@ export function useElementHeight<T extends HTMLElement>(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    onChangeRef.current(el.getBoundingClientRect().height);
-    const observer = new ResizeObserver(() => {
-      onChangeRef.current(el.getBoundingClientRect().height);
-    });
+    let last: number | null = null;
+    const report = () => {
+      const height = Math.round(el.getBoundingClientRect().height);
+      if (height === last) return;
+      last = height;
+      onChangeRef.current(height);
+    };
+    report();
+    const observer = new ResizeObserver(report);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

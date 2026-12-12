@@ -17,9 +17,9 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter};
 
-use crate::state::AppState;
+use crate::state::{blocking, off_main, AppState};
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
@@ -329,7 +329,11 @@ pub struct WorktreeInfo {
 /// currently selected. Sorted by most recently checked out (see
 /// `sort_by_recent_checkout`).
 #[tauri::command]
-pub fn list_git_branches(root_path: String) -> Result<Vec<GitBranch>, String> {
+pub async fn list_git_branches(root_path: String) -> Result<Vec<GitBranch>, String> {
+    blocking(move || list_git_branches_blocking(root_path)).await
+}
+
+fn list_git_branches_blocking(root_path: String) -> Result<Vec<GitBranch>, String> {
     let root = PathBuf::from(root_path);
     let current = current_branch(&root)?;
     let mut branches: Vec<GitBranch> = list_branches(&root)?
@@ -347,7 +351,11 @@ pub fn list_git_branches(root_path: String) -> Result<Vec<GitBranch>, String> {
 /// checkout first (`git worktree list` always lists it first), then each
 /// linked worktree.
 #[tauri::command]
-pub fn list_git_worktrees(root_path: String) -> Result<Vec<WorktreeInfo>, String> {
+pub async fn list_git_worktrees(root_path: String) -> Result<Vec<WorktreeInfo>, String> {
+    blocking(move || list_git_worktrees_blocking(root_path)).await
+}
+
+fn list_git_worktrees_blocking(root_path: String) -> Result<Vec<WorktreeInfo>, String> {
     let root = PathBuf::from(root_path);
     let out = run_git(&root, &["worktree", "list", "--porcelain"])?;
     let mut result: Vec<WorktreeInfo> = Vec::new();
@@ -383,24 +391,27 @@ pub fn list_git_worktrees(root_path: String) -> Result<Vec<WorktreeInfo>, String
 }
 
 #[tauri::command]
-pub fn get_current_git_branch(root_path: String) -> Result<Option<String>, String> {
-    current_branch(&PathBuf::from(root_path))
+pub async fn get_current_git_branch(root_path: String) -> Result<Option<String>, String> {
+    blocking(move || current_branch(&PathBuf::from(root_path))).await
 }
 
 /// `base_branch: None` attaches the worktree to an existing branch;
 /// `Some(base)` creates `branch` fresh off `base` instead.
 #[tauri::command]
-pub fn create_git_worktree(
+pub async fn create_git_worktree(
     root_path: String,
     branch: String,
     base_branch: Option<String>,
 ) -> Result<String, String> {
-    let root = PathBuf::from(root_path);
-    let path = match base_branch {
-        Some(base) => create_worktree_new_branch(&root, &branch, &base)?,
-        None => create_worktree_existing_branch(&root, &branch)?,
-    };
-    Ok(path.display().to_string())
+    blocking(move || {
+        let root = PathBuf::from(root_path);
+        let path = match base_branch {
+            Some(base) => create_worktree_new_branch(&root, &branch, &base)?,
+            None => create_worktree_existing_branch(&root, &branch)?,
+        };
+        Ok(path.display().to_string())
+    })
+    .await
 }
 
 /// Switches what's checked out in `worktree_path` — a plain checkout of an
@@ -410,16 +421,19 @@ pub fn create_git_worktree(
 /// on disk at that path, not the path itself, so it's safe to call at any
 /// point in a conversation's lifetime, not just before its first message.
 #[tauri::command]
-pub fn checkout_git_branch(
+pub async fn checkout_git_branch(
     worktree_path: String,
     branch: String,
     base_branch: Option<String>,
 ) -> Result<(), String> {
-    let path = PathBuf::from(worktree_path);
-    match base_branch {
-        Some(base) => checkout_new_branch(&path, &branch, &base),
-        None => checkout_branch(&path, &branch),
-    }
+    blocking(move || {
+        let path = PathBuf::from(worktree_path);
+        match base_branch {
+            Some(base) => checkout_new_branch(&path, &branch, &base),
+            None => checkout_branch(&path, &branch),
+        }
+    })
+    .await
 }
 
 /// Removes a linked worktree and, unless still referenced elsewhere, the
@@ -429,18 +443,21 @@ pub fn checkout_git_branch(
 /// caller can warn before retrying with `force: true`. Never called on the
 /// primary checkout; the frontend excludes it from the delete affordance.
 #[tauri::command]
-pub fn delete_git_worktree(
-    state: State<AppState>,
+pub async fn delete_git_worktree(
+    app: AppHandle,
     root_path: String,
     worktree_path: String,
     force: bool,
 ) -> Result<(), String> {
-    remove_worktree(
-        &state,
-        &PathBuf::from(root_path),
-        &PathBuf::from(worktree_path),
-        force,
-    )
+    off_main(&app, move |_, state| {
+        remove_worktree(
+            state,
+            &PathBuf::from(root_path),
+            &PathBuf::from(worktree_path),
+            force,
+        )
+    })
+    .await
 }
 
 /// Deletes a local branch. `force` maps to `-D` instead of `-d`, needed when
@@ -449,9 +466,16 @@ pub fn delete_git_worktree(
 /// to delete the currently checked-out branch or one attached to another
 /// worktree, so no extra guard is needed here.
 #[tauri::command]
-pub fn delete_git_branch(root_path: String, branch: String, force: bool) -> Result<(), String> {
-    let root = PathBuf::from(root_path);
-    run_git(&root, &["branch", if force { "-D" } else { "-d" }, &branch]).map(|_| ())
+pub async fn delete_git_branch(
+    root_path: String,
+    branch: String,
+    force: bool,
+) -> Result<(), String> {
+    blocking(move || {
+        let root = PathBuf::from(root_path);
+        run_git(&root, &["branch", if force { "-D" } else { "-d" }, &branch]).map(|_| ())
+    })
+    .await
 }
 
 /// Starts watching `root_path`'s git dir (see `git_dir`) for `HEAD` moving and
@@ -464,9 +488,16 @@ pub fn delete_git_branch(root_path: String, branch: String, force: bool) -> Resu
 /// call it freely (every mount of a branch picker, and once per known
 /// project/worktree at startup).
 #[tauri::command]
-pub fn watch_git_branch(
+pub async fn watch_git_branch(app: AppHandle, root_path: String) -> Result<(), String> {
+    off_main(&app, move |app, state| {
+        watch_git_branch_blocking(app.clone(), state, root_path)
+    })
+    .await
+}
+
+fn watch_git_branch_blocking(
     app: AppHandle,
-    state: State<AppState>,
+    state: &AppState,
     root_path: String,
 ) -> Result<(), String> {
     let root = PathBuf::from(&root_path);

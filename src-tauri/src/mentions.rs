@@ -67,7 +67,14 @@ fn fuzzy_score(path: &str, query: &str) -> Option<i64> {
 /// first — the composer's `@` picker. `.gitignore`-aware like
 /// `search_files`; skips the same `IGNORED_NAMES`.
 #[tauri::command]
-pub fn search_mentions(checkout_path: String, query: String) -> Vec<MentionCandidate> {
+pub async fn search_mentions(
+    checkout_path: String,
+    query: String,
+) -> Result<Vec<MentionCandidate>, String> {
+    crate::state::blocking(move || Ok(search_mentions_blocking(checkout_path, query))).await
+}
+
+fn search_mentions_blocking(checkout_path: String, query: String) -> Vec<MentionCandidate> {
     let root = PathBuf::from(&checkout_path);
     let query: String = query.chars().filter(|c| !c.is_whitespace()).collect();
     let walker = ignore::WalkBuilder::new(&root)

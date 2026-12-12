@@ -86,7 +86,7 @@ fn empty_as_null<S: serde::Serializer>(value: &str, serializer: S) -> Result<S::
 /// Agents sidebar (`list_sub_agents_for_parent`, scoped to the active
 /// conversation) instead.
 pub fn list_all_conversations(db: &Db) -> Vec<ConversationSummary> {
-    let conn = db.0.lock().unwrap();
+    let conn = db.reader();
     query_conversations(&conn, "c.hidden = 0", params![])
 }
 

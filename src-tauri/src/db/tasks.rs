@@ -17,7 +17,7 @@
 //! When two neighbours get too close to split (`MIN_GAP`), the column is
 //! renumbered first.
 
-use super::projects::ensure_project_connection;
+use super::projects::{ensure_project_connection, existing_project_id};
 use super::{now, Db};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -315,8 +315,10 @@ pub fn task_for_conversation(db: &Db, conversation_id: &str) -> Option<Task> {
 /// included if they were completed at or after `done_since` (all of them
 /// when it's `None`) — a long-lived board's Done column grows without bound.
 pub fn list_tasks(db: &Db, project_root: &str, done_since: Option<i64>) -> Vec<Task> {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let conn = db.reader();
+    let Some(project_id) = existing_project_id(&conn, project_root) else {
+        return vec![];
+    };
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT {TASK_COLUMNS} FROM tasks
          WHERE project_id = ?1
@@ -333,8 +335,10 @@ pub fn list_tasks(db: &Db, project_root: &str, done_since: Option<i64>) -> Vec<T
 /// How many tasks are in `project_root`'s Done column, shown on the toggle
 /// that reveals it.
 pub fn count_done_tasks(db: &Db, project_root: &str) -> i64 {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let conn = db.reader();
+    let Some(project_id) = existing_project_id(&conn, project_root) else {
+        return 0;
+    };
     conn.query_row(
         "SELECT count(*) FROM tasks WHERE project_id = ?1 AND status = 'done'",
         params![project_id],
@@ -358,7 +362,7 @@ pub struct BoardSummary {
 
 /// A `BoardSummary` for every project that has any tasks.
 pub fn board_summaries(db: &Db) -> Vec<BoardSummary> {
-    let conn = db.0.lock().unwrap();
+    let conn = db.reader();
     let Ok(mut stmt) = conn.prepare(
         "SELECT p.root_path, t.status, count(*) FROM tasks t
          JOIN projects p ON p.id = t.project_id
@@ -726,8 +730,10 @@ pub fn delete_project_board(db: &Db, project_root: &str) {
 /// main checkout — only consulted for projects that aren't git repos, where
 /// tasks can't each get their own worktree.
 pub fn parallel_main_checkout_tasks(db: &Db, project_root: &str) -> bool {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let conn = db.reader();
+    let Some(project_id) = existing_project_id(&conn, project_root) else {
+        return false;
+    };
     conn.query_row(
         "SELECT parallel_main_checkout_tasks FROM projects WHERE id = ?1",
         params![project_id],

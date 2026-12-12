@@ -1,6 +1,6 @@
 use super::ChatMessage;
 use crate::db::{self, PersistedMessage};
-use crate::state::AppState;
+use crate::state::{off_main, AppState};
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
@@ -33,13 +33,22 @@ pub(crate) fn emit_conversation_changed(app: &AppHandle, conversation_id: &str, 
 /// (a turn that's still streaming keeps its own row current on disk, but
 /// hasn't pushed itself into `chat_sessions` yet — see `TurnSegment`).
 #[tauri::command]
-pub fn load_conversation_history(
-    state: State<'_, AppState>,
+pub async fn load_conversation_history(
+    app: AppHandle,
     session_id: String,
 ) -> Result<Vec<PersistedMessage>, String> {
-    let messages = db::load_messages(&state.db, &session_id);
-    hydrate_in_memory(&state, &session_id, &messages);
-    Ok(messages)
+    off_main(&app, move |_, state| {
+        Ok(load_and_hydrate(state, &session_id))
+    })
+    .await
+}
+
+/// `session_id`'s transcript from disk, hydrating its in-memory history on
+/// the way — the body of `load_conversation_history`.
+pub(crate) fn load_and_hydrate(state: &AppState, session_id: &str) -> Vec<PersistedMessage> {
+    let messages = db::load_messages(&state.db, session_id);
+    hydrate_in_memory(state, session_id, &messages);
+    messages
 }
 
 /// Gives `session_id` its in-memory history (`AppState::chat_sessions`, what
@@ -89,36 +98,44 @@ pub(crate) fn ensure_in_memory(state: &AppState, session_id: &str) {
 /// message — see `db::set_message_duration` for why this can't just happen
 /// as part of persisting the message itself.
 #[tauri::command]
-pub fn set_message_duration(
-    state: State<'_, AppState>,
+pub async fn set_message_duration(
+    app: AppHandle,
     session_id: String,
     seconds: i64,
 ) -> Result<(), String> {
-    db::set_message_duration(&state.db, &session_id, seconds);
-    Ok(())
+    off_main(&app, move |_, state| {
+        db::set_message_duration(&state.db, &session_id, seconds);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn get_conversation_title(
-    state: State<'_, AppState>,
+pub async fn get_conversation_title(
+    app: AppHandle,
     session_id: String,
 ) -> Result<Option<String>, String> {
-    Ok(db::get_conversation_title(&state.db, &session_id))
+    off_main(&app, move |_, state| {
+        Ok(db::get_conversation_title(&state.db, &session_id))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn set_conversation_title(
+pub async fn set_conversation_title(
     app: AppHandle,
-    state: State<'_, AppState>,
     session_id: String,
     title: Option<String>,
 ) -> Result<(), String> {
     let title = title
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
-    db::set_conversation_title(&state.db, &session_id, title.as_deref());
-    emit_conversation_changed(&app, &session_id, "title");
-    Ok(())
+    off_main(&app, move |app, state| {
+        db::set_conversation_title(&state.db, &session_id, title.as_deref());
+        emit_conversation_changed(app, &session_id, "title");
+        Ok(())
+    })
+    .await
 }
 
 /// A conversation's backend choice, as `set_conversation_backend` receives
@@ -137,24 +154,26 @@ pub struct BackendSelection {
 /// comment for the encoding. `backend` is opaque here, same as it is in the
 /// DB: only the frontend knows how to build and read it.
 #[tauri::command]
-pub fn set_conversation_backend(
+pub async fn set_conversation_backend(
     app: AppHandle,
-    state: State<'_, AppState>,
     session_id: String,
     project_root: String,
     selection: BackendSelection,
 ) -> Result<(), String> {
-    db::set_conversation_backend(
-        &state.db,
-        &session_id,
-        &project_root,
-        &selection.backend,
-        selection.model.as_deref(),
-        selection.effort.as_deref(),
-        selection.agent_mode.as_deref(),
-    );
-    emit_conversation_changed(&app, &session_id, "backend");
-    Ok(())
+    off_main(&app, move |app, state| {
+        db::set_conversation_backend(
+            &state.db,
+            &session_id,
+            &project_root,
+            &selection.backend,
+            selection.model.as_deref(),
+            selection.effort.as_deref(),
+            selection.agent_mode.as_deref(),
+        );
+        emit_conversation_changed(app, &session_id, "backend");
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -217,15 +236,15 @@ pub enum ConversationDoneOutcome {
 /// sidebar's own scope, same cross-project reasoning as `list_sub_agents`
 /// below. See `db::list_all_conversations`.
 #[tauri::command]
-pub fn list_conversations(state: State<AppState>) -> Result<Vec<db::ConversationSummary>, String> {
-    Ok(db::list_all_conversations(&state.db))
+pub async fn list_conversations(app: AppHandle) -> Result<Vec<db::ConversationSummary>, String> {
+    off_main(&app, |_, state| Ok(db::list_all_conversations(&state.db))).await
 }
 
 /// Lists canonical projects for future project-management UI. The current
 /// frontend still owns its existing project picker and does not call this yet.
 #[tauri::command]
-pub fn list_projects(state: State<AppState>) -> Result<Vec<db::ProjectSummary>, String> {
-    Ok(db::list_projects(&state.db))
+pub async fn list_projects(app: AppHandle) -> Result<Vec<db::ProjectSummary>, String> {
+    off_main(&app, |_, state| Ok(db::list_projects(&state.db))).await
 }
 
 /// Removes one conversation from the sidebar for good — its own row plus
@@ -282,12 +301,23 @@ pub async fn delete_conversation(
 /// too). Returns the side chat's row, so the tab can restore its agent pick
 /// (a hidden row isn't in `list_conversations`).
 #[tauri::command]
-pub fn open_side_chat(
-    state: State<'_, AppState>,
+pub async fn open_side_chat(
+    app: AppHandle,
     main_session_id: String,
     side_session_id: String,
 ) -> Result<db::ConversationSummary, String> {
-    let checkout = db::ensure_side_chat(&state.db, &side_session_id, &main_session_id)
+    off_main(&app, move |_, state| {
+        open_side_chat_blocking(state, &main_session_id, &side_session_id)
+    })
+    .await
+}
+
+fn open_side_chat_blocking(
+    state: &AppState,
+    main_session_id: &str,
+    side_session_id: &str,
+) -> Result<db::ConversationSummary, String> {
+    let checkout = db::ensure_side_chat(&state.db, side_session_id, main_session_id)
         .ok_or("That chat is gone, or the id is already another chat's.")?;
     // Not `for_row`'s existence check on the worktree: the main chat is
     // running in it, so it's there.
@@ -305,8 +335,8 @@ pub fn open_side_chat(
         .conversation_roots
         .lock()
         .unwrap()
-        .insert(side_session_id.clone(), root);
-    db::get_conversation(&state.db, &side_session_id).ok_or_else(|| "The side chat is gone.".into())
+        .insert(side_session_id.to_string(), root);
+    db::get_conversation(&state.db, side_session_id).ok_or_else(|| "The side chat is gone.".into())
 }
 
 /// Sub-agents spawned by one top-level conversation — the Sub Agents
@@ -314,15 +344,18 @@ pub fn open_side_chat(
 /// active (`SubAgentsTab.tsx` re-fetches this whenever `activeSessionId`
 /// changes). See `db::list_sub_agents_for_parent`.
 #[tauri::command]
-pub fn list_sub_agents(
-    state: State<AppState>,
+pub async fn list_sub_agents(
+    app: AppHandle,
     session_id: String,
 ) -> Result<Vec<db::SubAgentSummary>, String> {
-    Ok(db::list_sub_agents_for_parent(
-        &state.db,
-        &session_id,
-        usize::MAX,
-    ))
+    off_main(&app, move |_, state| {
+        Ok(db::list_sub_agents_for_parent(
+            &state.db,
+            &session_id,
+            usize::MAX,
+        ))
+    })
+    .await
 }
 
 /// Removes one entry from the Sub Agents sidebar for good — see
@@ -330,7 +363,10 @@ pub fn list_sub_agents(
 /// are no longer `running`, so there's no live turn that could still be
 /// writing to this id's transcript.
 #[tauri::command]
-pub fn delete_sub_agent(state: State<AppState>, sub_session_id: String) -> Result<(), String> {
-    db::delete_sub_agent(&state.db, &sub_session_id);
-    Ok(())
+pub async fn delete_sub_agent(app: AppHandle, sub_session_id: String) -> Result<(), String> {
+    off_main(&app, move |_, state| {
+        db::delete_sub_agent(&state.db, &sub_session_id);
+        Ok(())
+    })
+    .await
 }

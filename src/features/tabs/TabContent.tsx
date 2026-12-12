@@ -1,6 +1,14 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  Activity,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { HtmlPreviewContext } from "@/ui/htmlPreviewContext";
 import { RunCommandContext } from "@/ui/markdownContexts";
@@ -25,6 +33,42 @@ function tabElement(id: string): HTMLDivElement {
     elements.set(id, el);
   }
   return el;
+}
+
+// Which keep-mounted tabs a `TabSlot` is showing right now, for
+// `TabContentHost` to pause the rest (`pauseWhenHidden`). Reported by the
+// slots, since each area decides what it shows (its active tab, the side
+// panel's picker); a tab no slot has adopted counts as hidden.
+const shownTabs = new Set<string>();
+const shownListeners = new Set<() => void>();
+let shownVersion = 0;
+
+function setTabShown(id: string, shown: boolean) {
+  if (shownTabs.has(id) === shown) return;
+  if (shown) shownTabs.add(id);
+  else shownTabs.delete(id);
+  shownVersion++;
+  for (const listener of shownListeners) listener();
+}
+
+function subscribeShown(listener: () => void) {
+  shownListeners.add(listener);
+  return () => shownListeners.delete(listener);
+}
+
+const getShownVersion = () => shownVersion;
+
+// A pausable tab's content, inside `<Activity>`: hidden, React keeps its
+// state and DOM but stops rendering it and unmounts its effects (a terminal
+// detaches, see `attachTerminalSession`); shown, they mount again, after
+// the slot is visible, so a terminal measures a real size.
+function Pausable({ id, children }: { id: string; children: ReactNode }) {
+  useSyncExternalStore(subscribeShown, getShownVersion);
+  return (
+    <Activity mode={shownTabs.has(id) ? "visible" : "hidden"}>
+      {children}
+    </Activity>
+  );
 }
 
 const styles = stylex.create({
@@ -69,7 +113,11 @@ export function TabContentHost() {
       <HtmlPreviewContext.Provider value={previewActions}>
         {tabs.map((tab) =>
           createPortal(
-            TAB_KINDS[tab.kind].render(tab),
+            TAB_KINDS[tab.kind].pauseWhenHidden ? (
+              <Pausable id={tab.id}>{TAB_KINDS[tab.kind].render(tab)}</Pausable>
+            ) : (
+              TAB_KINDS[tab.kind].render(tab)
+            ),
             tabElement(tab.id),
             // The primary chat restarts per conversation switch, as it did
             // under `CenterPanel`'s `key={viewEpoch}` — not per id, so a new
@@ -99,6 +147,10 @@ function TabSlot({ id, visible }: { id: string; visible: boolean }) {
       if (el.parentNode === slot) slot.removeChild(el);
     };
   }, [id]);
+  useLayoutEffect(() => {
+    setTabShown(id, visible);
+    return () => setTabShown(id, false);
+  }, [id, visible]);
   return <VStack ref={ref} xstyle={visible ? styles.slot : styles.hidden} />;
 }
 

@@ -73,6 +73,15 @@ export interface TabKindDef {
   /** Tab content for one open tab of this kind. */
   render: (tab: WorkspaceTab) => ReactNode;
   mountMode: PanelMountMode;
+  /** A keep-mounted tab of this kind is paused while hidden: wrapped in
+   * React's `<Activity mode="hidden">`, so it stops re-rendering and its
+   * effects are torn down until it shows again (see `TabContentHost`). Only
+   * for kinds whose live state survives that — a terminal's shell and xterm
+   * live in `lib/terminalSessions.ts`, an Action's output is replayed from
+   * the run (`attachRunOutput`), the file tree is all query cache. Not the
+   * chats: their stream listeners are effects, so a hidden chat would miss
+   * its reply. */
+  pauseWhenHidden?: true;
   /** Whether this kind should appear as a tile in TabPicker's "+" menu.
    * false for kinds only ever opened programmatically (clicking a file,
    * running an Action). */
@@ -114,6 +123,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     kind: "filetree",
     render: () => createElement(FileTree),
     mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
     openableFromPicker: true,
     label: "Files",
     hint: "Browse project files",
@@ -127,6 +137,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
         initialCommand: tab.command,
       }),
     mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
     openableFromPicker: true,
     label: "Terminal",
     hint: "Start a shell in this project",
@@ -197,6 +208,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
         ? createElement(ActionTerminalTab, { actionId: tab.path })
         : null,
     mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
     openableFromPicker: false,
     icon: Play,
   },

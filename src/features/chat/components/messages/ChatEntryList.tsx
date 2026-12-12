@@ -18,6 +18,7 @@ import { usePreference } from "@/data/preferences";
 import { useStickToEnd } from "@/hooks/useStickToEnd";
 import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
+import { COMPOSER_INSET } from "../../composerInset";
 import {
   type ActivityItem,
   groupActivity,
@@ -93,8 +94,9 @@ const styles = stylex.create({
     transitionDuration: "150ms",
   },
   topFadeShown: { opacity: 1 },
-  // Room at the bottom for whatever floats over it (the composer).
-  inset: (px: number) => ({ paddingBlockEnd: px }),
+  // Room at the bottom for whatever floats over it (the composer — see
+  // `composerInset.ts`; none outside a `ChatPanel`).
+  inset: { paddingBlockEnd: COMPOSER_INSET },
   // Astryx's own scroll-to-bottom pill (`ChatLayout`'s): a full-width row
   // that centres it and keeps its --spacing-3 gap above whatever floats
   // over the bottom (the composer), stacked above the composer's fade.
@@ -104,7 +106,7 @@ const styles = stylex.create({
     zIndex: 1,
     pointerEvents: "none",
   },
-  latestAt: (bottom: number) => ({ bottom }),
+  latestAt: { bottom: COMPOSER_INSET },
 });
 
 // The default `onRetry`/`onReloadHistory`: one function, not a new closure
@@ -154,12 +156,6 @@ export interface ChatEntryListProps {
    * whole width at compact density instead of the centred column.
    */
   isCompact?: boolean;
-  /**
-   * Height in px of something overlaid on the bottom of the list (the
-   * message box): the transcript gets that much bottom padding so its last
-   * line clears it, and the scroll-to-bottom button sits above it.
-   */
-  bottomInset?: number;
   entries: PanelEntry[];
   // Top-level-conversation-only (the system prompt line) — optional so a
   // caller with no such concept (`SubAgentChatTab.tsx`) needn't pass it.
@@ -210,7 +206,6 @@ export default function ChatEntryList({
   onRetry = noop,
   allowRetry = true,
   isCompact = false,
-  bottomInset = 0,
 }: ChatEntryListProps) {
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const { copy, copiedKey: copiedIndex } = useCopyToClipboard<number>();
@@ -342,11 +337,7 @@ export default function ChatEntryList({
       >
         <VStack
           ref={contentRef}
-          xstyle={[
-            styles.column,
-            isCompact && styles.columnWide,
-            bottomInset > 0 && styles.inset(bottomInset),
-          ]}
+          xstyle={[styles.column, isCompact && styles.columnWide, styles.inset]}
         >
           <ChatMessageList
             // Balanced, `ChatMessageList`'s default and what the ai-chat
@@ -398,7 +389,7 @@ export default function ChatEntryList({
       <ChatLayoutScrollButton
         isVisible={!atEnd}
         onClick={stick}
-        xstyle={[styles.latest, styles.latestAt(bottomInset)]}
+        xstyle={[styles.latest, styles.latestAt]}
       />
     </VStack>
   );

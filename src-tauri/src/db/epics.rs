@@ -1,7 +1,7 @@
 //! `epics` table access — optional groups for a board's tasks (see
 //! `tasks.rs`). Deleting an epic leaves its tasks on the board, ungrouped.
 
-use super::projects::ensure_project_connection;
+use super::projects::{ensure_project_connection, existing_project_id};
 use super::{now, Db};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -76,8 +76,10 @@ fn get_epic_connection(conn: &Connection, epic_id: &str) -> Option<Epic> {
 /// Every epic on `project_root`'s board, archived ones included (the board
 /// still needs their colour for tasks that point at them).
 pub fn list_epics(db: &Db, project_root: &str) -> Vec<Epic> {
-    let conn = db.0.lock().unwrap();
-    let project_id = ensure_project_connection(&conn, project_root);
+    let conn = db.reader();
+    let Some(project_id) = existing_project_id(&conn, project_root) else {
+        return vec![];
+    };
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT {EPIC_COLUMNS} FROM epics WHERE project_id = ?1 ORDER BY position"
     )) else {
