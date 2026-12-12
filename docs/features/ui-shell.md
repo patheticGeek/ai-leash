@@ -59,13 +59,14 @@ including after a restart. Drag the sidebar's edge to resize it.
 
 ## Choosing a project and conversation
 
-The top of the sidebar has **Search** (**Ctrl+K**, or **Command+K** on
-macOS), a frosted button the sidebar's width that opens the
-[command palette](#command-palette) (an icon in the collapsed strip), then **New
+The top of the sidebar is one compact line: **Search** (**Ctrl+K**, or
+**Command+K** on macOS), a frosted button filling the line that opens the
+[command palette](#command-palette), then two icon buttons: **New
 thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project
 (or with no project, when none is open; see
 [Chats without a project](#chats-without-a-project)), and **Add
-project**, which asks for a folder to add. Below them, **Chats** lists your
+project**, which asks for a folder to add. Hover an icon for its name.
+In the collapsed strip the three are icons stacked like the other rows. Below them, **Chats** lists your
 open chats without a project, when there are any, and **Projects** lists one
 group per project. Each group holds:
 

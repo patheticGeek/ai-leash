@@ -12,6 +12,7 @@ import {
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { useContainerReveal } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import {
@@ -1358,49 +1359,69 @@ export default function LeftBar({
         {/* Same order as the shell-side-nav template: the menu, a rule, the
           projects (and, flat, a rule and the chats). Done is in the footer. */}
         <SideNavSection title="Menu" isHeaderHidden>
-          {/* Search: a frosted (secondary) button the sidebar's width, the
-              look the top bar's old "Jump to or run…" button had, so it
-              reads as the place to type rather than one more row. The
-              collapsed rail has no room for it, so there it's an icon row
-              like its neighbours. */}
+          {/* One compact toolbar line: Search, a frosted (secondary) button
+              filling the line, the look the top bar's old "Jump to or run…"
+              button had, so it reads as the place to type; then New thread
+              and Add project as square icon buttons with tooltips. The
+              collapsed rail has no room for a line, so there they're icon
+              rows. */}
           {collapse.isCollapsed ? (
-            <SideNavItem
-              label="Search"
-              icon={Search}
-              onClick={() => setCommandPaletteOpen(true)}
-            />
+            <>
+              <SideNavItem
+                label="Search"
+                icon={Search}
+                onClick={() => setCommandPaletteOpen(true)}
+              />
+              <SideNavItem
+                label="New thread"
+                icon={SquarePen}
+                onClick={() => void startNewThread()}
+              />
+              <SideNavItem
+                label="Add project"
+                icon={FolderPlus}
+                onClick={() => void pickAndAddProject()}
+              />
+            </>
           ) : (
-            <Button
-              variant="secondary"
-              width="100%"
-              label="Search"
-              onClick={() => setCommandPaletteOpen(true)}
-              xstyle={styles.searchButton}
-            >
-              <HStack
-                as="span"
-                align="center"
-                gap={2}
-                xstyle={styles.searchContent}
-              >
-                <Icon icon={Search} size="sm" />
-                <Text>Search</Text>
-                <StackItem size="fill" />
-                <Kbd keys={kbdKeys(SHORTCUTS.palette.keys)} />
-              </HStack>
-            </Button>
+            <HStack gap={1} vAlign="center">
+              <StackItem size="fill">
+                <Button
+                  variant="secondary"
+                  width="100%"
+                  label="Search"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  xstyle={styles.searchButton}
+                >
+                  <HStack
+                    as="span"
+                    align="center"
+                    gap={2}
+                    xstyle={styles.searchContent}
+                  >
+                    <Icon icon={Search} size="sm" />
+                    <Text>Search</Text>
+                    <StackItem size="fill" />
+                    <Kbd keys={kbdKeys(SHORTCUTS.palette.keys)} />
+                  </HStack>
+                </Button>
+              </StackItem>
+              <IconButton
+                variant="secondary"
+                label="New thread"
+                tooltip={withShortcut("New thread", "newThread")}
+                icon={<Icon icon={SquarePen} size="sm" />}
+                onClick={() => void startNewThread()}
+              />
+              <IconButton
+                variant="secondary"
+                label="Add project"
+                tooltip="Add project"
+                icon={<Icon icon={FolderPlus} size="sm" />}
+                onClick={() => void pickAndAddProject()}
+              />
+            </HStack>
           )}
-          <SideNavItem
-            label="New thread"
-            icon={SquarePen}
-            endContent={<Kbd keys={kbdKeys(SHORTCUTS.newThread.keys)} />}
-            onClick={() => void startNewThread()}
-          />
-          <SideNavItem
-            label="Add project"
-            icon={FolderPlus}
-            onClick={() => void pickAndAddProject()}
-          />
         </SideNavSection>
         <Divider />
         {!isFlat && looseChats.length > 0 && (

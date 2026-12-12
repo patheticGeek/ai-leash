@@ -184,8 +184,12 @@ Use the stock variants only, by role:
 | `destructive` | deleting or discarding | delete task, force-delete worktree |
 
 - Neighbours line up: when a button sits among rows (e.g. sidebar
-  Search above New thread), give it the rows' inline padding so icons,
+  Search above the chat rows), give it the rows' inline padding so icons,
   labels and shortcut badges form straight columns.
+- Secondary actions beside a main one share its line as square
+  `IconButton`s with a tooltip (and shortcut), not rows of their own: the
+  sidebar's Search fills its line and New thread and Add project sit at
+  its end.
 - Optical alignment counts: an icon button's glyph, not its box, lines up
   with the content edge (see the sidebar collapse button's
   negative margin).
