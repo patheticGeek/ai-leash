@@ -1,6 +1,7 @@
 use crate::db;
+use crate::state::FsWatcher;
 use crate::state::{blocking, off_main, AppState, ConversationRoot};
-use notify::{RecursiveMode, Watcher};
+use notify::RecursiveMode;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -433,26 +434,86 @@ pub fn restart_fs_watcher(app: AppHandle, state: &AppState) {
 /// tab's git status refreshes after git operations in a worktree too. A
 /// main checkout's `.git` is inside the recursive watch already.
 ///
-/// Reads (`Access` events: the inotify backend reports every open) are
-/// dropped, except a close after writing: they change nothing, and counting them would loop — refreshing
-/// the git status runs `git status`, which opens files and directories all
-/// over the checkout.
-fn build_fs_watcher(
-    app: AppHandle,
-    root: &Path,
-    exclude: &[String],
-) -> Result<notify::RecommendedWatcher, String> {
-    let (tx, rx) = std::sync::mpsc::channel::<WatchedChange>();
-    let filter = WatchFilter::new(root, exclude);
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        if let Ok(event) = res {
-            if !is_read_only(&event.kind) {
-                for change in event.paths.into_iter().filter_map(|p| filter.classify(p)) {
-                    let _ = tx.send(change);
-                }
-            }
+/// Events come through `notify-debouncer-full` at its defaults: 500 ms of
+/// quiet per path before a batch is delivered, and only creates, removes and
+/// modifications (`EventKindMask::CORE`) — reads and opens never reach us,
+/// which matters because refreshing the git status runs `git status`, which
+/// opens files all over the checkout and would otherwise loop. The debouncer
+/// also pairs the two halves of a rename and drops the modify that follows
+/// a create. Each delivered batch is classified by `WatchFilter` and becomes
+/// at most one `fs://changed` and one `git://status_changed`.
+///
+/// It runs without a file-id cache (`NoCache`) on every platform, unlike the
+/// crate's `RecommendedCache`, which on macOS and Windows walks and stats
+/// every file under the root up front — `node_modules` and `target`
+/// included, as it can't see `WatchFilter`'s excludes — only to stitch
+/// renames back together. We only need the parent folder of each path, which
+/// both halves of a rename give us anyway.
+fn build_fs_watcher(app: AppHandle, root: &Path, exclude: &[String]) -> Result<FsWatcher, String> {
+    let root_string = root.display().to_string();
+    checkout_watcher(root, exclude, move |batch| {
+        if batch.git_changed {
+            let _ = app.emit("git://status_changed", &root_string);
+        }
+        if !batch.changed_dirs.is_empty() {
+            let _ = app.emit("fs://changed", batch.changed_dirs);
         }
     })
+}
+
+/// One debounced batch of changes under a checkout, after `WatchFilter`.
+#[derive(Debug, Default)]
+struct WatchBatch {
+    /// Folders whose listings changed, absolute.
+    changed_dirs: Vec<String>,
+    /// Something under the checkout's git dir changed.
+    git_changed: bool,
+}
+
+/// `build_fs_watcher` without the app: calls `on_batch` for each delivered
+/// batch that has anything left after filtering.
+fn checkout_watcher(
+    root: &Path,
+    exclude: &[String],
+    mut on_batch: impl FnMut(WatchBatch) + Send + 'static,
+) -> Result<FsWatcher, String> {
+    let filter = WatchFilter::new(root, exclude);
+    let root_string = root.display().to_string();
+    let mut watcher = notify_debouncer_full::new_debouncer_opt::<_, notify::RecommendedWatcher, _>(
+        notify_debouncer_full::Config::default(),
+        move |result: notify_debouncer_full::DebounceEventResult| {
+            let events = match result {
+                Ok(events) => events,
+                Err(errors) => {
+                    for e in errors {
+                        eprintln!("fs watcher for {root_string}: {e}");
+                    }
+                    return;
+                }
+            };
+            let mut changed_dirs: HashSet<String> = HashSet::new();
+            let mut git_changed = false;
+            for change in events
+                .into_iter()
+                .flat_map(|e| e.event.paths)
+                .filter_map(|p| filter.classify(p))
+            {
+                match change {
+                    WatchedChange::Git => git_changed = true,
+                    WatchedChange::Listing(dir) => {
+                        changed_dirs.insert(dir.display().to_string());
+                    }
+                }
+            }
+            if git_changed || !changed_dirs.is_empty() {
+                on_batch(WatchBatch {
+                    changed_dirs: changed_dirs.into_iter().collect(),
+                    git_changed,
+                });
+            }
+        },
+        notify_debouncer_full::NoCache,
+    )
     .map_err(|e| e.to_string())?;
     watcher
         .watch(root, RecursiveMode::Recursive)
@@ -462,43 +523,6 @@ fn build_fs_watcher(
             eprintln!("fs watcher for {}: {e}", dir.display());
         }
     }
-    let root_string = root.display().to_string();
-
-    std::thread::spawn(move || {
-        const DEBOUNCE: Duration = Duration::from_millis(300);
-        while let Ok(first) = rx.recv() {
-            let mut changed_dirs: HashSet<String> = HashSet::new();
-            let mut git_changed = false;
-            let mut collect = |change: WatchedChange| match change {
-                WatchedChange::Git => git_changed = true,
-                WatchedChange::Listing(dir) => {
-                    changed_dirs.insert(dir.display().to_string());
-                }
-            };
-            collect(first);
-            let deadline = Instant::now() + DEBOUNCE;
-            while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-                if remaining.is_zero() {
-                    break;
-                }
-                match rx.recv_timeout(remaining) {
-                    Ok(change) => collect(change),
-                    Err(_) => break,
-                }
-            }
-            if git_changed && app.emit("git://status_changed", &root_string).is_err() {
-                break;
-            }
-            if changed_dirs.is_empty() {
-                continue;
-            }
-            let dirs: Vec<String> = changed_dirs.into_iter().collect();
-            if app.emit("fs://changed", dirs).is_err() {
-                break;
-            }
-        }
-    });
-
     Ok(watcher)
 }
 
@@ -538,8 +562,8 @@ pub fn exclude_glob(pattern: &str) -> Result<globset::Glob, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Decides, in the watcher's own callback, which changed paths are worth
-/// the debounce channel at all — see `classify`.
+/// Decides which of a debounced batch's changed paths matter to the
+/// frontend, and how — see `classify`.
 struct WatchFilter {
     root: PathBuf,
     /// A linked worktree's git dir, outside the checkout (see `build_fs_watcher`).
@@ -599,13 +623,6 @@ impl WatchFilter {
         path.parent()
             .map(|dir| WatchedChange::Listing(dir.to_path_buf()))
     }
-}
-
-/// An event that only read something — anything `Access` but a close after
-/// writing (which `notify` files under `Access` too).
-fn is_read_only(kind: &notify::EventKind) -> bool {
-    use notify::event::{AccessKind, AccessMode};
-    matches!(kind, notify::EventKind::Access(access) if *access != AccessKind::Close(AccessMode::Write))
 }
 
 #[tauri::command]
@@ -843,10 +860,8 @@ pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_read_only, WatchFilter, WatchedChange};
+    use super::{checkout_watcher, WatchBatch, WatchFilter, WatchedChange};
     use crate::preferences::Preferences;
-    use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind};
-    use notify::EventKind;
     use std::path::PathBuf;
 
     #[test]
@@ -891,18 +906,79 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    fn git(root: &std::path::Path, args: &[&str]) {
+        let ok = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+
+    /// Waits for the debounced batch that satisfies `want`, skipping others.
+    fn wait_for(rx: &std::sync::mpsc::Receiver<WatchBatch>, want: impl Fn(&WatchBatch) -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            match rx.recv_timeout(left) {
+                Ok(batch) if want(&batch) => return,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        panic!("no matching batch");
+    }
+
+    /// The debounced watcher end to end, in a main checkout and in a linked
+    /// worktree (whose git dir lives outside it): an edit refreshes the
+    /// file's folder; staging, committing and switching branches refresh
+    /// the git status.
     #[test]
-    fn opens_and_reads_are_not_changes_but_a_close_after_writing_is() {
-        assert!(is_read_only(&EventKind::Access(AccessKind::Open(
-            AccessMode::Any
-        ))));
-        assert!(is_read_only(&EventKind::Access(AccessKind::Close(
-            AccessMode::Read
-        ))));
-        assert!(!is_read_only(&EventKind::Access(AccessKind::Close(
-            AccessMode::Write
-        ))));
-        assert!(!is_read_only(&EventKind::Modify(ModifyKind::Any)));
-        assert!(!is_read_only(&EventKind::Create(CreateKind::File)));
+    fn the_checkout_watcher_reports_edits_and_git_changes() {
+        let base = std::env::temp_dir().join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
+        let main = base.join("main");
+        std::fs::create_dir_all(main.join("src")).unwrap();
+        git(&main, &["init", "-q"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let wt = base.join("wt");
+        git(&main, &["worktree", "add", "-q", wt.to_str().unwrap()]);
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+
+        for root in [&main, &wt] {
+            let root = root.canonicalize().unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _watcher = checkout_watcher(&root, &[], move |b| {
+                let _ = tx.send(b);
+            })
+            .unwrap();
+            let src = root.join("src").display().to_string();
+
+            std::fs::write(root.join("src/a.txt"), "a").unwrap();
+            wait_for(&rx, |b| b.changed_dirs.contains(&src));
+            git(&root, &["add", "."]);
+            wait_for(&rx, |b| b.git_changed);
+            git(&root, &["commit", "-q", "-m", "a"]);
+            wait_for(&rx, |b| b.git_changed);
+            git(
+                &root,
+                &[
+                    "checkout",
+                    "-q",
+                    "-b",
+                    &format!("b-{}", uuid::Uuid::new_v4()),
+                ],
+            );
+            wait_for(&rx, |b| b.git_changed);
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

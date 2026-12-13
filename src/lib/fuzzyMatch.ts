@@ -1,68 +1,69 @@
-// The command palette's matcher: forgiving, case-blind and separator-blind.
-// `-`, `_`, `/`, `.` and whitespace all count as one separator, so `ai leash`
-// finds `ai-leash`. Every query word has to match somewhere in the row's
-// fields (title, project, task number (`Task 12`), group); within a word the letters
-// may be a subsequence (`alsh` finds `ai-leash`). Higher scores rank first.
-
-export const MATCH_EXACT = 5; // the whole query is a whole field
-export const MATCH_PREFIX = 4; // a field starts with the whole query
-export const MATCH_WORD_START = 3; // every query word starts a word
-export const MATCH_SUBSTRING = 2; // every query word is in a word
-export const MATCH_SUBSEQUENCE = 1; // some query word only as a subsequence
+// The command palette's matcher. The scoring is fzf's own algorithm (the
+// `fzf` package, fzf-for-js, at its defaults), the same one the composer's
+// `@` picker ranks files with in Rust (`nucleo-matcher`). Around it, this
+// file keeps what the palette needs from its data:
+// - case- and separator-blind: `-`, `_`, `/`, `.`, `#` and whitespace all
+//   count as one separator (`normalize`), so `ai leash` finds `ai-leash`;
+// - every query word has to match somewhere in the row's fields (title,
+//   project, task number (`Task 12`), group), each word in whichever field
+//   it matches best, and the row's score is the sum;
+// - a field that is the whole query, then one that starts with it, ranks
+//   above every other match; below those fzf's ranking holds: word starts
+//   above mid-word runs above scattered letters.
+// Higher scores rank first.
+import { Fzf } from "fzf";
 
 // `#` too, so `12` and the older `#12` both find Task 12 (`taskSearchText`).
 const SEPARATORS = /[-_/.#\s]+/g;
+
+// Above any fzf score for a palette-length query.
+const TIER = 1_000_000;
+const EXACT = 2 * TIER; // the whole query is a whole field
+const PREFIX = TIER; // a field starts with the whole query
 
 // Lower case, each run of separators one space, no space at either end.
 export function normalize(text: string): string {
   return text.toLowerCase().replace(SEPARATORS, " ").trim();
 }
 
-function isSubsequence(needle: string, haystack: string): boolean {
-  let i = 0;
-  for (const ch of haystack) {
-    if (ch === needle[i]) i++;
-    if (i === needle.length) return true;
-  }
-  return needle.length === 0;
+interface Field {
+  row: number;
+  text: string;
 }
 
-// How well one query word (already normalized, no spaces) matches the
-// fields, or 0 for not at all.
-function wordScore(word: string, words: string[], chunks: string[]): number {
-  if (words.some((w) => w.startsWith(word))) return MATCH_WORD_START;
-  // A chunk is a whitespace-separated piece of a field with its other
-  // separators dropped (`ai-leash` → `aileash`), so `aileash` and `leash`
-  // still land inside it.
-  if (chunks.some((c) => c.includes(word))) return MATCH_SUBSTRING;
-  if (chunks.some((c) => isSubsequence(word, c))) return MATCH_SUBSEQUENCE;
-  return 0;
-}
-
-// The query's score against a row's searchable fields, or `null` when any
-// query word matches nothing. An empty query matches everything at 0.
-export function fuzzyScore(query: string, fields: string[]): number | null {
+// Each row's score for `query`, or `null` where any query word matches
+// none of its fields. An empty query matches everything at 0.
+function scoreRows(query: string, rows: string[][]): (number | null)[] {
   const q = normalize(query);
-  if (q === "") return 0;
-  const normalized = fields.map(normalize).filter((f) => f !== "");
-  if (normalized.includes(q)) return MATCH_EXACT;
-  if (normalized.some((f) => f.startsWith(q))) return MATCH_PREFIX;
-
-  const words = normalized.flatMap((f) => f.split(" "));
-  const chunks = fields.flatMap((f) =>
-    f
-      .toLowerCase()
-      .split(/\s+/)
-      .map((c) => c.replace(SEPARATORS, ""))
-      .filter((c) => c !== ""),
+  if (q === "") return rows.map(() => 0);
+  const normalized = rows.map((fields) =>
+    fields.map(normalize).filter((f) => f !== ""),
   );
-  let score: number = MATCH_WORD_START;
+  const fields: Field[] = normalized.flatMap((texts, row) =>
+    texts.map((text) => ({ row, text })),
+  );
+  const fzf = new Fzf(fields, { selector: (f) => f.text });
+
+  const scores: (number | null)[] = normalized.map((texts) =>
+    texts.includes(q) ? EXACT : texts.some((f) => f.startsWith(q)) ? PREFIX : 0,
+  );
   for (const word of q.split(" ")) {
-    const s = wordScore(word, words, chunks);
-    if (s === 0) return null;
-    score = Math.min(score, s);
+    const best = new Map<number, number>();
+    for (const { item, score } of fzf.find(word)) {
+      best.set(item.row, Math.max(best.get(item.row) ?? 0, score));
+    }
+    scores.forEach((score, row) => {
+      const s = best.get(row);
+      scores[row] = score === null || s === undefined ? null : score + s;
+    });
   }
-  return score;
+  return scores;
+}
+
+// The query's score against one row's searchable fields, or `null` when any
+// query word matches nothing.
+export function fuzzyScore(query: string, fields: string[]): number | null {
+  return scoreRows(query, [fields])[0];
 }
 
 // The items the query matches, best first; equal scores keep their order.
@@ -71,12 +72,9 @@ export function fuzzyFilter<T>(
   items: readonly T[],
   fields: (item: T) => string[],
 ): T[] {
+  const scores = scoreRows(query, items.map(fields));
   return items
-    .map((item, index) => ({
-      item,
-      index,
-      score: fuzzyScore(query, fields(item)),
-    }))
+    .map((item, index) => ({ item, index, score: scores[index] }))
     .filter(
       (r): r is { item: T; index: number; score: number } => r.score !== null,
     )

@@ -758,7 +758,11 @@ without interrupting the existing conversation.
 Type `@` in the message box (at the start or after a space) to pick a file
 or folder from the chat's working directory — its worktree, for a task chat.
 Keep typing to filter: the match is fuzzy over the whole relative path
-(`src/app/Ap` finds `src/app/AppShell.tsx`), skips what `.gitignore` ignores,
+(`src/app/Ap` finds `src/app/AppShell.tsx`) and ranked as fzf ranks file
+paths (`nucleo-matcher`, Helix's port): matches in the file name and at the
+start of a folder or word come first, then shorter paths. Each word you type
+(space-separated) must match; a capital letter makes the search
+case-sensitive. The list skips what `.gitignore` ignores,
 and lists folders with a trailing `/`. Use the arrow keys and **Tab** or
 **Enter** to pick, or **Escape** to close the list. The pick is written into
 the message as `@path` (quoted, `@"my file.md"`, when the name has spaces);

@@ -29,38 +29,39 @@ pub struct MentionCandidate {
     pub is_dir: bool,
 }
 
-/// How well `query` fuzzy-matches `path` (a subsequence, case-insensitive),
-/// or None. Higher is better: consecutive runs, matches at the start of a
-/// segment and in the file name score more; shorter paths win ties.
-fn fuzzy_score(path: &str, query: &str) -> Option<i64> {
-    if query.is_empty() {
-        return Some(-(path.len() as i64));
-    }
-    let hay: Vec<char> = path.to_lowercase().chars().collect();
-    let name_start = path.rfind('/').map_or(0, |i| path[..=i].chars().count());
-    let mut score = 0i64;
-    let mut hi = 0usize;
-    let mut prev: Option<usize> = None;
-    for qc in query.to_lowercase().chars() {
-        let found = (hi..hay.len()).find(|&i| hay[i] == qc)?;
-        score += 1;
-        if prev == Some(found.wrapping_sub(1)) {
-            score += 5;
+/// Ranks paths against one picker query with `nucleo-matcher` (Helix's
+/// port of fzf's algorithm), configured the way the crate documents for file
+/// paths (`Config::match_paths`: `/` is the segment delimiter, matches at a
+/// segment start score a bonus). Each whitespace-separated word must match;
+/// smart case (a capital in the query makes it case-sensitive) and Unicode
+/// normalisation as in fzf. No `^`/`$`/`!` syntax: those can be in file
+/// names. An empty query matches everything, equally.
+struct PathRanker {
+    matcher: nucleo_matcher::Matcher,
+    pattern: nucleo_matcher::pattern::Pattern,
+    buf: Vec<char>,
+}
+
+impl PathRanker {
+    fn new(query: &str) -> Self {
+        use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
+        PathRanker {
+            matcher: nucleo_matcher::Matcher::new(nucleo_matcher::Config::DEFAULT.match_paths()),
+            pattern: Pattern::new(
+                query,
+                CaseMatching::Smart,
+                Normalization::Smart,
+                AtomKind::Fuzzy,
+            ),
+            buf: Vec::new(),
         }
-        if found == 0 || matches!(hay[found - 1], '/' | '_' | '-' | '.') {
-            score += 3;
-        }
-        if found >= name_start {
-            score += 2;
-        }
-        prev = Some(found);
-        hi = found + 1;
     }
-    // A literal substring beats a scattered match.
-    if path.to_lowercase().contains(&query.to_lowercase()) {
-        score += 20;
+
+    /// `path`'s score, higher is better, or None if it doesn't match.
+    fn score(&mut self, path: &str) -> Option<u32> {
+        let hay = nucleo_matcher::Utf32Str::new(path, &mut self.buf);
+        self.pattern.score(hay, &mut self.matcher)
     }
-    Some(score * 1000 - path.len() as i64)
 }
 
 /// Files and folders under `checkout_path` fuzzy-matching `query`, best
@@ -76,23 +77,28 @@ pub async fn search_mentions(
 
 fn search_mentions_blocking(checkout_path: String, query: String) -> Vec<MentionCandidate> {
     let root = PathBuf::from(&checkout_path);
-    let query: String = query.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut ranker = PathRanker::new(&query);
     let walker = ignore::WalkBuilder::new(&root)
         .hidden(false)
         .filter_entry(|e| !IGNORED_NAMES.contains(&e.file_name().to_string_lossy().as_ref()))
         .build();
-    let mut scored: Vec<(i64, MentionCandidate)> = vec![];
+    let mut scored: Vec<(u32, MentionCandidate)> = vec![];
     for entry in walker.flatten().take(MAX_WALK_ENTRIES) {
         if entry.depth() == 0 {
             continue;
         }
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
         let rel = rel_string(&root, entry.path());
-        if let Some(score) = fuzzy_score(&rel, &query) {
+        if let Some(score) = ranker.score(&rel) {
             scored.push((score, MentionCandidate { path: rel, is_dir }));
         }
     }
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.path.cmp(&b.1.path)));
+    // Ties go to the shorter path, as in fzf.
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.path.len().cmp(&b.1.path.len()))
+            .then_with(|| a.1.path.cmp(&b.1.path))
+    });
     scored.truncate(MAX_SEARCH_RESULTS);
     scored.into_iter().map(|(_, c)| c).collect()
 }
@@ -226,11 +232,25 @@ mod tests {
     }
 
     #[test]
-    fn fuzzy_prefers_substring_and_name() {
-        let a = fuzzy_score("src/app/AppShell.tsx", "src/app/Ap").unwrap();
-        let b = fuzzy_score("src/data/apiPaths.ts", "src/app/Ap");
+    fn ranking_prefers_names_and_segment_starts() {
+        let mut ranker = PathRanker::new("src/app/Ap");
+        let a = ranker.score("src/app/AppShell.tsx").unwrap();
+        let b = ranker.score("src/data/apiPaths.ts");
         assert!(b.is_none() || a > b.unwrap());
-        assert!(fuzzy_score("src/app/AppShell.tsx", "zzz").is_none());
+        assert!(PathRanker::new("zzz")
+            .score("src/app/AppShell.tsx")
+            .is_none());
+
+        // A file name match beats letters scattered over the path.
+        let mut ranker = PathRanker::new("mentions");
+        let name = ranker.score("src-tauri/src/mentions.rs").unwrap();
+        let scattered = ranker.score("src/main/entities/ions.rs").unwrap_or(0);
+        assert!(name > scattered);
+
+        // Every word must match, anywhere.
+        let mut ranker = PathRanker::new("app shell");
+        assert!(ranker.score("src/app/AppShell.tsx").is_some());
+        assert!(ranker.score("src/app/Sidebar.tsx").is_none());
     }
 
     #[test]

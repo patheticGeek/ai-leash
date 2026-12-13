@@ -41,7 +41,7 @@ anyhow = "1"
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 similar = "2"
-notify = "8.2.0"
+notify = "9.0.0"
 rusqlite = { version = "0.32", features = ["bundled"] }
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs" }
 chrono-tz = "0.10"
@@ -49,6 +49,8 @@ shlex = "2.0.1"
 fontdb = "0.24.0"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+notify-debouncer-full = "0.8.0"
+nucleo-matcher = "0.3.1"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -128,6 +128,17 @@ impl ConversationRoot {
     }
 }
 
+/// The Files tab's checkout watcher — see `commands::build_fs_watcher`
+/// (why it runs without a file-id cache).
+pub type FsWatcher =
+    notify_debouncer_full::Debouncer<notify::RecommendedWatcher, notify_debouncer_full::NoCache>;
+
+/// A `HEAD` watcher for one checkout's git dir — see `git::watch_git_branch`.
+pub type GitWatcher = notify_debouncer_full::Debouncer<
+    notify::RecommendedWatcher,
+    notify_debouncer_full::RecommendedCache,
+>;
+
 #[derive(Default)]
 pub struct AppState {
     pub project_root: Mutex<Option<PathBuf>>,
@@ -181,7 +192,7 @@ pub struct AppState {
     /// The active filesystem watcher for the current project root, if any.
     /// Replacing it (opening a different folder) drops the old one, which
     /// stops it automatically.
-    pub fs_watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    pub fs_watcher: Mutex<Option<FsWatcher>>,
     /// The checkout `fs_watcher` is (or is about to be) watching — set
     /// synchronously by `commands::start_fs_watcher` before the watcher
     /// itself is built on a background thread, so a switch back to the same
@@ -198,7 +209,7 @@ pub struct AppState {
     /// a `BranchBar` — see `git::watch_git_branch`. Unlike `fs_watcher`,
     /// several of these can be live at once (one per open conversation's
     /// worktree), so this is a map rather than a single slot.
-    pub git_watchers: Mutex<HashMap<PathBuf, notify::RecommendedWatcher>>,
+    pub git_watchers: Mutex<HashMap<PathBuf, GitWatcher>>,
     /// SQLite-backed conversation history — see `db.rs`.
     pub db: Db,
     /// One entry per session_id (a project's path) that currently has a live

@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  fuzzyFilter,
-  fuzzyScore,
-  MATCH_EXACT,
-  MATCH_PREFIX,
-  MATCH_SUBSEQUENCE,
-  MATCH_SUBSTRING,
-  MATCH_WORD_START,
-  normalize,
-} from "./fuzzyMatch";
+import { fuzzyFilter, fuzzyScore, normalize } from "./fuzzyMatch";
 
 describe("normalize", () => {
   it("lowercases and folds separators into one space", () => {
@@ -22,10 +13,11 @@ describe("fuzzyScore", () => {
   it("matches a chat in project ai-leash for `ai leash`", () => {
     expect(fuzzyScore("ai leash", chat)).not.toBeNull();
     expect(fuzzyScore("AI_LEASH", chat)).not.toBeNull();
+    expect(fuzzyScore("aileash", chat)).not.toBeNull();
   });
 
   it("matches `alsh` against ai-leash as a subsequence", () => {
-    expect(fuzzyScore("alsh", ["ai-leash"])).toBe(MATCH_SUBSEQUENCE);
+    expect(fuzzyScore("alsh", ["ai-leash"])).not.toBeNull();
   });
 
   it("excludes the row when any word matches nothing", () => {
@@ -34,7 +26,9 @@ describe("fuzzyScore", () => {
   });
 
   it("every word may match a different field", () => {
-    expect(fuzzyScore("search leash chats", chat)).toBe(MATCH_WORD_START);
+    expect(fuzzyScore("search leash chats", chat)).not.toBeNull();
+    // A word from the project plus a word from the title.
+    expect(fuzzyScore("leash sidebar", chat)).not.toBeNull();
   });
 
   it("finds a task by its number, with or without #", () => {
@@ -43,12 +37,18 @@ describe("fuzzyScore", () => {
     expect(fuzzyScore("#12", task)).not.toBeNull();
   });
 
-  it("scores exact, prefix, word start, substring, subsequence", () => {
-    expect(fuzzyScore("ai leash", ["ai-leash"])).toBe(MATCH_EXACT);
-    expect(fuzzyScore("fix the", chat)).toBe(MATCH_PREFIX);
-    expect(fuzzyScore("side sea", chat)).toBe(MATCH_WORD_START);
-    expect(fuzzyScore("bar", chat)).toBe(MATCH_SUBSTRING);
-    expect(fuzzyScore("sdbr", chat)).toBe(MATCH_SUBSEQUENCE);
+  it("scores exact, prefix, word start, substring, subsequence in order", () => {
+    const score = (field: string) => fuzzyScore("leash", [field]) ?? -1;
+    const exact = score("leash");
+    const prefix = score("leash notes");
+    const wordStart = score("the leash");
+    const substring = score("unleashed");
+    const subsequence = score("lxexaxsxh");
+    expect(exact).toBeGreaterThan(prefix);
+    expect(prefix).toBeGreaterThan(wordStart);
+    expect(wordStart).toBeGreaterThan(substring);
+    expect(substring).toBeGreaterThan(subsequence);
+    expect(subsequence).toBeGreaterThan(0);
   });
 
   it("matches everything on an empty query", () => {
@@ -70,9 +70,11 @@ describe("fuzzyFilter", () => {
       "Leash notes", // prefix
       "the leash", // word start
     ]);
+    // A prefix first; then fzf prefers the tighter `lash` (one skipped
+    // letter) to `the leash` (two).
     expect(
       fuzzyFilter("lsh", ["the leash", "lsh tool", "lash"], (r) => [r]),
-    ).toEqual(["lsh tool", "the leash", "lash"]);
+    ).toEqual(["lsh tool", "lash", "the leash"]);
   });
 
   it("keeps the input order among equal scores", () => {
