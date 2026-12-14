@@ -1,4 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 // How close (px) to the bottom still counts as "at the end".
 const END_THRESHOLD = 8;
@@ -10,9 +16,12 @@ const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 // Keeps a scroll container pinned to its end while its content grows, until
 // the user scrolls up; scrolling back down to the end pins it again. Returns
 // refs for the scrolling viewport and its content, `stick()` to re-pin
-// and jump to the end (sending a message, the "Latest" button), and `atEnd`
-// — whether the viewport currently shows its end (the "Latest" button hides
-// while it does).
+// and jump to the end (sending a message, the "Latest" button), `isStuck()`
+// (whether it's following the end right now, read in effects), and `atEnd`
+// — a store of whether the viewport currently shows its end, which the
+// "Latest" button reads with `useAtEnd` (it hides while it does). A store
+// rather than state so that scrolling past the end's threshold re-renders
+// only that button, not the whole transcript that called this hook.
 //
 // Replaces the message scroller's own `autoScroll`, which stops following on
 // *any* wheel/touch/scroll key — wheeling inside a nested scroller (a tool
@@ -34,7 +43,7 @@ export function useStickToEnd<
   const viewportRef = useRef<V>(null);
   const contentRef = useRef<C>(null);
   const stuck = useRef(true);
-  const [atEnd, setAtEnd] = useState(true);
+  const [atEnd] = useState(createFlag);
 
   const stick = useCallback(() => {
     stuck.current = true;
@@ -62,7 +71,7 @@ export function useStickToEnd<
     const noteScroll = () => {
       const top = viewport.scrollTop;
       const distance = viewport.scrollHeight - viewport.clientHeight - top;
-      setAtEnd(distance <= END_THRESHOLD);
+      atEnd.set(distance <= END_THRESHOLD);
       if (distance <= END_THRESHOLD) stuck.current = true;
       // A scroll-up with no user input behind it is the browser clamping
       // after content shrank — not a reason to stop following.
@@ -132,7 +141,40 @@ export function useStickToEnd<
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
     };
-  }, []);
+  }, [atEnd]);
 
-  return { viewportRef, contentRef, stick, atEnd };
+  const isStuck = useCallback(() => stuck.current, []);
+
+  return { viewportRef, contentRef, stick, isStuck, atEnd };
+}
+
+// A boolean that components can subscribe to (`useAtEnd`), set from event
+// handlers without re-rendering whoever owns it.
+export interface Flag {
+  get: () => boolean;
+  set: (value: boolean) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createFlag(): Flag {
+  let value = true;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      if (next === value) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+// Whether `useStickToEnd`'s viewport shows its end, as state of the
+// component that calls this (and only that one).
+export function useAtEnd(flag: Flag): boolean {
+  return useSyncExternalStore(flag.subscribe, flag.get);
 }

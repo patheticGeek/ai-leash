@@ -6,12 +6,11 @@ export function plural(n: number, one: string, many: string): string {
 }
 
 // What an `ActivityGroup` / `WorkSummary` label says it holds.
-export function activitySummary(entries: PanelEntry[], indices: number[]) {
+export function activitySummary(steps: PanelEntry[]) {
   let thoughts = 0;
   let tools = 0;
   let messages = 0;
-  for (const i of indices) {
-    const entry = entries[i];
+  for (const entry of steps) {
     if (entry.kind === "thinking") thoughts++;
     else if (entry.kind === "text") messages++;
     else if (entry.kind === "tool") tools++;

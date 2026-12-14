@@ -14,6 +14,7 @@ import { terminalKeyFilter } from "../../../lib/shortcuts";
 import { type ActionSummary, api } from "../../../lib/tauriApi";
 import { terminalStyles, terminalTheme } from "../../../lib/terminalTheme";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
+import { watchTerminalSize } from "../../../lib/watchTerminalSize";
 import { useActions } from "../../actions/useActions";
 
 // Shows an Action's current or most recent run rather than spawning one —
@@ -69,14 +70,24 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
     termRef.current = term;
     fitRef.current = fit;
 
+    // The size the process was last told, so a refit that didn't change it
+    // sends nothing; a new run is told again (`sync` clears it).
+    let ptySize = "";
     const refit = () => {
+      // Hidden (a background tab is `display: none`): nothing to measure,
+      // and fitting to it would squash the terminal to its minimum.
+      const box = containerRef.current;
+      if (!box?.clientWidth || !box.clientHeight) return;
+      const dims = fit.proposeDimensions();
+      if (!dims || !(dims.cols > 0) || !(dims.rows > 0)) return;
       fit.fit();
-      if (livePtyIdRef.current) {
+      const size = `${term.cols}x${term.rows}`;
+      if (livePtyIdRef.current && size !== ptySize) {
+        ptySize = size;
         api.ptyResize(livePtyIdRef.current, term.cols, term.rows);
       }
     };
-    const resizeObserver = new ResizeObserver(refit);
-    resizeObserver.observe(containerRef.current);
+    const unwatchSize = watchTerminalSize(containerRef.current, refit);
     const unwatchFonts = watchTerminalFonts(term, refit);
 
     let disposed = false;
@@ -91,6 +102,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
       detachRef.current = null;
       attachedRunIdRef.current = runId;
       term.reset();
+      ptySize = "";
       if (runId) {
         detachRef.current = attachRunOutput(runId, (bytes) =>
           term.write(bytes),
@@ -109,7 +121,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
     return () => {
       disposed = true;
       syncRef.current = null;
-      resizeObserver.disconnect();
+      unwatchSize();
       unwatchFonts();
       detachRef.current?.();
       detachRef.current = null;

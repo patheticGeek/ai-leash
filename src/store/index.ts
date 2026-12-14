@@ -36,6 +36,7 @@ export const useAppStore = create<AppStore>()((...a) => ({
 
 export type { ConversationSummary } from "./conversationSlice";
 export type { AcpDebugEvent } from "./debugSlice";
+export { debugEventLog, debugEventsSnapshot } from "./debugSlice";
 export {
   elicitationForSession,
   elicitationsForSession,

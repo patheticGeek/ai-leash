@@ -13,7 +13,11 @@ import { useMemo, useState } from "react";
 import { useConversations } from "@/data/conversations";
 import { PanelEmptyState } from "@/features/sidebar/tabs/PanelListState";
 import { JsonViewer } from "@/ui/json-viewer";
-import { type AcpDebugEvent, useAppStore } from "../../store";
+import {
+  type AcpDebugEvent,
+  debugEventsSnapshot,
+  useAppStore,
+} from "../../store";
 
 const ALL_CONVERSATIONS = "__all__";
 
@@ -58,7 +62,8 @@ export default function DebugEventsPanel({
   onDragStart: (e: React.MouseEvent) => void;
   onResizeStart: (e: React.MouseEvent) => void;
 }) {
-  const events = useAppStore((s) => s.debugEvents);
+  const eventsVersion = useAppStore((s) => s.debugEventsVersion);
+  const events = debugEventsSnapshot(eventsVersion);
   const clearDebugEvents = useAppStore((s) => s.clearDebugEvents);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const conversations = useConversations();

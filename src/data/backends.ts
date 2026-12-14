@@ -302,8 +302,10 @@ const ACP_PRESETS = [
 
 // A model list has no push channel to invalidate on — models are pulled and
 // removed outside this app — so polling is the only way to notice a change.
-// Editing or deleting the backend invalidates/removes it right away.
-const MODELS_REFRESH_MS = 5000;
+// Editing or deleting the backend invalidates/removes it right away. Once a
+// minute is enough for a list that changes when you pull a model, and
+// spares every backend a request (and the app a re-render) every few seconds.
+const MODELS_REFRESH_MS = 60_000;
 const HEALTH_REFRESH_MS = 5000;
 
 const NO_MODELS: ModelSummary[] = [];

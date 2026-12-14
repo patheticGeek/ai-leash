@@ -1,33 +1,33 @@
 import type { PanelEntry } from "./hooks/useChatStream";
 
-// Whether the assistant text entry at `i` is the last chunk of its reply
-// group — a turn's reply can be split into several text entries by tool
-// calls interleaved in between (see the backend's `TurnSegment`), and only
-// the group's final chunk should show the copy/timestamp/"Worked for"
-// footer, not every intermediate one. A group is "closed" once a later user
-// text entry shows up (a new turn has definitely started, so this group is
-// done regardless of whether the agent is still sending); otherwise this
+// The assistant text entries that are the last chunk of their reply group,
+// and so show the copy/timestamp/"Worked for" footer — a turn's reply can be
+// split into several text entries by tool calls interleaved in between (see
+// the backend's `TurnSegment`), and only the group's final chunk should show
+// it, not every intermediate one. A group is "closed" once a later user text
+// entry shows up (a new turn has definitely started, so this group is done
+// regardless of whether the agent is still sending); otherwise its last
 // chunk trails off the end of `entries` and is still part of whatever's
 // actively being sent, so its footer stays hidden until `sending` clears.
-// (An earlier version gated on `i < entries.length - 1` instead of whether
-// the group was closed, which hid footers on *every* earlier, already-closed
-// group too the moment any new turn started sending.)
-export function isVisibleFinalChunk(
+// One backward pass: each entry only needs the nearest text entry after it.
+export function visibleFinalChunks(
   entries: PanelEntry[],
-  i: number,
   sending: boolean,
-): boolean {
-  let groupClosed = false;
-  for (let j = i + 1; j < entries.length; j++) {
-    const e = entries[j];
-    if (e.kind === "text") {
-      if (e.role === "assistant") return false;
-      groupClosed = true;
-      break;
+): Set<number> {
+  const finals = new Set<number>();
+  // The role of the nearest text entry after the one being looked at.
+  let next: "none" | "user" | "assistant" = "none";
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.kind !== "text") continue;
+    if (e.role === "assistant") {
+      if (next === "user" || (next === "none" && !sending)) finals.add(i);
+      next = "assistant";
+    } else {
+      next = "user";
     }
   }
-  if (!groupClosed && sending) return false;
-  return true;
+  return finals;
 }
 
 export type ActivityItem =

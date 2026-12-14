@@ -63,9 +63,12 @@ import {
   Undo2,
 } from "lucide-react";
 import {
+  memo,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -76,7 +79,7 @@ import { useProjectLastOpened } from "../data/projects";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
-import { useMinuteClock } from "../hooks/useMinuteClock";
+import { useMinuteClock, useSecondClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import {
   formatDateTime,
@@ -380,22 +383,18 @@ function RevealedActions({
 }
 
 // How long the row's turn has been running, in blue at the row's end (the
-// row's only working indicator). Ticks its own clock (like
-// `WorkingForIndicator`) so only this label re-renders each second, and
+// row's only working indicator). Only `RunningTime` ticks (on the clock all
+// running rows share), so only that label re-renders each second, and it
 // reads the same cross-remount `startedAtMs` the chat's "Working for" footer
 // does, so the two agree.
 function ElapsedTime({ conversationId }: { conversationId: string }) {
   const { active, startedAtMs } = useGenerating(conversationId);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [active]);
-
   if (!active || startedAtMs == null) return null;
+  return <RunningTime startedAtMs={startedAtMs} />;
+}
+
+function RunningTime({ startedAtMs }: { startedAtMs: number }) {
+  const now = useSecondClock();
   return (
     <Text
       type="supporting"
@@ -403,7 +402,7 @@ function ElapsedTime({ conversationId }: { conversationId: string }) {
       hasTabularNumbers
       xstyle={[styles.rowStatus, styles.working]}
     >
-      {formatDuration((now - startedAtMs) / 1000)}
+      {formatDuration(Math.max(0, now - startedAtMs) / 1000)}
     </Text>
   );
 }
@@ -657,13 +656,16 @@ function RevealRow({
 // two-line `Item` instead. A Done row (`isDone`, the Done group) is the same
 // row — title, hover card, status — with "Mark as not done" in its menu, and
 // stays one line in the secondary tone so it reads quieter than open chats.
-function ConversationRow({
+// `memo`'d, with callbacks that take the conversation (stable in `LeftBar`),
+// so a sidebar re-render (a chat's title or recency changing) re-renders
+// only the rows whose conversation changed.
+const ConversationRow = memo(function ConversationRow({
   conversation,
   projectName,
   hasProjectLine,
   isSelected,
   isDone = false,
-  onClick,
+  onOpen,
   onDelete,
   onToggleDone,
 }: {
@@ -672,11 +674,12 @@ function ConversationRow({
   hasProjectLine: boolean;
   isSelected: boolean;
   isDone?: boolean;
-  onClick: () => void;
-  onDelete: () => void;
+  onOpen: (id: string) => void;
+  onDelete: (conversation: ConversationSummary) => void;
   // Mark as done, or (`isDone`) as not done.
-  onToggleDone: () => void;
+  onToggleDone: (id: string) => void;
 }) {
+  const onClick = () => onOpen(conversation.id);
   // Live — same watcher-backed hook `CheckoutBar` uses, so a branch switch
   // made from there (or from outside the app entirely) shows up here too.
   const checkoutPath = conversation.worktreePath ?? conversation.projectRoot;
@@ -708,19 +711,19 @@ function ConversationRow({
           ? {
               label: "Mark as not done",
               icon: <Undo2 size={14} />,
-              onClick: onToggleDone,
+              onClick: () => onToggleDone(conversation.id),
             }
           : {
               label: "Mark as done",
               icon: <Check size={14} />,
-              onClick: onToggleDone,
+              onClick: () => onToggleDone(conversation.id),
             },
         { type: "divider" },
         {
           label: "Delete conversation",
           icon: <Trash2 size={14} />,
           variant: "destructive",
-          onClick: onDelete,
+          onClick: () => onDelete(conversation),
         },
       ]}
     >
@@ -809,7 +812,7 @@ function ConversationRow({
       }}
     </RevealRow>
   );
-}
+});
 
 // A project group's first row, Overview, or (in the flat layout) a row of
 // the Projects section named after its project. It opens the project's
@@ -1019,6 +1022,8 @@ function ScrollList({
 
 // Only the most recently done conversations show until "Show all", so a long
 // backlog doesn't fill the open Done group.
+const NO_CHATS: ConversationSummary[] = [];
+
 const DEFAULT_VISIBLE_DONE = 5;
 
 const basename = (path: string) =>
@@ -1118,57 +1123,91 @@ export default function LeftBar({
     resolvePendingElicitation,
   ]);
 
-  const isTaskChat = (c: ConversationSummary) => c.taskId !== null;
-  const byRecency = (a: ConversationSummary, b: ConversationSummary) =>
-    b.updatedAt - a.updatedAt;
-  // Board chats show as their project's Board row, never as a chat row.
-  const chats = conversations.filter(
-    (c) => c.role !== "project" && !(taskChats === "hide" && isTaskChat(c)),
-  );
-  const openChats = chats.filter((c) => !c.done).sort(byRecency);
-  const doneConversations = chats.filter((c) => c.done).sort(byRecency);
+  // The lists the sidebar shows, worked out once per change to what they're
+  // made of rather than on every render (a hover, a menu opening).
+  const {
+    doneConversations,
+    projects,
+    openByProject,
+    flatChats,
+    looseChats,
+    boardChats,
+    latestByProject,
+  } = useMemo(() => {
+    const isTaskChat = (c: ConversationSummary) => c.taskId !== null;
+    const byRecency = (a: ConversationSummary, b: ConversationSummary) =>
+      b.updatedAt - a.updatedAt;
+    // Board chats show as their project's Board row, never as a chat row.
+    const chats = conversations.filter(
+      (c) => c.role !== "project" && !(taskChats === "hide" && isTaskChat(c)),
+    );
+    const openChats = chats.filter((c) => !c.done).sort(byRecency);
+    const doneConversations = chats.filter((c) => c.done).sort(byRecency);
+    // Known projects in their usual order, then any project a conversation
+    // still points at that was forgotten from the list.
+    const known = new Set(recentProjects.map((p) => p.path));
+    const projects: RecentProject[] = [
+      ...recentProjects,
+      ...[
+        ...new Set(
+          conversations.flatMap((c) => (c.projectRoot ? [c.projectRoot] : [])),
+        ),
+      ]
+        .filter((root) => !known.has(root))
+        .map((root) => ({ path: root, name: basename(root) })),
+    ];
+    // "Grouped at the top" puts task chats first in each project, or first
+    // in the one list when the sidebar is flat.
+    const taskChatsFirst = (list: ConversationSummary[]) =>
+      taskChats === "top"
+        ? [...list.filter(isTaskChat), ...list.filter((c) => !isTaskChat(c))]
+        : list;
+    const openByProject = new Map<string, ConversationSummary[]>();
+    for (const c of openChats) {
+      if (c.projectRoot === null) continue;
+      const list = openByProject.get(c.projectRoot);
+      if (list) list.push(c);
+      else openByProject.set(c.projectRoot, [c]);
+    }
+    for (const [root, list] of openByProject) {
+      openByProject.set(root, taskChatsFirst(list));
+    }
+    const boardChats = new Map<string, ConversationSummary>();
+    const latestByProject = new Map<string, number>();
+    for (const c of conversations) {
+      if (c.projectRoot === null) continue;
+      if (c.role === "project" && !boardChats.has(c.projectRoot)) {
+        boardChats.set(c.projectRoot, c);
+      }
+      latestByProject.set(
+        c.projectRoot,
+        Math.max(latestByProject.get(c.projectRoot) ?? 0, c.updatedAt),
+      );
+    }
+    return {
+      openChats,
+      doneConversations,
+      projects,
+      openByProject,
+      flatChats: taskChatsFirst(openChats),
+      // Chats with no project: their own Chats section above the projects
+      // in the grouped layout; in the flat one they're in the one list.
+      looseChats: openChats.filter((c) => c.projectRoot === null),
+      boardChats,
+      latestByProject,
+    };
+  }, [conversations, taskChats, recentProjects]);
   const visibleDoneConversations = doneExpanded
     ? doneConversations
     : doneConversations.slice(0, DEFAULT_VISIBLE_DONE);
-
-  // Known projects in their usual order, then any project a conversation
-  // still points at that was forgotten from the list.
-  const projects = [
-    ...recentProjects,
-    ...[
-      ...new Set(
-        conversations.flatMap((c) => (c.projectRoot ? [c.projectRoot] : [])),
-      ),
-    ]
-      .filter((root) => !recentProjects.some((p) => p.path === root))
-      .map((root) => ({ path: root, name: basename(root) })),
-  ];
-  const boardChatFor = (root: string) =>
-    conversations.find((c) => c.role === "project" && c.projectRoot === root);
-  // "Grouped at the top" puts task chats first in each project, or first in
-  // the one list when the sidebar is flat.
-  const taskChatsFirst = (list: ConversationSummary[]) =>
-    taskChats === "top"
-      ? [...list.filter(isTaskChat), ...list.filter((c) => !isTaskChat(c))]
-      : list;
-  const chatsFor = (root: string) =>
-    taskChatsFirst(openChats.filter((c) => c.projectRoot === root));
-  const flatChats = taskChatsFirst(openChats);
-  // Chats with no project: their own Chats section above the projects in
-  // the grouped layout; in the flat one they're in the one list.
-  const looseChats = openChats.filter((c) => c.projectRoot === null);
+  const boardChatFor = (root: string) => boardChats.get(root);
+  const chatsFor = (root: string) => openByProject.get(root) ?? NO_CHATS;
   const projectName = (root: string) =>
     projects.find((p) => p.path === root)?.name ?? basename(root);
   // A project's last use: when it was last opened, or for one the database
   // has no row for, its latest conversation.
   const recency = (root: string) =>
-    lastOpened.get(root) ??
-    Math.max(
-      0,
-      ...conversations
-        .filter((c) => c.projectRoot === root)
-        .map((c) => c.updatedAt),
-    );
+    lastOpened.get(root) ?? latestByProject.get(root) ?? 0;
   const split = splitSidebarProjects(projects, recency, projectRoot);
   // The rail shows every project's folder; expanded, the less recent ones
   // fold away behind "More projects", listed after the shown ones.
@@ -1236,6 +1275,22 @@ export default function LeftBar({
     </DropdownMenu>
   );
 
+  // Stable row callbacks for the `memo`'d `ConversationRow`s;
+  // `finishConversation` is read through a ref since it isn't stable.
+  const finishRef = useRef(finishConversation);
+  useEffect(() => {
+    finishRef.current = finishConversation;
+  });
+  const openRow = useCallback(
+    (id: string) => void openConversation(id),
+    [openConversation],
+  );
+  const finishRow = useCallback((id: string) => void finishRef.current(id), []);
+  const reopenRow = useCallback(
+    (id: string) => setConversationDone(id, false),
+    [setConversationDone],
+  );
+
   const conversationRow = (c: ConversationSummary) => (
     <ConversationRow
       key={c.id}
@@ -1243,9 +1298,9 @@ export default function LeftBar({
       projectName={c.projectRoot ? projectName(c.projectRoot) : "No project"}
       hasProjectLine={isFlat}
       isSelected={c.id === activeSessionId}
-      onClick={() => openConversation(c.id)}
-      onDelete={() => setPendingDelete(c)}
-      onToggleDone={() => finishConversation(c.id)}
+      onOpen={openRow}
+      onDelete={setPendingDelete}
+      onToggleDone={finishRow}
     />
   );
 
@@ -1325,9 +1380,9 @@ export default function LeftBar({
                           hasProjectLine={false}
                           isSelected={c.id === activeSessionId}
                           isDone
-                          onClick={() => openConversation(c.id)}
-                          onDelete={() => setPendingDelete(c)}
-                          onToggleDone={() => setConversationDone(c.id, false)}
+                          onOpen={openRow}
+                          onDelete={setPendingDelete}
+                          onToggleDone={reopenRow}
                         />
                       ))}
                       {doneConversations.length > DEFAULT_VISIBLE_DONE && (

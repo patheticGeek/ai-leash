@@ -15,6 +15,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { MessageSquare, Play } from "lucide-react";
+import { memo } from "react";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
 import { useGenerating } from "../../lib/generatingQuery";
 import { taskLabel } from "../../lib/taskLabel";
@@ -25,11 +26,12 @@ import { useElapsed } from "./useElapsed";
 const styles = stylex.create({
   // The kanban-board template's card, lifts on hover. A pointer rather than
   // the template's grab cursor: clicking opens it (dragging still works).
+  // The lift isn't animated: a box-shadow transition repaints the card on
+  // every frame in WebKitGTK, which stutters a drag across the board.
   card: {
     cursor: "pointer",
     userSelect: "none",
     touchAction: "none",
-    transition: "box-shadow 120ms ease",
     ":hover": { boxShadow: "var(--shadow-med)" },
   },
   sortable: (
@@ -117,7 +119,10 @@ function CardAction({
 
 // What a card shows, without any drag behaviour — also the drag overlay.
 // `handlers` is left out for the overlay, whose buttons are never pressed.
-export function TaskCardBody({
+// `memo`'d: a sortable card re-renders on every pointer move of a drag (its
+// `useSortable` transform), and this — the menu, buttons and tooltips —
+// needn't with it.
+export const TaskCardBody = memo(function TaskCardBody({
   task,
   epic,
   showEpic,
@@ -173,7 +178,7 @@ export function TaskCardBody({
       </HStack>
     </VStack>
   );
-}
+});
 
 // The floating card under the pointer while dragging, on --shadow-high.
 export function FloatingTaskCard({
@@ -197,7 +202,9 @@ export function FloatingTaskCard({
 // A draggable card. `lane` is the swimlane it sits in (an epic id, "none",
 // or "all" when the board isn't grouped) — dropping it in another lane
 // changes its epic. Clicking the card (not one of its buttons) opens it.
-export default function TaskCard({
+// `memo`'d with `BoardView`'s stable `handlers`, so only the cards a drag
+// actually moves (or whose task changed) re-render.
+function TaskCard({
   task,
   epic,
   lane,
@@ -251,3 +258,5 @@ export default function TaskCard({
     </Card>
   );
 }
+
+export default memo(TaskCard);

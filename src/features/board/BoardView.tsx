@@ -656,14 +656,24 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     move(task, data.status, beforeId);
   }
 
-  const handlers: TaskCardHandlers = {
-    onOpen: (task) => setEditing({ kind: "details", taskId: task.id }),
-    onStart: (task) => setStarting(task),
-    onOpenChat: (task) => {
-      if (task.conversationId) void openConversation(task.conversationId);
-    },
-    onMove: (task, status) => move(task, status, null),
-  };
+  // One stable object for every card, so the `memo`'d cards don't all
+  // re-render whenever the board does (a drag moving, a filter changing);
+  // `move` is read through a ref, as it closes over this render's state.
+  const moveRef = useRef(move);
+  useEffect(() => {
+    moveRef.current = move;
+  });
+  const handlers = useMemo<TaskCardHandlers>(
+    () => ({
+      onOpen: (task) => setEditing({ kind: "details", taskId: task.id }),
+      onStart: (task) => setStarting(task),
+      onOpenChat: (task) => {
+        if (task.conversationId) void openConversation(task.conversationId);
+      },
+      onMove: (task, status) => moveRef.current(task, status, null),
+    }),
+    [openConversation],
+  );
 
   const newTask = () =>
     setEditing({ kind: "new", status: "todo", epicId: filterEpicId });

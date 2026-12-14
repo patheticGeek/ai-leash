@@ -36,6 +36,7 @@ const { useAppStore } = await import("./index");
 const {
   PRIMARY_CHAT_TAB,
   PROJECT_CHAT_TAB,
+  flushTabStateWrites,
   isOpenSideChat,
   withProjectChatTab,
 } = await import("./panelSlice");
@@ -191,6 +192,7 @@ describe("the primary tab", () => {
       const store = useAppStore.getState();
       store.setSidePanelOpen(false);
       useAppStore.getState().setRightPanelWidth(480);
+      flushTabStateWrites();
 
       let saved = JSON.parse(storage.get(LS_KEYS.tabState) ?? "{}");
       expect(saved.chat).toMatchObject({
@@ -205,6 +207,7 @@ describe("the primary tab", () => {
       ).toEqual({ size: 480, isCollapsed: false });
 
       useAppStore.getState().openPanelTab("filetree");
+      flushTabStateWrites();
       saved = JSON.parse(storage.get(LS_KEYS.tabState) ?? "{}");
       expect(saved.chat.sidePanelOpen).toBe(true);
     });
@@ -260,6 +263,7 @@ describe("the primary tab", () => {
       );
 
       useAppStore.getState().forgetConversationPanelState("chat");
+      flushTabStateWrites();
 
       expect(
         JSON.parse(storage.get(LS_KEYS.tabState) ?? "{}"),

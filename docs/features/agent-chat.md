@@ -266,6 +266,20 @@ button with a down arrow appears just above the message box to jump back
 down. While there is more transcript scrolled away above, its top edge fades
 out under the tab strip.
 
+A long conversation opens with only its latest 40 rows (a message, or one
+agent turn) laid out. Scrolling up to within a screen of the top lays out
+the next 40 above, keeping what you were reading where it was, and at most
+120 rows are laid out at once: reading further back unmounts rows far below,
+and scrolling down mounts them again. So a chat of thousands of messages
+opens and scrolls like a short one. While you're following the end, what's
+laid out is trimmed back to the latest rows as new ones arrive, and the
+scroll-to-bottom button (or sending a message) goes back to the latest page.
+(`useRowWindow` in `ChatEntryList.tsx`. A page is rendered as a React
+transition, so scrolling keeps painting meanwhile. WebKit has no scroll
+anchoring, so the hook keeps an element on screen in place itself, also
+through the new rows' late layout changes for the next 60 frames. The whole
+history is still loaded; only the rendering is windowed.)
+
 ## Choose who answers
 
 The picker in the chat bar combines all available ways to answer the

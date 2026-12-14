@@ -9,22 +9,57 @@ function loadChatDraft(key: string | null): string {
   }
 }
 
+// How long typing has to pause before the draft is written to localStorage:
+// a synchronous write per keystroke shows up as input lag in a long chat.
+const DRAFT_SAVE_MS = 300;
+
+interface PendingDraft {
+  key: string;
+  value: string;
+}
+
+function saveChatDraft({ key, value }: PendingDraft) {
+  try {
+    if (value) {
+      localStorage.setItem(key, value);
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Draft persistence is best-effort when storage is unavailable.
+  }
+}
+
 // The message box's text: seeded from and persisted to this conversation's
-// localStorage draft, plus the textarea ref that programmatic edits need.
+// localStorage draft (debounced, and written at once when the conversation
+// changes, the box unmounts or the window closes), plus the textarea ref
+// that programmatic edits need.
 export function useChatInput(sessionId: string | null) {
   const chatDraftKey = chatDraftKeyForSession(sessionId);
   const [input, setInput] = useState(() => loadChatDraft(chatDraftKey));
+  const pending = useRef<PendingDraft | null>(null);
   useEffect(() => {
-    try {
-      if (input) {
-        localStorage.setItem(chatDraftKey, input);
-      } else {
-        localStorage.removeItem(chatDraftKey);
-      }
-    } catch {
-      // Draft persistence is best-effort when storage is unavailable.
-    }
+    const flush = () => {
+      if (pending.current) saveChatDraft(pending.current);
+      pending.current = null;
+    };
+    // Another conversation's draft still waiting: write it before this one's.
+    if (pending.current && pending.current.key !== chatDraftKey) flush();
+    pending.current = { key: chatDraftKey, value: input };
+    const timer = window.setTimeout(flush, DRAFT_SAVE_MS);
+    return () => window.clearTimeout(timer);
   }, [chatDraftKey, input]);
+  useEffect(() => {
+    const flush = () => {
+      if (pending.current) saveChatDraft(pending.current);
+      pending.current = null;
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 

@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { usePreference } from "@/data/preferences";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
 import { withShortcut } from "../lib/shortcuts";
-import { useAppStore } from "../store";
+import { debugEventLog, useAppStore } from "../store";
 import OpenInIdeButton from "./OpenInIdeButton";
 import type { SidebarCollapse } from "./sidebarCollapse";
 import TopBarActions from "./TopBarActions";
@@ -102,12 +102,14 @@ function DebugIds() {
   const projectRoot = useAppStore((s) => s.projectRoot);
   const projectId = useAppStore((s) => s.projectId);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const debugEvents = useAppStore((s) => s.debugEvents);
   // Only meaningful once debug mode has captured at least one
   // `session/new`/`session/load` event for this conversation — see
   // `latestAcpSessionId`'s doc comment for why this can't just be read off
-  // app state directly.
-  const acpSessionId = latestAcpSessionId(debugEvents, activeSessionId);
+  // app state directly. Selects just the id, so a captured event re-renders
+  // this line only when the id it shows changes.
+  const acpSessionId = useAppStore((s) =>
+    latestAcpSessionId(debugEventLog, s.activeSessionId),
+  );
   return (
     // The project root is the tooltip rather than the line itself:
     // `projectId` is the project's real identity (it survives the folder

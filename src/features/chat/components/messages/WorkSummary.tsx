@@ -21,9 +21,10 @@ const styles = stylex.create({
 });
 
 interface WorkSummaryProps {
-  entries: PanelEntry[];
-  /** Indices into `entries` of the finished turn's work, before its final reply. */
-  indices: number[];
+  /** The finished turn's work, before its final reply. */
+  steps: PanelEntry[];
+  /** The index in the transcript's `entries` of its first step. */
+  firstIndex: number;
   /** How long the turn took, if known (older history may not have it). */
   turnDuration: number | undefined;
   /** Renders the work itself once expanded, grouped as usual. */
@@ -38,18 +39,18 @@ interface WorkSummaryProps {
 // its open state; its parent keys it on the work's first index, which
 // stays stable as long as `entries` only ever grows (it does).
 export default function WorkSummary({
-  entries,
-  indices,
+  steps,
+  firstIndex,
   turnDuration,
   children,
 }: WorkSummaryProps) {
-  const summary = activitySummary(entries, indices);
+  const summary = activitySummary(steps);
   return (
     <ChatToolCalls
       xstyle={turnInset.inset}
       calls={[
         {
-          key: `work-${indices[0]}`,
+          key: `work-${firstIndex}`,
           name:
             turnDuration !== undefined
               ? `Worked for ${formatDuration(turnDuration)}`

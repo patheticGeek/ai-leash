@@ -14,6 +14,7 @@ import {
 import { terminalKeyFilter } from "./shortcuts";
 import { api, type TerminalStatus } from "./tauriApi";
 import { terminalTheme } from "./terminalTheme";
+import { watchTerminalSize } from "./watchTerminalSize";
 
 // Every interactive terminal tab's xterm and shell, by tab id, kept here
 // rather than in `TerminalPanel` so they outlive the component: switching
@@ -266,7 +267,17 @@ function createSession(
       }, START_SETTLE_MS);
       return;
     }
-    if (ptyId && !exited) api.ptyResize(ptyId, term.cols, term.rows);
+    resizePty();
+  };
+  // The size the shell was last told, so a refit that didn't change it (most
+  // of a pane drag's frames, in whole cells) sends nothing.
+  let ptySize = "";
+  const resizePty = () => {
+    if (!ptyId || exited) return;
+    const size = `${term.cols}x${term.rows}`;
+    if (size === ptySize) return;
+    ptySize = size;
+    api.ptyResize(ptyId, term.cols, term.rows);
   };
   const unwatchFonts = watchTerminalFonts(term, refit);
   const unwatchScrollback = subscribePreferences((next, prev) => {
@@ -276,6 +287,7 @@ function createSession(
   });
 
   const start = async () => {
+    const spawnSize = `${term.cols}x${term.rows}`;
     const spawned = await api.ptySpawn(sessionId, term.cols, term.rows, tabId);
     const id = spawned.id;
     if (disposed) {
@@ -283,6 +295,9 @@ function createSession(
       return;
     }
     ptyId = id;
+    ptySize = spawnSize;
+    // Resized while it was starting.
+    resizePty();
     if (spawned.restored) {
       // Queued ahead of the new shell's output (xterm writes in order).
       replaying = true;
@@ -415,9 +430,7 @@ export function attachTerminalSession(
   }
   const { refit } = session;
   refit();
-  const resizeObserver = new ResizeObserver(refit);
-  resizeObserver.observe(container);
-  return () => resizeObserver.disconnect();
+  return watchTerminalSize(container, refit);
 }
 
 /** Ends tab `tabId`'s terminal: kills its shell and drops its xterm. */

@@ -338,6 +338,37 @@ function savePersistedTabState(map: Record<string, PersistedTabState>) {
   localStorageJson.write(LS_KEYS.tabState, map);
 }
 
+// Tab changes (opening, switching, resizing the panel) persist often, and
+// each write parses and rewrites the whole map in localStorage; so changes
+// are kept here, per conversation (`null`: forget it), and written in one go
+// once they've stopped for a moment, or when the window closes. The write
+// re-reads the stored map first, so another build's entries survive it.
+const TAB_STATE_SAVE_MS = 500;
+const pendingTabState = new Map<string, PersistedTabState | null>();
+let tabStateTimer: ReturnType<typeof setTimeout> | undefined;
+
+function queueTabStateWrite(id: string, value: PersistedTabState | null) {
+  pendingTabState.set(id, value);
+  clearTimeout(tabStateTimer);
+  tabStateTimer = setTimeout(flushTabStateWrites, TAB_STATE_SAVE_MS);
+}
+
+export function flushTabStateWrites() {
+  clearTimeout(tabStateTimer);
+  if (pendingTabState.size === 0) return;
+  const map = loadPersistedTabState();
+  for (const [id, value] of pendingTabState) {
+    if (value) map[id] = value;
+    else delete map[id];
+  }
+  pendingTabState.clear();
+  savePersistedTabState(map);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushTabStateWrites);
+}
+
 const persistedTabState = loadPersistedTabState();
 
 // Saved terminal output whose tab isn't among the saved tabs (a never-sent
@@ -654,9 +685,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             chat,
           };
       if (getConversations().some((c) => c.id === sessionId)) {
-        const map = loadPersistedTabState();
-        map[sessionId] = { ...next.panel, ...next.chat };
-        savePersistedTabState(map);
+        queueTabStateWrite(sessionId, { ...next.panel, ...next.chat });
       }
       return {
         panelStateByConversation: {
@@ -888,11 +917,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
         autonomousGeneratingSessions,
       };
     });
-    const map = loadPersistedTabState();
-    if (sessionId in map) {
-      delete map[sessionId];
-      savePersistedTabState(map);
-    }
+    queueTabStateWrite(sessionId, null);
     removePersistedResizableWidth(rightPanelWidthStorageKey(sessionId));
   },
 
@@ -900,16 +925,14 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const s = get();
     const id = s.activeSessionId;
     if (!id || !getConversations().some((c) => c.id === id)) return;
-    const map = loadPersistedTabState();
-    map[id] = {
+    queueTabStateWrite(id, {
       panelTabs: s.panelTabs,
       activePanelTabId: s.activePanelTabId,
       sidePanelOpen: s.sidePanelOpen,
       rightPanelWidth: s.rightPanelWidth,
       chatTabs: s.chatTabs,
       activeChatTabId: s.activeChatTabId,
-    };
-    savePersistedTabState(map);
+    });
     set((state) => ({
       panelStateByConversation: {
         ...state.panelStateByConversation,
