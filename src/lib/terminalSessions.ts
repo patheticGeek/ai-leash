@@ -14,6 +14,7 @@ import {
 import { terminalKeyFilter } from "./shortcuts";
 import { api, type TerminalStatus } from "./tauriApi";
 import { terminalTheme } from "./terminalTheme";
+import { watchTerminalSize } from "./watchTerminalSize";
 
 // Every interactive terminal tab's xterm and shell, by tab id, kept here
 // rather than in `TerminalPanel` so they outlive the component: switching
@@ -429,21 +430,7 @@ export function attachTerminalSession(
   }
   const { refit } = session;
   refit();
-  // At most one refit per frame: dragging a pane edge fires the observer
-  // many times a frame, and each fit measures and reflows the terminal.
-  let frame = 0;
-  const resizeObserver = new ResizeObserver(() => {
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      refit();
-    });
-  });
-  resizeObserver.observe(container);
-  return () => {
-    cancelAnimationFrame(frame);
-    resizeObserver.disconnect();
-  };
+  return watchTerminalSize(container, refit);
 }
 
 /** Ends tab `tabId`'s terminal: kills its shell and drops its xterm. */

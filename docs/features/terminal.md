@@ -185,8 +185,11 @@ another one.
   instant prompt appears and restore it, then erase below, once zsh has
   loaded, a second or more later. A resize in between reflows the screen
   under the saved position, and the erase wipes the lines above the prompt.
-- Resizing is refitted at most once a frame (the container's
-  `ResizeObserver` is coalesced with `requestAnimationFrame`), a hidden tab
+- A terminal is refitted to its container once the container's size has
+  held still for a moment (`watchTerminalSize`, 120 ms), not on every frame
+  of a pane drag: a refit reflows and redraws xterm's whole buffer, which
+  takes far longer than a frame, so the terminal keeps its old size until
+  the drag pauses. A hidden tab being shown is refitted at once, a hidden one
   (no size) isn't refitted, and `pty_resize` is only sent when the size in
   cells actually changed, in both `terminalSessions.ts` and
   `ActionTerminalTab.tsx`.

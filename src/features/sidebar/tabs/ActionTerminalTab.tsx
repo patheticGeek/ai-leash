@@ -14,6 +14,7 @@ import { terminalKeyFilter } from "../../../lib/shortcuts";
 import { type ActionSummary, api } from "../../../lib/tauriApi";
 import { terminalStyles, terminalTheme } from "../../../lib/terminalTheme";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
+import { watchTerminalSize } from "../../../lib/watchTerminalSize";
 import { useActions } from "../../actions/useActions";
 
 // Shows an Action's current or most recent run rather than spawning one —
@@ -86,17 +87,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
         api.ptyResize(livePtyIdRef.current, term.cols, term.rows);
       }
     };
-    // At most one refit per frame: dragging a pane edge fires the observer
-    // many times a frame, and each fit measures and reflows the terminal.
-    let frame = 0;
-    const resizeObserver = new ResizeObserver(() => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        refit();
-      });
-    });
-    resizeObserver.observe(containerRef.current);
+    const unwatchSize = watchTerminalSize(containerRef.current, refit);
     const unwatchFonts = watchTerminalFonts(term, refit);
 
     let disposed = false;
@@ -130,8 +121,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
     return () => {
       disposed = true;
       syncRef.current = null;
-      cancelAnimationFrame(frame);
-      resizeObserver.disconnect();
+      unwatchSize();
       unwatchFonts();
       detachRef.current?.();
       detachRef.current = null;
