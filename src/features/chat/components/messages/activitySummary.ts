@@ -1,4 +1,4 @@
-import type { PanelEntry } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../chatStreams";
 
 // "1 thought", "3 tools used" — the counts on a group's or turn's label.
 export function plural(n: number, one: string, many: string): string {

@@ -25,6 +25,7 @@ import {
 import BoardTab from "../board/BoardTab";
 import ProjectChatTab from "../board/ProjectChatTab";
 import ChatPanel from "../chat/ChatPanel";
+import ChatStreamKeeper from "../chat/ChatStreamKeeper";
 import SideChatTab from "../chat/SideChatTab";
 import SubAgentChatTab from "../chat/SubAgentChatTab";
 import DiffTab from "../diff/DiffTab";
@@ -78,10 +79,14 @@ export interface TabKindDef {
    * effects are torn down until it shows again (see `TabContentHost`). Only
    * for kinds whose live state survives that — a terminal's shell and xterm
    * live in `lib/terminalSessions.ts`, an Action's output is replayed from
-   * the run (`attachRunOutput`), the file tree is all query cache. Not the
-   * chats: their stream listeners are effects, so a hidden chat would miss
-   * its reply. */
+   * the run (`attachRunOutput`), the file tree is all query cache, and a
+   * chat's stream lives in `chat/chatStreams.ts`, held open by `keepAlive`
+   * while the tab is hidden. */
   pauseWhenHidden?: true;
+  /** Rendered beside a paused tab's content, outside its `<Activity>`, so it
+   * stays live while the tab is hidden — a chat's `ChatStreamKeeper`, which
+   * keeps its stream listening. */
+  keepAlive?: (tab: WorkspaceTab) => ReactNode;
   /** Whether this kind should appear as a tile in TabPicker's "+" menu.
    * false for kinds only ever opened programmatically (clicking a file,
    * running an Action). */
@@ -98,6 +103,8 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     kind: "primary",
     render: () => createElement(PrimaryChatTab),
     mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    keepAlive: () => createElement(ChatStreamKeeper, { active: true }),
     openableFromPicker: false,
     icon: MessageSquare,
   },
@@ -106,6 +113,8 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     kind: "projectchat",
     render: (tab) => createElement(ProjectChatTab, { tab }),
     mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    keepAlive: () => createElement(ChatStreamKeeper, { active: true }),
     openableFromPicker: false,
     icon: MessageSquare,
   },
@@ -116,6 +125,9 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
         ? createElement(SubAgentChatTab, { subSessionId: tab.subSessionId })
         : null,
     mountMode: "keep-mounted-per-tab",
+    // Its thread is the store's (`subAgentThreads`), fed by its parent's
+    // stream, so it needs no keeper of its own.
+    pauseWhenHidden: true,
     openableFromPicker: false,
     icon: Bot,
   },
@@ -178,6 +190,9 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     kind: "sidechat",
     render: (tab) => createElement(SideChatTab, { tab }),
     mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    keepAlive: (tab) =>
+      createElement(ChatStreamKeeper, { sessionId: tab.sideSessionId }),
     openableFromPicker: true,
     label: "Side chat",
     hint: "Ask a side question about this chat",

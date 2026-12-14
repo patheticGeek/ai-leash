@@ -5,7 +5,7 @@ import { useConversation, useConversations } from "@/data/conversations";
 import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
-import type { PanelEntry } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../chatStreams";
 import FromChat from "./FromChat";
 import MessageLine from "./MessageLine";
 import { SubAgentName } from "./SubAgentResult";

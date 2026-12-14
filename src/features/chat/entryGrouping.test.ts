@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PanelEntry } from "./chatStreams";
 import {
   GROUP_MIN,
   groupActivity,
@@ -7,7 +8,6 @@ import {
   toRows,
   visibleFinalChunks,
 } from "./entryGrouping";
-import type { PanelEntry } from "./hooks/useChatStream";
 
 const user = (content = "hi"): PanelEntry => ({
   kind: "text",

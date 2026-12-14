@@ -6,7 +6,7 @@ import { qk } from "./keys";
 // its other switch round trips so `ChatPanel` mounts with the transcript
 // already in hand instead of flashing an empty one while it loads. Always a
 // fresh read (`staleTime: 0`) — the copy only has to survive from the switch
-// to the mount that consumes it (`useChatStream`), which then drops it; from
+// to the chat stream that consumes it (`chatStreams.ts`), which then drops it; from
 // there on the live `chat://` stream is the source of truth.
 export function prefetchConversationHistory(
   sessionId: string,

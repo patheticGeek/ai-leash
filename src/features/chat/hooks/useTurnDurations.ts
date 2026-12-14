@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PanelEntry } from "./useChatStream";
+import type { PanelEntry } from "../chatStreams";
 
 // Once a turn finishes, its elapsed time is frozen here (keyed by the
 // finished assistant reply's own index in `entries`) so the reply's footer
@@ -19,6 +19,10 @@ export function useTurnDurations(
   entries: PanelEntry[],
   sending: boolean,
   startedAtMs: number | null,
+  // When the turn actually ended, if known (`ChatStreamState.turnEndedAt`,
+  // a sub-agent's `endedAt`): a chat paused while hidden only sees `sending`
+  // go false once it's shown again, which may be long after.
+  endedAtMs: number | null = null,
 ): Record<number, number> {
   const [turnDurations, setTurnDurations] = useState<Record<number, number>>(
     {},
@@ -88,13 +92,15 @@ export function useTurnDurations(
     if (sending) return;
     const startedAt = startedAtMsRef.current;
     if (!startedAt) return;
-    const seconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+    const end =
+      endedAtMs !== null && endedAtMs >= startedAt ? endedAtMs : Date.now();
+    const seconds = Math.max(0, Math.round((end - startedAt) / 1000));
     const index = lastAssistantReply(entriesRef.current);
     if (index !== null) {
       setTurnDurations((prev) => ({ ...prev, [index]: seconds }));
     }
     startedAtMsRef.current = null;
-  }, [sending]);
+  }, [sending, endedAtMs]);
 
   return turnDurations;
 }

@@ -132,7 +132,7 @@ export function patchConversation(
 // One shared `conversation://changed` listener for the whole app — see
 // `useGeneratingListener`'s doc comment (`generatingQuery.ts`) for why one
 // always-mounted listener beats a per-conversation one (the exact bug class
-// `useChatStream.ts`'s two recent sub-agent fixes were about). `reason` isn't
+// the chat stream's two old sub-agent fixes were about). `reason` isn't
 // consulted yet: every reason invalidates the whole list, since the payload
 // carries no new value to `setQueryData` with — Phase 3b starts patching
 // specific fields once mutations go through one shared helper.

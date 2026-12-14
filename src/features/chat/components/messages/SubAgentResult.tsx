@@ -3,7 +3,7 @@ import { Bot } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
-import type { PanelEntry } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../chatStreams";
 import MessageLine, { LineLink } from "./MessageLine";
 
 function argString(args: unknown, key: string): string | undefined {

@@ -21,6 +21,7 @@ import { usePreference } from "@/data/preferences";
 import { type Flag, useAtEnd, useStickToEnd } from "@/hooks/useStickToEnd";
 import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
+import type { PanelEntry } from "../../chatStreams";
 import {
   type ActivityItem,
   groupActivity,
@@ -31,7 +32,6 @@ import {
   toRows,
   visibleFinalChunks,
 } from "../../entryGrouping";
-import type { PanelEntry } from "../../hooks/useChatStream";
 import ActivityGroup from "./ActivityGroup";
 import ChatEntryRenderer from "./ChatEntryRenderer";
 import SystemPromptRow from "./SystemPromptRow";

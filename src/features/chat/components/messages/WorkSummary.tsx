@@ -4,7 +4,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { formatDuration } from "@/lib/format";
-import type { PanelEntry } from "../../hooks/useChatStream";
+import type { PanelEntry } from "../../chatStreams";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 

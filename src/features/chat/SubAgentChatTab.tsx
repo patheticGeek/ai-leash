@@ -95,6 +95,7 @@ export default function SubAgentChatTab({
     entries,
     running,
     running ? (task?.startedAt ?? null) : null,
+    task?.endedAt ?? null,
   );
   const dot = STATUS[task?.status ?? "done"];
   const model = task?.model

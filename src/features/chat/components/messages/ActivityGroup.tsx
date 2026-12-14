@@ -10,8 +10,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { memo, useState } from "react";
+import type { PanelEntry } from "../../chatStreams";
 import { hiddenSteps } from "../../entryGrouping";
-import type { PanelEntry } from "../../hooks/useChatStream";
 import { toolCallFor } from "./toolCalls";
 import { turnInset } from "./turnInset";
 
