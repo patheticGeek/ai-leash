@@ -356,7 +356,9 @@ than the toolbar's free space means compacting the controls never
 changes the width it's judged by, so it can't flip back and forth; a
 hidden board measures 0 and keeps its last fit. A `VisuallyHidden` `h1`
 "Tasks" names the board for screen readers.
-Then muted column `Card`s in a row that scrolls sideways. Each is at
+Then muted column `Card`s in a row that scrolls sideways, filled with
+`columnFill` (a `color-mix` of `surface` and `muted`, so a column against
+the side panel's edge doesn't share its colour). Each is at
 least `COLUMN_MIN_WIDTH` (300px) and grows to share spare width; the
 swimlane grid uses the same `minmax(300px, 1fr)` tracks, with a
 `min-width` of the columns plus gaps so it scrolls rather than
