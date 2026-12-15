@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Icon, useIcon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
@@ -15,7 +15,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { MessageSquare, Play } from "lucide-react";
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
 import { useGenerating } from "../../lib/generatingQuery";
 import { taskLabel } from "../../lib/taskLabel";
@@ -77,9 +77,11 @@ export interface TaskCardHandlers {
 function CardAction({
   task,
   handlers,
+  isLive,
 }: {
   task: Task;
   handlers?: TaskCardHandlers;
+  isLive: boolean;
 }) {
   const { active: generating, startedAtMs } = useGenerating(
     task.conversationId ?? "",
@@ -98,7 +100,7 @@ function CardAction({
           variant="ghost"
           size="sm"
           label="Open its chat"
-          tooltip="Open its chat"
+          tooltip={isLive ? "Open its chat" : undefined}
           icon={<Icon icon={MessageSquare} size="sm" />}
           onClick={() => handlers?.onOpenChat(task)}
         />
@@ -108,12 +110,28 @@ function CardAction({
           variant="ghost"
           size="sm"
           label="Start"
-          tooltip="Give it a chat (and worktree) and get going"
+          tooltip={
+            isLive ? "Give it a chat (and worktree) and get going" : undefined
+          }
           icon={<Icon icon={Play} size="sm" />}
           onClick={() => handlers?.onStart(task)}
         />
       )}
     </HStack>
+  );
+}
+
+// The actions menu's trigger alone, as `MoreMenu` draws it, for a card
+// that isn't live yet (see `TaskCard`): the menu and its tooltip, which
+// `MoreMenu` renders even while closed, come with the real one.
+function MenuTrigger() {
+  return (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      label="Task actions"
+      icon={useIcon("moreHorizontal")}
+    />
   );
 }
 
@@ -127,12 +145,16 @@ export const TaskCardBody = memo(function TaskCardBody({
   epic,
   showEpic,
   handlers,
+  isLive = false,
 }: {
   task: Task;
   epic: Epic | undefined;
   // Off in epic swimlanes, where the lane already names it.
   showEpic: boolean;
   handlers?: TaskCardHandlers;
+  // With its actions menu and tooltips; until then, buttons that look the
+  // same without them (`TaskCard`).
+  isLive?: boolean;
 }) {
   return (
     <VStack gap={2}>
@@ -144,37 +166,41 @@ export const TaskCardBody = memo(function TaskCardBody({
           </Text>
           <PriorityBadge priority={task.priority} />
         </HStack>
-        <MoreMenu
-          label="Task actions"
-          size="sm"
-          alignment="end"
-          items={[
-            { label: "Open", onClick: () => handlers?.onOpen(task) },
-            ...(task.conversationId
-              ? [
-                  {
-                    label: "Open its chat",
-                    onClick: () => handlers?.onOpenChat(task),
-                  },
-                ]
-              : []),
-            { type: "divider" as const },
-            // Only the columns either side of its own.
-            ...TASK_STATUSES.filter(
-              (_, i) => Math.abs(i - TASK_STATUSES.indexOf(task.status)) === 1,
-            ).map((s) => ({
-              label: `Move to ${STATUS_LABELS[s]}`,
-              onClick: () => handlers?.onMove(task, s),
-            })),
-          ]}
-        />
+        {!isLive && <MenuTrigger />}
+        {isLive && (
+          <MoreMenu
+            label="Task actions"
+            size="sm"
+            alignment="end"
+            items={[
+              { label: "Open", onClick: () => handlers?.onOpen(task) },
+              ...(task.conversationId
+                ? [
+                    {
+                      label: "Open its chat",
+                      onClick: () => handlers?.onOpenChat(task),
+                    },
+                  ]
+                : []),
+              { type: "divider" as const },
+              // Only the columns either side of its own.
+              ...TASK_STATUSES.filter(
+                (_, i) =>
+                  Math.abs(i - TASK_STATUSES.indexOf(task.status)) === 1,
+              ).map((s) => ({
+                label: `Move to ${STATUS_LABELS[s]}`,
+                onClick: () => handlers?.onMove(task, s),
+              })),
+            ]}
+          />
+        )}
       </HStack>
       <Text as="h3" maxLines={2}>
         {task.title}
       </Text>
       <HStack hAlign="between" vAlign="center" gap={2}>
         {showEpic && epic ? <EpicToken epic={epic} /> : <StackItem />}
-        <CardAction task={task} handlers={handlers} />
+        <CardAction task={task} handlers={handlers} isLive={isLive} />
       </HStack>
     </VStack>
   );
@@ -204,6 +230,12 @@ export function FloatingTaskCard({
 // changes its epic. Clicking the card (not one of its buttons) opens it.
 // `memo`'d with `BoardView`'s stable `handlers`, so only the cards a drag
 // actually moves (or whose task changed) re-render.
+//
+// A card goes live (`TaskCardBody`'s `isLive`) the first time the pointer
+// enters it or focus reaches it, and stays live. Until then it leaves out
+// its actions menu and tooltips, which Astryx renders even while closed:
+// half of a card's elements, and the board's cost to show again after a
+// chat switch is restyling every element it has.
 function TaskCard({
   task,
   epic,
@@ -222,12 +254,31 @@ function TaskCard({
       id: task.id,
       data: { type: "task", lane, status: task.status },
     });
+  const [isLive, setIsLive] = useState(false);
+  const cardRef = useRef<HTMLElement | null>(null);
+  // The button focus landed on as the card went live (Shift+Tab into it):
+  // its live counterpart is a new element, so focus moves there.
+  const refocusIndex = useRef(-1);
+  const goLive = (target: EventTarget) => {
+    if (isLive) return;
+    const buttons = [...(cardRef.current?.querySelectorAll("button") ?? [])];
+    refocusIndex.current = buttons.indexOf(target as HTMLButtonElement);
+    setIsLive(true);
+  };
+  useLayoutEffect(() => {
+    if (!isLive || refocusIndex.current < 0) return;
+    cardRef.current?.querySelectorAll("button")[refocusIndex.current]?.focus();
+    refocusIndex.current = -1;
+  }, [isLive]);
   const fromButton = (target: EventTarget) =>
     target instanceof Element &&
     target.closest("button, a, [role='menu'], [role='menuitem']") !== null;
   return (
     <Card
-      ref={setNodeRef}
+      ref={(el: HTMLElement | null) => {
+        cardRef.current = el;
+        setNodeRef(el);
+      }}
       padding={3}
       tabIndex={0}
       aria-label={`${taskLabel(task.number)}: ${task.title}`}
@@ -237,6 +288,8 @@ function TaskCard({
         isDragging && styles.ghost,
       ]}
       {...listeners}
+      onPointerEnter={(e) => goLive(e.target)}
+      onFocus={(e) => goLive(e.target)}
       onClick={(e) => {
         if (!fromButton(e.target)) handlers.onOpen(task);
       }}
@@ -253,6 +306,7 @@ function TaskCard({
           epic={epic}
           showEpic={showEpic}
           handlers={handlers}
+          isLive={isLive}
         />
       </VStack>
     </Card>
