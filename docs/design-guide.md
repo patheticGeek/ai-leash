@@ -361,13 +361,14 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 ### Settings
 
 - One setting, one owner panel. When people look for it elsewhere, that
-  panel gets a supporting line with an inline `Link` to the owner (Agents →
-  "Default models per chat type are in Chat settings"), not a copy of the
-  control.
+  panel gets a supporting line with an inline `Link` to the owner, not a
+  copy of the control.
 - A row that is the current choice among its siblings (the default agent)
-  says so with a small `Token` beside its title (`SettingsRow`'s
-  `titleAccessory`), never a Badge; picking another goes in the row's ⋯
-  menu ("Make default"), not a second always-visible button.
+  says so with a small `Token` in its control column, left of its switch,
+  never a Badge; each enabled sibling shows a ghost "Make default" button
+  in that same spot.
+- Suggestions for adding things (detected agent CLIs) belong on the add
+  form, not the main list.
 
 ### States and copy
 

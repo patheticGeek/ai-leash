@@ -19,8 +19,8 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   {
     id: "agents",
     text: "Give each kind of chat its own agent: a strong model for project chats, a fast, cheap one for side chats and sub-agents.",
-    panel: "chat",
-    linkLabel: "Chat defaults",
+    panel: "agents",
+    linkLabel: "Agent defaults",
     setting: "Default model, effort and permission",
   },
   {
@@ -46,8 +46,8 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   {
     id: "permissions",
     text: "Set Ask or Bypass per chat type: let trusted sub-agents run uninterrupted while your main chats still check with you.",
-    panel: "chat",
-    linkLabel: "Chat defaults",
+    panel: "agents",
+    linkLabel: "Agent defaults",
     setting: "Default model, effort and permission",
   },
   {
@@ -60,7 +60,7 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   {
     id: "side-chat",
     text: "Want to ask something without derailing the agent? Press Ctrl+Shift+C for a side chat, and pick which agent answers it.",
-    panel: "chat",
+    panel: "agents",
     linkLabel: "Side chat agent",
     setting: "Side chat",
   },
