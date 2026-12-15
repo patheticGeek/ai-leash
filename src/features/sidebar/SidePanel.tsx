@@ -69,6 +69,7 @@ export default function SidePanel() {
         <TabBody
           tabs={panelTabs}
           activeId={activePanelTabId}
+          area="side"
           hidden={showPicker}
         />
         {showPicker && <TabPicker onPick={pick} />}

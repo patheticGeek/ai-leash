@@ -191,7 +191,7 @@ describe("the primary tab", () => {
       setConversationRoot.mockClear();
     });
 
-    it("keeps the most recently opened chats, newest first, not boards", async () => {
+    it("keeps the most recently opened conversations, boards too, newest first", async () => {
       setConversations(() => [
         conversation("chat"),
         conversation("other"),
@@ -205,7 +205,11 @@ describe("the primary tab", () => {
       await open("new");
       await open("other");
       await open("board");
-      expect(useAppStore.getState().keptChats).toEqual(["other", "new"]);
+      expect(useAppStore.getState().keptChats).toEqual([
+        "board",
+        "other",
+        "new",
+      ]);
 
       for (let i = 0; i < KEPT_CHATS; i++) await open(`c${i}`);
       const kept = useAppStore.getState().keptChats;

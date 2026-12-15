@@ -71,9 +71,9 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-// How many recently opened chats stay mounted (`keptChats`). Each holds
-// its transcript's on-screen rows (it's virtualized) and its stream's
-// listeners.
+// How many recently opened conversations stay mounted (`keptChats`),
+// boards included. Each holds its transcript's on-screen rows (it's
+// virtualized) and its stream's listeners; a board, its cards too.
 export const KEPT_CHATS = 5;
 
 // Guards `openConversation`/`startNewConversation` against racing each
@@ -111,9 +111,9 @@ export interface ConversationSlice {
   // until it's shown: the sidebar highlights it at once (`LeftBar`), rather
   // than after the backend round trips and the new chat's render.
   switchingTo: string | null;
-  // The chats opened most recently, newest first, at most `KEPT_CHATS`:
-  // each stays mounted (hidden) after you switch away, so switching back
-  // only shows it again — see `TabContentHost`. Not boards, and not a new
+  // The conversations opened most recently, boards included, newest first,
+  // at most `KEPT_CHATS`: each stays mounted (hidden) after you switch away,
+  // so switching back only shows it again — see `TabContentHost`. Not a new
   // thread that just got its id (it stays on the per-switch primary chat
   // until it's opened again).
   keptChats: string[];
@@ -318,10 +318,10 @@ export const conversationSlice: StateCreator<
         projectId,
         activeSessionId: id,
         switchingTo: null,
-        keptChats:
-          conversation.role === "project"
-            ? s.keptChats
-            : [id, ...s.keptChats.filter((k) => k !== id)].slice(0, KEPT_CHATS),
+        keptChats: [id, ...s.keptChats.filter((k) => k !== id)].slice(
+          0,
+          KEPT_CHATS,
+        ),
         draft: null,
         viewEpoch: s.viewEpoch + 1,
         checkoutPathBySession,

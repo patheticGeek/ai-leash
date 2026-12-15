@@ -14,10 +14,29 @@ export default function ProjectChatTab({ tab }: { tab: WorkspaceTab }) {
   const inSide = useAppStore((s) => tabAreaOf(s, tab.id) === "side");
   if (!sessionId || !projectRoot) return null;
   return (
-    <ChatPanel
+    <ProjectChat
       sessionId={sessionId}
       projectRoot={projectRoot}
       compact={inSide}
+    />
+  );
+}
+
+// The board chat itself, also drawn by a kept board (`TabContent.tsx`).
+export function ProjectChat({
+  sessionId,
+  projectRoot,
+  compact,
+}: {
+  sessionId: string;
+  projectRoot: string;
+  compact: boolean;
+}) {
+  return (
+    <ChatPanel
+      sessionId={sessionId}
+      projectRoot={projectRoot}
+      compact={compact}
       showCheckout={false}
     />
   );

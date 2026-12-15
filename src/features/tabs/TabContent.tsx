@@ -14,6 +14,15 @@ import { HtmlPreviewContext } from "@/ui/htmlPreviewContext";
 import { RunCommandContext } from "@/ui/markdownContexts";
 import { useConversations } from "../../data/conversations";
 import { useAppStore, type WorkspaceTab } from "../../store";
+import {
+  type ConversationChatState,
+  type ConversationPanelState,
+  PRIMARY_CHAT_TAB,
+  type TabArea,
+  withProjectChatTab,
+} from "../../store/panelSlice";
+import BoardTab from "../board/BoardTab";
+import { ProjectChat } from "../board/ProjectChatTab";
 import ChatStreamKeeper from "../chat/ChatStreamKeeper";
 import { useHtmlPreviewActions } from "../preview/useHtmlPreviewActions";
 import { KeptChat, TAB_KINDS } from "./tabKinds";
@@ -81,31 +90,115 @@ const styles = stylex.create({
 const keepsMounted = (t: WorkspaceTab) =>
   TAB_KINDS[t.kind].mountMode === "keep-mounted-per-tab";
 
-// The element (and `Pausable`) id of a kept chat — see `useKeptChats`.
-const keptSlotId = (sessionId: string) => `chat:${sessionId}`;
+// The tabs of a kept conversation (see `useKeptChats`) drawn from kept
+// slots: a chat's primary tab, and a board's primary tab (the Board) and its
+// project chat tab.
+type KeptPart = "primary" | "projectchat";
 
-// The recently opened chats kept mounted (the store's `keptChats`, minus
-// any since deleted), and the open conversation's id if it's one of them.
-// A kept chat's `ChatPanel` lives in its own element (`keptSlotId`) instead
-// of the primary tab's, so switching between kept chats only changes which
-// element is shown: nothing remounts, and each keeps its scroll position.
-// Any other conversation (a board, a new thread, one not opened since its
-// first message) uses the primary tab's element, restarted per switch.
+// The element (and `Pausable`) id of a kept conversation's part.
+const keptSlotId = (sessionId: string, part: KeptPart) =>
+  `${part === "primary" ? "chat" : "projectchat"}:${sessionId}`;
+
+interface KeptConversation {
+  id: string;
+  projectRoot: string | null;
+  isBoard: boolean;
+  /** Which area each of its parts sits in: the live tabs for the open
+   * conversation, its saved tabs for the others, so a hidden part stays in
+   * the area it was last shown in and never moves in the DOM (a move
+   * resets its scroll position). */
+  areas: Record<KeptPart, TabArea | null>;
+}
+
+type TabState = Pick<
+  ConversationChatState & ConversationPanelState,
+  "chatTabs" | "panelTabs"
+>;
+
+// The recently opened conversations kept mounted (the store's `keptChats`,
+// minus any since deleted), and the open conversation's id if it's one of
+// them. A kept conversation's content lives in elements of its own
+// (`keptSlotId`) instead of its tabs', so switching between kept
+// conversations only changes which elements are shown: nothing remounts,
+// and each keeps its scroll position. Any other conversation (a new thread,
+// one not opened since its first message) uses its tabs' elements,
+// restarted per switch.
 function useKeptChats() {
   const keptIds = useAppStore((s) => s.keptChats);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const chatTabs = useAppStore((s) => s.chatTabs);
+  const panelTabs = useAppStore((s) => s.panelTabs);
+  const savedChat = useAppStore((s) => s.chatStateByConversation);
+  const savedPanel = useAppStore((s) => s.panelStateByConversation);
   const conversations = useConversations();
-  const kept = keptIds.flatMap((id) => {
+  const kept = keptIds.flatMap((id): KeptConversation[] => {
     const conversation = conversations.find((c) => c.id === id);
-    return conversation && conversation.role !== "project"
-      ? [conversation]
-      : [];
+    if (!conversation) return [];
+    const isBoard = conversation.role === "project";
+    let tabs: TabState = { chatTabs, panelTabs };
+    if (id !== activeSessionId) {
+      const saved = { panel: savedPanel[id], chat: savedChat[id] };
+      const restored = isBoard
+        ? withProjectChatTab(saved.panel, saved.chat)
+        : saved;
+      tabs = {
+        chatTabs: restored.chat?.chatTabs ?? [PRIMARY_CHAT_TAB],
+        panelTabs: restored.panel?.panelTabs ?? [],
+      };
+    }
+    const areaOf = (kind: KeptPart): TabArea | null =>
+      tabs.chatTabs.some((t) => t.kind === kind)
+        ? "center"
+        : tabs.panelTabs.some((t) => t.kind === kind)
+          ? "side"
+          : null;
+    return [
+      {
+        id,
+        projectRoot: conversation.projectRoot,
+        isBoard,
+        areas: {
+          primary: areaOf("primary") ?? "center",
+          projectchat: isBoard ? areaOf("projectchat") : null,
+        },
+      },
+    ];
   });
   const activeKept =
     activeSessionId && kept.some((c) => c.id === activeSessionId)
       ? activeSessionId
       : null;
   return { kept, activeKept };
+}
+
+// Whether a tab's own element is set aside for its kept conversation's.
+const drawnByKept = (t: WorkspaceTab, activeKept: string | null) =>
+  !!activeKept && (t.kind === "primary" || t.kind === "projectchat");
+
+// The parts a kept conversation has: a chat's transcript; a board's board
+// and project chat.
+function keptParts(c: KeptConversation): KeptPart[] {
+  return c.isBoard ? ["primary", "projectchat"] : ["primary"];
+}
+
+function KeptPartContent({
+  conversation: c,
+  part,
+}: {
+  conversation: KeptConversation;
+  part: KeptPart;
+}) {
+  if (part === "projectchat" && c.projectRoot)
+    return (
+      <ProjectChat
+        sessionId={c.id}
+        projectRoot={c.projectRoot}
+        compact={c.areas.projectchat === "side"}
+      />
+    );
+  if (c.isBoard)
+    return c.projectRoot && <BoardTab projectRoot={c.projectRoot} />;
+  return <KeptChat sessionId={c.id} projectRoot={c.projectRoot} />;
 }
 
 export function TabContentHost() {
@@ -126,10 +219,11 @@ export function TabContentHost() {
 
   const { kept, activeKept } = useKeptChats();
 
-  // A kept chat's primary tab is drawn by its kept panel below instead.
+  // A kept conversation's primary and project chat tabs are drawn by its
+  // kept parts below instead.
   const tabs = ready
     ? [...chatTabs, ...panelTabs].filter(
-        (t) => keepsMounted(t) && !(activeKept && t.kind === "primary"),
+        (t) => keepsMounted(t) && !drawnByKept(t, activeKept),
       )
     : [];
 
@@ -138,7 +232,7 @@ export function TabContentHost() {
   useEffect(() => {
     const open = new Set([
       ...tabs.map((t) => t.id),
-      ...kept.map((c) => keptSlotId(c.id)),
+      ...kept.flatMap((c) => keptParts(c).map((p) => keptSlotId(c.id, p))),
     ]);
     for (const [id, el] of elements) {
       if (open.has(id)) continue;
@@ -172,16 +266,18 @@ export function TabContentHost() {
               : tab.id,
           ),
         )}
-        {kept.map((c) =>
-          createPortal(
-            <>
-              <ChatStreamKeeper sessionId={c.id} />
-              <Pausable id={keptSlotId(c.id)}>
-                <KeptChat sessionId={c.id} projectRoot={c.projectRoot} />
-              </Pausable>
-            </>,
-            tabElement(keptSlotId(c.id)),
-            keptSlotId(c.id),
+        {kept.map((c) => (
+          <ChatStreamKeeper key={c.id} sessionId={c.id} />
+        ))}
+        {kept.flatMap((c) =>
+          keptParts(c).map((part) =>
+            createPortal(
+              <Pausable id={keptSlotId(c.id, part)}>
+                <KeptPartContent conversation={c} part={part} />
+              </Pausable>,
+              tabElement(keptSlotId(c.id, part)),
+              keptSlotId(c.id, part),
+            ),
           ),
         )}
       </HtmlPreviewContext.Provider>
@@ -215,28 +311,29 @@ function TabSlot({ id, visible }: { id: string; visible: boolean }) {
 export function TabBody({
   tabs,
   activeId,
+  area,
   hidden = false,
-  holdsKeptChats = false,
 }: {
   tabs: WorkspaceTab[];
   activeId: string | null;
+  /** Which area this is: it also holds the slots of the kept
+   * conversations' parts that sit in it (`useKeptChats`), all hidden but the
+   * open conversation's, while the matching tab is active. */
+  area: TabArea;
   /** Hide every tab, e.g. while the side panel shows its tab picker. */
   hidden?: boolean;
-  /** The centre: also holds the kept chats' slots (`useKeptChats`), all
-   * hidden but the open conversation's, while its primary tab is shown. */
-  holdsKeptChats?: boolean;
 }) {
   const { kept, activeKept } = useKeptChats();
   const active = tabs.find((t) => t.id === activeId) ?? null;
   const slots = tabs
-    .filter((t) => keepsMounted(t) && !(activeKept && t.kind === "primary"))
+    .filter((t) => keepsMounted(t) && !drawnByKept(t, activeKept))
     .map((t) => ({ id: t.id, visible: t.id === activeId && !hidden }));
-  if (holdsKeptChats) {
-    const primaryShown = active?.kind === "primary" && !hidden;
-    for (const c of kept) {
+  for (const c of kept) {
+    for (const part of keptParts(c)) {
+      if (c.areas[part] !== area) continue;
       slots.push({
-        id: keptSlotId(c.id),
-        visible: primaryShown && c.id === activeKept,
+        id: keptSlotId(c.id, part),
+        visible: !hidden && c.id === activeKept && active?.kind === part,
       });
     }
   }

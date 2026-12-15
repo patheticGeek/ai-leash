@@ -132,7 +132,7 @@ export default function CenterPanel() {
             />
           </Center>
         ) : (
-          <TabBody tabs={chatTabs} activeId={activeChatTabId} holdsKeptChats />
+          <TabBody tabs={chatTabs} activeId={activeChatTabId} area="center" />
         )}
       </VStack>
     </VStack>

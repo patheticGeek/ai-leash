@@ -280,17 +280,20 @@ shows the whole reply so far when it's shown again. An open file
 reloads its editor, so its undo history starts over. **Ctrl+S**
 (**Command+S** on macOS) saves the file whose editor you are typing in.
 
-The last five chats you opened stay mounted the same way after you switch
-to another conversation, so switching back only shows the chat again: its
-scroll position, the state of its message box and what it has streamed
-meanwhile are all still there, and its transcript isn't read again. Boards
-aren't kept. Each kept chat has its own element (`chat:<id>`) next to the
-primary tab's, which the centre keeps a hidden slot for, so a switch
-between kept chats only changes which one is shown and nothing moves in
+The last five conversations you opened, boards included, stay mounted the
+same way after you switch to another conversation, so switching back only
+shows them again: a chat's scroll position, the state of its message box
+and what it has streamed meanwhile are all still there, and its transcript
+isn't read again; a board's cards aren't rebuilt. Each kept conversation
+has its own elements next to its tabs' — `chat:<id>` for a chat or a
+board's Board, `projectchat:<id>` for a board's project chat — and each
+sits in a hidden slot in the area its tab was last in (a board's chat in
+the side panel unless you dragged it to the centre), so a switch between
+kept conversations only changes which ones are shown and nothing moves in
 the page (`keptChats` in `conversationSlice.ts`, `useKeptChats` in
-`TabContent.tsx`). Any other conversation (a board, a new thread, or one
-that got its id from its first message and hasn't been reopened since)
-uses the primary tab's element and starts afresh on each switch.
+`TabContent.tsx`). Any other conversation (a new thread, or one that got
+its id from its first message and hasn't been reopened since) uses its
+tabs' elements and starts afresh on each switch.
 
 Code blocks in the conversation have a header showing the language and a copy
 button. Shell code blocks also have an **Open in a new terminal** button. It
