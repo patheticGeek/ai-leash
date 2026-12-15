@@ -63,15 +63,16 @@ stepper above its content shows three steps, with Back / Next buttons:
    Settings → Agents, where detected CLIs already added are left out). Next is
    disabled until an agent or provider is enabled, and while an add form
    holds unsaved input.
-2. **Chat** — the per-chat settings from Settings → Chat in two columns:
-   the default model, effort and permission for each kind of chat on the
-   left, and compose mode, message box height, collapse finished turns and
+2. **Chat** — the per-chat settings in two columns: the default backend
+   and the default model, effort and permission for each kind of chat (from
+   Settings → Agents) on the left, and compose mode, message box height, collapse finished turns and
    new-thread hints on the right.
 3. **Welcome** — four things worth knowing: staying in control of tool calls,
    Actions, project boards, and `AGENTS.md`/memory/skills. **Get started**
    sets `onboardingDone` and opens a new thread with **No project** picked. The dialog is the same size on every step.
 
-A **Default backend** setting tops the Chat step and Settings → Chat: a
+A **Default backend** setting tops the Chat step and the defaults under the
+agent list in Settings → Agents: a
 conversation with nothing configured starts on it, on that agent's own
 default model. It is stored in the backend registry (`set_default_backend`);
 until one is chosen, or if it is turned off or deleted, it is the first
@@ -86,20 +87,19 @@ home directory when no project is open yet), the chat-type rows show
 "Loading models…" and the welcome dialog's Next stays disabled.
 Any model picker's tooltip reads "Provider > Model".
 
-Settings → Chat owns these defaults; Settings → Agents doesn't repeat the
-controls but points at them. The agent new chats start on carries a
-**Default** Token on its row there, and every other enabled agent's ⋯ menu
-has **Make default**, which sets the same Default backend (and clears the
-following chat types' model, effort and mode, as the selector does). A line
-above the agent list says so and links to Chat settings for the default model
-per chat type; the Default backend row in Settings → Chat links back to Agents
-for adding or setting up agents. The first-run setup leaves both links out
-(its Back and Next buttons move between those steps). Settings search finds
-"Default agent" (Agents) and "Default model per chat type" (Chat).
+Settings → Agents owns these defaults, below its agent list (Settings → Chat
+no longer has them). The agent new chats start on carries a **Default** Token
+left of its on/off switch, and every other enabled agent has a **Make default**
+button there, which sets the same Default backend (and clears the following
+chat types' model, effort and mode, as the selector does). Settings search
+finds "Default backend" and "Default model per chat type" in Agents, and the
+new-thread hints about per-chat-type agents and permissions open Agents.
 
 It only shows at launch when `onboardingDone` is unset and no agent is
 enabled. With no enabled agent the new-thread screen shows the setup card
-instead of a hint, and the card of detected CLIs also sits at the top of Settings → Agents while any is not yet added.
+instead of a hint. In Settings → Agents the card of detected CLIs (those not
+yet added) sits at the top of the **Add ACP agent** form rather than the main
+list; adding one from there closes the form.
 
 **Hints.** Each time the screen opens it shows one random calm hint under
 the heading, with a link: a different agent per chat type, `/compact` summaries,
@@ -372,8 +372,8 @@ to Ollama's `num_predict` and `temperature` or the OpenAI-compatible
 supports these parameters. Context compaction remains manual via `/compact`.
 
 Every provider and external agent row in **Settings > Agents** has a switch
-to turn it off, and a ⋯ menu with Make default (enabled, non-default agents),
-Edit and Delete. A turned-off agent stays saved, but it is hidden from the chat
+to turn it off, a **Make default** button (or the **Default** Token) beside
+it on enabled agents, and a ⋯ menu with Edit and Delete. A turned-off agent stays saved, but it is hidden from the chat
 bar picker, skipped by the background connection check and model discovery,
 and cannot be the default for new conversations (the default moves to the
 next enabled agent). Turn it back on at any time. A conversation that already

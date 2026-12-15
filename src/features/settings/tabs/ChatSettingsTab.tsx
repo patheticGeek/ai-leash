@@ -20,8 +20,6 @@ import {
 } from "../../../data/preferences";
 import type { Preferences } from "../../../lib/tauriApi";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
-import ChatDefaultsCard from "./ChatDefaultsCard";
-import DefaultAgentCard from "./DefaultAgentCard";
 
 const HEIGHT_OPTIONS = Array.from(
   { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
@@ -44,42 +42,6 @@ const TASK_CHAT_OPTIONS = [
   { value: "top", label: "Grouped at the top" },
   { value: "hide", label: "Hidden" },
 ];
-// The per-chat cards, shared with the first-run setup (which leaves out the
-// link to the Agents panel).
-export function ChatDefaultsCards({
-  onOpenAgents,
-}: {
-  onOpenAgents?: () => void;
-}) {
-  return (
-    <>
-      <DefaultAgentCard onOpenAgents={onOpenAgents} />
-      <SettingsCard title="Default model, effort and permission">
-        <ChatDefaultsCard
-          title="Side chat"
-          description="Used when a side chat has no explicit choice."
-          kind="sideChat"
-        />
-        <ChatDefaultsCard
-          title="Project chat"
-          description="Used when a project chat has no explicit choice."
-          kind="projectChat"
-        />
-        <ChatDefaultsCard
-          title="Sub-agent"
-          description="Used when a sub-agent has no explicit choice."
-          kind="subAgent"
-        />
-        <ChatDefaultsCard
-          title="Task and normal chat"
-          description="Used when a task or regular chat has no explicit choice."
-          kind="taskChat"
-        />
-      </SettingsCard>
-    </>
-  );
-}
-
 export function ChatBehaviourCards() {
   const composeMode = usePreference("composeMode");
   const composerMaxRows = usePreference("composerMaxRows");
@@ -160,11 +122,7 @@ export function ChatBehaviourCards() {
   );
 }
 
-export default function ChatSettingsTab({
-  onOpenAgents,
-}: {
-  onOpenAgents?: () => void;
-}) {
+export default function ChatSettingsTab() {
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
   const handbackSummaries = usePreference("handbackSummaries");
@@ -173,7 +131,6 @@ export default function ChatSettingsTab({
   return (
     <VStack gap={5}>
       <ChatBehaviourCards />
-      <ChatDefaultsCards onOpenAgents={onOpenAgents} />
       <SettingsCard title="Handing a task back">
         <SettingsRow
           title="Summarise work when a task is handed back"

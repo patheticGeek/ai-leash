@@ -99,7 +99,7 @@ export default function FilesSettingsTab() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  label="Reset to VS Code's defaults"
+                  label="Reset"
                   isDisabled={isDefault}
                   onClick={() => save(DEFAULT_WATCHER_EXCLUDE)}
                 />

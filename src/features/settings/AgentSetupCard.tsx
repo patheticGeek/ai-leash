@@ -13,8 +13,8 @@ import { api, type DetectedAgentCli } from "../../lib/tauriApi";
 // same ids and commands as Rust's default registry, so adding one that was
 // deleted brings back exactly the preset), plus a way into adding a native /
 // OpenAI-compatible provider, with one button per kind so none needs a menu.
-// Shown in Settings > Agents, the first-run setup and, with no enabled agent,
-// on the new-thread screen.
+// Shown in Settings > Agents' Add ACP agent form, the first-run setup and,
+// with no enabled agent, on the new-thread screen.
 export type AddKind = "acp" | "ollama" | "openAiCompatible";
 
 // One button per kind, so none needs a menu.
@@ -50,6 +50,7 @@ export default function AgentSetupCard({
   onAdd,
   withButtons = true,
   hideAdded = false,
+  onAdded,
 }: {
   onAdd: (kind: AddKind) => void;
   // The add-by-kind buttons inside the card; off where they sit elsewhere.
@@ -57,6 +58,8 @@ export default function AgentSetupCard({
   // Leave out CLIs already added (Settings); the first-run setup keeps them,
   // marked Added.
   hideAdded?: boolean;
+  // Called once a detected CLI is added (Settings' Add ACP agent form closes).
+  onAdded?: () => void;
 }) {
   const backends = useBackends();
   const { data: clis = [] } = useQuery({
@@ -83,7 +86,7 @@ export default function AgentSetupCard({
             kind: "acp",
             launchCommand: cli.command,
           },
-    );
+    ).then(() => onAdded?.());
   }
 
   return (

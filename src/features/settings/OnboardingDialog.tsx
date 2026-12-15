@@ -24,7 +24,8 @@ import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import { useAppStore } from "@/store";
 import SplitColumns from "./SplitColumns";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
-import { ChatBehaviourCards, ChatDefaultsCards } from "./tabs/ChatSettingsTab";
+import { ChatBehaviourCards } from "./tabs/ChatSettingsTab";
+import { ChatDefaultsCards } from "./tabs/DefaultAgentCard";
 
 const STEPS = [
   { label: "Agents", subtitle: "Choose the agents you want to work with." },

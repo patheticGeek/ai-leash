@@ -55,7 +55,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Agents",
         icon: Bot,
         description:
-          "Providers and external agents the chat bar can pick from, and which one new chats start on.",
+          "Providers and external agents the chat bar can pick from, which one new chats start on, and the default model per chat type.",
       },
     ],
   },
@@ -67,7 +67,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Chat",
         icon: MessagesSquare,
         description:
-          "Default agent and model per chat type, the message box, and how turns fold.",
+          "The message box, how turns fold, handback summaries and the sidebar.",
       },
       {
         id: "fonts",
@@ -151,23 +151,16 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
       "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off",
   },
   {
-    title: "Default agent",
-    description: "The agent new conversations start with",
-    panel: "agents",
-    icon: Bot,
-    keywords: "default backend make default",
-  },
-  {
     title: "Default backend",
     description: "The agent a new chat starts on unless you pick another",
-    panel: "chat",
+    panel: "agents",
     icon: Bot,
-    keywords: "default agent new chats",
+    keywords: "default agent new chats make default",
   },
   {
     title: "Default model per chat type",
     description: "Model, effort, mode and permission for each kind of chat",
-    panel: "chat",
+    panel: "agents",
     icon: Bot,
     row: "Default model, effort and permission",
     keywords:
