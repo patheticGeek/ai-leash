@@ -104,6 +104,7 @@ export default function SubAgentChatTab({
   return (
     <VStack xstyle={styles.fill}>
       <ChatEntryList
+        cacheKey={subSessionId}
         entries={entries}
         leading={
           <ChatSystemMessage

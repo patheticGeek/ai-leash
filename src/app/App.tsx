@@ -16,7 +16,6 @@ import { SidebarShell, SidePanelRegion } from "./ShellRegions";
 // `GlobalSubscriptions` and each resizable pane's width in the component
 // that draws the pane (`ShellRegions`).
 function App() {
-  const viewEpoch = useAppStore((s) => s.viewEpoch);
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   const initializeStartupSession = useAppStore(
     (s) => s.initializeStartupSession,
@@ -71,10 +70,11 @@ function App() {
             height="fill"
             content={
               <LayoutContent padding={0} isScrollable={false}>
-                {/* Per switch, not per id: a new thread getting its id on its
-                    first message must not remount the panel — see
-                    `viewEpoch`. */}
-                <CenterPanel key={viewEpoch} />
+                {/* Not remounted per conversation: only its chat is
+                    (`TabContentHost` keys that portal on `viewEpoch`), and
+                    rebuilding the tab strip and band too cost every switch
+                    a full restyle of them for nothing. */}
+                <CenterPanel />
               </LayoutContent>
             }
             // Closed (Ctrl+J or the centre band's toggle), the chat takes

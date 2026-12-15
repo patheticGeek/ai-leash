@@ -266,19 +266,20 @@ button with a down arrow appears just above the message box to jump back
 down. While there is more transcript scrolled away above, its top edge fades
 out under the tab strip.
 
-A long conversation opens with only its latest 40 rows (a message, or one
-agent turn) laid out. Scrolling up to within a screen of the top lays out
-the next 40 above, keeping what you were reading where it was, and at most
-120 rows are laid out at once: reading further back unmounts rows far below,
-and scrolling down mounts them again. So a chat of thousands of messages
-opens and scrolls like a short one. While you're following the end, what's
-laid out is trimmed back to the latest rows as new ones arrive, and the
-scroll-to-bottom button (or sending a message) goes back to the latest page.
-(`useRowWindow` in `ChatEntryList.tsx`. A page is rendered as a React
-transition, so scrolling keeps painting meanwhile. WebKit has no scroll
-anchoring, so the hook keeps an element on screen in place itself, also
-through the new rows' late layout changes for the next 60 frames. The whole
-history is still loaded; only the rendering is windowed.)
+The whole transcript is loaded and scrollable, however long: the scrollbar
+spans all of it, and you can scroll or drag straight to its first message.
+Only the rows (a message, or one agent turn) on screen and a few either
+side are rendered; the rest are blank space of their height. So a chat of
+thousands of messages opens and scrolls like a short one. A row not seen
+yet takes an estimated height from its text until it's first shown and
+measured. When rows above what you're reading change height that way, the
+view moves with them, so what you're reading stays put. Each chat's
+measured heights are remembered (for the 50 most recently opened), so
+reopening one lays it out at its real size from the first frame.
+(`useVirtualRows` in `hooks/useVirtualRows.ts`, over
+`@tanstack/virtual-core`, driving the rows of `ChatEntryList.tsx` between
+two spacers so the list's own gap still spaces them; following the end
+stays `useStickToEnd`'s.)
 
 ## Choose who answers
 

@@ -121,6 +121,11 @@ export function useStickToEnd<
     const observer = new ResizeObserver(follow);
     observer.observe(viewport);
     observer.observe(content);
+    // At the end from the start, not only once the observer first reports:
+    // a virtualized list (`useVirtualRows`, whose own layout effects run
+    // after this one) reads the scroll position when it mounts, and would
+    // otherwise render the rows at the top for one pass first.
+    follow();
 
     viewport.addEventListener("scroll", onScroll, { passive: true });
     viewport.addEventListener("wheel", onWheel, { passive: true });

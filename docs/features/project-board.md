@@ -385,6 +385,16 @@ a click still opens the card; `closestCorners`; one `SortableContext`
 per column or lane cell). The card being dragged stays in place as the
 template's ghost, and `DragOverlay` shows a copy on `elevation="high"`.
 
+Showing the board again after a chat switch costs mostly WebKit
+restyling every element it has, so the board keeps that count down. A
+card leaves out its actions menu and its buttons' tooltips until the
+pointer first enters it or focus reaches it (`isLive` in `TaskCard.tsx`;
+Astryx renders both even while closed, half a card's elements), showing
+a plain `…` button that looks the same in the meantime. The board's
+dialogs mount when first opened (`useHasOpened`) and stay mounted so they
+can animate shut. A recently opened board stays mounted across chat
+switches, like a chat (see [UI shell](./ui-shell.md)).
+
 The project chat's tab is its own kind, `projectchat`
 (`ProjectChatTab.tsx`): a keep-mounted `ChatPanel` for the board chat,
 compact while it's in the side panel. `isPinnedTab` keeps it (and the

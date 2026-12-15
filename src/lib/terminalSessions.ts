@@ -15,6 +15,7 @@ import { terminalKeyFilter } from "./shortcuts";
 import { api, type TerminalStatus } from "./tauriApi";
 import { terminalTheme } from "./terminalTheme";
 import { watchTerminalSize } from "./watchTerminalSize";
+import { hoistXtermStyles } from "./xtermStyles";
 
 // Every interactive terminal tab's xterm and shell, by tab id, kept here
 // rather than in `TerminalPanel` so they outlive the component: switching
@@ -130,6 +131,7 @@ function createSession(
   // never overwrites its saved output with an empty one.
   let dirty = false;
   term.open(container);
+  hoistXtermStyles(term);
   // Ctrl+K (the command palette) goes to the app, not the shell.
   term.attachCustomKeyEventHandler(terminalKeyFilter);
   fit.fit();

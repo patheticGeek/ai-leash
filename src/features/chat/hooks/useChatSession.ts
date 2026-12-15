@@ -160,7 +160,7 @@ export function useChatSession(
   const setDraftSelection = useAppStore((s) => s.setDraftSelection);
 
   // Read once at mount (this component remounts per conversation, via
-  // `App.tsx`'s `key={viewEpoch}`), then this conversation's own
+  // `TabContentHost`'s per-switch portal key), then this conversation's own
   // source of truth — picking something here never changes another one.
   const [selection, setSelection] = useState(() => initialSelection(sessionId));
   const { backendId, model, effort, agentMode } = selection;

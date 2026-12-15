@@ -18,7 +18,7 @@ export function useSessionPermissions(
   // Ask/Bypass permission mode — see `setPermissionMode`'s doc comment in
   // the store. Enforcement is backend-side and in-memory only, so this
   // pushes whatever's already stored down to it once per mount (the panel
-  // remounts per conversation — see `App.tsx`'s `key={viewEpoch}`) to
+  // remounts per conversation — see `TabContentHost`'s portal key) to
   // restore it after an app restart. A still-unsent new thread (`sessionId`
   // null) keeps its pick in `draft.permissionMode` and tells the backend
   // nothing until its first message (`promoteDraft` carries it over).
