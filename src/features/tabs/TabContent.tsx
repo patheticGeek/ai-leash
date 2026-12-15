@@ -124,8 +124,8 @@ export function TabContentHost() {
               TAB_KINDS[tab.kind].render(tab)
             ),
             tabElement(tab.id),
-            // The primary chat restarts per conversation switch, as it did
-            // under `CenterPanel`'s `key={viewEpoch}` — not per id, so a new
+            // The primary chat restarts per conversation switch (bumping
+            // `viewEpoch`) — not per id, so a new
             // thread getting its id on its first message doesn't remount it.
             // Same for a project's chat tab, whose id every board shares.
             tab.kind === "primary" || tab.kind === "projectchat"

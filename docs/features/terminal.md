@@ -176,7 +176,17 @@ another one.
   element to its container, so its unmounting on a conversation switch
   leaves both running. `disposeTerminalSession` ends one; the store calls it
   (through `endTerminalTabs`) when a tab is closed, its conversation
-  deleted, or an unsent new thread is left.
+  deleted, or an unsent new thread is left. An Action tab's xterm is kept
+  the same way, in `actionTerminals.ts` keyed by checkout and Action, so
+  switching back to a chat with one open doesn't build a new xterm (`open`
+  plus the first `fit` take 400-600 ms in WebKitGTK). It follows its run's
+  output while off screen. Since the process isn't the terminal's, the
+  least recently shown are dropped past eight, not on tab close.
+- Right after `open`, `hoistXtermStyles` (`xtermStyles.ts`) moves the
+  `<style>` elements xterm keeps inside its own element into `<head>`.
+  Their rules are scoped by class, so they still apply. Left inside, every
+  re-attach of a kept terminal re-inserted three stylesheets and WebKit
+  restyled the whole app for it, 130-250 ms per conversation switch.
 - A terminal's shell starts the first time its tab is on screen and its
   size has held still for a moment (`START_SETTLE_MS`), at that size, not at
   xterm's 80x24 default. And while a program has the cursor saved (ESC 7 or
@@ -192,7 +202,7 @@ another one.
   the drag pauses. A hidden tab being shown is refitted at once, a hidden one
   (no size) isn't refitted, and `pty_resize` is only sent when the size in
   cells actually changed, in both `terminalSessions.ts` and
-  `ActionTerminalTab.tsx`.
+  `actionTerminals.ts`.
 - A terminal tab's output (`pty://{id}/data`) is batched in `pty.rs`
   (`batch_output`): a chunk after a quiet spell goes out at once, so typing
   echoes without delay, and anything arriving within 16 ms of the last
