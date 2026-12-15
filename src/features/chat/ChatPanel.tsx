@@ -441,6 +441,7 @@ export default function ChatPanel({
           <VStack ref={transcriptRef} xstyle={styles.transcript}>
             <UiSendContext.Provider value={uiSend}>
               <ChatEntryList
+                cacheKey={sessionId ?? undefined}
                 entries={entries}
                 leading={leading}
                 emptyState={emptyState}

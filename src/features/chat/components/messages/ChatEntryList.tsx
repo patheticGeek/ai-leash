@@ -9,7 +9,6 @@ import * as stylex from "@stylexjs/stylex";
 import {
   type ReactNode,
   type RefObject,
-  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -19,6 +18,7 @@ import {
 } from "react";
 import { usePreference } from "@/data/preferences";
 import { type Flag, useAtEnd, useStickToEnd } from "@/hooks/useStickToEnd";
+import { useVirtualRows } from "@/hooks/useVirtualRows";
 import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import type { PanelEntry } from "../../chatStreams";
@@ -44,27 +44,81 @@ import WorkSummary from "./WorkSummary";
 // The messages themselves stay at `ChatMessageList`'s balanced density.
 const COLUMN_WIDTH = 800;
 
-// How many rows (a user message, an agent turn, …) of a transcript are
-// mounted at first; scrolling near the top mounts this many more at a time.
-// A long chat (thousands of messages) would otherwise lay out and parse the
-// Markdown of every one of them when it opens and on every streamed chunk.
-const PAGE_ROWS = 40;
-// How close (in viewport heights) to the top of what's mounted the view has
-// to be before older rows are mounted above it.
-const REVEAL_MARGIN = 1;
-// For how many frames after older rows are mounted their late layout changes
-// are still compensated for, so what you were reading stays put. Frames, not
-// milliseconds: a window WebKit isn't painting (in the background) gets no
-// frames, and the changes only land once it paints again.
-const ANCHOR_SETTLE_FRAMES = 60;
-// The most rows mounted at once while reading back through a long chat.
-const MAX_ROWS = 3 * PAGE_ROWS;
+// Each chat's measured row heights, by row key, kept across switches (and
+// for chats not open): reopening a chat then lays its unrendered rows out
+// at their real heights, so the scrollbar is right from the first frame.
+// The most recently opened `MAX_CACHED_CHATS` are kept.
+const rowHeights = new Map<string, Map<string, number>>();
+const MAX_CACHED_CHATS = 50;
 
-interface RowRange {
-  firstKey: number | null;
-  lastKey: number | null;
+function heightsFor(cacheKey: string | undefined): Map<string, number> {
+  if (cacheKey === undefined) return new Map();
+  let heights = rowHeights.get(cacheKey);
+  if (heights) {
+    rowHeights.delete(cacheKey);
+  } else {
+    heights = new Map();
+    if (rowHeights.size >= MAX_CACHED_CHATS) {
+      const oldest = rowHeights.keys().next().value;
+      if (oldest !== undefined) rowHeights.delete(oldest);
+    }
+  }
+  rowHeights.set(cacheKey, heights);
+  return heights;
 }
-const FOLLOW_END: RowRange = { firstKey: null, lastKey: null };
+
+// The list's gap between rows, per density, read from the rendered list
+// (it's a theme token) the first time one is shown; a guess until then.
+const listGaps: Partial<Record<"compact" | "balanced", number>> = {};
+const GAP_GUESS = 16;
+
+// One rendered line of prose, and roughly how many characters fit on one,
+// for estimating rows not yet seen. Only a starting point: a row is measured
+// the first time it's rendered, and the view is kept in place as it is.
+const LINE = 24;
+const CHARS_PER_LINE = 90;
+// A one-line row: a folded turn's summary, a tool call, a notice.
+const COMPACT_ROW = 40;
+// A message's chrome around its text: padding, its footer.
+const MESSAGE_CHROME = 48;
+
+function textHeight(text: string): number {
+  return LINE * Math.max(1, Math.ceil(text.length / CHARS_PER_LINE));
+}
+
+function estimateItem(item: RenderItem, entries: PanelEntry[]): number {
+  if (item.kind !== "single") return COMPACT_ROW;
+  const entry = entries[item.index];
+  return entry?.kind === "text"
+    ? MESSAGE_CHROME + textHeight(entry.content)
+    : COMPACT_ROW;
+}
+
+// What the transcript's virtual rows are: its leading line and system
+// prompt, a `Row` each, and the running turn's "Working for" line when it
+// starts a message of its own.
+type Slot =
+  | { kind: "leading"; key: string }
+  | { kind: "prompt"; key: string }
+  | { kind: "row"; key: string; row: Row; r: number }
+  | { kind: "working"; key: string };
+
+function estimateSlot(slot: Slot, entries: PanelEntry[]): number {
+  switch (slot.kind) {
+    case "leading":
+    case "prompt":
+    case "working":
+      return COMPACT_ROW;
+    case "row": {
+      const { row } = slot;
+      if (row.kind === "system") return COMPACT_ROW;
+      if (row.kind !== "assistant") return estimateItem(row.item, entries);
+      let height = 0;
+      for (const item of row.items) height += estimateItem(item, entries);
+      return height;
+    }
+  }
+}
 
 const styles = stylex.create({
   root: {
@@ -85,9 +139,9 @@ const styles = stylex.create({
     overflowY: "auto",
     overflowX: "hidden",
     overscrollBehavior: "contain",
-    // Mounting older rows above the view keeps its place by hand
-    // (`ChatEntryList`); the browser's own scroll anchoring (Chromium's;
-    // WebKit has none) would adjust for it a second time.
+    // Rows above the view changing height keep its place through the
+    // virtualizer (`useVirtualRows`); the browser's own scroll anchoring
+    // (Chromium's; WebKit has none) would adjust for it a second time.
     overflowAnchor: "none",
     contain: "content",
   },
@@ -185,229 +239,6 @@ function LatestButton({
   );
 }
 
-// Which of `rows` are mounted: `start` up to `end`. Only the last
-// `PAGE_ROWS` at first; scrolling to within `REVEAL_MARGIN` screens of the
-// top of what's mounted mounts another page above, keeping the view where it
-// was. At most `MAX_ROWS` are mounted at once: reading further up unmounts
-// rows far below (which doesn't move the view), and scrolling back down
-// mounts them again, page by page. While the view follows the end, what's
-// mounted is trimmed back to the last page as new rows arrive. Both ends are
-// remembered by key (the first entry's index of the row, stable as `entries`
-// only grows), not by count, so rows arriving while you read further up
-// don't shift what's mounted. `jumpToEnd` (the Latest button, sending a
-// message) mounts the last page again and follows the end.
-function useRowWindow(
-  rows: Row[],
-  viewportRef: RefObject<HTMLElement | null>,
-  contentRef: RefObject<HTMLElement | null>,
-  isStuck: () => boolean,
-  stick: () => void,
-) {
-  // `lastKey` null: through the end.
-  const [range, setRange] = useState<RowRange>(FOLLOW_END);
-  const { firstKey, lastKey } = range;
-  let start =
-    firstKey === null ? -1 : rows.findIndex((r) => Number(r.key) >= firstKey);
-  if (start === -1) start = Math.max(0, rows.length - PAGE_ROWS);
-  let end =
-    lastKey === null ? -1 : rows.findIndex((r) => Number(r.key) > lastKey);
-  if (end === -1 || end <= start) end = rows.length;
-  const keyAt = (i: number) => Number(rows[i].key);
-  const startKey = rows.length > 0 ? keyAt(start) : null;
-  const trimKey =
-    end === rows.length && rows.length - start > 2 * PAGE_ROWS
-      ? keyAt(rows.length - PAGE_ROWS)
-      : null;
-  // The ranges one page further up and further down, if there's more there.
-  let older: RowRange | null = null;
-  if (start > 0) {
-    const from = Math.max(0, start - PAGE_ROWS);
-    older = {
-      firstKey: keyAt(from),
-      lastKey: end - from > MAX_ROWS ? keyAt(from + MAX_ROWS - 1) : lastKey,
-    };
-  }
-  let newer: RowRange | null = null;
-  if (end < rows.length) {
-    const to = Math.min(rows.length, end + PAGE_ROWS);
-    newer = {
-      firstKey: to - start > MAX_ROWS ? keyAt(to - MAX_ROWS) : firstKey,
-      lastKey: to === rows.length ? null : keyAt(to - 1),
-    };
-  }
-  const windowKey = `${startKey}:${end === rows.length ? "end" : keyAt(end)}`;
-
-  // Pin the window's start once there's something to show, and trim it
-  // while following the end.
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    const overflows =
-      !!viewport && viewport.scrollHeight > 2 * viewport.clientHeight;
-    if (trimKey !== null && overflows && isStuck()) {
-      setRange({ firstKey: trimKey, lastKey: null });
-    } else if (firstKey === null && startKey !== null) {
-      setRange((r) => ({ ...r, firstKey: startKey }));
-    }
-  }, [trimKey, startKey, firstKey, isStuck, viewportRef]);
-
-  // What was on screen when rows above it were about to be mounted or
-  // unmounted: an element in a row that stays, and where it sat in the
-  // viewport. Once the rows above have changed, the view is scrolled so it
-  // sits there again — and again whenever the content resizes in the next
-  // frames (code blocks and images in new rows settle after their first
-  // layout). WebKit has no scroll anchoring of its own to do this.
-  const anchor = useRef<{
-    el: Element;
-    top: number;
-    // Still waiting for the rows above to change (not yet settling).
-    isPending: boolean;
-    ownTop: number | null;
-  } | null>(null);
-  // A range change asked for and not yet committed: no second one until it is.
-  const isChanging = useRef(false);
-  const plan = useRef({ older, newer, firstKey });
-  useLayoutEffect(() => {
-    plan.current = { older, newer, firstKey };
-  });
-
-  const setAnchor = useCallback(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    // Something inside a row, below the top of what's mounted: a point on
-    // the list's padding or gaps hits a container that starts at that top
-    // instead, which doesn't move when rows are mounted above it.
-    const box = viewport.getBoundingClientRect();
-    const contentTop = contentRef.current?.getBoundingClientRect().top ?? 0;
-    let el: Element | null = null;
-    for (let y = 40; y < box.height && !el; y += 40) {
-      const hit = document.elementFromPoint(
-        box.left + box.width / 2,
-        box.top + y,
-      );
-      if (
-        hit &&
-        viewport.contains(hit) &&
-        hit.getBoundingClientRect().top > contentTop + 1
-      ) {
-        el = hit;
-      }
-    }
-    anchor.current = el
-      ? {
-          el,
-          top: el.getBoundingClientRect().top,
-          isPending: true,
-          ownTop: null,
-        }
-      : null;
-  }, [viewportRef, contentRef]);
-
-  // Mounts a page above or below if the view is within `REVEAL_MARGIN`
-  // screens of that edge of what's mounted.
-  const reveal = useCallback(() => {
-    const viewport = viewportRef.current;
-    // Hidden (no size): nothing is on screen to reveal more around.
-    if (!viewport || viewport.clientHeight === 0 || isChanging.current) {
-      return;
-    }
-    const margin = viewport.clientHeight * REVEAL_MARGIN;
-    const { older, newer, firstKey } = plan.current;
-    const below =
-      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
-    let next: RowRange | null = null;
-    if (older && viewport.scrollTop <= margin) next = older;
-    else if (newer && below <= margin) next = newer;
-    if (!next) return;
-    // Rows above the view change (a page mounted above, or unmounted to make
-    // room for one below): keep the view's place.
-    if (next.firstKey !== firstKey) setAnchor();
-    else anchor.current = null;
-    isChanging.current = true;
-    // A transition: React renders the new page in slices, so the view keeps
-    // scrolling and painting meanwhile instead of freezing until it's done.
-    startTransition(() => setRange(next));
-  }, [viewportRef, setAnchor]);
-
-  // Puts the anchor back where it was; true while it's still worth doing.
-  const keepAnchor = useCallback(() => {
-    const viewport = viewportRef.current;
-    const a = anchor.current;
-    if (!viewport || !a) return false;
-    if (!a.el.isConnected) {
-      anchor.current = null;
-      return false;
-    }
-    const shift = a.el.getBoundingClientRect().top - a.top;
-    if (Math.abs(shift) >= 0.5) {
-      viewport.scrollTop += shift;
-      a.ownTop = viewport.scrollTop;
-    }
-    return true;
-  }, [viewportRef]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `windowKey` is the trigger — it changes when what's mounted does
-  useLayoutEffect(() => {
-    isChanging.current = false;
-    const viewport = viewportRef.current;
-    const content = contentRef.current;
-    const a = anchor.current;
-    if (a?.isPending && keepAnchor()) {
-      a.isPending = false;
-      if (content) {
-        const observer = new ResizeObserver(() => {
-          if (anchor.current !== a || !keepAnchor()) observer.disconnect();
-        });
-        observer.observe(content);
-        const settle = (framesLeft: number) => {
-          if (anchor.current !== a) return observer.disconnect();
-          if (framesLeft > 0) {
-            requestAnimationFrame(() => settle(framesLeft - 1));
-            return;
-          }
-          observer.disconnect();
-          anchor.current = null;
-        };
-        requestAnimationFrame(() => settle(ANCHOR_SETTLE_FRAMES));
-      }
-    } else if (a?.isPending) {
-      anchor.current = null;
-    }
-    // Too little mounted to scroll at all: there'd be no scroll to reveal
-    // more on, so keep going until there is (or nothing's left).
-    if (
-      viewport &&
-      viewport.clientHeight > 0 &&
-      viewport.scrollHeight <= viewport.clientHeight
-    ) {
-      reveal();
-    }
-  }, [windowKey, viewportRef, contentRef, reveal, keepAnchor]);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    const onScroll = () => {
-      // The user scrolling — while the page is still rendering, or while the
-      // anchor is kept after — moves it with them.
-      const a = anchor.current;
-      if (a && (a.isPending || viewport.scrollTop !== a.ownTop)) {
-        a.top = a.el.getBoundingClientRect().top;
-      }
-      reveal();
-    };
-    viewport.addEventListener("scroll", onScroll, { passive: true });
-    return () => viewport.removeEventListener("scroll", onScroll);
-  }, [viewportRef, reveal]);
-
-  const jumpToEnd = useCallback(() => {
-    anchor.current = null;
-    setRange((r) => (r.lastKey === null ? r : FOLLOW_END));
-    stick();
-  }, [stick]);
-
-  return { start, end, jumpToEnd };
-}
-
 // Sending a message always jumps to the bottom and resumes following, even if
 // the transcript was scrolled up.
 function useStickOnUserMessage(entries: PanelEntry[], stick: () => void) {
@@ -429,6 +260,11 @@ export interface ChatEntryListProps {
    * whole width at compact density instead of the centred column.
    */
   isCompact?: boolean;
+  /**
+   * Whose transcript this is (a session id), to remember its rows' heights
+   * across switches. Without one they're measured afresh each mount.
+   */
+  cacheKey?: string;
   entries: PanelEntry[];
   // Top-level-conversation-only (the system prompt line) — optional so a
   // caller with no such concept (`SubAgentChatTab.tsx`) needn't pass it.
@@ -479,6 +315,7 @@ export default function ChatEntryList({
   onRetry = noop,
   allowRetry = true,
   isCompact = false,
+  cacheKey,
 }: ChatEntryListProps) {
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const { copy, copiedKey: copiedIndex } = useCopyToClipboard<number>();
@@ -501,7 +338,7 @@ export default function ChatEntryList({
   const retry = useCallback(() => retryRef.current(), []);
   // Following the end — including the initial jump there — and whether to
   // offer the scroll-to-bottom button are `useStickToEnd`'s.
-  const { viewportRef, contentRef, stick, isStuck, atEnd } = useStickToEnd();
+  const { viewportRef, contentRef, stick, atEnd } = useStickToEnd();
   const isScrolledFromTop = useScrolledFromTop(viewportRef);
 
   const items = useMemo(
@@ -573,14 +410,7 @@ export default function ChatEntryList({
   }
 
   const rows = useMemo(() => toRows(entries, items), [entries, items]);
-  const { start, end, jumpToEnd } = useRowWindow(
-    rows,
-    viewportRef,
-    contentRef,
-    isStuck,
-    stick,
-  );
-  useStickOnUserMessage(entries, jumpToEnd);
+  useStickOnUserMessage(entries, stick);
   const working = sending ? (
     <WorkingForIndicator
       hasActivity={hasTurnActivity(entries)}
@@ -590,6 +420,99 @@ export default function ChatEntryList({
   // The running turn's line goes at the end of its assistant message, or
   // starts one if the agent hasn't produced anything yet.
   const workingInLastRow = rows[rows.length - 1]?.kind === "assistant";
+
+  const slots = useMemo(() => {
+    const list: Slot[] = [];
+    if (leading) list.push({ kind: "leading", key: "leading" });
+    if (systemPrompt) list.push({ kind: "prompt", key: "prompt" });
+    rows.forEach((row, r) => {
+      list.push({ kind: "row", key: row.key, row, r });
+    });
+    if (sending && !workingInLastRow) {
+      list.push({ kind: "working", key: "working" });
+    }
+    return list;
+  }, [leading, systemPrompt, rows, sending, workingInLastRow]);
+
+  const density = isCompact ? "compact" : "balanced";
+  const [gap, setGap] = useState(() => listGaps[density] ?? GAP_GUESS);
+  const [heights] = useState(() => heightsFor(cacheKey));
+  const {
+    items: shown,
+    before,
+    after,
+    measureRow,
+  } = useVirtualRows(viewportRef, {
+    count: slots.length,
+    getItemKey: (i) => slots[i].key,
+    estimateSize: (i) =>
+      heights.get(slots[i].key) ?? estimateSlot(slots[i], entries),
+    gap,
+    onMeasured: (key, size) => heights.set(key, size),
+  });
+  // The list's real gap, once it's on screen (see `listGaps`).
+  useLayoutEffect(() => {
+    const list = contentRef.current?.querySelector('[role="log"] > *');
+    if (!list) return;
+    const measured = Number.parseFloat(getComputedStyle(list).rowGap);
+    if (Number.isNaN(measured)) return;
+    listGaps[density] = measured;
+    if (measured !== gap) setGap(measured);
+  });
+
+  function renderSlot(slot: Slot, index: number): ReactNode {
+    switch (slot.kind) {
+      case "leading":
+        return (
+          <VStack key={slot.key} data-index={index} ref={measureRow}>
+            {leading}
+          </VStack>
+        );
+      case "prompt":
+        return (
+          <VStack key={slot.key} data-index={index} ref={measureRow}>
+            {systemPrompt && <SystemPromptRow systemPrompt={systemPrompt} />}
+          </VStack>
+        );
+      case "working":
+        return (
+          <ChatMessage
+            key={slot.key}
+            sender="assistant"
+            data-index={index}
+            ref={measureRow}
+          >
+            {working}
+          </ChatMessage>
+        );
+      case "row": {
+        const { row, r } = slot;
+        const sender =
+          row.kind === "assistant"
+            ? "assistant"
+            : row.kind === "system"
+              ? "system"
+              : "user";
+        return (
+          <ChatMessage
+            key={row.key}
+            sender={sender}
+            data-index={index}
+            ref={measureRow}
+          >
+            {row.kind === "assistant" ? (
+              <>
+                {row.items.map(renderItem)}
+                {workingInLastRow && r === rows.length - 1 && working}
+              </>
+            ) : (
+              renderItem(row.item)
+            )}
+          </ChatMessage>
+        );
+      }
+    }
+  }
 
   // The empty and error states centre in the list (its `emptyState`); the
   // loading skeleton is rendered as content instead, so the list's bottom
@@ -641,42 +564,17 @@ export default function ChatEntryList({
             {loading ??
               (state === null ? (
                 <>
-                  {start === 0 && leading}
-                  {start === 0 && systemPrompt && (
-                    <SystemPromptRow systemPrompt={systemPrompt} />
+                  {before > 0 && <VStack aria-hidden height={before} />}
+                  {shown.map((item) =>
+                    renderSlot(slots[item.index], item.index),
                   )}
-                  {rows.slice(start, end).map((row, n) => {
-                    const r = start + n;
-                    if (row.kind === "user" || row.kind === "incoming") {
-                      return (
-                        <ChatMessage key={row.key} sender="user">
-                          {renderItem(row.item)}
-                        </ChatMessage>
-                      );
-                    }
-                    if (row.kind === "system") {
-                      return (
-                        <ChatMessage key={row.key} sender="system">
-                          {renderItem(row.item)}
-                        </ChatMessage>
-                      );
-                    }
-                    return (
-                      <ChatMessage key={row.key} sender="assistant">
-                        {row.items.map(renderItem)}
-                        {workingInLastRow && r === rows.length - 1 && working}
-                      </ChatMessage>
-                    );
-                  })}
-                  {working && !workingInLastRow && (
-                    <ChatMessage sender="assistant">{working}</ChatMessage>
-                  )}
+                  {after > 0 && <VStack aria-hidden height={after} />}
                 </>
               ) : null)}
           </ChatMessageList>
         </VStack>
       </VStack>
-      <LatestButton atEnd={atEnd} onClick={jumpToEnd} />
+      <LatestButton atEnd={atEnd} onClick={stick} />
     </VStack>
   );
 }
