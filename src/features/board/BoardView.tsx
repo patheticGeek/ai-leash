@@ -70,6 +70,7 @@ import {
   TASK_STATUSES,
   useBoard,
 } from "../../data/board";
+import { useHasOpened } from "../../hooks/useHasOpened";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { api, type Epic, type Task, type TaskStatus } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
@@ -493,6 +494,14 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState<Task | null>(null);
   const [starting, setStarting] = useState<Task | null>(null);
+  // The dialogs mount when first opened (`useHasOpened`).
+  const hasOpened = {
+    newTask: useHasOpened(editing?.kind === "new"),
+    details: useHasOpened(editing?.kind === "details"),
+    start: useHasOpened(starting !== null),
+    settings: useHasOpened(settingsOpen),
+    epics: useHasOpened(epicsOpen),
+  };
   const [collapsedLanes, setCollapsedLanes] = useState(readCollapsedLanes);
   const laneId = (lane: Lane) => `${projectRoot}\n${lane.key}`;
   const toggleLane = (lane: Lane) =>
@@ -1029,45 +1038,55 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
           </LayoutContent>
         }
       />
-      <NewTaskDialog
-        open={editing?.kind === "new"}
-        onOpenChange={(open) => !open && setEditing(null)}
-        projectRoot={projectRoot}
-        epics={epics}
-        status={editing?.kind === "new" ? editing.status : undefined}
-        epicId={editing?.kind === "new" ? editing.epicId : undefined}
-        sharedCheckout={sharedCheckout}
-        onStartFailed={(message) =>
-          setBoardError({ title: "Couldn't start the task", message })
-        }
-      />
-      <TaskDetailsDialog
-        task={
-          editing?.kind === "details"
-            ? (tasks.find((t) => t.id === editing.taskId) ?? null)
-            : null
-        }
-        onClose={() => setEditing(null)}
-        projectRoot={projectRoot}
-        epics={epics}
-        sharedCheckout={sharedCheckout}
-        onFinish={(task) => finish(task, null)}
-      />
-      <StartTaskDialog task={starting} onClose={() => setStarting(null)} />
+      {hasOpened.newTask && (
+        <NewTaskDialog
+          open={editing?.kind === "new"}
+          onOpenChange={(open) => !open && setEditing(null)}
+          projectRoot={projectRoot}
+          epics={epics}
+          status={editing?.kind === "new" ? editing.status : undefined}
+          epicId={editing?.kind === "new" ? editing.epicId : undefined}
+          sharedCheckout={sharedCheckout}
+          onStartFailed={(message) =>
+            setBoardError({ title: "Couldn't start the task", message })
+          }
+        />
+      )}
+      {hasOpened.details && (
+        <TaskDetailsDialog
+          task={
+            editing?.kind === "details"
+              ? (tasks.find((t) => t.id === editing.taskId) ?? null)
+              : null
+          }
+          onClose={() => setEditing(null)}
+          projectRoot={projectRoot}
+          epics={epics}
+          sharedCheckout={sharedCheckout}
+          onFinish={(task) => finish(task, null)}
+        />
+      )}
+      {hasOpened.start && (
+        <StartTaskDialog task={starting} onClose={() => setStarting(null)} />
+      )}
       {finishDialog}
-      <BoardSettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        projectRoot={projectRoot}
-        board={board}
-        sharedCheckout={sharedCheckout}
-      />
-      <EpicsDialog
-        open={epicsOpen}
-        onOpenChange={setEpicsOpen}
-        projectRoot={projectRoot}
-        epics={epics}
-      />
+      {hasOpened.settings && (
+        <BoardSettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          projectRoot={projectRoot}
+          board={board}
+          sharedCheckout={sharedCheckout}
+        />
+      )}
+      {hasOpened.epics && (
+        <EpicsDialog
+          open={epicsOpen}
+          onOpenChange={setEpicsOpen}
+          projectRoot={projectRoot}
+          epics={epics}
+        />
+      )}
     </>
   );
 }
