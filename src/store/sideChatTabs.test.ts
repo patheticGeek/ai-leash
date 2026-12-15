@@ -27,6 +27,7 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
 });
 vi.mock("../data/conversationHistory", () => ({
   PRESS_REUSE_MS: 1000,
+  needsHistoryPrefetch: () => true,
   forgetPrefetchedConversationHistory: vi.fn(),
   prefetchConversationHistory: vi.fn(() => Promise.resolve()),
 }));
@@ -34,6 +35,7 @@ vi.mock("../data/conversationHistory", () => ({
 import type { ConversationSummary } from "../lib/tauriApi";
 
 const { useAppStore } = await import("./index");
+const { KEPT_CHATS } = await import("./conversationSlice");
 const {
   PRIMARY_CHAT_TAB,
   PROJECT_CHAT_TAB,
@@ -187,6 +189,29 @@ describe("the primary tab", () => {
       });
       setProjectRoot.mockClear();
       setConversationRoot.mockClear();
+    });
+
+    it("keeps the most recently opened chats, newest first, not boards", async () => {
+      setConversations(() => [
+        conversation("chat"),
+        conversation("other"),
+        conversation("new"),
+        { ...conversation("board"), role: "project" },
+        ...Array.from({ length: KEPT_CHATS }, (_, i) => conversation(`c${i}`)),
+      ]);
+      useAppStore.setState({ keptChats: [] });
+      const open = useAppStore.getState().openConversation;
+      await open("other");
+      await open("new");
+      await open("other");
+      await open("board");
+      expect(useAppStore.getState().keptChats).toEqual(["other", "new"]);
+
+      for (let i = 0; i < KEPT_CHATS; i++) await open(`c${i}`);
+      const kept = useAppStore.getState().keptChats;
+      expect(kept).toHaveLength(KEPT_CHATS);
+      expect(kept[0]).toBe(`c${KEPT_CHATS - 1}`);
+      expect(kept).not.toContain("other");
     });
 
     it("marks the chat being switched to at once, and clears it once shown", async () => {

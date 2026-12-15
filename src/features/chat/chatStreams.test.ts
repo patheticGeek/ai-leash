@@ -28,6 +28,7 @@ vi.mock("../../lib/tauriApi", () => ({
 vi.mock("../../data/conversationHistory", () => ({
   getPrefetchedConversationHistory: vi.fn(() => undefined),
   forgetPrefetchedConversationHistory: vi.fn(),
+  setLiveStreamCheck: vi.fn(),
 }));
 vi.mock("../../store", () => ({
   useAppStore: {

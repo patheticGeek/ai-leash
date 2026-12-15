@@ -74,6 +74,7 @@ import {
 } from "react";
 import { STATUS_LABELS, useBoard } from "../data/board";
 import {
+  needsHistoryPrefetch,
   PRESS_REUSE_MS,
   prefetchConversationHistory,
 } from "../data/conversationHistory";
@@ -687,7 +688,7 @@ const ConversationRow = memo(function ConversationRow({
   // Start reading the transcript on press, ahead of the click (see
   // `PRESS_REUSE_MS`). Not the open chat's: it's already on screen.
   const onPointerDown = () => {
-    if (!isSelected) {
+    if (!isSelected && needsHistoryPrefetch(conversation.id)) {
       prefetchConversationHistory(conversation.id, PRESS_REUSE_MS).catch(
         () => {},
       );

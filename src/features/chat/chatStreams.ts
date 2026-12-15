@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   forgetPrefetchedConversationHistory,
   getPrefetchedConversationHistory,
+  setLiveStreamCheck,
 } from "../../data/conversationHistory";
 import { qk } from "../../data/keys";
 import {
@@ -178,6 +179,7 @@ interface ChatStream {
 }
 
 const streams = new Map<string, ChatStream>();
+setLiveStreamCheck((id) => streams.has(id));
 // Per id rather than per stream, so a subscriber outlives a stream being
 // dropped and made again.
 const subscribers = new Map<string, Set<() => void>>();

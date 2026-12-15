@@ -16,6 +16,21 @@ import { qk } from "./keys";
 // the turn ends (`resyncOnDone` in `chatStreams.ts`).
 export const PRESS_REUSE_MS = 1000;
 
+// Whether `sessionId` already has a live chat stream (a chat kept mounted,
+// `keptChats`): its transcript is already in memory and a prefetched copy
+// would never be read (a stream only takes one when it's created), so the
+// switch skips the read. Registered by `chatStreams.ts`, which imports the
+// store and so can't be imported from it.
+let hasLiveStream: (sessionId: string) => boolean = () => false;
+
+export function setLiveStreamCheck(check: (sessionId: string) => boolean) {
+  hasLiveStream = check;
+}
+
+export function needsHistoryPrefetch(sessionId: string): boolean {
+  return !hasLiveStream(sessionId);
+}
+
 export function prefetchConversationHistory(
   sessionId: string,
   maxAgeMs = 0,

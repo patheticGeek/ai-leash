@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import {
   forgetPrefetchedConversationHistory,
+  needsHistoryPrefetch,
   PRESS_REUSE_MS,
   prefetchConversationHistory,
 } from "../data/conversationHistory";
@@ -70,6 +71,11 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+// How many recently opened chats stay mounted (`keptChats`). Each holds
+// its transcript's on-screen rows (it's virtualized) and its stream's
+// listeners.
+export const KEPT_CHATS = 5;
+
 // Guards `openConversation`/`startNewConversation` against racing each
 // other when called in rapid succession (e.g. double-clicking two
 // different sidebar rows, or a click landing while `initializeStartupSession`
@@ -105,6 +111,12 @@ export interface ConversationSlice {
   // until it's shown: the sidebar highlights it at once (`LeftBar`), rather
   // than after the backend round trips and the new chat's render.
   switchingTo: string | null;
+  // The chats opened most recently, newest first, at most `KEPT_CHATS`:
+  // each stays mounted (hidden) after you switch away, so switching back
+  // only shows it again — see `TabContentHost`. Not boards, and not a new
+  // thread that just got its id (it stays on the per-switch primary chat
+  // until it's opened again).
+  keptChats: string[];
   // The checkout each known session is currently pinned to — mirrors
   // `conversations[*].worktreePath`, set ahead of the row itself landing.
   checkoutPathBySession: Record<string, string>;
@@ -154,6 +166,7 @@ export const conversationSlice: StateCreator<
   draft: null,
   viewEpoch: 0,
   switchingTo: null,
+  keptChats: [],
   checkoutPathBySession: {},
 
   // Backend is the source of truth (SQLite, kept indefinitely) — a plain
@@ -237,7 +250,9 @@ export const conversationSlice: StateCreator<
         // separate from the global `project_root` above, which only drives
         // the file tree / terminal's "focused" project. See `BranchBar`.
         api.setConversationRoot(id, projectRoot, checkoutPath),
-        prefetchConversationHistory(id, PRESS_REUSE_MS).catch(() => {}),
+        needsHistoryPrefetch(id)
+          ? prefetchConversationHistory(id, PRESS_REUSE_MS).catch(() => {})
+          : null,
       ]);
     } catch (e) {
       if (token === latestSwitchToken) set({ switchingTo: null });
@@ -303,6 +318,10 @@ export const conversationSlice: StateCreator<
         projectId,
         activeSessionId: id,
         switchingTo: null,
+        keptChats:
+          conversation.role === "project"
+            ? s.keptChats
+            : [id, ...s.keptChats.filter((k) => k !== id)].slice(0, KEPT_CHATS),
         draft: null,
         viewEpoch: s.viewEpoch + 1,
         checkoutPathBySession,

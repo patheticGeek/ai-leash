@@ -31,6 +31,7 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
 });
 vi.mock("../data/conversationHistory", () => ({
   PRESS_REUSE_MS: 1000,
+  needsHistoryPrefetch: () => true,
   forgetPrefetchedConversationHistory: vi.fn(),
   prefetchConversationHistory: vi.fn(() => Promise.resolve()),
 }));

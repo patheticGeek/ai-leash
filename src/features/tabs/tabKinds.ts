@@ -49,6 +49,19 @@ function PrimaryChatTab() {
   return createElement(ChatPanel, { sessionId, projectRoot });
 }
 
+// A recently opened chat kept mounted (`keptChats` in the store), shown in
+// the primary tab while it's the open conversation and kept hidden, its
+// stream still listening, after you switch away. See `TabContentHost`.
+export function KeptChat({
+  sessionId,
+  projectRoot,
+}: {
+  sessionId: string;
+  projectRoot: string | null;
+}) {
+  return createElement(ChatPanel, { sessionId, projectRoot });
+}
+
 // How a tab kind's content is mounted, in whichever area (centre or side)
 // the tab is in — see `TabContent.tsx`:
 //  - "keep-mounted-per-tab": rendered for every open tab of this kind,
