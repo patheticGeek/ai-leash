@@ -57,6 +57,13 @@ Select a conversation to switch to it. Switching does not delete or merge
 anything: each conversation has its own transcript and can be continued
 independently.
 
+Its row is highlighted the moment you click, ahead of the switch itself
+(`switchingTo` in `conversationSlice.ts`). The switch's three backend calls
+(open the project, restore the chat's checkout, read its transcript) run
+together, and the transcript read starts when the row is pressed, so it's
+usually done by the time the click lands (`PRESS_REUSE_MS` in
+`data/conversationHistory.ts`).
+
 The tabs you had open in a conversation, in the side panel and for its
 sub-agents, are remembered with it. They come back when you reopen the
 conversation, including after restarting the app. See

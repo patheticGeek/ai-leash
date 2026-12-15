@@ -8,13 +8,22 @@ import { qk } from "./keys";
 // fresh read (`staleTime: 0`) — the copy only has to survive from the switch
 // to the chat stream that consumes it (`chatStreams.ts`), which then drops it; from
 // there on the live `chat://` stream is the source of truth.
+//
+// Also started when a sidebar row is pressed (`LeftBar`), so the read is
+// under way before the click lands; the switch then takes that copy if it's
+// at most `PRESS_REUSE_MS` old. That's no staler than reading at the click
+// already was for a chat mid-turn: its stream re-reads the transcript when
+// the turn ends (`resyncOnDone` in `chatStreams.ts`).
+export const PRESS_REUSE_MS = 1000;
+
 export function prefetchConversationHistory(
   sessionId: string,
+  maxAgeMs = 0,
 ): Promise<PersistedMessage[]> {
   return queryClient.fetchQuery({
     queryKey: qk.conversationHistory(sessionId),
     queryFn: () => api.loadConversationHistory(sessionId),
-    staleTime: 0,
+    staleTime: maxAgeMs,
   });
 }
 

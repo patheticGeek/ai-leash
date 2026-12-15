@@ -73,6 +73,10 @@ import {
   useState,
 } from "react";
 import { STATUS_LABELS, useBoard } from "../data/board";
+import {
+  PRESS_REUSE_MS,
+  prefetchConversationHistory,
+} from "../data/conversationHistory";
 import { conversationLabel, useConversations } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectLastOpened } from "../data/projects";
@@ -680,6 +684,15 @@ const ConversationRow = memo(function ConversationRow({
   onToggleDone: (id: string) => void;
 }) {
   const onClick = () => onOpen(conversation.id);
+  // Start reading the transcript on press, ahead of the click (see
+  // `PRESS_REUSE_MS`). Not the open chat's: it's already on screen.
+  const onPointerDown = () => {
+    if (!isSelected) {
+      prefetchConversationHistory(conversation.id, PRESS_REUSE_MS).catch(
+        () => {},
+      );
+    }
+  };
   // Live — same watcher-backed hook `CheckoutBar` uses, so a branch switch
   // made from there (or from outside the app entirely) shows up here too.
   const checkoutPath = conversation.worktreePath ?? conversation.projectRoot;
@@ -790,6 +803,7 @@ const ConversationRow = memo(function ConversationRow({
               }
               isSelected={isSelected}
               onClick={onClick}
+              onPointerDown={onPointerDown}
             />
             {/* Outside the Item (no end slot, so no gap before one), over the
               title line's reserved slot. */}
@@ -803,6 +817,7 @@ const ConversationRow = memo(function ConversationRow({
             icon={<ChatAttention conversationId={conversation.id} inIndent />}
             isSelected={isSelected}
             onClick={onClick}
+            onPointerDown={onPointerDown}
             endContent={hasStatus ? status : undefined}
             actions={actions}
             // Done rows recede to the muted tone.
@@ -1038,7 +1053,11 @@ export default function LeftBar({
   // Shared with the top band's expand toggle (`sidebarCollapse.ts`).
   collapse: SidebarCollapse;
 }) {
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  // The row being switched to is selected from the click on, not once the
+  // switch is done (`switchingTo`).
+  const activeSessionId = useAppStore(
+    (s) => s.switchingTo ?? s.activeSessionId,
+  );
   const conversations = useConversations();
   const recentProjects = useAppStore((s) => s.recentProjects);
   const openConversation = useAppStore((s) => s.openConversation);

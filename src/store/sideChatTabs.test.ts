@@ -26,6 +26,7 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
   };
 });
 vi.mock("../data/conversationHistory", () => ({
+  PRESS_REUSE_MS: 1000,
   forgetPrefetchedConversationHistory: vi.fn(),
   prefetchConversationHistory: vi.fn(() => Promise.resolve()),
 }));
@@ -186,6 +187,41 @@ describe("the primary tab", () => {
       });
       setProjectRoot.mockClear();
       setConversationRoot.mockClear();
+    });
+
+    it("marks the chat being switched to at once, and clears it once shown", async () => {
+      const switching = useAppStore.getState().openConversation("other");
+      expect(useAppStore.getState()).toMatchObject({
+        switchingTo: "other",
+        activeSessionId: "chat",
+      });
+      await switching;
+      expect(useAppStore.getState()).toMatchObject({
+        switchingTo: null,
+        activeSessionId: "other",
+      });
+    });
+
+    it("lets a newer switch win over an older one still waiting", async () => {
+      let release = () => {};
+      setConversationRoot.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            release = resolve;
+          }),
+      );
+      const first = useAppStore.getState().openConversation("other");
+      await useAppStore.getState().openConversation("new");
+      expect(useAppStore.getState()).toMatchObject({
+        switchingTo: null,
+        activeSessionId: "new",
+      });
+      release();
+      await first;
+      expect(useAppStore.getState()).toMatchObject({
+        switchingTo: null,
+        activeSessionId: "new",
+      });
     });
 
     it("persists panel visibility and width with the conversation tabs", () => {

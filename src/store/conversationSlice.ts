@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import {
   forgetPrefetchedConversationHistory,
+  PRESS_REUSE_MS,
   prefetchConversationHistory,
 } from "../data/conversationHistory";
 import {
@@ -96,10 +97,14 @@ export interface ConversationSlice {
   // `NewThreadDraft`.
   draft: NewThreadDraft | null;
   // Bumped by every switch (`openConversation`/`startNewConversation`) but
-  // not by `promoteDraft` — `App.tsx` keys `CenterPanel` on it, so a new
-  // thread turning into a real conversation keeps the same mounted panel
-  // (and the composer's state) while a real switch still remounts.
+  // not by `promoteDraft` — `TabContentHost` keys the primary chat on it, so
+  // a new thread turning into a real conversation keeps the same mounted
+  // panel (and the composer's state) while a real switch still remounts.
   viewEpoch: number;
+  // The conversation an `openConversation` is switching to, from the click
+  // until it's shown: the sidebar highlights it at once (`LeftBar`), rather
+  // than after the backend round trips and the new chat's render.
+  switchingTo: string | null;
   // The checkout each known session is currently pinned to — mirrors
   // `conversations[*].worktreePath`, set ahead of the row itself landing.
   checkoutPathBySession: Record<string, string>;
@@ -148,6 +153,7 @@ export const conversationSlice: StateCreator<
   activeSessionId: null,
   draft: null,
   viewEpoch: 0,
+  switchingTo: null,
   checkoutPathBySession: {},
 
   // Backend is the source of truth (SQLite, kept indefinitely) — a plain
@@ -215,22 +221,30 @@ export const conversationSlice: StateCreator<
     const { projectRoot } = conversation;
     const checkoutPath = conversationCheckoutPath(conversation);
     const token = ++latestSwitchToken;
-    // Loaded alongside the round trips below rather than after the switch,
-    // so the transcript is ready the moment `ChatPanel` mounts — see
-    // `data/conversationHistory.ts`. A failure just leaves its chat stream
-    // (`chatStreams.ts`) to load it itself, as it does for any other open.
-    const history = prefetchConversationHistory(id).catch(() => {});
-    // A projectless chat has no project to open; the last one opened stays
-    // the global root in Rust, which nothing of this chat reads.
-    const projectId =
-      projectRoot === null ? null : await api.setProjectRoot(projectRoot);
+    set({ switchingTo: id });
+    // The three round trips run together. The transcript is loaded
+    // alongside the others rather than after the switch, so it's ready the
+    // moment `ChatPanel` mounts — see `data/conversationHistory.ts`. A
+    // failure just leaves its chat stream (`chatStreams.ts`) to load it
+    // itself, as it does for any other open.
+    let projectId: string | null;
+    try {
+      [projectId] = await Promise.all([
+        // A projectless chat has no project to open; the last one opened
+        // stays the global root in Rust, which nothing of this chat reads.
+        projectRoot === null ? null : api.setProjectRoot(projectRoot),
+        // Restores this conversation's own checkout (primary or worktree) —
+        // separate from the global `project_root` above, which only drives
+        // the file tree / terminal's "focused" project. See `BranchBar`.
+        api.setConversationRoot(id, projectRoot, checkoutPath),
+        prefetchConversationHistory(id, PRESS_REUSE_MS).catch(() => {}),
+      ]);
+    } catch (e) {
+      if (token === latestSwitchToken) set({ switchingTo: null });
+      throw e;
+    }
     // Opening stamps the project's `last_opened_at` — the sidebar's recency.
     if (projectRoot !== null) invalidateProjects();
-    // Restores this conversation's own checkout (primary or worktree) —
-    // separate from the global `project_root` above, which only drives the
-    // file tree / terminal's "focused" project. See `BranchBar`.
-    await api.setConversationRoot(id, projectRoot, checkoutPath);
-    await history;
     // A newer switch (another click, or `startNewConversation`) started
     // while this one was awaiting the backend round trip — let it win
     // instead of overwriting whatever it already committed.
@@ -288,6 +302,7 @@ export const conversationSlice: StateCreator<
         projectRoot,
         projectId,
         activeSessionId: id,
+        switchingTo: null,
         draft: null,
         viewEpoch: s.viewEpoch + 1,
         checkoutPathBySession,
@@ -408,6 +423,7 @@ export const conversationSlice: StateCreator<
         projectRoot,
         projectId,
         activeSessionId: null,
+        switchingTo: null,
         draft,
         viewEpoch: s.viewEpoch + 1,
         openFiles: [],
