@@ -50,9 +50,12 @@ one-line pointer to each [built-in guide](#built-in-guides). The
 **This chat** section is stated as facts for the one kind of chat it is,
 and says nothing about the others:
 
-- **Project chat** (the one beside the board): it plans and delegates,
-  task chats report to it with `send_message`, and you review and merge
-  their work.
+- **Project chat** (the one beside the board): it coordinates and does
+  as little of the work as it can. Changes and any real investigation go
+  to task chats (`create_tasks`, `start_task`, `send_message`); it looks
+  only enough to scope a task well, and doesn't edit files, run builds or
+  tests, or commit unless you ask it to. Task chats report to it with
+  `send_message`, and you review and merge their work.
 - **Task chat**: it is Task N, with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
   the main checkout. The branch name and worktree path aren't given: the

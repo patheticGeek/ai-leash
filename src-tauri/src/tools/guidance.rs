@@ -111,7 +111,11 @@ fn this_chat(ctx: &ChatContext) -> String {
     };
     match &ctx.kind {
         ChatKind::Project => format!(
-            "This is the project chat of {project}, shown beside its board. Here you plan and delegate: turn requests into tasks with `create_tasks`, start them with `start_task`, and give a started task instructions with `send_message` to its number (`\"Task 12\"`). Task chats do the work and report back here with `send_message`; their updates arrive in this chat on their own. The user reviews each task's work and merges it."
+            "This is the project chat of {project}, shown beside its board. You coordinate; you don't do the work. Here you plan and delegate, doing as little yourself as you can.\n\n\
+             - **Delegate by default.** Any change, and any investigation beyond a quick look, goes to a task chat: `create_tasks`, `start_task` (independent ones together), then `send_message` to its number (`\"Task 12\"`) for instructions and follow-ups.\n\
+             - **Look only enough to scope a task** and write it a clear description: what to change, where, and how to know it's done. Real digging is a task too.\n\
+             - **Don't edit files, run builds or tests, or commit here.** This chat shares the main checkout with the user. Work yourself only when the user asks you to, or for a one-line answer.\n\
+             - Task chats report back here with `send_message`; their updates arrive on their own, so don't poll. Unblock them and turn their reports into next steps. The user reviews each task's work and merges it."
         ),
         ChatKind::Task { number, title } => {
             // Only a worktree is this task's own: in the main checkout the
@@ -327,6 +331,8 @@ mod tests {
     fn project_chat_plans_and_delegates() {
         let text = guidance(&ctx(ChatKind::Project, AgentBackend::Acp));
         assert!(text.contains("you plan and delegate"));
+        assert!(text.contains("You coordinate; you don't do the work."));
+        assert!(text.contains("Don't edit files, run builds or tests, or commit here."));
         assert!(text.contains("report back here with `send_message`"));
         assert!(text.contains("The user reviews each task's work and merges it."));
     }
