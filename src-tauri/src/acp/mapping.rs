@@ -7,13 +7,15 @@
 //!   differs from the open run's starts a new message ("A change in
 //!   `messageId` indicates a new message has started", ACP schema), so two
 //!   messages are never glued into one.
-//! - **Untagged chunks mid-tool-call are status.** Once a connection has
-//!   tagged its message chunks with `messageId`, an untagged text chunk that
-//!   arrives while a tool call is still running isn't part of a model
-//!   message: it's a status line about that work (Copilot CLI's
-//!   `Info: <path>` after creating a file). It becomes an `Effect::Status`
-//!   row, not reply prose. An untagged chunk with no tool call running stays
-//!   reply text: Copilot's end-of-turn summary arrives that way.
+//! - **Untagged chunks mid-tool-call are status.** An untagged text chunk
+//!   (no `messageId`) that arrives while a tool call is still running isn't
+//!   part of a model message — the model is waiting on the tool, not
+//!   writing — so it's a status line about that work (Copilot CLI's
+//!   `Info: <path>` after creating a file, sent even before its first tagged
+//!   chunk when a turn opens with tool calls). It becomes an
+//!   `Effect::Status` row, not reply prose. A *tagged* chunk mid-tool-call
+//!   stays reply text, and so does an untagged chunk with no tool call
+//!   running: Copilot's end-of-turn summary arrives that way.
 //! - **Resources are status too.** A `resource_link` or embedded `resource`
 //!   in the reply is shown as a status row naming it, not dropped.
 //! - **Tool results fall back to `rawOutput`.** Some agents finish a tool
@@ -93,8 +95,6 @@ struct PendingCall {
 pub(super) struct TurnMapper {
     /// Tool calls that haven't reached a terminal status, by id.
     in_flight: HashMap<String, PendingCall>,
-    /// Whether this connection tags its message chunks with `messageId`.
-    tags_messages: bool,
     /// The open run's role and `messageId`, to spot a new message. Cleared
     /// whenever something else (a tool call, a status row) closes the run.
     open_run: Option<(SegmentRole, Option<String>)>,
@@ -124,11 +124,8 @@ impl TurnMapper {
 
     fn message_chunk(&mut self, chunk: &ContentChunk) -> Vec<Effect> {
         let tagged = chunk.message_id.is_some();
-        self.tags_messages |= tagged;
         match &chunk.content {
-            ContentBlock::Text(t)
-                if !tagged && self.tags_messages && !self.in_flight.is_empty() =>
-            {
+            ContentBlock::Text(t) if !tagged && !self.in_flight.is_empty() => {
                 self.status(t.text.trim())
             }
             ContentBlock::Text(t) => vec![self.text(SegmentRole::Assistant, chunk, &t.text)],
@@ -480,19 +477,38 @@ mod tests {
         );
     }
 
-    /// An agent that never tags its chunks keeps every chunk as reply text,
-    /// even mid-tool-call.
+    /// A turn that opens with tool calls: Copilot's `Info:` lines arrive
+    /// before any tagged chunk on the connection (seen in the running app),
+    /// and still read as status. A tagged chunk mid-call stays reply text.
     #[test]
-    fn untagged_agents_are_left_alone() {
+    fn untagged_text_mid_call_is_status_even_before_any_tagged_chunk() {
         let call: SessionUpdate = serde_json::from_str(
-            r#"{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Run","status":"pending"}"#,
+            r#"{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Creating a.js","status":"pending"}"#,
+        )
+        .unwrap();
+        let done: SessionUpdate = serde_json::from_str(
+            r#"{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}"#,
         )
         .unwrap();
         let rows = replay(
             &mut TurnMapper::default(),
-            &[call, chunk("Info: looks like status", None)],
+            &[
+                call,
+                chunk("Info: /p/a.js", None),
+                chunk("Info: /p/a.test.js", None),
+                chunk("Still working.", Some("m1")),
+                done,
+                chunk("Created both files.", None),
+            ],
         );
-        assert_eq!(of_role(&rows, "assistant"), ["Info: looks like status"]);
+        assert_eq!(
+            of_role(&rows, "status"),
+            ["Info: /p/a.js", "Info: /p/a.test.js"]
+        );
+        assert_eq!(
+            of_role(&rows, "assistant"),
+            ["Still working.", "Created both files."]
+        );
     }
 
     /// A call a cancelled turn never finished doesn't turn the next turn's

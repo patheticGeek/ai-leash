@@ -69,6 +69,11 @@ So "untagged means status" alone would hide real replies. The rule that
 separates the two is timing: untagged **while a tool call is running**
 means status, and untagged with nothing running means reply text.
 
+Testing in the running app also showed the rule can't wait for the
+connection to send a tagged chunk first: when a turn on a fresh connection
+opens with tool calls, the `Info:` lines arrive before any tagged chunk. A
+tagged chunk mid-tool-call still counts as reply text.
+
 ### 2. Tool results show "(no output)" when only `rawOutput` is sent
 
 27% of Copilot tool results in prod are "(no output)" (904 of 3,380),
@@ -134,9 +139,8 @@ neither said anything about ending a turn.
 All of these follow protocol rules, with nothing keyed on the agent's name
 (`acp/mapping.rs`):
 
-1. **Status lines**: once a connection tags its chunks with `messageId`,
-   an untagged text chunk that arrives while a tool call is running becomes
-   a `status` row. It shows as a **Status** row in the turn's activity,
+1. **Status lines**: an untagged text chunk (no `messageId`) that arrives
+   while a tool call is running becomes a `status` row. It shows as a **Status** row in the turn's activity,
    never goes to a model as history, and is never quoted as the last reply.
    `resource_link` and embedded `resource` blocks in a reply also become
    status rows (they used to be dropped). Running calls are forgotten on

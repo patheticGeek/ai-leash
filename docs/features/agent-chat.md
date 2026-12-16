@@ -443,10 +443,10 @@ alone, the same for every agent:
   when a tool call or the other kind of text starts, or when the agent's
   `messageId` changes: a new `messageId` is a new message, so two messages
   are never run together.
-- **Status lines.** An agent that tags its reply chunks with `messageId`
-  sometimes sends a chunk without one while a tool call is still running,
-  such as GitHub Copilot's `Info: <path>` after it creates a file. That
-  isn't part of the reply: it shows as a **Status** row among the turn's
+- **Status lines.** A text chunk with no `messageId` that arrives while a
+  tool call is still running, such as GitHub Copilot's `Info: <path>` after
+  it creates a file, isn't part of the reply (the model is waiting on the
+  tool, not writing). It shows as a **Status** row among the turn's
   tool calls (and folds into **Worked for** with them). An untagged chunk
   while no tool call is running is still reply text; Copilot's end-of-turn
   summary comes that way. A `resource_link` or embedded `resource` in a
