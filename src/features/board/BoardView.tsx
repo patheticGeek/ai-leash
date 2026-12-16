@@ -101,6 +101,14 @@ const styles = stylex.create({
     height: "100%",
     padding: spacingVars["--spacing-4"],
   },
+  // Every column, lane cell and the Done strip: halfway between the board's
+  // surface and the muted fill. The template's muted column is the side
+  // panel's colour, so a column scrolled against the side panel's edge
+  // ran into it; this keeps columns apart from both the board and the
+  // panel, and still a step below the cards (`card`).
+  columnFill: {
+    backgroundColor: `color-mix(in srgb, ${colorVars["--color-background-surface"]}, ${colorVars["--color-background-muted"]})`,
+  },
   columnShell: {
     flexGrow: 1,
     flexShrink: 0,
@@ -179,7 +187,6 @@ const styles = stylex.create({
   // A column header, or one lane's cell of a column: the template's muted
   // column surface, so each lane reads as its own row of column blocks.
   cell: {
-    backgroundColor: colorVars["--color-background-muted"],
     borderRadius: radiusVars["--radius-container"],
     minWidth: 0,
   },
@@ -346,6 +353,7 @@ function DoneStrip({
       variant="muted"
       padding={0}
       xstyle={[
+        styles.columnFill,
         styles.doneStrip,
         isHeader && styles.doneStripHeader,
         isOver && styles.dropTarget,
@@ -455,7 +463,12 @@ function CollapsedDoneCell({ lane }: { lane: string }) {
   return (
     <VStack
       ref={setNodeRef}
-      xstyle={[styles.cell, styles.cellBody, isOver && styles.dropTarget]}
+      xstyle={[
+        styles.columnFill,
+        styles.cell,
+        styles.cellBody,
+        isOver && styles.dropTarget,
+      ]}
     />
   );
 }
@@ -841,7 +854,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
             key={status}
             variant="muted"
             padding={0}
-            xstyle={styles.columnShell}
+            xstyle={[styles.columnFill, styles.columnShell]}
           >
             <Layout
               height="fill"
@@ -901,7 +914,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                 isHeader
               />
             ) : (
-              <VStack padding={3} xstyle={styles.cell}>
+              <VStack padding={3} xstyle={[styles.columnFill, styles.cell]}>
                 <ColumnHeader
                   status={status}
                   count={columnTasks(filtered, status).length}
@@ -956,7 +969,10 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                   status === "done" && !isDoneExpanded ? (
                     <CollapsedDoneCell key={status} lane={lane.key} />
                   ) : (
-                    <VStack key={status} xstyle={styles.cell}>
+                    <VStack
+                      key={status}
+                      xstyle={[styles.columnFill, styles.cell]}
+                    >
                       <CardList
                         lane={lane.key}
                         status={status}

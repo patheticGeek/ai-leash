@@ -77,7 +77,10 @@ Ordered: when two conflict, the earlier one wins.
 
 - Surfaces, darkest to lightest: chat/board `surface` (`#0f0f10`) →
   sidebar and side panel `body`/`muted` (`#161617`) → cards, menus,
-  popovers `card` (`#1c1c1e`). Use the tokens, never the hex.
+  popovers `card` (`#1c1c1e`). Use the tokens, never the hex. Board
+  columns (and swimlane cells, the Done strip) sit between the first two,
+  a `color-mix` of `surface` and `muted` (`columnFill` in `BoardView.tsx`),
+  so a column scrolled against the side panel doesn't merge into it.
 - Status colours mean one thing each, everywhere (sidebar, tabs, board
   cards, Activity): **blue** = an agent is running, **amber** = waiting on
   the user (approval, question), **red** = failed, **green** = done.
