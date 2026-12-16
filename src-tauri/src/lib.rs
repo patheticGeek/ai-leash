@@ -19,6 +19,7 @@ mod git_diff;
 mod git_status;
 pub mod mcp_bridge;
 mod mentions;
+mod notifications;
 mod paths;
 mod preferences;
 mod provider;
@@ -246,10 +247,19 @@ pub fn run() {
             crashlog::get_crash_log,
             crashlog::clear_crash_log,
             updates::check_for_update,
+            notifications::set_visible_chats,
         ])
         .build(context)
         .expect("error while building tauri application")
         .run(|app_handle, event| {
+            if let tauri::RunEvent::WindowEvent {
+                event: tauri::WindowEvent::Focused(focused),
+                ..
+            } = event
+            {
+                notifications::set_focused(app_handle, focused);
+                return;
+            }
             // Kill every still-running Action's process when AI Leash
             // exits — otherwise a `npm run dev`-style background process
             // the user forgot about would keep running invisibly. Ordinary

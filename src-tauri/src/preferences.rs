@@ -85,6 +85,17 @@ pub struct Preferences {
     /// `commands::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
     pub watcher_exclude: Vec<String>,
+    /// Settings > Chat > Notifications (`notifications.rs`): the master
+    /// switch, then one per trigger.
+    pub notifications_enabled: bool,
+    pub notify_on_complete: bool,
+    pub notify_on_ask: bool,
+    pub notify_on_permission: bool,
+    pub notify_on_error: bool,
+    /// Plays the system's notification sound.
+    pub notification_sound: bool,
+    /// Flashes the taskbar/dock icon while an ask or permission waits.
+    pub notify_attention: bool,
 }
 
 /// VS Code's `files.watcherExclude` default, verbatim (VS Code 1.147).
@@ -143,6 +154,13 @@ impl Default for Preferences {
                 .iter()
                 .map(|p| p.to_string())
                 .collect(),
+            notifications_enabled: true,
+            notify_on_complete: true,
+            notify_on_ask: true,
+            notify_on_permission: true,
+            notify_on_error: false,
+            notification_sound: false,
+            notify_attention: true,
         }
     }
 }

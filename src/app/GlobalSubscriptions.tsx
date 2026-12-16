@@ -4,6 +4,7 @@ import { useBoardListener } from "../data/board";
 import { useConversationsListener } from "../data/conversations";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useActionEvents } from "../features/actions/useActions";
+import { useNotifications } from "../features/notifications/useNotifications";
 import { useGitStatusInvalidator } from "../features/sidebar/tabs/gitStatus";
 import { useAgentOpenFile } from "../features/sidebar/tabs/useAgentOpenFile";
 import { useFsChangeInvalidator } from "../features/sidebar/tabs/useFsDir";
@@ -75,5 +76,8 @@ export default function GlobalSubscriptions() {
   // Same reasoning, for each backend's model list — keeps them warm across
   // conversation switches.
   useBackendModels();
+  // Always on — reports the chats on screen for desktop notifications and
+  // opens the chat a clicked one names.
+  useNotifications();
   return null;
 }

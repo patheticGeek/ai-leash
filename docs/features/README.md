@@ -15,6 +15,8 @@ The guides below explain what each part of the app does and how to use it:
   external agent, work with sub-agents, and use chat controls.
 - [Tools and permissions](./tools.md): understand what an agent can do and
   review or approve consequential actions.
+- [Desktop notifications](./notifications.md): get notified when a chat
+  finishes, asks a question or needs approval while you're elsewhere.
 - [Conversation history](./conversation-history.md): find, organize, resume,
   or delete saved conversations and sub-agent work.
 - [Browse and edit files](./editor.md): use the file tree and side-panel

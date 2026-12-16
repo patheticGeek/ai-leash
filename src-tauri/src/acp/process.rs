@@ -11,6 +11,7 @@ use crate::chat_context::{AgentBackend, ChatContext};
 use crate::commands;
 use crate::db;
 use crate::mcp_bridge;
+use crate::notifications::TurnOutcome;
 use crate::state::{AcpSession, AppState};
 use crate::tools::guidance;
 use agent_client_protocol::schema::v1::{
@@ -18,7 +19,7 @@ use agent_client_protocol::schema::v1::{
     CreateElicitationResponse, ElicitationCapabilities, ElicitationFormCapabilities,
     InitializeRequest, LoadSessionRequest, McpServer, NewSessionRequest, PromptRequest,
     RequestPermissionRequest, RequestPermissionResponse, SessionConfigId, SessionConfigOption,
-    SessionId, SessionNotification, SetSessionConfigOptionRequest, TextContent,
+    SessionId, SessionNotification, SetSessionConfigOptionRequest, StopReason, TextContent,
 };
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::{AcpAgent, Agent, Client, ConnectionTo};
@@ -784,8 +785,8 @@ async fn drive_acp_connection(
 
                         crate::chat::set_generating(&app, &session_id, false, false);
 
-                        match result {
-                            Ok(_response) => {
+                        let outcome = match result {
+                            Ok(response) => {
                                 emit_acp_debug(
                                     &app,
                                     &session_id,
@@ -803,6 +804,11 @@ async fn drive_acp_connection(
                                 if let Some(tx) = done_tx {
                                     let _ = tx.send(Ok(()));
                                 }
+                                if response.stop_reason == StopReason::Cancelled {
+                                    TurnOutcome::Cancelled
+                                } else {
+                                    TurnOutcome::Completed
+                                }
                             }
                             Err(e) => {
                                 let message = format_acp_error(&e);
@@ -816,14 +822,25 @@ async fn drive_acp_connection(
                                 );
                                 let _ = app
                                     .emit(&format!("chat://{session_id}/error"), message.clone());
+                                let rate_limited = crate::db::get_pending_rate_limit(
+                                    &app.state::<AppState>().db,
+                                    &session_id,
+                                )
+                                .is_some();
                                 if let Some(tx) = done_tx {
-                                    let _ = tx.send(Err(message));
+                                    let _ = tx.send(Err(message.clone()));
+                                }
+                                if rate_limited {
+                                    TurnOutcome::RateLimited(message)
+                                } else {
+                                    TurnOutcome::Failed(message)
                                 }
                             }
-                        }
+                        };
                         // After `close_segment` has saved the reply, which
                         // the board's turn-ended update quotes.
-                        crate::board::messaging::on_turn_end(&app, &session_id);
+                        let continues = crate::board::messaging::on_turn_end(&app, &session_id);
+                        crate::notifications::on_turn_end(&app, &session_id, outcome, continues);
                         continue;
                     }
                     AcpCommand::Cancel => {

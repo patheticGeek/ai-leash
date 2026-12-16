@@ -6,6 +6,7 @@
 
 import type { IconType } from "@astryxdesign/core/Icon";
 import {
+  Bell,
   Bot,
   Bug,
   CircleAlert,
@@ -200,6 +201,15 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "chat",
     icon: NotebookPen,
     keywords: "summarize summary handback hand back board take over",
+  },
+  {
+    title: "Desktop notifications",
+    description: "Notify when a chat finishes or needs you",
+    panel: "chat",
+    icon: Bell,
+    row: "Show notifications",
+    keywords:
+      "notify notification alert desktop os finished done permission question ask error rate limit sound taskbar dock badge attention",
   },
   {
     title: "Sidebar chats",

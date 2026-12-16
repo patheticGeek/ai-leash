@@ -34,6 +34,13 @@ const FOUND_THROUGH_ANOTHER_ENTRY = new Set([
   // In both font cards; "Interface font" and "Code font" scroll to those.
   "Font family",
   "Size",
+  // "Desktop notifications" scrolls to its first row, above these.
+  "When a turn finishes",
+  "When the agent asks a question",
+  "When a tool call needs approval",
+  "When a turn fails or hits a rate limit",
+  "Play a sound",
+  "Flash the taskbar icon",
   // About.
   "Build",
   "Commit",

@@ -609,11 +609,11 @@ fn turn_end(followed: bool, reported: bool) -> TurnEnd {
 /// that waited for it goes now — once: it's taken off the queue before it's
 /// sent. Otherwise, if it's a followed task's chat, the project chat is
 /// woken with how it went; an unfollowed one sends nothing.
-pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
+pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) -> bool {
     // The user's own queued message goes first; whatever else waited (and
     // the turn-ended update) waits for the turn it starts to end.
     if chat::queue::on_turn_end(app, session_id) {
-        return;
+        return true;
     }
     let state = app.state::<AppState>();
     if let Some((from, mut text)) = state.mailroom.take_queued(session_id) {
@@ -627,18 +627,18 @@ pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
         // turn ends.
         state.mailroom.reported.lock().unwrap().remove(session_id);
         let _ = wake(app, session_id, &from, text);
-        return;
+        return true;
     }
 
     let Some(task) = db::task_for_conversation(&state.db, session_id) else {
-        return;
+        return false;
     };
     let reported = state.mailroom.reported.lock().unwrap().remove(session_id);
     if turn_end(task.engaged_with_project, reported) == TurnEnd::Nothing {
-        return;
+        return false;
     }
     let Some(root) = db::project_root_for_id(&state.db, &task.project_id) else {
-        return;
+        return false;
     };
     let project_chat = db::ensure_project_chat(&state.db, &root);
     let reply = db::load_messages(&state.db, session_id)
@@ -655,6 +655,7 @@ pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
         reply
     );
     let _ = wake(app, &project_chat, session_id, text);
+    false
 }
 
 /// The user takes `session_id` over without sending or stopping anything
