@@ -258,6 +258,10 @@ Use the stock variants only, by role:
 - A field a bare key focuses shows that key as a dimmed `Kbd` at its end
   while it's empty and unfocused (the message box's `/`), laid over the
   field so it doesn't move anything.
+- A key that only means something while a control is on screen (the
+  transcript's **Quote** button: `R`, `Esc`) is still registered in
+  `SHORTCUTS`; the control passes its handler to its own `useShortcuts`
+  only while it shows, so the key is free the rest of the time.
 - Don't steal keys from the terminal or editor while they have focus
   (only Ctrl+K passes through).
 - Anything you can navigate to belongs in the command palette
@@ -354,10 +358,22 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Centred one-line `SystemNotice`s are only for the chat's own state
   ("Conversation compacted", the system prompt).
 
+### Floating controls
+
+- An action on a text selection (the transcript's **Quote**) is one small
+  `secondary` `sm` button with its key (`ButtonKbd`) and `--shadow-low`,
+  floating just above the selection (below when there's no room) in a
+  fixed `useLayer`. It shows when the mouse is let go, not mid-drag, follows
+  the selection on scroll and leaves when the selection clears, scrolls
+  away or on Esc. It keeps the selection and focus (`mousedown` prevented).
+
 ### Motion
 
 - Only to explain cause and effect (something opened, moved, finished),
   short (Astryx duration tokens) and off under `prefers-reduced-motion`.
+  For one element popping in and out (the Quote button), use Astryx's
+  `useAnimator` — the motion its own layers use, reduced for Reduce Motion
+  — and play the exit before hiding it.
 - When an action reveals something off-screen, bring it into view (opening
   the board's Done column scrolls to it).
 

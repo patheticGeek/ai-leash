@@ -14,6 +14,7 @@ import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import { rememberMention } from "@/lib/mentions";
+import { insertQuote } from "@/lib/quote";
 import { formatShortcut } from "@/lib/shortcuts";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import {
@@ -179,6 +180,9 @@ interface ChatComposerProps {
   // Text to put in the message box (a new object each time), from a
   // new-thread hint.
   prefill?: { text: string } | null;
+  // Transcript text to quote at the caret (a new object each time), from
+  // `QuoteSelection`.
+  quote?: { text: string } | null;
 }
 
 // The whole bottom dock of a conversation, top to bottom: the banner stack
@@ -214,6 +218,7 @@ export default function ChatComposer({
   onError,
   onHeightChange,
   prefill = null,
+  quote = null,
 }: ChatComposerProps) {
   const composeMode = usePreference("composeMode");
   const dockRef = useElementHeight<HTMLDivElement>(onHeightChange);
@@ -228,6 +233,20 @@ export default function ChatComposer({
     setInputValue(prefill.text);
     textareaRef.current?.focus();
   }, [prefill]);
+  // Quoted transcript text: in at the caret as a Markdown quote, then the
+  // caret after it, ready for the reply.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new quote object
+  useEffect(() => {
+    if (!quote) return;
+    const el = textareaRef.current;
+    const value = el?.value ?? input;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const next = insertQuote(value, start, end, quote.text);
+    setInputValue(next.value);
+    el?.focus();
+    el?.setSelectionRange(next.caret, next.caret);
+  }, [quote]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
   useComposerFocusRequest(textareaRef, takesFocusRequests);
   const permissions = useSessionPermissions(

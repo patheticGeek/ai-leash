@@ -749,6 +749,43 @@ While the box is empty and not focused, a dimmed **/** key at the end of its
 first line shows the shortcut. It doesn't type the `/`; see
 [Keyboard shortcuts](./ui-shell.md#keyboard-shortcuts) for where it applies.
 
+### Quote part of the transcript
+
+Select text anywhere in a chat's transcript, in your messages or the
+agent's, and a small **Quote** button floats above the selection (below it
+when there's no room above). Click it, or press **R**, to put the selection
+in the message box as a Markdown quote: `> ` before every line (a blank line
+becomes `>`), then an empty line, with the caret under it ready for your
+reply. It goes in at the box's caret, on a new line if the text before the
+caret doesn't end in one, and the selection is cleared. The quote is the
+selection's plain text (`Selection.toString()`, trailing whitespace
+trimmed), not a Markdown copy of the formatting.
+
+The button shows once you let go of the mouse, follows the selection while
+the transcript scrolls, and goes when the selection is cleared, scrolls out
+of view (above the transcript or under the message box) or you press
+**Esc** (which clears the selection). A selection outside the transcript
+(the message box, the side panel's other tabs, the editor) doesn't show it.
+Every chat gets it, a side chat or the board's project chat included; the
+quote goes into that chat's own message box.
+
+`QuoteSelection` (`components/messages/`), mounted inside `ChatPanel`'s
+transcript element, watches `selectionchange` (and scroll and resize) and
+measures the selection's range against that element and the composer's
+inset (`COMPOSER_INSET_VAR`). The transcript is virtualized, so rows scrolled
+far away unmount; a selection whose nodes go with them collapses, and the
+button goes with it. The button is a `secondary` `sm` Astryx `Button` with a
+`ButtonKbd` key hint, in a fixed-position `useLayer` (top layer, so the
+transcript's overflow doesn't clip it), animated in and out with
+`useAnimator`; `mousedown` on it is prevented so the click keeps the
+selection and the focus. The text is taken when the selection settles, and
+`ChatPanel` hands it to `ChatComposer` as its `quote` prop (a new object each
+time), which inserts `insertQuote`'s result (`lib/quote.ts`) at the
+textarea's selection and focuses the box. **R** and **Esc** are the
+`quoteSelection` and `dismissQuote` shortcuts, handled by `QuoteSelection`'s
+own `useShortcuts` only while its button shows, so no other chat or
+`ShellCommands` claims them.
+
 While the agent is working, **Stop** cancels the current user-initiated turn.
 An operation already in progress, such as a shell command, may finish before
 the stop takes effect.

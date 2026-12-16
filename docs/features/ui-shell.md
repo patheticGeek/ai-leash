@@ -594,6 +594,8 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+D** | Open the panel's **[Diff](#diff)** tab |
 | **Ctrl+Shift+C** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
 | **/** | Focus the message box |
+| **R** | [Quote](./agent-chat.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
+| **Esc** | Dismiss the **Quote** button (clears the selection) |
 
 While you're typing in a terminal or the file editor, only **Ctrl+K**
 works; every other key goes to the terminal or editor (a shell needs
@@ -626,15 +628,18 @@ elsewhere), ↵ for Enter. `kbdKeys` turns a registry string into what Astryx's
 `Kbd` takes, swapping in a literal ⌃ or ⇧ where `Kbd` would write "Ctrl" or
 "Shift", so a tooltip reads "Toggle side panel (⌃J)" and the badge shows ⌃ J. `useShortcuts`
 (`src/hooks/useShortcuts.ts`), mounted once in `ShellRegions.tsx`'s
-`ShellCommands`, is the single
-document listener that runs them. It ignores a key another handler has
+`ShellCommands`, is the
+document listener that runs them; the only other caller is `QuoteSelection`,
+which passes handlers for **R** and **Esc** only while its Quote button
+shows (an absent handler leaves the key alone, so they never block anything
+else). It ignores a key another handler has
 already claimed (`defaultPrevented`), held-down repeats and IME
 composition. The terminals hand **Ctrl+K** back to the app through xterm's
 `attachCustomKeyEventHandler` (`terminalKeyFilter`). To add a shortcut, add
 it to `SHORTCUTS` and give it a handler in `ShellCommands`'s `useShortcuts`
 call.
 
-A shortcut with no modifier in its keys (`/`) is a bare-key one. It matches
+A shortcut with no modifier in its keys (`/`, **R**, **Esc**) is a bare-key one. It matches
 only with no Ctrl, Command or Alt held (Ctrl+/ isn't `/`), by the character
 typed rather than the physical key, so it follows the keyboard layout.
 `shortcutForEvent` skips it while focus is somewhere that types
