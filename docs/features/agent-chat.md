@@ -471,8 +471,8 @@ into effects (text, status, tool call, title, arguments, result), which
 skipped wherever the last reply is read (sub-agent results, the board's
 turn-end update). The mapper forgets running tool calls on each new prompt,
 so a call a cancelled turn never finished doesn't affect the next turn.
-Its tests replay recorded Copilot and Claude Code update sequences from
-`acp/testdata/`. On the frontend, `chatEntries.ts` adds `status` entries
+Its tests replay short update sequences in the shapes Copilot and Claude
+Code send. On the frontend, `chatEntries.ts` adds `status` entries
 (`appendStatus`), closes a reply on a break (`breakMessage`), and renames
 calls (`updateToolTitle`).
 

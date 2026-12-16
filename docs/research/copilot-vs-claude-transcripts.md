@@ -12,8 +12,7 @@ fixed. Done on 2026-12-10 with Copilot CLI 1.0.124 and
   holds webview data). Prod has 125 Claude Code and 24 Copilot chats; dev
   has 32 and 14. Only copies in `/tmp` were queried.
 - **Raw ACP traffic**: a small JSON-RPC probe running `copilot --acp` and
-  `claude-agent-acp` in scratch folders, logging every message. Trimmed
-  recordings are now test fixtures in `src-tauri/src/acp/testdata/`.
+  `claude-agent-acp` in scratch folders, logging every message.
 - **Copilot's own session logs**: `~/.copilot/session-state/<id>/events.jsonl`
   holds Copilot's system prompt, tool calls and `task_complete` summaries,
   which showed what the model was told and what it sent.
@@ -159,10 +158,10 @@ All of these follow protocol rules, with nothing keyed on the agent's name
    own section already says to plan with `create_tasks`), and a few rules
    were tightened.
 
-Tests in `acp/mapping.rs` replay the recorded Copilot sequences (`Info:`
-lines, the autopilot ending, `rawOutput`-only results) and a Claude Code
-one (title updates). There are also synthetic cases: a `messageId` change,
-an agent that never tags its chunks, a cancelled turn, and a resource link.
+Tests in `acp/mapping.rs` replay short update sequences in the shapes the
+agents sent: Copilot's `Info:` lines, its autopilot ending and
+`rawOutput`-only results, Claude Code's title updates, plus a `messageId`
+change, a cancelled turn and a resource link.
 
 ## What stays the agent's own
 

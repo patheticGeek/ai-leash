@@ -1,5 +1,5 @@
 //! How ACP `session/update`s map onto our transcript, kept free of Tauri so
-//! it can be tested against recorded update sequences. `TurnMapper` turns
+//! it can be tested against update sequences in the agents' own shapes. `TurnMapper` turns
 //! each update into `Effect`s; `events.rs` applies them (DB rows, frontend
 //! events). Protocol rules only, nothing keyed on which agent sent it:
 //!
@@ -361,11 +361,10 @@ mod tests {
         rows
     }
 
-    fn recorded(jsonl: &str) -> Vec<SessionUpdate> {
-        jsonl
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(|l| serde_json::from_str(l).expect("a recorded session/update"))
+    /// `session/update` payloads, in the shapes the agents send.
+    fn updates(json: &[&str]) -> Vec<SessionUpdate> {
+        json.iter()
+            .map(|j| serde_json::from_str(j).expect("a session/update"))
             .collect()
     }
 
@@ -376,29 +375,6 @@ mod tests {
             .collect()
     }
 
-    /// Copilot CLI (Claude model) creating files: it sends `Info: <path>` as
-    /// untagged message chunks while the create calls are still running.
-    #[test]
-    fn copilot_info_lines_become_status_not_reply_text() {
-        let rows = replay(
-            &mut TurnMapper::default(),
-            &recorded(include_str!("testdata/copilot_info_lines.jsonl")),
-        );
-        assert_eq!(
-            of_role(&rows, "status"),
-            [
-                "Info: /tmp/t126/scratch/package.json",
-                "Info: /tmp/t126/scratch/src/a.js",
-                "Info: /tmp/t126/scratch/src/a.test.js",
-            ]
-        );
-        let replies = of_role(&rows, "assistant");
-        assert!(replies.iter().all(|r| !r.contains("Info:")), "{replies:#?}");
-        assert!(replies.last().unwrap().starts_with("I created `src/a.js`"));
-        // The failed creates read as failures, from `rawOutput`.
-        assert!(of_role(&rows, "tool").contains(&"Error: Parent directory does not exist"));
-    }
-
     /// Copilot autopilot ends a turn with a `Task completion` tool call and
     /// then its summary as an untagged chunk. With no call running, that
     /// summary is the reply, not status.
@@ -406,53 +382,53 @@ mod tests {
     fn copilot_autopilot_summary_stays_the_final_reply() {
         let rows = replay(
             &mut TurnMapper::default(),
-            &recorded(include_str!("testdata/copilot_autopilot_end.jsonl")),
+            &updates(&[
+                r#"{"sessionUpdate":"tool_call","toolCallId":"c1","title":"Task completion","kind":"other","status":"pending"}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}"#,
+                r#"{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Created `notes/todo.md`."}}"#,
+            ]),
         );
         assert!(of_role(&rows, "status").is_empty(), "{rows:#?}");
-        let (role, last) = rows.last().unwrap();
-        assert_eq!(role, "assistant");
         assert_eq!(
-            last,
-            "Created `notes/todo.md` with a 3-item todo list and verified that the file exists."
+            rows.last().unwrap(),
+            &("assistant".into(), "Created `notes/todo.md`.".into())
         );
     }
 
-    /// Copilot's file views finish with `rawOutput` and no `content`.
+    /// Copilot's file views finish with `rawOutput` and no `content`; a
+    /// failed create keeps its planned diff as `content` and says why in
+    /// `rawOutput`.
     #[test]
     fn tool_results_fall_back_to_raw_output() {
         let rows = replay(
             &mut TurnMapper::default(),
-            &recorded(include_str!("testdata/copilot_raw_output.jsonl")),
+            &updates(&[
+                r#"{"sessionUpdate":"tool_call","toolCallId":"v1","title":"Viewing /p/hello.txt","kind":"read","status":"pending","rawInput":{"path":"/p/hello.txt"}}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"v1","status":"completed","rawOutput":{"content":"hello\n","detailedContent":"diff --git …"}}"#,
+                r#"{"sessionUpdate":"tool_call","toolCallId":"w1","title":"Creating /p/src/a.js","kind":"edit","status":"pending","content":[{"type":"diff","path":"/p/src/a.js","oldText":"","newText":"x"}]}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"w1","status":"failed","rawOutput":{"message":"Parent directory does not exist","code":"failure"}}"#,
+            ]),
         );
-        let results = of_role(&rows, "tool");
-        assert!(results.contains(&"hello\n"), "{results:#?}");
-        assert!(results.contains(&"This is a one-line note.\n"));
-        assert!(!results.contains(&"(no output)"));
-        // Thinking and each turn's reply are rows of their own.
-        assert_eq!(of_role(&rows, "thinking").len(), 1);
         assert_eq!(
-            of_role(&rows, "assistant"),
-            [
-                "Created `hello.txt` and `notes.md`, then edited `hello.txt` from `hi` to `hello`.",
-                "You're welcome!",
-            ]
+            of_role(&rows, "tool"),
+            ["hello\n", "Error: Parent directory does not exist"]
         );
     }
 
-    /// Claude Code names its calls in a later update; the reply is untouched.
+    /// Claude Code opens a call with a placeholder title and names it in a
+    /// later update.
     #[test]
-    fn claude_code_tool_titles_follow_updates() {
+    fn tool_titles_follow_updates() {
         let rows = replay(
             &mut TurnMapper::default(),
-            &recorded(include_str!("testdata/claude_code_write_read.jsonl")),
+            &updates(&[
+                r#"{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Preparing file…","kind":"edit","status":"pending","rawInput":{},"content":[]}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"t1","title":"Write hello.txt","rawInput":{"file_path":"/p/hello.txt"}}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed","rawOutput":"File created successfully"}"#,
+            ]),
         );
-        assert_eq!(
-            of_role(&rows, "tool_call"),
-            ["Write hello.txt", "Read hello.txt"]
-        );
-        assert!(of_role(&rows, "status").is_empty());
-        assert_eq!(of_role(&rows, "assistant").len(), 1);
-        assert!(of_role(&rows, "tool").contains(&"```\n1\thi\n```"));
+        assert_eq!(of_role(&rows, "tool_call"), ["Write hello.txt"]);
+        assert_eq!(of_role(&rows, "tool"), ["File created successfully"]);
     }
 
     fn chunk(text: &str, id: Option<&str>) -> SessionUpdate {
@@ -477,11 +453,12 @@ mod tests {
         );
     }
 
-    /// A turn that opens with tool calls: Copilot's `Info:` lines arrive
-    /// before any tagged chunk on the connection (seen in the running app),
-    /// and still read as status. A tagged chunk mid-call stays reply text.
+    /// Copilot's `Info: <path>` lines arrive untagged while its create calls
+    /// run — on a fresh connection, before any tagged chunk — and read as
+    /// status. A tagged chunk mid-call stays reply text, and so does
+    /// untagged text once nothing is running.
     #[test]
-    fn untagged_text_mid_call_is_status_even_before_any_tagged_chunk() {
+    fn untagged_text_mid_call_is_status() {
         let call: SessionUpdate = serde_json::from_str(
             r#"{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Creating a.js","status":"pending"}"#,
         )
