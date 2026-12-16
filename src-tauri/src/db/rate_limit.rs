@@ -92,18 +92,6 @@ pub fn clear_own_rate_limit(db: &Db, conversation_id: &str) -> bool {
     .is_ok_and(|n| n > 0)
 }
 
-/// Drops whatever row stands in for `task_conversation_id`'s limit; the
-/// conversations that held one.
-pub fn clear_rate_limits_via(db: &Db, task_conversation_id: &str) -> Vec<String> {
-    let conn = db.0.lock().unwrap();
-    conn.prepare("DELETE FROM rate_limits WHERE via = ?1 RETURNING conversation_id")
-        .and_then(|mut stmt| {
-            stmt.query_map(params![task_conversation_id], |row| row.get(0))?
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 pub fn armed_rate_limit_conversations(db: &Db) -> Vec<String> {
     let conn = db.0.lock().unwrap();
     conn.prepare("SELECT conversation_id FROM rate_limits WHERE armed = 1")

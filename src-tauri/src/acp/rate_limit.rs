@@ -384,6 +384,13 @@ fn follow(state: &AppState, session_id: &str) -> Option<Follow> {
     })
 }
 
+/// Whether `session_id`, a task chat, is stopped on a usage limit of its
+/// own, and if so whether the project chat holds it (`Some(true)`: it
+/// follows the task on its own agent, whose login is limited too).
+pub(crate) fn stopped_on_limit(state: &AppState, session_id: &str) -> Option<bool> {
+    is_stopped(&state.db, session_id).then(|| held_by_project_chat(state, session_id))
+}
+
 /// Whether the project chat holds `session_id`'s limit (a followed task
 /// chat on its agent), so it has no banner or timer of its own.
 fn held_by_project_chat(state: &AppState, session_id: &str) -> bool {
@@ -441,19 +448,26 @@ pub struct RateLimitResume {
     armed: bool,
     /// The agent that hit it ("Claude Code").
     agent: Option<String>,
-    /// The task number, when the limit was hit in a task chat other than
-    /// this one (a followed one, or the one a mirrored limit stands in for).
-    task: Option<i64>,
+    /// The task numbers, when the limit was hit in task chats other than
+    /// this one: a followed one on another agent, or every followed task
+    /// chat on this agent still stopped (a mirrored limit), in order.
+    tasks: Vec<i64>,
 }
 
-fn view(state: &AppState, session_id: &str, d: Detected, task: Option<i64>) -> RateLimitResume {
+fn view(state: &AppState, session_id: &str, d: Detected, tasks: Vec<i64>) -> RateLimitResume {
     let agent_of = d.via.as_deref().unwrap_or(session_id);
-    let task = task.or_else(|| {
-        d.via
-            .as_deref()
-            .and_then(|via| db::task_for_conversation(&state.db, via))
+    let tasks = if d.via.is_some() {
+        let mut held: Vec<i64> = held_task_chats(state, session_id)
+            .iter()
+            .filter(|chat| is_stopped(&state.db, chat))
+            .filter_map(|chat| db::task_for_conversation(&state.db, chat))
             .map(|t| t.number)
-    });
+            .collect();
+        held.sort_unstable();
+        held
+    } else {
+        tasks
+    };
     RateLimitResume {
         session_id: session_id.to_string(),
         agent: agent_label(state, agent_of),
@@ -461,7 +475,7 @@ fn view(state: &AppState, session_id: &str, d: Detected, task: Option<i64>) -> R
         kind: d.kind,
         reset_at: d.reset_at,
         armed: d.armed,
-        task,
+        tasks,
     }
 }
 
@@ -469,7 +483,7 @@ fn view(state: &AppState, session_id: &str, d: Detected, task: Option<i64>) -> R
 /// chat — the limits of the task chats it follows on other agents.
 fn views(state: &AppState, session_id: &str) -> Vec<RateLimitResume> {
     let mut out: Vec<_> = detect_in(state, session_id)
-        .map(|d| view(state, session_id, d, None))
+        .map(|d| view(state, session_id, d, Vec::new()))
         .into_iter()
         .collect();
     let Some(row) = db::get_conversation(&state.db, session_id) else {
@@ -486,7 +500,7 @@ fn views(state: &AppState, session_id: &str) -> Vec<RateLimitResume> {
             continue;
         }
         if let Some(d) = detect(&state.db, chat, false) {
-            out.push(view(state, chat, d, Some(task.number)));
+            out.push(view(state, chat, d, vec![task.number]));
         }
     }
     out
@@ -583,8 +597,25 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
     // recorded afresh rather than wiped.
     db::clear_pending_rate_limit(&state.db, session_id);
     cancel_timer(&state, session_id);
+    // A project chat's resume tells it to restart the task chats it follows
+    // on this agent, so their limits, reset too, end with it; left in place,
+    // the next `sync_mirror` would rebuild the mirror and resume it again.
+    let released: Vec<String> = held_task_chats(&state, session_id)
+        .into_iter()
+        .filter(|chat| {
+            db::get_pending_rate_limit(&state.db, chat)
+                .is_some_and(|p| p.via.is_none() && p.reset_at_ms <= now_ms())
+        })
+        .collect();
+    for chat in &released {
+        db::clear_pending_rate_limit(&state.db, chat);
+        cancel_timer(&state, chat);
+    }
+    // Board notes left while it was stopped (a hand-back's summary request,
+    // say) ride along, as with any other prompt.
+    let outgoing = crate::board::messaging::with_pending_notes(&state, session_id, prompt.clone());
     if sender
-        .send(AcpCommand::Prompt(prompt.clone(), vec![], vec![], None))
+        .send(AcpCommand::Prompt(outgoing, vec![], vec![], None))
         .is_err()
     {
         return;
@@ -616,6 +647,9 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
             ),
         );
     }
+    for chat in &released {
+        publish(app, chat);
+    }
     publish(app, session_id);
 }
 
@@ -638,16 +672,28 @@ pub fn rearm_all(app: &AppHandle) {
 pub(super) fn clear(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
     let ended = db::clear_own_rate_limit(&state.db, session_id);
-    if ended {
-        cancel_timer(&state, session_id);
+    if !ended {
+        return;
     }
-    for holder in db::clear_rate_limits_via(&state.db, session_id) {
-        cancel_timer(&state, &holder);
-        publish_one(app, &holder);
+    cancel_timer(&state, session_id);
+    // A task chat's limit ended: the project chat's mirror now stands for
+    // the other task chats still stopped, if any. The project chat's own
+    // ended: it holds theirs again (a task chat stopped while it was).
+    if let Some(task) = db::task_for_conversation(&state.db, session_id) {
+        if let Some(project_chat) = project_chat_of(&state.db, &task) {
+            sync_mirror(app, &project_chat);
+        }
+    } else if db::get_conversation(&state.db, session_id)
+        .is_some_and(|row| row.role.as_deref() == Some("project"))
+    {
+        sync_mirror(app, session_id);
     }
-    if ended {
-        publish(app, session_id);
-    }
+    publish(app, session_id);
+}
+
+/// Whether `session_id` is stopped on a usage limit of its own.
+pub(crate) fn is_stopped(db: &db::Db, session_id: &str) -> bool {
+    db::get_pending_rate_limit(db, session_id).is_some_and(|p| p.via.is_none())
 }
 
 /// A turn completed successfully, so no limit is pending any more.
@@ -666,27 +712,106 @@ fn auto_arm(app: &AppHandle, session_id: &str, reset_at: i64) {
     spawn_timer(app, session_id, reset_at);
 }
 
-/// A followed task chat on the project chat's agent hit `hit`: the project
-/// chat takes it on (one timer, on the login's behalf), unless it's already
-/// stopped on a limit of its own — whose resume already says to restart the
-/// task chats — or holds a later one for another task.
-fn mirror_to_project_chat(app: &AppHandle, project_chat: &str, task_chat: &str, hit: &HitLimit) {
+/// Rebuilds the limit the project chat holds for the task chats it follows
+/// on its own agent (the limit belongs to that agent's login, so one timer
+/// runs, on the project chat). It stands for every such task chat still
+/// stopped, at the latest reset among them, `via` the task with that reset.
+/// The user's answer (armed / declined) is kept while it's the same limit,
+/// taken from the task chats' rows when the project chat had none (a task
+/// handed back), and copied onto every held task chat's row, so a task
+/// taken over leaves with it. Nothing changes while the project chat is
+/// stopped on a limit of its own: its resume already says to restart them.
+fn sync_mirror(app: &AppHandle, project_chat: &str) {
     let state = app.state::<AppState>();
-    if let Some(existing) = db::get_pending_rate_limit(&state.db, project_chat) {
-        if existing.via.is_none() || existing.reset_at_ms >= hit.reset_at_ms {
-            return;
-        }
+    let prev = db::get_pending_rate_limit(&state.db, project_chat);
+    if prev.as_ref().is_some_and(|p| p.via.is_none()) {
+        return;
     }
-    cancel_timer(&state, project_chat);
+    let held: Vec<(String, db::PendingRateLimit)> = held_task_chats(&state, project_chat)
+        .into_iter()
+        .filter_map(|chat| Some((chat.clone(), db::get_pending_rate_limit(&state.db, &chat)?)))
+        .filter(|(_, p)| p.via.is_none())
+        .collect();
+    let Some(MirrorPlan {
+        via: best_chat,
+        limit: best,
+        armed,
+    }) = plan_mirror(prev.as_ref(), &held)
+    else {
+        if prev.is_some() {
+            db::clear_pending_rate_limit(&state.db, project_chat);
+            cancel_timer(&state, project_chat);
+            publish_one(app, project_chat);
+        }
+        return;
+    };
     db::set_pending_rate_limit(
         &state.db,
         project_chat,
-        hit.reset_at_ms,
-        hit.kind.as_deref(),
-        &hit.message,
-        Some(task_chat),
+        best.reset_at_ms,
+        best.kind.as_deref(),
+        &best.message,
+        Some(best_chat.as_str()),
     );
-    auto_arm(app, project_chat, hit.reset_at_ms);
+    cancel_timer(&state, project_chat);
+    match armed {
+        Some(choice) => {
+            db::set_rate_limit_choice(&state.db, project_chat, choice);
+            if choice {
+                spawn_timer(app, project_chat, best.reset_at_ms);
+            }
+        }
+        None => auto_arm(app, project_chat, best.reset_at_ms),
+    }
+    let answer = db::get_pending_rate_limit(&state.db, project_chat).and_then(|p| p.armed);
+    for (chat, _) in &held {
+        cancel_timer(&state, chat);
+        if let Some(choice) = answer {
+            db::set_rate_limit_choice(&state.db, chat, choice);
+        }
+    }
+    publish_one(app, project_chat);
+}
+
+/// What the project chat's mirror should be (`sync_mirror`).
+struct MirrorPlan<'a> {
+    via: &'a String,
+    limit: &'a db::PendingRateLimit,
+    /// The answer to keep; `None` asks afresh (or auto-arms).
+    armed: Option<bool>,
+}
+
+/// The held task chat with the latest reset stands for them all. The
+/// answer the mirror had is kept while that's the same limit (same reset);
+/// otherwise a held row's answer for it is used (a task handed back keeps
+/// what the user chose), and a newer limit is asked about afresh. `None`
+/// when no held task chat is stopped any more.
+fn plan_mirror<'a>(
+    prev: Option<&db::PendingRateLimit>,
+    held: &'a [(String, db::PendingRateLimit)],
+) -> Option<MirrorPlan<'a>> {
+    let (via, limit) = held.iter().max_by_key(|(_, p)| p.reset_at_ms)?;
+    let armed = match prev {
+        Some(p) if p.reset_at_ms == limit.reset_at_ms && p.armed.is_some() => p.armed,
+        _ => held
+            .iter()
+            .filter(|(_, p)| p.reset_at_ms == limit.reset_at_ms)
+            .find_map(|(_, p)| p.armed),
+    };
+    Some(MirrorPlan { via, limit, armed })
+}
+
+/// The task chats the project chat follows on its own agent.
+fn held_task_chats(state: &AppState, project_chat: &str) -> Vec<String> {
+    let Some(row) = db::get_conversation(&state.db, project_chat) else {
+        return Vec::new();
+    };
+    db::list_tasks(&state.db, &row.project_root, None)
+        .into_iter()
+        .filter(|t| t.engaged_with_project)
+        .filter_map(|t| t.conversation_id)
+        .filter(|chat| same_agent(state, chat, project_chat))
+        .collect()
 }
 
 /// A `session/prompt` request failed: records the limit if its JSON-RPC
@@ -703,9 +828,7 @@ pub(super) fn on_prompt_error(
     };
     cancel_timer(&state, session_id);
     match follow(&state, session_id) {
-        Some(f) if f.same_agent => {
-            mirror_to_project_chat(app, &f.project_chat, session_id, &hit);
-        }
+        Some(f) if f.same_agent => sync_mirror(app, &f.project_chat),
         Some(f) => {
             auto_arm(app, session_id, hit.reset_at_ms);
             let armed = state.preferences.lock().unwrap().auto_resume_on_limit;
@@ -745,33 +868,21 @@ fn limit_note(task: &db::Task, agent: &str, hit: &HitLimit, armed: bool) -> Stri
 /// chat's.
 pub(crate) fn on_follow_changed(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
-    for holder in db::clear_rate_limits_via(&state.db, session_id) {
-        cancel_timer(&state, &holder);
+    let Some(task) = db::task_for_conversation(&state.db, session_id) else {
+        return;
+    };
+    // Rebuilt without this task chat (taken over) or with it (followed
+    // again); either way its row carries the user's answer.
+    if let Some(project_chat) = project_chat_of(&state.db, &task) {
+        sync_mirror(app, &project_chat);
     }
-    if let Some(pending) = db::get_pending_rate_limit(&state.db, session_id) {
-        match follow(&state, session_id) {
-            Some(f) if f.same_agent => {
-                cancel_timer(&state, session_id);
-                let hit = HitLimit {
-                    reset_at_ms: pending.reset_at_ms,
-                    kind: pending.kind,
-                    message: pending.message,
-                };
-                mirror_to_project_chat(app, &f.project_chat, session_id, &hit);
-                if pending.armed == Some(true) {
-                    let held = db::get_pending_rate_limit(&state.db, &f.project_chat)
-                        .is_some_and(|p| p.via.as_deref() == Some(session_id));
-                    if held {
-                        db::set_rate_limit_choice(&state.db, &f.project_chat, true);
-                        spawn_timer(app, &f.project_chat, pending.reset_at_ms);
-                    }
-                }
-            }
-            _ => match pending.armed {
+    if !held_by_project_chat(&state, session_id) {
+        if let Some(pending) = db::get_pending_rate_limit(&state.db, session_id) {
+            match pending.armed {
                 Some(true) => spawn_timer(app, session_id, pending.reset_at_ms),
                 None => auto_arm(app, session_id, pending.reset_at_ms),
-                Some(false) => {}
-            },
+                Some(false) => cancel_timer(&state, session_id),
+            }
         }
     }
     publish(app, session_id);
@@ -822,7 +933,12 @@ pub fn arm_rate_limit_resume(
 ) -> Result<(), String> {
     let d = detect_in(&state, &session_id).ok_or("No usage limit is pending.")?;
     db::set_rate_limit_choice(&state.db, &session_id, true);
-    spawn_timer(&app, &session_id, d.reset_at);
+    if d.via.is_some() {
+        // A mirror: the held task chats take the same answer.
+        sync_mirror(&app, &session_id);
+    } else {
+        spawn_timer(&app, &session_id, d.reset_at);
+    }
     publish(&app, &session_id);
     Ok(())
 }
@@ -831,6 +947,9 @@ pub fn arm_rate_limit_resume(
 pub fn dismiss_rate_limit_resume(app: AppHandle, state: State<'_, AppState>, session_id: String) {
     db::set_rate_limit_choice(&state.db, &session_id, false);
     cancel_timer(&state, &session_id);
+    if db::get_pending_rate_limit(&state.db, &session_id).is_some_and(|p| p.via.is_some()) {
+        sync_mirror(&app, &session_id);
+    }
     publish(&app, &session_id);
 }
 
@@ -1101,9 +1220,22 @@ mod tests {
         assert!(!db::clear_own_rate_limit(&db, "project"));
         assert!(detect(&db, "project", false).is_some());
         assert!(db::own_rate_limits(&db).is_empty());
-        // The task chat's limit ends: so does the one held for it.
-        assert_eq!(db::clear_rate_limits_via(&db, "task-chat"), vec!["project"]);
-        assert!(detect(&db, "project", false).is_none());
+    }
+
+    #[test]
+    fn only_its_own_limit_stops_a_chat() {
+        let db = temp_db();
+        assert!(!is_stopped(&db, "task-chat"));
+        db::set_pending_rate_limit(&db, "task-chat", 5_000, None, "limit", None);
+        assert!(is_stopped(&db, "task-chat"));
+        // The project chat holding it isn't stopped itself.
+        db::set_pending_rate_limit(&db, "project", 5_000, None, "limit", Some("task-chat"));
+        assert!(!is_stopped(&db, "project"));
+        // Declining the resume leaves it stopped until it runs again.
+        db::set_rate_limit_choice(&db, "task-chat", false);
+        assert!(is_stopped(&db, "task-chat"));
+        db::clear_pending_rate_limit(&db, "task-chat");
+        assert!(!is_stopped(&db, "task-chat"));
     }
 
     #[test]
@@ -1112,10 +1244,61 @@ mod tests {
         db::set_pending_rate_limit(&db, "project", 5_000, None, "limit", Some("task-chat"));
         record_error(&db, "project", &real_limit_error(), 0);
         assert_eq!(detect(&db, "project", false).unwrap().via, None);
-        assert!(db::clear_rate_limits_via(&db, "task-chat").is_empty());
         assert_eq!(
             db::own_rate_limits(&db),
             vec![("project".to_string(), 1_795_590_600_000)]
+        );
+    }
+
+    fn pending(reset: i64, armed: Option<bool>) -> db::PendingRateLimit {
+        db::PendingRateLimit {
+            reset_at_ms: reset,
+            kind: None,
+            message: "limit".into(),
+            armed,
+            via: None,
+        }
+    }
+
+    #[test]
+    fn the_mirror_stands_for_the_latest_of_several_held_tasks() {
+        let held = vec![
+            ("x".to_string(), pending(5_000, None)),
+            ("y".to_string(), pending(9_000, None)),
+        ];
+        let plan = plan_mirror(None, &held).unwrap();
+        assert_eq!(plan.via, "y");
+        assert_eq!(plan.limit.reset_at_ms, 9_000);
+        assert_eq!(plan.armed, None);
+        // Y's limit ends; X is still stopped, so the mirror stays, for X.
+        let plan = plan_mirror(Some(&pending(9_000, Some(true))), &held[..1]).unwrap();
+        assert_eq!(plan.via, "x");
+        assert_eq!(plan.limit.reset_at_ms, 5_000);
+        assert!(plan_mirror(Some(&pending(5_000, None)), &[]).is_none());
+    }
+
+    #[test]
+    fn the_mirror_keeps_the_users_answer_for_the_same_limit_only() {
+        let held = vec![
+            ("x".to_string(), pending(5_000, Some(true))),
+            ("y".to_string(), pending(5_000, None)),
+        ];
+        // Armed on the mirror, then another task hit the same limit.
+        assert_eq!(
+            plan_mirror(Some(&pending(5_000, Some(false))), &held)
+                .unwrap()
+                .armed,
+            Some(false)
+        );
+        // Handed back with no mirror yet: the task chat's own answer.
+        assert_eq!(plan_mirror(None, &held).unwrap().armed, Some(true));
+        // A later limit is asked about afresh.
+        let later = vec![("z".to_string(), pending(9_000, None))];
+        assert_eq!(
+            plan_mirror(Some(&pending(5_000, Some(true))), &later)
+                .unwrap()
+                .armed,
+            None
         );
     }
 

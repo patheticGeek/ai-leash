@@ -434,7 +434,7 @@ fn v13_projectless_chats(conn: &Connection) {
 }
 
 /// A project chat's limit row can stand in for a followed task chat's on
-/// the same agent (`rate_limit::mirror_to_project_chat`): `via` names that
+/// the same agent (`rate_limit::sync_mirror`): `via` names that
 /// task chat, and is `NULL` for a limit the chat hit itself.
 fn v14_rate_limit_via(conn: &Connection) {
     add_column_if_missing(conn, "rate_limits", "via", "TEXT");

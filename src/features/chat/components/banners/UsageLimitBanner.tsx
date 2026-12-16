@@ -24,12 +24,19 @@ function limitName(rateLimit: RateLimit): string {
 
 interface UsageLimitBannerProps {
   rateLimit: RateLimit;
-  // The chat showing the banner. A limit with a `task` whose sessionId is
+  // The chat showing the banner. A limit with `tasks` whose sessionId is
   // this chat is a same-agent task's limit held here: this chat resumes and
-  // restarts the task, rather than the task resuming itself.
+  // restarts the tasks, rather than a task resuming itself.
   chatSessionId: string | null;
   onArmAutoResume: () => void;
   onDismiss: () => void;
+}
+
+// "Task 3", "Tasks 2 and 3", "Tasks 1, 2 and 3".
+function tasksLabel(numbers: number[]): string {
+  if (numbers.length === 1) return taskLabel(numbers[0]);
+  const head = numbers.slice(0, -1).join(", ");
+  return `Tasks ${head} and ${numbers[numbers.length - 1]}`;
 }
 
 // "1:42:07" / "4:05" until `ms` runs out.
@@ -43,9 +50,9 @@ function formatCountdown(ms: number): string {
 }
 
 // An agent's usage limit (5-hour, weekly, a monthly quota…), a warning
-// `Banner` in the composer's stack (it needs a decision). `rateLimit.task`
-// set means it's a task chat's limit shown in the project chat ("Task 12 hit
-// its…"), and the buttons act on that task chat. Once auto-resume is armed
+// `Banner` in the composer's stack (it needs a decision). `rateLimit.tasks`
+// set means it's task chats' limit shown in the project chat ("Task 12 hit
+// its…"), and the buttons act on whose limit it is (`sessionId`). Once auto-resume is armed
 // it counts down to the reset, ticking every second; before that it only
 // re-renders when the reset time passes.
 export default function UsageLimitBanner({
@@ -73,8 +80,10 @@ export default function UsageLimitBanner({
   const resetsAt = formatClockTime(rateLimit.resetAt);
   const name = limitName(rateLimit);
   // Whose turn picks up: this chat's, or the named task's.
-  const who = rateLimit.task != null ? taskLabel(rateLimit.task) : null;
-  const reached = who != null ? `${who} hit its ${name}` : `${name} reached`;
+  const who = rateLimit.tasks.length > 0 ? tasksLabel(rateLimit.tasks) : null;
+  const their = rateLimit.tasks.length > 1 ? "their" : "its";
+  const reached =
+    who != null ? `${who} hit ${their} ${name}` : `${name} reached`;
   const heldHere = who != null && rateLimit.sessionId === chatSessionId;
   const turn =
     who == null

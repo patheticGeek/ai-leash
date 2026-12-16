@@ -203,8 +203,9 @@ export interface RateLimit {
   armed: boolean;
   // The agent that hit it ("Claude Code").
   agent: string | null;
-  // Set when a task chat hit it: a followed task's limit in the project chat.
-  task: number | null;
+  // Set when task chats hit it: a followed task's limit in the project chat,
+  // or every same-agent task it holds a mirrored limit for. Empty otherwise.
+  tasks: number[];
 }
 
 export interface PreferencesSnapshot {

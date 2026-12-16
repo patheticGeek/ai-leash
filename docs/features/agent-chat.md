@@ -1192,24 +1192,38 @@ means the same ACP launch command (`acp::process::same_agent`).
 
 - **Same agent.** One timer runs, on the project chat. The task chat shows
   no banner, and the project chat shows the limit ("Task 12 hit its Claude Code
-  5-hour usage limit") even if it wasn't blocked itself. Its resume message
-  tells it to message the followed task chats that stopped. If the project
-  chat hits a limit of its own, that one replaces the task's and its resume
-  covers both. The project chat's own messages and turns don't end the
-  task's limit there. It ends when it fires, when the task chat gets a
-  message or finishes a turn, or when the task is handed back to you.
+  5-hour usage limit") even if it wasn't blocked itself. With several such
+  tasks stopped it names them all ("Tasks 12 and 14 hit their …") and waits
+  for the latest reset among them. Its resume message tells it to message
+  the followed task chats that stopped; those tasks' limits end with it, so
+  the project chat isn't resumed twice. The task chat's stopped turn isn't
+  forwarded to the project chat: its login is limited too, and the banner
+  already says so. If the project chat hits a limit of its own, that one
+  replaces the tasks' and its resume covers them; if its own limit ends
+  first (one of its turns went through), it shows the tasks' limit again.
+  The project chat's own messages and turns don't end the tasks' limit
+  there. It ends when it fires, or as each task chat gets a message or
+  finishes a turn (the banner then stands for the tasks still stopped).
 - **Different agent** (say the project chat runs Claude Code and the task
   runs Copilot). The task chat keeps its own banner and its own timer. The
   project chat shows the same limit in its banner ("Task 12 hit its GitHub
   Copilot monthly usage limit"), with buttons that act on the task chat's
-  timer. When the task hits the limit, the project chat gets a note naming
-  the task, the agent and the reset time, and saying whether it will resume
-  on its own. When the task resumes, the project chat gets another note, so
-  it doesn't go on thinking the task is blocked.
+  timer. When the task hits the limit, the project chat is told the task's
+  turn stopped on a usage limit, with a note naming the task, the agent and
+  the reset time, and saying whether it will resume on its own. When the
+  task resumes, the project chat gets another note, so it doesn't go on
+  thinking the task is blocked.
 
-Handing a task back to you (or following it again) moves the limit between
-the task chat's own banner and the project chat's, keeping it armed if it
-was.
+Taking a task over moves a same-agent limit from the project chat back to
+the task chat's own banner and timer; handing it back (or following it
+again) moves it to the project chat again. Either way your answer goes with
+it: armed stays armed (with one timer, never two), and a declined limit
+stays declined. A different-agent task's limit stays on the task chat and is
+only listed in the project chat while it's followed. If a task is handed
+back while it's stopped, its summary request waits as a note and rides along
+with its resume or next message, rather than prompting it into the limit
+again. Board notes left for a chat while it was stopped go with its
+automatic resume too.
 
 ## Connection status and errors
 
