@@ -3,6 +3,7 @@ mod backend;
 mod discovery;
 pub mod elicitation;
 mod events;
+mod mapping;
 mod permissions;
 mod process;
 pub mod rate_limit;

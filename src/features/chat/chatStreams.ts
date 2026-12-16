@@ -8,15 +8,19 @@ import { qk } from "../../data/keys";
 import {
   appendAttachment,
   appendChunk,
+  appendStatus,
   appendThinking,
   appendToolCall,
   applyToolResult,
+  breakMessage,
   type Entry,
   messagesToEntries,
   type ToolCallArgsPayload,
   type ToolCallPayload,
+  type ToolCallTitlePayload,
   type ToolResultPayload,
   updateToolArgs,
+  updateToolTitle,
 } from "../../lib/chatEntries";
 import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
 import type { GeneratingState } from "../../lib/generatingQuery";
@@ -456,6 +460,14 @@ function startStream(stream: ChatStream) {
   on<string>("chunk", (p) =>
     update((prev) => appendChunk(prev as Entry[], p) as PanelEntry[]),
   );
+  // The agent started a new message (a new ACP `messageId`) or sent a
+  // status line mid-tool-call — see `acp/mapping.rs`.
+  on<null>("message_break", () =>
+    update((prev) => breakMessage(prev as Entry[]) as PanelEntry[]),
+  );
+  on<string>("status", (p) =>
+    update((prev) => appendStatus(prev as Entry[], p) as PanelEntry[]),
+  );
   on<Attachment>("attachment", (p) =>
     update((prev) => appendAttachment(prev as Entry[], p) as PanelEntry[]),
   );
@@ -467,6 +479,9 @@ function startStream(stream: ChatStream) {
   );
   on<ToolCallArgsPayload>("tool_call_args", (p) =>
     update((prev) => updateToolArgs(prev as Entry[], p) as PanelEntry[]),
+  );
+  on<ToolCallTitlePayload>("tool_call_title", (p) =>
+    update((prev) => updateToolTitle(prev as Entry[], p) as PanelEntry[]),
   );
 
   // Context usage: Rust keeps each conversation's latest figure for the
@@ -630,6 +645,9 @@ function startStream(stream: ChatStream) {
     follow<ToolCallPayload>("tool_call", appendToolCall);
     follow<ToolResultPayload>("tool_result", applyToolResult);
     follow<ToolCallArgsPayload>("tool_call_args", updateToolArgs);
+    follow<ToolCallTitlePayload>("tool_call_title", updateToolTitle);
+    follow<string>("status", appendStatus);
+    follow<null>("message_break", breakMessage);
   });
 
   // Only the top-level listeners above — the per-sub-agent ones are added

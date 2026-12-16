@@ -1,4 +1,4 @@
-use super::events::summarize_tool_call_content;
+use super::mapping::summarize_tool_call_content;
 use crate::state::AppState;
 use crate::tools;
 use agent_client_protocol::schema::v1::{

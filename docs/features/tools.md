@@ -208,8 +208,9 @@ reach for each one: look through the
 project before answering, run long-lived commands such as a development
 server as an Action instead of a one-off command, save lasting preferences to
 memory when you state them, split independent parts of a request across
-sub-agents, put planned work on the board as tasks, and open a document it
-wrote for you to review with `open_file`. The longer how-tos —
+sub-agents, put planned work on the board as tasks, open a document it
+wrote for you to review with `open_file`, and end each turn that did work
+with a short summary of what it did and what's left. The longer how-tos —
 [rich replies](./agent-chat.md#rich-replies), [HTML
 previews](./agent-chat.md#html-previews), the board and Actions — are
 [built-in guides](./context-and-memory.md#built-in-guides) the agent reads
