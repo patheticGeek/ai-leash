@@ -81,7 +81,7 @@ fn resume_prompt(kind: ResumeKind, agent: Option<&str>) -> String {
         ),
         ResumeKind::TaskChat => format!(
             "The rate limit{on} has reset, for this task chat and for every other chat that uses \
-             the same agent, including the project chat, task chats and sub-agents on it. \
+             the same agent, including any task chats, sub-agents or project chat that run it. \
              {others} Anything that failed or stopped because of it can run again; spawn \
              sub-agents again for work that didn't finish. Continue as you were, delegating as \
              usual."

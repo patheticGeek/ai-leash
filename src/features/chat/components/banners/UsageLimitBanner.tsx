@@ -24,6 +24,10 @@ function limitName(rateLimit: RateLimit): string {
 
 interface UsageLimitBannerProps {
   rateLimit: RateLimit;
+  // The chat showing the banner. A limit with a `task` whose sessionId is
+  // this chat is a same-agent task's limit held here: this chat resumes and
+  // restarts the task, rather than the task resuming itself.
+  chatSessionId: string | null;
   onArmAutoResume: () => void;
   onDismiss: () => void;
 }
@@ -46,6 +50,7 @@ function formatCountdown(ms: number): string {
 // re-renders when the reset time passes.
 export default function UsageLimitBanner({
   rateLimit,
+  chatSessionId,
   onArmAutoResume,
   onDismiss,
 }: UsageLimitBannerProps) {
@@ -70,7 +75,13 @@ export default function UsageLimitBanner({
   // Whose turn picks up: this chat's, or the named task's.
   const who = rateLimit.task != null ? taskLabel(rateLimit.task) : null;
   const reached = who != null ? `${who} hit its ${name}` : `${name} reached`;
-  const turn = who != null ? `${who}'s turn` : "This turn";
+  const heldHere = who != null && rateLimit.sessionId === chatSessionId;
+  const turn =
+    who == null
+      ? "This turn picks up"
+      : heldHere
+        ? `This chat picks up and restarts ${who}`
+        : `${who}'s turn picks up`;
 
   if (armed) {
     return (
@@ -80,13 +91,13 @@ export default function UsageLimitBanner({
         collapsible={false}
         title={
           alreadyReset
-            ? `${name} reset · resuming${who != null ? ` ${who}` : ""} now`
+            ? `${name} reset · resuming${who != null && !heldHere ? ` ${who}` : ""} now`
             : `${reached} · resuming in ${formatCountdown(rateLimit.resetAt - now)}`
         }
         description={
           alreadyReset
             ? `It reset at ${resetsAt}.`
-            : `Resets at ${resetsAt}. ${turn} picks up automatically then.`
+            : `Resets at ${resetsAt}. ${turn} automatically then.`
         }
         endContent={
           <Button
@@ -99,7 +110,12 @@ export default function UsageLimitBanner({
       />
     );
   }
-  const resumeWhat = who != null ? `${who}'s turn` : "this turn";
+  const resumeWhat =
+    who == null
+      ? "this turn"
+      : heldHere
+        ? `this chat (it restarts ${who})`
+        : `${who}'s turn`;
   return (
     <Banner
       status="warning"

@@ -52,6 +52,7 @@ export default function ChatBanners({
         <UsageLimitBanner
           key={rateLimit.sessionId}
           rateLimit={rateLimit}
+          chatSessionId={sessionId}
           onArmAutoResume={() => onArmAutoResume(rateLimit.sessionId)}
           onDismiss={() => onDismissRateLimit(rateLimit.sessionId)}
         />
