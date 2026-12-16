@@ -111,8 +111,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
     }
 
     let state = app.state::<AppState>();
-    // Answered here rather than by `execute_tool`, which assumes a native
-    // agent is asking.
+    // Answered here rather than by `execute_tool`: it needs no ACP session.
     if name == "chat_info" {
         let root = crate::commands::get_session_root(&state, &req.session_id).unwrap_or_default();
         let result =
@@ -161,6 +160,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
     match tools::execute_tool(
         app,
         &state,
+        AgentBackend::Acp,
         &req.session_id,
         None,
         &backend,

@@ -1,5 +1,6 @@
 use super::request_permission;
 use crate::actions;
+use crate::chat_context::AgentBackend;
 use crate::state::AppState;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -8,6 +9,7 @@ use tauri::{AppHandle, State};
 pub(super) async fn create_action(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     root: &Path,
     args: &Value,
@@ -23,6 +25,7 @@ pub(super) async fn create_action(
     let approved = request_permission(
         app,
         state,
+        caller,
         session_id,
         "edit",
         format!("Add action `{action_name}`"),
@@ -73,7 +76,7 @@ pub(crate) fn action_defs() -> Vec<Value> {
     vec![
         json!({
             "name": "create_action",
-            "description": "Define a new Action: a named background terminal command (e.g. \"dev\" -> \"npm run dev\"), shown in the project's Actions tab and runnable via run_action. Asks the user to approve the command first, same as write_file/edit_file. Use it when a command is long-running or recurring and no existing Action covers it (check list_actions first), instead of running it via `shell` or leaving an untracked background process.",
+            "description": "Define a new Action: a named background terminal command (e.g. \"dev\" -> \"npm run dev\"), shown in the project's Actions tab and runnable via run_action. The command may need the user's approval first. Use it when a command is long-running or recurring and no existing Action covers it (check list_actions first), instead of running it via `shell` or leaving an untracked background process.",
             "parameters": {
                 "type": "object",
                 "properties": {

@@ -2,6 +2,7 @@ use super::{
     diff_text, fix_literal_escapes, paginate_lines, request_permission, truncate,
     DEFAULT_READ_LIMIT,
 };
+use crate::chat_context::AgentBackend;
 use crate::commands::{self, IGNORED_NAMES};
 use crate::state::AppState;
 use ignore::WalkBuilder;
@@ -132,6 +133,7 @@ pub(super) fn grep(
 pub(super) async fn edit_file(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     root: &Path,
     args: &Value,
@@ -173,6 +175,7 @@ pub(super) async fn edit_file(
     let approved = request_permission(
         app,
         state,
+        caller,
         session_id,
         "edit",
         format!("Edit {path}"),
@@ -189,6 +192,7 @@ pub(super) async fn edit_file(
 pub(super) async fn write_file(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     root: &Path,
     args: &Value,
@@ -212,6 +216,7 @@ pub(super) async fn write_file(
     let approved = request_permission(
         app,
         state,
+        caller,
         session_id,
         "edit",
         format!("Write {path}"),

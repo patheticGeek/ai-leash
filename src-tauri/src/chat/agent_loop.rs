@@ -258,6 +258,7 @@ pub(super) async fn run_agent_loop(
                 tools::execute_tool(
                     app,
                     state,
+                    crate::chat_context::AgentBackend::Native,
                     scope_id,
                     call.id.as_deref(),
                     &backend,

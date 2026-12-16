@@ -1,3 +1,4 @@
+use crate::chat_context::AgentBackend;
 use crate::db;
 use crate::state::AppState;
 use serde::Serialize;
@@ -30,18 +31,39 @@ struct PermissionRequest {
     reason: Option<String>,
 }
 
+/// Whether a tool call from `caller` waits on the user's answer. Only our
+/// own native loop asks: an ACP agent calls AI Leash's tools through the MCP
+/// bridge, and its own permission mode (or its own prompt) already gated that
+/// call, so asking again would ask twice, or ask after the user set the agent
+/// to bypass. `bypassed` is the native session's Ask/Bypass choice.
+pub(crate) fn needs_prompt(caller: AgentBackend, bypassed: bool) -> bool {
+    match caller {
+        AgentBackend::Acp => false,
+        AgentBackend::Native => !bypassed,
+    }
+}
+
+/// Asks the user to approve one of AI Leash's own tool calls; see
+/// `needs_prompt` for when it approves without asking.
 pub(crate) async fn request_permission(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     kind: &str,
     title: String,
     detail: String,
 ) -> bool {
-    request_permission_with_reason(app, state, session_id, kind, title, detail, None).await
+    let bypassed = state.permission_bypass.lock().unwrap().contains(session_id);
+    if !needs_prompt(caller, bypassed) {
+        return true;
+    }
+    prompt(app, state, session_id, kind, title, detail, None).await
 }
 
-/// `request_permission`, plus the agent's own reason for the request.
+/// An ACP agent's own `session/request_permission` (`acp::permissions`),
+/// with the agent's reason for it. Unlike `request_permission`, this is the
+/// agent asking the user, so it always prompts, bar the session's Bypass.
 pub(crate) async fn request_permission_with_reason(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -54,6 +76,19 @@ pub(crate) async fn request_permission_with_reason(
     if state.permission_bypass.lock().unwrap().contains(session_id) {
         return true;
     }
+    prompt(app, state, session_id, kind, title, detail, reason).await
+}
+
+/// Shows the prompt and waits for `respond_permission`.
+async fn prompt(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    session_id: &str,
+    kind: &str,
+    title: String,
+    detail: String,
+    reason: Option<String>,
+) -> bool {
     let id = Uuid::new_v4().to_string();
     let parent_session_id = state
         .sub_agent_parents
@@ -151,4 +186,22 @@ pub fn set_permission_mode(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_prompt;
+    use crate::chat_context::AgentBackend;
+
+    #[test]
+    fn native_caller_is_prompted_unless_bypassed() {
+        assert!(needs_prompt(AgentBackend::Native, false));
+        assert!(!needs_prompt(AgentBackend::Native, true));
+    }
+
+    #[test]
+    fn acp_caller_is_never_prompted() {
+        assert!(!needs_prompt(AgentBackend::Acp, false));
+        assert!(!needs_prompt(AgentBackend::Acp, true));
+    }
 }

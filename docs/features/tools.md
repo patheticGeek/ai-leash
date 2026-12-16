@@ -39,9 +39,11 @@ task, or check its work. Commands run for a limited time and the result is
 returned to the conversation.
 
 You can also create named Actions for recurring commands, such as starting a
-development server. Creating an Action requires approval. Once you have
-approved and created it, the agent can start, stop, and check that Action
-without asking you to approve the same predefined command every time.
+development server. The built-in agent needs your approval to create one
+(for an external agent, its own permission mode decides; see
+[below](#why-permission-prompts-appear)). Once it exists, the agent can
+start, stop, and check that Action without asking you to approve the same
+predefined command every time.
 
 For longer-running work, see [terminal.md](./terminal.md).
 
@@ -304,6 +306,20 @@ The permission control beside the chat input also lets you choose:
 Read-only exploration does not require permission in either mode. Actions
 that you have already defined are also treated as pre-approved when the
 agent starts or stops them.
+
+These prompts are for the built-in agent (Ollama or an OpenAI-compatible
+provider). An external agent such as Claude Code or Copilot calls AI Leash's
+own tools (`create_action`, `update_memory` and the rest) through the MCP
+bridge, and its own permission mode already decides whether to ask you about
+each of those calls. So AI Leash doesn't ask a second time: a call that
+reaches it from an external agent runs as approved. The agent's own requests
+to edit files or run commands still use the prompt below the chat (see
+[Agent chat](./agent-chat.md#work-with-tools-safely)).
+
+In the code, `tools::execute_tool` takes the caller (`AgentBackend::Native`
+from the agent loop, `AgentBackend::Acp` from `mcp_bridge::server`), and
+`request_permission` approves an ACP caller's call without a prompt
+(`tools::permissions::needs_prompt`). Bypass applies only to native calls.
 
 ## Staying in control
 

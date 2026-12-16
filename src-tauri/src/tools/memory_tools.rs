@@ -1,4 +1,5 @@
 use super::{diff_text, fix_literal_escapes, request_permission};
+use crate::chat_context::AgentBackend;
 use crate::context;
 use crate::state::AppState;
 use serde_json::{json, Value};
@@ -8,6 +9,7 @@ use tauri::{AppHandle, State};
 pub(super) async fn update_memory(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     root: &Path,
     args: &Value,
@@ -41,6 +43,7 @@ pub(super) async fn update_memory(
     let approved = request_permission(
         app,
         state,
+        caller,
         session_id,
         "edit",
         format!("Update {scope} memory"),

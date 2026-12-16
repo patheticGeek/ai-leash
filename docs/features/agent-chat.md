@@ -509,7 +509,10 @@ your answer. A conversation's Ask/Bypass choice is kept, and applies again if
 you switch it to an agent or model without modes.
 
 An external agent uses the same approval prompt when it asks AI Leash for
-permission. Stopping a turn sends a cancellation request to the external
+permission. When it calls one of AI Leash's own tools over the MCP bridge
+(`create_action`, for instance), AI Leash doesn't prompt again: the agent's
+own mode already decided whether to ask (see
+[Tools and permissions](./tools.md#why-permission-prompts-appear)). Stopping a turn sends a cancellation request to the external
 agent as well, and Stop works even while the agent is partway through a
 turn.
 
