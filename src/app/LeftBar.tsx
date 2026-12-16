@@ -51,6 +51,7 @@ import {
   Folder,
   FolderMinus,
   FolderPlus,
+  Hourglass,
   LayoutDashboard,
   ListFilter,
   MessagesSquare,
@@ -87,11 +88,13 @@ import { useFinishTask } from "../features/board/useFinishTask";
 import { useMinuteClock, useSecondClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import {
+  formatClockTime,
   formatDateTime,
   formatDuration,
   formatRelativeAge,
 } from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
+import { useRateLimitBlock } from "../lib/rateLimitBlocks";
 import { kbdKeys, SHORTCUTS, withShortcut } from "../lib/shortcuts";
 import { splitSidebarProjects } from "../lib/sidebarProjects";
 import type {
@@ -442,7 +445,8 @@ function RowStatus({ conversation }: { conversation: ConversationSummary }) {
 }
 
 // A warning icon at the start of a chat row saying what the chat needs from
-// the user: a shield for an approval, a question mark for a question. In
+// the user: a shield for an approval, a question mark for a question, an
+// hourglass when it stopped on a usage limit. In
 // the grouped layout it sits in the row's nesting indent (`inIndent`), under
 // the project's folder icon, so the title doesn't move.
 function ChatAttention({
@@ -458,11 +462,14 @@ function ChatAttention({
   const awaitingAnswer = useAppStore(
     (s) => !!elicitationForSession(s.pendingElicitations, conversationId),
   );
-  if (!awaitingApproval && !awaitingAnswer) return null;
+  const limitResetAt = useRateLimitBlock(conversationId);
+  if (!awaitingApproval && !awaitingAnswer && limitResetAt == null) return null;
   // No tooltip of its own: the row's hover card says what it's waiting for.
   const [icon, label] = awaitingApproval
     ? [ShieldAlert, "Needs approval"]
-    : [QuestionMark, "Has a question"];
+    : awaitingAnswer
+      ? [QuestionMark, "Has a question"]
+      : [Hourglass, "Stopped on a usage limit"];
   return (
     <HStack
       as="span"
@@ -531,6 +538,7 @@ function ConversationHoverCard({
   const awaitingAnswer = useAppStore(
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
+  const limitResetAt = useRateLimitBlock(conversation.id);
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
@@ -547,6 +555,14 @@ function ConversationHoverCard({
             {awaitingApproval
               ? "Waiting for you to approve an action"
               : "Waiting for your answer"}
+          </Text>
+        </HStack>
+      )}
+      {limitResetAt != null && (
+        <HStack gap={1.5} vAlign="center">
+          <Icon icon={Hourglass} size="sm" color="warning" />
+          <Text type="supporting">
+            Stopped on a usage limit · resets {formatClockTime(limitResetAt)}
           </Text>
         </HStack>
       )}

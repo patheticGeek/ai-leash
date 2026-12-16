@@ -30,6 +30,7 @@ const MIGRATIONS: &[Migration] = &[
     v11_follow_events,
     v12_queued_messages,
     v13_projectless_chats,
+    v14_rate_limit_via,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -430,6 +431,13 @@ fn v13_projectless_chats(conn: &Connection) {
         )
         .expect("failed to drop the project with an empty root");
     }
+}
+
+/// A project chat's limit row can stand in for a followed task chat's on
+/// the same agent (`rate_limit::sync_mirror`): `via` names that
+/// task chat, and is `NULL` for a limit the chat hit itself.
+fn v14_rate_limit_via(conn: &Connection) {
+    add_column_if_missing(conn, "rate_limits", "via", "TEXT");
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {

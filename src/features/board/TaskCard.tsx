@@ -6,6 +6,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import {
   borderVars,
   colorVars,
@@ -14,10 +15,12 @@ import {
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
-import { MessageSquare, Play } from "lucide-react";
+import { Hourglass, MessageSquare, Play } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
+import { formatClockTime } from "../../lib/format";
 import { useGenerating } from "../../lib/generatingQuery";
+import { useRateLimitBlock } from "../../lib/rateLimitBlocks";
 import { taskLabel } from "../../lib/taskLabel";
 import type { Epic, Task, TaskStatus } from "../../lib/tauriApi";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
@@ -73,7 +76,8 @@ export interface TaskCardHandlers {
 }
 
 // The card's live state, bottom-end: elapsed + a pulsing dot while its chat
-// is working, the open-chat button once it has a chat, else Start.
+// is working, an amber hourglass while it's stopped on a usage limit, the
+// open-chat button once it has a chat, else Start.
 function CardAction({
   task,
   handlers,
@@ -86,9 +90,22 @@ function CardAction({
   const { active: generating, startedAtMs } = useGenerating(
     task.conversationId ?? "",
   );
+  const limitResetAt = useRateLimitBlock(task.conversationId);
   const startable = !task.conversationId && task.status !== "done";
   return (
     <HStack gap={1.5} vAlign="center">
+      {limitResetAt != null && !generating && (
+        <Tooltip
+          content={`Stopped on a usage limit · resets ${formatClockTime(limitResetAt)}`}
+        >
+          <Icon
+            icon={Hourglass}
+            size="sm"
+            color="warning"
+            label="Stopped on a usage limit"
+          />
+        </Tooltip>
+      )}
       {generating && (
         <>
           {startedAtMs != null && <Elapsed startedAtMs={startedAtMs} />}

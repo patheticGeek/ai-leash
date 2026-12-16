@@ -467,7 +467,7 @@ pub(crate) fn on_user_message(app: &AppHandle, session_id: &str) {
         return;
     };
     emit_board_changed_for(app, &state, &task.project_id, Some(&task.id), "released");
-    crate::acp::rate_limit::publish(app, session_id);
+    crate::acp::rate_limit::on_follow_changed(app, session_id);
     announce(app, &task, FollowEvent::TakenOver);
 }
 
@@ -575,7 +575,14 @@ fn hand_back(app: &AppHandle, task: &db::Task) {
         && db::has_unreported_replies(&state.db, task_chat, &project_chat);
     announce(app, task, FollowEvent::HandedBack(summarise));
     if summarise {
-        let _ = wake(app, task_chat, &project_chat, SUMMARY_REQUEST.to_string());
+        if crate::acp::rate_limit::is_stopped(&state.db, task_chat) {
+            // Stopped on a usage limit: a prompt now would only hit it again
+            // (and record it afresh, losing the user's answer). The request
+            // waits as a note and goes with its next prompt — the resume.
+            let _ = note(app, task_chat, &project_chat, SUMMARY_REQUEST);
+        } else {
+            let _ = wake(app, task_chat, &project_chat, SUMMARY_REQUEST.to_string());
+        }
     }
 }
 
@@ -641,6 +648,22 @@ pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
         return;
     };
     let project_chat = db::ensure_project_chat(&state.db, &root);
+    // Stopped on a usage limit, its last reply is an old one. On the project
+    // chat's agent, the project chat's login is limited too and holds the
+    // limit (its banner, its resume): waking it would only fail. On another
+    // agent, the limit's note rides along with this update.
+    match crate::acp::rate_limit::stopped_on_limit(&state, session_id) {
+        Some(true) => return,
+        Some(false) => {
+            let text = format!(
+                "Update from Task {} ({}): its turn stopped on a usage limit.",
+                task.number, task.title
+            );
+            let _ = wake(app, &project_chat, session_id, text);
+            return;
+        }
+        None => {}
+    }
     let reply = db::load_messages(&state.db, session_id)
         .into_iter()
         .rev()
@@ -683,9 +706,10 @@ pub fn set_task_engaged(app: AppHandle, task_id: String, engaged: bool) -> Resul
         _ => {}
     }
     emit_board_changed_for(&app, &state, &task.project_id, Some(&task_id), "engaged");
-    // A followed task chat hides its limit banner (the project chat has it).
+    // A followed task chat on the project chat's agent hands its limit to
+    // the project chat; an unfollowed one takes it back.
     if let Some(conversation_id) = &task.conversation_id {
-        crate::acp::rate_limit::publish(&app, conversation_id);
+        crate::acp::rate_limit::on_follow_changed(&app, conversation_id);
     }
     Ok(())
 }

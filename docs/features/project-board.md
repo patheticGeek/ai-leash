@@ -241,10 +241,21 @@ is **following** the task:
   Task N.", without restating it, re-planning or messaging the task back
   unless the summary asks for something or needs action. If the task is
   in the middle of a turn, the request
-  waits until that turn ends. If the task already reported, nothing is
+  waits until that turn ends; if it's stopped on a usage limit, the
+  request waits for its resume. If the task already reported, nothing is
   asked. To skip summaries, turn off **Summarise work when a task is
   handed back** in Settings > Chat; it's a global setting (every board),
   on by default.
+- A followed task that stops on a **usage limit** is handled with the
+  project chat. On the project chat's agent, the limit and its one timer
+  move to the project chat (one banner for every such task stopped, at the
+  latest reset), whose resume message tells it to restart them. Taking the
+  task over moves the limit back to the task chat, armed if it was, and
+  handing it back returns it. On a different agent, the task keeps its own timer, the project
+  chat's banner shows the task's limit too, and the project chat gets a
+  note when the task hits it and when the task resumes. The task's card
+  and sidebar row show an amber hourglass while it's stopped. See
+  [Usage limits](./agent-chat.md#task-chats-the-project-chat-follows).
 
 The project chat is told once each time you start a task it follows, take
 one over or hand one back. Each is a note it reads on its next turn,

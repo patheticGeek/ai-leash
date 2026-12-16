@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { api } from "../../../lib/tauriApi";
 import {
   type ChatStreamState,
   chatStreamState,
@@ -43,7 +42,6 @@ export function useChatStream(sessionId: string | null) {
     return retainChatStream(sessionId, { start: true });
   }, [sessionId]);
 
-  const rateLimit = state.rateLimit;
   return {
     ...state,
     setEntries: (update: PanelEntry[] | EntriesUpdate) => {
@@ -58,12 +56,7 @@ export function useChatStream(sessionId: string | null) {
     clearAcpRestoreFailed: () => {
       if (sessionId) clearAcpRestoreFailed(sessionId);
     },
-    claudeRateLimit: rateLimit,
-    claudeAutoResumeArmed: rateLimit?.armed ?? false,
-    armClaudeAutoResume: () =>
-      sessionId ? api.armRateLimitResume(sessionId) : Promise.resolve(),
-    dismissClaudeRateLimit: () =>
-      sessionId ? api.dismissRateLimitResume(sessionId) : Promise.resolve(),
+    rateLimits: state.rateLimits,
   };
 }
 

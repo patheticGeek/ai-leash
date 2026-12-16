@@ -31,6 +31,7 @@ import {
   api,
   type ContextUsagePayload,
   type FollowNotice,
+  type RateLimit,
 } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 
@@ -88,16 +89,6 @@ export interface ContextUsage {
   contextLength?: number;
 }
 
-// A pending Claude usage limit (`chat://{id}/rate_limit`). The backend
-// records it from the prompt's error and owns the auto-resume timer, so it
-// survives tab switches and app restarts.
-export interface RateLimitState {
-  message: string;
-  kind: string | null;
-  resetAt: number;
-  armed: boolean;
-}
-
 export interface ChatStreamState {
   entries: PanelEntry[];
   // Until this is true an empty `entries` means "not loaded yet", not "no
@@ -123,7 +114,11 @@ export interface ChatStreamState {
   // has never handled this conversation before. The backend emits this on
   // every connect, true or false, so it self-corrects on a reconnect.
   acpHistoryTruncated: boolean;
-  rateLimit: RateLimitState | null;
+  // Pending usage limits (`chat://{id}/rate_limit`): this chat's own and,
+  // in a project chat, those of followed task chats on other agents. The
+  // backend records them from the prompt's error and owns the auto-resume
+  // timers, so they survive tab switches and app restarts.
+  rateLimits: RateLimit[];
   // The mode the agent last switched itself to (`chat://{id}/agent_mode`),
   // a new object per event so the same mode twice still counts —
   // `useChatSession` adopts it as this conversation's pick.
@@ -143,7 +138,7 @@ const EMPTY_STATE: ChatStreamState = {
   error: null,
   acpRestoreFailed: null,
   acpHistoryTruncated: false,
-  rateLimit: null,
+  rateLimits: [],
   agentMode: null,
   turnEndedAt: null,
 };
@@ -439,7 +434,7 @@ function startStream(stream: ChatStream) {
   api
     .getRateLimitResume(id)
     .then((pending) => {
-      if (!stream.state.rateLimit) set({ rateLimit: pending });
+      if (stream.state.rateLimits.length === 0) set({ rateLimits: pending });
     })
     .catch(() => {});
 
@@ -527,7 +522,7 @@ function startStream(stream: ChatStream) {
       .catch(() => {});
   });
   on<string>("error", (error) => set({ error, turnEndedAt: Date.now() }));
-  on<RateLimitState | null>("rate_limit", (rateLimit) => set({ rateLimit }));
+  on<RateLimit[]>("rate_limit", (rateLimits) => set({ rateLimits }));
   // A prompt the backend sent on the user's behalf — the rate-limit
   // auto-resume (just its text) or a queued message (`chat/queue.rs`, with
   // its files). Typed messages are added optimistically by `ChatPanel`.

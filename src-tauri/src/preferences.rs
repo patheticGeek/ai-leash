@@ -85,6 +85,9 @@ pub struct Preferences {
     /// `commands::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
     pub watcher_exclude: Vec<String>,
+    /// A new usage limit arms its auto-resume straight away instead of
+    /// asking first (see `acp::rate_limit`).
+    pub auto_resume_on_limit: bool,
 }
 
 /// VS Code's `files.watcherExclude` default, verbatim (VS Code 1.147).
@@ -143,6 +146,7 @@ impl Default for Preferences {
                 .iter()
                 .map(|p| p.to_string())
                 .collect(),
+            auto_resume_on_limit: false,
         }
     }
 }

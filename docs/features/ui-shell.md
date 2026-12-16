@@ -768,6 +768,9 @@ survive a restart and are not tied to the window.
   conversation, task, or sub-agent choices take precedence.
   **Handing a task back** has the global **Summarise work when a task is
   handed back** switch (on by default; it used to be a per-board setting).
+  **Usage limits > Resume automatically** arms the auto-resume as soon as an
+  agent hits its usage limit, instead of asking in the banner (off by
+  default; see [Usage limits](./agent-chat.md#usage-limits)).
   Under **Sidebar**, **Chats** and **Task chats** are the same choices as
   the sidebar's filter button (grouped by project or a flat list; task chats
   mixed in, at the top or hidden).

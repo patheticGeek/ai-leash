@@ -13,6 +13,7 @@ import {
   EyeOff,
   Fingerprint,
   FolderTree,
+  Hourglass,
   Info,
   Keyboard,
   Lightbulb,
@@ -186,6 +187,13 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     icon: Lightbulb,
     row: "Show hints",
     keywords: "tips suggestions hide",
+  },
+  {
+    title: "Resume automatically",
+    description: "Arm the resume when an agent hits its usage limit",
+    panel: "chat",
+    icon: Hourglass,
+    keywords: "usage rate limit quota auto-resume",
   },
   {
     title: "Max chat box height",

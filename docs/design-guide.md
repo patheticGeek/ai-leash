@@ -83,7 +83,9 @@ Ordered: when two conflict, the earlier one wins.
   so a column scrolled against the side panel doesn't merge into it.
 - Status colours mean one thing each, everywhere (sidebar, tabs, board
   cards, Activity): **blue** = an agent is running, **amber** = waiting on
-  the user (approval, question), **red** = failed, **green** = done.
+  the user (approval, question) or stopped on a usage limit (the
+  `Hourglass` mark on sidebar rows and board cards), **red** = failed,
+  **green** = done.
   Nothing else gets those colours.
   The one exception is git's own change kinds, which every developer
   already reads in these colours: a changed file in the Files tab

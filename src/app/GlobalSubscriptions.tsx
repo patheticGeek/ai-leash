@@ -12,6 +12,7 @@ import {
   useAcpCatalogInvalidator,
 } from "../lib/acpCatalogQuery";
 import { useGeneratingListener } from "../lib/generatingQuery";
+import { useRateLimitBlocksListener } from "../lib/rateLimitBlocks";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { useAppStore } from "../store";
@@ -31,6 +32,7 @@ export default function GlobalSubscriptions() {
   // for why a single top-level listener replaces what used to be a
   // per-session one.
   useGeneratingListener();
+  useRateLimitBlocksListener();
   // Always on — keeps the conversation list query live off the backend's
   // `conversation://changed` event (see its comment).
   useConversationsListener();
