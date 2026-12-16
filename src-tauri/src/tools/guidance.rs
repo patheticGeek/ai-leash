@@ -111,11 +111,10 @@ fn this_chat(ctx: &ChatContext) -> String {
     };
     match &ctx.kind {
         ChatKind::Project => format!(
-            "This is the project chat of {project}, shown beside its board. You coordinate; you don't do the work. Here you plan and delegate, doing as little yourself as you can.\n\n\
-             - **Delegate by default.** Any change, and any investigation beyond a quick look, goes to a task chat: `create_tasks`, `start_task` (independent ones together), then `send_message` to its number (`\"Task 12\"`) for instructions and follow-ups.\n\
-             - **Look only enough to scope a task** and write it a clear description: what to change, where, and how to know it's done. Real digging is a task too.\n\
-             - **Don't edit files, run builds or tests, or commit here.** This chat shares the main checkout with the user. Work yourself only when the user asks you to, or for a one-line answer.\n\
-             - Task chats report back here with `send_message`; their updates arrive on their own, so don't poll. Unblock them and turn their reports into next steps. The user reviews each task's work and merges it."
+            "This is the project chat of {project}, shown beside its board. Here you plan and delegate; task chats do the work. Do as little yourself as you can.\n\n\
+             - **Delegate by default.** Any change, and any digging beyond a quick look, becomes a task: `create_tasks`, `start_task`, then `send_message` to its number (`\"Task 12\"`) for instructions and follow-ups. Look only enough to scope it: what, where, and how to tell it's done.\n\
+             - **Don't edit files, run builds or tests, or commit here** (you share the main checkout with the user) unless the user asks.\n\
+             - Task chats report back here with `send_message`; their updates arrive on their own. The user reviews each task's work and merges it."
         ),
         ChatKind::Task { number, title } => {
             // Only a worktree is this task's own: in the main checkout the
@@ -172,12 +171,15 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
             "- **Memory** is AI Leash's notes for this project (`project`) and all projects (`global`). It isn't in your context: call `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
     };
-    // A task's chat has its own board rules in "This chat"; a sub-agent and
-    // a side chat only read the board.
+    // The project chat and a task's chat have their own board rules in
+    // "This chat"; a sub-agent and a side chat only read the board.
     if ctx.has_project()
         && !matches!(
             ctx.kind,
-            ChatKind::Task { .. } | ChatKind::SubAgent { .. } | ChatKind::Side { .. }
+            ChatKind::Project
+                | ChatKind::Task { .. }
+                | ChatKind::SubAgent { .. }
+                | ChatKind::Side { .. }
         )
     {
         rules.push(
@@ -331,8 +333,10 @@ mod tests {
     fn project_chat_plans_and_delegates() {
         let text = guidance(&ctx(ChatKind::Project, AgentBackend::Acp));
         assert!(text.contains("you plan and delegate"));
-        assert!(text.contains("You coordinate; you don't do the work."));
-        assert!(text.contains("Don't edit files, run builds or tests, or commit here."));
+        assert!(text.contains("task chats do the work"));
+        assert!(text.contains("Don't edit files, run builds or tests, or commit here"));
+        // Its own section covers the board; the general rule would repeat it.
+        assert!(!text.contains("- **The board.**"));
         assert!(text.contains("report back here with `send_message`"));
         assert!(text.contains("The user reviews each task's work and merges it."));
     }
