@@ -30,6 +30,7 @@ const FOUND_THROUGH_ANOTHER_ENTRY = new Set([
   "Side chat",
   "Project chat",
   "Sub-agent",
+  "Helper",
   "Task and normal chat",
   // In both font cards; "Interface font" and "Code font" scroll to those.
   "Font family",
