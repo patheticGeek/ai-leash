@@ -19,6 +19,7 @@ pub(crate) mod shell_tools;
 pub(crate) mod sub_agent_tools;
 
 use crate::backend::Backend;
+use crate::chat_context::AgentBackend;
 use crate::commands;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
@@ -131,9 +132,15 @@ pub(crate) fn diff_text(old: &str, new: &str) -> String {
     out
 }
 
+/// `caller` says which loop is asking: the native agent loop, or an ACP agent
+/// through the MCP bridge (`mcp_bridge::server::dispatch`). An ACP agent's
+/// own permission mode already gated the call, so `request_permission`
+/// approves it without a second prompt.
+#[allow(clippy::too_many_arguments)]
 pub async fn execute_tool(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     call_id: Option<&str>,
     backend: &Arc<dyn Backend>,
@@ -161,10 +168,12 @@ pub async fn execute_tool(
         "read_file" => fs_tools::read_file(state, session_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, session_id, &root, args),
         "grep" => fs_tools::grep(state, session_id, &root, args),
-        "edit_file" => fs_tools::edit_file(app, state, session_id, &root, args).await,
-        "write_file" => fs_tools::write_file(app, state, session_id, &root, args).await,
-        "update_memory" => memory_tools::update_memory(app, state, session_id, &root, args).await,
-        "shell" => shell_tools::shell(app, state, session_id, &root, args).await,
+        "edit_file" => fs_tools::edit_file(app, state, caller, session_id, &root, args).await,
+        "write_file" => fs_tools::write_file(app, state, caller, session_id, &root, args).await,
+        "update_memory" => {
+            memory_tools::update_memory(app, state, caller, session_id, &root, args).await
+        }
+        "shell" => shell_tools::shell(app, state, caller, session_id, &root, args).await,
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
         }
@@ -177,13 +186,10 @@ pub async fn execute_tool(
         "attach_to_project" => {
             attach_project::attach_to_project(app, state.inner(), session_id, args)
         }
-        "chat_info" => Ok(chat_info::chat_info(
-            &state.db,
-            session_id,
-            &root,
-            crate::chat_context::AgentBackend::Native,
-        )),
-        "create_action" => action_tools::create_action(app, state, session_id, &root, args).await,
+        "chat_info" => Ok(chat_info::chat_info(&state.db, session_id, &root, caller)),
+        "create_action" => {
+            action_tools::create_action(app, state, caller, session_id, &root, args).await
+        }
         "run_action" => action_tools::run_action(app, &root, args),
         "stop_action" => action_tools::stop_action(app, &root, args),
         "list_actions" => action_tools::list_actions(app, &root),

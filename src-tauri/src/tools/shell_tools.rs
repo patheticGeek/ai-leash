@@ -1,5 +1,6 @@
 use super::{request_permission, truncate, ToolCall, ToolCallFunction};
 use crate::chat;
+use crate::chat_context::AgentBackend;
 use crate::commands;
 use crate::state::AppState;
 use serde_json::{json, Value};
@@ -11,6 +12,7 @@ use uuid::Uuid;
 pub(super) async fn shell(
     app: &AppHandle,
     state: &State<'_, AppState>,
+    caller: AgentBackend,
     session_id: &str,
     root: &Path,
     args: &Value,
@@ -22,6 +24,7 @@ pub(super) async fn shell(
     let approved = request_permission(
         app,
         state,
+        caller,
         session_id,
         "shell",
         "Run shell command".into(),

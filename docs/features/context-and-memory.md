@@ -189,9 +189,10 @@ authoritative information in the project where everyone can find it.
 Because memory is included in the agent’s context on each turn, it can make
 better suggestions, follow established preferences, and avoid repeating
 questions or mistakes. Only save information that is accurate, useful, and
-appropriate to retain. You approve memory changes in the same way you
-approve other edits. For details about edit permissions, see
-[Default tools & permissions](./tools.md).
+appropriate to retain. You approve the built-in agent's memory changes in
+the same way you approve other edits; an external agent's `update_memory`
+calls are gated by its own permission mode instead. For details about edit
+permissions, see [Default tools & permissions](./tools.md).
 
 ## Skills: reusable expertise
 
