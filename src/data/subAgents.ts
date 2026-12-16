@@ -156,9 +156,11 @@ const STATUS_DOT = {
   error: { variant: "error", label: "Failed" },
 } as const;
 
-/** Its `StatusDot` variant and word. A helper that's done was closed. */
+/** Its `StatusDot` variant and word. A helper that's done was closed: green
+ * like any finished work (design guide: green = done), so it never looks
+ * like a grey, still-open "Waiting" one. */
 export function statusDotFor(task: Pick<SubAgentTask, "status" | "longLived">) {
   return task.longLived && task.status === "done"
-    ? ({ variant: "neutral", label: "Closed" } as const)
+    ? ({ variant: "success", label: "Closed" } as const)
     : STATUS_DOT[task.status];
 }

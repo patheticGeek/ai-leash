@@ -530,8 +530,8 @@ and helpers](./agent-chat.md#sub-agents-and-helpers)), newest first: **Sub
 agents** the one-shot ones (`spawn_sub_agent`) and **Helpers** the
 long-lived ones (`start_helper`). Both are `SubAgentsTab.tsx`, filtered by
 kind. Each row starts with a status dot (pulsing while it runs; for a
-helper, grey while it waits for its next message; then finished, closed or
-failed; point at it for the word), then its job, the role its chat gave it
+helper, grey while it waits for its next message; then green once finished
+or closed, red if it failed; point at it for the word), then its job, the role its chat gave it
 (if any), its model and when it started, and on the right how long it has
 run (not shown while a helper waits). Their lines in the chat name the role
 too ("Reviewer started", "Result from Planner sub-agent · Map the change",

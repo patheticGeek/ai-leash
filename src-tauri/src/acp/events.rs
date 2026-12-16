@@ -322,8 +322,12 @@ pub(super) fn handle_session_notification(
             let title = update.title.value().and_then(|t| strip_context_block(t));
             let state = app.state::<AppState>();
             // A task's chat keeps the task's title (set by `start_task`);
-            // the sidebar already prefixes it with the task's `#N`.
-            if db::get_conversation(&state.db, session_id).is_some_and(|c| c.task_id.is_some()) {
+            // the sidebar already prefixes it with the task's `#N`. A
+            // sub-agent or helper keeps the job label its chat gave it,
+            // which its lines and tabs name it by.
+            if db::get_conversation(&state.db, session_id)
+                .is_some_and(|c| c.task_id.is_some() || c.role.as_deref() == Some("sub-agent"))
+            {
                 return;
             }
             db::set_conversation_title(&state.db, session_id, title.as_deref());
