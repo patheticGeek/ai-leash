@@ -181,8 +181,10 @@ interface ChatComposerProps {
   // new-thread hint.
   prefill?: { text: string } | null;
   // Transcript text to quote at the caret (a new object each time), from
-  // `QuoteSelection`.
+  // `QuoteSelection`; `onQuoteInserted` once it's in, so the owner drops it
+  // and a remount (or a dev hot reload) doesn't insert it again.
   quote?: { text: string } | null;
+  onQuoteInserted?: () => void;
 }
 
 // The whole bottom dock of a conversation, top to bottom: the banner stack
@@ -219,6 +221,7 @@ export default function ChatComposer({
   onHeightChange,
   prefill = null,
   quote = null,
+  onQuoteInserted,
 }: ChatComposerProps) {
   const composeMode = usePreference("composeMode");
   const dockRef = useElementHeight<HTMLDivElement>(onHeightChange);
@@ -246,6 +249,7 @@ export default function ChatComposer({
     setInputValue(next.value);
     el?.focus();
     el?.setSelectionRange(next.caret, next.caret);
+    onQuoteInserted?.();
   }, [quote]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
   useComposerFocusRequest(textareaRef, takesFocusRequests);

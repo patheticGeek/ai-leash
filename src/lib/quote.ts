@@ -4,8 +4,13 @@
 // `> ` before every line of `text` (trailing whitespace trimmed first);
 // blank lines become a bare `>`, so the quote stays one block. Ends in two
 // newlines, so the reply starts on its own paragraph under it.
+// Zero-width characters are dropped first: code and shell output blocks
+// pad their empty lines with a zero-width space, which `trim` keeps.
 export function formatQuote(text: string): string {
-  const lines = text.trimEnd().split(/\r\n|\r|\n/);
+  const lines = text
+    .replace(/[\u200B\uFEFF]/g, "")
+    .trimEnd()
+    .split(/\r\n|\r|\n/);
   const quoted = lines.map((line) =>
     line.trim() === "" ? ">" : `> ${line.trimEnd()}`,
   );

@@ -521,6 +521,7 @@ export default function ChatPanel({
           onHeightChange={setComposerHeight}
           prefill={isNewThread ? newThreadPrefill : null}
           quote={quote}
+          onQuoteInserted={() => setQuote(null)}
         />
         {/* Always mounted, so a pending ask can't be left unanswered. */}
         <TakeOverDialog

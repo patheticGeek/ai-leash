@@ -14,6 +14,10 @@ describe("formatQuote", () => {
     expect(formatQuote("one  \ntwo\n\n  ")).toBe("> one\n> two\n\n");
   });
 
+  it("drops the zero-width spaces code blocks pad empty lines with", () => {
+    expect(formatQuote("one\n\u200b\ntwo\n\u200b")).toBe("> one\n>\n> two\n\n");
+  });
+
   it("handles CRLF", () => {
     expect(formatQuote("one\r\ntwo")).toBe("> one\n> two\n\n");
   });

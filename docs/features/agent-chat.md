@@ -759,7 +759,10 @@ becomes `>`), then an empty line, with the caret under it ready for your
 reply. It goes in at the box's caret, on a new line if the text before the
 caret doesn't end in one, and the selection is cleared. The quote is the
 selection's plain text (`Selection.toString()`, trailing whitespace
-trimmed), not a Markdown copy of the formatting.
+trimmed, and the zero-width spaces code and shell output blocks pad empty
+lines with dropped), not a Markdown copy of the formatting. A selection
+across several messages takes the chat's own labels in between (times,
+"Worked for …") along with it, as the browser's plain text does.
 
 The button shows once you let go of the mouse, follows the selection while
 the transcript scrolls, and goes when the selection is cleared, scrolls out
@@ -780,7 +783,8 @@ transcript's overflow doesn't clip it), animated in and out with
 `useAnimator`; `mousedown` on it is prevented so the click keeps the
 selection and the focus. The text is taken when the selection settles, and
 `ChatPanel` hands it to `ChatComposer` as its `quote` prop (a new object each
-time), which inserts `insertQuote`'s result (`lib/quote.ts`) at the
+time, cleared through `onQuoteInserted` once it's in, so a remount or a dev
+hot reload can't insert it twice), which inserts `insertQuote`'s result (`lib/quote.ts`) at the
 textarea's selection and focuses the box. **R** and **Esc** are the
 `quoteSelection` and `dismissQuote` shortcuts, handled by `QuoteSelection`'s
 own `useShortcuts` only while its button shows, so no other chat or
