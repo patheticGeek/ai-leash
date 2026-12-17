@@ -75,7 +75,15 @@ pub(super) async fn run_with_cancellation(
     state.cancellations.lock().unwrap().remove(session_id);
     super::set_generating(app, session_id, false, autonomous);
     // After the reply is saved, which the board's turn-ended update quotes.
-    crate::board::messaging::on_turn_end(app, session_id);
+    let continues = crate::board::messaging::on_turn_end(app, session_id);
+    let outcome = match &result {
+        Err(_) => crate::notifications::TurnOutcome::Failed,
+        Ok(()) if cancel_flag.load(std::sync::atomic::Ordering::SeqCst) => {
+            crate::notifications::TurnOutcome::Cancelled
+        }
+        Ok(()) => crate::notifications::TurnOutcome::Completed,
+    };
+    crate::notifications::on_turn_end(app, session_id, outcome, continues);
     result
 }
 

@@ -317,6 +317,7 @@ pub(crate) mod tests {
         AppState {
             project_root: Mutex::new(None),
             conversation_roots: Mutex::new(HashMap::new()),
+            notifications: Default::default(),
             sub_agent_parents: Mutex::new(HashMap::new()),
             ptys: Mutex::new(HashMap::new()),
             terminals: Default::default(),

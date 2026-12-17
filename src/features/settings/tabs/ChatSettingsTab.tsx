@@ -2,13 +2,20 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import {
+  Bell,
+  BellRing,
+  CircleAlert,
+  CircleCheck,
   FolderTree,
   Keyboard,
   Lightbulb,
   ListCollapse,
+  MessageCircleQuestion,
   MoveVertical,
   NotebookPen,
+  ShieldAlert,
   SquareKanban,
+  Volume2,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
 import {
@@ -122,6 +129,120 @@ export function ChatBehaviourCards() {
   );
 }
 
+// One switch per notification trigger (`notifications.rs`), off with the
+// master switch.
+const NOTIFICATION_TRIGGERS = [
+  {
+    key: "notifyOnComplete",
+    title: "When a turn finishes",
+    icon: CircleCheck,
+    description:
+      "The agent stopped and is waiting for you, or a task chat is ready for review.",
+  },
+  {
+    key: "notifyOnAsk",
+    title: "When the agent asks a question",
+    icon: MessageCircleQuestion,
+    description: "It needs your answer to carry on.",
+  },
+  {
+    key: "notifyOnPermission",
+    title: "When a tool call needs approval",
+    icon: ShieldAlert,
+    description: "A command, edit or tool waits for you to allow it.",
+  },
+  {
+    key: "notifyOnError",
+    title: "When a turn fails or hits a rate limit",
+    icon: CircleAlert,
+    description: "The turn stopped with an error.",
+  },
+] as const;
+
+function NotificationsCard() {
+  const enabled = usePreference("notificationsEnabled");
+  const onComplete = usePreference("notifyOnComplete");
+  const onAsk = usePreference("notifyOnAsk");
+  const onPermission = usePreference("notifyOnPermission");
+  const onError = usePreference("notifyOnError");
+  const sound = usePreference("notificationSound");
+  const attention = usePreference("notifyAttention");
+  const setPreferences = useSetPreferences();
+  const triggerValues = {
+    notifyOnComplete: onComplete,
+    notifyOnAsk: onAsk,
+    notifyOnPermission: onPermission,
+    notifyOnError: onError,
+  };
+
+  return (
+    <SettingsCard title="Notifications">
+      <SettingsRow
+        title="Show notifications"
+        icon={Bell}
+        description="Desktop notifications for chats you aren't looking at, or when the window is in the background. Clicking one opens its chat."
+        control={
+          <Switch
+            label="Show notifications"
+            isLabelHidden
+            value={enabled}
+            onChange={(notificationsEnabled) =>
+              setPreferences({ notificationsEnabled })
+            }
+          />
+        }
+      />
+      {NOTIFICATION_TRIGGERS.map((trigger) => (
+        <SettingsRow
+          key={trigger.key}
+          title={trigger.title}
+          icon={trigger.icon}
+          description={trigger.description}
+          control={
+            <Switch
+              label={trigger.title}
+              isLabelHidden
+              isDisabled={!enabled}
+              value={triggerValues[trigger.key]}
+              onChange={(value) => setPreferences({ [trigger.key]: value })}
+            />
+          }
+        />
+      ))}
+      <SettingsRow
+        title="Play a sound"
+        icon={Volume2}
+        description="The system's notification sound."
+        control={
+          <Switch
+            label="Play a sound"
+            isLabelHidden
+            isDisabled={!enabled}
+            value={sound}
+            onChange={(notificationSound) =>
+              setPreferences({ notificationSound })
+            }
+          />
+        }
+      />
+      <SettingsRow
+        title="Flash the taskbar icon"
+        icon={BellRing}
+        description="While a question or approval waits, the taskbar or dock icon asks for attention until you come back."
+        control={
+          <Switch
+            label="Flash the taskbar icon"
+            isLabelHidden
+            isDisabled={!enabled}
+            value={attention}
+            onChange={(notifyAttention) => setPreferences({ notifyAttention })}
+          />
+        }
+      />
+    </SettingsCard>
+  );
+}
+
 export default function ChatSettingsTab() {
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
@@ -192,6 +313,7 @@ export default function ChatSettingsTab() {
           }
         />
       </SettingsCard>
+      <NotificationsCard />
     </VStack>
   );
 }

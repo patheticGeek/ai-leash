@@ -188,6 +188,15 @@ export interface Preferences {
   handbackSummaries: boolean;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
+  // Desktop notifications (Settings > Chat > Notifications): the master
+  // switch, one per trigger, sound, and flashing the taskbar icon.
+  notificationsEnabled: boolean;
+  notifyOnComplete: boolean;
+  notifyOnAsk: boolean;
+  notifyOnPermission: boolean;
+  notifyOnError: boolean;
+  notificationSound: boolean;
+  notifyAttention: boolean;
 }
 
 export interface PreferencesSnapshot {
@@ -777,6 +786,9 @@ export const api = {
   getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
   setPreferences: (patch: Partial<Preferences>) =>
     invoke<Preferences>("set_preferences", { patch }),
+  // The conversations on screen, so the backend doesn't notify about them.
+  setVisibleChats: (ids: string[]) =>
+    invoke<void>("set_visible_chats", { ids }),
   detectAgentClis: () => invoke<DetectedAgentCli[]>("detect_agent_clis"),
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout

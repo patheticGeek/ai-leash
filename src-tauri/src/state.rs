@@ -157,6 +157,9 @@ pub struct AppState {
     /// survive a restart. It's how a sub-agent id is turned back into its
     /// parent — ids themselves are opaque and never parsed.
     pub sub_agent_parents: Mutex<HashMap<String, String>>,
+    /// Window focus, the chats on screen and recent notifications — see
+    /// `notifications.rs`.
+    pub notifications: crate::notifications::NotificationState,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
     /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
     pub terminals: crate::terminals::LiveTerminals,
