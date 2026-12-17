@@ -81,6 +81,9 @@ pub struct Preferences {
     /// Whether a task chat handed back to the project chat summarises its
     /// work for it. Global, not per board.
     pub handback_summaries: bool,
+    /// Arms a chat's auto-resume as soon as it hits an agent's usage limit,
+    /// instead of asking in the banner first (`acp/rate_limit.rs`).
+    pub auto_resume_on_limit: bool,
     /// Settings > Files: glob patterns the file-tree watcher ignores (see
     /// `commands::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
@@ -150,6 +153,7 @@ impl Default for Preferences {
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask".to_string(),
             handback_summaries: true,
+            auto_resume_on_limit: true,
             watcher_exclude: DEFAULT_WATCHER_EXCLUDE
                 .iter()
                 .map(|p| p.to_string())
@@ -438,6 +442,13 @@ mod tests {
                 .merged(json!({ "handbackSummaries": false }))
                 .unwrap()
                 .handback_summaries
+        );
+        assert!(preferences.auto_resume_on_limit);
+        assert!(
+            !Preferences::default()
+                .merged(json!({ "autoResumeOnLimit": false }))
+                .unwrap()
+                .auto_resume_on_limit
         );
     }
 }

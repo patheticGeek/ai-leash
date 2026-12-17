@@ -15,6 +15,7 @@ import {
   NotebookPen,
   ShieldAlert,
   SquareKanban,
+  TimerReset,
   Volume2,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -247,6 +248,7 @@ export default function ChatSettingsTab() {
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
   const handbackSummaries = usePreference("handbackSummaries");
+  const autoResumeOnLimit = usePreference("autoResumeOnLimit");
   const setPreferences = useSetPreferences();
 
   return (
@@ -264,6 +266,23 @@ export default function ChatSettingsTab() {
               value={handbackSummaries}
               onChange={(handbackSummaries) =>
                 setPreferences({ handbackSummaries })
+              }
+            />
+          }
+        />
+      </SettingsCard>
+      <SettingsCard title="Usage limits">
+        <SettingsRow
+          title="Resume automatically when a limit resets"
+          icon={TimerReset}
+          description="When a chat hits the agent's usage limit, it picks up on its own once the limit resets. The chat's banner can still cancel it. Off: the banner asks each time."
+          control={
+            <Switch
+              label="Resume automatically when a limit resets"
+              isLabelHidden
+              value={autoResumeOnLimit}
+              onChange={(autoResumeOnLimit) =>
+                setPreferences({ autoResumeOnLimit })
               }
             />
           }

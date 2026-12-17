@@ -1202,11 +1202,18 @@ session. Built-in commands take precedence when they have the same name.
 
 When an agent's turn fails because you've hit a usage limit (Claude Code's
 5-hour or weekly limit), the chat shows a warning banner — "Claude 5-hour
-usage limit reached" — with the time the limit resets. Choose **Yes, resume
-automatically** and AI Leash sends a resume message for you once the limit
-has reset; choose **No** to handle it yourself. Once an automatic resume is
-armed, the banner counts down to it ("resuming in 1:42:07"), and **Don't
-resume** turns it off.
+usage limit reached" — with the time the limit resets. By default the
+automatic resume is armed straight away: AI Leash sends a resume message for
+you once the limit has reset, the banner counts down to it ("resuming in
+1:42:07"), and **Don't resume** turns it off for that limit.
+
+**Settings > Chat > Usage limits > Resume automatically when a limit resets**
+(`autoResumeOnLimit`, on by default) controls that. Off, the banner asks
+each time instead: **Yes, resume automatically** arms the resume, **No**
+leaves it to you. The setting applies to limits hit after it changes; a
+limit already pending keeps its state. The backend arms it in
+`acp/rate_limit.rs`'s `on_prompt_error`, so a limit hit in a chat that
+isn't open (a background task chat, a sub-agent) is armed too.
 
 The resume message tells the agent the limit has reset for this chat and for
 every other chat that uses the same agent, task chats and sub-agents

@@ -6,7 +6,9 @@
 //! It stays pending until a message goes out (typed, woken by the board, or
 //! the auto-resume itself) or a turn completes; board notes and the saved
 //! error row don't hide it. The user's answer to the banner is stored with
-//! the limit, so a newer limit is asked about afresh.
+//! the limit, so a newer limit is asked about afresh. With Settings > Chat's
+//! "Resume automatically when a limit resets" on (the default), a new limit
+//! is armed as soon as it's recorded, and the banner only offers to cancel.
 
 use super::AcpCommand;
 use crate::chat::{self, ChatMessage};
@@ -403,8 +405,23 @@ pub(super) fn on_prompt_error(
     let state = app.state::<AppState>();
     if record_error(&state.db, session_id, error, now_ms() / 1000) {
         cancel_timer(&state, session_id);
+        let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
+        if auto {
+            arm(app, &state, session_id);
+        }
         publish(app, session_id);
     }
+}
+
+/// Arms the pending limit's resume, if there is one this chat owns
+/// (`detect`), and starts its timer.
+fn arm(app: &AppHandle, state: &AppState, session_id: &str) -> bool {
+    let Some(d) = detect(&state.db, session_id) else {
+        return false;
+    };
+    db::set_rate_limit_choice(&state.db, session_id, true);
+    spawn_timer(app, session_id, d.reset_at);
+    true
 }
 
 /// Stores the limit `error` reports, if it is one; `true` when it was.
@@ -441,9 +458,9 @@ pub fn arm_rate_limit_resume(
     state: State<'_, AppState>,
     session_id: String,
 ) -> Result<(), String> {
-    let d = detect(&state.db, &session_id).ok_or("No usage limit is pending.")?;
-    db::set_rate_limit_choice(&state.db, &session_id, true);
-    spawn_timer(&app, &session_id, d.reset_at);
+    if !arm(&app, &state, &session_id) {
+        return Err("No usage limit is pending.".into());
+    }
     publish(&app, &session_id);
     Ok(())
 }

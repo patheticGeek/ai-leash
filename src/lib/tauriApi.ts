@@ -189,6 +189,9 @@ export interface Preferences {
   // Whether a handed-back task chat summarises its work for the project
   // chat. Global, on by default.
   handbackSummaries: boolean;
+  // Arms a chat's auto-resume as soon as it hits a usage limit, instead of
+  // asking in the banner. On by default.
+  autoResumeOnLimit: boolean;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
   // Desktop notifications (Settings > Chat > Notifications): the master

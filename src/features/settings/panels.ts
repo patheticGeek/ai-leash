@@ -25,6 +25,7 @@ import {
   SquareCode,
   SquareKanban,
   SquareTerminal,
+  TimerReset,
   Type,
 } from "lucide-react";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -68,7 +69,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Chat",
         icon: MessagesSquare,
         description:
-          "The message box, how turns fold, handback summaries and the sidebar.",
+          "The message box, how turns fold, handback summaries, usage limits and the sidebar.",
       },
       {
         id: "fonts",
@@ -201,6 +202,13 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "chat",
     icon: NotebookPen,
     keywords: "summarize summary handback hand back board take over",
+  },
+  {
+    title: "Resume automatically when a limit resets",
+    description: "Pick a chat back up once its usage limit resets",
+    panel: "chat",
+    icon: TimerReset,
+    keywords: "rate limit usage limit auto resume continue reset claude quota",
   },
   {
     title: "Desktop notifications",
