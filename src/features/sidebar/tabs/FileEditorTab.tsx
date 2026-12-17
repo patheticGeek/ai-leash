@@ -9,16 +9,13 @@ import {
   shadowVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
-import { css } from "@codemirror/lang-css";
-import { html } from "@codemirror/lang-html";
-import { javascript } from "@codemirror/lang-javascript";
-import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
-import { python } from "@codemirror/lang-python";
-import { rust } from "@codemirror/lang-rust";
-import type { LanguageSupport } from "@codemirror/language";
-import { languages } from "@codemirror/language-data";
-import { Annotation, EditorState, type Extension } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  type Extension,
+} from "@codemirror/state";
 import * as stylex from "@stylexjs/stylex";
 import { basicSetup, EditorView } from "codemirror";
 import { Code, Eye } from "lucide-react";
@@ -31,9 +28,16 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import {
+  allLanguages,
+  isMarkdownFile,
+  languageForFile,
+} from "../../../lib/codeLanguages";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
+import { isSvgFile } from "../../../lib/fileKinds";
 import { reviewCommentsFor, useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
+import ImageView from "../../../ui/ImageView";
 import Markdown from "../../../ui/Markdown";
 import ReviewThread from "../../review/ReviewThread";
 import {
@@ -88,51 +92,39 @@ const styles = stylex.create({
   },
 });
 
-function isMarkdownPath(path: string): boolean {
-  return /\.(md|markdown)$/i.test(path);
-}
-
 // How far down `el` is scrolled, 0–1.
 function scrollFraction(el: HTMLElement): number {
   const max = el.scrollHeight - el.clientHeight;
   return max > 0 ? el.scrollTop / max : 0;
 }
 
-function languageFor(name: string): Extension {
-  const ext = name.split(".").pop() ?? "";
-  if (ext === "md" || ext === "markdown") {
-    return [
-      // Fenced blocks are highlighted in their own language — any one
-      // CodeMirror knows, loaded when a block first needs it.
-      markdown({ codeLanguages: languages }),
-      markdownTheme,
-    ];
+// A file's highlighting (`lib/codeLanguages.ts`): what the editor starts
+// with, and the language still loading, if any — each loads the first time
+// a file needs it, then is at hand for every later file.
+function languageFor(path: string): {
+  now: Extension;
+  later: Promise<Extension> | null;
+} {
+  if (isMarkdownFile(path)) {
+    return {
+      now: [
+        // Fenced blocks are highlighted in their own language — any one the
+        // editor knows, loaded when a block first needs it.
+        markdown({ codeLanguages: [...allLanguages] }),
+        markdownTheme,
+      ],
+      later: null,
+    };
   }
-  return codeLanguageFor(ext) ?? [];
+  const language = languageForFile(path);
+  if (!language) return { now: [], later: null };
+  if (language.support) return { now: language.support, later: null };
+  return { now: [], later: language.load() };
 }
 
-// A file extension the editor highlights.
-function codeLanguageFor(name: string): LanguageSupport | null {
-  switch (name) {
-    case "ts":
-    case "tsx":
-      return javascript({ jsx: true, typescript: true });
-    case "js":
-    case "jsx":
-      return javascript({ jsx: true });
-    case "py":
-      return python();
-    case "rs":
-      return rust();
-    case "json":
-      return json();
-    case "html":
-      return html();
-    case "css":
-      return css();
-    default:
-      return null;
-  }
+// An SVG's Preview: the source as an image, so it follows edits as typed.
+function svgDataUrl(source: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
 }
 
 // Marks the transaction that loads a newer copy of the file from disk
@@ -174,10 +166,17 @@ export default function FileEditorTab({ path }: { path: string }) {
       }),
   }).current;
 
-  // Markdown gets a rendered Preview beside its Source (the editor).
-  const isMarkdown = isMarkdownPath(path);
+  // Markdown gets a rendered Preview beside its Source (the editor), and an
+  // SVG an image Preview. An SVG opens as its image until switched; the
+  // last switch made on a Markdown file is how the next one opens.
+  const isMarkdown = isMarkdownFile(path);
+  const isSvg = isSvgFile(path);
   const mode: FileViewMode = useAppStore((s) =>
-    isMarkdown ? (s.fileViewModes[path] ?? s.defaultFileViewMode) : "source",
+    isMarkdown
+      ? (s.fileViewModes[path] ?? s.defaultFileViewMode)
+      : isSvg
+        ? (s.fileViewModes[path] ?? "preview")
+        : "source",
   );
   const setFileViewMode = useAppStore((s) => s.setFileViewMode);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -224,6 +223,10 @@ export default function FileEditorTab({ path }: { path: string }) {
     viewRef.current = null;
     if (!containerRef.current || !activeFile) return;
 
+    // A language not loaded yet is swapped in when it arrives, unless the
+    // tab has moved on to another file (or closed) by then.
+    const language = new Compartment();
+    const { now, later } = languageFor(path);
     const view = new EditorView({
       parent: containerRef.current,
       state: EditorState.create({
@@ -231,7 +234,7 @@ export default function FileEditorTab({ path }: { path: string }) {
         extensions: [
           basicSetup,
           codeTheme,
-          languageFor(activeFile.name),
+          language.of(now),
           canComment
             ? reviewExtension({
                 hosts: threadHosts,
@@ -250,7 +253,20 @@ export default function FileEditorTab({ path }: { path: string }) {
       }),
     });
     viewRef.current = view;
-    return () => view.destroy();
+    let isCurrent = true;
+    later?.then(
+      (support) => {
+        if (isCurrent) {
+          view.dispatch({ effects: language.reconfigure(support) });
+        }
+      },
+      // Couldn't load (offline chunk, bad grammar): stays plain text.
+      () => {},
+    );
+    return () => {
+      isCurrent = false;
+      view.destroy();
+    };
   }, [path, loaded, canComment]);
 
   // An `@path:12-18` badge's click (`openFile`'s `lines`): select those
@@ -303,6 +319,11 @@ export default function FileEditorTab({ path }: { path: string }) {
 
   function switchView(next: string) {
     if (next === mode || (next !== "preview" && next !== "source")) return;
+    // An SVG's image has no "place" to carry, and its switch is its own.
+    if (!isMarkdown) {
+      setFileViewMode(path, next);
+      return;
+    }
     const view = viewRef.current;
     if (mode === "preview") {
       if (previewRef.current) {
@@ -401,7 +422,14 @@ export default function FileEditorTab({ path }: { path: string }) {
       >
         {[...hosts].map(([id, el]) => createPortal(threadFor(id), el, id))}
       </VStack>
-      {mode === "preview" && (
+      {mode === "preview" && isSvg && (
+        <ImageView
+          src={svgDataUrl(activeFile.content)}
+          alt={activeFile.name}
+          byteSize={new TextEncoder().encode(activeFile.content).length}
+        />
+      )}
+      {mode === "preview" && isMarkdown && (
         <VStack
           ref={previewRef}
           role="group"
@@ -412,7 +440,7 @@ export default function FileEditorTab({ path }: { path: string }) {
           <Markdown content={activeFile.content} isDocument />
         </VStack>
       )}
-      {isMarkdown && (
+      {(isMarkdown || isSvg) && (
         <VStack xstyle={styles.toggle}>
           <SegmentedControl
             label="Show"

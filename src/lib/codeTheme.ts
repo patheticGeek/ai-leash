@@ -32,14 +32,28 @@ const highlight = HighlightStyle.define([
     color: syntax("operator"),
   },
   {
-    tag: [t.string, t.special(t.string), t.character, t.regexp, t.inserted],
+    tag: [
+      t.string,
+      t.special(t.string),
+      t.character,
+      t.regexp,
+      t.inserted,
+      t.attributeValue,
+    ],
     color: syntax("string"),
   },
   {
-    tag: [t.comment, t.lineComment, t.blockComment, t.docComment, t.meta],
+    tag: [
+      t.comment,
+      t.lineComment,
+      t.blockComment,
+      t.docComment,
+      t.meta,
+      t.documentMeta,
+    ],
     color: syntax("comment"),
   },
-  { tag: [t.number, t.integer, t.float], color: syntax("number") },
+  { tag: [t.number, t.integer, t.float, t.unit], color: syntax("number") },
   {
     tag: [
       t.bool,

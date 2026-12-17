@@ -513,7 +513,9 @@ shown as all-added. The comparison is a tagged `DiffSource`, so a later
 Opening a file adds it as a tab in the right-hand panel. Use the editor to
 read or change the file, then close its tab when you are finished. Opening a
 file that is already open takes you to its existing tab instead of creating a
-duplicate.
+duplicate. Images and PDFs open in a viewer instead of the editor, and other
+binary files show a short **Binary file** note with **Open in default app**;
+see [Images and PDFs](./editor.md#images-and-pdfs).
 
 ### Terminal
 

@@ -203,8 +203,9 @@ The agent can open a file for you in the file viewer of its chat's side
 panel with `open_file` (a path, and optionally a line). It's told to do this
 after writing or reworking a document you should review, such as a spec or a
 plan, so you can read it right there: Markdown opens in its rendered
-Preview (see [Preview Markdown](./editor.md#preview-markdown)); with a line,
-the file opens in Source with that line selected. A sub-agent's call opens
+Preview (see [Preview Markdown](./editor.md#preview-markdown)), an image or
+PDF in its viewer (see [Images and PDFs](./editor.md#images-and-pdfs)); with
+a line, the file opens in Source with that line selected. A sub-agent's call opens
 the file in the panel of the chat that spawned it, and a call from a chat
 you aren't looking at adds the tab to that chat for when you go back to it.
 

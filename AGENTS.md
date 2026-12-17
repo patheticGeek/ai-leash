@@ -156,8 +156,9 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
 - **`src/ui` holds only the hand-written pieces Astryx has no component
   for**: `Logo`, `json-viewer`, `Markdown`, `ErrorBoundary`, `Chart`
   (SVG bar/line chart), `UiBlock` (the ```` ```ui ```` rich-reply
-  renderer, spec in `lib/uiSpec.ts`) and `HtmlPreview` (the sandboxed
-  frame for agent-written HTML), built
+  renderer, spec in `lib/uiSpec.ts`), `HtmlPreview` (the sandboxed
+  frame for agent-written HTML) and the file viewers `ImageView`,
+  `PdfView` (pdf.js, `ui/pdfjs.ts`) and their `MediaBar`, built
   from Astryx primitives + StyleX tokens, each with a Storybook story.
   Anything else comes from `@astryxdesign/core` (pane resizing, for
   instance, is Astryx `useResizable` + `ResizeHandle`, via

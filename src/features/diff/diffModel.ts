@@ -27,29 +27,9 @@ export function isDiffSourceKind(value: unknown): value is DiffSourceKind {
   return DIFF_SOURCES.some((s) => s.value === value);
 }
 
-// The CodeBlock language for a file: its extension, which Astryx's
-// tokenizer takes as an alias (`ts`, `rs`, `py`, …); anything it doesn't
-// know renders as plain text.
-const LANGUAGE_ALIASES: Record<string, string> = {
-  mts: "ts",
-  cts: "ts",
-  mjs: "js",
-  cjs: "js",
-  jsonc: "json",
-  htm: "html",
-  mdx: "md",
-};
-
-export function diffLanguage(path: string): string {
-  const base = path.slice(
-    Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1,
-  );
-  if (base === "Dockerfile") return "dockerfile";
-  const dot = base.lastIndexOf(".");
-  if (dot <= 0) return "plaintext";
-  const ext = base.slice(dot + 1).toLowerCase();
-  return LANGUAGE_ALIASES[ext] ?? ext;
-}
+// The CodeBlock language for a file: the editor's, by name and extension
+// (`lib/codeLanguages.ts`), so the two never disagree.
+export { codeBlockLanguageFor as diffLanguage } from "../../lib/codeLanguages";
 
 // A path's file name, its checkout-relative folder ("" at the top) and its
 // whole checkout-relative path, "/"-separated.

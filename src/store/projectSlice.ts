@@ -1,16 +1,45 @@
 import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
+import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import { PRIMARY_CHAT_TAB } from "./panelSlice";
 
+// What a file tab holds: text for the editor, or a file it shows another
+// way — an image or PDF in a viewer (`MediaFileTab`, which reads the bytes
+// itself) or a binary file it doesn't open (`lib/fileKinds.ts`).
+export type OpenFileKind = "text" | "media" | "binary";
+
 interface OpenFile {
   path: string;
   name: string;
+  kind: OpenFileKind;
+  // Empty unless `kind` is "text".
   content: string;
   dirty: boolean;
+  // Bumped when the file changes on disk, for a viewer that reads the file
+  // itself to read it again.
+  version: number;
+}
+
+/** Reads a file for a tab: its text, or what kind of non-text file it is.
+ * Throws when it can't be read at all (gone, outside the checkout). */
+export async function readOpenFile(
+  sessionId: string | null,
+  path: string,
+  name: string,
+): Promise<OpenFile> {
+  const file = { path, name, content: "", dirty: false, version: 0 };
+  if (mediaTypeFor(path)) return { ...file, kind: "media" };
+  try {
+    const content = await api.readFileText(sessionId, path);
+    return { ...file, kind: "text", content };
+  } catch (e) {
+    if (isBinaryFileError(e)) return { ...file, kind: "binary" };
+    throw e;
+  }
 }
 
 // Just a known project folder now — per-conversation concerns (title,
@@ -181,9 +210,11 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     const { activeSessionId: sessionId, draft } = get();
     if (!sessionId && !draft) return;
     if (!get().openFiles.some((f) => f.path === path)) {
-      const content = await api.readFileText(sessionId, path);
+      const file = await readOpenFile(sessionId, path, name);
       set((s) => ({
-        openFiles: [...s.openFiles, { path, name, content, dirty: false }],
+        openFiles: s.openFiles.some((f) => f.path === path)
+          ? s.openFiles
+          : [...s.openFiles, file],
       }));
     }
     if (lines) set({ revealLines: { path, ...lines } });
@@ -227,9 +258,9 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     );
     await Promise.all(
       stale.map(async (file) => {
-        let content: string;
+        let fresh: OpenFile;
         try {
-          content = await api.readFileText(activeSessionId, file.path);
+          fresh = await readOpenFile(activeSessionId, file.path, file.name);
         } catch {
           // Deleted or unreadable: keep what's open.
           return;
@@ -237,11 +268,19 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
         // Still the same conversation, and not typed into meanwhile.
         if (get().activeSessionId !== activeSessionId) return;
         set((s) => ({
-          openFiles: s.openFiles.map((f) =>
-            f.path === file.path && !f.dirty && f.content !== content
-              ? { ...f, content }
-              : f,
-          ),
+          openFiles: s.openFiles.map((f) => {
+            if (f.path !== file.path || f.dirty) return f;
+            // A viewer re-reads the file itself; there's no telling from
+            // here whether its bytes changed.
+            if (fresh.kind === "media") return { ...f, version: f.version + 1 };
+            if (f.kind === fresh.kind && f.content === fresh.content) return f;
+            return {
+              ...f,
+              kind: fresh.kind,
+              content: fresh.content,
+              version: f.version + 1,
+            };
+          }),
         }));
       }),
     );

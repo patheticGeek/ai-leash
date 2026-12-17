@@ -29,19 +29,80 @@ When you select a file, it opens in a tab in the side panel. You can:
 - Keep multiple files open and switch between their tabs.
 - Close a file with the **×** on its tab.
 
-Common programming and data files receive helpful syntax highlighting,
-including JavaScript and TypeScript, Python, Rust, JSON, HTML, CSS and
-Markdown. In Markdown source the prose is muted and the structure stands
-out: headings are bright and step down in size by level, bold is bright,
-the marks themselves (`#`, `*`, `>`, list bullets, fences) are dimmed, and
-fenced code sits on a raised background and is highlighted in its own
-language (any language CodeMirror knows, loaded the first time a block needs
-it), in the same colours as code everywhere else.
-Other file types open as plain text. The colours are the app's own code
+Code is highlighted in every language the editor knows: about a hundred,
+from JavaScript, TypeScript, Python, Rust, Go, Java, C and C++, C#, Kotlin,
+Swift, Ruby, PHP and shell to YAML, TOML, SQL, XML, Dockerfile, Lua, Dart,
+Scala and Haskell, plus Vue, Svelte, Terraform/HCL, Nix, `.env` files and
+`.gitignore`-style ignore files. A file's language comes from its extension
+(in any case) or its whole name (`Dockerfile`, `CMakeLists.txt`, `.zshrc`),
+and each language loads the first time a file needs it; the file shows as
+plain text for that moment, and switching tabs meanwhile never applies a
+language to the wrong file. In Markdown source the prose is muted and the
+structure stands out: headings are bright and step down in size by level,
+bold is bright, the marks themselves (`#`, `*`, `>`, list bullets, fences)
+are dimmed, and fenced code sits on a raised background and is highlighted
+in its own language (any language the editor knows, loaded the first time a
+block needs it), in the same colours as code everywhere else.
+Other text files open as plain text. The colours are the app's own code
 colours, the same as code blocks in the conversation and the terminal
 (`lib/codeTheme.ts` maps the theme's syntax tokens onto CodeMirror). The
 editor uses the code font and size
 from **Settings > Fonts**; see [Fonts](./ui-shell.md#fonts).
+
+Under the hood, `lib/codeLanguages.ts` is the one filename-to-language
+mapping: `@codemirror/language-data` plus a few extras (Svelte, Nix and HCL
+from their CodeMirror packages, `.env` through the legacy properties mode,
+ignore files through a small mode of its own, shell start-up files). The
+editor loads the language into a compartment and drops a load that arrives
+after the tab has moved on; Markdown fences pick from the same list, and the
+[Diff tab](./ui-shell.md#diff) maps the same language onto Astryx
+`CodeBlock`'s names, so a file is highlighted the same way in both. Skipped
+for now: GraphQL (its CodeMirror package pulls in the whole GraphQL
+language service; the Diff tab still highlights `.graphql`), Prisma and
+Astro (no maintained CodeMirror 6 package).
+
+## Images and PDFs
+
+Images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) and PDFs open in a viewer in
+their tab rather than the editor, from the file tree, an `@` mention, the
+Diff tab or the agent's `open_file` alike.
+
+- **Images** are fitted to the panel (never blown up past their own size).
+  A small bar in the bottom corner shows the size in pixels and bytes and
+  the zoom, with zoom out and in, **Fit** and **100%**. **Ctrl+scroll** or
+  a trackpad pinch zooms around the pointer; with the image focused, `+`
+  and `-` zoom, `0` fits and `1` shows it at 100%.
+- **SVG** files are text, so they open like Markdown: an image **Preview**
+  (the same viewer, following your edits as you type) beside the
+  **Source** in the editor, switched in the tab's top-right corner. An SVG
+  opens in Preview unless you switched it to Source.
+- **PDFs** are drawn inside the app with pdf.js (WebKitGTK, the Linux
+  webview, has no PDF viewer of its own, so the app uses the same viewer on
+  every platform). Pages sit one under another and scroll; the bar shows
+  which page you're on and steps to the previous or next one, and zooms
+  like an image, fitting the page width by default. Pages are drawn as they
+  come into view, so a long PDF opens quickly. Text in the viewer can't be
+  selected: pages are drawn as pictures.
+- Every viewer has **Open in default app** in its top-right corner, for a
+  PDF that needs a password, a form or text selection, or anything else
+  the viewer can't do.
+- **Other binary files** (archives, executables, fonts…) show a calm
+  **Binary file** note with **Open in default app** instead of garbage text.
+  A file counts as binary when it isn't valid UTF-8 or has a NUL byte in its
+  first 8 KB, git's own test.
+
+When the file changes on disk, the viewer reads it again and keeps your
+zoom.
+
+Under the hood, the viewers read the file's bytes with the
+`read_file_bytes` command, which applies the same checkout confinement as
+the editor's reads (nothing outside the conversation's checkout or
+worktree), rather than widening the asset protocol's scope; **Open in
+default app** goes through `open_file_externally`, confined the same way.
+pdf.js and its data files (CMaps, standard fonts, wasm decoders) are
+bundled and load only when a PDF is first opened. The viewers are
+`ui/ImageView.tsx` and `ui/PdfView.tsx`; `features/sidebar/tabs/FileTab.tsx`
+picks the viewer, the editor or the binary note for a file tab.
 
 ## Preview Markdown
 

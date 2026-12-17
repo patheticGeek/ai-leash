@@ -794,6 +794,12 @@ export const api = {
   // `sessionId` null: the checkout currently shown (a new thread's).
   readFileText: (sessionId: string | null, path: string) =>
     invoke<string>("read_file_text", { sessionId, path }),
+  // An image's or PDF's bytes (`MediaFileTab`), confined like the text read.
+  readFileBytes: (sessionId: string | null, path: string) =>
+    invoke<ArrayBuffer>("read_file_bytes", { sessionId, path }),
+  // Hands a checkout file to the OS's default app for its type.
+  openFileExternally: (sessionId: string | null, path: string) =>
+    invoke<void>("open_file_externally", { sessionId, path }),
   writeFileText: (sessionId: string | null, path: string, contents: string) =>
     invoke<void>("write_file_text", { sessionId, path, contents }),
   // Anywhere on disk — only for a path the user picked in a Save dialog.

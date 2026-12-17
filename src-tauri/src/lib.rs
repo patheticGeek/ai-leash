@@ -152,6 +152,8 @@ pub fn run() {
             attachments::discard_attachment,
             attachments::open_attachment,
             commands::read_file_text,
+            commands::read_file_bytes,
+            commands::open_file_externally,
             commands::write_file_text,
             commands::save_text_file_as,
             commands::open_in_ide,

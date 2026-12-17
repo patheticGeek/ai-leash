@@ -2,6 +2,7 @@ import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
 import type { PanelId } from "../features/settings/panels";
 import { chatDraftKey } from "../lib/chatDraft";
+import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import {
   persistResizableWidth,
@@ -657,7 +658,12 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     set((s) => ({
       fileViewModes: {
         ...s.fileViewModes,
-        [path]: line ? "source" : s.defaultFileViewMode,
+        // An SVG opens as its image, whatever Markdown last used.
+        [path]: line
+          ? "source"
+          : isSvgFile(path)
+            ? "preview"
+            : s.defaultFileViewMode,
       },
     }));
     if (get().activeSessionId === sessionId) {

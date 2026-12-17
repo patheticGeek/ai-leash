@@ -746,9 +746,63 @@ pub async fn read_file_text(
     off_main(&app, move |_, state| {
         let root = get_session_or_view_root(state, session_id.as_deref())?;
         let resolved = resolve_within_root(&root, &path)?;
-        std::fs::read_to_string(resolved).map_err(|e| e.to_string())
+        let bytes = std::fs::read(resolved).map_err(|e| e.to_string())?;
+        text_or_binary(bytes)
     })
     .await
+}
+
+/// `read_file_text`'s error for a file that isn't text, which the editor
+/// shows as a "Binary file" state rather than garbage (`lib/fileKinds.ts`
+/// matches it).
+pub const BINARY_FILE_ERROR: &str = "binary file";
+
+/// The file as text, or `BINARY_FILE_ERROR` when it isn't: not UTF-8, or a
+/// NUL byte in its first 8 KB (git's own test, which catches the binaries
+/// that happen to decode).
+fn text_or_binary(bytes: Vec<u8>) -> Result<String, String> {
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        return Err(BINARY_FILE_ERROR.into());
+    }
+    String::from_utf8(bytes).map_err(|_| BINARY_FILE_ERROR.into())
+}
+
+/// A file's raw bytes, for the side panel's image and PDF viewers. The same
+/// checkout confinement as `read_file_text`; sent as a raw IPC body rather
+/// than a JSON number array.
+#[tauri::command]
+pub async fn read_file_bytes(
+    app: AppHandle,
+    session_id: Option<String>,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    off_main(&app, move |_, state| {
+        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let resolved = resolve_within_root(&root, &path)?;
+        std::fs::read(resolved)
+            .map(tauri::ipc::Response::new)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Opens a checkout file in the OS's default app for its type — the side
+/// panel's fallback for a PDF or binary file it can't show well.
+#[tauri::command]
+pub async fn open_file_externally(
+    app: AppHandle,
+    session_id: Option<String>,
+    path: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let resolved = off_main(&app, move |_, state| {
+        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        resolve_within_root(&root, &path)
+    })
+    .await?;
+    app.opener()
+        .open_path(resolved.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -863,6 +917,30 @@ mod tests {
     use super::{checkout_watcher, WatchBatch, WatchFilter, WatchedChange};
     use crate::preferences::Preferences;
     use std::path::PathBuf;
+
+    #[test]
+    fn text_or_binary_tells_text_from_binary() {
+        use super::{text_or_binary, BINARY_FILE_ERROR};
+        assert_eq!(
+            text_or_binary(b"fn main() {}\n".to_vec()).unwrap(),
+            "fn main() {}\n"
+        );
+        assert_eq!(
+            text_or_binary("héllo".as_bytes().to_vec()).unwrap(),
+            "héllo"
+        );
+        assert_eq!(text_or_binary(Vec::new()).unwrap(), "");
+        // A PNG's signature: not UTF-8.
+        assert_eq!(
+            text_or_binary(vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a]).unwrap_err(),
+            BINARY_FILE_ERROR
+        );
+        // Valid UTF-8 with a NUL early on is still binary.
+        assert_eq!(
+            text_or_binary(b"ab\0cd".to_vec()).unwrap_err(),
+            BINARY_FILE_ERROR
+        );
+    }
 
     #[test]
     fn the_watch_filter_drops_excluded_and_gitignored_paths() {

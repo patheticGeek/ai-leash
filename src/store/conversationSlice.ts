@@ -28,6 +28,7 @@ import {
   withProjectChatTab,
 } from "./panelSlice";
 import type { PermissionMode } from "./permissionSlice";
+import { readOpenFile } from "./projectSlice";
 import type { ConversationBackendSelection } from "./selectionSlice";
 
 // The canonical shape now lives in `lib/tauriApi.ts` (the wire type) and is
@@ -350,14 +351,11 @@ export const conversationSlice: StateCreator<
     );
     for (const tab of fileTabs) {
       try {
-        const content = await api.readFileText(id, tab.path);
+        const file = await readOpenFile(id, tab.path, tab.label);
         set((s) => ({
           openFiles: s.openFiles.some((f) => f.path === tab.path)
             ? s.openFiles
-            : [
-                ...s.openFiles,
-                { path: tab.path, name: tab.label, content, dirty: false },
-              ],
+            : [...s.openFiles, file],
         }));
       } catch {
         get().closeTab(tab.id);
