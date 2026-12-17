@@ -22,7 +22,9 @@ export type ShortcutId =
   | "openActions"
   | "openDiff"
   | "newSideChat"
-  | "focusComposer";
+  | "focusComposer"
+  | "quoteSelection"
+  | "dismissQuote";
 
 export interface Shortcut {
   id: ShortcutId;
@@ -78,6 +80,18 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     id: "focusComposer",
     keys: "/",
     label: "Focus message box",
+  },
+  // Only while a transcript selection shows its Quote button
+  // (`QuoteSelection`); GitHub's quote-reply key.
+  quoteSelection: {
+    id: "quoteSelection",
+    keys: "r",
+    label: "Quote selection",
+  },
+  dismissQuote: {
+    id: "dismissQuote",
+    keys: "escape",
+    label: "Dismiss Quote",
   },
 };
 

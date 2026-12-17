@@ -25,6 +25,7 @@ import ChatComposer from "./components/composer/ChatComposer";
 import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";
 import ChatEntryList from "./components/messages/ChatEntryList";
+import QuoteSelection from "./components/messages/QuoteSelection";
 import TakeOverDialog, { type TakeOverAsk } from "./components/TakeOverDialog";
 import { COMPOSER_INSET_VAR } from "./composerInset";
 import { useBackendWarmup } from "./hooks/useBackendWarmup";
@@ -124,6 +125,9 @@ export default function ChatPanel({
   const [newThreadPrefill, setNewThreadPrefill] = useState<{
     text: string;
   } | null>(null);
+  // Transcript text the user quoted (`QuoteSelection`), for the composer to
+  // put in at its caret (a new object each time).
+  const [quote, setQuote] = useState<{ text: string } | null>(null);
   // The composer floats over the bottom of the transcript; this is how much
   // room the transcript leaves for it (see `ChatComposer`'s `onHeightChange`).
   // Set straight on the transcript's element as `COMPOSER_INSET_VAR`, which
@@ -457,6 +461,10 @@ export default function ChatPanel({
                 isCompact={compact}
               />
             </UiSendContext.Provider>
+            <QuoteSelection
+              root={transcriptRef}
+              onQuote={(text) => setQuote({ text })}
+            />
           </VStack>
         )}
         <ChatComposer
@@ -512,6 +520,8 @@ export default function ChatPanel({
           onError={setChatError}
           onHeightChange={setComposerHeight}
           prefill={isNewThread ? newThreadPrefill : null}
+          quote={quote}
+          onQuoteInserted={() => setQuote(null)}
         />
         {/* Always mounted, so a pending ask can't be left unanswered. */}
         <TakeOverDialog
