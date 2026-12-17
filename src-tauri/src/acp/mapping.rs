@@ -23,13 +23,20 @@
 //!   is what gets shown, instead of "(no output)".
 //! - **Tool titles follow `tool_call_update`.** Claude Code opens a call as
 //!   "Preparing file…" or "Terminal" and names it in a later update.
+//!
+//! One exception keyed on a tool's name: GitHub Copilot's autopilot ends a
+//! turn with a `Task completion` call (`is_turn_end_marker`). It carries no
+//! input or output over ACP, and showing it as a tool row split the reply:
+//! the summary Copilot writes before it got folded into "Worked for",
+//! leaving only the short echo after it ("Done.") on show. The call is
+//! dropped, so the text on either side of it reads as one reply.
 
 use agent_client_protocol::schema::v1::{
     ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent, SessionUpdate, ToolCall,
-    ToolCallContent, ToolCallStatus, ToolCallUpdate,
+    ToolCallContent, ToolCallStatus, ToolCallUpdate, ToolKind,
 };
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Which kind of streamed run a chunk belongs to — the agent's reply or its
 /// reasoning.
@@ -98,6 +105,15 @@ pub(super) struct TurnMapper {
     /// The open run's role and `messageId`, to spot a new message. Cleared
     /// whenever something else (a tool call, a status row) closes the run.
     open_run: Option<(SegmentRole, Option<String>)>,
+    /// Turn-end marker calls being dropped (`is_turn_end_marker`), so their
+    /// updates are dropped too.
+    hidden: HashSet<String>,
+}
+
+/// GitHub Copilot autopilot's `task_complete` call, which arrives over ACP
+/// as a bare `Task completion` call of kind `other`.
+fn is_turn_end_marker(call: &ToolCall) -> bool {
+    call.title == "Task completion" && call.kind == ToolKind::Other
 }
 
 impl TurnMapper {
@@ -107,6 +123,7 @@ impl TurnMapper {
     pub(super) fn start_turn(&mut self) {
         self.in_flight.clear();
         self.open_run = None;
+        self.hidden.clear();
     }
 
     /// `map_with` without terminal output, for the tests.
@@ -191,8 +208,14 @@ impl TurnMapper {
     }
 
     fn tool_call(&mut self, call: &ToolCall, terminal_text: TerminalText) -> Vec<Effect> {
-        self.open_run = None;
         let id = call.tool_call_id.to_string();
+        if is_turn_end_marker(call) {
+            // Not a step of the work, and the open run stays open, so the
+            // reply before it and the echo after it stay one reply.
+            self.hidden.insert(id);
+            return vec![];
+        }
+        self.open_run = None;
         let mut effects = vec![Effect::ToolCall {
             id: id.clone(),
             title: call.title.clone(),
@@ -227,6 +250,9 @@ impl TurnMapper {
         terminal_text: TerminalText,
     ) -> Vec<Effect> {
         let id = update.tool_call_id.to_string();
+        if self.hidden.contains(&id) {
+            return vec![];
+        }
         let fields = &update.fields;
         let mut effects = vec![];
         if let Some(title) = fields.title.as_ref().filter(|t| !t.is_empty()) {
@@ -416,23 +442,30 @@ mod tests {
             .collect()
     }
 
-    /// Copilot autopilot ends a turn with a `Task completion` tool call and
-    /// then its summary as an untagged chunk. With no call running, that
-    /// summary is the reply, not status.
+    /// Copilot autopilot writes its summary, ends the turn with a `Task
+    /// completion` tool call and then echoes a short summary as an untagged
+    /// chunk. The call is dropped, so both texts are the reply with no tool
+    /// row between them, and the echo (nothing running) isn't status.
     #[test]
-    fn copilot_autopilot_summary_stays_the_final_reply() {
+    fn copilot_autopilot_task_completion_is_dropped() {
         let rows = replay(
             &mut TurnMapper::default(),
             &updates(&[
+                r#"{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Created `notes/todo.md` with three items."}}"#,
                 r#"{"sessionUpdate":"tool_call","toolCallId":"c1","title":"Task completion","kind":"other","status":"pending"}"#,
                 r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}"#,
-                r#"{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Created `notes/todo.md`."}}"#,
+                r#"{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}"#,
             ]),
         );
-        assert!(of_role(&rows, "status").is_empty(), "{rows:#?}");
         assert_eq!(
-            rows.last().unwrap(),
-            &("assistant".into(), "Created `notes/todo.md`.".into())
+            rows,
+            [
+                (
+                    "assistant".into(),
+                    "Created `notes/todo.md` with three items.".into()
+                ),
+                ("assistant".into(), "Done.".into()),
+            ]
         );
     }
 

@@ -176,6 +176,7 @@ change, a cancelled turn and a resource link.
   apart would mean matching on the text, which is a Copilot-only rule.
 - **Old transcripts.** Rows saved before this change keep their `Info:`
   text and old titles; only new turns are mapped this way.
-- **`Task completion` rows.** The call carries no input over ACP, so it
-  shows as a bare tool row. It's honest about what the agent did, so it
-  stays.
+- **`Task completion` rows.** *Since changed:* the call is now dropped
+  (`is_turn_end_marker` in `acp/mapping.rs`). As a tool row it ended the
+  turn's work, so the summary Copilot wrote before it folded into
+  **Worked for** and only the "Done." echo after it stayed on show.

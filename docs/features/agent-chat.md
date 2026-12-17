@@ -461,6 +461,14 @@ alone, the same for every agent:
   short summary of what it did and what's left. How closely it follows that
   is up to the agent: Copilot's autopilot mode ends with its own
   `task_complete` summary, which is sometimes just "Acknowledged."
+- **Copilot's `Task completion` call is hidden.** Autopilot writes its
+  real summary, then calls `task_complete` (a bare `Task completion` tool
+  call of kind `other` over ACP), then echoes a short line such as "Done.".
+  As a tool row it split the reply, so a finished turn folded the summary
+  into **Worked for** and showed only the echo. The mapper drops the call
+  and its updates, so the summary and the echo are both the turn's final
+  reply. This is the one rule keyed on a tool's name; rows saved before it
+  keep their `Task completion` row.
 
 Under the hood, `acp/mapping.rs`'s `TurnMapper` turns each `session/update`
 into effects (text, status, tool call, title, arguments, result), which
