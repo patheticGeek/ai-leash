@@ -38,7 +38,6 @@ export default function TranscriptNotices({
       acpHistoryTruncated && (
         <Banner
           status="warning"
-          elevation="low"
           collapsible={false}
           isDismissable
           dismissLabel="Dismiss"
@@ -56,7 +55,6 @@ export default function TranscriptNotices({
           // different error shows again.
           key={chatError}
           status="error"
-          elevation="low"
           collapsible={false}
           isDismissable
           dismissLabel="Dismiss"
@@ -78,7 +76,6 @@ export default function TranscriptNotices({
       {acpRestoreFailed && (
         <Banner
           status="error"
-          elevation="low"
           collapsible={false}
           title="Couldn't restore the previous session"
           description={`${acpRestoreFailed}. This agent no longer remembers this conversation.`}

@@ -55,7 +55,6 @@ export default function HelpBanner({ commands, onClose }: HelpBannerProps) {
   return (
     <Banner
       status="info"
-      elevation="low"
       collapsible={false}
       isDismissable
       dismissLabel="Close help"

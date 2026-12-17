@@ -68,7 +68,6 @@ export default function ClaudeRateLimitBanner({
     return (
       <Banner
         status="warning"
-        elevation="low"
         collapsible={false}
         title={
           alreadyReset
@@ -94,7 +93,6 @@ export default function ClaudeRateLimitBanner({
   return (
     <Banner
       status="warning"
-      elevation="low"
       collapsible={false}
       title={alreadyReset ? `${name} has reset` : `${name} reached`}
       description={

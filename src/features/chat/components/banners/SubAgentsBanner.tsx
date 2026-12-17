@@ -34,7 +34,6 @@ export default function SubAgentsBanner({
   return (
     <Banner
       status="info"
-      elevation="low"
       collapsible={false}
       icon={<Spinner size="sm" aria-label="Running" />}
       title={`${count} running · ${formatDuration(longest / 1000)}`}

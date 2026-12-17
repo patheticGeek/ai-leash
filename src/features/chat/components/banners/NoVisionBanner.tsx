@@ -7,7 +7,6 @@ export default function NoVisionBanner({ model }: { model: string }) {
   return (
     <Banner
       status="warning"
-      elevation="low"
       collapsible={false}
       title="This model can't see images"
       description={`${model} doesn't accept images, so attached images go to it as file paths only. Pick a vision model to have it look at them.`}
