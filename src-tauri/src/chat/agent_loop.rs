@@ -77,7 +77,7 @@ pub(super) async fn run_with_cancellation(
     // After the reply is saved, which the board's turn-ended update quotes.
     let continues = crate::board::messaging::on_turn_end(app, session_id);
     let outcome = match &result {
-        Err(message) => crate::notifications::TurnOutcome::Failed(message.clone()),
+        Err(_) => crate::notifications::TurnOutcome::Failed,
         Ok(()) if cancel_flag.load(std::sync::atomic::Ordering::SeqCst) => {
             crate::notifications::TurnOutcome::Cancelled
         }

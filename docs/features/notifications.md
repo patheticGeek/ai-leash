@@ -9,10 +9,10 @@ for built-in and external (ACP) agents alike.
 
 | Event | Notification | On by default |
 |---|---|---|
-| A turn finishes and the agent waits for you | **Finished**, with the start of its last reply. A task chat whose task is in Review says **Ready for review**. | Yes |
-| The agent asks you a question | **Asked a question**, with the question | Yes |
-| A tool call needs your approval | **Needs permission: …**, with the command, path or tool | Yes |
-| A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit**, with the error | No |
+| A turn finishes and the agent waits for you | **Finished**, or **Ready for review** for a task chat whose task is in Review | Yes |
+| The agent asks you a question | **Asked a question** | Yes |
+| A tool call needs your approval | **Needs permission:** and what it wants to do, such as **Needs permission: Run shell command** | Yes |
+| A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit** | No |
 
 The title is the chat's name: `Task 12: Fix the build` for a task chat,
 `<project> board` for a project chat, otherwise the chat's title.

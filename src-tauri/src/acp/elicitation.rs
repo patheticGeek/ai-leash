@@ -70,7 +70,7 @@ pub(super) async fn bridge_acp_elicitation(
             tx,
         },
     );
-    crate::notifications::on_ask(app, session_id, &request.message);
+    crate::notifications::on_ask(app, session_id);
     let _ = app.emit(
         "elicitation://request",
         ElicitationRequestPayload {

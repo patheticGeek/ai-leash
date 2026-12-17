@@ -102,7 +102,7 @@ async fn prompt(
         .lock()
         .unwrap()
         .insert(id.clone(), tx);
-    crate::notifications::on_permission(app, session_id, &title, &detail);
+    crate::notifications::on_permission(app, session_id, &title);
     let _ = app.emit(
         "permission://request",
         PermissionRequest {

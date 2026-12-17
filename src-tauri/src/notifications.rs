@@ -62,15 +62,16 @@ pub enum TurnOutcome {
     Completed,
     /// The user stopped it; they know.
     Cancelled,
-    Failed(String),
+    Failed,
     /// A failure `acp::rate_limit` recognised as a usage limit.
-    RateLimited(String),
+    RateLimited,
 }
 
 /// A burst of the same event on one chat (several permission requests in a
 /// row, a retry failing straight away) makes one notification, not several.
 const COALESCE: Duration = Duration::from_secs(5);
-const SNIPPET_CHARS: usize = 140;
+/// A permission request's title can be a whole command.
+const TITLE_CHARS: usize = 60;
 
 /// In-memory, in `AppState::notifications`.
 pub struct NotificationState {
@@ -150,10 +151,8 @@ pub fn on_turn_end(app: &AppHandle, session_id: &str, outcome: TurnOutcome, cont
     let task = db::task_for_conversation(&state.db, session_id);
     let (trigger, reason) = match outcome {
         TurnOutcome::Cancelled => return,
-        TurnOutcome::Failed(message) => (Trigger::Error, with_snippet("Turn failed", &message)),
-        TurnOutcome::RateLimited(message) => {
-            (Trigger::Error, with_snippet("Hit a rate limit", &message))
-        }
+        TurnOutcome::Failed => (Trigger::Error, "Turn failed".to_string()),
+        TurnOutcome::RateLimited => (Trigger::Error, "Hit a rate limit".to_string()),
         TurnOutcome::Completed => {
             if continues {
                 return;
@@ -165,38 +164,32 @@ pub fn on_turn_end(app: &AppHandle, session_id: &str, outcome: TurnOutcome, cont
             if task.as_ref().is_some_and(|t| t.engaged_with_project) && !in_review {
                 return;
             }
-            let reply = db::load_messages(&state.db, session_id)
-                .into_iter()
-                .rev()
-                .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
-                .map(|m| m.content)
-                .unwrap_or_default();
-            let label = if in_review {
+            let reason = if in_review {
                 "Ready for review"
             } else {
                 "Finished"
             };
-            (Trigger::Complete, with_snippet(label, &reply))
+            (Trigger::Complete, reason.to_string())
         }
     };
     notify(app, session_id, trigger, reason);
 }
 
 /// A tool call on `session_id` (or a sub-agent of it) is waiting for
-/// approval. `title` is the request's own title ("Run command", a tool
-/// name).
-pub fn on_permission(app: &AppHandle, session_id: &str, title: &str, detail: &str) {
-    let reason = with_snippet(&format!("Needs permission: {title}"), detail);
+/// approval. `title` is the request's own title ("Run shell command", a
+/// tool name), kept to one short line.
+pub fn on_permission(app: &AppHandle, session_id: &str, title: &str) {
+    let reason = format!("Needs permission: {}", one_line(title, TITLE_CHARS));
     notify(app, session_id, Trigger::Permission, reason);
 }
 
 /// The agent on `session_id` asked the user a question (an elicitation).
-pub fn on_ask(app: &AppHandle, session_id: &str, message: &str) {
+pub fn on_ask(app: &AppHandle, session_id: &str) {
     notify(
         app,
         session_id,
         Trigger::Ask,
-        with_snippet("Asked a question", message),
+        "Asked a question".to_string(),
     );
 }
 
@@ -264,19 +257,14 @@ fn chat_title(state: &AppState, conversation_id: &str) -> String {
     }
 }
 
-/// `label`, then the first line-ish of `text` collapsed to one line.
-fn with_snippet(label: &str, text: &str) -> String {
+/// `text` collapsed to one line of at most `max` characters.
+fn one_line(text: &str, max: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.is_empty() {
-        return label.to_string();
+    if flat.chars().count() <= max {
+        return flat;
     }
-    let snippet = if flat.chars().count() > SNIPPET_CHARS {
-        let cut: String = flat.chars().take(SNIPPET_CHARS).collect();
-        format!("{}…", cut.trim_end())
-    } else {
-        flat
-    };
-    format!("{label}\n{snippet}")
+    let cut: String = flat.chars().take(max).collect();
+    format!("{}…", cut.trim_end())
 }
 
 fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
@@ -390,17 +378,14 @@ mod tests {
     }
 
     #[test]
-    fn snippets_are_one_short_line() {
-        assert_eq!(with_snippet("Finished", "  "), "Finished");
+    fn permission_titles_are_one_short_line() {
         assert_eq!(
-            with_snippet("Finished", "Done.\n\nAll  tests pass."),
-            "Finished\nDone. All tests pass."
+            one_line("Run  shell\ncommand", TITLE_CHARS),
+            "Run shell command"
         );
-        let long = "word ".repeat(100);
-        let body = with_snippet("Finished", &long);
-        let snippet = body.lines().nth(1).unwrap();
-        assert!(snippet.ends_with('…'));
-        assert!(snippet.chars().count() <= SNIPPET_CHARS + 1);
+        let long = one_line(&"word ".repeat(40), TITLE_CHARS);
+        assert!(long.ends_with('…'));
+        assert!(long.chars().count() <= TITLE_CHARS + 1);
     }
 
     #[test]

@@ -828,12 +828,12 @@ async fn drive_acp_connection(
                                 )
                                 .is_some();
                                 if let Some(tx) = done_tx {
-                                    let _ = tx.send(Err(message.clone()));
+                                    let _ = tx.send(Err(message));
                                 }
                                 if rate_limited {
-                                    TurnOutcome::RateLimited(message)
+                                    TurnOutcome::RateLimited
                                 } else {
-                                    TurnOutcome::Failed(message)
+                                    TurnOutcome::Failed
                                 }
                             }
                         };
