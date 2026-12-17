@@ -89,7 +89,12 @@ Diff tab or the agent's `open_file` alike.
 - **Other binary files** (archives, executables, fonts…) show a calm
   **Binary file** note with **Open in default app** instead of garbage text.
   A file counts as binary when it isn't valid UTF-8 or has a NUL byte in its
-  first 8 KB, git's own test.
+  first 8 KB, git's own test. In the Files tab such a file's row isn't
+  clickable (no pointer, no hover; its right-click menu still works), and the
+  Diff tab shows no open button for it; the Files tab learns this from its
+  listing (`list_dir` and `search_files` mark each file `canOpen`, from its
+  extension or a look at its first 8 KB). An `@` mention of one still opens
+  the note.
 
 When the file changes on disk, the viewer reads it again and keeps your
 zoom.

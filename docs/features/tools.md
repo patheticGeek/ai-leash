@@ -210,7 +210,9 @@ the file in the panel of the chat that spawned it, and a call from a chat
 you aren't looking at adds the tab to that chat for when you go back to it.
 
 The path must be a file inside the chat's own checkout (its worktree, for a
-task chat); anything outside it is refused. It only shows the file, so it
+task chat); anything outside it is refused, and so is a binary file the
+panel can't show (anything but text, images and PDFs): the agent is told
+the file isn't supported, and nothing opens. It only shows the file, so it
 needs no approval. The built-in agent and external agents both have it: the
 tool resolves the path against the chat's checkout and emits an
 `agent://open_file` event that the app opens the tab from

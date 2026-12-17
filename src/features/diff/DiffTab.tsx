@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useDeferredValue, useState } from "react";
 import { qk } from "../../data/keys";
+import { mediaTypeFor } from "../../lib/fileKinds";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { api, type GitDiffFile } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
@@ -142,16 +143,18 @@ function FileRow({
         endContent={
           <HStack gap={1} vAlign="center">
             <Counts additions={file.additions} deletions={file.deletions} />
-            {file.change !== "deleted" && (
-              <IconButton
-                variant="ghost"
-                size="sm"
-                label="Open file"
-                tooltip="Open file"
-                icon={<Icon icon={ExternalLink} size="sm" />}
-                onClick={() => openFile(file.path, name)}
-              />
-            )}
+            {file.change !== "deleted" &&
+              // A binary file opens only if it's an image or PDF.
+              (!file.isBinary || !!mediaTypeFor(file.path)) && (
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  label="Open file"
+                  tooltip="Open file"
+                  icon={<Icon icon={ExternalLink} size="sm" />}
+                  onClick={() => openFile(file.path, name)}
+                />
+              )}
             <Icon
               icon={isOpen ? ChevronDown : ChevronRight}
               size="sm"

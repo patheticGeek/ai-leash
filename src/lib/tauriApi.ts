@@ -78,6 +78,9 @@ export interface DirEntryInfo {
   name: string;
   path: string;
   isDir: boolean;
+  // The side panel can open it: a folder, a text file, an image or a PDF
+  // (`commands.rs`'s `can_view_file`).
+  canOpen: boolean;
 }
 
 // `git_status.rs`'s `FileChange`: the most significant kind of change only.

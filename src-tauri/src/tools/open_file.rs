@@ -50,6 +50,12 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
     if !resolved.is_file() {
         return Err(format!("`{path}` is not a file"));
     }
+    if !commands::can_view_file(&resolved) {
+        return Err(format!(
+            "`{path}` is a binary file the side panel can't show. It opens text \
+             files, images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs."
+        ));
+    }
     let line = args.get("line").and_then(Value::as_u64).filter(|&l| l > 0);
     Ok((resolved, line))
 }
@@ -73,6 +79,8 @@ pub(super) fn open_file(
         .unwrap_or(&path);
     let rendered = if is_markdown(&path) {
         " (as a rendered preview)"
+    } else if is_media(&path) {
+        " (in its viewer)"
     } else {
         ""
     };
@@ -80,6 +88,13 @@ pub(super) fn open_file(
         "Opened `{}` in the user's side panel{rendered}.",
         shown.display()
     ))
+}
+
+fn is_media(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|e| commands::VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str()))
 }
 
 fn is_markdown(path: &Path) -> bool {
@@ -96,7 +111,7 @@ fn is_markdown(path: &Path) -> bool {
 pub(crate) fn open_file_def() -> Value {
     json!({
         "name": "open_file",
-        "description": "Open a file for the user in the file viewer of this chat's side panel, so they can read or review it without leaving the chat. Markdown files open as a rendered preview. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this chat's checkout.",
+        "description": "Open a file for the user in the file viewer of this chat's side panel, so they can read or review it without leaving the chat. Markdown files open as a rendered preview; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this chat's checkout.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -146,6 +161,19 @@ mod tests {
         let missing = resolve(&root, &json!({ "path": "nope.md" })).unwrap_err();
         assert!(missing.contains("no file at"), "{missing}");
         assert!(resolve(&root, &json!({})).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_binary_files_but_opens_images_and_pdfs() {
+        let root = tmp();
+        std::fs::write(root.join("app.bin"), [0x7f, b'E', b'L', b'F', 0, 1]).unwrap();
+        std::fs::write(root.join("shot.png"), [0x89, b'P', b'N', b'G', 0]).unwrap();
+        std::fs::write(root.join("doc.pdf"), b"%PDF-1.4\n\0").unwrap();
+        let binary = resolve(&root, &json!({ "path": "app.bin" })).unwrap_err();
+        assert!(binary.contains("binary file"), "{binary}");
+        assert!(resolve(&root, &json!({ "path": "shot.png" })).is_ok());
+        assert!(resolve(&root, &json!({ "path": "doc.pdf" })).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }
 }
