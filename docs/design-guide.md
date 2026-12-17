@@ -263,7 +263,7 @@ Use the stock variants only, by role:
   while it's empty and unfocused (the message box's `/`), laid over the
   field so it doesn't move anything.
 - A key that only means something while a control is on screen (the
-  transcript's **Quote** button: `R`, `Esc`) is still registered in
+  transcript's **Quote** and **Side chat** buttons: `R`, `S`, `Esc`) is still registered in
   `SHORTCUTS`; the control passes its handler to its own `useShortcuts`
   only while it shows, so the key is free the rest of the time.
 - Don't steal keys from the terminal or editor while they have focus
@@ -364,9 +364,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 
 ### Floating controls
 
-- An action on a text selection (the transcript's **Quote**) is one small
-  `secondary` `sm` button with its key (`ButtonKbd`), on an opaque
-  `popover`-coloured backing of its shape with `--shadow-low` (the frosted
+- An action on a text selection (the transcript's **Quote**, and **Side
+  chat** beside it) is a small `secondary` `sm` button with its key
+  (`ButtonKbd`); several sit in one row (`HStack gap={1}`) on an opaque
+  `popover`-coloured backing of that row's shape with `--shadow-low` (the frosted
   button alone lets the text behind it show through), floating just above the selection (below when there's no room) in a
   fixed `useLayer`. It shows when the mouse is let go, not mid-drag, follows
   the selection on scroll and leaves when the selection clears, scrolls

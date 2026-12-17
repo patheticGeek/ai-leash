@@ -82,6 +82,41 @@ describe("side chat tabs", () => {
     expect(useAppStore.getState().panelTabs).toEqual([]);
   });
 
+  it("quotes into a new side chat when the chat has none open", () => {
+    useAppStore.setState({ sideChatQuotes: {} });
+    useAppStore.getState().quoteInSideChat("some text");
+    const s = useAppStore.getState();
+    expect(s.panelTabs).toHaveLength(1);
+    const side = s.panelTabs[0].sideSessionId ?? "";
+    expect(s.activePanelTabId).toBe(s.panelTabs[0].id);
+    expect(s.sideChatQuotes[side]).toEqual({ text: "some text" });
+  });
+
+  it("quotes into the open side chat instead of opening another", () => {
+    useAppStore.setState({ sideChatQuotes: {} });
+    const { openPanelTab } = useAppStore.getState();
+    openPanelTab("sidechat");
+    openPanelTab("sidechat");
+    openPanelTab("filetree");
+    const [first, second] = useAppStore.getState().panelTabs;
+    // Not showing: the newest one gets it.
+    useAppStore.getState().quoteInSideChat("a");
+    let s = useAppStore.getState();
+    expect(s.panelTabs).toHaveLength(3);
+    expect(s.activePanelTabId).toBe(second.id);
+    expect(Object.keys(s.sideChatQuotes)).toEqual([second.sideSessionId]);
+    // The one showing gets it.
+    useAppStore.getState().activateTab(first.id);
+    useAppStore.getState().quoteInSideChat("b");
+    s = useAppStore.getState();
+    expect(s.panelTabs).toHaveLength(3);
+    expect(s.sideChatQuotes[first.sideSessionId ?? ""]).toEqual({ text: "b" });
+    useAppStore.getState().clearSideChatQuote(first.sideSessionId ?? "");
+    expect(
+      useAppStore.getState().sideChatQuotes[first.sideSessionId ?? ""],
+    ).toBeUndefined();
+  });
+
   it("throws the side chat away with its tab", () => {
     useAppStore.getState().openPanelTab("sidechat");
     const tab = useAppStore.getState().panelTabs[0];

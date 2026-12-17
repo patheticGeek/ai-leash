@@ -128,6 +128,18 @@ export default function ChatPanel({
   // Transcript text the user quoted (`QuoteSelection`), for the composer to
   // put in at its caret (a new object each time).
   const [quote, setQuote] = useState<{ text: string } | null>(null);
+  const quoteInSideChat = useAppStore((s) => s.quoteInSideChat);
+  // A side chat: text quoted into it from its main chat's transcript (the
+  // Side chat button), waiting in the store until this panel is up to take it.
+  const sideChatQuote = useAppStore((s) =>
+    sideChat && sessionId ? s.sideChatQuotes[sessionId] : undefined,
+  );
+  const clearSideChatQuote = useAppStore((s) => s.clearSideChatQuote);
+  useEffect(() => {
+    if (!sideChatQuote || !sessionId) return;
+    setQuote(sideChatQuote);
+    clearSideChatQuote(sessionId);
+  }, [sideChatQuote, sessionId, clearSideChatQuote]);
   // The composer floats over the bottom of the transcript; this is how much
   // room the transcript leaves for it (see `ChatComposer`'s `onHeightChange`).
   // Set straight on the transcript's element as `COMPOSER_INSET_VAR`, which
@@ -464,6 +476,8 @@ export default function ChatPanel({
             <QuoteSelection
               root={transcriptRef}
               onQuote={(text) => setQuote({ text })}
+              // A side chat can't open side chats of its own.
+              onSideChat={sideChat ? undefined : quoteInSideChat}
             />
           </VStack>
         )}

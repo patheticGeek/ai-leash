@@ -24,6 +24,7 @@ export type ShortcutId =
   | "newSideChat"
   | "focusComposer"
   | "quoteSelection"
+  | "quoteInSideChat"
   | "dismissQuote";
 
 export interface Shortcut {
@@ -87,6 +88,12 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     id: "quoteSelection",
     keys: "r",
     label: "Quote selection",
+  },
+  // Same, for its Side chat button (not shown in a side chat itself).
+  quoteInSideChat: {
+    id: "quoteInSideChat",
+    keys: "s",
+    label: "Quote selection in side chat",
   },
   dismissQuote: {
     id: "dismissQuote",

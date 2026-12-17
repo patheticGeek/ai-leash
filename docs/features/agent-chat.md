@@ -624,7 +624,7 @@ to the project chat.
 
 A side chat is a throwaway chat for a quick side question about the chat
 you're in, so you don't clutter or derail it. Open one from the right-hand
-panel's **+** (the **Side chat** card), **Ctrl+Shift+C**, or **New side chat**
+panel's **+** (the **Side chat** card), **Ctrl+Shift+C**, **New side chat**
 in the command palette, in any sent chat: a normal chat, a task's chat or
 the project chat. Each opens a new one, as a **Side chat** tab in the
 right-hand panel. Like any tab it can be dragged into the chat area. A
@@ -658,6 +658,10 @@ line at the top of its transcript says which chat it belongs to (its
 
 **/** and the palette's **Focus message box** always go to the main
 chat's message box, not a side chat's.
+
+A transcript selection's [**Side chat**](#quote-part-of-the-transcript)
+button quotes the selection into the open side chat (the one showing, else
+the newest), or opens one when there's none.
 
 How it's built: a side chat is a `conversations` row with `role =
 'side'`, hidden, owned by the main chat (`owner_conversation_id`) and
@@ -772,6 +776,11 @@ of view (above the transcript or under the message box) or you press
 Every chat gets it, a side chat or the board's project chat included; the
 quote goes into that chat's own message box.
 
+Beside it, every chat but a side chat also shows a **Side chat** button
+(or press **S**): it puts the same quote in the message box of this chat's
+open [side chat](#side-chats) (the one showing, else the newest) and brings
+its tab forward, or opens a new side chat for it when none is open.
+
 `QuoteSelection` (`components/messages/`), mounted inside `ChatPanel`'s
 transcript element, watches `selectionchange` (and scroll and resize) and
 measures the selection's range against that element and the composer's
@@ -789,7 +798,14 @@ hot reload can't insert it twice), which inserts `insertQuote`'s result (`lib/qu
 textarea's selection and focuses the box. **R** and **Esc** are the
 `quoteSelection` and `dismissQuote` shortcuts, handled by `QuoteSelection`'s
 own `useShortcuts` only while its button shows, so no other chat or
-`ShellCommands` claims them.
+`ShellCommands` claims them. The Side chat button (`quoteInSideChat`, **S**)
+is there when `ChatPanel` passes `onSideChat`, which it does unless it's a
+side chat: the store's `quoteInSideChat` (`panelSlice.ts`) picks the side
+chat tab (or opens one), activates it, and parks the text by its side
+session id in `sideChatQuotes` (in memory only). That side chat's
+`ChatPanel` takes it as its `quote` as soon as it's mounted (a new tab once
+`open_side_chat` is done) and clears it (`clearSideChatQuote`), so it goes
+in once.
 
 While the agent is working, **Stop** cancels the current user-initiated turn.
 An operation already in progress, such as a shell command, may finish before

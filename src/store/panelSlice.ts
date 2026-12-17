@@ -449,6 +449,15 @@ export interface PanelSlice {
       command?: string;
     },
   ) => void;
+  // Transcript text quoted into a side chat, by its side session id, until
+  // its `ChatPanel` puts it in its message box and clears it. In memory
+  // only, so a restart doesn't insert it again.
+  sideChatQuotes: Record<string, { text: string }>;
+  // A transcript selection's Side chat button: quotes `text` into the chat
+  // on screen's open side chat (the one showing, else the newest), or a new
+  // one when it has none, and brings that tab forward.
+  quoteInSideChat: (text: string) => void;
+  clearSideChatQuote: (sideSessionId: string) => void;
   // A terminal's own title (from its shell, or derived — see
   // `TerminalPanel`), and the user's name for a tab (`null` clears it,
   // bringing the automatic title back).
@@ -586,6 +595,38 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   ),
   generatingSessions: {},
   autonomousGeneratingSessions: {},
+  sideChatQuotes: {},
+
+  quoteInSideChat: (text) => {
+    const s = get();
+    const main = s.activeSessionId;
+    if (!main) return;
+    const isOpen = (t: WorkspaceTab | undefined) =>
+      t?.kind === "sidechat" && t.sessionId === main && !!t.sideSessionId;
+    const all = [...s.chatTabs, ...s.panelTabs];
+    const showing = [s.activePanelTabId, s.activeChatTabId]
+      .map((id) => all.find((t) => t.id === id))
+      .find(isOpen);
+    let tab = showing ?? all.filter(isOpen).pop();
+    if (tab) {
+      get().activateTab(tab.id);
+    } else {
+      get().openPanelTab("sidechat");
+      tab = get().panelTabs.find((t) => t.id === get().activePanelTabId);
+    }
+    const side = tab?.sideSessionId;
+    if (!side) return;
+    set((st) => ({
+      sideChatQuotes: { ...st.sideChatQuotes, [side]: { text } },
+    }));
+  },
+
+  clearSideChatQuote: (sideSessionId) =>
+    set((s) => {
+      if (!(sideSessionId in s.sideChatQuotes)) return s;
+      const { [sideSessionId]: _, ...rest } = s.sideChatQuotes;
+      return { sideChatQuotes: rest };
+    }),
 
   openPanelTab: (kind, opts) => {
     // Each pick is a new side chat, for the chat on screen; a still-unsent
