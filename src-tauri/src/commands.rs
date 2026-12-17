@@ -66,6 +66,9 @@ pub struct DirEntryInfo {
     pub name: String,
     pub path: String,
     pub is_dir: bool,
+    /// Whether the side panel can open it: always for a folder; for a file,
+    /// `can_view_file`. The Files tab leaves the others unclickable.
+    pub can_open: bool,
 }
 
 pub const IGNORED_NAMES: &[&str] = &[".git", "node_modules", "target", "dist"];
@@ -665,10 +668,12 @@ fn list_dir_blocking(
             continue;
         }
         let entry_path = entry.path();
+        let is_dir = entry_path.is_dir();
         entries.push(DirEntryInfo {
             name,
+            can_open: is_dir || can_view_file(&entry_path),
             path: entry_path.display().to_string(),
-            is_dir: entry_path.is_dir(),
+            is_dir,
         });
     }
     entries.sort_by(|a, b| {
@@ -728,6 +733,7 @@ pub fn search_files_blocking(
             name: entry.file_name().to_string_lossy().to_string(),
             path: entry.path().display().to_string(),
             is_dir: false,
+            can_open: can_view_file(entry.path()),
         });
         if results.len() >= MAX_FILE_SEARCH_RESULTS {
             break;
@@ -746,9 +752,105 @@ pub async fn read_file_text(
     off_main(&app, move |_, state| {
         let root = get_session_or_view_root(state, session_id.as_deref())?;
         let resolved = resolve_within_root(&root, &path)?;
-        std::fs::read_to_string(resolved).map_err(|e| e.to_string())
+        let bytes = std::fs::read(resolved).map_err(|e| e.to_string())?;
+        text_or_binary(bytes)
     })
     .await
+}
+
+/// `read_file_text`'s error for a file that isn't text, which the editor
+/// shows as a "Binary file" state rather than garbage (`lib/fileKinds.ts`
+/// matches it).
+pub const BINARY_FILE_ERROR: &str = "binary file";
+
+/// The file as text, or `BINARY_FILE_ERROR` when it isn't: not UTF-8, or a
+/// NUL byte in its first 8 KB (git's own test, which catches the binaries
+/// that happen to decode).
+fn text_or_binary(bytes: Vec<u8>) -> Result<String, String> {
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        return Err(BINARY_FILE_ERROR.into());
+    }
+    String::from_utf8(bytes).map_err(|_| BINARY_FILE_ERROR.into())
+}
+
+/// Files the side panel shows in a viewer rather than as text — the same
+/// list as the frontend's `lib/fileKinds.ts` (`MEDIA_TYPES`, plus SVG, which
+/// is text with an image Preview). Keep the two in step.
+pub const VIEWABLE_MEDIA_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "pdf", "svg",
+];
+
+/// Whether the side panel can show this file: an image or PDF by its
+/// extension, otherwise text by a look at its first 8 KB (no NUL byte,
+/// valid UTF-8 up to a character cut off at the end) — the same test as
+/// `text_or_binary`, without reading a whole large file. An unreadable file
+/// can't be shown either.
+pub fn can_view_file(path: &Path) -> bool {
+    use std::io::Read;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if ext.is_some_and(|e| VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str())) {
+        return true;
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut head = Vec::with_capacity(8000);
+    if file.take(8000).read_to_end(&mut head).is_err() {
+        return false;
+    }
+    looks_like_text(&head)
+}
+
+fn looks_like_text(head: &[u8]) -> bool {
+    if head.contains(&0) {
+        return false;
+    }
+    match std::str::from_utf8(head) {
+        Ok(_) => true,
+        // Only a multi-byte character split by the 8 KB cut.
+        Err(e) => e.error_len().is_none(),
+    }
+}
+
+/// A file's raw bytes, for the side panel's image and PDF viewers. The same
+/// checkout confinement as `read_file_text`; sent as a raw IPC body rather
+/// than a JSON number array.
+#[tauri::command]
+pub async fn read_file_bytes(
+    app: AppHandle,
+    session_id: Option<String>,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    off_main(&app, move |_, state| {
+        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let resolved = resolve_within_root(&root, &path)?;
+        std::fs::read(resolved)
+            .map(tauri::ipc::Response::new)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Opens a checkout file in the OS's default app for its type — the side
+/// panel's fallback for a PDF or binary file it can't show well.
+#[tauri::command]
+pub async fn open_file_externally(
+    app: AppHandle,
+    session_id: Option<String>,
+    path: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let resolved = off_main(&app, move |_, state| {
+        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        resolve_within_root(&root, &path)
+    })
+    .await?;
+    app.opener()
+        .open_path(resolved.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -863,6 +965,49 @@ mod tests {
     use super::{checkout_watcher, WatchBatch, WatchFilter, WatchedChange};
     use crate::preferences::Preferences;
     use std::path::PathBuf;
+
+    #[test]
+    fn can_view_file_takes_text_and_media_only() {
+        use super::{can_view_file, looks_like_text};
+        let dir = std::env::temp_dir().join(format!("ai-leash-view-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(dir.join("shot.PNG"), [0x89, b'P', b'N', b'G', 0]).unwrap();
+        std::fs::write(dir.join("app.bin"), [0x7f, b'E', b'L', b'F', 0, 1]).unwrap();
+        std::fs::write(dir.join("latin1.txt"), [b'c', b'a', b'f', 0xe9, b'!']).unwrap();
+        assert!(can_view_file(&dir.join("a.rs")));
+        assert!(can_view_file(&dir.join("shot.PNG")));
+        assert!(!can_view_file(&dir.join("app.bin")));
+        assert!(!can_view_file(&dir.join("latin1.txt")));
+        assert!(!can_view_file(&dir.join("missing.txt")));
+        // A character cut in half by the 8 KB limit is still text.
+        assert!(looks_like_text(&"é".as_bytes()[..1]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn text_or_binary_tells_text_from_binary() {
+        use super::{text_or_binary, BINARY_FILE_ERROR};
+        assert_eq!(
+            text_or_binary(b"fn main() {}\n".to_vec()).unwrap(),
+            "fn main() {}\n"
+        );
+        assert_eq!(
+            text_or_binary("héllo".as_bytes().to_vec()).unwrap(),
+            "héllo"
+        );
+        assert_eq!(text_or_binary(Vec::new()).unwrap(), "");
+        // A PNG's signature: not UTF-8.
+        assert_eq!(
+            text_or_binary(vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a]).unwrap_err(),
+            BINARY_FILE_ERROR
+        );
+        // Valid UTF-8 with a NUL early on is still binary.
+        assert_eq!(
+            text_or_binary(b"ab\0cd".to_vec()).unwrap_err(),
+            BINARY_FILE_ERROR
+        );
+    }
 
     #[test]
     fn the_watch_filter_drops_excluded_and_gitignored_paths() {

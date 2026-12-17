@@ -1,6 +1,6 @@
 // The crash log: one row with Refresh / Copy / Clear, the log itself in a
 // wrapped CodeBlock under it (or a compact empty state).
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
+
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -10,6 +10,7 @@ import { Check, CircleAlert, Copy, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import { api } from "../../../lib/tauriApi";
+import { CodeBlock } from "../../../ui/CodeBlock";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 
 export default function CrashLogTab() {

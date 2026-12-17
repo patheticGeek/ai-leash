@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLanguage, isDiffSourceKind, splitPath } from "./diffModel";
-
-describe("diffLanguage", () => {
-  it("uses the extension, with a few aliases", () => {
-    expect(diffLanguage("/r/src/a.rs")).toBe("rs");
-    expect(diffLanguage("/r/App.TSX")).toBe("tsx");
-    expect(diffLanguage("/r/x.mjs")).toBe("js");
-    expect(diffLanguage("/r/Dockerfile")).toBe("dockerfile");
-    expect(diffLanguage("/r/Makefile")).toBe("plaintext");
-    expect(diffLanguage("/r/.gitignore")).toBe("plaintext");
-  });
-});
+import { isDiffSourceKind, splitPath } from "./diffModel";
 
 describe("splitPath", () => {
   it("splits a checkout path into name and folder", () => {

@@ -1,10 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Eye } from "lucide-react";
 import { isToolError } from "../../../../lib/chatEntries";
 import { useAppStore } from "../../../../store";
+import { CodeBlock } from "../../../../ui/CodeBlock";
 import type { PanelEntry } from "../../chatStreams";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that

@@ -217,7 +217,12 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
       startContent: <Icon icon={FileText} size="xsm" color={tone} />,
       endContent: gitEndContent(git, entry.path),
       isSelected: entry.path === activePath,
-      onClick: () => openFile(entry.path, entry.name),
+      // A file the side panel can't open (a binary that isn't an image or
+      // PDF) gets no click: TreeList then draws it as a plain row, with no
+      // pointer or hover fill. Its menu (Mention in chat) still works.
+      onClick: entry.canOpen
+        ? () => openFile(entry.path, entry.name)
+        : undefined,
     } satisfies TreeListItemData;
   }
 

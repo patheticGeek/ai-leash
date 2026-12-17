@@ -2,7 +2,6 @@
 // a live preview under the family row (the preferences apply app-wide as
 // they change, so the preview is just ordinary Astryx text).
 import { Card } from "@astryxdesign/core/Card";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Selector, type SelectorOptionType } from "@astryxdesign/core/Selector";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,6 +18,7 @@ import {
   useSetPreferences,
 } from "../../../data/preferences";
 import { api, type FontFamilyInfo } from "../../../lib/tauriApi";
+import { CodeBlock } from "../../../ui/CodeBlock";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 
 // The stored family is a CSS font list; "" means the built-in font. Selector

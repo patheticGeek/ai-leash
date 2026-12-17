@@ -1,49 +1,15 @@
-import { FileCode, FileText, type LucideIcon } from "lucide-react";
+import { FileCode, FileImage, FileText, type LucideIcon } from "lucide-react";
+import { languageForFile } from "../../lib/codeLanguages";
+import { isSvgFile, mediaTypeFor } from "../../lib/fileKinds";
 
-// Extensions a file shows as code (FileCode) rather than text.
-const CODE_EXTENSIONS = new Set([
-  "ts",
-  "tsx",
-  "js",
-  "jsx",
-  "mjs",
-  "cjs",
-  "py",
-  "rs",
-  "go",
-  "java",
-  "kt",
-  "c",
-  "h",
-  "cc",
-  "cpp",
-  "hpp",
-  "cs",
-  "rb",
-  "php",
-  "swift",
-  "sh",
-  "bash",
-  "zsh",
-  "fish",
-  "lua",
-  "html",
-  "css",
-  "scss",
-  "vue",
-  "svelte",
-  "json",
-  "toml",
-  "yaml",
-  "yml",
-  "xml",
-  "sql",
-]);
-
-/** A file's icon: FileCode for a code file, FileText otherwise — what its
- * tab shows, and its row in the `@` file picker. */
+/** A file's icon — what its tab shows, and its row in the `@` file picker:
+ * FileImage for an image (SVG included), FileCode for a file the editor
+ * highlights as code (`lib/codeLanguages.ts`, the editor's own mapping),
+ * FileText otherwise (prose: Markdown, plain text, PDFs). */
 export function fileIcon(path: string): LucideIcon {
-  const name = path.split(/[\\/]/).pop() ?? "";
-  const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() : "";
-  return ext && CODE_EXTENSIONS.has(ext) ? FileCode : FileText;
+  if (mediaTypeFor(path)?.kind === "image" || isSvgFile(path)) {
+    return FileImage;
+  }
+  const language = languageForFile(path)?.name;
+  return language && language !== "Markdown" ? FileCode : FileText;
 }

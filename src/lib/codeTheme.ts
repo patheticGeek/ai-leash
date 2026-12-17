@@ -12,89 +12,22 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { SYNTAX_ROLES } from "./syntaxRoles";
 
 // The app's one code palette is the Astryx theme's `--color-syntax-*`
 // tokens: Astryx `CodeBlock` (chat code blocks, tool calls) paints with them,
 // the terminal resolves them for its ANSI colours (`terminalTheme.ts`), and
-// this maps them onto CodeMirror's highlight tags so the editor reads the
-// same. Change the colours in the theme (`astryx experimental theme editor`),
+// the editor colours CodeMirror's highlight tags with them through the one
+// tag-to-role map in `syntaxRoles.ts`, which code blocks use too. Change the colours in the theme (`astryx experimental theme editor`),
 // never here.
 const syntax = (name: string) => `var(--color-syntax-${name})`;
 const PRIMARY = "var(--color-text-primary)";
 
 const highlight = HighlightStyle.define([
-  {
-    tag: [t.keyword, t.controlKeyword, t.moduleKeyword],
-    color: syntax("keyword"),
-  },
-  {
-    tag: [t.operatorKeyword, t.operator, t.derefOperator],
-    color: syntax("operator"),
-  },
-  {
-    tag: [t.string, t.special(t.string), t.character, t.regexp, t.inserted],
-    color: syntax("string"),
-  },
-  {
-    tag: [t.comment, t.lineComment, t.blockComment, t.docComment, t.meta],
-    color: syntax("comment"),
-  },
-  { tag: [t.number, t.integer, t.float], color: syntax("number") },
-  {
-    tag: [
-      t.bool,
-      t.null,
-      t.atom,
-      t.constant(t.name),
-      t.standard(t.name),
-      t.escape,
-      t.color,
-    ],
-    color: syntax("constant"),
-  },
-  {
-    tag: [
-      t.function(t.variableName),
-      t.function(t.propertyName),
-      t.macroName,
-      t.labelName,
-    ],
-    color: syntax("function"),
-  },
-  {
-    tag: [
-      t.typeName,
-      t.className,
-      t.namespace,
-      t.self,
-      t.annotation,
-      t.modifier,
-    ],
-    color: syntax("type"),
-  },
-  {
-    tag: [t.variableName, t.definition(t.name), t.name],
-    color: syntax("variable"),
-  },
-  {
-    tag: [t.propertyName, t.definition(t.propertyName)],
-    color: syntax("property"),
-  },
-  { tag: [t.tagName, t.deleted], color: syntax("tag") },
-  { tag: [t.attributeName], color: syntax("attribute") },
-  {
-    tag: [
-      t.punctuation,
-      t.separator,
-      t.bracket,
-      t.angleBracket,
-      t.squareBracket,
-      t.paren,
-      t.brace,
-    ],
-    color: syntax("punctuation"),
-  },
-  { tag: t.link, color: syntax("function") },
+  // The roles every code surface shares (`syntaxRoles.ts`).
+  ...SYNTAX_ROLES.map(({ tag, role }) => ({ tag, color: syntax(role) })),
+  // Editor-only touches on top (later rules win for the same tag): what a
+  // code block can't show, as it only colours text.
   { tag: t.url, color: syntax("comment"), textDecoration: "underline" },
   { tag: t.invalid, color: "var(--color-text-error)" },
 
@@ -113,11 +46,7 @@ const highlight = HighlightStyle.define([
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
   { tag: t.quote, fontStyle: "italic" },
-  { tag: t.monospace, color: syntax("variable") },
-  {
-    tag: [t.processingInstruction, t.contentSeparator],
-    color: syntax("punctuation"),
-  },
+  // Inline code, the marks and fence text keep their roles above.
 ]);
 
 const chrome = EditorView.theme(

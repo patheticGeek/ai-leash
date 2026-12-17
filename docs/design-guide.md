@@ -113,8 +113,10 @@ Ordered: when two conflict, the earlier one wins.
 - Code has one palette, the theme's `--color-syntax-*` tokens (set in the
   theme editor, dark mode: raised `#161617` background, dimmed comments and
   punctuation). Every code surface reads it: chat code blocks and tool
-  calls (Astryx `CodeBlock`), the file editor (CodeMirror, through
-  `lib/codeTheme.ts`), the terminal's background, text and 16 ANSI colours
+  calls (Astryx `CodeBlock`, always through `ui/CodeBlock`, which
+  highlights with the editor's own parsers, `lib/codeHighlight.ts`), the
+  file editor (CodeMirror, through `lib/codeTheme.ts`; both take their
+  tag-to-colour roles from `lib/syntaxRoles.ts`), the terminal's background, text and 16 ANSI colours
   (`lib/terminalTheme.ts`) and the JSON viewer. Don't add a stock editor
   theme (One Dark etc.) or hard-code token colours; change the palette in
   the theme and every surface follows. Diffs are Astryx `CodeBlock` with
@@ -372,6 +374,29 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   fixed `useLayer`. It shows when the mouse is let go, not mid-drag, follows
   the selection on scroll and leaves when the selection clears, scrolls
   away or on Esc. It keeps the selection and focus (`mousedown` prevented).
+
+### Media tabs
+
+A file tab that shows a file rather than editing it (an image, a PDF, an
+SVG's Preview: `ui/ImageView.tsx`, `ui/PdfView.tsx`, `MediaFileTab.tsx`)
+gives the file the whole tab and floats its few controls over it:
+
+- Top-right corner: what to do with the file — the Preview/Source switch
+  (Markdown, SVG) or **Open in default app** (a `ghost` `sm` icon button),
+  on an opaque `popover` backing with `--shadow-low`, the same as the
+  Markdown switch.
+- Bottom-right corner: the viewer's bar (`MediaBar`): what's shown, in muted
+  supporting text with tabular numbers (`1920 × 1080 · 245 KB`,
+  `Page 3 of 12 · 1.2 MB`), then its controls — `ghost` `sm` icon buttons
+  with tooltips naming their key, the zoom as a percentage, and a small
+  `SegmentedControl` for **Fit** / **100%**. Never a toolbar row.
+- Zoom works the same in every viewer (`lib/zoom.ts`): fit by default,
+  steps for the buttons and `+` `-` `0` `1` keys (handled by the focused
+  viewer, not a document listener), smooth Ctrl+scroll and pinch.
+- States: a `Skeleton` in the content's shape while reading; an
+  `EmptyState` that says what went wrong and what to do (Try again, or Open
+  in default app) on failure; a calm **Binary file** note for a file that
+  can't be shown at all.
 
 ### Motion
 

@@ -34,7 +34,7 @@ import HtmlPreviewTab from "../preview/HtmlPreviewTab";
 import ActionsTab from "../sidebar/tabs/ActionsTab";
 import ActionTerminalTab from "../sidebar/tabs/ActionTerminalTab";
 import BgTerminalTab from "../sidebar/tabs/BgTerminalTab";
-import FileEditorTab from "../sidebar/tabs/FileEditorTab";
+import FileTab from "../sidebar/tabs/FileTab";
 import FileTree from "../sidebar/tabs/FileTree";
 import SubAgentsTab from "../sidebar/tabs/SubAgentsTab";
 import TerminalPanel from "../sidebar/tabs/TerminalPanel";
@@ -216,10 +216,11 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   file: {
     kind: "file",
     render: (tab) =>
-      tab.path ? createElement(FileEditorTab, { path: tab.path }) : null,
+      tab.path ? createElement(FileTab, { path: tab.path }) : null,
     mountMode: "active-only",
     openableFromPicker: false,
-    // A code file swaps this for FileCode — see `fileIcon`.
+    // A code file or image swaps this for FileCode or FileImage — see
+    // `fileIcon`.
     icon: FileText,
   },
   // Active-only: moving an iframe in the DOM reloads it anyway, and its
