@@ -94,24 +94,25 @@ still blocks it) instead of a normal double-click.
 
 ## Building from source
 
-You'll need [Rust](https://rustup.rs) and Node 20+.
+You'll need [Rust](https://rustup.rs) and Node 26 with [pnpm](https://pnpm.io) 11 (the exact
+versions are pinned in `package.json`).
 
 ```bash
 git clone https://github.com/patheticGeek/ai-leash.git
 cd ai-leash
-npm install
+pnpm install
 
 # dev, with hot reload
-npm run tauri dev
+pnpm tauri dev
 
 # a real installer/bundle for your current platform
-npm run tauri build
+pnpm tauri build
 ```
 
 To build the Debian package explicitly:
 
 ```bash
-npx tauri build --bundles deb
+pnpm tauri build --bundles deb
 ```
 
 On Linux you'll also need the system packages Tauri itself needs —

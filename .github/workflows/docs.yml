@@ -7,6 +7,8 @@ on:
       - "README.md"
       - "docs/**"
       - "website/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -29,20 +31,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # Version comes from package.json `packageManager`.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: "26.7.0"
-          cache: "npm"
-          cache-dependency-path: website/package-lock.json
+          cache: "pnpm"
 
+      # Only the docs site's dependencies (the root is one pnpm workspace).
       - name: Install dependencies
-        working-directory: website
-        run: npm ci
+        run: pnpm install --frozen-lockfile --filter ai-leash-docs
 
       - name: Build static site
-        working-directory: website
-        run: npm run build
+        run: pnpm --filter ai-leash-docs build
 
       - name: Configure Pages
         uses: actions/configure-pages@v6

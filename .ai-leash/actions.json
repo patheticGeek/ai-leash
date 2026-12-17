@@ -2,21 +2,21 @@
   {
     "id": "1625deab-971b-4aa1-b132-a4ad92628549",
     "name": "dev",
-    "command": "npm run tauri dev"
+    "command": "pnpm tauri dev"
   },
   {
     "id": "783f5bdd-30dd-4892-9feb-e3e78163f849",
     "name": "lint fix",
-    "command": "npm run lint:fix"
+    "command": "pnpm lint:fix"
   },
   {
     "id": "126e6032-2d75-4862-be8a-428b4d3dbcc2",
     "name": "storybook",
-    "command": "npm run storybook"
+    "command": "pnpm storybook"
   },
   {
     "id": "a8f08478-eb8a-4f22-b396-d5f5888945d7",
     "name": "docs",
-    "command": "npm run dev --prefix website"
+    "command": "pnpm --filter ai-leash-docs dev"
   }
 ]

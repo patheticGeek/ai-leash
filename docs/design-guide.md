@@ -449,10 +449,10 @@ gives the file the whole tab and floats its few controls over it:
 3. Check alignment against neighbours — icon columns, text baselines,
    badge edges, underline on the divider.
 4. Empty, loading, error and keyboard paths exist.
-5. `npx tsc --noEmit`, `npx biome check <files>`, `npm test`, **and**
-   `npx vite build` — StyleX errors (e.g. importing a non-`.stylex.ts`
+5. `pnpm typecheck`, `pnpm exec biome check <files>`, `pnpm test`, **and**
+   `pnpm build` — StyleX errors (e.g. importing a non-`.stylex.ts`
    constant into `stylex.create`) only show up in a real build.
-6. `npm run check:compiler` prints "no compiler bailouts" — the React
+6. `pnpm check:compiler` prints "no compiler bailouts" — the React
    Compiler silently skips (and leaves unmemoized) any component or hook
    it can't compile: refs read or written during render, `try`/`finally`,
    computed-key destructuring.

@@ -1,0 +1,19 @@
+packages:
+  - .
+  - website
+
+# Dependency install scripts pnpm may run (everything else is blocked).
+# esbuild's swaps in its native binary; lefthook's installs the git hooks.
+# Astryx's only print an "run astryx init" nudge, so they stay off.
+allowBuilds:
+  esbuild: true
+  lefthook: true
+  '@astryxdesign/cli': false
+  '@astryxdesign/core': false
+
+overrides:
+  # nextra-theme-docs 4.6.x fails Layout validation on every page once zod
+  # resolves to 4.4+ (shuding/nextra#5008). Scoped to the docs site's nextra
+  # packages so the Astryx CLI keeps its own zod.
+  nextra>zod: 4.3.6
+  nextra-theme-docs>zod: 4.3.6

@@ -27,7 +27,7 @@ installFontPreferences();
 // (`lib/codeHighlight.ts`).
 preloadCodeLanguages();
 
-// StrictMode is opt-in (`VITE_STRICT_MODE=1 npm run tauri dev`): its double
+// StrictMode is opt-in (`VITE_STRICT_MODE=1 pnpm tauri dev`): its double
 // render and double effects doubled every `listen()` and effect-driven IPC
 // call in dev (67 -> 133 listeners on startup) and made switching chats ~35%
 // slower (#86). Turn it on when hunting effect-cleanup bugs.

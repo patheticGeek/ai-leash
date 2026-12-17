@@ -5,9 +5,9 @@ A [Nextra](https://nextra.site) site, deployed to GitHub Pages by
 push to `master` that touches `README.md`, `docs/**`, or `website/**`.
 
 ```bash
-npm install
-npm run dev    # http://localhost:3000
-npm run build  # static export to out/
+pnpm install   # from the repo root: one pnpm workspace with the app
+pnpm dev       # http://localhost:3000
+pnpm build     # static export to out/
 ```
 
 ## Content is generated, not hand-written
@@ -36,9 +36,10 @@ the source docs' relative markdown links into site routes (or, for links
 to non-doc repo files, into `github.com/.../blob/master/...` URLs, since
 the docs site doesn't serve those files).
 
-## The `zod` override in `package.json`
+## The `zod` override in `pnpm-workspace.yaml`
 
-Pinned to `4.3.6` to work around a real upstream bug: `nextra-theme-docs`
+The repo root's `pnpm-workspace.yaml` pins the `zod` that `nextra` and
+`nextra-theme-docs` get to `4.3.6` to work around a real upstream bug: `nextra-theme-docs`
 4.6.x's `Layout` component fails Zod validation on every page
 (`Invalid input: expected nonoptional, received undefined → at children`)
 once `zod` resolves to 4.4.x or later — see

@@ -3,7 +3,7 @@
 // the compiler can't compile is silently left unmemoized; this makes that
 // loud. Exits 1 when anything was skipped.
 //
-//   node scripts/check-react-compiler.mjs [repo-root]   (npm run check:compiler)
+//   node scripts/check-react-compiler.mjs [repo-root]   (pnpm check:compiler)
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
