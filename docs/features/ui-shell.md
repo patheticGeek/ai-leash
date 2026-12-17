@@ -312,7 +312,10 @@ list and **Enter** to choose an entry. The current entry is checked.
 - **Worktree** lists the project's primary checkout and any other worktrees.
   Choose one to work in it, or select **New worktree…** at the bottom of the
   list to create one on a new branch (based on a branch you choose) or on an
-  existing branch that is not already checked out elsewhere. The form opens
+  existing branch that is not already checked out elsewhere. A new branch's
+  name comes prefilled with a random, unused adjective-animal name
+  (`brave-otter`, from `unique-names-generator`), so **Create** works
+  straight away; type over it or clear it to choose your own. The form opens
   in the picker itself; **Cancel** returns to the list. The worktree is fixed
   once you send the conversation's first message; after that the worktree
   button is disabled, and its tooltip says why.

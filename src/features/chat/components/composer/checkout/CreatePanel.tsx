@@ -91,6 +91,7 @@ export function NewBranchFields({
         onEnter={onEnter}
         placeholder="my-feature"
         hasAutoFocus
+        hasClear
         status={error ? { type: "error", message: error } : undefined}
       />
       <Selector

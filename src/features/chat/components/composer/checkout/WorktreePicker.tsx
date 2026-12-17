@@ -16,6 +16,7 @@ import { CreatePanel, NewBranchFields } from "./CreatePanel";
 import DeletableRow from "./DeletableRow";
 import PickerList from "./PickerList";
 import PickerTrigger from "./PickerTrigger";
+import { randomBranchName } from "./randomBranchName";
 import { worktreeLabel } from "./worktreeLabel";
 
 const LOCKED_TOOLTIP =
@@ -85,6 +86,16 @@ export default function WorktreePicker({
     setBranchName("");
   }
 
+  // A new branch starts with a generated name, so Create works straight
+  // away; type over it (or clear it) to pick your own.
+  const suggestName = () => randomBranchName(branches.map((b) => b.name));
+
+  function showCreate() {
+    setMode("new");
+    setBranchName(suggestName());
+    setCreating(true);
+  }
+
   function closePopover(next: boolean) {
     setOpen(next);
     if (!next) showList();
@@ -117,7 +128,7 @@ export default function WorktreePicker({
           <PickerList
             searchPlaceholder="Search worktrees..."
             createLabel="New worktree…"
-            onCreate={() => setCreating(true)}
+            onCreate={showCreate}
             rows={worktrees.map((w) => {
               const path = w.isPrimary ? projectRoot : w.path;
               const select = () => {
@@ -157,8 +168,9 @@ export default function WorktreePicker({
               layout="fill"
               value={mode}
               onChange={(v) => {
-                setMode(v as "new" | "existing");
-                setBranchName("");
+                const next = v as "new" | "existing";
+                setMode(next);
+                setBranchName(next === "new" ? suggestName() : "");
                 create.clearError();
               }}
             >
