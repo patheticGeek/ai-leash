@@ -1,4 +1,8 @@
-//! Two-way messaging between a project's board chat and its task chats.
+//! Two-way messaging between a project's board chat and its task chats,
+//! and between a chat and the helpers it starts (`crate::helpers`): a
+//! helper's first prompt and every `message_sub_agent` arrive through
+//! `wake`, and each reply it finishes goes back to its chat the same way
+//! (`on_turn_end`).
 //!
 //! Every delivery lands in the receiver's transcript, tagged with the
 //! sending conversation (`messages.from_conversation_id`). It goes one of
@@ -96,6 +100,9 @@ pub enum Delivered {
 
 /// Who `conversation_id` is, as the messages it sends are labelled.
 fn label(db: &db::Db, conversation_id: &str) -> String {
+    if db::is_sub_agent(db, conversation_id) {
+        return helper_label(db, conversation_id);
+    }
     if let Some(task) = db::task_for_conversation(db, conversation_id) {
         return format!("Task {} ({})", task.number, task.title);
     }
@@ -245,11 +252,25 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(&state, to)?;
-    let role = if row.role.as_deref() == Some("project") {
-        "project"
-    } else {
-        "task"
+    // Whose Settings defaults apply: a long-lived helper has its own.
+    let role = match row.role.as_deref() {
+        Some("project") => "project",
+        Some("sub-agent") if db::sub_agent_helper(&state.db, to).is_some_and(|h| h.long_lived) => {
+            "helper"
+        }
+        Some("sub-agent") => "sub-agent",
+        _ => "task",
     };
+    // A helper's permission mode is on its row from the start; after a
+    // restart, Bypass has to be put back in memory before its turn.
+    if row.role.as_deref() == Some("sub-agent") && row.permission_mode.as_deref() == Some("bypass")
+    {
+        state
+            .permission_bypass
+            .lock()
+            .unwrap()
+            .insert(to.to_string());
+    }
     let row_backend = backend_id(&state, &row);
     let (configured_applies, configured_model, configured_effort, configured_mode, bypass_default) = {
         let prefs = state.preferences.lock().unwrap();
@@ -630,6 +651,11 @@ pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
         return;
     }
 
+    if db::is_open_sub_agent(&state.db, session_id) {
+        forward_helper_reply(app, &state, session_id);
+        return;
+    }
+
     let Some(task) = db::task_for_conversation(&state.db, session_id) else {
         return;
     };
@@ -655,6 +681,56 @@ pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) {
         reply
     );
     let _ = wake(app, &project_chat, session_id, text);
+}
+
+/// How a helper or sub-agent is named in its messages: its role, kind and
+/// job, e.g. `the reviewer helper "check the diff"`.
+fn helper_label(db: &db::Db, id: &str) -> String {
+    let spec = db::sub_agent_helper(db, id).unwrap_or_default();
+    let kind = if spec.long_lived {
+        "helper"
+    } else {
+        "sub-agent"
+    };
+    let job = db::get_conversation(db, id)
+        .and_then(|c| c.title)
+        .unwrap_or_default();
+    match spec.role {
+        Some(role) => format!("the {role} {kind} \"{job}\""),
+        None => format!("the {kind} \"{job}\""),
+    }
+}
+
+/// A sub-agent or helper finished a turn: its reply goes to the chat that
+/// started it, which answers it with a turn of its own (or once its current
+/// one ends). A one-shot sub-agent's first reply is its result, and it's
+/// closed; a long-lived helper stays open for more.
+fn forward_helper_reply(app: &AppHandle, state: &AppState, helper: &str) {
+    let Some(owner) = db::sub_agent_parent(&state.db, helper) else {
+        return;
+    };
+    let reply = db::load_messages(&state.db, helper)
+        .into_iter()
+        .rev()
+        .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
+        .map(|m| crate::tools::truncate(m.content))
+        .unwrap_or_else(|| "(it ended its turn without a reply)".into());
+    let long_lived = db::sub_agent_helper(&state.db, helper).is_some_and(|h| h.long_lived);
+    let text = if long_lived {
+        format!(
+            "Reply from {} (`{helper}`):\n\n{reply}\n\n(It stays open: answer it or give it more work with message_sub_agent, or close_sub_agent if it's done.)",
+            helper_label(&state.db, helper)
+        )
+    } else {
+        format!(
+            "Result from {} (`{helper}`), now finished:\n\n{reply}",
+            helper_label(&state.db, helper)
+        )
+    };
+    if !long_lived {
+        crate::tools::sub_agent_tools::close_helper(app, state, helper);
+    }
+    let _ = wake(app, &owner, helper, text);
 }
 
 /// The user takes `session_id` over without sending or stopping anything

@@ -17,6 +17,7 @@ import { localStorageJson } from "./localStorageJson";
 export type PanelTabKind =
   | "filetree"
   | "subagents"
+  | "helpers"
   | "terminal"
   | "file"
   | "actions"
@@ -45,6 +46,7 @@ export type TabArea = "center" | "side";
 const KNOWN_TAB_KINDS = {
   filetree: true,
   subagents: true,
+  helpers: true,
   terminal: true,
   file: true,
   actions: true,
@@ -613,6 +615,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const defaultLabels: Record<PanelTabKind, string> = {
       filetree: "Files",
       subagents: "Sub agents",
+      helpers: "Helpers",
       terminal: `Terminal ${
         [...get().chatTabs, ...get().panelTabs].filter(
           (t) => t.kind === "terminal",
