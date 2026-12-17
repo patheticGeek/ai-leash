@@ -1,4 +1,3 @@
-import { CodeBlock as AstryxCodeBlock } from "@astryxdesign/core/CodeBlock";
 import { HStack } from "@astryxdesign/core/HStack";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import {
@@ -24,6 +23,7 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { type InlineMention, splitInlineMentions } from "@/lib/mentions";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
+import { CodeBlock as HighlightedCode } from "./CodeBlock";
 import {
   MarkdownSourceContext,
   type SourcePosition,
@@ -258,7 +258,7 @@ function CodeBlock({
         </HStack>
       </HStack>
       {html?.body ?? (
-        <AstryxCodeBlock
+        <HighlightedCode
           code={text}
           language={language ?? "plaintext"}
           hasLanguageLabel={false}

@@ -54,12 +54,28 @@ mapping: `@codemirror/language-data` plus a few extras (Svelte, Nix and HCL
 from their CodeMirror packages, `.env` through the legacy properties mode,
 ignore files through a small mode of its own, shell start-up files). The
 editor loads the language into a compartment and drops a load that arrives
-after the tab has moved on; Markdown fences pick from the same list, and the
-[Diff tab](./ui-shell.md#diff) maps the same language onto Astryx
-`CodeBlock`'s names, so a file is highlighted the same way in both. Skipped
-for now: GraphQL (its CodeMirror package pulls in the whole GraphQL
-language service; the Diff tab still highlights `.graphql`), Prisma and
-Astro (no maintained CodeMirror 6 package).
+after the tab has moved on; Markdown fences pick from the same list.
+
+Code blocks everywhere else (chat replies, tool calls, permission prompts,
+the [Diff tab](./ui-shell.md#diff)) are highlighted by the editor's own
+parsers too, so a piece of code reads exactly the same in a block as in the
+editor. They're Astryx `CodeBlock` through `ui/CodeBlock.tsx`, which hands
+it a custom language (`createCodeLanguage`, in `lib/codeHighlight.ts`):
+the code is parsed with the same Lezer grammar the editor would load, and
+each highlighted range is named by its role through the one tag-to-role
+map, `lib/syntaxRoles.ts`, that the editor's colours are built from too.
+Astryx's own regex grammars never run (a lint rule stops imports of
+`@astryxdesign/core/CodeBlock` anywhere else). A block names its language
+by a fence's info string (`ts`, `yml`, `bash`, by name, alias or extension)
+or, in the Diff tab, by the file's path. It shows as plain text until that
+language has loaded, as the editor does; the languages chat shows most
+(TypeScript, JavaScript, JSON, shell, Python, Rust, YAML, diff) load at
+start-up. A block only colours text, so Markdown headings and bold in a
+block aren't bigger or heavier, as they are in the editor.
+
+Skipped for now: GraphQL (its CodeMirror package pulls in the whole GraphQL
+language service), Prisma and Astro (no maintained CodeMirror 6 package)
+and Makefiles (no mode).
 
 ## Images and PDFs
 

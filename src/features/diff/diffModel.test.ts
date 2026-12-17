@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLanguage, isDiffSourceKind, splitPath } from "./diffModel";
-
-describe("diffLanguage", () => {
-  it("uses the editor's language, in CodeBlock's names", () => {
-    expect(diffLanguage("/r/src/a.rs")).toBe("rust");
-    expect(diffLanguage("/r/App.TSX")).toBe("tsx");
-    expect(diffLanguage("/r/x.mjs")).toBe("js");
-    expect(diffLanguage("/r/q.gql")).toBe("gql");
-    expect(diffLanguage("/r/Dockerfile")).toBe("dockerfile");
-    expect(diffLanguage("/r/Makefile")).toBe("plaintext");
-    expect(diffLanguage("/r/.gitignore")).toBe("plaintext");
-  });
-});
+import { isDiffSourceKind, splitPath } from "./diffModel";
 
 describe("splitPath", () => {
   it("splits a checkout path into name and folder", () => {

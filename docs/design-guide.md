@@ -113,8 +113,10 @@ Ordered: when two conflict, the earlier one wins.
 - Code has one palette, the theme's `--color-syntax-*` tokens (set in the
   theme editor, dark mode: raised `#161617` background, dimmed comments and
   punctuation). Every code surface reads it: chat code blocks and tool
-  calls (Astryx `CodeBlock`), the file editor (CodeMirror, through
-  `lib/codeTheme.ts`), the terminal's background, text and 16 ANSI colours
+  calls (Astryx `CodeBlock`, always through `ui/CodeBlock`, which
+  highlights with the editor's own parsers, `lib/codeHighlight.ts`), the
+  file editor (CodeMirror, through `lib/codeTheme.ts`; both take their
+  tag-to-colour roles from `lib/syntaxRoles.ts`), the terminal's background, text and 16 ANSI colours
   (`lib/terminalTheme.ts`) and the JSON viewer. Don't add a stock editor
   theme (One Dark etc.) or hard-code token colours; change the palette in
   the theme and every surface follows. Diffs are Astryx `CodeBlock` with

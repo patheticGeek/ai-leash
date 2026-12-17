@@ -10,6 +10,7 @@ import App from "./app/App";
 import { defaultThemeSlug, themeModes, themes } from "./astryx-themes";
 import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
+import { preloadCodeLanguages } from "./lib/codeHighlight";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
@@ -22,6 +23,9 @@ installCrashReporting();
 // Same for the backend registry, so the chat bar never renders without it.
 await Promise.all([bootPreferences(), bootBackends()]);
 installFontPreferences();
+// Chat's common code languages, so its first code blocks are highlighted
+// (`lib/codeHighlight.ts`).
+preloadCodeLanguages();
 
 // StrictMode is opt-in (`VITE_STRICT_MODE=1 npm run tauri dev`): its double
 // render and double effects doubled every `listen()` and effect-driven IPC

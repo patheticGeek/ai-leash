@@ -9,7 +9,6 @@ import {
   shadowVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
-import { markdown } from "@codemirror/lang-markdown";
 import {
   Annotation,
   Compartment,
@@ -29,9 +28,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  allLanguages,
   isMarkdownFile,
   languageForFile,
+  markdownWithFences,
 } from "../../../lib/codeLanguages";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
@@ -107,12 +106,9 @@ function languageFor(path: string): {
 } {
   if (isMarkdownFile(path)) {
     return {
-      now: [
-        // Fenced blocks are highlighted in their own language — any one the
-        // editor knows, loaded when a block first needs it.
-        markdown({ codeLanguages: [...allLanguages] }),
-        markdownTheme,
-      ],
+      // Fenced blocks are highlighted in their own language — any one the
+      // editor knows, loaded when a block first needs it.
+      now: [markdownWithFences(), markdownTheme],
       later: null,
     };
   }

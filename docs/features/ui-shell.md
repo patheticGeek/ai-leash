@@ -489,8 +489,9 @@ path on one line (hover it for the whole path when it's cut short, and
 where a rename came from; hover the letter to see whether it's staged), the
 +/- counts, an open icon that opens the file in the editor
 (not for a deleted file) and a chevron. Click a row to show its diff below
-it: all its hunks, `@@` lines included, in one syntax-highlighted block in
-the app's code colours. Binary
+it: all its hunks, `@@` lines included, in one block highlighted exactly as
+the editor highlights that file (the same parser and colours; see [Browse
+and edit files](./editor.md#open-and-edit-a-file)). Binary
 files and very large diffs (over 3,000 lines) are listed with their counts
 but not shown. Every file starts closed, whatever the comparison; a
 closed file costs nothing to show. Picking another comparison updates the

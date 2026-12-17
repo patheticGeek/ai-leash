@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
@@ -12,6 +11,7 @@ import {
 } from "../../../../lib/promptKeys";
 import type { PermissionRequestPayload } from "../../../../lib/tauriApi";
 import { permissionsForSession, useAppStore } from "../../../../store";
+import { CodeBlock } from "../../../../ui/CodeBlock";
 import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
 import PromptCard, { ButtonKbd } from "./PromptCard";
 

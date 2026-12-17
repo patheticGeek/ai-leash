@@ -1,3 +1,4 @@
+import { markdown } from "@codemirror/lang-markdown";
 import {
   LanguageDescription,
   LanguageSupport,
@@ -9,8 +10,8 @@ import { languages as languageData } from "@codemirror/language-data";
 // Which language a file is, by its name: the one mapping every code view
 // that picks a language from a filename uses — the editor (`FileEditorTab`,
 // CodeMirror, loaded lazily), Markdown fences in the editor, and the Diff
-// tab's blocks (Astryx `CodeBlock`, `codeBlockLanguageFor`). Highlighting
-// colours come from `lib/codeTheme.ts` whatever the language.
+// tab's and chat's code blocks (`lib/codeHighlight.ts`). Highlighting
+// colours come from `lib/syntaxRoles.ts` whatever the language.
 //
 // `@codemirror/language-data` knows about 100 languages, by extension and
 // by whole filename (`Dockerfile`, `CMakeLists.txt`, `PKGBUILD`), and loads
@@ -113,66 +114,17 @@ export function languageForFile(path: string): LanguageDescription | null {
     : LanguageDescription.matchFilename(langs, lowered);
 }
 
+let markdownSupport: LanguageSupport | null = null;
+
+/** Markdown with its fences highlighted in their own languages (any in
+ * `allLanguages`, each loaded the first time a fence needs it) — how both
+ * the editor and code blocks parse Markdown. */
+export function markdownWithFences(): LanguageSupport {
+  markdownSupport ??= markdown({ codeLanguages: [...allLanguages] });
+  return markdownSupport;
+}
+
 /** Whether a file is Markdown, which the editor gives a Preview. */
 export function isMarkdownFile(path: string): boolean {
   return languageForFile(path)?.name === "Markdown";
-}
-
-// Astryx `CodeBlock`'s tokenizer names, for the languages it knows, by the
-// CodeMirror language's name. A language it doesn't know shows as plain
-// text, as before.
-const CODE_BLOCK_NAMES: Record<string, string> = {
-  TypeScript: "ts",
-  TSX: "tsx",
-  JavaScript: "js",
-  JSX: "jsx",
-  JSON: "json",
-  "JSON-LD": "json",
-  HTML: "html",
-  Vue: "html",
-  Svelte: "html",
-  "Angular Template": "html",
-  XML: "xml",
-  CSS: "css",
-  SCSS: "scss",
-  LESS: "less",
-  Python: "python",
-  Cython: "python",
-  Shell: "bash",
-  PHP: "php",
-  YAML: "yaml",
-  Markdown: "markdown",
-  C: "c",
-  "C++": "cpp",
-  SQL: "sql",
-  PostgreSQL: "sql",
-  MySQL: "sql",
-  "MariaDB SQL": "sql",
-  "MS SQL": "sql",
-  SQLite: "sql",
-  PLSQL: "sql",
-  Rust: "rust",
-  Kotlin: "kotlin",
-  Swift: "swift",
-  Go: "go",
-  Ruby: "ruby",
-  Java: "java",
-  Lua: "lua",
-  TOML: "toml",
-  Dockerfile: "dockerfile",
-  PowerShell: "powershell",
-  "Objective-C": "objc",
-  "Objective-C++": "objc",
-};
-
-/** The Astryx `CodeBlock` language for a file — the same language the
- * editor picks, in the names CodeBlock's tokenizer takes; otherwise its
- * extension, which CodeBlock also takes as an alias (`gql`, `kts`) and
- * shows as plain text when it doesn't know it. */
-export function codeBlockLanguageFor(path: string): string {
-  const name = languageForFile(path)?.name;
-  if (name && CODE_BLOCK_NAMES[name]) return CODE_BLOCK_NAMES[name];
-  const base = baseName(path);
-  const dot = base.lastIndexOf(".");
-  return dot > 0 ? base.slice(dot + 1).toLowerCase() : "plaintext";
 }

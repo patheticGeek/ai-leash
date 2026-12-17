@@ -31,6 +31,14 @@
           "options": {
             "allowConstantExport": true
           }
+        },
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@astryxdesign/core/CodeBlock": "Use CodeBlock from src/ui/CodeBlock: it highlights with the editor's parsers (lib/codeHighlight.ts)."
+            }
+          }
         }
       }
     }
@@ -55,6 +63,16 @@
         "rules": {
           "style": {
             "useComponentExportOnlyModules": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/ui/CodeBlock.tsx", "src/lib/codeHighlight.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
           }
         }
       }

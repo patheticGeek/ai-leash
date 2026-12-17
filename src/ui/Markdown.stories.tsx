@@ -76,3 +76,39 @@ usually is, and renders as one paragraph rather than one line per line.
 `,
   },
 };
+
+// Code blocks highlight with the editor's parsers (`lib/codeHighlight.ts`),
+// so languages Astryx's own grammars never knew read the same as in the
+// editor.
+export const CodeLanguages: Story = {
+  args: {
+    content: `\`\`\`tsx
+export function Hello({ name }: { name: string }) {
+  return <p className="hi">Hello, {name}!</p>; // greet
+}
+\`\`\`
+
+\`\`\`python
+def fib(n: int) -> int:
+    """Fibonacci."""
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+\`\`\`
+
+\`\`\`haskell
+main :: IO ()
+main = putStrLn "hello" -- a comment
+\`\`\`
+
+\`\`\`nix
+{ pkgs ? import <nixpkgs> {} }:
+pkgs.mkShell { buildInputs = [ pkgs.nodejs ]; }
+\`\`\`
+
+\`\`\`yml
+on: [push]
+jobs:
+  test: { runs-on: ubuntu-latest }
+\`\`\`
+`,
+  },
+};

@@ -27,10 +27,6 @@ export function isDiffSourceKind(value: unknown): value is DiffSourceKind {
   return DIFF_SOURCES.some((s) => s.value === value);
 }
 
-// The CodeBlock language for a file: the editor's, by name and extension
-// (`lib/codeLanguages.ts`), so the two never disagree.
-export { codeBlockLanguageFor as diffLanguage } from "../../lib/codeLanguages";
-
 // A path's file name, its checkout-relative folder ("" at the top) and its
 // whole checkout-relative path, "/"-separated.
 export function splitPath(

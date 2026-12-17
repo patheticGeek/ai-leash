@@ -2,7 +2,6 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -36,6 +35,7 @@ import {
 } from "react";
 import { type Cell, formatCell, parseUiSpec, type UiNode } from "@/lib/uiSpec";
 import Chart from "./Chart";
+import { CodeBlock } from "./CodeBlock";
 import { UiSendContext } from "./uiBlockContext";
 
 // Renders a ```ui block from an agent's reply (the spec is `lib/uiSpec.ts`)

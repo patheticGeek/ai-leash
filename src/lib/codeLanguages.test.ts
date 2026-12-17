@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  codeBlockLanguageFor,
-  isMarkdownFile,
-  languageForFile,
-} from "./codeLanguages";
+import { isMarkdownFile, languageForFile } from "./codeLanguages";
 
 const nameOf = (path: string) => languageForFile(path)?.name ?? null;
 
@@ -45,15 +41,5 @@ describe("languageForFile", () => {
   it("is null for plain text", () => {
     expect(nameOf("/r/notes.txt")).toBeNull();
     expect(nameOf("/r/LICENSE")).toBeNull();
-  });
-});
-
-describe("codeBlockLanguageFor", () => {
-  it("maps onto CodeBlock's names, else the extension", () => {
-    expect(codeBlockLanguageFor("/r/a.sh")).toBe("bash");
-    expect(codeBlockLanguageFor("/r/a.cpp")).toBe("cpp");
-    expect(codeBlockLanguageFor("/r/a.svelte")).toBe("html");
-    expect(codeBlockLanguageFor("/r/a.thrift")).toBe("thrift");
-    expect(codeBlockLanguageFor("/r/LICENSE")).toBe("plaintext");
   });
 });

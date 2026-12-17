@@ -1,4 +1,3 @@
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -29,6 +28,7 @@ import { api, type GitDiffFile } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";
 import { localStorageJson } from "../../store/localStorageJson";
+import { CodeBlock } from "../../ui/CodeBlock";
 import { gitMarker } from "../sidebar/tabs/gitStatus";
 import {
   PanelEmptyState,
@@ -38,7 +38,6 @@ import {
 import {
   DIFF_SOURCES,
   type DiffSourceKind,
-  diffLanguage,
   isDiffSourceKind,
   splitPath,
 } from "./diffModel";
@@ -189,7 +188,7 @@ function FileHunks({ file }: { file: GitDiffFile }) {
         <CodeBlock
           code={file.hunks.map((h) => `${h.header}\n${h.text}`).join("\n")}
           isDiff
-          language={diffLanguage(file.path)}
+          path={file.path}
           hasLanguageLabel={false}
           hasCopyButton={false}
           size="sm"
