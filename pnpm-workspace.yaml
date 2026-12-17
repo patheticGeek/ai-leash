@@ -1,6 +1,6 @@
 packages:
-  - .
-  - website
+  - apps/*
+  - packages/*
 
 # Dependency install scripts pnpm may run (everything else is blocked).
 # esbuild's swaps in its native binary; lefthook's installs the git hooks.

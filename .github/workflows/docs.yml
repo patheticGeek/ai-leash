@@ -6,7 +6,7 @@ on:
     paths:
       - "README.md"
       - "docs/**"
-      - "website/**"
+      - "apps/docs/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/docs.yml"
@@ -43,10 +43,10 @@ jobs:
 
       # Only the docs site's dependencies (the root is one pnpm workspace).
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter ai-leash-docs
+        run: pnpm install --frozen-lockfile --filter @ai-leash/docs
 
       - name: Build static site
-        run: pnpm --filter ai-leash-docs build
+        run: pnpm --filter @ai-leash/docs build
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
@@ -54,7 +54,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: website/out
+          path: apps/docs/out
 
       - name: Deploy to GitHub Pages
         id: deployment

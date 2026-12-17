@@ -9,7 +9,7 @@
     "includes": [
       "**",
       "!!**/dist",
-      "!!**/website",
+      "!!**/apps/docs",
       "!!**/src-tauri",
       "!!**/themes",
       "!!**/src/themes",
@@ -68,7 +68,10 @@
       }
     },
     {
-      "includes": ["src/ui/CodeBlock.tsx", "src/lib/codeHighlight.ts"],
+      "includes": [
+        "apps/desktop/src/ui/CodeBlock.tsx",
+        "apps/desktop/src/lib/codeHighlight.ts"
+      ],
       "linter": {
         "rules": {
           "style": {

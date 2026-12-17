@@ -122,7 +122,7 @@ Ordered: when two conflict, the earlier one wins.
   the theme and every surface follows. Diffs are Astryx `CodeBlock` with
   `isDiff` and the file's language (the Diff tab, one block per file), not
   a hand-rolled line renderer. A hunk's `@@` line starts in the +/-
-  column, through the one diff rule in `src/index.css` (CodeBlock has no
+  column, through the one diff rule in `apps/desktop/src/index.css` (CodeBlock has no
   prop for it). Markdown source in the editor shows
   hierarchy the same way the app does: prose in `secondary`, headings and
   bold in `primary` (headings stepped by size, weight 500), marks dimmed.
@@ -247,7 +247,7 @@ Use the stock variants only, by role:
 
 ### Keyboard and search
 
-- Every shortcut is declared once in `src/lib/shortcuts.ts`; handlers go
+- Every shortcut is declared once in `apps/desktop/src/lib/shortcuts.ts`; handlers go
   through `useShortcuts`. Never add a stray `document.addEventListener`
   for a key.
 - Show the key wherever the action appears: a `Kbd` badge at the end of

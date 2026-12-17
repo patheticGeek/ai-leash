@@ -199,7 +199,7 @@ another one.
 ## How it works
 
 - What a terminal saves is a snapshot of what its xterm shows, made by
-  `@xterm/addon-serialize` in `src/lib/terminalSessions.ts`: its lines and
+  `@xterm/addon-serialize` in `apps/desktop/src/lib/terminalSessions.ts`: its lines and
   colours, up to the scrollback setting, without the alternate screen (a
   full-screen program open at the time) or terminal modes. It isn't the
   shell's raw output: prompt themes draw with cursor moves relative to the
@@ -212,7 +212,7 @@ another one.
   (`db/terminals.rs`). A terminal that came back but whose shell hasn't
   started yet saves nothing, so it can't overwrite its saved output with an
   empty one.
-- `src-tauri/src/terminals.rs` only tracks live shells: it stamps when each
+- `apps/desktop/src-tauri/src/terminals.rs` only tracks live shells: it stamps when each
   one ended, for the divider, and a one-second poller compares the
   terminal's foreground process group with the shell's pid (running vs
   idle) and reads the program's command line and the shell's cwd through the
@@ -276,7 +276,7 @@ another one.
 - Action terminals don't use any of this; they keep their last run's output as
   described in [Actions](./actions.md). Agents can't read terminal tabs'
   titles or output.
-- Background terminals (`src-tauri/src/bg_terminals.rs`) are ptys started by
+- Background terminals (`apps/desktop/src-tauri/src/bg_terminals.rs`) are ptys started by
   `pty::spawn_agent_pty` (the command through `$SHELL -c`, or an ACP
   program with its arguments, with `PAGER=cat`/`GIT_PAGER=cat` since nobody
   is there to page). Their output goes into a `run::Run`, the same bounded,
@@ -285,7 +285,7 @@ another one.
   does (`attachRunOutput`, `run_snapshot`, `run://output`). The end line
   says `[command exited]`. `bg-terminal://changed {ownerId}` tells the
   frontend to refetch `list_bg_terminals(ownerId)`
-  (`src/data/bgTerminals.ts`). A terminal is owned by the chat that started
+  (`apps/desktop/src/data/bgTerminals.ts`). A terminal is owned by the chat that started
   it and listed under its owner (the parent chat for a sub-agent's).
   `backend::close` (clear or delete) kills a chat's processes and drops its
   terminals; the app's exit hook kills every process.
@@ -303,7 +303,7 @@ another one.
   native agent and the MCP bridge. `read_terminal`'s text is
   `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a
   line redrawn with `\r` kept as its last state.
-- ACP terminals (`src-tauri/src/acp/terminals.rs`): the client advertises
+- ACP terminals (`apps/desktop/src-tauri/src/acp/terminals.rs`): the client advertises
   `clientCapabilities.terminal`; `terminal/create` starts a background
   terminal (origin `acp`, in the request's `cwd` or the chat's checkout,
   with its `env`), `terminal/output` returns the plain text cut to the

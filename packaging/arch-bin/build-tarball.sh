@@ -5,8 +5,8 @@
 # `pnpm tauri build --bundles deb`; writes ai-leash-bin.tar.gz to $PWD.
 set -euo pipefail
 
-deb=$(ls src-tauri/target/release/bundle/deb/*.deb)
-version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+deb=$(ls apps/desktop/src-tauri/target/release/bundle/deb/*.deb)
+version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
 
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT

@@ -1,0 +1,38 @@
+{
+  "name": "ai-leash",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "engines": {
+    "node": "26.7.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @ai-leash/desktop dev",
+    "build": "pnpm --filter @ai-leash/desktop build",
+    "tauri": "pnpm --filter @ai-leash/desktop tauri",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm --filter @ai-leash/desktop typecheck",
+    "check:compiler": "pnpm --filter @ai-leash/desktop check:compiler",
+    "test": "pnpm --filter @ai-leash/desktop test",
+    "storybook": "pnpm --filter @ai-leash/desktop storybook",
+    "build-storybook": "pnpm --filter @ai-leash/desktop build-storybook",
+    "docs": "pnpm --filter @ai-leash/docs dev",
+    "build:docs": "pnpm --filter @ai-leash/docs build",
+    "prepare": "lefthook install"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,json,css}": [
+      "biome check --write --no-errors-on-unmatched"
+    ],
+    "apps/desktop/src-tauri/**/*.rs": [
+      "rustfmt --edition 2021"
+    ]
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.12",
+    "lefthook": "^2.1.12",
+    "lint-staged": "^17.5.1"
+  }
+}
