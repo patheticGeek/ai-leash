@@ -26,13 +26,13 @@ fn session_lock(state: &AppState, session_id: &str) -> Arc<tokio::sync::Mutex<()
 
 /// Serializes every turn for a given session — whether it's a normal
 /// user-initiated `send_prompt`/`retry_last`, or a background subtask
-/// autonomously resuming the conversation (see `Backend::deliver_task_result`)
+/// autonomously resuming the conversation (see `Backend::deliver_background_result`)
 /// — so the two can never interleave writes to the same session's history.
 ///
 /// Also the single choke point for the `chat://generating` events the
 /// frontend uses to know a session is busy — emitted here rather than at
 /// each call site (`send_prompt`, `retry_last`,
-/// `Backend::deliver_task_result`) specifically so a background subtask
+/// `Backend::deliver_background_result`) specifically so a background subtask
 /// autonomously resuming the conversation (no frontend action kicks that
 /// off) still reports it's working, not just user-initiated turns. This is
 /// what lets the left sidebar show a project as generating even while
@@ -43,7 +43,7 @@ fn session_lock(state: &AppState, session_id: &str) -> Arc<tokio::sync::Mutex<()
 ///
 /// `autonomous` distinguishes *why* this turn is running: `false` for
 /// `send_prompt`/`retry_last` (the user is actually waiting on this one),
-/// `true` for `Backend::deliver_task_result` (the model reacting to a
+/// `true` for `Backend::deliver_background_result` (the model reacting to a
 /// finished sub-agent on its own — nothing the user did or is necessarily
 /// watching for). The event payload carries both fields so `LeftBar.tsx`'s
 /// sidebar busy-dot (which should light up for *any* activity) and

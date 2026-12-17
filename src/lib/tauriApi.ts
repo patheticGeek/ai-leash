@@ -541,6 +541,26 @@ export interface RunOutputChunk {
   data: string;
 }
 
+// One of an agent's background terminals (`bg_terminals.rs`): started by
+// the `shell` tool's background mode (`origin` "tool") or by an ACP agent's
+// own `terminal/create` ("acp"). Its output is the run `id` (`runSnapshot`,
+// `run://output`).
+export interface BgTerminalSummary {
+  id: string;
+  sessionId: string;
+  command: string;
+  // A short name the agent gave it (`shell`'s `title`), or null.
+  title: string | null;
+  cwd: string;
+  origin: "tool" | "acp";
+  status: "running" | "exited" | "stopped";
+  exitCode: number | null;
+  startedAt: number;
+  endedAt: number | null;
+  // The live process's pty, for typing and resizes; null once it ended.
+  ptyId: string | null;
+}
+
 export interface ActionSummary {
   id: string;
   name: string;
@@ -1093,4 +1113,7 @@ export const api = {
   // stitches this together with live `run://output` chunks.
   runSnapshot: (runId: string) =>
     invoke<RunOutputChunk>("run_snapshot", { runId }),
+  listBgTerminals: (ownerId: string) =>
+    invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
+  stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
 };

@@ -109,15 +109,29 @@ impl TurnMapper {
         self.open_run = None;
     }
 
+    /// `map_with` without terminal output, for the tests.
+    #[cfg(test)]
     pub(super) fn map(&mut self, update: &SessionUpdate) -> Vec<Effect> {
+        self.map_with(update, &|_| None)
+    }
+
+    /// `map`, with `terminal_text` giving an embedded ACP terminal's output
+    /// (a command the agent ran through `terminal/create`, see
+    /// `acp::terminals`) so a finished call shows it rather than a
+    /// placeholder.
+    pub(super) fn map_with(
+        &mut self,
+        update: &SessionUpdate,
+        terminal_text: TerminalText,
+    ) -> Vec<Effect> {
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => self.message_chunk(chunk),
             SessionUpdate::AgentThoughtChunk(chunk) => match &chunk.content {
                 ContentBlock::Text(t) => vec![self.text(SegmentRole::Thinking, chunk, &t.text)],
                 _ => vec![],
             },
-            SessionUpdate::ToolCall(call) => self.tool_call(call),
-            SessionUpdate::ToolCallUpdate(update) => self.tool_call_update(update),
+            SessionUpdate::ToolCall(call) => self.tool_call(call, terminal_text),
+            SessionUpdate::ToolCallUpdate(update) => self.tool_call_update(update, terminal_text),
             _ => vec![],
         }
     }
@@ -176,7 +190,7 @@ impl TurnMapper {
         vec![Effect::Status(text.to_string())]
     }
 
-    fn tool_call(&mut self, call: &ToolCall) -> Vec<Effect> {
+    fn tool_call(&mut self, call: &ToolCall, terminal_text: TerminalText) -> Vec<Effect> {
         self.open_run = None;
         let id = call.tool_call_id.to_string();
         let mut effects = vec![Effect::ToolCall {
@@ -186,7 +200,12 @@ impl TurnMapper {
         }];
         if is_terminal(Some(call.status)) {
             effects.push(Effect::ToolResult {
-                result: tool_result(&call.content, call.raw_output.as_ref(), call.status),
+                result: tool_result(
+                    &call.content,
+                    call.raw_output.as_ref(),
+                    call.status,
+                    terminal_text,
+                ),
                 id,
             });
             self.in_flight.remove(&call.tool_call_id.to_string());
@@ -202,7 +221,11 @@ impl TurnMapper {
         effects
     }
 
-    fn tool_call_update(&mut self, update: &ToolCallUpdate) -> Vec<Effect> {
+    fn tool_call_update(
+        &mut self,
+        update: &ToolCallUpdate,
+        terminal_text: TerminalText,
+    ) -> Vec<Effect> {
         let id = update.tool_call_id.to_string();
         let fields = &update.fields;
         let mut effects = vec![];
@@ -229,7 +252,12 @@ impl TurnMapper {
             let call = self.in_flight.remove(&id).unwrap_or_default();
             let status = fields.status.unwrap_or(ToolCallStatus::Completed);
             effects.push(Effect::ToolResult {
-                result: tool_result(&call.content, call.raw_output.as_ref(), status),
+                result: tool_result(
+                    &call.content,
+                    call.raw_output.as_ref(),
+                    status,
+                    terminal_text,
+                ),
                 id,
             });
         }
@@ -253,9 +281,11 @@ fn tool_result(
     content: &[ToolCallContent],
     raw_output: Option<&Value>,
     status: ToolCallStatus,
+    terminal_text: TerminalText,
 ) -> String {
     let failed = status == ToolCallStatus::Failed;
-    let from_content = || (!content.is_empty()).then(|| summarize_tool_call_content(content));
+    let from_content =
+        || (!content.is_empty()).then(|| summarize_tool_call_content_with(content, terminal_text));
     let from_raw = || raw_output.and_then(raw_output_text);
     let text = if failed {
         from_raw().or_else(from_content)
@@ -289,7 +319,17 @@ fn raw_output_text(raw: &Value) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
+/// An embedded terminal's output by terminal id, if known (`map_with`).
+pub(super) type TerminalText<'a> = &'a dyn Fn(&str) -> Option<String>;
+
 pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String {
+    summarize_tool_call_content_with(content, &|_| None)
+}
+
+fn summarize_tool_call_content_with(
+    content: &[ToolCallContent],
+    terminal_text: TerminalText,
+) -> String {
     let parts: Vec<String> = content
         .iter()
         .map(|item| match item {
@@ -300,7 +340,8 @@ pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String
                 _ => "[non-text content]".to_string(),
             },
             ToolCallContent::Diff(d) => format!("Modified {}", d.path.display()),
-            ToolCallContent::Terminal(_) => "[terminal output not shown]".to_string(),
+            ToolCallContent::Terminal(t) => terminal_text(&t.terminal_id.to_string())
+                .unwrap_or_else(|| "[terminal output not shown]".to_string()),
             _ => "[unsupported content]".to_string(),
         })
         .collect();
@@ -515,6 +556,23 @@ mod tests {
             ["Resource: a.rs (file:///p/a.rs)"]
         );
         assert_eq!(of_role(&rows, "assistant"), ["See"]);
+    }
+
+    #[test]
+    fn an_embedded_terminal_shows_its_output_when_known() {
+        let content = vec![ToolCallContent::Terminal(
+            agent_client_protocol::schema::v1::Terminal::new(
+                agent_client_protocol::schema::v1::TerminalId::new("t1"),
+            ),
+        )];
+        assert_eq!(
+            summarize_tool_call_content_with(&content, &|id| Some(format!("output of {id}"))),
+            "output of t1"
+        );
+        assert_eq!(
+            summarize_tool_call_content(&content),
+            "[terminal output not shown]"
+        );
     }
 
     #[test]

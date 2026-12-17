@@ -266,7 +266,10 @@ pub(super) fn handle_session_notification(
         | SessionUpdate::AgentThoughtChunk(_)
         | SessionUpdate::ToolCall(_)
         | SessionUpdate::ToolCallUpdate(_) => {
-            let effects = mapper.lock().unwrap().map(&update);
+            let effects = mapper
+                .lock()
+                .unwrap()
+                .map_with(&update, &|id| terminal_text(app, session_id, id));
             for effect in effects {
                 apply_effect(app, session_id, current_segment, effect);
             }
@@ -345,6 +348,24 @@ fn strip_context_block(title: &str) -> Option<String> {
         .map_or(title, |(head, _)| head)
         .trim();
     (!head.is_empty()).then(|| head.to_string())
+}
+
+/// The output of `id`, a terminal this session created through
+/// `terminal/create` (`acp::terminals`), for a tool call that embeds it.
+fn terminal_text(app: &AppHandle, session_id: &str, id: &str) -> Option<String> {
+    let term = app.state::<AppState>().bg_terminals.get(id)?;
+    if term.session_id != session_id {
+        return None;
+    }
+    let (_, _, mut text) = term.plain_output(None);
+    if crate::bg_terminals::keep_tail(&mut text, crate::tools::MAX_TOOL_OUTPUT) {
+        text.insert_str(0, "…\n");
+    }
+    Some(if text.trim().is_empty() {
+        "(no output)".to_string()
+    } else {
+        text.trim_end().to_string()
+    })
 }
 
 /// Carries out one of `TurnMapper`'s effects: the DB rows and the

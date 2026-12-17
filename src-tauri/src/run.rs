@@ -102,6 +102,14 @@ pub struct Run {
     /// the kill lands. What the output flusher waits for.
     pub process_ended: bool,
     pub output: RunOutput,
+    /// Names the run in its end line: `[action exited]` for an Action,
+    /// `[command exited]` for an agent's background terminal
+    /// (`bg_terminals.rs`).
+    pub label: &'static str,
+    /// Offset where the process's own output ended — just before the end
+    /// line. `None` while it's still running. What agent-facing reads use
+    /// so they don't repeat the status the header already gives.
+    pub content_end: Option<u64>,
 }
 
 pub type RunHandle = Arc<Mutex<Run>>;
@@ -117,7 +125,22 @@ impl Run {
             status: RunStatus::Running,
             process_ended: false,
             output: RunOutput::default(),
+            label: "action",
+            content_end: None,
         }
+    }
+
+    /// A run whose end line names it `label` instead of `action`.
+    pub fn with_label(id: String, started_at: i64, label: &'static str) -> Self {
+        Self {
+            label,
+            ..Self::new(id, started_at)
+        }
+    }
+
+    /// Offset just past the process's own output (excluding the end line).
+    pub fn output_end(&self) -> u64 {
+        self.content_end.unwrap_or_else(|| self.output.end())
     }
 
     pub fn is_running(&self) -> bool {
@@ -134,14 +157,18 @@ impl Run {
         self.status = RunStatus::Exited;
         self.exit_code = exit_code;
         self.ended_at = Some(at);
+        self.content_end = Some(self.output.end());
+        let label = self.label;
         match exit_code {
             Some(0) => self
                 .output
-                .append_end_line("[action exited] exit code: 0", false),
+                .append_end_line(&format!("[{label} exited] exit code: 0"), false),
             Some(code) => self
                 .output
-                .append_end_line(&format!("[action failed] exit code: {code}"), true),
-            None => self.output.append_end_line("[action exited]", false),
+                .append_end_line(&format!("[{label} failed] exit code: {code}"), true),
+            None => self
+                .output
+                .append_end_line(&format!("[{label} exited]"), false),
         }
         self.process_ended = true;
         true
@@ -157,9 +184,12 @@ impl Run {
         }
         self.exit_code = exit_code;
         self.process_ended = true;
+        self.content_end = Some(self.output.end());
         let code = exit_code.map_or_else(|| "unknown".to_string(), |c| c.to_string());
-        self.output
-            .append_end_line(&format!("[action stopped] exit code: {code}"), false);
+        self.output.append_end_line(
+            &format!("[{} stopped] exit code: {code}", self.label),
+            false,
+        );
         true
     }
 

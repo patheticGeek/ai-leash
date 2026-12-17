@@ -103,8 +103,10 @@ instructions, the first message an external agent gets after each
 connect, whether the session is new or resumed, also carries a short
 context block: the same **This chat** text, marked as from AI Leash and
 not from you, the rule to end each turn that did work with a short summary
-(some agents' own prompts tell them not to recap), and one line naming the
-`read_guide` topics. Later messages
+(some agents' own prompts tell them not to recap), one line naming the
+`read_guide` topics, and the rule to start long-running commands with AI
+Leash's `shell` in the background rather than the agent's own background
+mode. Later messages
 on that connection don't repeat it; a reconnect (the app restarted, or the
 agent switched) sends it again with the context as it is then.
 

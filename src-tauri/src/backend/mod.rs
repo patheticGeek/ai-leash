@@ -121,21 +121,25 @@ pub trait Backend: Send + Sync {
         Box::pin(async { Err("This agent can't compact a conversation.".to_string()) })
     }
 
-    /// A sub-agent `session_id` spawned has finished: records its result in
-    /// `session_id`'s transcript and lets this backend react to it with a
-    /// new turn nobody typed.
-    fn deliver_task_result<'a>(
+    /// Something `session_id` started in the background has finished (a
+    /// sub-agent, a background terminal): records it in `session_id`'s
+    /// transcript and lets this backend react to it with a new turn nobody
+    /// typed.
+    fn deliver_background_result<'a>(
         &'a self,
         app: &'a AppHandle,
         session_id: &'a str,
-        result: TaskResult,
+        result: BackgroundResult,
     ) -> BoxFuture<'a, ()>;
 }
 
-/// A finished sub-agent, as its parent hears about it.
-pub struct TaskResult {
-    pub sub_session_id: String,
-    pub description: String,
+/// A finished piece of background work, as the chat that started it hears
+/// about it: a tool-call-shaped transcript entry (`tool`, `arguments`,
+/// `result`), and for an ACP agent a prompt of `header` then `result`.
+pub struct BackgroundResult {
+    pub tool: &'static str,
+    pub arguments: serde_json::Value,
+    pub header: String,
     pub result: String,
 }
 
@@ -168,6 +172,8 @@ pub fn close(state: &AppState, session_id: &str, forget_permission_mode: bool) {
     state.chat_sessions.lock().unwrap().remove(session_id);
     state.touched_dirs.lock().unwrap().remove(session_id);
     crate::acp::rate_limit::cancel_timer(state, session_id);
+    // Cleared or deleted: its background terminals end with it.
+    crate::bg_terminals::kill_for_session(state, session_id, true);
     if forget_permission_mode {
         state.permission_bypass.lock().unwrap().remove(session_id);
     }

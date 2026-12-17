@@ -2,7 +2,7 @@ use crate::chat_context::ChatContext;
 use crate::context;
 use crate::tools::{
     action_tools, attach_project, board_tools, chat_info, guides, main_chat, memory_tools,
-    open_file, sub_agent_tools,
+    open_file, sub_agent_tools, terminal_tools,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -103,26 +103,15 @@ pub fn tool_definitions(
                     "required": ["scope", "content"]
                 }
             }
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "shell",
-                "description": "Run a shell command in the project root and return its combined stdout/stderr. Requires user approval. For one-off commands that finish quickly (tests, builds, git, inspecting state); it times out after 30 seconds. For a dev server, watcher or anything long-running, use run_action (call list_actions first, or create_action if none fits) instead.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "command": { "type": "string", "description": "The shell command to execute" }
-                    },
-                    "required": ["command"]
-                }
-            }
         }
     ]);
 
     // Always offered: the built-in guides the system prompt points at, and
     // this chat's live facts.
     if let Value::Array(arr) = &mut tools {
+        for definition in terminal_tools::terminal_defs() {
+            arr.push(json!({ "type": "function", "function": definition }));
+        }
         arr.push(json!({ "type": "function", "function": guides::read_guide_def() }));
         arr.push(json!({ "type": "function", "function": chat_info::chat_info_def() }));
         arr.push(json!({ "type": "function", "function": open_file::open_file_def() }));

@@ -18,8 +18,16 @@ import {
   SortableContext,
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
-import { Pencil, Play, RotateCcw, SquareTerminal, X } from "lucide-react";
+import {
+  Pencil,
+  Play,
+  RotateCcw,
+  SquareTerminal,
+  Terminal,
+  X,
+} from "lucide-react";
 import { type ReactNode, useRef, useState, type WheelEvent } from "react";
+import { useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
@@ -28,6 +36,7 @@ import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
+import { bgTerminalState } from "../sidebar/tabs/bgTerminalState";
 import TopBand from "./TopBand";
 import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
 import { useSortableTab } from "./useTabDnd";
@@ -131,6 +140,23 @@ function TerminalTabIcon({ tabId }: { tabId: string }) {
   );
 }
 
+// A background terminal's output tab: its kind's icon in the terminal's
+// status colour (`bgTerminalState`), never a control.
+function BgTerminalTabIcon({ terminalId }: { terminalId: string }) {
+  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const terminal = useBgTerminals(activeSessionId).find(
+    (t) => t.id === terminalId,
+  );
+  const tone = terminal ? bgTerminalState(terminal).tone : "neutral";
+  return (
+    <Icon
+      icon={Terminal}
+      size="sm"
+      color={tone === "neutral" ? "secondary" : tone}
+    />
+  );
+}
+
 // One tab of the strip: its kind's icon, then its title, then any status.
 // A Tab is a <button>, so a close IconButton can't go inside it (a button in
 // a button is invalid) and one beside it breaks the hover pill and the
@@ -210,6 +236,8 @@ function StripTab({
       </>
     ) : tab.kind === "action" && tab.path ? (
       <ActionTabIcon actionId={tab.path} />
+    ) : tab.kind === "bgterminal" && tab.path ? (
+      <BgTerminalTabIcon terminalId={tab.path} />
     ) : isTerminal ? (
       <TerminalTabIcon tabId={tab.id} />
     ) : (

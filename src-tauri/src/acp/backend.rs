@@ -6,7 +6,7 @@ use super::discovery::ConfigKind;
 use super::process::{ensure_acp_session, session_ready, AcpCommand};
 use super::rate_limit;
 use crate::attachments::Attachment;
-use crate::backend::{Backend, BoxFuture, Capabilities, NativeBackend, TaskResult};
+use crate::backend::{Backend, BackgroundResult, BoxFuture, Capabilities, NativeBackend};
 use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
@@ -288,27 +288,24 @@ impl Backend for AcpBackend {
     /// as its own block before the agent's reaction streams in (otherwise
     /// the reaction is appended to the previous assistant bubble). If the
     /// connection was dropped meanwhile, this reconnects, like sending does.
-    fn deliver_task_result<'a>(
+    fn deliver_background_result<'a>(
         &'a self,
         app: &'a AppHandle,
         session_id: &'a str,
-        result: TaskResult,
+        result: BackgroundResult,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let state = app.state::<AppState>();
-            chat::record_sub_agent_result(
+            chat::record_background_result(
                 app,
                 &state,
                 session_id,
-                &result.sub_session_id,
-                &result.description,
+                result.tool,
+                result.arguments,
                 &result.result,
             );
             let _ = self.connect(app, session_id).send(AcpCommand::Prompt(
-                format!(
-                    "[Sub-agent \"{}\" finished]\n\n{}",
-                    result.description, result.result
-                ),
+                format!("{}\n\n{}", result.header, result.result),
                 vec![],
                 vec![],
                 None,

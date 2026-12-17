@@ -80,7 +80,7 @@ Delete the `src-tauri/icons/{android,ios}` directories as we do not make android
 - Sub-agent conventions and the always-async `spawn_sub_agent` model
   are documented in `docs/features/agent-chat.md` — check there before
   changing anything in `tools/sub_agent_tools.rs`'s sub-agent handling
-  or the `Backend` trait's `run_task`/`deliver_task_result`
+  or the `Backend` trait's `run_task`/`deliver_background_result`
   (`backend/native.rs`, `acp/backend.rs`).
 - **Read `docs/design-guide.md` before any UI change.** It is the app's
   design guide: the principles (keep the leash visible, speed, the work
