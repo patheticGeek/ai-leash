@@ -778,7 +778,8 @@ measures the selection's range against that element and the composer's
 inset (`COMPOSER_INSET_VAR`). The transcript is virtualized, so rows scrolled
 far away unmount; a selection whose nodes go with them collapses, and the
 button goes with it. The button is a `secondary` `sm` Astryx `Button` with a
-`ButtonKbd` key hint, in a fixed-position `useLayer` (top layer, so the
+`ButtonKbd` key hint, on an opaque popover-coloured backing (the frosted
+button alone is see-through over the transcript's text), in a fixed-position `useLayer` (top layer, so the
 transcript's overflow doesn't clip it), animated in and out with
 `useAnimator`; `mousedown` on it is prevented so the click keeps the
 selection and the focus. The text is taken when the selection settles, and

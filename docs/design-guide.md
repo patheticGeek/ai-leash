@@ -361,8 +361,9 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 ### Floating controls
 
 - An action on a text selection (the transcript's **Quote**) is one small
-  `secondary` `sm` button with its key (`ButtonKbd`) and `--shadow-low`,
-  floating just above the selection (below when there's no room) in a
+  `secondary` `sm` button with its key (`ButtonKbd`), on an opaque
+  `popover`-coloured backing of its shape with `--shadow-low` (the frosted
+  button alone lets the text behind it show through), floating just above the selection (below when there's no room) in a
   fixed `useLayer`. It shows when the mouse is let go, not mid-drag, follows
   the selection on scroll and leaves when the selection clears, scrolls
   away or on Esc. It keeps the selection and focus (`mousedown` prevented).

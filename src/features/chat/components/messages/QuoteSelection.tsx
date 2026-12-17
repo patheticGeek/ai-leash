@@ -4,6 +4,8 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { useLayer } from "@astryxdesign/core/Layer";
 import { Stack } from "@astryxdesign/core/Stack";
 import {
+  colorVars,
+  radiusVars,
   shadowVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
@@ -22,8 +24,14 @@ const styles = stylex.create({
     transform: `translate(-50%, calc(-100% - ${spacingVars["--spacing-2"]}))`,
   },
   below: { transform: `translate(-50%, ${spacingVars["--spacing-2"]})` },
-  // It floats over the transcript's text.
-  button: { boxShadow: shadowVars["--shadow-low"] },
+  // It floats over the transcript's text, so the frosted button sits on an
+  // opaque popover-coloured backing of its own shape: text behind it
+  // mustn't show through.
+  backing: {
+    backgroundColor: colorVars["--color-background-popover"],
+    borderRadius: radiusVars["--radius-element"],
+    boxShadow: shadowVars["--shadow-low"],
+  },
 });
 
 // Room the button needs beside the selection (its height plus the gap) and
@@ -184,7 +192,7 @@ export default function QuoteSelection({
 
   if (!spot) return null;
   return render(
-    <Stack ref={boxRef}>
+    <Stack ref={boxRef} xstyle={styles.backing}>
       <Button
         ref={buttonRef}
         variant="secondary"
@@ -195,7 +203,6 @@ export default function QuoteSelection({
         // Keep the selection and the focus where they are.
         onMouseDown={(e) => e.preventDefault()}
         onClick={quote}
-        xstyle={styles.button}
       />
     </Stack>,
     {
