@@ -10,7 +10,6 @@ import {
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
-import { useContainerReveal } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Item } from "@astryxdesign/core/Item";
 import { Kbd } from "@astryxdesign/core/Kbd";
@@ -363,15 +362,14 @@ function titleTone(isDone: boolean): StyleXStyles {
 }
 
 // A row's ⋯ slot: empty at rest (so the title keeps the full row), about the
-// dots' width while revealed — see `revealAnchor`.
+// dots' width while revealed — see `revealAnchor`. The ⋯ is mounted only
+// while revealed, with no fade: on WebKitGTK an opacity transition promotes
+// it to its own layer, which pushes the rows painted after it into a fresh,
+// not-yet-drawn layer, so they blanked for a frame on every hover.
 function RevealedActions({
-  revealProps,
   isRevealed,
   children,
 }: {
-  revealProps: ReturnType<
-    ReturnType<typeof useContainerReveal>["getContentRevealProps"]
-  >;
   isRevealed: boolean;
   children: ReactNode;
 }) {
@@ -380,9 +378,11 @@ function RevealedActions({
       as="span"
       xstyle={[styles.revealAnchor, isRevealed && styles.revealAnchorOpen]}
     >
-      <HStack as="span" {...revealProps} xstyle={styles.revealEnd}>
-        {children}
-      </HStack>
+      {isRevealed && (
+        <HStack as="span" xstyle={styles.revealEnd}>
+          {children}
+        </HStack>
+      )}
     </HStack>
   );
 }
@@ -605,13 +605,9 @@ function RevealRow({
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const isActive = isMenuOpen || isHovered || isFocused;
-  const { getContainerProps, getContentRevealProps } = useContainerReveal();
   const row = (
     <ContextMenu label={menuLabel} menuWidth="auto" items={items}>
       <Stack
-        {...getContainerProps({
-          forceState: isActive ? "active" : "inactive",
-        })}
         xstyle={[stylex.defaultMarker(), styles.revealRow]}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -620,10 +616,7 @@ function RevealRow({
       >
         {children({
           actions: (
-            <RevealedActions
-              revealProps={getContentRevealProps()}
-              isRevealed={isActive}
-            >
+            <RevealedActions isRevealed={isActive}>
               <MoreMenu
                 size="sm"
                 label={menuLabel}
@@ -895,18 +888,12 @@ function ProjectGroup({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  const { getContainerProps, getContentRevealProps } = useContainerReveal();
   const focusProps = {
     onFocus: () => setIsFocused(true),
     onBlur: () => setIsFocused(false),
   };
   return (
-    <Stack
-      {...getContainerProps({
-        forceState:
-          isMenuOpen || isHovered || isFocused ? "active" : "inactive",
-      })}
-    >
+    <Stack>
       <SideNavItem
         label={project.name}
         icon={Folder}
@@ -930,10 +917,7 @@ function ProjectGroup({
             onMouseLeave={() => setIsHovered(false)}
             {...focusProps}
           >
-            <RevealedActions
-              revealProps={getContentRevealProps()}
-              isRevealed={isMenuOpen || isHovered || isFocused}
-            >
+            <RevealedActions isRevealed={isMenuOpen || isHovered || isFocused}>
               <MoreMenu
                 size="sm"
                 label="Project options"
