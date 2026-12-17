@@ -41,8 +41,9 @@ it's stopped after two minutes unless the agent asks for longer (up to ten).
 
 For a command that keeps running or takes a while (a dev server, a test
 watcher, a long build), the agent starts it in the background instead
-(`background: true`): it gets the terminal's id back at once and carries
-on, and the command appears above the message box, where you can open its
+(`background: true`), usually with a short `title` such as "Dev server": it
+gets the terminal's id back at once and carries on, and the command appears
+above the message box under that title, where you can open its
 output and stop it (see [Background
 terminals](./terminal.md#background-terminals)). When the command ends on
 its own, or you stop it, the agent is told in a new turn with its exit

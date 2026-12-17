@@ -549,6 +549,8 @@ export interface BgTerminalSummary {
   id: string;
   sessionId: string;
   command: string;
+  // A short name the agent gave it (`shell`'s `title`), or null.
+  title: string | null;
   cwd: string;
   origin: "tool" | "acp";
   status: "running" | "exited" | "stopped";

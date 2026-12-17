@@ -70,6 +70,7 @@ pub(super) fn create(
         bg_terminals::Spec {
             session_id: session_id.to_string(),
             command: pty_command(req),
+            title: None,
             cwd,
             env: req
                 .env

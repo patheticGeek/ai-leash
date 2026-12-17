@@ -8,7 +8,7 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Square } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useBgTerminals } from "../../../../data/bgTerminals";
+import { bgTerminalName, useBgTerminals } from "../../../../data/bgTerminals";
 import { formatDuration } from "../../../../lib/format";
 import { api, type BgTerminalSummary } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
@@ -19,6 +19,8 @@ import { useAppStore } from "../../../../store";
 // of its sub-agents: what runs, for how long, a View button that opens its
 // output in the side panel and a Stop button. One command fits on the
 // banner's own line; several collapse behind a count. Gone once none runs.
+// A command shows by the short title the agent gave it (`shell`'s `title`),
+// else by the command itself, cut to one line (the full text on hover).
 // When one ends the agent hears it as a new turn, so nothing here polls;
 // the 1s tick only advances the time.
 export default function BackgroundCommandsBanner({
@@ -43,9 +45,12 @@ export default function BackgroundCommandsBanner({
   const elapsed = (t: BgTerminalSummary) =>
     formatDuration((now - t.startedAt * 1000) / 1000);
   const view = (t: BgTerminalSummary) =>
-    openPanelTab("bgterminal", { path: t.id, label: t.command });
+    openPanelTab("bgterminal", { path: t.id, label: bgTerminalName(t) });
   const controls = (t: BgTerminalSummary) => (
     <HStack gap={1} vAlign="center">
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {elapsed(t)}
+      </Text>
       <Button
         variant="secondary"
         size="sm"
@@ -71,7 +76,11 @@ export default function BackgroundCommandsBanner({
         elevation="low"
         collapsible={false}
         icon={<Spinner size="sm" aria-label="Running" />}
-        title={`${only.command} · ${elapsed(only)}`}
+        title={
+          <Text type="inherit" maxLines={1}>
+            {bgTerminalName(only)}
+          </Text>
+        }
         endContent={controls(only)}
       />
     );
@@ -88,15 +97,8 @@ export default function BackgroundCommandsBanner({
         {running.map((t) => (
           <ListItem
             key={t.id}
-            label={t.command}
-            endContent={
-              <HStack gap={2} vAlign="center">
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {elapsed(t)}
-                </Text>
-                {controls(t)}
-              </HStack>
-            }
+            label={bgTerminalName(t)}
+            endContent={controls(t)}
           />
         ))}
       </List>

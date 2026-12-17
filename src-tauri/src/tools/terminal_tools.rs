@@ -82,7 +82,10 @@ async fn shell(
         session_id,
         "shell",
         if background {
-            "Run command in the background".into()
+            match bg_terminals::clean_title(args.get("title").and_then(Value::as_str)) {
+                Some(title) => format!("Run in the background: {title}"),
+                None => "Run command in the background".into(),
+            }
         } else {
             "Run shell command".into()
         },
@@ -105,6 +108,10 @@ async fn shell(
         bg_terminals::Spec {
             session_id: session_id.to_string(),
             command: PtyCommand::Shell(command.to_string()),
+            title: args
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             cwd: root.to_path_buf(),
             env: Vec::new(),
             origin: Origin::Tool,
@@ -168,7 +175,7 @@ fn exit_notice(term: &BgTerminal) -> BackgroundResult {
     }
     BackgroundResult {
         tool: "terminal_exited",
-        arguments: json!({ "id": term.id, "command": term.command }),
+        arguments: json!({ "id": term.id, "command": term.command, "title": term.title }),
         header: format!("[Background terminal `{}` ended]", term.id),
         result,
     }
@@ -192,7 +199,13 @@ fn find(state: &AppState, session_id: &str, args: &Value) -> Result<Arc<BgTermin
 
 fn header(term: &BgTerminal) -> String {
     let status = term.run.lock().unwrap().describe_status();
-    format!("Terminal `{}` (`{}`): {status}", term.id, term.command)
+    match &term.title {
+        Some(title) => format!(
+            "Terminal `{}` \"{title}\" (`{}`): {status}",
+            term.id, term.command
+        ),
+        None => format!("Terminal `{}` (`{}`): {status}", term.id, term.command),
+    }
 }
 
 fn read_terminal(
@@ -313,12 +326,13 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
     vec![
         json!({
             "name": "shell",
-            "description": format!("Run a shell command in the project root. Requires user approval. By default it runs to completion and returns its combined stdout/stderr and exit code (time limit `timeout_secs`, default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS}; it's killed if it runs over). With `background: true` it starts in a background terminal the user sees above their message box and returns its id at once: use that for anything that keeps running or takes a while (dev server, watcher, `--watch` build, a long test suite). When it ends you get a message with its exit status and last output, so don't poll it. Prefer this over your own shell's background mode so the user can see and stop what you run."),
+            "description": format!("Run a shell command in the project root. Requires user approval. By default it runs to completion and returns its combined stdout/stderr and exit code (time limit `timeout_secs`, default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS}; it's killed if it runs over). With `background: true` it starts in a background terminal the user sees above their message box and returns its id at once: use that for anything that keeps running or takes a while (dev server, watcher, `--watch` build, a long test suite); give it a short `title` the user sees instead of the command. When it ends you get a message with its exit status and last output, so don't poll it. Prefer this over your own shell's background mode so the user can see and stop what you run."),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "command": { "type": "string", "description": "The shell command to execute" },
                     "background": { "type": "boolean", "description": "Start it in a background terminal and return its id immediately instead of waiting for it to finish" },
+                    "title": { "type": "string", "description": "Background only: a short name for it, shown to the user instead of the full command (e.g. \"Dev server\", \"Unit tests\")" },
                     "timeout_secs": { "type": "integer", "description": format!("Foreground only: seconds to wait before killing it (default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS})") }
                 },
                 "required": ["command"]
@@ -408,5 +422,14 @@ mod tests {
             .get("wait_secs")
             .is_none());
         assert!(shell["parameters"]["properties"]["background"].is_object());
+        assert!(shell["parameters"]["properties"]["title"].is_object());
+        assert!(text.contains("short `title`"));
+    }
+
+    #[test]
+    fn a_titled_terminal_names_its_title_in_its_header() {
+        let t = crate::bg_terminals::tests::term_titled("cd34", Some("Unit tests"));
+        assert!(header(&t).starts_with("Terminal `cd34` \"Unit tests\" (`true`): "));
+        assert_eq!(exit_notice(&t).arguments["title"], "Unit tests");
     }
 }

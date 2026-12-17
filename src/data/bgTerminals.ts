@@ -24,6 +24,12 @@ export function useBgTerminalsQuery(ownerId: string | null) {
   };
 }
 
+// What the UI calls a background terminal: the short title the agent gave
+// it, else its command.
+export function bgTerminalName(t: BgTerminalSummary): string {
+  return t.title ?? t.command;
+}
+
 export function useBgTerminals(ownerId: string | null): BgTerminalSummary[] {
   return useBgTerminalsQuery(ownerId).terminals;
 }

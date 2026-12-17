@@ -145,8 +145,12 @@ terminal support) land here too.
 
 While a background command runs in the chat (or one of its sub-agents), a
 banner sits right above the message box, under the running sub-agents one:
-the command and how long it has run, with **View** and a stop button. With
-several running, the banner says how many and expands to one row each.
+the command and how long it has run, with **View** and a stop button. When
+the agent gave the command a short title (`shell`'s `title`, like "Dev
+server"), the banner and the output tab show that instead of the command.
+A long title or command is cut to one line, with the full text on hover.
+With several running, the banner says how many and expands to one row
+each.
 It goes away once none is running; there's no list of finished ones.
 
 **View** opens the command's output in a terminal tab of its own in the

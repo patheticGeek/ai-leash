@@ -50,6 +50,9 @@ pub struct BgTerminal {
     pub owner_id: String,
     /// The command as shown to the user (and to the agent in listings).
     pub command: String,
+    /// A short name the agent gave it (`shell`'s `title`), shown instead of
+    /// the command where space is short.
+    pub title: Option<String>,
     pub cwd: String,
     pub origin: Origin,
     pub run: RunHandle,
@@ -183,6 +186,8 @@ impl BgTerminals {
 pub struct Spec {
     pub session_id: String,
     pub command: PtyCommand,
+    /// See `BgTerminal::title`.
+    pub title: Option<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub origin: Origin,
@@ -218,6 +223,21 @@ fn now() -> i64 {
 }
 
 /// The command line shown for `command`.
+/// Longest title kept, in characters; the UI cuts it shorter to fit.
+const MAX_TITLE_CHARS: usize = 80;
+
+/// An agent-given title on one line, trimmed and capped; `None` if blank.
+pub fn clean_title(title: Option<&str>) -> Option<String> {
+    let one_line = title?.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one_line.is_empty() {
+        return None;
+    }
+    Some(match one_line.char_indices().nth(MAX_TITLE_CHARS) {
+        Some((cut, _)) => format!("{}…", one_line[..cut].trim_end()),
+        None => one_line,
+    })
+}
+
 pub fn display_command(command: &PtyCommand) -> String {
     match command {
         PtyCommand::Shell(line) => line.clone(),
@@ -259,6 +279,7 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         session_id: spec.session_id,
         owner_id,
         command: display_command(&spec.command),
+        title: clean_title(spec.title.as_deref()),
         cwd: spec.cwd.display().to_string(),
         origin: spec.origin,
         run: run.clone(),
@@ -493,6 +514,7 @@ pub struct BgTerminalSummary {
     pub id: String,
     pub session_id: String,
     pub command: String,
+    pub title: Option<String>,
     pub cwd: String,
     /// `tool` (the `shell` tool's background mode) or `acp` (the agent's own
     /// terminal, through ACP).
@@ -511,6 +533,7 @@ fn summary(term: &BgTerminal) -> BgTerminalSummary {
         id: term.id.clone(),
         session_id: term.session_id.clone(),
         command: term.command.clone(),
+        title: term.title.clone(),
         cwd: term.cwd.clone(),
         origin: match term.origin {
             Origin::Tool => "tool",
@@ -597,6 +620,38 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    fn titles_are_one_trimmed_line_and_capped() {
+        assert_eq!(clean_title(None), None);
+        assert_eq!(clean_title(Some("  \n ")), None);
+        assert_eq!(
+            clean_title(Some(" Dev\n server ")).as_deref(),
+            Some("Dev server")
+        );
+        let long = "x".repeat(MAX_TITLE_CHARS + 5);
+        let cut = clean_title(Some(&long)).unwrap();
+        assert_eq!(cut.chars().count(), MAX_TITLE_CHARS + 1);
+        assert!(cut.ends_with('…'));
+    }
+
+    pub(crate) fn term_titled(id: &str, title: Option<&str>) -> Arc<BgTerminal> {
+        let t = term(id, "chat", 0, None);
+        Arc::new(BgTerminal {
+            id: t.id.clone(),
+            session_id: t.session_id.clone(),
+            owner_id: t.owner_id.clone(),
+            command: t.command.clone(),
+            title: clean_title(title),
+            cwd: t.cwd.clone(),
+            origin: t.origin,
+            run: t.run.clone(),
+            exited: watch::channel(false).0,
+            released: AtomicBool::new(false),
+            quiet: AtomicBool::new(false),
+            output_byte_limit: None,
+        })
+    }
+
     pub(crate) fn term(id: &str, owner: &str, started: i64, ended: Option<i64>) -> Arc<BgTerminal> {
         let mut run = Run::with_label(id.into(), started, "command");
         if let Some(at) = ended {
@@ -608,6 +663,7 @@ pub(crate) mod tests {
             session_id: owner.into(),
             owner_id: owner.into(),
             command: "true".into(),
+            title: None,
             cwd: "/".into(),
             origin: Origin::Tool,
             run: Arc::new(Mutex::new(run)),
