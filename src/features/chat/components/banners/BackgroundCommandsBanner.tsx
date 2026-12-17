@@ -18,7 +18,9 @@ import { useAppStore } from "../../../../store";
 // `background: true`, or ACP's `terminal/create`) runs in this chat or one
 // of its sub-agents: what runs, for how long, a View button that opens its
 // output in the side panel and a Stop button. One command fits on the
-// banner's own line; several collapse behind a count. Gone once none runs.
+// banner's own line; several collapse behind a count, as compact rows with
+// no View button (the row itself opens the output), only the time and a
+// stop icon. Gone once none runs.
 // A command shows by the short title the agent gave it (`shell`'s `title`),
 // else by the command itself, cut to one line (the full text on hover).
 // When one ends the agent hears it as a new turn, so nothing here polls;
@@ -46,26 +48,24 @@ export default function BackgroundCommandsBanner({
     formatDuration((now - t.startedAt * 1000) / 1000);
   const view = (t: BgTerminalSummary) =>
     openPanelTab("bgterminal", { path: t.id, label: bgTerminalName(t) });
-  const controls = (t: BgTerminalSummary) => (
-    <HStack gap={1} vAlign="center">
-      <Text type="supporting" color="secondary" hasTabularNumbers>
-        {elapsed(t)}
-      </Text>
-      <Button
-        variant="secondary"
-        size="sm"
-        label="View"
-        onClick={() => view(t)}
-      />
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label="Stop command"
-        tooltip="Stop command"
-        icon={<Icon icon={Square} size="sm" />}
-        onClick={() => void api.stopBgTerminal(t.id)}
-      />
-    </HStack>
+  const stop = (t: BgTerminalSummary) => (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      label="Stop command"
+      tooltip="Stop command"
+      icon={<Icon icon={Square} size="sm" />}
+      onClick={(e) => {
+        // In a row, don't also open its output.
+        e.stopPropagation();
+        void api.stopBgTerminal(t.id);
+      }}
+    />
+  );
+  const time = (t: BgTerminalSummary) => (
+    <Text type="supporting" color="secondary" hasTabularNumbers>
+      {elapsed(t)}
+    </Text>
   );
 
   if (running.length === 1) {
@@ -81,7 +81,18 @@ export default function BackgroundCommandsBanner({
             {bgTerminalName(only)}
           </Text>
         }
-        endContent={controls(only)}
+        endContent={
+          <HStack gap={1} vAlign="center">
+            {time(only)}
+            <Button
+              variant="secondary"
+              size="sm"
+              label="View"
+              onClick={() => view(only)}
+            />
+            {stop(only)}
+          </HStack>
+        }
       />
     );
   }
@@ -93,12 +104,18 @@ export default function BackgroundCommandsBanner({
       icon={<Spinner size="sm" aria-label="Running" />}
       title={`${running.length} background commands running`}
     >
-      <List density="compact" hasDividers>
+      <List density="compact" edge="flush">
         {running.map((t) => (
           <ListItem
             key={t.id}
             label={bgTerminalName(t)}
-            endContent={controls(t)}
+            onClick={() => view(t)}
+            endContent={
+              <HStack gap={1} vAlign="center">
+                {time(t)}
+                {stop(t)}
+              </HStack>
+            }
           />
         ))}
       </List>

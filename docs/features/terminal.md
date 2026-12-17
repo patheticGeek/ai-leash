@@ -149,8 +149,9 @@ the command and how long it has run, with **View** and a stop button. When
 the agent gave the command a short title (`shell`'s `title`, like "Dev
 server"), the banner and the output tab show that instead of the command.
 A long title or command is cut to one line, with the full text on hover.
-With several running, the banner says how many and expands to one row
-each.
+With several running, the banner says how many and expands to one compact
+row each: the name, how long it has run and a stop icon. Select a row to
+open its output.
 It goes away once none is running; there's no list of finished ones.
 
 **View** opens the command's output in a terminal tab of its own in the
