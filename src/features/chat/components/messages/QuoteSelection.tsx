@@ -1,8 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { useAnimator } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useLayer } from "@astryxdesign/core/Layer";
-import { Stack } from "@astryxdesign/core/Stack";
 import {
   colorVars,
   radiusVars,
@@ -10,7 +10,7 @@ import {
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { TextQuote } from "lucide-react";
+import { MessagesSquare, TextQuote } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { SHORTCUTS } from "@/lib/shortcuts";
@@ -34,11 +34,11 @@ const styles = stylex.create({
   },
 });
 
-// Room the button needs beside the selection (its height plus the gap) and
-// half its width, to keep it clear of the transcript's edges. Measured off
-// the button once it has been on screen; these cover the first show.
+// Room the buttons need beside the selection (their height plus the gap) and
+// half their width, to keep them clear of the transcript's edges. Measured
+// off the buttons once they have been on screen; these cover the first show.
 const FALLBACK_ROOM = 40;
-const FALLBACK_HALF_WIDTH = 48;
+const FALLBACK_HALF_WIDTH = 104;
 
 interface Spot {
   // The selection's plain text, taken when it was made, so the click
@@ -93,21 +93,24 @@ function measure(root: HTMLElement, button: HTMLElement | null): Spot | null {
 
 // The Quote button over a text selection in a chat's transcript (`root`):
 // it turns the selection's plain text into a Markdown quote in the message
-// box (`onQuote`, see `lib/quote.ts`). It shows once the mouse is let go,
+// box (`onQuote`, see `lib/quote.ts`). Given `onSideChat` (every chat but a
+// side chat), a Side chat button beside it opens a new side chat with the
+// quote in its message box instead (`S`, `quoteInSideChat`). It shows once the mouse is let go,
 // follows the selection as the transcript scrolls, and goes when the
 // selection is cleared, scrolls out of view (or its rows are virtualized
 // away, which clears it) or on Esc. `R` quotes too (`quoteSelection`).
 export default function QuoteSelection({
   root,
   onQuote,
+  onSideChat,
 }: {
   root: RefObject<HTMLElement | null>;
   onQuote: (text: string) => void;
+  onSideChat?: (text: string) => void;
 }) {
   const { show, hide, render } = useLayer({ mode: "fixed" });
   const boxRef = useRef<HTMLElement>(null);
   const animator = useAnimator(boxRef);
-  const buttonRef = useRef<HTMLButtonElement>(null);
   // The last spot stays while the button animates out.
   const [spot, setSpot] = useState<Spot | null>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -121,7 +124,7 @@ export default function QuoteSelection({
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const next = isSelecting ? null : measure(el, buttonRef.current);
+        const next = isSelecting ? null : measure(el, boxRef.current);
         if (next) setSpot(next);
         setIsVisible(next !== null);
       });
@@ -173,17 +176,20 @@ export default function QuoteSelection({
     };
   }, [isVisible, show, hide, animator]);
 
-  const quote = () => {
+  const take = (to: (text: string) => void) => {
     if (!spot) return;
     root.current?.ownerDocument.getSelection()?.removeAllRanges();
     setIsVisible(false);
-    onQuote(spot.text);
+    to(spot.text);
   };
+  const quote = () => take(onQuote);
+  const sideChat = onSideChat ? () => take(onSideChat) : undefined;
 
   useShortcuts(
     isVisible
       ? {
           quoteSelection: quote,
+          ...(sideChat ? { quoteInSideChat: sideChat } : {}),
           dismissQuote: () =>
             root.current?.ownerDocument.getSelection()?.removeAllRanges(),
         }
@@ -192,9 +198,8 @@ export default function QuoteSelection({
 
   if (!spot) return null;
   return render(
-    <Stack ref={boxRef} xstyle={styles.backing}>
+    <HStack ref={boxRef} gap={1} xstyle={styles.backing}>
       <Button
-        ref={buttonRef}
         variant="secondary"
         size="sm"
         label="Quote"
@@ -204,7 +209,18 @@ export default function QuoteSelection({
         onMouseDown={(e) => e.preventDefault()}
         onClick={quote}
       />
-    </Stack>,
+      {sideChat && (
+        <Button
+          variant="secondary"
+          size="sm"
+          label="Side chat"
+          icon={<Icon icon={MessagesSquare} size="sm" />}
+          endContent={<ButtonKbd keys={SHORTCUTS.quoteInSideChat.keys} />}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={sideChat}
+        />
+      )}
+    </HStack>,
     {
       x: spot.x,
       y: spot.y,

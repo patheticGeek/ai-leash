@@ -596,6 +596,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+C** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
 | **/** | Focus the message box |
 | **R** | [Quote](./agent-chat.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
+| **S** | Quote the selected transcript text into the chat's open [side chat](./agent-chat.md#side-chats) (a new one if none is open), while the **Side chat** button shows (not in a side chat) |
 | **Esc** | Dismiss the **Quote** button (clears the selection) |
 
 While you're typing in a terminal or the file editor, only **Ctrl+K**
@@ -631,7 +632,7 @@ elsewhere), ↵ for Enter. `kbdKeys` turns a registry string into what Astryx's
 (`src/hooks/useShortcuts.ts`), mounted once in `ShellRegions.tsx`'s
 `ShellCommands`, is the
 document listener that runs them; the only other caller is `QuoteSelection`,
-which passes handlers for **R** and **Esc** only while its Quote button
+which passes handlers for **R**, **S** and **Esc** only while its Quote button
 shows (an absent handler leaves the key alone, so they never block anything
 else). It ignores a key another handler has
 already claimed (`defaultPrevented`), held-down repeats and IME
