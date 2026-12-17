@@ -252,7 +252,6 @@ export default function ChatSettingsTab() {
   return (
     <VStack gap={5}>
       <ChatBehaviourCards />
-      <NotificationsCard />
       <SettingsCard title="Handing a task back">
         <SettingsRow
           title="Summarise work when a task is handed back"
@@ -314,6 +313,7 @@ export default function ChatSettingsTab() {
           }
         />
       </SettingsCard>
+      <NotificationsCard />
     </VStack>
   );
 }
