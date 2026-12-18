@@ -158,10 +158,41 @@ export class SessionMapper {
             severity: e.severity,
             title: e.title,
             ...(e.description ? { description: e.description } : {}),
+            ...(e.meta ? { _meta: { [EXT_NAMESPACE]: e.meta } } : {}),
+          },
+        ];
+      case "plan":
+        return [
+          {
+            sessionUpdate: "plan_update",
+            plan:
+              e.entries !== undefined
+                ? { type: "items", planId: e.planId, entries: e.entries }
+                : {
+                    type: "markdown",
+                    planId: e.planId,
+                    content: e.markdown ?? "",
+                  },
+          },
+        ];
+      case "compaction":
+        return [
+          {
+            sessionUpdate: "compaction_update",
+            compactionId: e.compactionId,
+            status: e.status,
+            ...(e.summary
+              ? { summary: [{ type: "text", text: e.summary }] }
+              : {}),
+            ...(e.error ? { error: e.error } : {}),
           },
         ];
       case "user_message":
         // acp-core sends the v2 `user_message` itself (it has the prompt).
+        return [];
+      case "subagent":
+      case "subagent_event":
+        // acp-core owns child sessions (it mints their ids).
         return [];
       case "usage":
         // Turn totals go on the idle `state_update`; per-call records go
@@ -264,9 +295,26 @@ export class SessionMapper {
       }
       case "context":
         return [{ sessionUpdate: "usage_update", used: e.used, size: e.size }];
+      case "plan":
+        // v1 plans are checklists only; a Markdown plan has no v1 shape.
+        // and has no `cancelled` status: cancelled items are left out.
+        return e.entries !== undefined
+          ? [
+              {
+                sessionUpdate: "plan",
+                entries: e.entries.flatMap((x) =>
+                  x.status === "cancelled" ? [] : [{ ...x, status: x.status }],
+                ),
+              },
+            ]
+          : [];
       case "notice":
       case "usage":
       case "user_message":
+      case "compaction":
+      case "subagent":
+      case "subagent_event":
+        // No v1 counterpart (v1 has no notices, compaction or sub-agents).
         return [];
     }
   }

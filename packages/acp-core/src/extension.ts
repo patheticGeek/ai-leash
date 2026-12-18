@@ -22,19 +22,84 @@ export function extMethod(name: string): `_${typeof EXT_NAMESPACE}/${string}` {
  */
 export const LEDGER_NOTIFICATION = extMethod("ledger");
 
+/**
+ * The prospective-config preview: the config options a new session would
+ * start with, given some picks, without creating a session. Advertised only
+ * when the engine can answer it.
+ */
+export const CONFIG_PREVIEW_METHOD = extMethod("config/preview");
+
+/**
+ * Experimental history methods (input to the portable-history design):
+ * a session's fork boundaries, and forking at one. Nothing is re-run.
+ */
+export const HISTORY_BOUNDARIES_METHOD = extMethod("history/boundaries");
+export const HISTORY_FORK_METHOD = extMethod("history/fork");
+
+/**
+ * Fields a client may set under `_meta["sh.pgd.ai-leash"]` on `session/new`
+ * (and `session/resume`, for `systemPromptIncludes`):
+ *
+ * - `systemPromptIncludes: ["projectInstructions"]`: the `systemPrompt` it
+ *   sends already carries the project's instruction files, so the agent
+ *   shouldn't load its own copy.
+ * - `seedHistory: HistoryEntry[]` (experimental, `session/new` only):
+ *   history to import before the first prompt. Tool calls in it are never
+ *   re-run.
+ */
+export interface SessionSetupMeta {
+  systemPromptIncludes?: string[];
+  seedHistory?: unknown[];
+}
+
 /** What an agent built on acp-core advertises under `capabilities._meta`. */
 export interface ExtensionAdvertisement {
   version: number;
   /** Notifications the agent sends when the client opts in. */
   notifications: string[];
+  /** Custom methods the agent answers. */
+  methods: string[];
+  /** `session/new` `_meta` fields the agent reads (`SessionSetupMeta`). */
+  sessionSetup: string[];
 }
 
-export function extensionAdvertisement(): Record<string, unknown> {
+export function extensionAdvertisement(
+  features: { configPreview?: boolean; history?: boolean } = {},
+): Record<string, unknown> {
   const ad: ExtensionAdvertisement = {
     version: EXT_VERSION,
     notifications: [LEDGER_NOTIFICATION],
+    methods: [
+      ...(features.configPreview ? [CONFIG_PREVIEW_METHOD] : []),
+      ...(features.history
+        ? [HISTORY_BOUNDARIES_METHOD, HISTORY_FORK_METHOD]
+        : []),
+    ],
+    sessionSetup: [
+      "systemPromptIncludes",
+      ...(features.history ? ["seedHistory"] : []),
+    ],
   };
   return { [EXT_NAMESPACE]: ad };
+}
+
+/** Our fields from a request's `_meta`, or `{}`. */
+export function setupMeta(
+  meta: Record<string, unknown> | null | undefined,
+): SessionSetupMeta {
+  const ours = meta?.[EXT_NAMESPACE];
+  if (!ours || typeof ours !== "object") return {};
+  const o = ours as Record<string, unknown>;
+  return {
+    ...(Array.isArray(o.systemPromptIncludes)
+      ? {
+          systemPromptIncludes: o.systemPromptIncludes.filter(
+            (x): x is string => typeof x === "string",
+          ),
+        }
+      : {}),
+    ...(Array.isArray(o.seedHistory) ? { seedHistory: o.seedHistory } : {}),
+  };
 }
 
 /**

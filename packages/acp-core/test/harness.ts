@@ -24,6 +24,7 @@ export interface Seen {
   updates: { sessionId: string; update: Record<string, unknown> }[];
   permissions: Record<string, unknown>[];
   ledger: Record<string, unknown>[];
+  elicitations: Record<string, unknown>[];
 }
 
 export interface ClientOptions {
@@ -32,6 +33,8 @@ export interface ClientOptions {
   answer?: (
     req: Record<string, unknown>,
   ) => PermissionAnswer | Promise<PermissionAnswer>;
+  /** Advertise form elicitation and answer each form with this. */
+  elicit?: (req: Record<string, unknown>) => Record<string, unknown>;
 }
 
 const LEDGER = "_sh.pgd.ai-leash/ledger";
@@ -40,9 +43,19 @@ const LEDGER = "_sh.pgd.ai-leash/ledger";
 export function connectV2(engine: Engine, opts: ClientOptions = {}) {
   const pair = streamPair();
   createAgent(engine).connect(pair.agent);
-  const seen: Seen = { updates: [], permissions: [], ledger: [] };
+  const seen: Seen = {
+    updates: [],
+    permissions: [],
+    ledger: [],
+    elicitations: [],
+  };
   const conn = acp2
     .client()
+    .onRequest("elicitation/create", async ({ params }) => {
+      const p = params as unknown as Record<string, unknown>;
+      seen.elicitations.push(p);
+      return (opts.elicit?.(p) ?? { action: "cancel" }) as never;
+    })
     .onNotification("session/update", ({ params }) => {
       seen.updates.push({
         sessionId: params.sessionId,
@@ -68,9 +81,12 @@ export function connectV2(engine: Engine, opts: ClientOptions = {}) {
     conn.agent.request("initialize", {
       protocolVersion: 2,
       info: { name: "test-client", version: "0.0.0" },
-      capabilities: opts.ledger
-        ? { _meta: { "sh.pgd.ai-leash": { ledger: true } } }
-        : {},
+      capabilities: {
+        ...(opts.ledger
+          ? { _meta: { "sh.pgd.ai-leash": { ledger: true } } }
+          : {}),
+        ...(opts.elicit ? { elicitation: { form: {} } } : {}),
+      },
     });
   return { agent: conn.agent, seen, init, close: () => conn.close() };
 }
@@ -79,7 +95,12 @@ export function connectV2(engine: Engine, opts: ClientOptions = {}) {
 export function connectV1(engine: Engine, opts: ClientOptions = {}) {
   const pair = streamPair();
   createAgent(engine).connect(pair.agent);
-  const seen: Seen = { updates: [], permissions: [], ledger: [] };
+  const seen: Seen = {
+    updates: [],
+    permissions: [],
+    ledger: [],
+    elicitations: [],
+  };
   const conn = acp1
     .client()
     .onNotification("session/update", ({ params }) => {
