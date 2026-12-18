@@ -103,7 +103,7 @@ function DebugIds() {
   const projectId = useAppStore((s) => s.projectId);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   // Only meaningful once debug mode has captured at least one
-  // `session/new`/`session/load` event for this conversation — see
+  // `session/new`/`session/load`/`session/resume` event for this conversation — see
   // `latestAcpSessionId`'s doc comment for why this can't just be read off
   // app state directly. Selects just the id, so a captured event re-renders
   // this line only when the id it shows changes.

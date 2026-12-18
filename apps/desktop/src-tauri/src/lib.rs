@@ -104,7 +104,7 @@ pub fn run() {
         .setup(|app| {
             // Loopback listener external ACP agent subprocesses relay a
             // handful of tool calls through — see `mcp_bridge` and
-            // `acp.rs::drive_acp_connection`, which attaches it to each ACP
+            // `acp::connection_v1`/`connection_v2`, which attaches it to each ACP
             // session's `NewSessionRequest.mcp_servers`.
             let (std_listener, info) = mcp_bridge::server::bind()?;
             *app.state::<AppState>().mcp_bridge.lock().unwrap() = Some(info.clone());

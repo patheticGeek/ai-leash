@@ -448,6 +448,73 @@ built-in guides. Later messages on the same connection don't repeat it, and
 it isn't added to the transcript. See [What the agent is told about its
 chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat).
 
+#### Protocol versions
+
+AI Leash speaks ACP v2 (the Preview) and v1. Each connection asks for
+`protocolVersion: 2` first. An agent that selects v1 in its answer, or
+rejects the v2 `initialize` the way a v1 agent does (`-32602` invalid
+params, `-32022` unsupported version), is started again on v1, and the app
+remembers that launch command as v1 until it restarts, so later connections
+and model discovery go straight to v1. An agent that fails to start, or
+fails `initialize` any other way, isn't retried. The ACP Events panel shows
+the switch as `connection/fallback_v1`.
+
+What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
+
+- **Resume.** A stored session is reattached with `session/resume`, part of
+  v2's baseline, without `replayFrom`: the transcript is AI Leash's, so the
+  agent's replay isn't needed. A replay that still arrives is dropped until
+  `replay_complete`. On v1 it's `session/load`, when the agent advertises
+  `loadSession`, with its replay dropped the same way.
+- **Turns.** `session/prompt` answers once the message is in, with its
+  `messageId`; the turn ends on the idle `state_update` that follows, and
+  its `stopReason` says how (`cancelled`, or `error` with the error, which
+  drives the usage-limit banner as a failed v1 prompt does). An idle state
+  without a stop reason, or with one the app doesn't know, ends the turn
+  normally. A `session/prompt` error means the message never went in.
+  **Stop** sends `session/cancel` and waits for the agent's idle state.
+  The app sends one prompt at a time, so v2's held prompts never come up.
+- **Modes** are a config option of category `mode` only; there's no
+  `session/set_mode`.
+- **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
+  only. On v2 the agent runs its own commands and streams their output in
+  `terminal_update`/`terminal_output_chunk`, which a finished tool call that
+  embeds the terminal shows as its result.
+- **Permission requests** carry their own `title` and `subject`: a
+  `command` subject asks to run that command, a `tool_call` one shows the
+  call. The answer is picked by option kind, as on v1.
+- **Renames** (`capabilities`, `info`, `configId`, typed command entries,
+  tagged MCP servers) are handled by the typed v2 schema. AI Leash sends no
+  `auth/login`; agents sign in on their own.
+
+Unstable parts of the draft are used only when the agent advertises them:
+`session/options` (`capabilities.session.options`) and quota updates
+(`quota/status_update`, shown in the ACP Events panel only). End-of-turn
+token usage on the idle state is read when present and shown in the ACP
+Events panel; per-turn reporting comes later. Nothing in the Rust ACP code
+is specific to one agent: vendor ids stay in `acp/process.rs` and
+`db/acp_sessions.rs`.
+
+**Options before the session.** On v2, an agent that advertises
+`session.options` is asked `session/options` before `session/new`: what a
+new session would offer, without creating one, so the chat bar's pickers
+fill in while the session starts. The conversation's remembered picks that
+those options take as they are (an option the agent has, a value it still
+offers, in the order picked) go out with `session/new` as its initial
+`configOptions`; if `session/new` rejects them, it's sent again without
+them. Whatever picks are left are then set one by one against the new
+session's actual options, skipping any already current or no longer
+offered. Without the capability, and on v1, all picks are set after
+`session/new` as before. Every option list the agent sends (a setup
+response, a `session/set_config_option` response, a `config_option_update`)
+replaces the cached one whole, so a model switch that removes the effort
+choice clears the effort picker.
+
+Model discovery for the agent catalog works the same way: v2 first, and
+`session/options` when advertised; otherwise a throwaway `session/new` that
+is deleted again (`session/delete`) when the agent supports it, closed
+otherwise; v1 agents get a v1 `session/new` as before.
+
 #### How an external agent's updates show in the chat
 
 AI Leash maps what the agent streams onto the transcript by ACP's rules
@@ -484,7 +551,19 @@ alone, the same for every agent:
   reply. This is the one rule keyed on a tool's name; rows saved before it
   keep their `Task completion` row.
 
-Under the hood, `acp/mapping.rs`'s `TurnMapper` turns each `session/update`
+- **On v2**, every message chunk carries a `messageId`, so the untagged
+  status rule above is v1 only. Whole-message updates (`agent_message`,
+  `agent_thought`) show a message that wasn't streamed and leave a streamed
+  one alone. A tool call is created by the first `tool_call_update` with a
+  new id; later ones patch it (an omitted field stays, `null` clears it),
+  and `cancelled` ends a call like `completed` and `failed` do.
+- **Plans, notices, compaction and sub-agents** (v2) show as Status rows:
+  a `plan_update` as a checklist each time that plan changes, a `notice` as
+  its title and description, a compaction once it finishes or fails, and a
+  `subagent_update` when the sub-agent starts and when it goes idle.
+
+Under the hood, `acp/mapping.rs`'s `TurnMapper` (with `acp/mapping/v2.rs`
+for v2's updates) turns each `session/update`
 into effects (text, status, tool call, title, arguments, result), which
 `acp/events.rs` applies: DB rows and `chat://{id}/…` events
 (`chunk`, `thinking`, `message_break`, `status`, `tool_call`,
@@ -1159,7 +1238,11 @@ shows the tokens used without a percentage or total. Counts read as `950`,
 Rust keeps each conversation's latest figure in memory
 (`AppState::context_usage`, `chat/usage.rs`) for as long as the app is open,
 and never writes it to disk. Both backends record it there: the built-in loop
-after each model response, and ACP on the agent's `usage_update`. Each record
+after each model response, and ACP on the agent's `usage_update` (on v2 a
+field it leaves out keeps its last value). An ACP v2 agent's
+`usage_update.cost`, the session's cumulative cost as the agent estimates
+it, rides along on the same record as `cost` (`{ amount, currency }`); it
+isn't shown yet. Each record
 also goes out live as `chat://{id}/usage`. Because the figure lives in Rust,
 a chat that reported usage while it was off screen (a background task chat,
 a queued send) shows it as soon as it's opened. The composer reads it with

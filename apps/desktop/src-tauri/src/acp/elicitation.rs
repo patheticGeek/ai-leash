@@ -1,8 +1,9 @@
 use crate::state::{AppState, PendingElicitation};
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     CreateElicitationRequest, ElicitationAcceptAction, ElicitationAction, ElicitationContentValue,
     ElicitationMode,
 };
+use agent_client_protocol::v2::schema as v2;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -60,6 +61,35 @@ pub(super) async fn bridge_acp_elicitation(
     let ElicitationMode::Form(form) = &request.mode else {
         return ElicitationAction::Decline;
     };
+    let schema = serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({}));
+    ask(app, session_id, request.message.clone(), schema).await
+}
+
+/// `bridge_acp_elicitation` for ACP v2. The form's schema and the answer
+/// have the same wire shape as v1's, so the frontend and the pending-answer
+/// plumbing are shared; only the request and response types differ.
+pub(super) async fn bridge_acp_elicitation_v2(
+    app: &AppHandle,
+    session_id: &str,
+    request: &v2::CreateElicitationRequest,
+) -> v2::ElicitationAction {
+    let v2::ElicitationMode::Form(form) = &request.mode else {
+        return v2::ElicitationAction::Decline;
+    };
+    let schema = serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({}));
+    let action = ask(app, session_id, request.message.clone(), schema).await;
+    serde_json::to_value(&action)
+        .ok()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or(v2::ElicitationAction::Cancel)
+}
+
+async fn ask(
+    app: &AppHandle,
+    session_id: &str,
+    message: String,
+    schema: serde_json::Value,
+) -> ElicitationAction {
     let state = app.state::<AppState>();
     let id = Uuid::new_v4().to_string();
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -76,8 +106,8 @@ pub(super) async fn bridge_acp_elicitation(
         ElicitationRequestPayload {
             id,
             session_id: session_id.to_string(),
-            message: request.message.clone(),
-            schema: serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({})),
+            message,
+            schema,
         },
     );
     // A dropped sender means the entry was discarded without an answer —
@@ -151,6 +181,20 @@ mod tests {
         assert_eq!(
             content["tags"],
             ElicitationContentValue::StringArray(vec!["a".into(), "b".into()])
+        );
+    }
+
+    #[test]
+    fn an_answer_converts_to_v2_unchanged() {
+        let action = ElicitationAction::Accept(
+            ElicitationAcceptAction::new()
+                .content(BTreeMap::from([("q0".to_string(), "a".into())])),
+        );
+        let v2: v2::ElicitationAction =
+            serde_json::from_value(serde_json::to_value(&action).unwrap()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&v2).unwrap(),
+            json!({ "action": "accept", "content": { "q0": "a" } })
         );
     }
 

@@ -6,7 +6,7 @@ use crate::mcp_bridge::McpBridgeInfo;
 use crate::preferences::Preferences;
 use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
-use agent_client_protocol::schema::v1::ElicitationAction;
+use agent_client_protocol::v1::schema::ElicitationAction;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -29,8 +29,8 @@ pub struct AcpSession {
     pub sender: mpsc::UnboundedSender<AcpCommand>,
     /// Set only while a `Prompt` is actually in flight on this connection —
     /// lets `cancel_prompt` interrupt it immediately instead of queuing a
-    /// `Cancel` behind it in `sender`'s channel, which `drive_acp_connection`
-    /// (`acp/process.rs`) can't drain until the in-flight prompt resolves on
+    /// `Cancel` behind it in `sender`'s channel, which the connection
+    /// (`acp/connection_v1.rs`, `connection_v2.rs`) can't drain until the in-flight prompt resolves on
     /// its own (an ACP `PromptRequest` typically spans the agent's *entire*
     /// turn, so that queued `Cancel` would arrive only once there's nothing
     /// left to cancel). `None` when idle, so a cancel signalled with nothing
@@ -49,7 +49,8 @@ pub struct AcpSession {
     /// the frontend can tell a fresh connection (which needs the remembered
     /// model/effort choice applied again) from the same one re-reported.
     pub connection: u64,
-    /// The agent has answered `session/new`/`session/load` and its options
+    /// The agent has answered `session/new` (or `session/load` on ACP v1,
+    /// `session/resume` on v2) and its options
     /// below are what it offers; `false` while it's still starting up.
     pub ready: bool,
     /// What this connection offers: its model, effort and mode config options

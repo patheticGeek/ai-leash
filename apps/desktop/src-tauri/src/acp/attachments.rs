@@ -22,7 +22,7 @@
 //! message as an attachment (see `events.rs`).
 
 use crate::attachments::{self, Attachment, AttachmentKind};
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     BlobResourceContents, ContentBlock, EmbeddedResource, EmbeddedResourceResource, ImageContent,
     ResourceLink, TextResourceContents,
 };

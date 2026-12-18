@@ -53,6 +53,7 @@ later moved or renamed — hover the line to see the project's current path.
 
 The ACP session id is the id assigned by the external agent itself (distinct
 from AI Leash's own conversation id) and only appears once the ACP Events
-panel has captured a `session/new` or `session/load` event for that
+panel has captured a `session/new`, `session/load` (ACP v1) or
+`session/resume` (v2) event for that
 conversation — so it shows `—` until debug mode has been on for at least one
 message in that conversation.

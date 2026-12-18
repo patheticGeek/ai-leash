@@ -203,6 +203,7 @@ pub(super) async fn run_agent_loop(
                     prompt_tokens: p,
                     completion_tokens: c,
                     context_length: None,
+                    cost: None,
                 },
             );
         }
