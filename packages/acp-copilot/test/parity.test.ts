@@ -1157,3 +1157,76 @@ describe("agent modes", () => {
     h.close();
   });
 });
+
+describe("MCP tools", () => {
+  it("hands AI Leash's MCP bridge to the SDK and titles its calls by server and tool", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          // synthetic, in `ToolExecutionStartData`'s shape
+          {
+            type: "tool.execution_start",
+            data: {
+              toolCallId: "m1",
+              toolName: "ai-leash-read_memory",
+              mcpServerName: "ai-leash",
+              mcpToolName: "read_memory",
+              arguments: { scope: "project" },
+            },
+          },
+          {
+            type: "tool.execution_complete",
+            data: {
+              toolCallId: "m1",
+              success: true,
+              result: { content: "remember this" },
+            },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    await h.agent.request("initialize", {
+      protocolVersion: 2,
+      info: { name: "t", version: "0" },
+      capabilities: {},
+    });
+    // the bridge as the desktop sends it (`acp/discovery.rs`)
+    const { sessionId } = await h.agent.request("session/new", {
+      cwd: CWD,
+      mcpServers: [
+        {
+          type: "stdio",
+          name: "ai-leash",
+          command: "/usr/bin/ai-leash",
+          args: ["--mcp-bridge"],
+          env: [{ name: "AI_LEASH_MCP_PORT", value: "4321" }],
+        },
+      ] as never,
+    });
+    expect(h.client.created[0]?.mcp).toEqual({
+      servers: {
+        "ai-leash": {
+          type: "stdio",
+          command: "/usr/bin/ai-leash",
+          args: ["--mcp-bridge"],
+          env: { AI_LEASH_MCP_PORT: "4321" },
+          tools: ["*"],
+        },
+      },
+    });
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn).toContainEqual(
+      expect.objectContaining({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "m1",
+        title: "ai-leash: read_memory",
+      }),
+    );
+    expect(turn).toContainEqual(
+      expect.objectContaining({ toolCallId: "m1", status: "completed" }),
+    );
+    h.close();
+  });
+});
