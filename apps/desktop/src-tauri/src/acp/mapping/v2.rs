@@ -37,8 +37,9 @@ pub(in crate::acp) struct V2State {
     /// Every tool call this connection has seen, by id: an update for an id
     /// not in here creates the call.
     calls: HashMap<String, Call>,
-    /// Agent-owned terminal output, by terminal id.
-    terminals: HashMap<String, String>,
+    /// Agent-owned terminal output, by terminal id: the raw bytes, decoded
+    /// from each chunk's base64 (v2 encodes every chunk on its own).
+    terminals: HashMap<String, Vec<u8>>,
     /// Messages that have shown text this turn (streamed or whole).
     messages: HashSet<String>,
     /// The last plan shown, by `planId`, so an unchanged one isn't repeated.
@@ -116,14 +117,14 @@ impl TurnMapper {
                     .terminals
                     .entry(chunk.terminal_id.to_string())
                     .or_default()
-                    .push_str(&chunk.data);
+                    .extend(terminal_bytes(&chunk.data));
                 vec![]
             }
             SessionUpdate::TerminalUpdate(update) => {
                 if let Some(output) = update.output.value() {
                     self.v2
                         .terminals
-                        .insert(update.terminal_id.to_string(), output.data.clone());
+                        .insert(update.terminal_id.to_string(), terminal_bytes(&output.data));
                 }
                 vec![]
             }
@@ -357,7 +358,7 @@ fn plan_text(plan: &PlanUpdateContent) -> Option<(String, String)> {
 fn tool_result(
     call: &Call,
     status: &ToolCallStatus,
-    terminals: &HashMap<String, String>,
+    terminals: &HashMap<String, Vec<u8>>,
 ) -> String {
     let from_content = || (!call.content.is_empty()).then(|| summarize(&call.content, terminals));
     let from_raw = || call.raw_output.as_ref().and_then(raw_output_text);
@@ -381,10 +382,20 @@ fn tool_result(
     }
 }
 
+/// Terminal output bytes from a v2 `data` field, which is base64. Output
+/// that isn't valid base64 is kept as it came, so a non-conforming agent's
+/// plain text still shows.
+fn terminal_bytes(data: &str) -> Vec<u8> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .unwrap_or_else(|_| data.as_bytes().to_vec())
+}
+
 /// v2 tool call content as text (v1's `summarize_tool_call_content`).
 pub(in crate::acp) fn summarize(
     content: &[ToolCallContent],
-    terminals: &HashMap<String, String>,
+    terminals: &HashMap<String, Vec<u8>>,
 ) -> String {
     let parts: Vec<String> = content
         .iter()
@@ -416,8 +427,8 @@ pub(in crate::acp) fn summarize(
                 .collect::<Vec<_>>()
                 .join("\n"),
             ToolCallContent::Terminal(t) => match terminals.get(&t.terminal_id.to_string()) {
-                Some(text) => {
-                    let mut text = text.clone();
+                Some(bytes) => {
+                    let mut text = String::from_utf8_lossy(bytes).into_owned();
                     if crate::bg_terminals::keep_tail(&mut text, crate::tools::MAX_TOOL_OUTPUT) {
                         text.insert_str(0, "…\n");
                     }
@@ -511,7 +522,7 @@ mod tests {
                 r#"{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Running them."}}"#,
                 r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","name":"Bash","kind":"execute","status":"pending","rawInput":{}}"#,
                 r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","title":"cargo test","rawInput":{"command":"cargo test"},"status":"in_progress","content":[{"type":"terminal","terminalId":"term1"}]}"#,
-                r#"{"sessionUpdate":"terminal_output_chunk","terminalId":"term1","data":"test result: ok.\n"}"#,
+                r#"{"sessionUpdate":"terminal_output_chunk","terminalId":"term1","data":"dGVzdCByZXN1bHQ6IG9rLgo="}"#,
                 r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}"#,
                 r#"{"sessionUpdate":"agent_message_chunk","messageId":"m2","content":{"type":"text","text":"All passed."}}"#,
                 r#"{"sessionUpdate":"agent_message","messageId":"m2","content":[{"type":"text","text":"All passed."}]}"#,
