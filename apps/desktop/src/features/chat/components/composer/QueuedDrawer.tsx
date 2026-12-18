@@ -42,8 +42,11 @@ function shortLabel(text: string): string {
 // turn — first token goes out next. Each has Send now (a ghost icon tool,
 // like the other row tools) and × to remove it. One whose send failed went
 // back to the head: its icon turns to an alert and its tooltip says why.
-// Always open: no `count`, so the drawer has no collapse handle. The
-// drawer's content row already lays the tokens out (wrapping, with a gap).
+// Like Astryx's own drawer (and the Attachments and Review comments ones
+// beside it) it starts open and collapses to an "N Queued messages" summary
+// through its `count`; it unmounts once the queue is empty, so the next
+// queue starts open again. The drawer's content row already lays the
+// tokens out (wrapping, with a gap).
 export default function QueuedDrawer({
   messages,
   onCancel,
@@ -54,7 +57,11 @@ export default function QueuedDrawer({
   onSendNow: (id: number) => void;
 }) {
   return (
-    <ChatComposerDrawer label="Queued" aria-label="Queued messages">
+    <ChatComposerDrawer
+      label="Queued messages"
+      count={messages.length}
+      aria-label="Queued messages"
+    >
       {messages.map((message) => (
         <Tooltip
           key={message.id}

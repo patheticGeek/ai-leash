@@ -11,7 +11,7 @@ import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import Markdown from "../../../../ui/Markdown";
-import { turnInset } from "./turnInset";
+import { rowIcon, turnInset } from "./turnInset";
 
 const styles = stylex.create({
   // A link on the line reads as part of it, in the muted text colour, until
@@ -97,10 +97,11 @@ export default function MessageLine({
     <VStack gap={1.5} width="100%" hAlign={isOutgoing ? "start" : "end"}>
       <HStack
         ref={rowRef}
-        gap={1}
+        gap={1.5}
         vAlign="center"
         // On the left the line starts at the turn's text edge, like its tool
-        // rows; the bubble under it keeps its own padding to the same edge.
+        // rows, and its icon sits in their status icons' column (`rowIcon`);
+        // the bubble under it keeps its own padding to the same edge.
         xstyle={[styles.row, isOutgoing && turnInset.inset]}
         onClick={clickable.onClick}
         onPointerDown={clickable.onPointerDown}
@@ -115,9 +116,11 @@ export default function MessageLine({
           icon={
             <Icon
               icon={isActive ? (isOpen ? ChevronDown : ChevronRight) : icon}
+              size="xsm"
               color={isActive ? "primary" : "secondary"}
             />
           }
+          xstyle={rowIcon.button}
           onClick={toggle}
           onFocus={(e) =>
             setIsFocused(e.currentTarget.matches(":focus-visible"))

@@ -1,10 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import {
   ChatComposer as AstryxChatComposer,
-  ChatComposerDrawer,
   ChatSendButton,
 } from "@astryxdesign/core/Chat";
-import { Token } from "@astryxdesign/core/Token";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
@@ -48,11 +46,11 @@ import { useSlashCommands } from "../../hooks/useSlashCommands";
 import ChatBanners from "../banners/ChatBanners";
 import type { ClaudeRateLimit } from "../banners/ClaudeRateLimitBanner";
 import type { TranscriptNoticesProps } from "../banners/TranscriptNotices";
-import AttachmentChips, { PendingThumbnail } from "../messages/AttachmentChips";
 import ElicitationPrompt from "../popovers/ElicitationPrompt";
 import MentionMenu from "../popovers/MentionMenu";
 import PermissionPrompt from "../popovers/PermissionPrompt";
 import SlashCommandMenu from "../popovers/SlashCommandMenu";
+import AttachmentsDrawer from "./AttachmentsDrawer";
 import ChatToolbar from "./ChatToolbar";
 import ComposerInput from "./ComposerInput";
 import ContextUsage from "./ContextUsage";
@@ -190,7 +188,7 @@ interface ChatComposerProps {
 // The whole bottom dock of a conversation, top to bottom: the banner stack
 // (`ChatBanners`), the Astryx `ChatComposer` — our textarea in its input
 // slot (with the `@` file picker, `MentionMenu`, above it), the attachments
-// (`AttachmentChips`), draft review comments (`ReviewDrawer`) and queued
+// (`AttachmentsDrawer`), draft review comments (`ReviewDrawer`) and queued
 // messages in its drawer, the attach button and pickers in its footer
 // and context usage beside Send —
 // or, while the agent is asking something, the permission / question prompt
@@ -575,25 +573,12 @@ export default function ChatComposer({
               attach.isDragOver ? (
                 <>
                   {(hasAttachments || attach.isDragOver) && (
-                    <ChatComposerDrawer
-                      label="Attachments"
-                      aria-label="Attachments"
-                    >
-                      <AttachmentChips
-                        attachments={attach.attachments}
-                        onRemove={attach.remove}
-                        isInDrawer
-                      />
-                      {attach.pending.map((p) => (
-                        <PendingThumbnail key={p.key} label={p.name} />
-                      ))}
-                      {attach.isDragOver && (
-                        <Token
-                          label="Drop to attach"
-                          icon={<Paperclip size={14} />}
-                        />
-                      )}
-                    </ChatComposerDrawer>
+                    <AttachmentsDrawer
+                      attachments={attach.attachments}
+                      pending={attach.pending}
+                      isDragOver={attach.isDragOver}
+                      onRemove={attach.remove}
+                    />
                   )}
                   {sessionId && hasReview && (
                     <ReviewDrawer

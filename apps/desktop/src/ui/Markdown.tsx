@@ -1,3 +1,4 @@
+import { ChatTokenizedText } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import {
@@ -412,7 +413,7 @@ interface MdNode {
   type: string;
   value?: string;
   children?: MdNode[];
-  data?: { hName: string; hProperties: InlineMention };
+  data?: { hName: string; hProperties: InlineMention | { command: string } };
 }
 
 // Remark step: the `@path` tokens in plain text (not code) that name one
@@ -445,10 +446,49 @@ function MentionBadge({ node }: { node?: { properties?: unknown } }) {
   return mention && render ? render(mention) : null;
 }
 
-// `mention` isn't an HTML tag, so it's outside `Components`' keys.
-const mentionComponents = {
+// Remark step: a message that opens with a slash command (`command`, e.g.
+// "/compact") gets that command as a `command` element, drawn by
+// `CommandToken`; only where the first paragraph's text starts with it, so
+// a "/compact" further on (or in code) stays text.
+function remarkLeadingCommand(command: string) {
+  return () => (tree: MdNode) => {
+    const paragraph = tree.children?.[0];
+    if (paragraph?.type !== "paragraph" || !paragraph.children) return;
+    const [first, ...others] = paragraph.children;
+    if (first?.type !== "text" || !first.value?.startsWith(command)) return;
+    const rest = first.value.slice(command.length);
+    paragraph.children = [
+      {
+        type: "command",
+        children: [],
+        data: { hName: "command", hProperties: { command } },
+      },
+      ...(rest ? [{ type: "text", value: rest }] : []),
+      ...others,
+    ];
+  };
+}
+
+// A leading slash command, highlighted the way Astryx highlights one in a
+// sent message: `ChatTokenizedText` with the command as its token, which
+// draws it as an inline Badge sized to the line.
+function CommandToken({ node }: { node?: { properties?: unknown } }) {
+  const command = (node?.properties as { command?: unknown } | undefined)
+    ?.command;
+  if (typeof command !== "string") return null;
+  return (
+    <ChatTokenizedText tokens={[{ value: command, label: command }]}>
+      {command}
+    </ChatTokenizedText>
+  );
+}
+
+// `mention` and `command` aren't HTML tags, so they're outside
+// `Components`' keys.
+const tokenComponents = {
   ...components,
   mention: MentionBadge,
+  command: CommandToken,
 } as Components;
 
 // A fenced ```ui block is rendered as rich UI (`UiBlock`, spec in
@@ -456,29 +496,38 @@ const mentionComponents = {
 // unclosed ```ui block shows a placeholder instead of its partial JSON.
 // `mentions`: a sent user message's attached paths, drawn inline as
 // badges (via `MentionBadgeContext`) where the text tags them.
+// `command`: the slash command a sent user message opens with ("/compact"),
+// highlighted as a token (`CommandToken`).
 // `isDocument`: a Markdown file's contents (the file viewer's Preview),
 // where a single newline is a soft wrap, not a line break.
 function Markdown({
   content,
   isStreaming = false,
   mentions,
+  command,
   isDocument = false,
 }: {
   content: string;
   isStreaming?: boolean;
   mentions?: readonly string[];
+  command?: string;
   isDocument?: boolean;
 }) {
   const source = useMemo(
     () => ({ content, isStreaming }),
     [content, isStreaming],
   );
-  // Memoized on `mentions` by the React Compiler (a sent message's list is
-  // stable while it's on screen).
+  // Memoized on `mentions` and `command` by the React Compiler (a sent
+  // message's list is stable while it's on screen).
+  const hasMentions = mentions !== undefined && mentions.length > 0;
   const plugins = isDocument
     ? documentPlugins
-    : mentions && mentions.length > 0
-      ? [...remarkPlugins, remarkMentions(mentions)]
+    : hasMentions || command
+      ? [
+          ...remarkPlugins,
+          ...(hasMentions ? [remarkMentions(mentions)] : []),
+          ...(command ? [remarkLeadingCommand(command)] : []),
+        ]
       : remarkPlugins;
   return (
     <div {...stylex.props(styles.root)}>
@@ -490,7 +539,7 @@ function Markdown({
               components={
                 plugins === remarkPlugins || plugins === documentPlugins
                   ? components
-                  : mentionComponents
+                  : tokenComponents
               }
             >
               {content}

@@ -157,7 +157,9 @@ prompt but not run, so you can review or edit it first.
 Thinking and tool activity are compact rows, so the conversation stays
 readable. Each row shows a status icon (a spinner while it runs, a check when
 done, a red mark when it failed), the tool's name and what it acted on — a
-file path, a command, a search. Click a row to open its detail: the thought
+file path, a command, a search. Every row, and the **Worked for** row, spans
+the transcript's width, so its hover highlight and its opened detail are the
+same width all the way down. Click a row to open its detail: the thought
 itself, or a tool's input and output. A failed tool call keeps its output
 (titled **Error**) available for inspection.
 
@@ -231,7 +233,9 @@ other chats (a task chat's message to the project chat or the other way
 round), notes another chat left, and sub-agents' results. Each is one line
 with no card or background, and none of its text shows until you open it:
 its icon in the muted text colour (an inbox, or a bot for a sub-agent),
-which turns into a white open/close chevron while you hover the line,
+the same size as a tool row's status icon and in the same column, so on the
+left these lines line up with the tool rows around them. It turns into a
+white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
 on its next turn without one being started) and the sender, **Task 42 ·
 *title*** or **Project chat**. The sender is a link in the same muted
@@ -794,9 +798,12 @@ transcript element, watches `selectionchange` (and scroll and resize) and
 measures the selection's range against that element and the composer's
 inset (`COMPOSER_INSET_VAR`). The transcript is virtualized, so rows scrolled
 far away unmount; a selection whose nodes go with them collapses, and the
-button goes with it. The button is a `secondary` `sm` Astryx `Button` with a
-`ButtonKbd` key hint, on an opaque popover-coloured backing (the frosted
-button alone is see-through over the transcript's text), in a fixed-position `useLayer` (top layer, so the
+button goes with it. The buttons are `secondary` `sm` Astryx `Button`s with a
+`ButtonKbd` key hint, joined in one Astryx `ButtonGroup` (both act on the
+same selection, which is what a group is for: one connected control, one Tab
+stop, arrow keys between them; `elevation="low"` gives its shadow), on an
+opaque popover-coloured backing (the frosted buttons alone are see-through
+over the transcript's text), in a fixed-position `useLayer` (top layer, so the
 transcript's overflow doesn't clip it), animated in and out with
 `useAnimator`; `mousedown` on it is prevented so the click keeps the
 selection and the focus. The text is taken when the selection settles, and
@@ -821,9 +828,11 @@ the stop takes effect.
 
 You can prepare another request while a turn is running. Select **Queue** to
 place it after the current turn (or press **Ctrl+Enter**). Queued messages
-show as chips at the top of the message box and are sent in order, one per
-turn. Each chip has **Send now** and **×** (remove). Hover a chip for the
-whole message.
+show as chips in a drawer at the top of the message box and are sent in
+order, one per turn. Each chip has **Send now** and **×** (remove). Hover a
+chip for the whole message. Click the drawer's handle to collapse it to a
+summary (**2 Queued messages**) and the summary to open it again, as with
+the attachments and review comments drawers.
 
 The queue belongs to the conversation and is kept by the backend, not the
 chat on screen. Switching to another chat, the board or Settings keeps it,
@@ -953,7 +962,10 @@ Downloads folder, attach it:
 
 Attached files show in the drawer at the top of the box before you send:
 images as thumbnails, other files as a chip with their name and size. Each
-has a remove button. You can send a message that has attachments and no
+has a remove button. The drawer collapses to a summary (**3 Attachments**)
+from the handle at its top and opens again from the summary (Astryx's
+`ChatComposerDrawer` with a `count`); dragging files over the dock opens it
+so the drop target shows. A new batch of attachments starts open. You can send a message that has attachments and no
 text. The same chips show under the sent message. Select an image to view it
 in a lightbox with zoom that steps through the message's images. The window
 dims, and the image shows at up to its natural size, within a box of
@@ -1194,6 +1206,14 @@ shortcuts or workflows. They appear in the same suggestions menu and in
 `/help`, with the description and argument hint supplied by the agent.
 Selecting one inserts it into the input; sending it passes the command and
 its arguments to that agent.
+
+A sent message that starts with a command (`/review 12`) shows the command
+highlighted as a small badge at the start of its bubble, the rest of the
+message as usual. That's Astryx's `ChatTokenizedText` with the command as
+its token, drawn inline by `Markdown`'s `command` prop
+(`remarkLeadingCommand`). Only a single word after the `/` counts
+(`LEADING_COMMAND` in `ChatEntryRenderer.tsx`), so a message starting with a
+path such as `/home/me/notes` isn't highlighted.
 
 The available list can change when an external agent connects or updates its
 session. Built-in commands take precedence when they have the same name.

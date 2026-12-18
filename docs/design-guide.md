@@ -363,14 +363,38 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   and the agent's text in a tooltip.
 - Centred one-line `SystemNotice`s are only for the chat's own state
   ("Conversation compacted", the system prompt).
+- One icon size down the transcript: a line's icon is the size of a
+  `ChatToolCalls` row's status icon — an `xsm` glyph in a `--spacing-4`
+  box, `--spacing-1-5` before the label (`rowIcon` in `turnInset.ts`) —
+  so message lines, follow events and notices line up with the tool rows.
+  An icon that is also a button (a message line's toggle) keeps its `sm`
+  `IconButton` hit area, pulled in to that column (`rowIcon.button`).
+- Every `ChatToolCalls` row (tool steps, **Worked for**) spans the
+  transcript's width (`turnInset.fullWidth`), not its content's, so hover
+  fills and opened details line up down the turn.
+- A sent message that starts with a slash command shows the command as an
+  Astryx `ChatTokenizedText` token (a neutral Badge), through `Markdown`'s
+  `command` prop; don't hand-roll a highlight.
+
+### Composer drawers
+
+- What sits above the message box (attachments, review comments, queued
+  messages) is one Astryx `ChatComposerDrawer` each, with `count` and a
+  plural `label`, so it collapses to Astryx's own "N Label" summary and
+  bar handle. Never a hand-made header or toggle. The state lives in the
+  drawer's component, which mounts only while it has items, so a new batch
+  starts open; something that must be seen (the attachments' drop target
+  during a drag) forces it open through `isCollapsed`.
 
 ### Floating controls
 
 - An action on a text selection (the transcript's **Quote**, and **Side
   chat** beside it) is a small `secondary` `sm` button with its key
-  (`ButtonKbd`); several sit in one row (`HStack gap={1}`) on an opaque
-  `popover`-coloured backing of that row's shape with `--shadow-low` (the frosted
-  button alone lets the text behind it show through), floating just above the selection (below when there's no room) in a
+  (`ButtonKbd`); several acting on the same thing join in one Astryx
+  `ButtonGroup` (`size="sm"`, `elevation="low"` for its shadow and corners,
+  a `label` naming what they act on) on an opaque `popover`-coloured
+  backing (the frosted buttons alone let the text behind them show
+  through), floating just above the selection (below when there's no room) in a
   fixed `useLayer`. It shows when the mouse is let go, not mid-drag, follows
   the selection on scroll and leaves when the selection clears, scrolls
   away or on Esc. It keeps the selection and focus (`mousedown` prevented).

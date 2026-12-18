@@ -50,11 +50,16 @@ function InfoRow({ content }: { content: string }) {
   const [head, ...rest] = content.trim().split("\n");
   const body = rest.join("\n").trim();
   return (
-    <SystemNotice icon={<Icon icon={Info} size="sm" />} label={head ?? ""}>
+    <SystemNotice icon={<Icon icon={Info} size="xsm" />} label={head ?? ""}>
       {body ? <Markdown content={body} /> : undefined}
     </SystemNotice>
   );
 }
+
+// The slash command a user message opens with ("/compact", "/review 12" →
+// "/compact", "/review"), for `Markdown` to highlight. One path segment
+// only, so a message that starts with a path ("/home/me/x") isn't one.
+const LEADING_COMMAND = /^\/[A-Za-z][\w:-]*(?=\s|$)/;
 
 function renderMentionBadge(mention: InlineMention) {
   return <MentionToken mention={mention} isInline />;
@@ -164,7 +169,11 @@ function ChatEntryRenderer({
       return (
         <ChatMessageBubble metadata={footer}>
           <MentionBadgeContext.Provider value={renderMentionBadge}>
-            <Markdown content={entry.content} mentions={entry.mentions} />
+            <Markdown
+              content={entry.content}
+              mentions={entry.mentions}
+              command={LEADING_COMMAND.exec(entry.content)?.[0]}
+            />
           </MentionBadgeContext.Provider>
           {chips.length > 0 && <MentionChips mentions={chips} />}
           {entry.attachments && entry.attachments.length > 0 && (
@@ -203,7 +212,10 @@ function ChatEntryRenderer({
 
   const call = toolCallFor(entry, index, isLast);
   return call ? (
-    <ChatToolCalls calls={[call]} xstyle={turnInset.inset} />
+    <ChatToolCalls
+      calls={[call]}
+      xstyle={[turnInset.inset, turnInset.fullWidth]}
+    />
   ) : null;
 }
 

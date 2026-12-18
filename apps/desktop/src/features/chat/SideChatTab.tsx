@@ -139,7 +139,7 @@ export default function SideChatTab({ tab }: { tab: WorkspaceTab }) {
       sideChat
       leading={
         <ChatSystemMessage
-          icon={<Icon icon={MessagesSquare} size="sm" color="secondary" />}
+          icon={<Icon icon={MessagesSquare} size="xsm" color="secondary" />}
         >
           {`Side chat for ${which}`}
         </ChatSystemMessage>

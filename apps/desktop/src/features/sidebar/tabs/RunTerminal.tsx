@@ -20,13 +20,19 @@ import { terminalStyles, terminalTheme } from "../../../lib/terminalTheme";
 // the terminal and attaches to it, and a finished run still shows its
 // output (see `attachRunOutput` for how the snapshot and live chunks are
 // stitched together without gaps or repeats). Typing and resizing reach the
-// process only while `livePtyId` is set (it's running).
+// process only while `livePtyId` is set (it's running). `command`, when
+// given, is echoed as the first line, like a shell prompt's (`$ npm test`),
+// so the tab says what was run above its output; it's written here, not
+// into the run's buffer, so what the agent reads back stays the output
+// alone.
 export default function RunTerminal({
   runId,
   livePtyId,
+  command,
 }: {
   runId: string | null;
   livePtyId: string | null;
+  command?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -85,10 +91,12 @@ export default function RunTerminal({
     if (!term) return;
     term.reset();
     if (!runId) return;
+    // A dimmed `$`, then the command in the normal text colour.
+    if (command) term.write(`\x1b[2m$\x1b[22m ${command}\r\n`);
     const detach = attachRunOutput(runId, (bytes) => term.write(bytes));
     refitRef.current?.();
     return detach;
-  }, [runId]);
+  }, [runId, command]);
 
   // A process that just started gets the terminal's real size.
   useEffect(() => {
