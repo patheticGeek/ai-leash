@@ -42,23 +42,25 @@ packaging/        Arch Linux package (PKGBUILD, tarball script)
 ## Commands
 
 Run from the repo root. The root `package.json` only holds workspace-wide
-tooling (Biome, lefthook, lint-staged) and scripts that delegate to an app
-with `pnpm --filter`; each app's own scripts live in its `package.json`.
+tooling (Biome, and lefthook, whose pre-commit hook in `lefthook.yml` runs
+Biome and rustfmt on the staged files and clippy on Rust changes) and
+scripts that run across the whole workspace; each app's own scripts live
+in its `package.json` and run with `pnpm --filter <package> <script>` (or
+from the app's folder).
 
 ```bash
 pnpm install          # deps for the whole workspace (apps/*, packages/*)
-pnpm tauri dev        # desktop app, hot reload
-pnpm tauri build      # installer/bundle
-pnpm typecheck        # frontend typecheck (tsc --noEmit)
-pnpm lint             # biome, whole repo
-pnpm test             # vitest
-pnpm check:compiler   # list components/hooks the React Compiler skips (must be none)
-pnpm docs             # docs site dev server
-cd apps/desktop/src-tauri && cargo check && cargo test   # backend
+pnpm lint             # biome, whole repo (pnpm lint:fix to fix and format)
+pnpm typecheck        # every package's typecheck (tsc --noEmit)
+pnpm test             # every package's tests (vitest)
+pnpm build            # every package's build (desktop frontend, docs site)
 
-# run any app script directly
-pnpm --filter @ai-leash/desktop <script>
-pnpm --filter @ai-leash/docs <script>
+pnpm --filter @ai-leash/desktop tauri dev        # desktop app, hot reload
+pnpm --filter @ai-leash/desktop tauri build      # installer/bundle
+pnpm --filter @ai-leash/desktop check:compiler   # components/hooks the React Compiler skips (must be none)
+pnpm --filter @ai-leash/desktop storybook        # src/ui stories
+pnpm --filter @ai-leash/docs dev                 # docs site dev server
+cd apps/desktop/src-tauri && cargo check && cargo test   # backend
 ```
 
 ## Conventions

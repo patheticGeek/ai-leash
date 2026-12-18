@@ -6,8 +6,9 @@ deployed to GitHub Pages by `.github/workflows/docs.yml`. The repo root's
 content is generated. Paths here are relative to `apps/docs/`.
 
 ```bash
-pnpm dev     # http://localhost:3000 (or `pnpm docs` from the repo root)
+pnpm dev     # http://localhost:3000
 pnpm build   # static export to out/
+# from the repo root: pnpm --filter @ai-leash/docs dev (or build)
 ```
 
 ## Conventions
