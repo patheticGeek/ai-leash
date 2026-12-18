@@ -22,6 +22,7 @@ import { useVirtualRows } from "@/hooks/useVirtualRows";
 import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import type { PanelEntry } from "../../chatStreams";
+import { chatWidthStyles } from "../../chatWidth.stylex";
 import {
   type ActivityItem,
   groupActivity,
@@ -38,11 +39,6 @@ import SystemPromptRow from "./SystemPromptRow";
 import TranscriptState from "./TranscriptState";
 import WorkingForIndicator from "./WorkingForIndicator";
 import WorkSummary from "./WorkSummary";
-
-// The transcript column's width: `ChatLayout`'s at `density="spacious"`,
-// the ai-chat template's layout density.
-// The messages themselves stay at `ChatMessageList`'s balanced density.
-const COLUMN_WIDTH = 800;
 
 // Each chat's measured row heights, by row key, kept across switches (and
 // for chats not open): reopening a chat then lays its unrendered rows out
@@ -147,7 +143,6 @@ const styles = stylex.create({
   },
   column: {
     width: "100%",
-    maxWidth: COLUMN_WIDTH,
     minHeight: "100%",
     // A flex item of the viewport: without this it would shrink to the
     // viewport's height and overflow it, so its box (which
@@ -157,9 +152,6 @@ const styles = stylex.create({
     // The app's chrome is unselectable (`index.css`); a transcript is
     // something you copy from.
     userSelect: "text",
-  },
-  columnWide: {
-    maxWidth: "none",
   },
   // A fade at the top edge (under the tab strip) while there's more
   // transcript scrolled away above: the surface colour to transparent, the
@@ -318,6 +310,7 @@ export default function ChatEntryList({
   cacheKey,
 }: ChatEntryListProps) {
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
+  const transcriptWidth = usePreference("transcriptWidth");
   const { copy, copiedKey: copiedIndex } = useCopyToClipboard<number>();
   // Stable callbacks for the `memo`'d rows (`ChatEntryRenderer`): a new
   // closure per render would re-render every row on every streamed chunk.
@@ -435,6 +428,8 @@ export default function ChatEntryList({
   }, [leading, systemPrompt, rows, sending, workingInLastRow]);
 
   const density = isCompact ? "compact" : "balanced";
+  // Row heights measured at one width aren't valid at another.
+  const widthKey = isCompact ? "compact" : transcriptWidth;
   const [gap, setGap] = useState(() => listGaps[density] ?? GAP_GUESS);
   const [heights] = useState(() => heightsFor(cacheKey));
   const {
@@ -444,9 +439,10 @@ export default function ChatEntryList({
     measureRow,
   } = useVirtualRows(viewportRef, {
     count: slots.length,
-    getItemKey: (i) => slots[i].key,
+    getItemKey: (i) => `${widthKey}:${slots[i].key}`,
     estimateSize: (i) =>
-      heights.get(slots[i].key) ?? estimateSlot(slots[i], entries),
+      heights.get(`${widthKey}:${slots[i].key}`) ??
+      estimateSlot(slots[i], entries),
     gap,
     onMeasured: (key, size) => heights.set(key, size),
   });
@@ -549,7 +545,11 @@ export default function ChatEntryList({
       >
         <VStack
           ref={contentRef}
-          xstyle={[styles.column, isCompact && styles.columnWide, styles.inset]}
+          xstyle={[
+            styles.column,
+            chatWidthStyles[isCompact ? "full" : transcriptWidth],
+            styles.inset,
+          ]}
         >
           <ChatMessageList
             // Balanced, `ChatMessageList`'s default and what the ai-chat

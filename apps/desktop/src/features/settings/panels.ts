@@ -19,6 +19,7 @@ import {
   Lightbulb,
   ListCollapse,
   MessagesSquare,
+  MoveHorizontal,
   MoveVertical,
   NotebookPen,
   ScrollText,
@@ -174,6 +175,13 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "chat",
     icon: Keyboard,
     keywords: "send enter shortcut",
+  },
+  {
+    title: "Max transcript width",
+    description: "Choose how wide the transcript and message box can grow",
+    panel: "chat",
+    icon: MoveHorizontal,
+    keywords: "chat messages layout full wide",
   },
   {
     title: "Collapse finished turns",

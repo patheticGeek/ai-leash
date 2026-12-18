@@ -30,6 +30,7 @@ import {
   relativePath,
   reviewMentions,
 } from "../../../review/reviewComments";
+import { chatWidthStyles } from "../../chatWidth.stylex";
 import { useAttachments } from "../../hooks/useAttachments";
 import { useChatInput } from "../../hooks/useChatInput";
 import type { ChatSession } from "../../hooks/useChatSession";
@@ -57,10 +58,6 @@ import ComposerInput from "./ComposerInput";
 import ContextUsage from "./ContextUsage";
 import CheckoutBar, { type CheckoutBarProps } from "./checkout/CheckoutBar";
 import QueuedDrawer from "./QueuedDrawer";
-
-// The transcript column's width (`ChatEntryList`'s `COLUMN_WIDTH`), so the
-// dock lines up with the messages above it.
-const COLUMN_WIDTH = 800;
 
 const styles = stylex.create({
   dock: {
@@ -112,7 +109,6 @@ const styles = stylex.create({
     "::before": { insetBlockStart: 0 },
   },
   column: {
-    maxWidth: COLUMN_WIDTH,
     marginInline: "auto",
   },
   compact: {
@@ -223,6 +219,7 @@ export default function ChatComposer({
   onQuoteInserted,
 }: ChatComposerProps) {
   const composeMode = usePreference("composeMode");
+  const transcriptWidth = usePreference("transcriptWidth");
   const dockRef = useElementHeight<HTMLDivElement>(onHeightChange);
   // What the slash menu anchors to: the composer's frame.
   const composerRef = useRef<HTMLDivElement>(null);
@@ -540,6 +537,7 @@ export default function ChatComposer({
         styles.dock,
         floating && styles.floating,
         compact ? styles.compact : styles.column,
+        chatWidthStyles[compact ? "full" : transcriptWidth],
       ]}
     >
       <ChatBanners

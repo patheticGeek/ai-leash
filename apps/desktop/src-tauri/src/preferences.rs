@@ -27,6 +27,8 @@ pub struct Preferences {
     pub compose_mode: bool,
     /// Most lines the chat box grows to before it scrolls.
     pub composer_max_rows: u32,
+    /// Maximum width of the transcript column.
+    pub transcript_width: String,
     /// Folds a finished turn's thinking/tool calls/intermediate text into
     /// one "Worked for" row above its final reply.
     pub collapse_finished_turns: bool,
@@ -113,12 +115,14 @@ pub const DEFAULT_WATCHER_EXCLUDE: &[&str] = &[
 
 pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
 pub const SIDEBAR_LAYOUTS: &[&str] = &["project", "flat"];
+pub const TRANSCRIPT_WIDTHS: &[&str] = &["default", "lg", "xl", "full"];
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             compose_mode: false,
             composer_max_rows: 6,
+            transcript_width: "default".to_string(),
             collapse_finished_turns: true,
             show_new_thread_hints: true,
             onboarding_done: false,
@@ -247,6 +251,9 @@ impl Preferences {
         }
         if !SIDEBAR_LAYOUTS.contains(&self.sidebar_layout.as_str()) {
             self.sidebar_layout = defaults.sidebar_layout;
+        }
+        if !TRANSCRIPT_WIDTHS.contains(&self.transcript_width.as_str()) {
+            self.transcript_width = defaults.transcript_width;
         }
         // Trimmed, blank lines dropped, each pattern once.
         let mut seen = std::collections::HashSet::new();
@@ -396,6 +403,25 @@ mod tests {
             .merged(json!({ "sidebarLayout": "flat" }))
             .unwrap();
         assert_eq!(flat.sidebar_layout, "flat");
+    }
+
+    #[test]
+    fn transcript_width_defaults_and_round_trips_supported_choices() {
+        let old_file: Preferences = serde_json::from_str("{}").unwrap();
+        assert_eq!(old_file.transcript_width, "default");
+        for width in TRANSCRIPT_WIDTHS {
+            let next = old_file
+                .merged(json!({ "transcriptWidth": width }))
+                .unwrap();
+            let saved = serde_json::to_string(&next).unwrap();
+            let restored: Preferences = serde_json::from_str(&saved).unwrap();
+            assert_eq!(restored.transcript_width, *width);
+        }
+        let invalid = old_file
+            .merged(json!({ "transcriptWidth": "extra" }))
+            .unwrap();
+        assert_eq!(invalid.transcript_width, "default");
+        assert!(old_file.merged(json!({ "transcriptWidth": 1024 })).is_err());
     }
 
     #[test]
