@@ -68,6 +68,12 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   back. The one `className` left is react-markdown's `language-*` class
   on fenced code in `ui/Markdown.tsx`, which `CodeBlock` reads (it isn't
   styling).
+- The ASTRYX block at the end of this file is Astryx's agent docs. Refresh
+  it with `pnpm exec astryx init --features agents --agent-docs-path
+  AGENTS.md`, run here: without `--agent-docs-path`, init also writes a
+  `GEMINI.md` that imports `AGENTS.md`, and we keep no `GEMINI.md` files.
+  `pnpm exec astryx upgrade --apply` refreshes the agent docs too; delete
+  any `GEMINI.md` it leaves.
 - **Styling is component props first, then StyleX** (`xstyle` /
   `stylex.create`) with Astryx tokens from
   `@astryxdesign/core/theme/tokens.stylex` (`colorVars`, `spacingVars`,
