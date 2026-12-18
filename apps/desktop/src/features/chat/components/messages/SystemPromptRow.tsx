@@ -12,7 +12,7 @@ export default function SystemPromptRow({
 }) {
   return (
     <SystemNotice
-      icon={<Icon icon={FileText} size="sm" />}
+      icon={<Icon icon={FileText} size="xsm" />}
       label="System prompt"
     >
       <CodeBlock

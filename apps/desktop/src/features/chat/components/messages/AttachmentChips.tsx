@@ -18,6 +18,7 @@ import {
 import {
   type MouseEvent,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -211,6 +212,8 @@ function FileChip({
   );
   const open = (reveal: boolean) =>
     void api.openAttachment(attachment.id, reveal).catch(() => {});
+  // Whether the menu was open when the current press began (see below).
+  const wasOpenAtPress = useRef(false);
   return (
     <Tooltip content={details(attachment)} delay={400}>
       <DropdownMenu
@@ -229,10 +232,34 @@ function FileChip({
             onClick: () => open(true),
           },
         ]}
-        renderTrigger={({ onClick, ...props }) => (
+        // The menu would open on press and keep the release from light-
+        // dismissing it by making the trigger its `popovertarget` for the
+        // press. That only works on a <button>, and a Token's root is a
+        // <span> (its real button is invisible inside), so the release
+        // closed the menu it had just opened. Instead the chip opens it
+        // after its click has been fully handled (a task later), when no
+        // engine's light dismiss is still to run. A press on the chip of
+        // an open menu has already light-dismissed it, so that click
+        // doesn't reopen it.
+        renderTrigger={({
+          onClick,
+          onPointerDown: _pressOpen,
+          onClickCapture: _pressHold,
+          ...props
+        }) => (
           <Token
             {...props}
-            onClick={(e) => onClick?.(e as MouseEvent<HTMLElement>)}
+            onPointerDown={() => {
+              wasOpenAtPress.current = props["aria-expanded"];
+            }}
+            onClick={(e) => {
+              if (wasOpenAtPress.current) {
+                wasOpenAtPress.current = false;
+                return;
+              }
+              const click = e as MouseEvent<HTMLElement>;
+              window.setTimeout(() => onClick(click), 0);
+            }}
             size="sm"
             color={warning ? "yellow" : "default"}
             label={`${attachment.name} · ${formatBytes(attachment.size)}`}

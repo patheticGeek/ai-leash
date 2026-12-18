@@ -73,7 +73,7 @@ function ActivityGroup({ steps, indices, endsTranscript }: ActivityGroupProps) {
           <ChatToolCalls
             key={i}
             calls={[call]}
-            xstyle={[turnInset.inset, styles.row]}
+            xstyle={[turnInset.inset, turnInset.fullWidth, styles.row]}
           />
         ) : null;
       })}

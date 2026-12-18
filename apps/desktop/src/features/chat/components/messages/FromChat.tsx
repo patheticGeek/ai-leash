@@ -9,6 +9,7 @@ import { taskLabel } from "../../../../lib/taskLabel";
 import type { FollowNotice } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import MessageLine, { LineLink } from "./MessageLine";
+import { rowIcon } from "./turnInset";
 
 interface ChatSource {
   /** The whole name: "Task 42 · Fix login", "Project chat", a chat's title. */
@@ -106,8 +107,10 @@ export function FollowEventRow({
   const { label, icon } = FOLLOW_EVENTS[notice];
   return (
     <HStack hAlign="end" width="100%">
-      <HStack gap={1} vAlign="center" xstyle={styles.followRow}>
-        <Icon icon={icon} size="sm" color="secondary" />
+      <HStack gap={1.5} vAlign="center" xstyle={styles.followRow}>
+        <HStack hAlign="center" vAlign="center" xstyle={rowIcon.box}>
+          <Icon icon={icon} size="xsm" color="secondary" />
+        </HStack>
         <Tooltip content={content} hasHoverIndication={false}>
           <Text
             type="supporting"

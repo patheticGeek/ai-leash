@@ -47,7 +47,7 @@ export default function WorkSummary({
   const summary = activitySummary(steps);
   return (
     <ChatToolCalls
-      xstyle={turnInset.inset}
+      xstyle={[turnInset.inset, turnInset.fullWidth]}
       calls={[
         {
           key: `work-${firstIndex}`,

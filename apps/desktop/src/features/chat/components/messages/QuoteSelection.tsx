@@ -1,14 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
+import { ButtonGroup } from "@astryxdesign/core/ButtonGroup";
 import { useAnimator } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useLayer } from "@astryxdesign/core/Layer";
-import {
-  colorVars,
-  radiusVars,
-  shadowVars,
-  spacingVars,
-} from "@astryxdesign/core/theme/tokens.stylex";
+import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { MessagesSquare, TextQuote } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -24,13 +19,11 @@ const styles = stylex.create({
     transform: `translate(-50%, calc(-100% - ${spacingVars["--spacing-2"]}))`,
   },
   below: { transform: `translate(-50%, ${spacingVars["--spacing-2"]})` },
-  // It floats over the transcript's text, so the frosted button sits on an
-  // opaque popover-coloured backing of its own shape: text behind it
-  // mustn't show through.
+  // It floats over the transcript's text, so the frosted buttons sit on an
+  // opaque popover-coloured backing: text behind them mustn't show through.
+  // The group's `elevation="low"` gives it the shadow and its outer corners.
   backing: {
     backgroundColor: colorVars["--color-background-popover"],
-    borderRadius: radiusVars["--radius-element"],
-    boxShadow: shadowVars["--shadow-low"],
   },
 });
 
@@ -99,6 +92,9 @@ function measure(root: HTMLElement, button: HTMLElement | null): Spot | null {
 // follows the selection as the transcript scrolls, and goes when the
 // selection is cleared, scrolls out of view (or its rows are virtualized
 // away, which clears it) or on Esc. `R` quotes too (`quoteSelection`).
+// The buttons are one Astryx `ButtonGroup`: related actions on the same
+// object (the selected text) are what it's for, so they read as one
+// connected control and take one Tab stop, arrow keys moving between them.
 export default function QuoteSelection({
   root,
   onQuote,
@@ -109,7 +105,7 @@ export default function QuoteSelection({
   onSideChat?: (text: string) => void;
 }) {
   const { show, hide, render } = useLayer({ mode: "fixed" });
-  const boxRef = useRef<HTMLElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const animator = useAnimator(boxRef);
   // The last spot stays while the button animates out.
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -198,7 +194,13 @@ export default function QuoteSelection({
 
   if (!spot) return null;
   return render(
-    <HStack ref={boxRef} gap={1} xstyle={styles.backing}>
+    <ButtonGroup
+      ref={boxRef}
+      label="Selected text"
+      size="sm"
+      elevation="low"
+      xstyle={styles.backing}
+    >
       <Button
         variant="secondary"
         size="sm"
@@ -220,7 +222,7 @@ export default function QuoteSelection({
           onClick={sideChat}
         />
       )}
-    </HStack>,
+    </ButtonGroup>,
     {
       x: spot.x,
       y: spot.y,

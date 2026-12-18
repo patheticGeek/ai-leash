@@ -1,8 +1,11 @@
 import { useChatComposerContext } from "@astryxdesign/core/Chat";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { Stack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import {
+  colorVars,
+  radiusVars,
   spacingVars,
   typeScaleVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
@@ -12,16 +15,37 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
   type RefObject,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { COMPOSER_MIN_ROWS, usePreference } from "@/data/preferences";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 
 const styles = stylex.create({
-  // Anchors the `/` hint; the field fills it as it filled the slot.
-  field: { position: "relative", width: "100%" },
+  // Anchors the `/` hint; the field fills it as it filled the slot. Its own
+  // stacking context, so the command highlight can sit under the textarea
+  // (`zIndex: -1`) without dropping behind the composer's surface.
+  field: { position: "relative", width: "100%", isolation: "isolate" },
+  // The command highlight (`CommandHighlight`): the command's text,
+  // transparent, on the neutral Badge fill of the transcript's command
+  // token, under the textarea's own glyphs. Padded a step past the text
+  // each side, the margin taking the padding back so the text lines up.
+  command: {
+    position: "absolute",
+    insetBlockStart: 0,
+    insetInlineStart: 0,
+    zIndex: -1,
+    color: "transparent",
+    backgroundColor: colorVars["--color-neutral"],
+    borderRadius: radiusVars["--radius-full"],
+    paddingInline: spacingVars["--spacing-1"],
+    marginInlineStart: `calc(-1 * ${spacingVars["--spacing-1"]})`,
+    whiteSpace: "pre",
+    pointerEvents: "none",
+  },
   // The `/` hint (GitHub's search field style): at the end of the first
   // line, centred in the same --spacing-8 band as the text (see
   // `bareControl`), over the field so it never moves the layout, and
@@ -90,6 +114,63 @@ function useAutoGrow(
   }, [ref, value, minRows, maxRows]);
 }
 
+// A highlight under the slash command the box starts with, like the token
+// a sent message shows it as. A textarea can't style part of its text, so
+// this is a copy of the command's text, transparent, on a fill, laid under
+// the textarea's first line: it takes the textarea's font, and its
+// position follows the textarea's text origin and scroll. Both are
+// measurements written to the element, like `useAutoGrow`'s height.
+function CommandHighlight({
+  command,
+  textareaRef,
+}: {
+  command: string;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    const el = ref.current;
+    const host = el?.parentElement;
+    if (!textarea || !el || !host) return;
+    const place = () => {
+      const cs = getComputedStyle(textarea);
+      el.style.font = cs.font;
+      el.style.letterSpacing = cs.letterSpacing;
+      const box = textarea.getBoundingClientRect();
+      const origin = host.getBoundingClientRect();
+      const x =
+        box.left -
+        origin.left +
+        textarea.clientLeft +
+        parseFloat(cs.paddingLeft);
+      const y =
+        box.top -
+        origin.top +
+        textarea.clientTop +
+        parseFloat(cs.paddingTop) -
+        textarea.scrollTop;
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      // Scrolled past the first line: nothing to mark.
+      el.style.visibility = textarea.scrollTop > 0 ? "hidden" : "visible";
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(textarea);
+    resize.observe(host);
+    textarea.addEventListener("scroll", place, { passive: true });
+    return () => {
+      resize.disconnect();
+      textarea.removeEventListener("scroll", place);
+    };
+  }, [textareaRef]);
+  return (
+    <Text ref={ref} aria-hidden xstyle={styles.command}>
+      {command}
+    </Text>
+  );
+}
+
 // The message field in `ChatComposer`'s input slot: a plain textarea (the
 // Astryx composer's custom-input contract — `useChatComposerContext`) rather
 // than the stock token input, because the keys are ours: Enter / Ctrl+Enter
@@ -97,7 +178,9 @@ function useAutoGrow(
 // arrows,
 // and "!" for shell mode (which shows a terminal icon at the start). While
 // it's empty and unfocused it shows the `/` key that focuses it
-// (`focusComposer`) at its end.
+// (`focusComposer`) at its end. `command`: the slash command the text
+// starts with, when it's one of the chat's (`leadingCommand`), highlighted
+// in place (`CommandHighlight`).
 export default function ComposerInput({
   value,
   onChange,
@@ -105,6 +188,7 @@ export default function ComposerInput({
   onPaste,
   textareaRef,
   shellMode,
+  command,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -113,6 +197,7 @@ export default function ComposerInput({
   onPaste: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   shellMode: boolean;
+  command: string | null;
 }) {
   const composeMode = usePreference("composeMode");
   const composerMaxRows = usePreference("composerMaxRows");
@@ -131,6 +216,9 @@ export default function ComposerInput({
 
   return (
     <Stack xstyle={styles.field}>
+      {command && (
+        <CommandHighlight command={command} textareaRef={textareaRef} />
+      )}
       <TextArea
         ref={textareaRef}
         label="Message"

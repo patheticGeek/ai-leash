@@ -1,7 +1,7 @@
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Info } from "lucide-react";
-import { memo } from "react";
+import { memo, useContext } from "react";
 import {
   type InlineMention,
   splitInlineMentions,
@@ -14,6 +14,7 @@ import {
   isSubAgentResult,
   isSubAgentSpawn,
 } from "../../entryGrouping";
+import { leadingCommand, SlashCommandsContext } from "../../slashCommands";
 import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
@@ -50,7 +51,7 @@ function InfoRow({ content }: { content: string }) {
   const [head, ...rest] = content.trim().split("\n");
   const body = rest.join("\n").trim();
   return (
-    <SystemNotice icon={<Icon icon={Info} size="sm" />} label={head ?? ""}>
+    <SystemNotice icon={<Icon icon={Info} size="xsm" />} label={head ?? ""}>
       {body ? <Markdown content={body} /> : undefined}
     </SystemNotice>
   );
@@ -110,6 +111,9 @@ function ChatEntryRenderer({
   showFooter,
   allowRetry,
 }: ChatEntryRendererProps) {
+  // The chat's commands: a user message that opens with one shows it
+  // highlighted (`leadingCommand`).
+  const commands = useContext(SlashCommandsContext);
   if (entry.kind === "info") return <InfoRow content={entry.content} />;
 
   if (entry.kind === "note" && entry.notice) {
@@ -164,7 +168,11 @@ function ChatEntryRenderer({
       return (
         <ChatMessageBubble metadata={footer}>
           <MentionBadgeContext.Provider value={renderMentionBadge}>
-            <Markdown content={entry.content} mentions={entry.mentions} />
+            <Markdown
+              content={entry.content}
+              mentions={entry.mentions}
+              command={leadingCommand(entry.content, commands) ?? undefined}
+            />
           </MentionBadgeContext.Provider>
           {chips.length > 0 && <MentionChips mentions={chips} />}
           {entry.attachments && entry.attachments.length > 0 && (
@@ -203,7 +211,10 @@ function ChatEntryRenderer({
 
   const call = toolCallFor(entry, index, isLast);
   return call ? (
-    <ChatToolCalls calls={[call]} xstyle={turnInset.inset} />
+    <ChatToolCalls
+      calls={[call]}
+      xstyle={[turnInset.inset, turnInset.fullWidth]}
+    />
   ) : null;
 }
 

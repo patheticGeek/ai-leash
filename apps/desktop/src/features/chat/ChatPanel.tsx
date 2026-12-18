@@ -33,6 +33,7 @@ import { useChatSession } from "./hooks/useChatSession";
 import { useChatStream } from "./hooks/useChatStream";
 import { useConversationTask } from "./hooks/useConversationTask";
 import { useTurnDurations } from "./hooks/useTurnDurations";
+import { availableCommands, SlashCommandsContext } from "./slashCommands";
 
 const styles = stylex.create({
   // The floating composer is positioned against this, so it's as wide as
@@ -58,8 +59,10 @@ const styles = stylex.create({
 // The composer's last measured height, carried across remounts (one per
 // conversation switch — `TabContentHost`'s `viewEpoch` key) so the transcript's first
 // paint already leaves the right room for it, instead of starting at 0 and
-// shifting the messages once it's measured.
-let lastComposerHeight = 0;
+// shifting the messages once it's measured. One per composer size: the main
+// chat and a side chat (`compact`) are on screen together with composers of
+// different heights, and sharing one value let each set the other's room.
+const lastComposerHeight = { regular: 0, compact: 0 };
 
 export default function ChatPanel({
   sessionId,
@@ -146,16 +149,27 @@ export default function ChatPanel({
   // `ChatEntryList` reads, not kept as state: the composer resizes as you
   // type, and each change re-rendered the whole transcript.
   const transcriptRef = useRef<HTMLDivElement>(null);
-  const setComposerHeight = useCallback((height: number) => {
-    lastComposerHeight = height;
-    transcriptRef.current?.style.setProperty(COMPOSER_INSET_VAR, `${height}px`);
-  }, []);
+  const composerKind = compact ? "compact" : "regular";
+  // This panel's own composer height, re-applied after every render (a
+  // re-mounted transcript element starts without the variable).
+  const composerHeight = useRef(lastComposerHeight[composerKind]);
+  const setComposerHeight = useCallback(
+    (height: number) => {
+      composerHeight.current = height;
+      lastComposerHeight[composerKind] = height;
+      transcriptRef.current?.style.setProperty(
+        COMPOSER_INSET_VAR,
+        `${height}px`,
+      );
+    },
+    [composerKind],
+  );
   // The first paint leaves room for the last measured composer, before this
   // one measures itself.
   useLayoutEffect(() => {
     transcriptRef.current?.style.setProperty(
       COMPOSER_INSET_VAR,
-      `${lastComposerHeight}px`,
+      `${composerHeight.current}px`,
     );
   });
   // Initialized from the global (backend-driven) state so a session that's
@@ -203,6 +217,12 @@ export default function ChatPanel({
   const { backend, backendConfig } = session;
 
   const { reconnect } = useBackendWarmup(sessionId, backend);
+  // This chat's commands, so its sent messages that ran one show it
+  // highlighted (`SlashCommandsContext`).
+  const slashCommands = availableCommands(
+    backend.caps.compaction,
+    session.agentCommands,
+  );
   const retryAcpSession = () => {
     clearAcpRestoreFailed();
     reconnect();
@@ -456,22 +476,24 @@ export default function ChatPanel({
         ) : (
           <VStack ref={transcriptRef} xstyle={styles.transcript}>
             <UiSendContext.Provider value={uiSend}>
-              <ChatEntryList
-                cacheKey={sessionId ?? undefined}
-                entries={entries}
-                leading={leading}
-                emptyState={emptyState}
-                systemPrompt={systemPrompt}
-                historyLoaded={historyLoaded}
-                historyError={historyError}
-                onReloadHistory={reloadHistory}
-                sending={sending}
-                allowRetry={backend.caps.retry}
-                turnDurations={turnDurations}
-                replyStartedAt={replyStartedAt}
-                onRetry={retry}
-                isCompact={compact}
-              />
+              <SlashCommandsContext.Provider value={slashCommands}>
+                <ChatEntryList
+                  cacheKey={sessionId ?? undefined}
+                  entries={entries}
+                  leading={leading}
+                  emptyState={emptyState}
+                  systemPrompt={systemPrompt}
+                  historyLoaded={historyLoaded}
+                  historyError={historyError}
+                  onReloadHistory={reloadHistory}
+                  sending={sending}
+                  allowRetry={backend.caps.retry}
+                  turnDurations={turnDurations}
+                  replyStartedAt={replyStartedAt}
+                  onRetry={retry}
+                  isCompact={compact}
+                />
+              </SlashCommandsContext.Provider>
             </UiSendContext.Provider>
             <QuoteSelection
               root={transcriptRef}

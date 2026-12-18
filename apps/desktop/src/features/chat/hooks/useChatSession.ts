@@ -28,34 +28,6 @@ import { type ChatBackend, createChatBackend } from "../chatBackend";
 import type { PickerOption } from "../components/popovers/ModelPickerPopover";
 import { useChatStreamField } from "./useChatStream";
 
-// Commands we handle ourselves, client-side, rather than sending as a
-// prompt — no ACP agent implements a matching request (the protocol
-// doesn't define one), so these exist purely as local UI bookkeeping.
-// Listed alongside whatever the connected agent advertises (see
-// `agentCommands`) so they show up in the same autocomplete popover; a
-// local command wins over an agent-advertised one of the same name.
-export const LOCAL_COMMANDS: AcpCommandInfo[] = [
-  {
-    name: "clear",
-    description: "Clear this conversation's history",
-    hint: null,
-  },
-  { name: "model", description: "Open the model/agent picker", hint: null },
-  { name: "help", description: "List available commands", hint: null },
-];
-
-// Only offered for a backend that can summarize (`caps.compaction`) — an
-// ACP agent's real context lives inside its own subprocess, so there's
-// nothing to compact from out here, and some agents implement a genuine
-// "/compact" of their own that intercepting the name locally would
-// otherwise shadow. Kept separate from `LOCAL_COMMANDS` so an
-// agent-advertised "/compact" passes straight through as a normal prompt.
-export const COMPACT_COMMAND: AcpCommandInfo = {
-  name: "compact",
-  description: "Summarize this conversation to reclaim context",
-  hint: null,
-};
-
 const NO_COMMANDS: AcpCommandInfo[] = [];
 
 // A picker row's key: the backend and (optionally) one of its models.
