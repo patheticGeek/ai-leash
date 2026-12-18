@@ -56,9 +56,10 @@ See [docs/features](./docs/features) for guides to using each feature.
 
 ## Install
 
-Every push to `master` builds and publishes fresh packages via
-[GitHub Actions](./.github/workflows/build.yml) — grab the latest one
-from the [Releases page](https://github.com/patheticGeek/ai-leash/releases/latest).
+Changes to the desktop app or shared build inputs on `master` build and
+publish fresh packages via [GitHub Actions](./.github/workflows/build.yml) —
+grab the latest one from the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases/latest).
 
 ### Linux
 

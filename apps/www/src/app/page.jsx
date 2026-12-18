@@ -1,6 +1,10 @@
 const github = "https://github.com/patheticGeek/ai-leash";
 const release = `${github}/releases/latest`;
 
+export const metadata = {
+  alternates: { canonical: "/" },
+};
+
 function WorkspacePreview() {
   return (
     <div className="laptop">

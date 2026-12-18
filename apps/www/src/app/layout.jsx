@@ -1,13 +1,29 @@
 import { Head } from "nextra/components";
 import "nextra-theme-docs/style.css";
+import { siteDescription, siteTitle, siteUrl, socialImage } from "./seo";
 import "./site.css";
 
 export const metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     template: "%s — AI Leash",
-    default: "AI Leash — an agentic harness",
+    default: siteTitle,
   },
-  description: "A desktop harness for agent work. Bring your agent, see what it does, and stay in control.",
+  description: siteDescription,
+  openGraph: {
+    type: "website",
+    siteName: "AI Leash",
+    title: siteTitle,
+    description: siteDescription,
+    url: "/",
+    images: [socialImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteTitle,
+    description: siteDescription,
+    images: ["/social.png"],
+  },
 };
 
 export default function RootLayout({ children }) {

@@ -34,6 +34,10 @@ gitignored for the same reason.
 The hand-written landing page lives at `src/app/page.jsx`; the Nextra
 documentation is served separately under `/docs`.
 
+The site publishes Open Graph and Twitter metadata with `public/social.png`,
+and serves a sitemap and robots.txt. Documentation pages get their own
+canonical URLs and share titles; the favicon is synced from the theme logo.
+
 The sync script also escapes raw `<`/`{` outside of code spans (Rust
 generics like `` Vec<PathBuf> `` and event-name templates like
 `` chat://{sessionId}/... `` are common throughout `docs/features/`) since
