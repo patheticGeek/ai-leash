@@ -60,6 +60,18 @@ export function describeTool(start: ToolStart, cwd: string): ToolDescription {
         return { title: `Read ${rel(path)}`, kind: "read", locations: [path] };
       break;
     }
+    // Claude models on Copilot write new files with `create` (seen live:
+    // `{ path, file_text }`, SDK title "Creating file").
+    case "create": {
+      const path = str("path");
+      if (path)
+        return {
+          title: `Create ${rel(path)}`,
+          kind: "edit",
+          locations: [path],
+        };
+      break;
+    }
     case "apply_patch": {
       const patch =
         typeof start.arguments === "string" ? start.arguments : str("input");
