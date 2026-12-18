@@ -93,6 +93,7 @@ export class FakeEngine implements Engine {
         return a;
       },
       configChanged: () => host.configChanged(),
+      permissionLevelChanged: (level) => host.permissionLevelChanged(level),
     };
     this.changed.push(() => host.configChanged());
     return {

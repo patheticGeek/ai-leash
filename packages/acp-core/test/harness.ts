@@ -25,6 +25,8 @@ export interface Seen {
   permissions: Record<string, unknown>[];
   ledger: Record<string, unknown>[];
   elicitations: Record<string, unknown>[];
+  /** `quota/status_update` notifications (v2). */
+  quota: Record<string, unknown>[];
 }
 
 export interface ClientOptions {
@@ -48,9 +50,13 @@ export function connectV2(engine: Engine, opts: ClientOptions = {}) {
     permissions: [],
     ledger: [],
     elicitations: [],
+    quota: [],
   };
   const conn = acp2
     .client()
+    .onNotification("quota/status_update", ({ params }) => {
+      seen.quota.push(params as unknown as Record<string, unknown>);
+    })
     .onRequest("elicitation/create", async ({ params }) => {
       const p = params as unknown as Record<string, unknown>;
       seen.elicitations.push(p);
@@ -100,6 +106,7 @@ export function connectV1(engine: Engine, opts: ClientOptions = {}) {
     permissions: [],
     ledger: [],
     elicitations: [],
+    quota: [],
   };
   const conn = acp1
     .client()
