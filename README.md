@@ -103,16 +103,16 @@ cd ai-leash
 pnpm install
 
 # dev, with hot reload
-pnpm tauri dev
+pnpm --filter @ai-leash/desktop tauri dev
 
 # a real installer/bundle for your current platform
-pnpm tauri build
+pnpm --filter @ai-leash/desktop tauri build
 ```
 
 To build the Debian package explicitly:
 
 ```bash
-pnpm tauri build --bundles deb
+pnpm --filter @ai-leash/desktop tauri build --bundles deb
 ```
 
 On Linux you'll also need the system packages Tauri itself needs —
@@ -135,8 +135,9 @@ packages/theme/   the Astryx theme and the logos, shared by both apps
 docs/features/    Per-feature reference docs, kept current with the code
 ```
 
-It's a pnpm workspace: the root scripts (`pnpm tauri dev`, `pnpm lint`,
-`pnpm test`, …) run in the right app via `pnpm --filter`.
+It's a pnpm workspace: the root scripts (`pnpm lint`, `pnpm typecheck`,
+`pnpm test`, `pnpm build`) cover every package, and an app's own scripts
+run with `pnpm --filter <package> <script>`, as above.
 
 ## Status
 

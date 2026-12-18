@@ -27,8 +27,8 @@ rasterizing to verify, and regenerating `src-tauri/icons/*` from the icon.
 
 ## Commands
 
-Run from `apps/desktop/` (or from the repo root, whose scripts delegate
-here with `pnpm --filter @ai-leash/desktop`):
+Run from `apps/desktop/`, or from the repo root as `pnpm --filter
+@ai-leash/desktop <script>` (`pnpm --filter @ai-leash/desktop tauri dev`):
 
 ```bash
 pnpm tauri dev        # app, hot reload

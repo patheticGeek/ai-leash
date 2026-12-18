@@ -450,12 +450,13 @@ gives the file the whole tab and floats its few controls over it:
    badge edges, underline on the divider.
 4. Empty, loading, error and keyboard paths exist.
 5. `pnpm typecheck`, `pnpm exec biome check <files>`, `pnpm test`, **and**
-   `pnpm build` — StyleX errors (e.g. importing a non-`.stylex.ts`
-   constant into `stylex.create`) only show up in a real build.
-6. `pnpm check:compiler` prints "no compiler bailouts" — the React
-   Compiler silently skips (and leaves unmemoized) any component or hook
-   it can't compile: refs read or written during render, `try`/`finally`,
-   computed-key destructuring.
+   `pnpm --filter @ai-leash/desktop build` — StyleX errors (e.g. importing
+   a non-`.stylex.ts` constant into `stylex.create`) only show up in a real
+   build.
+6. `pnpm --filter @ai-leash/desktop check:compiler` prints "no compiler
+   bailouts" — the React Compiler silently skips (and leaves unmemoized)
+   any component or hook it can't compile: refs read or written during
+   render, `try`/`finally`, computed-key destructuring.
 7. Theme changes: through the theme editor only (run in `packages/theme`),
    then look at the `editor show --png` pictures.
 8. Update the matching `docs/features/*.md`.

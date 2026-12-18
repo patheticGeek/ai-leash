@@ -2,13 +2,16 @@
 
 A [Nextra](https://nextra.site) site, deployed to GitHub Pages by
 [`.github/workflows/docs.yml`](../../.github/workflows/docs.yml) on every
-push to `master` that touches `README.md`, `docs/**`, or `apps/docs/**`.
+push to `master` that touches `README.md`, `docs/**`, `apps/docs/**` or
+`packages/theme/**` (the logos).
 
 ```bash
-pnpm install   # from the repo root: one pnpm workspace with the app
-pnpm dev       # http://localhost:3000
-pnpm build     # static export to out/
+pnpm install                      # from the repo root: one pnpm workspace with the app
+pnpm --filter @ai-leash/docs dev    # http://localhost:3000
+pnpm --filter @ai-leash/docs build  # static export to out/
 ```
+
+(Or run `pnpm dev` / `pnpm build` from `apps/docs/`.)
 
 ## Content is generated, not hand-written
 

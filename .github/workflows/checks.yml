@@ -33,7 +33,7 @@ jobs:
         run: pnpm typecheck
 
       - name: React Compiler bailout check
-        run: pnpm check:compiler
+        run: pnpm --filter @ai-leash/desktop check:compiler
 
   rust:
     name: Tauri (fmt + clippy + test)
