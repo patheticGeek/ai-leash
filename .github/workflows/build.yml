@@ -11,14 +11,15 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
-    # Consumed by vite.config.ts (frontend) and src-tauri/src/lib.rs
+    # Consumed by apps/desktop/vite.config.ts (frontend) and
+    # apps/desktop/src-tauri/src/lib.rs
     # (backend, via option_env!) to badge the window title/UI so a PR build
     # is never visually mistaken for what actually ships — empty for the
     # push-to-master build the `release` job below publishes.
     env:
       AI_LEASH_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'pr' || '' }}
       # The run number that names this build's release tag
-      # (`build-<run_number>-<sha>`); src-tauri/src/updates.rs compares it
+      # (`build-<run_number>-<sha>`); apps/desktop/src-tauri/src/updates.rs compares it
       # with the latest release's to offer updates. Same condition as the
       # `release` job below: empty for every build that isn't released (PRs,
       # other branches), so those never prompt.
@@ -91,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p workflow-artifacts
-          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          VERSION=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
           COMMIT_HASH="${GITHUB_SHA:0:7}"
           case "$(uname -m)" in
             x86_64) ARCH=x86_64 ;;
@@ -99,12 +100,12 @@ jobs:
             *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
           esac
           if [ "${{ runner.os }}" = "Linux" ]; then
-            cp src-tauri/target/release/bundle/deb/*.deb \
+            cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.deb"
             cp ai-leash-bin.tar.gz \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.tar.gz"
           else
-            cp src-tauri/target/release/bundle/dmg/*.dmg \
+            cp apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.dmg"
           fi
 

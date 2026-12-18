@@ -95,7 +95,7 @@ still blocks it) instead of a normal double-click.
 ## Building from source
 
 You'll need [Rust](https://rustup.rs) and Node 26 with [pnpm](https://pnpm.io) 11 (the exact
-versions are pinned in `package.json`).
+versions are pinned in the root `package.json`).
 
 ```bash
 git clone https://github.com/patheticGeek/ai-leash.git
@@ -124,12 +124,18 @@ line used in CI.
 ## Project layout
 
 ```
-src-tauri/src/    Rust backend — agent loop, tools + permission gating,
+apps/desktop/     the Tauri app
+  src-tauri/src/  Rust backend — agent loop, tools + permission gating,
                   PTYs, actions, SQLite history
-src/              React frontend — app shell, chat, editor, terminal,
+  src/            React frontend — app shell, chat, editor, terminal,
                   file tree, settings, and Zustand store slices
+apps/docs/        the docs site (Nextra), generated from README.md and
+                  docs/features/
 docs/features/    Per-feature reference docs, kept current with the code
 ```
+
+It's a pnpm workspace: the root scripts (`pnpm tauri dev`, `pnpm lint`,
+`pnpm test`, …) run in the right app via `pnpm --filter`.
 
 ## Status
 

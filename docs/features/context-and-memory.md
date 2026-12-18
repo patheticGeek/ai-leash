@@ -110,7 +110,7 @@ mode. Later messages
 on that connection don't repeat it; a reconnect (the app restarted, or the
 agent switched) sends it again with the context as it is then.
 
-How it's built: `src-tauri/src/chat_context.rs` reads a `ChatContext`
+How it's built: `apps/desktop/src-tauri/src/chat_context.rs` reads a `ChatContext`
 (kind, backend, project name and root, and whether it has its own
 worktree) from the conversation's row — its `role`, linked task and
 worktree, and for a sub-agent or side chat the chat that owns it. The backend only
@@ -150,8 +150,8 @@ when it's about to use the feature:
 | `board` | planning work as tasks, starting tasks, or finishing one |
 | `actions` | running a dev server, watcher or other long-running command |
 
-They're markdown files in `src-tauri/guides/`, compiled into the app with
-`include_str!` and listed in `src-tauri/src/tools/guides.rs`. Every agent
+They're markdown files in `apps/desktop/src-tauri/guides/`, compiled into the app with
+`include_str!` and listed in `apps/desktop/src-tauri/src/tools/guides.rs`. Every agent
 gets `read_guide`: the built-in agent as one of its tools, external agents
 from the MCP bridge, which answers it itself since it is the same binary.
 The guidance names each topic (not only the tool's schema), because Claude

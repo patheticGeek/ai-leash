@@ -62,7 +62,7 @@ fn bench_commands() {
     time("board_summaries + json", 20, || {
         serde_json::to_string(&crate::db::board_summaries(&db)).unwrap()
     });
-    let repo = env!("CARGO_MANIFEST_DIR").to_string() + "/..";
+    let repo = env!("CARGO_MANIFEST_DIR").to_string() + "/../../..";
     time("search_mentions (this repo, \"chat\")", 5, || {
         crate::mentions::search_mentions(repo.clone(), "chat".into())
     });

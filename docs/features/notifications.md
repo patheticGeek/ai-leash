@@ -52,7 +52,7 @@ for a side chat, the chat whose side panel holds it.
 
 ## How it works
 
-The backend decides and sends every notification (`src-tauri/src/notifications.rs`),
+The backend decides and sends every notification (`apps/desktop/src-tauri/src/notifications.rs`),
 from the points every trigger already goes through, so it works whether or
 not a chat is mounted in the UI:
 

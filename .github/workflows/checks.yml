@@ -53,8 +53,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src-tauri/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+            apps/desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -75,13 +75,13 @@ jobs:
             libxdo-dev
 
       - name: cargo fmt --check
-        working-directory: src-tauri
+        working-directory: apps/desktop/src-tauri
         run: cargo fmt --check
 
       - name: cargo clippy
-        working-directory: src-tauri
+        working-directory: apps/desktop/src-tauri
         run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: cargo test
-        working-directory: src-tauri
+        working-directory: apps/desktop/src-tauri
         run: cargo test --all-features

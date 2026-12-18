@@ -1,4 +1,4 @@
-// Generates website/src/content/**/*.mdx from the repo's real docs
+// Generates apps/docs/src/content/**/*.mdx from the repo's real docs
 // (root README.md + docs/features/*.md) so the site has exactly one
 // source of truth. Run automatically via predev/prebuild — nothing
 // under src/content/ except the hand-maintained _meta.js files should
@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const websiteDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const repoRoot = path.dirname(websiteDir);
+const repoRoot = path.resolve(websiteDir, "..", "..");
+const desktopDir = path.join(repoRoot, "apps", "desktop");
 const contentDir = path.join(websiteDir, "src", "content");
 
 const GITHUB_BLOB_BASE = "https://github.com/patheticGeek/ai-leash/blob/master";
@@ -87,17 +88,17 @@ for (const name of readdirSync(featuresDir)) {
   write(`docs/features/${slug}.mdx`, escapeMdxOutsideCode(rewriteFeatureDocLinks(source)));
 }
 
-// App icon (public/logo.svg, the squircle "ai" + leash mark used to
-// generate every src-tauri/icons/* variant) -> the site's favicon, via
+// App icon (apps/desktop/public/logo.svg, the squircle "ai" + leash mark
+// used to generate every apps/desktop/src-tauri/icons/* variant) -> the site's favicon, via
 // Next's app/icon.svg file convention. app/wordmark.svg (the "ai leash"
 // text logo used in LeftBar.tsx/SettingsModal.tsx) -> the navbar logo.
 // Copied rather than hand-duplicated so the site can't drift from what
 // the app actually ships.
-copyFileSync(path.join(repoRoot, "public", "logo.svg"), path.join(websiteDir, "src", "app", "icon.svg"));
+copyFileSync(path.join(desktopDir, "public", "logo.svg"), path.join(websiteDir, "src", "app", "icon.svg"));
 mkdirSync(path.join(websiteDir, "public"), { recursive: true });
 copyFileSync(
-  path.join(repoRoot, "src", "assets", "logo.svg"),
+  path.join(desktopDir, "src", "assets", "logo.svg"),
   path.join(websiteDir, "public", "wordmark.svg"),
 );
 
-console.log("Synced docs into website/src/content/");
+console.log("Synced docs into apps/docs/src/content/");

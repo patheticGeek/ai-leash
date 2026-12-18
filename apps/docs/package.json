@@ -1,5 +1,5 @@
 {
-  "name": "ai-leash-docs",
+  "name": "@ai-leash/docs",
   "private": true,
   "type": "module",
   "engines": {

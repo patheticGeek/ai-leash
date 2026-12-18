@@ -192,7 +192,7 @@ Releases are tagged `build-<run_number>-<sha>` by the `release` job in
 changes, so the check compares CI run numbers instead. The push-to-master
 build bakes its run number in through `AI_LEASH_BUILD_NUMBER` (read with
 `option_env!`); the Rust backend's `check_for_update`
-(`src-tauri/src/updates.rs`) shows the button only when the latest release's
+(`apps/desktop/src-tauri/src/updates.rs`) shows the button only when the latest release's
 tag carries a higher number. Local, dev and PR builds have no build number and
 never check. A tag in any other format, or a failed check (offline,
 rate-limited, malformed response, 5-second timeout), shows nothing.
@@ -625,7 +625,7 @@ centre) it does nothing. While the message box is empty and not focused, a small
 the box has focus or any text. The palette's **Focus message box** row shows
 the same key.
 
-The shortcuts live in one place, `src/lib/shortcuts.ts`: each has an id, a
+The shortcuts live in one place, `apps/desktop/src/lib/shortcuts.ts`: each has an id, a
 label and its keys in the format Astryx's `Kbd` takes (`mod+k`, where `mod`
 is Command on macOS and Ctrl elsewhere). The same string draws the key
 badges in the palette, the sidebar and the message box (through `kbdKeys`),
@@ -635,7 +635,7 @@ Linux and Windows, ⇧ for Shift, ⌥ for Option on macOS (Alt stays a word
 elsewhere), ↵ for Enter. `kbdKeys` turns a registry string into what Astryx's
 `Kbd` takes, swapping in a literal ⌃ or ⇧ where `Kbd` would write "Ctrl" or
 "Shift", so a tooltip reads "Toggle side panel (⌃J)" and the badge shows ⌃ J. `useShortcuts`
-(`src/hooks/useShortcuts.ts`), mounted once in `ShellRegions.tsx`'s
+(`apps/desktop/src/hooks/useShortcuts.ts`), mounted once in `ShellRegions.tsx`'s
 `ShellCommands`, is the
 document listener that runs them; the only other caller is `QuoteSelection`,
 which passes handlers for **R**, **S** and **Esc** only while its Quote button
@@ -691,10 +691,10 @@ start of words above a run inside a word above letters scattered through it
 (each word scores in the field it matches best, and a row's score is the
 sum); ties keep the group's own order.
 
-The palette is Astryx's `CommandPalette` (`src/app/AppCommandPalette.tsx`),
+The palette is Astryx's `CommandPalette` (`apps/desktop/src/app/AppCommandPalette.tsx`),
 which handles the keys; the list and its filtering are ours, through its
 `searchSource` (`search(query)` runs `fuzzyFilter` from
-`src/lib/fuzzyMatch.ts` per group). Its open state is
+`apps/desktop/src/lib/fuzzyMatch.ts` per group). Its open state is
 `commandPaletteOpen` in `store/panelSlice.ts`.
 
 ## Appearance
@@ -712,15 +712,16 @@ too, drawn like a popover: the `#1c1c1e` popover background, `#ededef`
 primary text and the popover's low shadow (which in dark mode carries a
 faint 1px light edge), rather than Astryx's stock inverted (light) tooltip. App chrome (tabs,
 sidebar rows and small buttons, pickers and inputs) uses 12px text around
-14px content. The theme lives in `themes/ai-leash/` and is
-changed only through `pnpm exec astryx experimental theme editor`. Icons are
+14px content. The theme lives in `apps/desktop/themes/ai-leash/` and is
+changed only through `pnpm exec astryx experimental theme editor` (run in
+`apps/desktop`). Icons are
 `lucide-react` throughout. You can change the fonts and text sizes under
 [Settings](#settings), and adjust the panel widths as described above.
 
 ## Settings
 
 Open **Settings** from the gear at the bottom of the sidebar. It is one
-dialog (Astryx's `settings-dialog` template, `src/features/settings/`): a
+dialog (Astryx's `settings-dialog` template, `apps/desktop/src/features/settings/`): a
 side nav on the left and the selected panel on the right, with a close
 button pinned to the panel's top corner. The nav has three groups:
 
@@ -737,7 +738,7 @@ or by a word you'd use for it ("ide", "monospace", "send"). The nav is
 replaced by the matching settings while you type; use the arrow keys and
 **Enter**, or click one, to open its panel. **Escape** clears the search
 first, then closes the dialog. The searchable list lives in
-`src/features/settings/panels.ts`, next to the panel registry.
+`apps/desktop/src/features/settings/panels.ts`, next to the panel registry.
 
 Clicking outside the dialog closes it too. Settings save as you change
 them, so it just closes — except while an agent's **Add** / **Edit** form
@@ -751,7 +752,7 @@ description while you edit it, the start-task options, board settings,
 a typed-but-not-added epic, an agent form in Settings — asks **Discard
 changes?** (**Discard** / **Keep editing**) first; with nothing unsaved it
 just closes. Its own **Cancel** and close (×) buttons close it straight
-away. The shared piece is `useDiscardGuard` (`src/hooks/useDiscardGuard.tsx`):
+away. The shared piece is `useDiscardGuard` (`apps/desktop/src/hooks/useDiscardGuard.tsx`):
 the dialog keeps Astryx's default `purpose`, passes the hook's
 `onOpenChange` to its `Dialog` and renders the hook's `AlertDialog` next
 to it. Confirmations (Astryx `AlertDialog`: remove project, delete task,

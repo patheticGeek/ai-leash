@@ -719,8 +719,8 @@ to eight `series`), `stats` (stat tiles with an optional change and tone),
 `keyValue`, `list`, `progress`, `badge`, `status`, `heading`, `text`,
 `divider`, `callout`, `code`, `card`, `tabs`, `stack` (vertical or
 horizontal) and `choices`. Tones are `neutral`, `info`, `success`, `warning`
-and `error`. The full field list is in `src/lib/uiSpec.ts`, which validates
-it, and in the built-in `rich-replies` guide (`src-tauri/guides/rich-replies.md`)
+and `error`. The full field list is in `apps/desktop/src/lib/uiSpec.ts`, which validates
+it, and in the built-in `rich-replies` guide (`apps/desktop/src-tauri/guides/rich-replies.md`)
 that agents read with `read_guide` before writing a block; the two are kept
 in sync, and a test checks the guide covers every node type.
 
@@ -749,8 +749,8 @@ in sync, and a test checks the guide covers every node type.
 
 Rich blocks render anywhere the app shows an agent's Markdown, including
 sub-agent results and task descriptions; the choice buttons only work in a
-chat transcript. The renderer is `src/ui/UiBlock.tsx` (Astryx components
-throughout) with a small SVG chart in `src/ui/Chart.tsx`, since Astryx has no
+chat transcript. The renderer is `apps/desktop/src/ui/UiBlock.tsx` (Astryx components
+throughout) with a small SVG chart in `apps/desktop/src/ui/Chart.tsx`, since Astryx has no
 chart component; both have Storybook stories.
 
 ## Send, stop, and queue messages
@@ -851,7 +851,7 @@ it, and carries its attachments.
 - **Attachments** on a queued message are kept by the startup cleanup of
   unused attachments, however long they wait.
 
-How it works (`src-tauri/src/chat/queue.rs`): queued messages are rows in
+How it works (`apps/desktop/src-tauri/src/chat/queue.rs`): queued messages are rows in
 the `queued_messages` table (`db/queued_messages.rs`), ordered by
 `position`. Commands queue, edit, remove, reorder, list and send one now.
 After every change the backend emits `chat://queue` with that conversation's
@@ -925,11 +925,11 @@ badge, shows as a chip under the message instead.
 Under the hood, the stored message ends in an `<ai-leash-mentions>` trailer
 naming the paths (and, for the built-in agent, holding the contents). The
 transcript hides it and the chat title ignores it. The picker uses the
-`search_mentions` command; `src-tauri/src/mentions.rs` finds the `@path`s and
+`search_mentions` command; `apps/desktop/src-tauri/src/mentions.rs` finds the `@path`s and
 writes the trailer. Reading the files and handing them to an agent is the
-shared `src-tauri/src/file_context.rs` (size caps, `native_block` for the
+shared `apps/desktop/src-tauri/src/file_context.rs` (size caps, `native_block` for the
 built-in agent, `acp_blocks` for ACP), which any feature that attaches files
-to a prompt should use. The frontend side (`src/lib/mentions.ts`,
+to a prompt should use. The frontend side (`apps/desktop/src/lib/mentions.ts`,
 `useMentionPicker`, `MentionMenu`) mirrors the slash-command menu, and
 both are built on `ComposerMenu` (`popovers/ComposerMenu.tsx`): the command
 palette's own parts (`CommandPaletteItem`, `CommandPaletteGroup`,
@@ -1033,7 +1033,7 @@ An image an ACP agent sends back in its reply (an `image` content block in
 `agent_message_chunk`) is staged like a pasted one and shows under that
 message as an image chip.
 
-Under the hood, `src-tauri/src/attachments.rs` stages each file as
+Under the hood, `apps/desktop/src-tauri/src/attachments.rs` stages each file as
 `<attachments>/<id>/` (the copy plus a `meta.json` holding its `Attachment`).
 It does this through `stage_attachment_path` or `stage_attachment_bytes`; the
 latter takes the raw file as the request body, with the name in an
@@ -1288,7 +1288,7 @@ demo — the chat shows it rendered, not just as code. This is plain reply
 text, so it works the same for built-in providers and external agents; both
 are pointed at it (the native system prompt and the MCP server's
 instructions, `tools/guidance.rs`) and read the built-in `html-previews`
-guide (`src-tauri/guides/html-previews.md`) with `read_guide`, which asks
+guide (`apps/desktop/src-tauri/guides/html-previews.md`) with `read_guide`, which asks
 for one complete, self-contained document in a fenced block tagged `html`.
 
 - **Preview / Code.** A fenced block tagged `html` (or `htm`) gets a
