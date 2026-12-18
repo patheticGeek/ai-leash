@@ -1,0 +1,190 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-14-cancel-2026-12-18T05-21-30-245Z (abort-pending-permission), turns [0]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "manual; abort() while onRequest is still pending (@abort marks the call).",
+  "turns": [
+    [
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "search_subagent_exploration_guidance",
+          "message": "Search-subagent exploration guidance: disabled."
+        }
+      },
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "47fde7b0-f24e-4f70-a00a-0bdcb16abc11",
+          "content": "Run `sleep 45 && echo finished > fin.txt` using the shell tool, then say done."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 18087,
+          "messagesLength": 3
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16604,
+          "outputTokens": 63,
+          "cacheReadTokens": 14848,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 15,
+          "cost": 1,
+          "duration": 2627,
+          "timeToFirstTokenMs": 2272.442187,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "8a7edff7-c21a-4f17-a071-cafa01f9b1aa",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_65SnxOtsWJHMDi7qIwjQ0kNp",
+              "name": "bash"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_65SnxOtsWJHMDi7qIwjQ0kNp",
+          "toolName": "bash",
+          "arguments": {
+            "command": "sleep 45 && echo finished > fin.txt",
+            "description": "Wait 45 seconds and write fin.txt",
+            "mode": "sync",
+            "initial_wait": 60
+          },
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": ["fin.txt"],
+            "hasWriteFileRedirection": true
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "cfff9222-8d4f-49ec-8fad-fc177b5e5fad",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_65SnxOtsWJHMDi7qIwjQ0kNp",
+            "fullCommandText": "sleep 45 && echo finished > fin.txt",
+            "shellType": "bash",
+            "intention": "Wait 45 seconds and write fin.txt",
+            "commands": [
+              {
+                "identifier": "sleep",
+                "readOnly": false,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "echo",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "sleep",
+                "fullCommandText": "sleep 45",
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "echo",
+                "fullCommandText": "echo finished",
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": ["fin.txt"],
+            "canOfferSessionApproval": true,
+            "hasWriteFileRedirection": true,
+            "possibleUrls": []
+          },
+          "promptRequest": {
+            "kind": "commands",
+            "fullCommandText": "sleep 45 && echo finished > fin.txt",
+            "intention": "Wait 45 seconds and write fin.txt",
+            "commandIdentifiers": ["sleep"],
+            "canOfferSessionApproval": true,
+            "toolCallId": "call_65SnxOtsWJHMDi7qIwjQ0kNp"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "@abort"
+      },
+      {
+        "type": "abort",
+        "data": {
+          "reason": "user_initiated"
+        }
+      },
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "cancellation",
+          "message": "Operation cancelled by user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "cfff9222-8d4f-49ec-8fad-fc177b5e5fad",
+          "toolCallId": "call_65SnxOtsWJHMDi7qIwjQ0kNp",
+          "result": {
+            "kind": "cancelled",
+            "reason": "Session aborted"
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 12445300,
+          "totalPremiumRequests": 1
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {
+          "aborted": true
+        },
+        "ephemeral": true
+      }
+    ]
+  ]
+}

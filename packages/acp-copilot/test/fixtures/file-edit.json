@@ -1,0 +1,390 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-10-permissions-2026-12-18T05-14-16-606Z (kinds), turns [2]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Manual mode: reasoning, view, apply_patch with read + write permission requests, all approved once.",
+  "turns": [
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "f2699ac9-912a-41ea-ae68-9335b3465800",
+          "content": "Create a file hello.txt containing 'hello' using your file edit/create tool. Then edit notes.txt replacing beta with BETA. Do nothing else."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17019,
+          "messagesLength": 11
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17010,
+          "outputTokens": 96,
+          "cacheReadTokens": 15872,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 36,
+          "cost": 1,
+          "duration": 2929,
+          "timeToFirstTokenMs": 2286.134454,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "d058b28c-99b8-4d47-9bbf-2de39ab22b3d",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_15E2bpgDfkQqJbL8AQcEwPmm",
+              "name": "view"
+            }
+          ]
+        }
+      },
+      {
+        "type": "assistant.reasoning",
+        "data": {
+          "reasoningId": "cfe553cc-1440-4962-9c69-d8655d475c91",
+          "content": "**Evaluating editing tools**\n\nI need to focus on the editing tool. It's essential to inspect the notes precisely. I realize that I can use a parallel view to see everything clearly and add a hello message in one call. However, I'll need to know the content of the notes beforehand to proceed. So, the next step is to view the notes first, and then I can apply the patch."
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_15E2bpgDfkQqJbL8AQcEwPmm",
+          "toolName": "view",
+          "arguments": {
+            "path": "/workspace/notes.txt"
+          },
+          "toolTitle": "Viewing file"
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "6dc1a661-56e0-4efc-8667-bb828f2c4cf1",
+          "permissionRequest": {
+            "kind": "read",
+            "toolCallId": "call_15E2bpgDfkQqJbL8AQcEwPmm",
+            "intention": "Read file: /workspace/notes.txt",
+            "path": "/workspace/notes.txt"
+          },
+          "promptRequest": {
+            "kind": "read",
+            "intention": "Read file: /workspace/notes.txt",
+            "path": "/workspace/notes.txt",
+            "toolCallId": "call_15E2bpgDfkQqJbL8AQcEwPmm"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "6dc1a661-56e0-4efc-8667-bb828f2c4cf1",
+          "toolCallId": "call_15E2bpgDfkQqJbL8AQcEwPmm",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_15E2bpgDfkQqJbL8AQcEwPmm",
+          "success": true,
+          "result": {
+            "content": "alpha\nbeta\ngamma\n",
+            "detailedContent": "\ndiff --git a/workspace/notes.txt b/workspace/notes.txt\nindex 0000000..0000000 100644\n--- a/workspace/notes.txt\n+++ b/workspace/notes.txt\n@@ -1,4 +1,4 @@\n alpha\n beta\n gamma\n \n"
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17138,
+          "messagesLength": 13
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17122,
+          "outputTokens": 134,
+          "cacheReadTokens": 15872,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 2346,
+          "timeToFirstTokenMs": 1596.997228,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "0b2f4659-2461-4515-9c3a-95282e7f5ff8",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+              "name": "apply_patch"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+          "toolName": "apply_patch",
+          "arguments": "*** Begin Patch\n*** Add File: /workspace/hello.txt\n+hello\n*** Update File: /workspace/notes.txt\n@@\n-alpha\n-beta\n-gamma\n+alpha\n+BETA\n+gamma\n*** End Patch\n",
+          "toolTitle": "Applying patch"
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "6feed6d9-5b07-4252-9c96-5d918a2c6f98",
+          "permissionRequest": {
+            "kind": "write",
+            "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+            "intention": "Create file",
+            "fileName": "/workspace/hello.txt",
+            "diff": "\ndiff --git a/workspace/hello.txt b/workspace/hello.txt\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/workspace/hello.txt\ncopilot:whole-file-v1\n@@ -1,0 +1,1 @@\n+hello\n\n",
+            "newFileContents": "hello\n",
+            "canOfferSessionApproval": true,
+            "fileEdits": [
+              {
+                "after": {
+                  "path": "/workspace/hello.txt",
+                  "content": "hello\n"
+                }
+              }
+            ]
+          },
+          "promptRequest": {
+            "kind": "write",
+            "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+            "intention": "Create file",
+            "fileName": "/workspace/hello.txt",
+            "diff": "\ndiff --git a/workspace/hello.txt b/workspace/hello.txt\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/workspace/hello.txt\ncopilot:whole-file-v1\n@@ -1,0 +1,1 @@\n+hello\n\n",
+            "newFileContents": "hello\n",
+            "canOfferSessionApproval": true,
+            "fileEdits": [
+              {
+                "after": {
+                  "path": "/workspace/hello.txt",
+                  "content": "hello\n"
+                }
+              }
+            ]
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "6feed6d9-5b07-4252-9c96-5d918a2c6f98",
+          "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "eb0ce125-a13f-46ce-959c-ef16aabff5a4",
+          "permissionRequest": {
+            "kind": "write",
+            "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+            "intention": "Update file",
+            "fileName": "/workspace/notes.txt",
+            "diff": "\ndiff --git a/workspace/notes.txt b/workspace/notes.txt\nindex 0000000..0000000 100644\n--- a/workspace/notes.txt\n+++ b/workspace/notes.txt\n@@ -1,4 +1,4 @@\n alpha\n-beta\n+BETA\n gamma\n \n",
+            "newFileContents": "alpha\nBETA\ngamma\n",
+            "canOfferSessionApproval": true,
+            "fileEdits": [
+              {
+                "before": {
+                  "path": "/workspace/notes.txt",
+                  "content": "alpha\nbeta\ngamma\n"
+                },
+                "after": {
+                  "path": "/workspace/notes.txt",
+                  "content": "alpha\nBETA\ngamma\n"
+                }
+              }
+            ]
+          },
+          "promptRequest": {
+            "kind": "write",
+            "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+            "intention": "Update file",
+            "fileName": "/workspace/notes.txt",
+            "diff": "\ndiff --git a/workspace/notes.txt b/workspace/notes.txt\nindex 0000000..0000000 100644\n--- a/workspace/notes.txt\n+++ b/workspace/notes.txt\n@@ -1,4 +1,4 @@\n alpha\n-beta\n+BETA\n gamma\n \n",
+            "newFileContents": "alpha\nBETA\ngamma\n",
+            "canOfferSessionApproval": true,
+            "fileEdits": [
+              {
+                "before": {
+                  "path": "/workspace/notes.txt",
+                  "content": "alpha\nbeta\ngamma\n"
+                },
+                "after": {
+                  "path": "/workspace/notes.txt",
+                  "content": "alpha\nBETA\ngamma\n"
+                }
+              }
+            ]
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "eb0ce125-a13f-46ce-959c-ef16aabff5a4",
+          "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "custom_call_0L68uo4K2cXRE9vsArUqheTP",
+          "success": true,
+          "result": {
+            "content": "Added 1 file(s): /workspace/hello.txt\nModified 1 file(s): /workspace/notes.txt",
+            "detailedContent": "\ndiff --git a/workspace/hello.txt b/workspace/hello.txt\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/workspace/hello.txt\ncopilot:whole-file-v1\n@@ -1,0 +1,1 @@\n+hello\n\n\n\ndiff --git a/workspace/notes.txt b/workspace/notes.txt\nindex 0000000..0000000 100644\n--- a/workspace/notes.txt\n+++ b/workspace/notes.txt\n@@ -1,4 +1,4 @@\n alpha\n-beta\n+BETA\n gamma\n \n"
+          },
+          "fileEdits": [
+            {
+              "path": "/workspace/hello.txt",
+              "kind": "create"
+            },
+            {
+              "path": "/workspace/notes.txt",
+              "kind": "edit"
+            }
+          ]
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "2"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17378,
+          "messagesLength": 15
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17364,
+          "outputTokens": 4,
+          "cacheReadTokens": 16896,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1490,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "e162a5a8-a1be-4895-9d33-fe6aeac85095",
+          "content": "",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "2"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 111794200,
+          "totalPremiumRequests": 3
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}

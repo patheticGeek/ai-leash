@@ -1,0 +1,131 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-01-basics-2026-12-18T05-11-27-568Z (s1), turns [0]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Streaming on: assistant.message_delta chunks then the full assistant.message. Manual permissions, no tools.",
+  "turns": [
+    [
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "search_subagent_exploration_guidance",
+          "message": "Search-subagent exploration guidance: disabled."
+        }
+      },
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "9f18530a-7b91-4c9d-815e-2244201d109b",
+          "content": "What is the marker?"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 18083,
+          "messagesLength": 3
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message_start",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "phase": "final_answer"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message_delta",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "deltaContent": "LE"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message_delta",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "deltaContent": "ASH"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message_delta",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "deltaContent": "-"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message_delta",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "deltaContent": "515"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message_delta",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "deltaContent": "195"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16600,
+          "outputTokens": 9,
+          "cacheReadTokens": 1536,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 5838,
+          "timeToFirstTokenMs": 5297.426765,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "0a724f94-99e0-4ec5-9a72-71f9bad8195d",
+          "content": "LEASH-515195",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 53419100,
+          "totalPremiumRequests": 1
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}

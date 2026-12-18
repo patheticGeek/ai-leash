@@ -1,0 +1,39 @@
+{
+  "name": "@ai-leash/acp-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An ACP agent for GitHub Copilot, built on @microsoft/copilot-sdk, for AI Leash.",
+  "packageManager": "pnpm@11.29.1",
+  "type": "module",
+  "engines": {
+    "node": "26.7.0"
+  },
+  "bin": {
+    "leash-acp-copilot": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@ai-leash/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-leash/acp-core": "workspace:*",
+    "@microsoft/copilot-sdk": "2.0.15"
+  },
+  "devDependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

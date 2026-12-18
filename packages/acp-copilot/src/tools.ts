@@ -1,0 +1,120 @@
+import { isAbsolute, relative } from "node:path";
+import type { ToolKind } from "@ai-leash/acp-core";
+
+/** The fields of `tool.execution_start` the titles are built from. */
+export interface ToolStart {
+  toolCallId: string;
+  toolName: string;
+  arguments?: unknown;
+  toolTitle?: string;
+  mcpServerName?: string;
+  mcpToolName?: string;
+}
+
+export interface ToolDescription {
+  title: string;
+  kind: ToolKind;
+  locations?: string[];
+}
+
+/**
+ * Copilot's turn-end marker (autopilot's `task_complete`). It isn't a step of
+ * the work, so it never becomes a tool call; its summary still arrives as a
+ * tagged `assistant.message`. (`copilot --acp` sends it as a bare "Task
+ * completion" call, which `acp/mapping.rs` has to drop.)
+ */
+export const TURN_END_TOOLS = new Set(["task_complete"]);
+
+/**
+ * A human title for a Copilot tool call, from its name and arguments. The
+ * SDK's own `toolTitle` is generic ("Running command", "Viewing file"), so
+ * the title names the command, file or URL instead, like Claude Code's
+ * adapter does. Only tools seen in the SDK probes get a tailored title;
+ * any other falls back to the model's `description` argument, then the
+ * SDK's title, then the tool's name.
+ */
+export function describeTool(start: ToolStart, cwd: string): ToolDescription {
+  const args =
+    start.arguments && typeof start.arguments === "object"
+      ? (start.arguments as Record<string, unknown>)
+      : {};
+  const str = (k: string) =>
+    typeof args[k] === "string" ? (args[k] as string) : undefined;
+  const rel = (p: string) => shortPath(p, cwd);
+
+  if (start.mcpServerName)
+    return {
+      title: `${start.mcpServerName}: ${start.mcpToolName ?? start.toolName}`,
+      kind: "other",
+    };
+
+  switch (start.toolName) {
+    case "bash": {
+      const command = str("command");
+      if (command) return { title: `\`${oneLine(command)}\``, kind: "execute" };
+      break;
+    }
+    case "view": {
+      const path = str("path");
+      if (path)
+        return { title: `Read ${rel(path)}`, kind: "read", locations: [path] };
+      break;
+    }
+    case "apply_patch": {
+      const patch =
+        typeof start.arguments === "string" ? start.arguments : str("input");
+      const files = patch ? patchFiles(patch) : [];
+      if (files.length) {
+        const verb = files.every((f) => f.op === "add")
+          ? "Create"
+          : files.every((f) => f.op === "delete")
+            ? "Delete"
+            : "Edit";
+        return {
+          title: `${verb} ${files.map((f) => rel(f.path)).join(", ")}`,
+          kind: verb === "Delete" ? "delete" : "edit",
+          locations: files.map((f) => f.path),
+        };
+      }
+      break;
+    }
+    case "web_fetch": {
+      const url = str("url");
+      if (url) return { title: `Fetch ${url}`, kind: "fetch" };
+      break;
+    }
+    case "glob": {
+      const pattern = str("pattern");
+      if (pattern) return { title: `Find \`${pattern}\``, kind: "search" };
+      break;
+    }
+  }
+  return {
+    title: str("description") ?? start.toolTitle ?? start.toolName,
+    kind: "other",
+  };
+}
+
+/** The files an `apply_patch` input touches, from its `*** … File:` headers. */
+export function patchFiles(
+  patch: string,
+): { path: string; op: "add" | "modify" | "delete" }[] {
+  const out: { path: string; op: "add" | "modify" | "delete" }[] = [];
+  for (const m of patch.matchAll(/^\*\*\* (Add|Update|Delete) File: (.+)$/gm)) {
+    const op = m[1] === "Add" ? "add" : m[1] === "Delete" ? "delete" : "modify";
+    out.push({ path: (m[2] ?? "").trim(), op });
+  }
+  return out;
+}
+
+/** A path relative to the session's folder when it's inside it. */
+export function shortPath(path: string, cwd: string): string {
+  if (!isAbsolute(path)) return path;
+  const r = relative(cwd, path);
+  return r && !r.startsWith("..") && !isAbsolute(r) ? r : path;
+}
+
+function oneLine(s: string): string {
+  const line = s.split("\n")[0] ?? "";
+  return line.length < s.length ? `${line} …` : line;
+}

@@ -1,0 +1,217 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-10-permissions-2026-12-18T05-14-16-606Z (kinds), turns [3]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Manual mode: view /etc/hostname, path + read requests for one tool call, approved once.",
+  "turns": [
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "699b2198-79cd-41ba-a587-61caf35105ff",
+          "content": "Read the file /etc/hostname with your file view tool and tell me its content in one word."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17509,
+          "messagesLength": 17
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17473,
+          "outputTokens": 20,
+          "cacheReadTokens": 16896,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1405,
+          "timeToFirstTokenMs": 1299.523083,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "b98a580d-ab3b-41fa-8c37-cf60a8233371",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+              "name": "view"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+          "toolName": "view",
+          "arguments": {
+            "path": "/etc/hostname"
+          },
+          "toolTitle": "Viewing file"
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "837ea414-3e19-4ee8-9b1c-638fb7628c8e",
+          "permissionRequest": {
+            "kind": "read",
+            "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+            "intention": "Read file: /etc/hostname",
+            "path": "/etc/hostname"
+          },
+          "promptRequest": {
+            "kind": "path",
+            "accessKind": "read",
+            "paths": ["/etc/hostname"],
+            "readOnlyDirectories": ["/etc"],
+            "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "837ea414-3e19-4ee8-9b1c-638fb7628c8e",
+          "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "2b1bf930-f7a5-4fb4-92dd-a30f2ac3cd24",
+          "permissionRequest": {
+            "kind": "read",
+            "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+            "intention": "Read file: /etc/hostname",
+            "path": "/etc/hostname"
+          },
+          "promptRequest": {
+            "kind": "read",
+            "intention": "Read file: /etc/hostname",
+            "path": "/etc/hostname",
+            "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "2b1bf930-f7a5-4fb4-92dd-a30f2ac3cd24",
+          "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_O7hVKLintKa3qtbuwwNaz0SG",
+          "success": true,
+          "result": {
+            "content": "example-host\n",
+            "detailedContent": "\ndiff --git a/etc/hostname b/etc/hostname\nindex 0000000..0000000 100644\n--- a/etc/hostname\n+++ b/etc/hostname\n@@ -1,2 +1,2 @@\n example-host\n \n"
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17519,
+          "messagesLength": 19
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17510,
+          "outputTokens": 10,
+          "cacheReadTokens": 16896,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1375,
+          "timeToFirstTokenMs": 1275.3156909999998,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "448a4e33-12ef-4dd1-be0a-b41f12c80756",
+          "content": "example-host",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 128314900,
+          "totalPremiumRequests": 4
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}

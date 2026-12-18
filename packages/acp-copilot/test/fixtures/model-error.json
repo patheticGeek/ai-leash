@@ -1,0 +1,21 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-38-effort-modes-2026-12-18T05-33-31-524Z (badmodel), turns [0]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "createSession with model no-such-model-xyz: the send fails with session.error, then session.idle. No user.message.",
+  "turns": [
+    [
+      {
+        "type": "session.error",
+        "data": {
+          "errorType": "query",
+          "message": "Execution failed: Model \"no-such-model-xyz\" is not available."
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}
