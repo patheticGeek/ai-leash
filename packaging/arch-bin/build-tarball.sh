@@ -2,7 +2,7 @@
 # Assembles ai-leash-bin.tar.gz: the prebuilt binary, desktop file, icons,
 # license, and PKGBUILD, all sitting flat next to each other so `makepkg`
 # needs no network access. Run from the repo root after
-# `npx tauri build --bundles deb`; writes ai-leash-bin.tar.gz to $PWD.
+# `pnpm tauri build --bundles deb`; writes ai-leash-bin.tar.gz to $PWD.
 set -euo pipefail
 
 deb=$(ls src-tauri/target/release/bundle/deb/*.deb)

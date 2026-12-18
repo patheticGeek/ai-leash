@@ -5,7 +5,7 @@ pre-commit:
         bash -c '
           [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh";
           [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env";
-          npx lint-staged
+          pnpm exec lint-staged
         '
     rust-clippy:
       glob: "src-tauri/**/*.rs"

@@ -61,7 +61,7 @@ opt-level = 3
 panic = "abort"
 strip = true
 
-# `npm run tauri dev` builds this profile. At the default opt-level 0 every
+# `pnpm tauri dev` builds this profile. At the default opt-level 0 every
 # DB/JSON command ran 10-16x slower than release (opening a 2,111-message
 # chat: 113 ms vs 7 ms, see `src/bench.rs`), and sync commands run on the
 # main thread. Dependencies are built once at opt-level 3; our own crate at
