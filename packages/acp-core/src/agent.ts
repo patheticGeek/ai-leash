@@ -384,7 +384,11 @@ class LiveSession {
           ...(end.stopReason === "error"
             ? {
                 stopReason: "error",
-                error: { code: -32603, message: end.message },
+                error: {
+                  code: -32603,
+                  message: end.message,
+                  ...(end.data ? { data: end.data } : {}),
+                },
               }
             : { stopReason: end.stopReason }),
           ...(usage ? { usage } : {}),
@@ -401,7 +405,7 @@ class LiveSession {
     if ("end" in first) {
       // The engine ended the turn without accepting the prompt.
       throw acp2.RequestError.internalError(
-        undefined,
+        first.end.stopReason === "error" ? first.end.data : undefined,
         first.end.stopReason === "error"
           ? first.end.message
           : `Turn ended before the prompt was accepted (${first.end.stopReason})`,
@@ -978,7 +982,7 @@ function v1App(engine: Engine) {
       const end = await done;
       if (end.stopReason === "error")
         // v1 has no error stop reason: fail the request instead.
-        throw acp1.RequestError.internalError(undefined, end.message);
+        throw acp1.RequestError.internalError(end.data, end.message);
       return { stopReason: end.stopReason };
     })
     .onNotification("session/cancel", async ({ params }) => {

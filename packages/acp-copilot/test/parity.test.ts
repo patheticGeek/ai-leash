@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { limitData } from "../src/engine.js";
 import { DEFAULT_SETTINGS, parseSettings } from "../src/settings.js";
 import {
   type Fixture,
@@ -76,8 +77,9 @@ describe("models and effort", () => {
       effort: "available",
       efforts: ["low", "high", "max"],
     });
-    // auto's effort is unknown: no effort picker rather than a guess
-    expect(rest).toEqual([]);
+    // auto's effort is unknown: no effort picker rather than a guess; the
+    // agent mode follows
+    expect(rest.map((o) => o.configId)).toEqual(["agent-mode"]);
     // no session was made to answer it
     expect(h.client.created).toHaveLength(0);
     h.close();
@@ -188,17 +190,21 @@ describe("models and effort", () => {
       ["permission-level", "ask-first"],
       ["model", "kimi-k3.1-pro"],
       ["effort", "high"],
+      ["agent-mode", "interactive"],
     ]);
+    const effortOf = (r: { configOptions?: unknown }) =>
+      opts(r).find((o) => o.configId === "effort")?.currentValue;
     const b = await set("effort", "max");
-    expect(opts(b).at(-1)?.currentValue).toBe("max");
+    expect(effortOf(b)).toBe("max");
     // carried over when the next model has it too
     const c = await set("model", "claude-sonnet-5.5");
-    expect(opts(c).at(-1)?.currentValue).toBe("max");
+    expect(effortOf(c)).toBe("max");
     // a model without effort: the effort picker goes away
     const d = await set("model", "claude-haiku-4.5");
     expect(opts(d).map((o) => o.configId)).toEqual([
       "permission-level",
       "model",
+      "agent-mode",
     ]);
     expect(s?.modelCalls).toEqual([
       { model: "kimi-k3.1-pro" },
@@ -1037,6 +1043,117 @@ describe("attachments", () => {
         { type: "file", path: "/workspace/a.ts", displayName: "a.ts" },
       ],
     });
+    h.close();
+  });
+});
+
+describe("rate limits", () => {
+  it("ends the turn with the rate_limit error data clients read", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          // synthetic, in `ErrorData`'s shape
+          {
+            type: "session.error",
+            data: {
+              errorType: "rate_limit",
+              errorCode: "user_weekly_rate_limited",
+              message: "You've hit your weekly rate limit.",
+            },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "error",
+      error: {
+        message: "You've hit your weekly rate limit.",
+        data: {
+          errorKind: "rate_limit",
+          rateLimit: { rateLimitType: "user_weekly_rate_limited" },
+        },
+      },
+    });
+    h.close();
+  });
+
+  it("dates the reset from retryAfterSeconds, and leaves other errors bare", () => {
+    expect(
+      limitData(
+        {
+          errorType: "rate_limit",
+          message: "slow down",
+          retryAfterSeconds: 60,
+        },
+        1_000_000,
+      ),
+    ).toEqual({ errorKind: "rate_limit", rateLimit: { resetsAt: 1060 } });
+    expect(limitData({ errorType: "quota", message: "out" })).toBeUndefined();
+  });
+});
+
+describe("agent modes", () => {
+  it("offers Agent and Plan, sets them with rpc.mode.set, and follows Copilot's own switch", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          // synthetic, in `ModeChangedData`'s shape: leaving plan mode
+          // after the plan was approved
+          {
+            type: "session.mode_changed",
+            data: { previousMode: "plan", newMode: "interactive" },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await h.agent
+      .request("initialize", {
+        protocolVersion: 2,
+        info: { name: "t", version: "0" },
+        capabilities: {},
+      })
+      .then(() =>
+        h.agent.request("session/new", {
+          cwd: CWD,
+          configOptions: [
+            { configId: "agent-mode", type: "id", value: "plan" },
+          ] as never,
+        }),
+      )
+      .then((r) => {
+        const mode = opts(r).find((o) => o.configId === "agent-mode");
+        expect(mode?.category).toBe("mode");
+        // autopilot only with --autopilot=on
+        expect(mode?.options.map((o) => o.value)).toEqual([
+          "interactive",
+          "plan",
+        ]);
+        expect(mode?.currentValue).toBe("plan");
+        return r.sessionId;
+      });
+    expect(h.client.sessions[0]?.agentModes).toEqual(["plan"]);
+    const { turn } = await promptV2(h, sessionId);
+    const update = turn.find((u) => u.sessionUpdate === "config_option_update");
+    expect(
+      opts((update ?? {}) as { configOptions?: unknown }).find(
+        (o) => o.configId === "agent-mode",
+      )?.currentValue,
+    ).toBe("interactive");
+    await expect(
+      h.agent.request("session/set_config_option", {
+        sessionId,
+        configId: "agent-mode",
+        type: "id",
+        value: "autopilot",
+      } as never),
+    ).rejects.toThrow(/No agent mode autopilot/);
     h.close();
   });
 });

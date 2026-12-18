@@ -51,6 +51,12 @@ import {
   withPolicy,
 } from "./models.js";
 import {
+  AGENT_MODE_CONFIG_ID,
+  type AgentMode,
+  agentModeOption,
+  isAgentMode,
+} from "./modes.js";
+import {
   COPILOT_MODE,
   type FileTexts,
   judgeApproves,
@@ -85,6 +91,12 @@ export interface CopilotSessionLike {
     };
     history: {
       importConversation(params: { events: ImportEvent[] }): Promise<void>;
+    };
+    mode: {
+      get(): Promise<AgentMode>;
+      set(params: {
+        mode: AgentMode;
+      }): Promise<{ modelChanged: boolean; modeApplied?: boolean }>;
     };
   };
 }
@@ -211,7 +223,14 @@ export class CopilotEngine implements Engine {
   private async prepare(setup: SessionSetup, host: SessionHost) {
     const client = await this.started();
     const catalog = await this.catalog();
-    const { picks, rejected } = checkPicks(catalog, setup.configPicks ?? {});
+    const { [AGENT_MODE_CONFIG_ID]: mode, ...rest } = setup.configPicks ?? {};
+    const { picks, rejected } = checkPicks(catalog, rest);
+    if (mode !== undefined && !isAgentMode(mode, this.settings.autopilot))
+      rejected.push({
+        id: AGENT_MODE_CONFIG_ID,
+        value: mode,
+        reason: `No agent mode ${mode}`,
+      });
     if (rejected.length)
       throw new InvalidParamsError(rejected.map((r) => r.reason).join("; "));
     const session = new CopilotEngineSession(
@@ -221,14 +240,15 @@ export class CopilotEngine implements Engine {
       catalog,
       this.log,
     );
-    return { client, picks, session };
+    return { client, picks, mode: mode as AgentMode | undefined, session };
   }
 
   async createSession(setup: SessionSetup, host: SessionHost) {
-    const { client, picks, session } = await this.prepare(setup, host);
+    const { client, picks, mode, session } = await this.prepare(setup, host);
     await session.attach(
       await client.createSession(session.sessionOptions(picks)),
     );
+    if (mode) await session.setConfigOption(AGENT_MODE_CONFIG_ID, mode);
     if (setup.seedHistory?.length) await session.seed(setup.seedHistory);
     return session;
   }
@@ -238,13 +258,14 @@ export class CopilotEngine implements Engine {
     setup: SessionSetup,
     host: SessionHost,
   ) {
-    const { client, picks, session } = await this.prepare(setup, host);
+    const { client, picks, mode, session } = await this.prepare(setup, host);
     // The SDK doesn't persist the system message (or any of these
     // options): send them all again on every resume.
     await session.attach(
       await client.resumeSession(sessionId, session.sessionOptions({})),
     );
     if (picks.model || picks.effort) await session.applyPicks(picks);
+    if (mode) await session.setConfigOption(AGENT_MODE_CONFIG_ID, mode);
     return session;
   }
 
@@ -271,11 +292,34 @@ export class CopilotEngine implements Engine {
   }
 
   async sessionOptions(_cwd: string): Promise<ConfigSelect[]> {
-    return preview(await this.catalog(), {}).options;
+    return (await this.previewConfig(_cwd, {})).options;
   }
 
   async previewConfig(_cwd: string, picks: Record<string, string>) {
-    return preview(await this.catalog(), picks);
+    const { [AGENT_MODE_CONFIG_ID]: mode, ...rest } = picks;
+    const p = preview(await this.catalog(), rest);
+    const autopilot = this.settings.autopilot;
+    const ok = mode === undefined || isAgentMode(mode, autopilot);
+    // A new session starts interactive (`rpc.mode.get()`, probed).
+    const current: AgentMode =
+      ok && mode !== undefined ? (mode as AgentMode) : "interactive";
+    return {
+      options: [...p.options, agentModeOption(current, autopilot)],
+      availability: {
+        ...p.availability,
+        [AGENT_MODE_CONFIG_ID]: "available" as const,
+      },
+      rejected: ok
+        ? p.rejected
+        : [
+            ...p.rejected,
+            {
+              id: AGENT_MODE_CONFIG_ID,
+              value: mode,
+              reason: `No agent mode ${mode}`,
+            },
+          ],
+    };
   }
 
   async dispose(): Promise<void> {
@@ -289,6 +333,8 @@ interface Turn {
   buffer: SessionEvent[] | undefined;
   aborted: boolean;
   error?: string;
+  /** JSON-RPC error data for the turn's error (a usage limit's). */
+  errorData?: Record<string, unknown>;
   /** Message/reasoning ids that streamed deltas, and what they streamed. */
   streamed: Map<string, string>;
   finish(end: TurnEnd): void;
@@ -317,6 +363,7 @@ export class CopilotEngineSession implements EngineSession {
   private readonly unbound: string[] = [];
   private model = "";
   private effort?: string;
+  private agentMode: AgentMode = "interactive";
 
   constructor(
     private readonly setup: SessionSetup,
@@ -402,6 +449,9 @@ export class CopilotEngineSession implements EngineSession {
     const current = await session.rpc.model.getCurrent();
     this.model = current.modelId ?? assumedDefault(this.catalog) ?? "";
     this.effort = current.reasoningEffort;
+    // A resumed session may still be in plan mode.
+    const mode = await session.rpc.mode.get();
+    if (isAgentMode(mode, true)) this.agentMode = mode;
   }
 
   /** Experimental: imports history into the new session, running nothing. */
@@ -418,10 +468,20 @@ export class CopilotEngineSession implements EngineSession {
   }
 
   configOptions(): ConfigSelect[] {
-    if (!this.model) return [];
+    // Autopilot shows while the session is in it, even with the setting off
+    // (Copilot can leave plan mode into it); it is never offered otherwise.
+    const mode = agentModeOption(
+      this.agentMode,
+      this.settings.autopilot || this.agentMode === "autopilot",
+    );
+    if (!this.model) return [mode];
     const model = this.catalog.find((m) => m.id === this.model);
     const effort = effortOption(model, this.effort);
-    return [modelOption(this.catalog, this.model), ...(effort ? [effort] : [])];
+    return [
+      modelOption(this.catalog, this.model),
+      ...(effort ? [effort] : []),
+      mode,
+    ];
   }
 
   async setConfigOption(id: string, value: string): Promise<void> {
@@ -448,6 +508,22 @@ export class CopilotEngineSession implements EngineSession {
       if (problem) throw new InvalidParamsError(problem);
       await this.session.setModel(this.model, { reasoningEffort: value });
       this.effort = value;
+      return;
+    }
+    if (id === AGENT_MODE_CONFIG_ID) {
+      if (!isAgentMode(value, this.settings.autopilot))
+        throw new InvalidParamsError(`No agent mode ${value}`);
+      const r = await this.session.rpc.mode.set({ mode: value });
+      if (r.modeApplied === false)
+        throw new Error(`Copilot didn't switch to ${value} mode`);
+      this.agentMode = value;
+      // Plan mode can bring its own model: show what's current now.
+      if (r.modelChanged) {
+        const current = await this.session.rpc.model.getCurrent();
+        if (current.modelId) this.model = current.modelId;
+        this.effort = current.reasoningEffort;
+        this.host.configChanged();
+      }
       return;
     }
     throw new InvalidParamsError(`No option ${id}`);
@@ -799,6 +875,13 @@ export class CopilotEngineSession implements EngineSession {
           markdown: e.data.planContent || e.data.summary,
         });
         break;
+      case "session.mode_changed":
+        // Copilot changes mode itself too (leaving plan mode once the plan
+        // is approved): the client's picker follows.
+        if (agent || e.data.newMode === this.agentMode) break;
+        this.agentMode = e.data.newMode as AgentMode;
+        this.host.configChanged();
+        break;
       case "session.compaction_start":
         if (agent) break;
         this.emit({
@@ -848,6 +931,7 @@ export class CopilotEngineSession implements EngineSession {
       case "session.error":
         if (agent) break;
         turn.error = e.data.message;
+        turn.errorData = limitData(e.data);
         this.emit({ type: "notice", severity: "error", title: e.data.message });
         break;
       case "abort":
@@ -860,7 +944,11 @@ export class CopilotEngineSession implements EngineSession {
           turn.aborted || e.data.aborted
             ? { stopReason: "cancelled" }
             : turn.error
-              ? { stopReason: "error", message: turn.error }
+              ? {
+                  stopReason: "error",
+                  message: turn.error,
+                  ...(turn.errorData ? { data: turn.errorData } : {}),
+                }
               : { stopReason: "end_turn" },
         );
         break;
@@ -924,6 +1012,30 @@ export class CopilotEngineSession implements EngineSession {
     turn.streamed.set(id, full);
     if (rest) this.emitAs(agent, { type, messageId: id, text: rest });
   }
+}
+
+/**
+ * A usage limit as the error data ACP clients read (`errorKind:
+ * "rate_limit"`): Copilot's `errorType: "rate_limit"` ("CAPI rate limits",
+ * `ErrorData` in `session-events.d.ts`), its `errorCode` as the limit's type
+ * and, when the provider suggested a wait (`retryAfterSeconds`), when it
+ * resets. Other errors (quota, capacity, …) carry no data.
+ */
+export function limitData(
+  d: Extract<SessionEvent, { type: "session.error" }>["data"],
+  nowMs = Date.now(),
+): Record<string, unknown> | undefined {
+  if (d.errorType !== "rate_limit") return undefined;
+  const rateLimit = {
+    ...(d.errorCode ? { rateLimitType: d.errorCode } : {}),
+    ...(d.retryAfterSeconds !== undefined
+      ? { resetsAt: Math.ceil(nowMs / 1000 + d.retryAfterSeconds) }
+      : {}),
+  };
+  return {
+    errorKind: "rate_limit",
+    ...(Object.keys(rateLimit).length ? { rateLimit } : {}),
+  };
 }
 
 type CompleteData = Extract<

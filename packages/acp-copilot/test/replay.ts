@@ -56,6 +56,9 @@ export class ReplaySession implements CopilotSessionLike {
   /** What our question and plan handlers returned, in order. */
   readonly interactions: unknown[] = [];
   readonly modes: string[] = [];
+  /** Agent modes set with `rpc.mode.set`, in order. */
+  readonly agentModes: string[] = [];
+  agentMode: "interactive" | "plan" | "autopilot" = "interactive";
   aborts = 0;
   private next = 0;
   private abortNow!: () => void;
@@ -110,6 +113,14 @@ export class ReplaySession implements CopilotSessionLike {
     history: {
       importConversation: async ({ events }: { events: unknown[] }) => {
         this.imported.push(events);
+      },
+    },
+    mode: {
+      get: async () => this.agentMode,
+      set: async ({ mode }: { mode: "interactive" | "plan" | "autopilot" }) => {
+        this.agentModes.push(mode);
+        this.agentMode = mode;
+        return { modelChanged: false, modeApplied: true };
       },
     },
   };

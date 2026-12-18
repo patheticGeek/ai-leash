@@ -268,7 +268,17 @@ export type StopReason =
 
 export type TurnEnd =
   | { stopReason: StopReason }
-  | { stopReason: "error"; message: string };
+  | {
+      stopReason: "error";
+      message: string;
+      /**
+       * JSON-RPC error `data` for the client. A usage limit goes as
+       * `{errorKind: "rate_limit", rateLimit?: {rateLimitType?, resetsAt?}}`
+       * (`resetsAt` in Unix seconds), the shape ACP clients such as AI Leash
+       * already read from Claude Code's adapter.
+       */
+      data?: Record<string, unknown>;
+    };
 
 /** A prompt, already reduced from ACP content blocks. */
 export type PromptPart =
