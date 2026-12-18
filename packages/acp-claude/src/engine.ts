@@ -61,10 +61,13 @@ import { type CanUseToolOptions, toAsk } from "./permissions.js";
 import { parseQuestions, questionForm, questionResult } from "./questions.js";
 import { quotaPools, type RateWindows, rateWindows } from "./quota.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "./settings.js";
+import { TaskList } from "./todos.js";
 import {
   describeTool,
   PLAN_TOOLS,
   PROPOSAL_PLAN_ID,
+  resultText,
+  TASK_TOOLS,
   TODO_PLAN_ID,
   toolOutput,
 } from "./tools.js";
@@ -522,7 +525,12 @@ export class ClaudeEngineSession implements EngineSession {
    * The root agent's plan tools (`PLAN_TOOLS`) by call id: shown as the plan
    * (`plan` events), never as tool calls.
    */
-  private readonly planTools = new Map<string, string>();
+  private readonly planTools = new Map<
+    string,
+    { name: string; input: unknown }
+  >();
+  /** The task tools' list (`TASK_TOOLS`), sent as the to-do plan. */
+  private readonly taskList = new TaskList();
   /** Background tasks (not sub-agents) by task id, for their notices. */
   private readonly tasks = new Map<string, string>();
   /** Sub-agent tasks: task id → the Agent call's id. */
@@ -607,6 +615,9 @@ export class ClaudeEngineSession implements EngineSession {
       },
       includePartialMessages: true,
       ...(servers ? { mcpServers: servers } : {}),
+      // The to-do list: Claude Code only offers its task tools when they're
+      // named here (`TASK_TOOLS`).
+      allowedTools: [...TASK_TOOLS],
       ...(s.askUser === "off" ? { disallowedTools: ["AskUserQuestion"] } : {}),
     };
   }
@@ -1084,8 +1095,11 @@ export class ClaudeEngineSession implements EngineSession {
       return;
     }
     if (block.type === "tool_use" && block.id && block.name) {
-      if (!agent && PLAN_TOOLS.has(block.name)) {
-        this.planTools.set(block.id, block.name);
+      if (
+        !agent &&
+        (PLAN_TOOLS.has(block.name) || loadsPlanTools(block.name, block.input))
+      ) {
+        this.planTools.set(block.id, { name: block.name, input: block.input });
         if (block.name === "TodoWrite") this.todos(block.input);
         return;
       }
@@ -1141,7 +1155,23 @@ export class ClaudeEngineSession implements EngineSession {
       if (planTool) {
         this.planTools.delete(b.tool_use_id);
         if (
-          planTool === "ExitPlanMode" &&
+          !b.is_error &&
+          this.taskList.apply({
+            name: planTool.name,
+            input: planTool.input,
+            text: resultText(b.content),
+            structured: content.length === 1 ? m.tool_use_result : undefined,
+          })
+        ) {
+          const entries = this.taskList.entries();
+          this.emit(
+            entries.length
+              ? { type: "plan", planId: TODO_PLAN_ID, entries }
+              : { type: "plan_removed", planId: TODO_PLAN_ID },
+          );
+        }
+        if (
+          planTool.name === "ExitPlanMode" &&
           this.approvedPlan === b.tool_use_id &&
           !b.is_error
         )
@@ -1666,3 +1696,15 @@ type SystemMessage = { type: "system"; subtype: string; uuid: string } & Record<
   string,
   unknown
 >;
+
+/**
+ * A `ToolSearch` that only loads plan tools (Claude Code defers the task
+ * tools): part of the to-do list, not a step of the work.
+ */
+function loadsPlanTools(name: string, input: unknown): boolean {
+  if (name !== "ToolSearch") return false;
+  const query = (input as { query?: unknown } | undefined)?.query;
+  if (typeof query !== "string" || !query.startsWith("select:")) return false;
+  const names = query.slice("select:".length).split(",");
+  return names.every((n) => PLAN_TOOLS.has(n.trim()));
+}

@@ -696,6 +696,119 @@ describe("to-do list", () => {
   });
 });
 
+describe("task tools as the to-do list", () => {
+  // Shapes probed on Claude Code 2.1.352 (`TaskCreateOutput`,
+  // `TaskUpdateOutput`, `sdk-tools.d.ts`).
+  const use = (uuid: string, id: string, name: string, input: unknown) => ({
+    type: "assistant",
+    uuid,
+    message: {
+      id: `m-${uuid}`,
+      role: "assistant",
+      model: "claude-haiku-5-5",
+      content: [{ type: "tool_use", id, name, input }],
+    },
+    parent_tool_use_id: null,
+    session_id: "s",
+  });
+  const res = (id: string, text: string, structured: unknown) => ({
+    type: "user",
+    message: {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: id, content: text }],
+    },
+    tool_use_result: structured,
+    parent_tool_use_id: null,
+    session_id: "s",
+  });
+
+  it("offers the task tools", async () => {
+    const h = harness(quiet);
+    await openV2(h);
+    expect(h.sdk.sessions[0]?.options.allowedTools).toEqual(
+      expect.arrayContaining(["TaskCreate", "TaskUpdate", "TaskList"]),
+    );
+    h.close();
+  });
+
+  it("builds the plan from TaskCreate and TaskUpdate, hiding the calls", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    queue(
+      h,
+      use("u0", "toolu_s", "ToolSearch", {
+        query: "select:TaskCreate,TaskUpdate",
+      }),
+      res("toolu_s", "", { matches: ["TaskCreate", "TaskUpdate"] }),
+      use("u1", "toolu_c1", "TaskCreate", {
+        subject: "Create a.txt",
+        description: "x",
+      }),
+      res("toolu_c1", "Task #1 created successfully: Create a.txt", {
+        task: { id: "1", subject: "Create a.txt" },
+      }),
+      use("u2", "toolu_c2", "TaskCreate", {
+        subject: "Run ls",
+        description: "x",
+      }),
+      // No structured result: the id comes from the text.
+      res("toolu_c2", "Task #2 created successfully: Run ls", undefined),
+      use("u3", "toolu_u1", "TaskUpdate", { taskId: "1", status: "completed" }),
+      res("toolu_u1", "Updated task #1 status", {
+        success: true,
+        taskId: "1",
+        updatedFields: ["status"],
+      }),
+      use("u4", "toolu_u2", "TaskUpdate", {
+        taskId: "2",
+        status: "in_progress",
+      }),
+      res("toolu_u2", "Updated task #2 status", {
+        success: true,
+        taskId: "2",
+        updatedFields: ["status"],
+      }),
+      result(),
+    );
+    const { turn } = await promptV2(h, sessionId);
+    const plans = turn.filter((u) => u.sessionUpdate === "plan_update");
+    expect(plans).toHaveLength(4);
+    expect(plans.at(-1)?.plan).toEqual({
+      type: "items",
+      planId: "todos",
+      entries: [
+        { content: "Create a.txt", status: "completed", priority: "medium" },
+        { content: "Run ls", status: "in_progress", priority: "medium" },
+      ],
+    });
+    expect(kinds(turn)).not.toContain("tool_call");
+    expect(JSON.stringify(turn)).not.toContain("toolu_");
+    h.close();
+  });
+
+  it("removes the plan when the last task is deleted", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    queue(
+      h,
+      use("u1", "toolu_c1", "TaskCreate", { subject: "A", description: "x" }),
+      res("toolu_c1", "Task #1 created successfully: A", {
+        task: { id: "1", subject: "A" },
+      }),
+      use("u2", "toolu_d", "TaskUpdate", { taskId: "1", status: "deleted" }),
+      res("toolu_d", "Updated task #1", { success: true, taskId: "1" }),
+      result(),
+    );
+    const { turn } = await promptV2(h, sessionId);
+    const plans = turn.filter((u) => /^plan/.test(String(u.sessionUpdate)));
+    expect(plans.at(-1)).toMatchObject({
+      sessionUpdate: "plan_removed",
+      planId: "todos",
+    });
+    h.close();
+  });
+});
+
 describe("session/list, resume and fork", () => {
   const transcript = [
     {
