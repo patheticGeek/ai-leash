@@ -83,6 +83,17 @@ pub struct ToolResultEvent {
     pub result: String,
 }
 
+/// `chat://{id}/tool_output`: what a call still running has output so
+/// far, whole each time (an ACP agent's streamed tool content). Not
+/// stored: its `tool_result` replaces it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ToolOutputEvent {
+    pub id: String,
+    pub output: String,
+}
+
 impl ToolResultEvent {
     pub fn new(id: impl Into<String>, result: impl Into<String>) -> Self {
         Self {
@@ -163,6 +174,7 @@ mod tests {
             decl(ToolCallEvent::decl(&cfg), ToolCallEvent::docs()),
             decl(ToolCallUpdateEvent::decl(&cfg), ToolCallUpdateEvent::docs()),
             decl(ToolResultEvent::decl(&cfg), ToolResultEvent::docs()),
+            decl(ToolOutputEvent::decl(&cfg), ToolOutputEvent::docs()),
             decl(PlanEvent::decl(&cfg), PlanEvent::docs()),
             decl(Plan::decl(&cfg), Plan::docs()),
             decl(PlanItem::decl(&cfg), PlanItem::docs()),

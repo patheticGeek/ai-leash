@@ -12,6 +12,7 @@ import {
   appendThinking,
   appendToolCall,
   applyPlan,
+  applyToolOutput,
   applyToolResult,
   breakMessage,
   type Entry,
@@ -24,6 +25,7 @@ import type {
   RateLimitResume,
   ToolCallEvent,
   ToolCallUpdateEvent,
+  ToolOutputEvent,
   ToolResultEvent,
 } from "../../lib/generated/chatEvents";
 import type { GeneratingState } from "../../lib/generatingQuery";
@@ -478,6 +480,9 @@ function startStream(stream: ChatStream) {
   on<ToolCallUpdateEvent>("tool_call_update", (p) =>
     update((prev) => updateToolCall(prev as Entry[], p) as PanelEntry[]),
   );
+  on<ToolOutputEvent>("tool_output", (p) =>
+    update((prev) => applyToolOutput(prev as Entry[], p) as PanelEntry[]),
+  );
   on<PlanEvent>("plan", (p) =>
     update((prev) => applyPlan(prev as Entry[], p) as PanelEntry[]),
   );
@@ -643,6 +648,7 @@ function startStream(stream: ChatStream) {
     follow<ToolCallEvent>("tool_call", appendToolCall);
     follow<ToolResultEvent>("tool_result", applyToolResult);
     follow<ToolCallUpdateEvent>("tool_call_update", updateToolCall);
+    follow<ToolOutputEvent>("tool_output", applyToolOutput);
     follow<PlanEvent>("plan", applyPlan);
     follow<string>("status", appendStatus);
     follow<null>("message_break", breakMessage);

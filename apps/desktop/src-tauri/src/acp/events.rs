@@ -528,6 +528,13 @@ fn apply_effect(
             );
             persist_tool_result(app, session_id, &result);
         }
+        // Live only: the call's `ToolResult` is what gets stored.
+        Effect::ToolOutput { id, output } => {
+            let _ = app.emit(
+                &format!("chat://{session_id}/tool_output"),
+                crate::chat::events::ToolOutputEvent { id, output },
+            );
+        }
         Effect::Plan(plan) => {
             close_segment(app, session_id, current);
             persist_plan(app, session_id, mapper, &plan);
