@@ -498,7 +498,13 @@ noted; the full comparison is in
   `subagent_update`, and **notices** with Copilot's category in
   `_meta["sh.pgd.ai-leash"].infoType`. Copilot's feature-flag line,
   its "Operation cancelled by user" echo and the created-file path line
-  are left out.
+  are left out. The **to-do list** is the session database's `todos`
+  table (Copilot writes it with its `sql` tool and signals each write
+  with `session.todos_changed`), sent as `plan_update` items; `sql` calls
+  that only touch the to-do tables are hidden.
+- **Stop** ends the turn at once even with a background shell running
+  (Copilot holds its own idle until the shell ends); what Copilot does
+  after the abort stays out of the next turn.
 - **A denied permission** ends the turn as cancelled, with the call closed
   once as rejected.
 - **Usage limits** end the turn with `errorKind: "rate_limit"` error data,
@@ -561,6 +567,14 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 - **Questions** (`AskUserQuestion`) as one form, **plans** as
   `plan_update` plus an approval, **sub-agents** as `subagent_update`,
   background shells and compaction as notices and compaction entries.
+- **The to-do list** as `plan_update` items. Claude Code's to-do tools
+  (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`; `TodoWrite` on older
+  versions) are only offered when named in `allowedTools`, so the adapter
+  always names them and rebuilds the list from their results; their calls,
+  and the `ToolSearch` that loads them, are hidden. `claude-agent-acp`
+  (0.113.0) maps the same tools but starts Claude Code with the default
+  tool preset, which doesn't offer them, so through it Claude has no
+  to-do list.
 - **Cost** as an estimate on `usage_update.cost`, per-model token usage on
   the ledger, the context gauge, and Claude Code's usage limits as
   `quota/status_update`. A refused turn carries `errorKind: "rate_limit"`
