@@ -32,17 +32,18 @@ import {
 } from "../../../review/reviewComments";
 import { useAttachments } from "../../hooks/useAttachments";
 import { useChatInput } from "../../hooks/useChatInput";
-import {
-  type ChatSession,
-  COMPACT_COMMAND,
-  LOCAL_COMMANDS,
-} from "../../hooks/useChatSession";
+import type { ChatSession } from "../../hooks/useChatSession";
 import { useComposerFocusRequest } from "../../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../../hooks/useMentionPicker";
 import { useMessageQueue } from "../../hooks/useMessageQueue";
 import { useSessionElicitation } from "../../hooks/useSessionElicitation";
 import { useSessionPermissions } from "../../hooks/useSessionPermissions";
 import { useSlashCommands } from "../../hooks/useSlashCommands";
+import {
+  availableCommands,
+  leadingCommand,
+  localCommandsFor,
+} from "../../slashCommands";
 import ChatBanners from "../banners/ChatBanners";
 import type { ClaudeRateLimit } from "../banners/ClaudeRateLimitBanner";
 import type { TranscriptNoticesProps } from "../banners/TranscriptNotices";
@@ -285,19 +286,12 @@ export default function ChatComposer({
   const { backend, model } = session;
   const backendReady = backend.ready;
 
-  // "/compact" only for a backend that can summarize (`caps.compaction`) —
-  // see `COMPACT_COMMAND`. Local commands first, then whatever the connected
-  // agent advertises (skipping any name a local command already covers) —
-  // see `LOCAL_COMMANDS`.
-  const localCommands = backend.caps.compaction
-    ? [...LOCAL_COMMANDS, COMPACT_COMMAND]
-    : LOCAL_COMMANDS;
-  const allCommands = [
-    ...localCommands,
-    ...session.agentCommands.filter(
-      (c) => !localCommands.some((l) => l.name === c.name),
-    ),
-  ];
+  // The app's own commands, then the connected agent's (`slashCommands.ts`).
+  const localCommands = localCommandsFor(backend.caps.compaction);
+  const allCommands = availableCommands(
+    backend.caps.compaction,
+    session.agentCommands,
+  );
   const slash = useSlashCommands(input, allCommands);
   const mention = useMentionPicker(
     input,
@@ -323,7 +317,10 @@ export default function ChatComposer({
   // either just wiped or is about to replace (see `chat::clear_conversation`'s
   // doc comment).
   async function runLocalCommand(name: string) {
-    if (sending) return;
+    if (sending) {
+      onError(`/${name} runs once the agent has finished this turn.`);
+      return;
+    }
     setInputValue("");
     if (name === "model") {
       setModelPickerOpen(true);
@@ -332,6 +329,12 @@ export default function ChatComposer({
     } else {
       await onCommand(name);
     }
+  }
+
+  // The local command `text` is, alone ("/compact"), or null.
+  function localCommandIn(text: string): string | null {
+    const name = /^\/(\S+)$/.exec(text)?.[1];
+    return name && localCommands.some((c) => c.name === name) ? name : null;
   }
 
   async function send() {
@@ -352,9 +355,9 @@ export default function ChatComposer({
       await onRunShell(bangMatch[1]);
       return;
     }
-    const localMatch = /^\/(\S+)$/.exec(text);
-    if (localMatch && localCommands.some((c) => c.name === localMatch[1])) {
-      await runLocalCommand(localMatch[1]);
+    const local = localCommandIn(text);
+    if (local) {
+      await runLocalCommand(local);
       return;
     }
     const hasAttachments = attach.attachments.length > 0;
@@ -378,6 +381,14 @@ export default function ChatComposer({
   // at once, so the turn still running isn't forwarded either.
   async function queueMessage() {
     const text = input.trim();
+    // A local command is never a prompt: queued, it would go to the agent
+    // as text once the turn ended. Ctrl+Enter or Queue on one runs it like
+    // Enter does (it waits for the turn: `runLocalCommand`).
+    const local = localCommandIn(text);
+    if (local) {
+      await runLocalCommand(local);
+      return;
+    }
     if ((!text && attach.attachments.length === 0) || attach.pending.length > 0)
       return;
     setInputValue("");
@@ -603,6 +614,7 @@ export default function ChatComposer({
                 onKeyDown={onKeyDown}
                 onPaste={attach.onPaste}
                 textareaRef={textareaRef}
+                command={leadingCommand(input, allCommands)}
                 shellMode={shellMode}
               />
             }

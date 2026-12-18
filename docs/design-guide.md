@@ -372,9 +372,11 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Every `ChatToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
-- A sent message that starts with a slash command shows the command as an
-  Astryx `ChatTokenizedText` token (a neutral Badge), through `Markdown`'s
-  `command` prop; don't hand-roll a highlight.
+- A message that starts with one of the chat's commands (built-in or the
+  agent's, `leadingCommand`; never just any `/word`) shows the command as an
+  Astryx `ChatTokenizedText` token (a neutral Badge) once sent, through
+  `Markdown`'s `command` prop, and on the same neutral fill in the message
+  box while typed (`CommandHighlight`); don't hand-roll another highlight.
 
 ### Composer drawers
 

@@ -33,6 +33,7 @@ import { useChatSession } from "./hooks/useChatSession";
 import { useChatStream } from "./hooks/useChatStream";
 import { useConversationTask } from "./hooks/useConversationTask";
 import { useTurnDurations } from "./hooks/useTurnDurations";
+import { availableCommands, SlashCommandsContext } from "./slashCommands";
 
 const styles = stylex.create({
   // The floating composer is positioned against this, so it's as wide as
@@ -203,6 +204,12 @@ export default function ChatPanel({
   const { backend, backendConfig } = session;
 
   const { reconnect } = useBackendWarmup(sessionId, backend);
+  // This chat's commands, so its sent messages that ran one show it
+  // highlighted (`SlashCommandsContext`).
+  const slashCommands = availableCommands(
+    backend.caps.compaction,
+    session.agentCommands,
+  );
   const retryAcpSession = () => {
     clearAcpRestoreFailed();
     reconnect();
@@ -456,22 +463,24 @@ export default function ChatPanel({
         ) : (
           <VStack ref={transcriptRef} xstyle={styles.transcript}>
             <UiSendContext.Provider value={uiSend}>
-              <ChatEntryList
-                cacheKey={sessionId ?? undefined}
-                entries={entries}
-                leading={leading}
-                emptyState={emptyState}
-                systemPrompt={systemPrompt}
-                historyLoaded={historyLoaded}
-                historyError={historyError}
-                onReloadHistory={reloadHistory}
-                sending={sending}
-                allowRetry={backend.caps.retry}
-                turnDurations={turnDurations}
-                replyStartedAt={replyStartedAt}
-                onRetry={retry}
-                isCompact={compact}
-              />
+              <SlashCommandsContext.Provider value={slashCommands}>
+                <ChatEntryList
+                  cacheKey={sessionId ?? undefined}
+                  entries={entries}
+                  leading={leading}
+                  emptyState={emptyState}
+                  systemPrompt={systemPrompt}
+                  historyLoaded={historyLoaded}
+                  historyError={historyError}
+                  onReloadHistory={reloadHistory}
+                  sending={sending}
+                  allowRetry={backend.caps.retry}
+                  turnDurations={turnDurations}
+                  replyStartedAt={replyStartedAt}
+                  onRetry={retry}
+                  isCompact={compact}
+                />
+              </SlashCommandsContext.Provider>
             </UiSendContext.Provider>
             <QuoteSelection
               root={transcriptRef}

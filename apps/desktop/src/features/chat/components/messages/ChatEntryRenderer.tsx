@@ -1,7 +1,7 @@
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Info } from "lucide-react";
-import { memo } from "react";
+import { memo, useContext } from "react";
 import {
   type InlineMention,
   splitInlineMentions,
@@ -14,6 +14,7 @@ import {
   isSubAgentResult,
   isSubAgentSpawn,
 } from "../../entryGrouping";
+import { leadingCommand, SlashCommandsContext } from "../../slashCommands";
 import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
@@ -55,11 +56,6 @@ function InfoRow({ content }: { content: string }) {
     </SystemNotice>
   );
 }
-
-// The slash command a user message opens with ("/compact", "/review 12" →
-// "/compact", "/review"), for `Markdown` to highlight. One path segment
-// only, so a message that starts with a path ("/home/me/x") isn't one.
-const LEADING_COMMAND = /^\/[A-Za-z][\w:-]*(?=\s|$)/;
 
 function renderMentionBadge(mention: InlineMention) {
   return <MentionToken mention={mention} isInline />;
@@ -115,6 +111,9 @@ function ChatEntryRenderer({
   showFooter,
   allowRetry,
 }: ChatEntryRendererProps) {
+  // The chat's commands: a user message that opens with one shows it
+  // highlighted (`leadingCommand`).
+  const commands = useContext(SlashCommandsContext);
   if (entry.kind === "info") return <InfoRow content={entry.content} />;
 
   if (entry.kind === "note" && entry.notice) {
@@ -172,7 +171,7 @@ function ChatEntryRenderer({
             <Markdown
               content={entry.content}
               mentions={entry.mentions}
-              command={LEADING_COMMAND.exec(entry.content)?.[0]}
+              command={leadingCommand(entry.content, commands) ?? undefined}
             />
           </MentionBadgeContext.Provider>
           {chips.length > 0 && <MentionChips mentions={chips} />}

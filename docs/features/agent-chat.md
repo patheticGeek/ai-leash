@@ -1207,13 +1207,26 @@ shortcuts or workflows. They appear in the same suggestions menu and in
 Selecting one inserts it into the input; sending it passes the command and
 its arguments to that agent.
 
-A sent message that starts with a command (`/review 12`) shows the command
-highlighted as a small badge at the start of its bubble, the rest of the
-message as usual. That's Astryx's `ChatTokenizedText` with the command as
-its token, drawn inline by `Markdown`'s `command` prop
-(`remarkLeadingCommand`). Only a single word after the `/` counts
-(`LEADING_COMMAND` in `ChatEntryRenderer.tsx`), so a message starting with a
-path such as `/home/me/notes` isn't highlighted.
+A message that starts with one of the chat's commands (`/review 12`,
+`/acc-def`) shows the command highlighted, both in the message box as you
+type it and in the sent message's bubble. Only a command the chat actually
+has counts — the built-in ones and those the connected agent advertises
+(`availableCommands`, `leadingCommand` in `features/chat/slashCommands.ts`)
+— with its name running to the first space, so `/home/me/notes` or a
+command the agent doesn't offer stays plain text. In the bubble it's
+Astryx's `ChatTokenizedText` with the command as its token, drawn inline by
+`Markdown`'s `command` prop (`remarkLeadingCommand`); `ChatPanel` hands the
+transcript the chat's commands through `SlashCommandsContext`. In the box,
+which is a plain textarea that can't style part of its text,
+`CommandHighlight` (`ComposerInput.tsx`) lays the same neutral fill under
+the command's glyphs, following the textarea's font, text origin and
+scroll.
+
+A built-in command is never sent to the agent as a prompt. Typed while a
+turn is running, it isn't queued either (**Queue** and **Ctrl+Enter**
+treat it like **Enter**): it stays in the box and the chat says it runs
+once the agent has finished the turn. (On an external agent `/compact` is
+the agent's own command, if it offers one, and goes to it as a prompt.)
 
 The available list can change when an external agent connects or updates its
 session. Built-in commands take precedence when they have the same name.
