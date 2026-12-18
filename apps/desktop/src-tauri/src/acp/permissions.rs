@@ -108,7 +108,8 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
         return Ask::edit(title, diffs.join("\n"));
     }
     // A call with no content yet is about its locations, if it names any
-    // (nothing has run, so "(no output)" would be wrong).
+    // (nothing has run, so "(no output)" would be wrong), or else its
+    // arguments.
     if content.is_empty() {
         let paths: Vec<String> = fields
             .locations
@@ -116,7 +117,12 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
             .flatten()
             .map(|l| l.path.display().to_string())
             .collect();
-        return Ask::other(title, paths.join("\n"));
+        let detail = if paths.is_empty() {
+            input_lines(fields.raw_input.as_ref())
+        } else {
+            paths.join("\n")
+        };
+        return Ask::other(title, detail);
     }
     Ask::other(title, summarize_tool_call_content(&content))
 }
@@ -178,7 +184,7 @@ fn ask_v2(request: &v2::RequestPermissionRequest) -> Ask {
                 let changes: Vec<String> = content.iter().filter_map(planned_change).collect();
                 if changes.is_empty() {
                     if content.is_empty() {
-                        String::new()
+                        input_lines(call.raw_input.value())
                     } else {
                         summarize_v2(&content)
                     }
@@ -189,6 +195,25 @@ fn ask_v2(request: &v2::RequestPermissionRequest) -> Ask {
             Ask::other(request.title.clone(), detail)
         }
         _ => Ask::other(request.title.clone(), description.unwrap_or_default()),
+    }
+}
+
+/// A call's arguments as `key: value` lines, for a request that says nothing
+/// else about itself (an MCP tool with no description or content): what the
+/// user is asked to approve. Strings as they are, anything else as JSON.
+fn input_lines(raw_input: Option<&serde_json::Value>) -> String {
+    match raw_input {
+        Some(serde_json::Value::Object(fields)) => fields
+            .iter()
+            .filter(|(_, v)| !v.is_null())
+            .map(|(k, v)| match v {
+                serde_json::Value::String(s) => format!("{k}: {s}"),
+                other => format!("{k}: {other}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Some(serde_json::Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
     }
 }
 
@@ -413,6 +438,42 @@ mod tests {
         assert_eq!(
             without,
             Ask::other("Create file: notes.md".into(), "Create /p/notes.md".into())
+        );
+    }
+
+    /// A tool call that says nothing else about itself (an MCP tool) shows
+    /// its arguments in the order the agent sent them, on v2 and v1 alike.
+    #[test]
+    fn a_bare_tool_call_shows_its_arguments() {
+        let v2: v2::RequestPermissionRequest = serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "title": "ai-leash: shell",
+            "subject": { "type": "tool_call", "toolCall": {
+                "toolCallId": "c1", "title": "ai-leash: shell",
+                "rawInput": { "command": "pnpm test", "background": false, "title": null },
+            }},
+            "options": [{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }],
+        }))
+        .unwrap();
+        assert_eq!(
+            ask_v2(&v2),
+            Ask::other(
+                "ai-leash: shell".into(),
+                "command: pnpm test\nbackground: false".into()
+            )
+        );
+        let v1: RequestPermissionRequest = serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "toolCall": {
+                "toolCallId": "c1", "title": "ai-leash: shell",
+                "rawInput": { "command": "pnpm test" },
+            },
+            "options": [{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }],
+        }))
+        .unwrap();
+        assert_eq!(
+            ask_v1(&v1),
+            Ask::other("ai-leash: shell".into(), "command: pnpm test".into())
         );
     }
 

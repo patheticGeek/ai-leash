@@ -788,7 +788,10 @@ your answer. A conversation's Ask/Bypass choice is kept, and applies again if
 you switch it to an agent or model without modes.
 
 An external agent uses the same approval prompt when it asks AI Leash for
-permission. When it calls one of AI Leash's own tools over the MCP bridge
+permission. The prompt shows what's being approved: a command, a diff, the
+files a change names, or, for a tool call that says nothing else about
+itself (an MCP tool such as AI Leash's own `shell`), the call's arguments
+as `key: value` lines in the order the agent sent them. When it calls one of AI Leash's own tools over the MCP bridge
 (`create_action`, for instance), AI Leash doesn't prompt again: the agent's
 own mode already decided whether to ask (see
 [Tools and permissions](./tools.md#why-permission-prompts-appear)). Stopping a turn sends a cancellation request to the external
