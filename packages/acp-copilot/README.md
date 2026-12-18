@@ -12,6 +12,13 @@ node packages/acp-copilot/dist/bin.js          # from this repo, after pnpm buil
 It speaks ACP v2 and still serves v1 clients. You need a Copilot
 subscription and a signed-in Copilot setup (`copilot login`).
 
+The to-do list (`update_todo`, a Markdown checklist) goes out as plan items
+(content, status, priority), or as the Markdown when it isn't a checklist,
+and plan mode's proposal (`exit_plan_mode`) as a Markdown plan whose `_meta`
+says where it stands (`planApproval`: pending, then approved or rejected).
+Neither call shows as a tool call (a sub-agent's do). A file change's result
+is its diff alone.
+
 ## Launch settings
 
 Every default is set explicitly at launch; pass `--name=value` to change one.

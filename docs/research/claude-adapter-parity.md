@@ -26,8 +26,8 @@ installed Claude Code (2.1.352) with no prompt sent, so nothing was billed.
 | Denied permission | Deny with a message | Reject → deny with "The user rejected this action." and the turn goes on; a dismissed request (cancel) denies with `interrupt: true` and the turn ends cancelled | Fixture (`permission-deny-*`) |
 | Tool titles and results | Real titles, diffs | Real titles from the start (`` `cmd` ``, `Read a.ts`, `Find …`, `Fetch <url>`, `Delegate: …`), Write/Edit as diffs (from Claude Code's `structuredPatch`, or before/after), shell output, `<tool_use_error>` tags stripped | Fixture (`permission-*`) |
 | Questions | `AskUserQuestion` → `elicitation/create` | One form per call: a choice (or multi-select) per question plus an optional "Other" text; answers go back keyed by question text, multi-select joined with ", "; decline denies the call and the turn goes on, dismiss denies with `interrupt: true` and the turn ends cancelled | Fixture (`askuser-*`, recorded shapes) |
-| Plan mode | `ExitPlanMode` → plan + approval | `plan_update` (Markdown) plus "Approve this plan?" with the plan as its description; approval re-asserts the chosen level (Claude Code itself returns to the pre-plan mode), rejection sends feedback so Claude revises, dismissing the request ends the turn cancelled | Fixture (`plan-approve`, `plan-reject`) |
-| To-do list | `TodoWrite` → an ACP `plan` update with one entry per to-do (content, status, priority) | `TodoWrite` → `plan_update` as a Markdown checklist (`- [x]` done, "(in progress)" marked, no priorities) under one plan id, replaced on each call; the call itself is titled "Update the to-do list". **Gap**: not structured entries; Wave 7.1 moves it (and Copilot's `update_todo`) to `plan_update` items | Fixture (synthetic `TodoWrite`) |
+| Plan mode | `ExitPlanMode` → plan + approval | `plan_update` (Markdown, `_meta` `planApproval` pending, then approved or rejected; the call itself hidden) plus "Approve this plan?" with the plan as its description; approval re-asserts the chosen level (Claude Code itself returns to the pre-plan mode), rejection sends feedback so Claude revises, dismissing the request ends the turn cancelled | Fixture (`plan-approve`, `plan-reject`) |
+| To-do list | `TodoWrite` → an ACP `plan` update with one entry per to-do (content, status, priority) | `TodoWrite` → `plan_update` items (content, status, priority "medium" as `claude-agent-acp` sets it) under one plan id, replaced on each call; an empty list is `plan_removed`. The call itself is hidden (a sub-agent's stays a tool call) | Fixture (synthetic) |
 | Terminals / background shells | Claude Code runs Bash; background shells' output streamed into a `terminal_output` meta | Claude Code runs Bash; the result is what the shell printed. Background shells (`task_started` with a non-agent type) and their end are notices | Fixture (synthetic). **Gap**: no live output of a running or background shell |
 | MCP, incl. the AI Leash bridge | `mcpServers` passed through | stdio and http servers passed through as SDK `mcpServers`; calls titled `server: tool`; Claude Code's tool search may defer MCP tools behind a `ToolSearch` call ("Load …") | Fixture (bridge shape) |
 | Plugins | Loads the user's Claude Code settings, so installed plugins and skills apply | `settingSources: []` (PLAN.md): Claude Code's settings files, `CLAUDE.md`, hooks and plugins don't load; `--setting-sources=user,project,local` brings them back | Fixture. Deliberate difference |
@@ -56,8 +56,8 @@ skips it.
 **Gaps that remain:**
 
 - **Plan mode in the chat bar** (desktop UI, shared with Copilot).
-- **Structured to-do lists**: `TodoWrite` is a Markdown checklist, not
-  ACP plan entries (Wave 7.1).
+- **Claude Code's task tools** (`TaskCreate`, `TaskUpdate`, …) still show
+  as tool calls, not as plan items.
 - **Live shell output**: the SDK reports a Bash call's output only when it
   ends; background shells show as start and end notices.
 - **Rewind**: not offered; the desktop doesn't use it for external agents.
