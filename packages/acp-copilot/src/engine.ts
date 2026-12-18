@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   type ConfigSelect,
   type ElicitationAsk,
@@ -11,6 +12,7 @@ import {
   type SessionHost,
   type SessionSetup,
   type SessionSummary,
+  type SlashCommand,
   type SubagentEvent,
   type ToolOutput,
   type TurnEnd,
@@ -30,6 +32,16 @@ import type {
   SessionListFilter,
   SessionMetadata,
 } from "@microsoft/copilot-sdk";
+import {
+  type CommandInfo,
+  type CommandResult,
+  commandOf,
+  offeredCommands,
+  replyText,
+  resultNotice,
+  subcommandList,
+  toSlashCommands,
+} from "./commands.js";
 import {
   copilotHistory,
   type HistoryClient,
@@ -110,6 +122,11 @@ export interface CopilotSessionLike {
       set(params: {
         mode: AgentMode;
       }): Promise<{ modelChanged: boolean; modeApplied?: boolean }>;
+    };
+    /** Slash commands (`commands.ts`). */
+    commands: {
+      list(): Promise<{ commands: CommandInfo[] }>;
+      invoke(params: { name: string; input?: string }): Promise<CommandResult>;
     };
   };
 }
@@ -393,6 +410,8 @@ export class CopilotEngineSession implements EngineSession {
   private model = "";
   private effort?: string;
   private agentMode: AgentMode = "interactive";
+  /** The slash commands offered (`commands.ts`). */
+  private commands: CommandInfo[] = [];
 
   constructor(
     private readonly setup: SessionSetup,
@@ -481,6 +500,25 @@ export class CopilotEngineSession implements EngineSession {
     // A resumed session may still be in plan mode.
     const mode = await session.rpc.mode.get();
     if (isAgentMode(mode, true)) this.agentMode = mode;
+    await this.loadCommands();
+  }
+
+  /** Reads Copilot's commands; true when the offered list changed. */
+  private async loadCommands(): Promise<boolean> {
+    try {
+      const { commands } = await this.session.rpc.commands.list();
+      const next = offeredCommands(commands);
+      if (JSON.stringify(next) === JSON.stringify(this.commands)) return false;
+      this.commands = next;
+      return true;
+    } catch (err) {
+      this.log(`acp-copilot: slash commands unavailable: ${String(err)}`);
+      return false;
+    }
+  }
+
+  availableCommands(): SlashCommand[] {
+    return toSlashCommands(this.commands);
   }
 
   /** Experimental: imports history into the new session, running nothing. */
@@ -559,6 +597,143 @@ export class CopilotEngineSession implements EngineSession {
   }
 
   async prompt(parts: PromptPart[]): Promise<TurnEnd> {
+    const command = commandOf(parts, this.commands);
+    if (command) return this.runCommand(command.command, command.input);
+    return this.send(toMessage(parts));
+  }
+
+  /**
+   * Runs a slash command (`rpc.commands.invoke`) and carries out its
+   * result: output as the reply, an agent prompt as a turn of its own, a
+   * mode or model it picked as the options, and what needs Copilot's own
+   * interface as a notice saying so.
+   */
+  private async runCommand(
+    command: CommandInfo,
+    input: string,
+  ): Promise<TurnEnd> {
+    const name = command.name;
+    let r: CommandResult;
+    try {
+      r = await this.session.rpc.commands.invoke({
+        name,
+        ...(input ? { input } : {}),
+      });
+    } catch (err) {
+      return {
+        stopReason: "error",
+        message: `Copilot couldn't run /${name}: ${(err as Error).message ?? String(err)}`,
+      };
+    }
+    if (r.kind === "agent-prompt") {
+      const notice: LeashEvent[] = r.notice
+        ? [{ type: "notice", severity: "info", title: r.notice }]
+        : [];
+      if (r.mode) notice.push(...(await this.applyMode(r.mode)));
+      if (r.runtimeSettingsChanged) await this.refreshOptions();
+      return this.send(
+        { prompt: r.prompt, displayPrompt: r.displayPrompt },
+        notice,
+      );
+    }
+    // Nothing reaches Copilot's conversation: the turn is the command's.
+    this.emit({ type: "user_message", messageId: randomUUID() });
+    const reply = (text: string) =>
+      this.emit({ type: "text", messageId: randomUUID(), text });
+    switch (r.kind) {
+      case "text":
+        reply(replyText(r));
+        break;
+      case "completed":
+        if (r.mode) for (const e of await this.applyMode(r.mode)) this.emit(e);
+        if (r.message) reply(r.message);
+        else
+          this.emit({
+            type: "notice",
+            severity: "info",
+            title: `/${name} done`,
+            meta: { category: "command", command: name, result: r.kind },
+          });
+        break;
+      case "select-subcommand":
+        reply(subcommandList(r));
+        break;
+      case "show-dialog":
+      case "add-timeline-entry":
+        this.emit(resultNotice(name, r));
+        break;
+      case "set-model": {
+        const known = this.catalog.find((m) => m.id === r.model);
+        if (known) {
+          await this.setConfigOption(MODEL_CONFIG_ID, r.model);
+          if (r.reasoningEffort && known.efforts.includes(r.reasoningEffort))
+            await this.setConfigOption(EFFORT_CONFIG_ID, r.reasoningEffort);
+          this.host.configChanged();
+        }
+        this.emit({
+          type: "notice",
+          severity: r.warning || !known ? "warning" : "info",
+          title: known
+            ? `Model set to ${known.name}`
+            : `/${name} picked ${r.model}, which isn't in the model list`,
+          ...(r.warning ? { description: r.warning } : {}),
+          meta: { category: "command", command: name, result: r.kind },
+        });
+        break;
+      }
+      case "set-plan-model":
+        reply(r.message);
+        break;
+      default:
+        this.emit({
+          type: "notice",
+          severity: "warning",
+          title: `/${name} returned a result AI Leash doesn't know (${(r as { kind: string }).kind})`,
+          meta: { category: "command", command: name },
+        });
+    }
+    if (r.runtimeSettingsChanged) await this.refreshOptions();
+    return { stopReason: "end_turn" };
+  }
+
+  /**
+   * A command's target mode, through the agent-mode option; one the
+   * settings don't allow (autopilot while it's off) is left out, saying so.
+   */
+  private async applyMode(mode: string): Promise<LeashEvent[]> {
+    if (mode === this.agentMode) return [];
+    if (!isAgentMode(mode, this.settings.autopilot))
+      return [
+        {
+          type: "notice",
+          severity: "warning",
+          title: `Copilot asked for ${mode} mode, which is off in AI Leash's settings`,
+        },
+      ];
+    await this.setConfigOption(AGENT_MODE_CONFIG_ID, mode);
+    this.host.configChanged();
+    return [];
+  }
+
+  /** A command changed Copilot's settings: show the model, effort and mode as they are now. */
+  private async refreshOptions(): Promise<void> {
+    try {
+      const current = await this.session.rpc.model.getCurrent();
+      if (current.modelId) this.model = current.modelId;
+      this.effort = current.reasoningEffort;
+      const mode = await this.session.rpc.mode.get();
+      if (isAgentMode(mode, true)) this.agentMode = mode;
+      this.host.configChanged();
+    } catch (err) {
+      this.log(`acp-copilot: couldn't read the options: ${String(err)}`);
+    }
+  }
+
+  /** Sends a message as a turn; `after` follows the user message. */
+  private async send(
+    message: MessageOptions,
+    after: LeashEvent[] = [],
+  ): Promise<TurnEnd> {
     const done = new Promise<TurnEnd>((resolve) => {
       this.turn = {
         buffer: [],
@@ -575,12 +750,13 @@ export class CopilotEngineSession implements EngineSession {
     const turn = this.turn as Turn;
     let messageId: string;
     try {
-      messageId = await this.session.send(toMessage(parts));
+      messageId = await this.session.send(message);
     } catch (err) {
       this.turn = undefined;
       throw err;
     }
     this.host.emit({ type: "user_message", messageId });
+    for (const e of after) this.emit(e);
     const buffered = turn.buffer ?? [];
     turn.buffer = undefined;
     for (const e of buffered) this.handle(e, turn);
@@ -713,6 +889,13 @@ export class CopilotEngineSession implements EngineSession {
   /** Every SDK event; only the running turn's are mapped. */
   onEvent(e: SessionEvent): void {
     const root = !(e as { agentId?: string }).agentId;
+    // Commands an SDK client or extension registered, or built-ins that
+    // became available: the list is read again.
+    if (e.type === "commands.changed")
+      void this.loadCommands().then((changed) => {
+        if (changed)
+          this.emit({ type: "commands", commands: this.availableCommands() });
+      });
     const turn = this.turn;
     if (!turn || turn.ended) {
       if (root && e.type === "session.idle") this.stale = false;
