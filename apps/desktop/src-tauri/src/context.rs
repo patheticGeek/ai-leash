@@ -28,18 +28,88 @@ fn global_agents_md() -> Option<String> {
 }
 
 /// The project or global `MEMORY.md` path.
+///
+/// Project memory lives in the app's config dir, not in the project
+/// (`paths::project_dir`), so it's never committed, and it's keyed on
+/// `project_home`, so a repo's worktrees (board task chats) share the main
+/// checkout's memory instead of each starting empty. Memory written by
+/// older builds at `<project>/.ai-leash/memory/MEMORY.md` is moved over the
+/// first time the new path is asked for.
 pub fn memory_path(root: &Path, global: bool) -> Option<PathBuf> {
     if global {
-        Some(global_dir("memory").join("MEMORY.md"))
-    } else {
-        Some(root.join(".ai-leash").join("memory").join("MEMORY.md"))
+        return Some(global_dir("memory").join("MEMORY.md"));
+    }
+    let home = project_home(root);
+    let path = crate::paths::project_dir(&home)
+        .join("memory")
+        .join("MEMORY.md");
+    migrate_legacy_memory(
+        &[legacy_memory_path(root), legacy_memory_path(&home)],
+        &path,
+    );
+    Some(path)
+}
+
+/// The path that identifies `root`'s project: the main checkout of its git
+/// repo (shared by every worktree and subfolder), else `root` itself.
+/// Cached per `root`: it's resolved on every turn, and a repo's main
+/// checkout doesn't move. Folders outside git aren't cached, so a later
+/// `git init` is picked up.
+fn project_home(root: &Path) -> PathBuf {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(home) = cache.lock().unwrap().get(root) {
+        return home.clone();
+    }
+    match crate::git::main_checkout(root) {
+        Some(home) => {
+            cache
+                .lock()
+                .unwrap()
+                .insert(root.to_path_buf(), home.clone());
+            home
+        }
+        None => root.canonicalize().unwrap_or_else(|_| root.to_path_buf()),
     }
 }
 
-fn read_memory(root: &Path) -> (Option<String>, Option<String>) {
-    let global = memory_path(root, true).and_then(|p| std::fs::read_to_string(p).ok());
-    let project = memory_path(root, false).and_then(|p| std::fs::read_to_string(p).ok());
-    (global, project)
+fn legacy_memory_path(root: &Path) -> PathBuf {
+    root.join(".ai-leash").join("memory").join("MEMORY.md")
+}
+
+/// Moves the first existing file in `legacy` to `target`, unless `target`
+/// already exists (then nothing is touched: the new location wins and the
+/// old file stays where it was). Falls back to copy-then-delete when a
+/// rename can't cross filesystems, and removes the emptied legacy `memory`
+/// folder (never `.ai-leash` itself, which holds the tracked `actions.json`).
+fn migrate_legacy_memory(legacy: &[PathBuf], target: &Path) {
+    if target.exists() {
+        return;
+    }
+    let Some(old) = legacy.iter().find(|p| p.is_file()) else {
+        return;
+    };
+    if let Some(parent) = target.parent() {
+        if std::fs::create_dir_all(parent).is_err() {
+            return;
+        }
+    }
+    let moved = std::fs::rename(old, target).is_ok()
+        || (std::fs::copy(old, target).is_ok() && std::fs::remove_file(old).is_ok());
+    if moved {
+        if let Some(dir) = old.parent() {
+            let _ = std::fs::remove_dir(dir);
+        }
+    }
+}
+
+/// Global memory, and project memory only for a chat with a project (a
+/// projectless chat runs in the home directory, which isn't a project).
+fn read_memory(root: &Path, has_project: bool) -> (Option<String>, Option<String>) {
+    let read = |global| memory_path(root, global).and_then(|p| std::fs::read_to_string(p).ok());
+    (read(true), has_project.then(|| read(false)).flatten())
 }
 
 /// Strips a markdown code fence wrapping the whole file, if present. Skill
@@ -276,7 +346,7 @@ pub fn starting_context(root: Option<&Path>) -> StartingContext {
         };
     };
     agents_md.extend(collect_agents_md(root, &[]).into_iter().map(|(l, _)| l));
-    let (_, project_mem) = read_memory(root);
+    let (_, project_mem) = read_memory(root, true);
     StartingContext {
         agents_md,
         global_memory,
@@ -311,11 +381,11 @@ pub fn build_system_prompt(
         }
     }
 
-    let (global_mem, project_mem) = read_memory(root);
+    let (global_mem, project_mem) = read_memory(root, project.is_some());
     if let Some(m) = global_mem {
         sections.push(format!("# Global memory\n\n{m}"));
     }
-    if let Some(m) = project_mem.filter(|_| project.is_some()) {
+    if let Some(m) = project_mem {
         sections.push(format!("# Project memory\n\n{m}"));
     }
 
@@ -337,6 +407,57 @@ mod tests {
             name: name.into(),
             command: command.into(),
         }
+    }
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ai-leash-mem-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn legacy_memory_moves_to_the_new_location() {
+        let project = temp_dir();
+        let legacy = legacy_memory_path(&project);
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, "remember this").unwrap();
+        std::fs::write(project.join(".ai-leash/actions.json"), "[]").unwrap();
+        let target = temp_dir().join("memory/MEMORY.md");
+
+        migrate_legacy_memory(std::slice::from_ref(&legacy), &target);
+
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "remember this");
+        assert!(!legacy.exists());
+        assert!(!project.join(".ai-leash/memory").exists());
+        assert!(project.join(".ai-leash/actions.json").exists());
+    }
+
+    #[test]
+    fn legacy_memory_never_overwrites_the_new_location() {
+        let project = temp_dir();
+        let legacy = legacy_memory_path(&project);
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, "old").unwrap();
+        let target = temp_dir().join("MEMORY.md");
+        std::fs::write(&target, "new").unwrap();
+
+        migrate_legacy_memory(std::slice::from_ref(&legacy), &target);
+
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&legacy).unwrap(), "old");
+    }
+
+    #[test]
+    fn legacy_memory_is_taken_from_the_first_folder_that_has_one() {
+        let (worktree, main) = (temp_dir(), temp_dir());
+        let main_legacy = legacy_memory_path(&main);
+        std::fs::create_dir_all(main_legacy.parent().unwrap()).unwrap();
+        std::fs::write(&main_legacy, "main checkout's").unwrap();
+        let target = temp_dir().join("MEMORY.md");
+
+        migrate_legacy_memory(&[legacy_memory_path(&worktree), main_legacy], &target);
+
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "main checkout's");
     }
 
     #[test]
