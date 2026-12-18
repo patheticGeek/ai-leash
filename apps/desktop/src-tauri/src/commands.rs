@@ -33,9 +33,12 @@ fn cli_is_available(executable: &str) -> bool {
 pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
     [
         (
-            "acp-preset-claude-code",
+            presets::CLAUDE_PRESET_ID,
             "Claude Code",
-            "npx -y @agentclientprotocol/claude-agent-acp@latest",
+            // Our adapter runs the installed `claude`, which is also what
+            // says Claude Code is set up. Settings > Agents can switch it
+            // back to `presets::CLAUDE_AGENT_ACP_COMMAND`.
+            presets::CLAUDE_ADAPTER_COMMAND,
             "claude",
         ),
         (

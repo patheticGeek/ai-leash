@@ -31,9 +31,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
-  COPILOT_ADAPTER_COMMAND,
-  COPILOT_CLI_COMMAND,
-  COPILOT_PRESET_ID,
+  ADAPTER_PRESETS,
+  CLAUDE_ADAPTER_COMMAND,
   deleteBackend,
   saveBackend,
   useBackends,
@@ -499,36 +498,31 @@ export default function AgentsSettingsTab({
             "Claude Code",
           )}
         />,
-        ...(id === COPILOT_PRESET_ID ||
-        [COPILOT_ADAPTER_COMMAND, COPILOT_CLI_COMMAND].includes(
-          acpForm.launchCommand.trim(),
-        )
-          ? [
-              <FieldRow
-                key="copilotAdapter"
-                title="Use AI Leash's Copilot adapter"
-                icon={Package}
-                description={`On: AI Leash's own adapter, built on the GitHub Copilot SDK (${COPILOT_ADAPTER_COMMAND}). Off: Copilot CLI's own ACP server (${COPILOT_CLI_COMMAND}).`}
-                input={
-                  <Switch
-                    label="Use AI Leash's Copilot adapter"
-                    isLabelHidden
-                    value={
-                      acpForm.launchCommand.trim() === COPILOT_ADAPTER_COMMAND
-                    }
-                    onChange={(on) =>
-                      setAcpForm({
-                        ...acpForm,
-                        launchCommand: on
-                          ? COPILOT_ADAPTER_COMMAND
-                          : COPILOT_CLI_COMMAND,
-                      })
-                    }
-                  />
+        ...ADAPTER_PRESETS.filter(
+          (p) =>
+            id === p.presetId ||
+            [p.adapter, p.other].includes(acpForm.launchCommand.trim()),
+        ).map((p) => (
+          <FieldRow
+            key={`adapter-${p.presetId}`}
+            title={p.title}
+            icon={Package}
+            description={p.description}
+            input={
+              <Switch
+                label={p.title}
+                isLabelHidden
+                value={acpForm.launchCommand.trim() === p.adapter}
+                onChange={(on) =>
+                  setAcpForm({
+                    ...acpForm,
+                    launchCommand: on ? p.adapter : p.other,
+                  })
                 }
-              />,
-            ]
-          : []),
+              />
+            }
+          />
+        )),
         <FieldRow
           key="launchCommand"
           title="Launch command"
@@ -538,7 +532,7 @@ export default function AgentsSettingsTab({
             "Launch command",
             acpForm.launchCommand,
             (launchCommand) => setAcpForm({ ...acpForm, launchCommand }),
-            "npx -y @agentclientprotocol/claude-agent-acp@latest",
+            CLAUDE_ADAPTER_COMMAND,
           )}
         />,
       ];
