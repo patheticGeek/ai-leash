@@ -3,6 +3,7 @@ use super::discovery::{
     available_commands_payload_v2, ConfigOption,
 };
 use super::mapping::{Effect, SegmentRole, TurnMapper};
+use crate::chat::events::{PlanEvent, ToolCallEvent, ToolResultEvent};
 use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
@@ -271,13 +272,14 @@ pub(super) fn handle_session_notification(
         SessionUpdate::AgentMessageChunk(_)
         | SessionUpdate::AgentThoughtChunk(_)
         | SessionUpdate::ToolCall(_)
-        | SessionUpdate::ToolCallUpdate(_) => {
+        | SessionUpdate::ToolCallUpdate(_)
+        | SessionUpdate::Plan(_) => {
             let effects = mapper
                 .lock()
                 .unwrap()
                 .map_with(&update, &|id| terminal_text(app, session_id, id));
             for effect in effects {
-                apply_effect(app, session_id, current_segment, effect);
+                apply_effect(app, session_id, current_segment, mapper, effect);
             }
         }
         SessionUpdate::AvailableCommandsUpdate(update) => {
@@ -315,8 +317,7 @@ pub(super) fn handle_session_notification(
             set_agent_title(app, session_id, update.title.value())
         }
         // UserMessageChunk is just an echo of what we already persisted
-        // before sending the prompt. v1's `plan` isn't shown (v2's
-        // `plan_update` is, see `mapping/v2.rs`).
+        // before sending the prompt.
         _ => {}
     }
 }
@@ -439,15 +440,16 @@ pub(super) fn handle_session_update_v2(
             }
             let effects = mapper.lock().unwrap().map_v2(&update);
             for effect in effects {
-                apply_effect(app, session_id, current_segment, effect);
+                apply_effect(app, session_id, current_segment, mapper, effect);
             }
         }
     }
 }
 
-/// Agents like Copilot CLI title a chat from their flattened first prompt,
-/// which carries our context block (`guidance::first_prompt_block`); keep
-/// only what precedes it, and nothing if that's empty.
+/// An agent that doesn't take a `systemPrompt` gets our context block in its
+/// first prompt (`guidance::first_prompt_block`), and may title the chat
+/// from that prompt; keep only what precedes the block, and nothing if
+/// that's empty.
 fn strip_context_block(title: &str) -> Option<String> {
     let head = title
         .split_once(crate::tools::guidance::FIRST_PROMPT_MARKER)
@@ -475,8 +477,14 @@ fn terminal_text(app: &AppHandle, session_id: &str, id: &str) -> Option<String> 
 }
 
 /// Carries out one of `TurnMapper`'s effects: the DB rows and the
-/// frontend's `chat://{session_id}/…` events.
-fn apply_effect(app: &AppHandle, session_id: &str, current: &CurrentSegment, effect: Effect) {
+/// frontend's `chat://{session_id}/…` events (`chat::events`).
+fn apply_effect(
+    app: &AppHandle,
+    session_id: &str,
+    current: &CurrentSegment,
+    mapper: &SharedMapper,
+    effect: Effect,
+) {
     match effect {
         Effect::Text {
             role,
@@ -492,53 +500,68 @@ fn apply_effect(app: &AppHandle, session_id: &str, current: &CurrentSegment, eff
             }
             let _ = app.emit(&format!("chat://{session_id}/{channel}"), &text);
             push_segment_chunk(app, session_id, current, role, &text, new_message);
-            // A usage-limit notice gets a message of its own; the banner
-            // itself comes from the prompt's error.
-            if role == SegmentRole::Assistant && super::rate_limit::is_limit_notice(&text) {
-                close_segment(app, session_id, current);
-            }
         }
         Effect::Image(image) => push_segment_image(app, session_id, current, &image),
         Effect::Status(text) => push_status(app, session_id, current, &text),
-        Effect::ToolCall {
-            id,
-            title,
-            raw_input,
-        } => {
+        Effect::ToolCall(call) => {
             close_segment(app, session_id, current);
-            let _ = app.emit(
-                &format!("chat://{session_id}/tool_call"),
-                json!({ "id": &id, "name": &title, "arguments": &raw_input }),
-            );
-            persist_tool_call(app, session_id, &id, &title, &raw_input);
+            let _ = app.emit(&format!("chat://{session_id}/tool_call"), &call);
+            persist_tool_call(app, session_id, call);
         }
-        // Agents that only send a call's input or a proper title in a later
-        // `ToolCallUpdate` — see `chatEntries.ts`'s `updateToolArgs` and
-        // `updateToolTitle` for the other half.
-        Effect::ToolTitle { id, title } => {
-            let _ = app.emit(
-                &format!("chat://{session_id}/tool_call_title"),
-                json!({ "id": &id, "name": &title }),
-            );
+        // An agent that only names a call, sends its input or says where it
+        // works in a later update: `chatEntries.ts`'s `updateToolCall` is the
+        // other half.
+        Effect::ToolUpdate(update) => {
+            let _ = app.emit(&format!("chat://{session_id}/tool_call_update"), &update);
             let state = app.state::<AppState>();
-            db::update_tool_call(&state.db, session_id, &id, Some(&title), None);
-        }
-        Effect::ToolArgs { id, raw_input } => {
-            let _ = app.emit(
-                &format!("chat://{session_id}/tool_call_args"),
-                json!({ "id": &id, "arguments": &raw_input }),
-            );
-            let state = app.state::<AppState>();
-            db::update_tool_call(&state.db, session_id, &id, None, Some(&raw_input));
+            db::update_tool_call(&state.db, session_id, &update);
         }
         // No `persist_tool_call` here: the `ToolCall` for this id already
         // persisted the assistant/tool_calls half.
         Effect::ToolResult { id, result } => {
             let _ = app.emit(
                 &format!("chat://{session_id}/tool_result"),
-                json!({ "id": &id, "result": &result }),
+                ToolResultEvent {
+                    id: Some(id),
+                    result: result.clone(),
+                },
             );
             persist_tool_result(app, session_id, &result);
+        }
+        Effect::Plan(plan) => {
+            close_segment(app, session_id, current);
+            persist_plan(app, session_id, mapper, &plan);
+            let _ = app.emit(&format!("chat://{session_id}/plan"), &plan);
+        }
+    }
+}
+
+/// A plan is a `plan` row holding its `PlanEvent` as JSON, one per plan id
+/// per turn: the turn's first change of a plan adds the row, later ones in
+/// the same turn rewrite it, and a removal deletes it (a plan shown in an
+/// earlier turn stays in that turn's history). Like `status` rows, never
+/// sent to a model as history (`chat::history`).
+fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
+    let state = app.state::<AppState>();
+    let existing = mapper.lock().unwrap().plan_row(&plan.plan_id);
+    match (&plan.plan, existing) {
+        (None, Some(row)) => {
+            db::delete_message(&state.db, row);
+            mapper.lock().unwrap().forget_plan_row(&plan.plan_id);
+        }
+        (None, None) => {}
+        (Some(_), row) => {
+            let Ok(json) = serde_json::to_string(plan) else {
+                return;
+            };
+            let row = row.or_else(|| {
+                let id = chat::start_streaming_message(&state, session_id, "plan")?;
+                mapper.lock().unwrap().set_plan_row(&plan.plan_id, id);
+                Some(id)
+            });
+            if let Some(row) = row {
+                db::update_streaming_message(&state.db, row, &json);
+            }
         }
     }
 }
@@ -549,13 +572,7 @@ fn apply_effect(app: &AppHandle, session_id: &str, current: &CurrentSegment, eff
 /// survive an app restart too instead of only ever being forwarded live.
 /// Empty `content` here matches how a tool-calls-only assistant turn is
 /// represented elsewhere (e.g. `chat::record_sub_agent_result`).
-fn persist_tool_call(
-    app: &AppHandle,
-    session_id: &str,
-    call_id: &str,
-    name: &str,
-    raw_input: &Option<serde_json::Value>,
-) {
+fn persist_tool_call(app: &AppHandle, session_id: &str, call: ToolCallEvent) {
     let state = app.state::<AppState>();
     chat::push_message(
         &state,
@@ -564,11 +581,13 @@ fn persist_tool_call(
             role: "assistant".into(),
             content: String::new(),
             tool_calls: Some(vec![tools::ToolCall {
-                id: Some(call_id.to_string()),
+                id: call.id,
                 function: tools::ToolCallFunction {
-                    name: name.to_string(),
-                    arguments: raw_input.clone().unwrap_or(serde_json::Value::Null),
+                    name: call.name,
+                    arguments: call.arguments,
                 },
+                kind: call.kind,
+                locations: call.locations,
             }]),
             attachments: Vec::new(),
         },

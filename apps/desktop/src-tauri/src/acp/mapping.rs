@@ -1,43 +1,38 @@
 //! How ACP `session/update`s map onto our transcript, kept free of Tauri so
-//! it can be tested against update sequences in the agents' own shapes. `TurnMapper` turns
-//! each update into `Effect`s; `events.rs` applies them (DB rows, frontend
-//! events). Protocol rules only, nothing keyed on which agent sent it:
+//! it can be tested against update sequences in the agents' own shapes.
+//! `TurnMapper` turns each update, v1 (`map_with`) or v2 (`map_v2`, in
+//! `v2.rs`), into the same `Effect`s; `events.rs` applies them (DB rows and
+//! the frontend's `chat::events` payloads). Protocol rules only:
 //!
 //! - **Message boundaries follow `messageId`.** A chunk whose `messageId`
 //!   differs from the open run's starts a new message ("A change in
 //!   `messageId` indicates a new message has started", ACP schema), so two
 //!   messages are never glued into one.
-//! - **Untagged chunks mid-tool-call are status.** An untagged text chunk
-//!   (no `messageId`) that arrives while a tool call is still running isn't
-//!   part of a model message — the model is waiting on the tool, not
-//!   writing — so it's a status line about that work (Copilot CLI's
-//!   `Info: <path>` after creating a file, sent even before its first tagged
-//!   chunk when a turn opens with tool calls). It becomes an
-//!   `Effect::Status` row, not reply prose. A *tagged* chunk mid-tool-call
-//!   stays reply text, and so does an untagged chunk with no tool call
-//!   running: Copilot's end-of-turn summary arrives that way.
-//! - **Resources are status too.** A `resource_link` or embedded `resource`
-//!   in the reply is shown as a status row naming it, not dropped.
-//! - **Tool results fall back to `rawOutput`.** Some agents finish a tool
-//!   call with no `content`, only `rawOutput` (Copilot's file views); that
-//!   is what gets shown, instead of "(no output)".
-//! - **Tool titles follow `tool_call_update`.** Claude Code opens a call as
-//!   "Preparing file…" or "Terminal" and names it in a later update.
+//! - **Resources are status.** A `resource_link` or embedded `resource` in
+//!   the reply is shown as a status row naming it, not dropped.
+//! - **Tool results fall back to `rawOutput`.** A call that finishes with no
+//!   `content`, only `rawOutput`, shows that instead of "(no output)".
+//! - **Tool calls follow `tool_call_update`.** A later update's title,
+//!   input, kind or locations replace what the call opened with.
+//! - **Plans are their own rows.** v1 `plan` and v2 `plan_update` /
+//!   `plan_removed` become one `Effect::Plan`: a to-do list's items, or a
+//!   written plan with its approval state when the agent sends one (our
+//!   extension's `planApproval`). An unchanged plan isn't repeated.
 //!
-//! One exception keyed on a tool's name: GitHub Copilot's autopilot ends a
-//! turn with a `Task completion` call (`is_turn_end_marker`). It carries no
-//! input or output over ACP, and showing it as a tool row split the reply:
-//! the summary Copilot writes before it got folded into "Worked for",
-//! leaving only the short echo after it ("Done.") on show. The call is
-//! dropped, so the text on either side of it reads as one reply.
+//! What a v1 agent needs beyond the protocol is in `v1_workarounds.rs`, the
+//! one place that knows how particular agents behave.
 
+use crate::chat::events::{
+    Plan, PlanEvent, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
+};
 use agent_client_protocol::v1::schema::{
-    ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent, SessionUpdate, ToolCall,
-    ToolCallContent, ToolCallStatus, ToolCallUpdate, ToolKind,
+    ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent, PlanEntryStatus,
+    SessionUpdate, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+mod v1_workarounds;
 mod v2;
 
 pub(super) use v2::same_shape;
@@ -72,23 +67,15 @@ pub(super) enum Effect {
     Image(ImageContent),
     /// A status line: its own `status` row, shown as a notice.
     Status(String),
-    ToolCall {
-        id: String,
-        title: String,
-        raw_input: Option<Value>,
-    },
-    ToolTitle {
-        id: String,
-        title: String,
-    },
-    ToolArgs {
-        id: String,
-        raw_input: Value,
-    },
+    ToolCall(ToolCallEvent),
+    /// More about a call already shown (only the fields that changed).
+    ToolUpdate(ToolCallUpdateEvent),
     ToolResult {
         id: String,
         result: String,
     },
+    /// The plan changed (or, with no `plan`, went away).
+    Plan(PlanEvent),
 }
 
 /// What's known so far about a tool call still running. `ToolCallUpdate`
@@ -109,17 +96,25 @@ pub(super) struct TurnMapper {
     /// The open run's role and `messageId`, to spot a new message. Cleared
     /// whenever something else (a tool call, a status row) closes the run.
     open_run: Option<(SegmentRole, Option<String>)>,
-    /// Turn-end marker calls being dropped (`is_turn_end_marker`), so their
-    /// updates are dropped too.
+    /// v1 calls `v1_workarounds` hides, so their updates are dropped too.
     hidden: HashSet<String>,
+    /// The plans shown, by plan id, so an unchanged one isn't repeated.
+    plans: HashMap<String, Plan>,
+    /// The `plan` row this turn wrote for each plan id (`events.rs`).
+    plan_rows: HashMap<String, i64>,
     /// ACP v2's state (see `v2.rs`).
     v2: v2::V2State,
 }
 
-/// GitHub Copilot autopilot's `task_complete` call, which arrives over ACP
-/// as a bare `Task completion` call of kind `other`.
-fn is_turn_end_marker(call: &ToolCall) -> bool {
-    call.title == "Task completion" && call.kind == ToolKind::Other
+/// v1 has one plan per session, with no id of its own.
+const V1_PLAN_ID: &str = "plan";
+
+/// An ACP enum's wire name (`ToolKind::Execute` → `"execute"`).
+pub(super) fn wire_name(value: &impl serde::Serialize) -> Option<String> {
+    match serde_json::to_value(value).ok()? {
+        Value::String(s) => Some(s),
+        _ => None,
+    }
 }
 
 impl TurnMapper {
@@ -130,7 +125,21 @@ impl TurnMapper {
         self.in_flight.clear();
         self.open_run = None;
         self.hidden.clear();
+        self.plan_rows.clear();
         self.v2.start_turn();
+    }
+
+    /// The row this turn wrote for plan `plan_id`, if any.
+    pub(super) fn plan_row(&self, plan_id: &str) -> Option<i64> {
+        self.plan_rows.get(plan_id).copied()
+    }
+
+    pub(super) fn set_plan_row(&mut self, plan_id: &str, row: i64) {
+        self.plan_rows.insert(plan_id.to_string(), row);
+    }
+
+    pub(super) fn forget_plan_row(&mut self, plan_id: &str) {
+        self.plan_rows.remove(plan_id);
     }
 
     /// `map_with` without terminal output, for the tests.
@@ -156,16 +165,54 @@ impl TurnMapper {
             },
             SessionUpdate::ToolCall(call) => self.tool_call(call, terminal_text),
             SessionUpdate::ToolCallUpdate(update) => self.tool_call_update(update, terminal_text),
+            // v1 has one plan per session, a to-do list; an empty one clears it.
+            SessionUpdate::Plan(plan) => {
+                let entries: Vec<PlanItem> = plan
+                    .entries
+                    .iter()
+                    .map(|e| PlanItem {
+                        content: e.content.clone(),
+                        status: match e.status {
+                            PlanEntryStatus::InProgress => PlanItemStatus::InProgress,
+                            PlanEntryStatus::Completed => PlanItemStatus::Completed,
+                            _ => PlanItemStatus::Pending,
+                        },
+                    })
+                    .collect();
+                let plan = (!entries.is_empty()).then_some(Plan::Items { entries });
+                self.plan(V1_PLAN_ID, plan)
+            }
             _ => vec![],
         }
     }
 
-    fn message_chunk(&mut self, chunk: &ContentChunk) -> Vec<Effect> {
-        let tagged = chunk.message_id.is_some();
-        match &chunk.content {
-            ContentBlock::Text(t) if !tagged && !self.in_flight.is_empty() => {
-                self.status(t.text.trim())
+    /// The plan `plan_id` is now `plan` (`None`: removed). Nothing when it
+    /// hasn't changed.
+    fn plan(&mut self, plan_id: &str, plan: Option<Plan>) -> Vec<Effect> {
+        let changed = match &plan {
+            Some(plan) => {
+                self.plans
+                    .insert(plan_id.to_string(), plan.clone())
+                    .as_ref()
+                    != Some(plan)
             }
+            None => self.plans.remove(plan_id).is_some(),
+        };
+        if !changed {
+            return vec![];
+        }
+        self.open_run = None;
+        vec![Effect::Plan(PlanEvent {
+            plan_id: plan_id.to_string(),
+            plan,
+        })]
+    }
+
+    fn message_chunk(&mut self, chunk: &ContentChunk) -> Vec<Effect> {
+        if let Some(status) = v1_workarounds::status_line(chunk, !self.in_flight.is_empty()) {
+            return self.status(status);
+        }
+        match &chunk.content {
             ContentBlock::Text(t) => vec![self.text(SegmentRole::Assistant, chunk, &t.text)],
             ContentBlock::Image(image) => {
                 self.note_run(SegmentRole::Assistant, chunk);
@@ -220,18 +267,24 @@ impl TurnMapper {
 
     fn tool_call(&mut self, call: &ToolCall, terminal_text: TerminalText) -> Vec<Effect> {
         let id = call.tool_call_id.to_string();
-        if is_turn_end_marker(call) {
-            // Not a step of the work, and the open run stays open, so the
-            // reply before it and the echo after it stay one reply.
+        if v1_workarounds::hides_call(call) {
+            // The open run stays open, so the text on either side of the
+            // call reads as one reply.
             self.hidden.insert(id);
             return vec![];
         }
         self.open_run = None;
-        let mut effects = vec![Effect::ToolCall {
-            id: id.clone(),
-            title: call.title.clone(),
-            raw_input: call.raw_input.clone(),
-        }];
+        let mut effects = vec![Effect::ToolCall(ToolCallEvent {
+            id: Some(id.clone()),
+            name: call.title.clone(),
+            arguments: call.raw_input.clone().unwrap_or(Value::Null),
+            kind: wire_name(&call.kind),
+            locations: call
+                .locations
+                .iter()
+                .map(|l| l.path.display().to_string())
+                .collect(),
+        })];
         if is_terminal(Some(call.status)) {
             effects.push(Effect::ToolResult {
                 result: tool_result(
@@ -266,17 +319,18 @@ impl TurnMapper {
         }
         let fields = &update.fields;
         let mut effects = vec![];
-        if let Some(title) = fields.title.as_ref().filter(|t| !t.is_empty()) {
-            effects.push(Effect::ToolTitle {
-                id: id.clone(),
-                title: title.clone(),
-            });
-        }
-        if let Some(raw_input) = &fields.raw_input {
-            effects.push(Effect::ToolArgs {
-                id: id.clone(),
-                raw_input: raw_input.clone(),
-            });
+        let patch = ToolCallUpdateEvent {
+            id: id.clone(),
+            name: fields.title.clone().filter(|t| !t.is_empty()),
+            arguments: fields.raw_input.clone(),
+            kind: fields.kind.as_ref().and_then(wire_name),
+            locations: fields
+                .locations
+                .as_ref()
+                .map(|ls| ls.iter().map(|l| l.path.display().to_string()).collect()),
+        };
+        if !patch.is_empty() {
+            effects.push(Effect::ToolUpdate(patch));
         }
         let pending = self.in_flight.entry(id.clone()).or_default();
         if let Some(content) = &fields.content {
@@ -398,99 +452,92 @@ fn summarize_tool_call_content_with(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    /// The transcript rows `events.rs` would write for a sequence of
-    /// updates, as `(role, content)`: open runs extend, everything else
-    /// closes them.
-    fn replay(mapper: &mut TurnMapper, updates: &[SessionUpdate]) -> Vec<(String, String)> {
-        let mut rows: Vec<(String, String)> = vec![];
-        let mut open: Option<usize> = None;
-        let mut calls: HashMap<String, usize> = HashMap::new();
-        for update in updates {
-            for effect in mapper.map(update) {
-                match effect {
-                    Effect::Text {
-                        role,
-                        text,
-                        new_message,
-                    } => match open {
-                        Some(i) if rows[i].0 == role.as_db_role() && !new_message => {
-                            rows[i].1.push_str(&text)
-                        }
-                        _ => {
-                            rows.push((role.as_db_role().into(), text));
-                            open = Some(rows.len() - 1);
-                        }
-                    },
-                    Effect::Image(_) => {}
-                    Effect::Status(s) => {
-                        rows.push(("status".into(), s));
-                        open = None;
+    /// The transcript rows `events.rs` would write for a stream of effects,
+    /// as `(role, content)`: open runs extend, everything else closes them.
+    /// Shared by the v1, v2 and workaround tests.
+    #[derive(Default)]
+    pub(super) struct Rows {
+        pub(super) rows: Vec<(String, String)>,
+        open: Option<usize>,
+        calls: HashMap<String, usize>,
+    }
+
+    impl Rows {
+        pub(super) fn apply(&mut self, effect: Effect) {
+            let rows = &mut self.rows;
+            match effect {
+                Effect::Text {
+                    role,
+                    text,
+                    new_message,
+                } => match self.open {
+                    Some(i) if rows[i].0 == role.as_db_role() && !new_message => {
+                        rows[i].1.push_str(&text)
                     }
-                    Effect::ToolCall { id, title, .. } => {
-                        rows.push(("tool_call".into(), title));
-                        calls.insert(id, rows.len() - 1);
-                        open = None;
+                    _ => {
+                        rows.push((role.as_db_role().into(), text));
+                        self.open = Some(rows.len() - 1);
                     }
-                    Effect::ToolTitle { id, title } => {
-                        if let Some(&i) = calls.get(&id) {
-                            rows[i].1 = title;
-                        }
+                },
+                Effect::Image(_) => rows.push(("image".into(), String::new())),
+                Effect::Status(s) => {
+                    rows.push(("status".into(), s));
+                    self.open = None;
+                }
+                Effect::ToolCall(call) => {
+                    rows.push(("tool_call".into(), call.name));
+                    self.calls
+                        .insert(call.id.unwrap_or_default(), rows.len() - 1);
+                    self.open = None;
+                }
+                Effect::ToolUpdate(update) => {
+                    if let (Some(&i), Some(name)) = (self.calls.get(&update.id), update.name) {
+                        rows[i].1 = name;
                     }
-                    Effect::ToolArgs { .. } => {}
-                    Effect::ToolResult { result, .. } => rows.push(("tool".into(), result)),
+                }
+                Effect::ToolResult { result, .. } => rows.push(("tool".into(), result)),
+                Effect::Plan(event) => {
+                    rows.push(("plan".into(), serde_json::to_string(&event).unwrap()));
+                    self.open = None;
                 }
             }
         }
-        rows
+    }
+
+    /// `replay` for v1 updates.
+    pub(super) fn replay(
+        mapper: &mut TurnMapper,
+        updates: &[SessionUpdate],
+    ) -> Vec<(String, String)> {
+        let mut rows = Rows::default();
+        for update in updates {
+            for effect in mapper.map(update) {
+                rows.apply(effect);
+            }
+        }
+        rows.rows
     }
 
     /// `session/update` payloads, in the shapes the agents send.
-    fn updates(json: &[&str]) -> Vec<SessionUpdate> {
+    pub(super) fn updates(json: &[&str]) -> Vec<SessionUpdate> {
         json.iter()
             .map(|j| serde_json::from_str(j).expect("a session/update"))
             .collect()
     }
 
-    fn of_role<'a>(rows: &'a [(String, String)], role: &str) -> Vec<&'a str> {
+    pub(super) fn of_role<'a>(rows: &'a [(String, String)], role: &str) -> Vec<&'a str> {
         rows.iter()
             .filter(|(r, _)| r == role)
             .map(|(_, c)| c.as_str())
             .collect()
     }
 
-    /// Copilot autopilot writes its summary, ends the turn with a `Task
-    /// completion` tool call and then echoes a short summary as an untagged
-    /// chunk. The call is dropped, so both texts are the reply with no tool
-    /// row between them, and the echo (nothing running) isn't status.
-    #[test]
-    fn copilot_autopilot_task_completion_is_dropped() {
-        let rows = replay(
-            &mut TurnMapper::default(),
-            &updates(&[
-                r#"{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Created `notes/todo.md` with three items."}}"#,
-                r#"{"sessionUpdate":"tool_call","toolCallId":"c1","title":"Task completion","kind":"other","status":"pending"}"#,
-                r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}"#,
-                r#"{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}"#,
-            ]),
-        );
-        assert_eq!(
-            rows,
-            [
-                (
-                    "assistant".into(),
-                    "Created `notes/todo.md` with three items.".into()
-                ),
-                ("assistant".into(), "Done.".into()),
-            ]
-        );
-    }
-
-    /// Copilot's file views finish with `rawOutput` and no `content`; a
-    /// failed create keeps its planned diff as `content` and says why in
-    /// `rawOutput`.
+    /// A finished call with no `content` shows its `rawOutput`; a failed
+    /// create keeps its planned diff as `content` and says why in
+    /// `rawOutput` (`copilot --acp`'s shapes).
     #[test]
     fn tool_results_fall_back_to_raw_output() {
         let rows = replay(
@@ -508,8 +555,8 @@ mod tests {
         );
     }
 
-    /// Claude Code opens a call with a placeholder title and names it in a
-    /// later update.
+    /// A call opened with a placeholder title is named in a later update
+    /// (`claude-agent-acp`'s shapes).
     #[test]
     fn tool_titles_follow_updates() {
         let rows = replay(
@@ -524,7 +571,7 @@ mod tests {
         assert_eq!(of_role(&rows, "tool"), ["File created successfully"]);
     }
 
-    fn chunk(text: &str, id: Option<&str>) -> SessionUpdate {
+    pub(super) fn chunk(text: &str, id: Option<&str>) -> SessionUpdate {
         let mut c = ContentChunk::new(ContentBlock::from(text.to_string()));
         c.message_id = id.map(|i| i.to_string().into());
         SessionUpdate::AgentMessageChunk(c)
@@ -544,56 +591,6 @@ mod tests {
             of_role(&rows, "assistant"),
             ["First. Still first.", "Second."]
         );
-    }
-
-    /// Copilot's `Info: <path>` lines arrive untagged while its create calls
-    /// run — on a fresh connection, before any tagged chunk — and read as
-    /// status. A tagged chunk mid-call stays reply text, and so does
-    /// untagged text once nothing is running.
-    #[test]
-    fn untagged_text_mid_call_is_status() {
-        let call: SessionUpdate = serde_json::from_str(
-            r#"{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Creating a.js","status":"pending"}"#,
-        )
-        .unwrap();
-        let done: SessionUpdate = serde_json::from_str(
-            r#"{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}"#,
-        )
-        .unwrap();
-        let rows = replay(
-            &mut TurnMapper::default(),
-            &[
-                call,
-                chunk("Info: /p/a.js", None),
-                chunk("Info: /p/a.test.js", None),
-                chunk("Still working.", Some("m1")),
-                done,
-                chunk("Created both files.", None),
-            ],
-        );
-        assert_eq!(
-            of_role(&rows, "status"),
-            ["Info: /p/a.js", "Info: /p/a.test.js"]
-        );
-        assert_eq!(
-            of_role(&rows, "assistant"),
-            ["Still working.", "Created both files."]
-        );
-    }
-
-    /// A call a cancelled turn never finished doesn't turn the next turn's
-    /// untagged text into status.
-    #[test]
-    fn a_new_turn_forgets_unfinished_calls() {
-        let call: SessionUpdate = serde_json::from_str(
-            r#"{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Run","status":"in_progress"}"#,
-        )
-        .unwrap();
-        let mut mapper = TurnMapper::default();
-        replay(&mut mapper, &[chunk("Working.", Some("a")), call]);
-        mapper.start_turn();
-        let rows = replay(&mut mapper, &[chunk("Done.", None)]);
-        assert_eq!(rows, [("assistant".to_string(), "Done.".to_string())]);
     }
 
     #[test]
@@ -641,5 +638,60 @@ mod tests {
             Some("nope")
         );
         assert_eq!(raw_output_text(&Value::Null), None);
+    }
+
+    /// A v1 `plan` is the session's to-do list: shown when it changes, its
+    /// kind and locations carried with each call, and cleared by an empty
+    /// plan.
+    #[test]
+    fn plans_kinds_and_locations() {
+        let mut mapper = TurnMapper::default();
+        let plan = r#"{"sessionUpdate":"plan","entries":[{"content":"Read","priority":"high","status":"completed"},{"content":"Fix","priority":"medium","status":"in_progress"}]}"#;
+        let effects: Vec<Effect> = updates(&[
+            plan,
+            plan,
+            r#"{"sessionUpdate":"tool_call","toolCallId":"c1","title":"Read a.rs","kind":"read","status":"pending","locations":[{"path":"/p/a.rs"}]}"#,
+            r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","locations":[{"path":"/p/b.rs"}]}"#,
+            r#"{"sessionUpdate":"plan","entries":[]}"#,
+        ])
+        .iter()
+        .flat_map(|u| mapper.map(u))
+        .collect();
+        assert_eq!(
+            effects,
+            [
+                Effect::Plan(PlanEvent {
+                    plan_id: "plan".into(),
+                    plan: Some(Plan::Items {
+                        entries: vec![
+                            PlanItem {
+                                content: "Read".into(),
+                                status: PlanItemStatus::Completed
+                            },
+                            PlanItem {
+                                content: "Fix".into(),
+                                status: PlanItemStatus::InProgress
+                            },
+                        ]
+                    }),
+                }),
+                Effect::ToolCall(ToolCallEvent {
+                    id: Some("c1".into()),
+                    name: "Read a.rs".into(),
+                    arguments: Value::Null,
+                    kind: Some("read".into()),
+                    locations: vec!["/p/a.rs".into()],
+                }),
+                Effect::ToolUpdate(ToolCallUpdateEvent {
+                    id: "c1".into(),
+                    locations: Some(vec!["/p/b.rs".into()]),
+                    ..Default::default()
+                }),
+                Effect::Plan(PlanEvent {
+                    plan_id: "plan".into(),
+                    plan: None
+                }),
+            ]
+        );
     }
 }

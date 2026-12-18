@@ -11,18 +11,21 @@ import {
   appendStatus,
   appendThinking,
   appendToolCall,
+  applyPlan,
   applyToolResult,
   breakMessage,
   type Entry,
   messagesToEntries,
-  type ToolCallArgsPayload,
-  type ToolCallPayload,
-  type ToolCallTitlePayload,
-  type ToolResultPayload,
-  updateToolArgs,
-  updateToolTitle,
+  updateToolCall,
 } from "../../lib/chatEntries";
 import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
+import type {
+  PlanEvent,
+  RateLimitResume,
+  ToolCallEvent,
+  ToolCallUpdateEvent,
+  ToolResultEvent,
+} from "../../lib/generated/chatEvents";
 import type { GeneratingState } from "../../lib/generatingQuery";
 import { pickedMentionsIn } from "../../lib/mentions";
 import { queryClient } from "../../lib/queryClient";
@@ -88,15 +91,10 @@ export interface ContextUsage {
   contextLength?: number;
 }
 
-// A pending Claude usage limit (`chat://{id}/rate_limit`). The backend
-// records it from the prompt's error and owns the auto-resume timer, so it
-// survives tab switches and app restarts.
-export interface RateLimitState {
-  message: string;
-  kind: string | null;
-  resetAt: number;
-  armed: boolean;
-}
+// A pending usage limit (`chat://{id}/rate_limit`), whichever agent hit
+// it. The backend records it from the prompt's error and owns the
+// auto-resume timer, so it survives tab switches and app restarts.
+export type RateLimitState = RateLimitResume;
 
 export interface ChatStreamState {
   entries: PanelEntry[];
@@ -471,17 +469,17 @@ function startStream(stream: ChatStream) {
   on<Attachment>("attachment", (p) =>
     update((prev) => appendAttachment(prev as Entry[], p) as PanelEntry[]),
   );
-  on<ToolCallPayload>("tool_call", (p) =>
+  on<ToolCallEvent>("tool_call", (p) =>
     update((prev) => appendToolCall(prev as Entry[], p) as PanelEntry[]),
   );
-  on<ToolResultPayload>("tool_result", (p) =>
+  on<ToolResultEvent>("tool_result", (p) =>
     update((prev) => applyToolResult(prev as Entry[], p) as PanelEntry[]),
   );
-  on<ToolCallArgsPayload>("tool_call_args", (p) =>
-    update((prev) => updateToolArgs(prev as Entry[], p) as PanelEntry[]),
+  on<ToolCallUpdateEvent>("tool_call_update", (p) =>
+    update((prev) => updateToolCall(prev as Entry[], p) as PanelEntry[]),
   );
-  on<ToolCallTitlePayload>("tool_call_title", (p) =>
-    update((prev) => updateToolTitle(prev as Entry[], p) as PanelEntry[]),
+  on<PlanEvent>("plan", (p) =>
+    update((prev) => applyPlan(prev as Entry[], p) as PanelEntry[]),
   );
 
   // Context usage: Rust keeps each conversation's latest figure for the
@@ -642,10 +640,10 @@ function startStream(stream: ChatStream) {
       );
     follow<string>("thinking", appendThinking);
     follow<string>("chunk", appendChunk);
-    follow<ToolCallPayload>("tool_call", appendToolCall);
-    follow<ToolResultPayload>("tool_result", applyToolResult);
-    follow<ToolCallArgsPayload>("tool_call_args", updateToolArgs);
-    follow<ToolCallTitlePayload>("tool_call_title", updateToolTitle);
+    follow<ToolCallEvent>("tool_call", appendToolCall);
+    follow<ToolResultEvent>("tool_result", applyToolResult);
+    follow<ToolCallUpdateEvent>("tool_call_update", updateToolCall);
+    follow<PlanEvent>("plan", applyPlan);
     follow<string>("status", appendStatus);
     follow<null>("message_break", breakMessage);
   });

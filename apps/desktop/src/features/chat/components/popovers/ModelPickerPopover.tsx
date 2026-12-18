@@ -20,7 +20,7 @@ export interface PickerOption {
   label: string;
   subtitle: string;
   // Heading this row is grouped under — one per provider config/ACP agent
-  // (e.g. "GitHub Copilot", listing that agent's own models beneath it),
+  // (an agent's name, listing that agent's own models beneath it),
   // not per backend kind, so two same-kind configs never get merged into
   // one ambiguous group.
   section: string;
@@ -54,7 +54,7 @@ const styles = stylex.create({
 type ModelItem = SearchableItem<{ group: string; subtitle: string }>;
 
 // A search-and-pick popover for choosing "which brain answers" — modeled
-// visually on Claude Desktop's model switcher (search bar on top, a plain
+// visually on a desktop chat app's model switcher (search bar on top, a plain
 // list of name+subtitle rows below, active row highlighted). We only needed
 // the look, not its full feature set — no keyboard shortcuts, no favoriting,
 // no category rail, just enough to replace the old plain <select>.

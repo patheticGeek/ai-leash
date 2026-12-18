@@ -197,10 +197,10 @@ export default function ChatPanel({
     acpRestoreFailed,
     clearAcpRestoreFailed,
     acpHistoryTruncated,
-    claudeRateLimit,
-    claudeAutoResumeArmed,
-    armClaudeAutoResume,
-    dismissClaudeRateLimit,
+    rateLimit,
+    autoResumeArmed,
+    armAutoResume,
+    dismissRateLimit,
     turnEndedAt,
   } = useChatStream(sessionId);
   // The error banner is the stream's (`chatStreams.ts`), so one that lands
@@ -539,11 +539,11 @@ export default function ChatPanel({
             acpHistoryTruncated,
             acpAgentLabel: backendConfig?.label ?? null,
           }}
-          claudeRateLimit={{
-            rateLimit: claudeRateLimit,
-            autoResumeArmed: claudeAutoResumeArmed,
-            onArmAutoResume: armClaudeAutoResume,
-            onDismiss: dismissClaudeRateLimit,
+          rateLimit={{
+            rateLimit,
+            autoResumeArmed: autoResumeArmed,
+            onArmAutoResume: armAutoResume,
+            onDismiss: dismissRateLimit,
           }}
           compact={compact}
           showCheckout={showCheckout && projectRoot !== null}

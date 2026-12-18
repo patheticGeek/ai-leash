@@ -13,7 +13,8 @@
       "!!**/src-tauri",
       "!!**/themes",
       "!!**/src/themes",
-      "!!**/src/astryx-themes.ts"
+      "!!**/src/astryx-themes.ts",
+      "!!**/src/lib/generated"
     ]
   },
   "formatter": {

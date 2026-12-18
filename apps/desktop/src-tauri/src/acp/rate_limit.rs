@@ -1,7 +1,7 @@
 //! Usage-limit auto-resume, ACP-generic. When a `session/prompt` request
 //! fails with JSON-RPC error data `{"errorKind": "rate_limit", "rateLimit":
-//! {"resetsAt": <unix secs>, "rateLimitType": ...}}` (Claude Code's adapter
-//! sends this), the limit is recorded per conversation in `db::rate_limit`
+//! {"resetsAt": <unix secs>, "rateLimitType": ...}}` (AI Leash's adapters
+//! and `claude-agent-acp` send this), the limit is recorded per conversation in `db::rate_limit`
 //! — persisted, so the banner and an armed resume survive an app restart.
 //! It stays pending until a message goes out (typed, woken by the board, or
 //! the auto-resume itself) or a turn completes; board notes and the saved
@@ -81,16 +81,6 @@ const GRACE_MS: i64 = 10_000;
 /// sleep runs on the monotonic clock, which doesn't advance while the
 /// machine is suspended, so one long sleep would fire late after a wake-up.
 const MAX_SLEEP: Duration = Duration::from_secs(30);
-
-/// A streamed "You've hit your 5-hour limit · resets 12:40pm" notice. Not a
-/// trigger (the prompt error is) — only used to keep the notice in a
-/// transcript message of its own.
-pub(super) fn is_limit_notice(text: &str) -> bool {
-    let normalized = text.to_ascii_lowercase();
-    (normalized.contains("you've hit") || normalized.contains("you have hit"))
-        && normalized.contains("limit")
-        && normalized.contains("reset")
-}
 
 fn reset_time_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -187,7 +177,6 @@ fn next_occurrence<Z: TimeZone>(
 
 struct HitLimit {
     reset_at_ms: i64,
-    kind: Option<String>,
     message: String,
 }
 
@@ -201,10 +190,6 @@ fn limit_from_error(error: &agent_client_protocol::Error, now_secs: i64) -> Opti
         return None;
     }
     let info = data.get("rateLimit").and_then(|v| v.as_object());
-    let kind = info
-        .and_then(|i| i.get("rateLimitType"))
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
     // "Internal error: You've hit your 5-hour limit · …" — the JSON-RPC
     // code's stock text adds nothing to the banner.
     let message = error.message.trim();
@@ -220,7 +205,6 @@ fn limit_from_error(error: &agent_client_protocol::Error, now_secs: i64) -> Opti
         .or_else(|| parse_reset_at_ms(&message, now_secs))?;
     Some(HitLimit {
         reset_at_ms,
-        kind,
         message,
     })
 }
@@ -234,7 +218,6 @@ fn now_ms() -> i64 {
 
 struct Detected {
     message: String,
-    kind: Option<String>,
     reset_at: i64,
     armed: bool,
 }
@@ -252,18 +235,19 @@ fn detect(db: &db::Db, session_id: &str) -> Option<Detected> {
     }
     Some(Detected {
         message: pending.message,
-        kind: pending.kind,
         reset_at: pending.reset_at_ms,
         armed: pending.armed == Some(true),
     })
 }
 
+/// `chat://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
+/// usage limit, whichever agent it is. `message` is the agent's own words
+/// for it (they name the limit), `reset_at` epoch millis.
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RateLimitResume {
     message: String,
-    /// The agent's own name for the limit's window, e.g. `five_hour`.
-    kind: Option<String>,
     reset_at: i64,
     armed: bool,
 }
@@ -272,7 +256,6 @@ impl From<Detected> for RateLimitResume {
     fn from(d: Detected) -> Self {
         Self {
             message: d.message,
-            kind: d.kind,
             reset_at: d.reset_at,
             armed: d.armed,
         }
@@ -434,13 +417,7 @@ fn record_error(
     let Some(hit) = limit_from_error(error, now_secs) else {
         return false;
     };
-    db::set_pending_rate_limit(
-        db,
-        session_id,
-        hit.reset_at_ms,
-        hit.kind.as_deref(),
-        &hit.message,
-    );
+    db::set_pending_rate_limit(db, session_id, hit.reset_at_ms, &hit.message);
     true
 }
 
@@ -508,26 +485,9 @@ mod tests {
     }
 
     #[test]
-    fn recognizes_limit_notices() {
-        assert!(is_limit_notice(
-            "You've hit your 5-hour limit · resets 12:40pm (Asia/Kolkata)"
-        ));
-        assert!(is_limit_notice(
-            "You've hit your weekly limit · resets Sep 17, 3:30am (Asia/Kolkata)"
-        ));
-        assert!(is_limit_notice(
-            "You've hit your session limit · resets 11:20pm (Asia/Kolkata)"
-        ));
-        assert!(!is_limit_notice(
-            "The session limit is documented in the project notes."
-        ));
-    }
-
-    #[test]
     fn reads_the_limit_from_the_error_data() {
         let hit = limit_from_error(&real_limit_error(), 0).expect("a rate_limit error");
         assert_eq!(hit.reset_at_ms, 1_795_590_600_000);
-        assert_eq!(hit.kind.as_deref(), Some("five_hour"));
         assert_eq!(
             hit.message,
             "You've hit your 5-hour limit · resets 12:40pm (Asia/Kolkata)"
@@ -681,7 +641,6 @@ mod tests {
         say(&db, "conv", "event", "Task 3 finished its turn.");
         let d = detect(&db, "conv").expect("still pending");
         assert_eq!(d.reset_at, 1_795_590_600_000);
-        assert_eq!(d.kind.as_deref(), Some("five_hour"));
         assert!(!d.armed);
 
         db::set_rate_limit_choice(&db, "conv", true);

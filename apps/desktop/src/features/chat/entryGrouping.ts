@@ -106,7 +106,8 @@ export function groupActivity(
     const isActivity =
       entry.kind === "thinking" ||
       entry.kind === "tool" ||
-      entry.kind === "status";
+      entry.kind === "status" ||
+      entry.kind === "plan";
     if (isActivity && !isSubAgentEntry(entry) && !isOutgoing(entry)) {
       const last = items[items.length - 1];
       if (last && last.kind === "activitygroup") {
@@ -226,7 +227,8 @@ export function hasTurnActivity(entries: PanelEntry[]): boolean {
     ((last.kind === "text" && last.role === "assistant") ||
       last.kind === "thinking" ||
       last.kind === "tool" ||
-      last.kind === "status")
+      last.kind === "status" ||
+      last.kind === "plan")
   );
 }
 

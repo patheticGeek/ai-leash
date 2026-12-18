@@ -3,7 +3,6 @@ use super::ChatMessage;
 use crate::backend::NativeBackend;
 use crate::state::AppState;
 use crate::tools::{ToolCall, ToolCallFunction};
-use serde_json::json;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
@@ -154,13 +153,14 @@ pub(crate) fn record_background_result(
                     name: tool.into(),
                     arguments: arguments.clone(),
                 },
+                ..Default::default()
             }]),
             attachments: Vec::new(),
         },
     );
     let _ = app.emit(
         &format!("chat://{session_id}/tool_call"),
-        json!({ "id": call_id, "name": tool, "arguments": arguments }),
+        crate::chat::events::ToolCallEvent::native(&call_id, tool, arguments),
     );
 
     push_message(
@@ -175,6 +175,6 @@ pub(crate) fn record_background_result(
     );
     let _ = app.emit(
         &format!("chat://{session_id}/tool_result"),
-        json!({ "id": call_id, "result": result }),
+        crate::chat::events::ToolResultEvent::new(&call_id, result),
     );
 }

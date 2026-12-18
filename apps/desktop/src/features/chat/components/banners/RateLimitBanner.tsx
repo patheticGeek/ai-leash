@@ -3,24 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useEffect, useState } from "react";
 import { formatClockTime } from "@/lib/format";
+import type { RateLimitResume } from "@/lib/generated/chatEvents";
 
-export interface ClaudeRateLimit {
-  message: string;
-  // The agent's name for the limit's window (`five_hour`, `seven_day`, …).
-  kind: string | null;
-  resetAt: number;
-}
+// The agent's usage limit: its own words for it (they name the limit) and
+// when it resets.
+export type RateLimit = Pick<RateLimitResume, "message" | "resetAt">;
 
-// "Claude 5-hour usage limit" for the windows we know, else plain.
-function limitName(kind: string | null): string {
-  if (kind === "five_hour") return "Claude 5-hour usage limit";
-  if (kind?.startsWith("seven_day") || kind === "weekly")
-    return "Claude weekly usage limit";
-  return "Claude usage limit";
-}
-
-interface ClaudeRateLimitBannerProps {
-  rateLimit: ClaudeRateLimit;
+interface RateLimitBannerProps {
+  rateLimit: RateLimit;
   autoResumeArmed: boolean;
   onArmAutoResume: () => void;
   onDismiss: () => void;
@@ -36,16 +26,18 @@ function formatCountdown(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-// Claude's usage limit (5-hour / weekly), a warning `Banner` in the composer's stack (it
-// needs a decision). Once auto-resume is armed it counts down to the reset,
-// ticking every second; before that it only re-renders when the reset
-// time passes.
-export default function ClaudeRateLimitBanner({
+// An agent's usage limit, whichever agent hit it: a warning `Banner` in the
+// composer's stack (it needs a decision). The title is generic; the agent's
+// own message, which names the limit ("You've hit your 5-hour limit"),
+// leads the question. Once auto-resume is armed it counts down to the
+// reset, ticking every second; before that it only re-renders when the
+// reset time passes.
+export default function RateLimitBanner({
   rateLimit,
   autoResumeArmed,
   onArmAutoResume,
   onDismiss,
-}: ClaudeRateLimitBannerProps) {
+}: RateLimitBannerProps) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const delay = rateLimit.resetAt - Date.now();
@@ -62,7 +54,8 @@ export default function ClaudeRateLimitBanner({
   }, [rateLimit.resetAt, autoResumeArmed]);
   const alreadyReset = rateLimit.resetAt <= now;
   const resetsAt = formatClockTime(rateLimit.resetAt);
-  const name = limitName(rateLimit.kind);
+  const name = "Usage limit";
+  const said = rateLimit.message.trim().replace(/[.\s]+$/, "");
 
   if (autoResumeArmed) {
     return (
@@ -98,7 +91,9 @@ export default function ClaudeRateLimitBanner({
       description={
         alreadyReset
           ? `It reset at ${resetsAt}. Continue this turn now?`
-          : `Resets at ${resetsAt}. Resume this turn automatically then?`
+          : said
+            ? `${said}. Resume this turn automatically at ${resetsAt}?`
+            : `Resets at ${resetsAt}. Resume this turn automatically then?`
       }
       endContent={
         <HStack gap={1}>

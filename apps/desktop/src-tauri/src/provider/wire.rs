@@ -53,6 +53,14 @@ pub(super) fn messages(messages: &[ChatMessage], mode: ImageMode) -> Vec<Value> 
 
 fn message(m: &ChatMessage, mode: ImageMode) -> Value {
     let mut value = serde_json::to_value(m).unwrap_or_else(|_| json!({}));
+    // What AI Leash keeps about an ACP agent's calls for its own transcript
+    // (`ToolCall::kind`/`locations`) isn't part of either provider's shape.
+    if let Some(calls) = value.get_mut("tool_calls").and_then(Value::as_array_mut) {
+        for call in calls.iter_mut().filter_map(Value::as_object_mut) {
+            call.remove("kind");
+            call.remove("locations");
+        }
+    }
     if m.attachments.is_empty() {
         return value;
     }

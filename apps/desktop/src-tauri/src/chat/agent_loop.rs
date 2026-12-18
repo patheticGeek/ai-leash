@@ -7,7 +7,7 @@ use crate::db;
 use crate::provider::{BackendError, TurnRequest};
 use crate::state::AppState;
 use crate::tools;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
@@ -248,11 +248,13 @@ pub(super) async fn run_agent_loop(
 
             let _ = app.emit(
                 &tool_call_event,
-                json!({
-                    "id": call.id,
-                    "name": call.function.name,
-                    "arguments": call.function.arguments,
-                }),
+                crate::chat::events::ToolCallEvent {
+                    id: call.id.clone(),
+                    name: call.function.name.clone(),
+                    arguments: call.function.arguments.clone(),
+                    kind: None,
+                    locations: Vec::new(),
+                },
             );
 
             let is_repeat = last_call.as_ref()
@@ -281,7 +283,10 @@ pub(super) async fn run_agent_loop(
 
             let _ = app.emit(
                 &tool_result_event,
-                json!({ "id": call.id, "result": &result }),
+                crate::chat::events::ToolResultEvent {
+                    id: call.id.clone(),
+                    result: result.clone(),
+                },
             );
             push_message(
                 state,

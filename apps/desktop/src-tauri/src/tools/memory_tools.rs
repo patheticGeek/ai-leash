@@ -45,7 +45,7 @@ pub(super) async fn update_memory(
         state,
         caller,
         session_id,
-        "edit",
+        super::PermissionKind::Edit,
         format!("Update {scope} memory"),
         detail,
     )

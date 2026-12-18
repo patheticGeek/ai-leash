@@ -1,4 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import type {
+  ContextUsage,
+  ElicitationRequest,
+  PermissionRequest,
+  RateLimitResume,
+} from "./generated/chatEvents";
 
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
 // Staged (copied into the app's attachments folder) as soon as it's added in
@@ -27,16 +33,8 @@ export type AttachmentKind = "image" | "text" | "binary";
 
 // A message waiting in a conversation's queue (`db::QueuedMessage`).
 // A conversation's latest context usage — `chat://{id}/usage` and
-// `get_context_usage` (Rust `chat::usage::ContextUsage`). `contextLength` is
-// absent when the backend doesn't report the window (the native loop).
-// `cost` is an ACP agent's cumulative session cost (`usage_update.cost`),
-// when it reports one; not shown anywhere yet.
-export interface ContextUsagePayload {
-  promptTokens: number;
-  completionTokens: number;
-  contextLength?: number;
-  cost?: { amount: number; currency: string };
-}
+// `get_context_usage`. `cost` isn't shown anywhere yet.
+export type ContextUsagePayload = ContextUsage;
 
 export interface QueuedMessage {
   id: number;
@@ -271,6 +269,9 @@ export interface DetectedAgentCli {
 export interface PersistedToolCall {
   id: string | null;
   function: { name: string; arguments: unknown };
+  // An ACP call's tool kind and files (`ToolCallEvent`), when it had them.
+  kind?: string;
+  locations?: string[];
 }
 
 export interface PersistedMessage {
@@ -309,8 +310,8 @@ export interface AcpEffortOptions {
   options: { value: string; name: string }[];
 }
 
-// An ACP agent's own modes (its "mode" session config option — e.g. Claude
-// Code's Default/Accept Edits/Plan Mode), shown in the permission picker in
+// An ACP agent's own modes (its "mode" session config option — e.g.
+// Default/Accept Edits/Plan Mode), shown in the permission picker in
 // place of Ask/Bypass when the agent advertises them.
 export interface AcpModeOptions {
   id: string;
@@ -365,20 +366,8 @@ export interface AcpSessionOptions {
 // Payload of the global `permission://request` event — one listener for the
 // whole app (see `LeftBar.tsx`), not per-session, since `sessionId` here is
 // what routes it to the right project (see `permissionForSession` in
-// `store.ts`). `sessionId` is the sub-agent's own id when the request came
-// from one of its tool calls; `parentSessionId` is then the conversation that
-// spawned it (null for a top-level conversation's own request).
-export interface PermissionRequestPayload {
-  id: string;
-  sessionId: string;
-  parentSessionId: string | null;
-  kind: "shell" | "edit" | "acp";
-  title: string;
-  detail: string;
-  // Why the agent wants it, when it said: an ACP `execute` tool call's own
-  // text (its description of the command). Absent otherwise.
-  reason?: string;
-}
+// `store.ts`).
+export type PermissionRequestPayload = PermissionRequest;
 
 // One selectable value of an enum-like property (`oneOf`/`anyOf` entry).
 export interface ElicitationEnumOption {
@@ -447,12 +436,10 @@ export interface ElicitationSchema {
 // user a structured question mid-turn (ACP `elicitation/create`, form mode).
 // Same routing as `PermissionRequestPayload`: one app-wide listener, and
 // `sessionId` picks the project whose composer shows it.
-export interface ElicitationRequestPayload {
-  id: string;
-  sessionId: string;
-  message: string;
+// Rust passes the schema through as-is, so it's typed here.
+export type ElicitationRequestPayload = Omit<ElicitationRequest, "schema"> & {
   schema: ElicitationSchema;
-}
+};
 
 export type ElicitationContentValue = string | number | boolean | string[];
 
@@ -1040,12 +1027,7 @@ export const api = {
   setAcpDebugCapture: (enabled: boolean) =>
     invoke<void>("set_acp_debug_capture", { enabled }),
   getRateLimitResume: (sessionId: string) =>
-    invoke<{
-      message: string;
-      kind: string | null;
-      resetAt: number;
-      armed: boolean;
-    } | null>("get_rate_limit_resume", { sessionId }),
+    invoke<RateLimitResume | null>("get_rate_limit_resume", { sessionId }),
   armRateLimitResume: (sessionId: string) =>
     invoke<void>("arm_rate_limit_resume", { sessionId }),
   dismissRateLimitResume: (sessionId: string) =>

@@ -6,9 +6,23 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
+/// What a permission prompt is about, which decides how its `detail`
+/// shows: a shell command, a file change (a unified diff), or anything else
+/// an ACP agent asks about (plain text).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PermissionKind {
+    Shell,
+    Edit,
+    Acp,
+}
+
+/// `permission://request`: a tool call waiting on the user.
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-struct PermissionRequest {
+pub(crate) struct PermissionRequest {
     id: String,
     /// Which project (or sub-agent — see `permissionForSession` in
     /// `store.ts`) this came from, so the frontend can route the popover to
@@ -22,12 +36,13 @@ struct PermissionRequest {
     /// only hears a conversation's `subtask_start` while that conversation
     /// is the one mounted.
     parent_session_id: Option<String>,
-    kind: String,
+    kind: PermissionKind,
     title: String,
     detail: String,
     /// Why the agent wants this, when it said (an ACP tool call's own text
     /// next to its command); shown as a muted line under the detail.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     reason: Option<String>,
 }
 
@@ -50,7 +65,7 @@ pub(crate) async fn request_permission(
     state: &State<'_, AppState>,
     caller: AgentBackend,
     session_id: &str,
-    kind: &str,
+    kind: PermissionKind,
     title: String,
     detail: String,
 ) -> bool {
@@ -68,7 +83,7 @@ pub(crate) async fn request_permission_with_reason(
     app: &AppHandle,
     state: &State<'_, AppState>,
     session_id: &str,
-    kind: &str,
+    kind: PermissionKind,
     title: String,
     detail: String,
     reason: Option<String>,
@@ -84,7 +99,7 @@ async fn prompt(
     app: &AppHandle,
     state: &State<'_, AppState>,
     session_id: &str,
-    kind: &str,
+    kind: PermissionKind,
     title: String,
     detail: String,
     reason: Option<String>,
@@ -109,7 +124,7 @@ async fn prompt(
             id,
             session_id: session_id.to_string(),
             parent_session_id,
-            kind: kind.into(),
+            kind,
             title,
             detail,
             reason,

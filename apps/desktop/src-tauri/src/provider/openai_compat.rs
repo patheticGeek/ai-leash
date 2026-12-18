@@ -241,6 +241,7 @@ impl OpenAiAccum {
                 Some(ToolCall {
                     id: builder.id.clone(),
                     function: tools::ToolCallFunction { name, arguments },
+                    ..Default::default()
                 })
             })
             .collect::<Vec<_>>();
