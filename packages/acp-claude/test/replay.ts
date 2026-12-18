@@ -20,11 +20,13 @@ import {
   type ClaudeSdk,
 } from "../src/engine.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "../src/settings.js";
+import type { TaskOutputRead } from "../src/shell-output.js";
 
 /**
  * One recorded SDK message, or a marker: `@canUseTool` where the SDK called
  * `canUseTool` (with its recorded tool, input and options), `@interrupt`
- * where the probe called `interrupt()`, `@throw` where the iterator threw.
+ * where the probe called `interrupt()`, `@throw` where the iterator threw,
+ * `@wait` where time passed (ms).
  */
 export type FixtureEntry =
   | (Record<string, unknown> & { type: string })
@@ -36,12 +38,15 @@ export type FixtureEntry =
       };
     }
   | { "@interrupt": true }
-  | { "@throw": string };
+  | { "@throw": string }
+  | { "@wait": number };
 
 export interface Fixture {
   source: string;
   notes: string;
   turns: FixtureEntry[][];
+  /** Recorded `get_task_output` reads, per task id, in order. */
+  taskOutput?: Record<string, TaskOutputRead[]>;
 }
 
 export function loadFixture(name: string): Fixture {
@@ -162,6 +167,10 @@ export class ReplayQuery implements ClaudeQuery {
         continue;
       }
       if ("@throw" in e) throw new Error(String(e["@throw"]));
+      if ("@wait" in e) {
+        await new Promise((r) => setTimeout(r, Number(e["@wait"])));
+        continue;
+      }
       if ("@canUseTool" in e) {
         const c = e["@canUseTool"] as {
           tool: string;
@@ -186,8 +195,28 @@ export class ReplayQuery implements ClaudeQuery {
         );
         continue;
       }
+      if (e.subtype === "task_notification") this.ended.add(String(e.task_id));
       yield e as unknown as SDKMessage;
     }
+  }
+
+  /** Tasks whose end was replayed. */
+  private readonly ended = new Set<string>();
+  private readonly reads = new Map<string, number>();
+  readonly outputReads: string[] = [];
+
+  /**
+   * The recorded reads of a task in order while it runs (never its last,
+   * taken after the end), then its last once its end was replayed.
+   */
+  async getTaskOutput(taskId: string): Promise<TaskOutputRead> {
+    this.outputReads.push(taskId);
+    const reads = this.sdk.taskOutput[taskId];
+    if (!reads?.length) throw new Error(`No task ${taskId}`);
+    if (this.ended.has(taskId)) return reads[reads.length - 1];
+    const i = this.reads.get(taskId) ?? 0;
+    this.reads.set(taskId, i + 1);
+    return reads[Math.min(i, Math.max(0, reads.length - 2))];
   }
 
   async interrupt() {
@@ -235,6 +264,7 @@ export class ReplaySdk implements ClaudeSdk {
   synthetic: FixtureEntry[][] = [];
   /** `initializationResult` throws this, when set. */
   startError?: string;
+  taskOutput: Record<string, TaskOutputRead[]> = {};
   listed: SDKSessionInfo[] = [];
   /** Transcripts by session id, for `getSessionMessages`. */
   transcripts = new Map<string, SessionMessage[]>();
@@ -313,7 +343,9 @@ export function harness(
   } = {},
 ): Harness {
   const sdk = new ReplaySdk(fixture.turns);
+  sdk.taskOutput = fixture.taskOutput ?? {};
   const engine = new ClaudeEngine({
+    taskOutputPollMs: 5,
     sdk,
     version: "0.0.0",
     settings: { ...DEFAULT_SETTINGS, ...opts.settings },
