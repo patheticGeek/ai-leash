@@ -18,6 +18,7 @@ import {
 import {
   type MouseEvent,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -211,6 +212,8 @@ function FileChip({
   );
   const open = (reveal: boolean) =>
     void api.openAttachment(attachment.id, reveal).catch(() => {});
+  // Whether the menu was open when the current press began (see below).
+  const wasOpenAtPress = useRef(false);
   return (
     <Tooltip content={details(attachment)} delay={400}>
       <DropdownMenu
@@ -229,10 +232,36 @@ function FileChip({
             onClick: () => open(true),
           },
         ]}
-        renderTrigger={({ onClick, ...props }) => (
+        // The menu opens on press, and keeps the release from light-
+        // dismissing it by making the trigger its `popovertarget` for the
+        // press. That only works on a <button>: a Token with a remove
+        // button (the composer's drawer) is a <span> with its buttons
+        // inside, so the release closed the menu it had just opened. There
+        // it opens on click instead, after the release; a press on the open
+        // menu's chip has already light-dismissed it, so that click doesn't
+        // reopen it.
+        renderTrigger={({
+          onClick,
+          onPointerDown,
+          onClickCapture,
+          ...props
+        }) => (
           <Token
             {...props}
-            onClick={(e) => onClick?.(e as MouseEvent<HTMLElement>)}
+            {...(onRemove
+              ? {
+                  onPointerDown: () => {
+                    wasOpenAtPress.current = props["aria-expanded"];
+                  },
+                }
+              : { onPointerDown, onClickCapture })}
+            onClick={(e) => {
+              if (onRemove && wasOpenAtPress.current) {
+                wasOpenAtPress.current = false;
+                return;
+              }
+              onClick(e as MouseEvent<HTMLElement>);
+            }}
             size="sm"
             color={warning ? "yellow" : "default"}
             label={`${attachment.name} · ${formatBytes(attachment.size)}`}
