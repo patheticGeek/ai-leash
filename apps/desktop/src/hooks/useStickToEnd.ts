@@ -120,7 +120,11 @@ export function useStickToEnd<
     };
     const observer = new ResizeObserver(follow);
     observer.observe(viewport);
-    observer.observe(content);
+    // The border box, not the default content box: room left at the end as
+    // padding (the chat's floating composer, `COMPOSER_INSET_VAR`) grows
+    // when the composer does, and that must follow the end too, or the last
+    // lines slide under the composer.
+    observer.observe(content, { box: "border-box" });
     // At the end from the start, not only once the observer first reports:
     // a virtualized list (`useVirtualRows`, whose own layout effects run
     // after this one) reads the scroll position when it mounts, and would

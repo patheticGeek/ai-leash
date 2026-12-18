@@ -264,7 +264,12 @@ what failed and offers **Try again** (nothing is deleted).
 A conversation opens at its latest message, whether you open it, switch
 back to it or its saved history finishes loading, and stays there as long
 content such as code blocks finishes rendering. The transcript follows new
-output while you are at the bottom. Scroll up to
+output while you are at the bottom, and keeps its last line above the
+message box when the box grows (a longer draft, a drawer or banner
+appearing): the room it leaves for the box is bottom padding, and
+`useStickToEnd` watches the transcript's border box so that growing counts
+too. The main chat and a side chat each keep their own measure of their
+box's height. Scroll up to
 read earlier messages and it stops following; a round scroll-to-bottom
 button with a down arrow appears just above the message box to jump back
 down. While there is more transcript scrolled away above, its top edge fades
