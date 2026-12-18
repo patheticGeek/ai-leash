@@ -110,6 +110,17 @@ mode. Later messages
 on that connection don't repeat it; a reconnect (the app restarted, or the
 agent switched) sends it again with the context as it is then.
 
+An agent that advertises ACP's standard `session.systemPrompt` setup field
+(v2) gets the whole guidance there instead, in `append` mode, on every
+`session/new` and `session/resume`, and no first-message block. If it also
+lists our `systemPromptIncludes` setup field (under
+`capabilities._meta["sh.pgd.ai-leash"].sessionSetup`, as AI Leash's own
+GitHub Copilot adapter does), the global and project `AGENTS.md` go in too,
+and the request's `_meta` says so, so the agent skips its own copy rather
+than loading them twice. Memory, Actions and skills stay behind the
+bridge's tools either way. This is keyed on what the agent advertises,
+never on which agent it is.
+
 How it's built: `apps/desktop/src-tauri/src/chat_context.rs` reads a `ChatContext`
 (kind, backend, project name and root, and whether it has its own
 worktree) from the conversation's row — its `role`, linked task and
@@ -128,7 +139,11 @@ the same `ChatContext` (loaded once per connection in
 `acp/process.rs`) and the same `this_chat` text; `FirstPromptContext` hands
 it to `prompt_blocks` once, as a text content block ahead of your message.
 It isn't saved to the transcript, but the ACP Events tab shows it as
-`context` on that `session/prompt`.
+`context` on that `session/prompt`. For a `systemPrompt` agent,
+`context::acp_system_prompt` builds the text and `acp/connection_v2.rs`
+sends it (the ACP Events tab shows its size and whether it carries the
+`AGENTS.md` files, not the text); `acp/extension.rs` reads and writes our
+namespace's fields.
 
 Both are snapshots: the native one from the start of the turn, the
 external agent's from connect time. The `chat_info` tool (see
