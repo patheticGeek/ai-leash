@@ -1,0 +1,272 @@
+{
+  "source": "playground/sdk-probes/runs/claude-18-interrupt-2026-12-18T05-22-06-424Z; scrubbed (paths, home folder, account data, signatures; init lists trimmed)",
+  "sdk": "@anthropic-ai/claude-agent-sdk 0.3.352 (Claude Code 2.1.309)",
+  "notes": "interrupt() while a 40-second Bash call runs: the call is rejected, a result error_during_execution follows, then the iterator throws.",
+  "turns": [
+    [
+      {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "/workspace",
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "tools": ["Task", "Bash", "Edit", "Read", "Write", "WebFetch"],
+        "mcp_servers": [],
+        "model": "claude-haiku-5-5",
+        "permissionMode": "bypassPermissions",
+        "slash_commands": ["compact", "context", "clear", "doctor", "review"],
+        "terminal_slash_commands": ["doctor"],
+        "claude_code_version": "2.1.309",
+        "output_style": "default",
+        "uuid": "eb798988-a406-4ad1-96f3-326da8c1daef",
+        "additional_directories": [],
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "per_turn_effort_active": true,
+        "view_mode": "default"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8dYEZCDo1NYH6iGk3Y8",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01FsckiEMRHweGbL4NtsHWzJ",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 40; echo finished",
+                "description": "Sleep 40 seconds then echo finished"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 5406,
+            "cache_read_input_tokens": 8542,
+            "output_tokens": 17,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "uuid": "6a854ef5-2154-4423-be7f-cc0bcbe08b78",
+        "wire_tool_inputs": {
+          "toolu_01FsckiEMRHweGbL4NtsHWzJ": {
+            "command": "sleep 40; echo finished",
+            "description": "Sleep 40 seconds then echo finished"
+          }
+        }
+      },
+      {
+        "@interrupt": true
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "content": "<tool_use_error>Blocked: sleep 40 followed by: echo finished. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
+              "is_error": true,
+              "tool_use_id": "toolu_01FsckiEMRHweGbL4NtsHWzJ"
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "uuid": "ca25c913-975c-46ca-9852-80a30d1b9dce",
+        "tool_use_result": "Error: Blocked: sleep 40 followed by: echo finished. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
+      },
+      {
+        "type": "rate_limit_event",
+        "rate_limit_info": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.66,
+              "resetsAt": 1797588000
+            },
+            "seven_day": {
+              "utilization": 0.14,
+              "resetsAt": 1797814800
+            }
+          }
+        },
+        "uuid": "2ce63969-0aab-401f-acd2-68b21ac83462",
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8dYJZYQKsRMQrPQTkPA",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 377,
+            "cache_read_input_tokens": 13948,
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "uuid": "38f2a873-707c-467c-91a4-432673a78427",
+        "thinking_duration_ms": 1738,
+        "thinking_display": "updates"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8dYJZYQKsRMQrPQTkPA",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "I couldn't run it. The Bash tool blocked `sleep 40; echo finished` and told me to use Monitor with a wait-for-condition loop, or `run_in_background`, instead of a plain sleep. I haven't tried either workaround, since the block is a guard on this"
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 377,
+            "cache_read_input_tokens": 13948,
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "uuid": "a9ec3933-d1ff-4b58-a508-19dfde7f8aa7",
+        "aborted": true
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "[Request interrupted by user]"
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "uuid": "5a5b5424-d9d6-4414-bf15-9b71262c8737"
+      },
+      {
+        "duration_api_ms": 1977,
+        "stop_reason": "tool_use",
+        "session_id": "eaa081cd-9a26-4da0-ad86-2c31702ab788",
+        "total_cost_usd": 0.00134032,
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 5406,
+          "cache_read_input_tokens": 8542,
+          "output_tokens": 91,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "service_tier": "standard",
+          "speed": "standard"
+        },
+        "modelUsage": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1187,
+            "outputTokens": 110,
+            "cacheReadInputTokens": 8542,
+            "cacheCreationInputTokens": 5406,
+            "webSearchRequests": 0,
+            "costUSD": 0.00134032,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [],
+        "terminal_reason": "aborted_streaming",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "safety_stops": 0,
+        "is_error": true,
+        "num_turns": 3,
+        "subtype": "error_during_execution",
+        "errors": [
+          "[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"
+        ],
+        "type": "result",
+        "duration_ms": 4144,
+        "uuid": "2108acb8-0b95-44ea-bef8-acb4ac0f0098",
+        "queued_turn_count": 0,
+        "result_index": 0,
+        "model_usage_since_last_result": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1187,
+            "outputTokens": 110,
+            "cacheReadInputTokens": 8542,
+            "cacheCreationInputTokens": 5406,
+            "webSearchRequests": 0,
+            "costUSD": 0.00134032,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      },
+      {
+        "@throw": "Claude Code returned an error result: [ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"
+      }
+    ]
+  ]
+}

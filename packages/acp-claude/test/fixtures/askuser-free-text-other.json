@@ -1,0 +1,373 @@
+{
+  "source": "playground/sdk-probes/runs/claude-14-askuser-2026-12-18T05-20-15-969Z; scrubbed (paths, home folder, account data, signatures; init lists trimmed)",
+  "sdk": "@anthropic-ai/claude-agent-sdk 0.3.352 (Claude Code 2.1.309)",
+  "notes": "AskUserQuestion through canUseTool, scenario `free-text-other`; the @canUseTool input/options are the probe's recorded shapes.",
+  "turns": [
+    [
+      {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "/workspace",
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5",
+        "tools": [
+          "Task",
+          "Bash",
+          "Edit",
+          "Read",
+          "Write",
+          "WebFetch",
+          "AskUserQuestion",
+          "ExitPlanMode"
+        ],
+        "mcp_servers": [],
+        "model": "claude-haiku-5-5",
+        "permissionMode": "default",
+        "slash_commands": ["compact", "context", "clear", "doctor", "review"],
+        "terminal_slash_commands": ["doctor"],
+        "claude_code_version": "2.1.309",
+        "output_style": "default",
+        "uuid": "8906c963-b8fd-4275-9ba2-d2ce9c22adf6",
+        "additional_directories": [],
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "per_turn_effort_active": true,
+        "view_mode": "default"
+      },
+      {
+        "type": "rate_limit_event",
+        "rate_limit_info": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.57,
+              "resetsAt": 1797588000
+            },
+            "seven_day": {
+              "utilization": 0.13,
+              "resetsAt": 1797814800
+            }
+          }
+        },
+        "uuid": "ec3b030b-70de-425b-a0b4-2a46a0be6fd1",
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8dQkNMDi8B7m4YQrgUv",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01VvY7PdvUH5ydpx86toV76e",
+              "name": "AskUserQuestion",
+              "input": {
+                "questions": [
+                  {
+                    "question": "Which database should the project use?",
+                    "header": "Database",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "Postgres",
+                        "description": "Full-featured relational database with strong concurrency and extensions."
+                      },
+                      {
+                        "label": "SQLite",
+                        "description": "Embedded, file-based database with zero server setup."
+                      },
+                      {
+                        "label": "MySQL",
+                        "description": "Widely used relational database with a large hosting ecosystem."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 15477,
+            "output_tokens": 25,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5",
+        "uuid": "81b51c6d-a81e-4aaa-b4bf-ad22352ce180",
+        "wire_tool_inputs": {
+          "toolu_01VvY7PdvUH5ydpx86toV76e": {
+            "questions": [
+              {
+                "question": "Which database should the project use?",
+                "header": "Database",
+                "multiSelect": false,
+                "options": [
+                  {
+                    "label": "Postgres",
+                    "description": "Full-featured relational database with strong concurrency and extensions."
+                  },
+                  {
+                    "label": "SQLite",
+                    "description": "Embedded, file-based database with zero server setup."
+                  },
+                  {
+                    "label": "MySQL",
+                    "description": "Widely used relational database with a large hosting ecosystem."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "@canUseTool": {
+          "tool": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "Which database should the project use?",
+                "header": "Database",
+                "options": [
+                  {
+                    "label": "Postgres",
+                    "description": "Full-featured relational database with strong concurrency and extensions."
+                  },
+                  {
+                    "label": "SQLite",
+                    "description": "Embedded, file-based database with zero server setup."
+                  },
+                  {
+                    "label": "MySQL",
+                    "description": "Widely used relational database with a large hosting ecosystem."
+                  }
+                ],
+                "multiSelect": false
+              }
+            ]
+          },
+          "options": {
+            "displayName": "AskUserQuestion",
+            "toolUseID": "toolu_01VvY7PdvUH5ydpx86toV76e",
+            "requestId": "f376dabc-5cf5-4793-a89e-88bff0d3483b",
+            "requiresUserInteraction": true
+          }
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "content": "The user responded: Actually I prefer DuckDB",
+              "tool_use_id": "toolu_01VvY7PdvUH5ydpx86toV76e"
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5",
+        "uuid": "c72c95cd-8b67-4cf7-b9c9-9a8848f2c103",
+        "tool_use_result": {
+          "questions": [
+            {
+              "question": "Which database should the project use?",
+              "header": "Database",
+              "options": [
+                {
+                  "label": "Postgres",
+                  "description": "Full-featured relational database with strong concurrency and extensions."
+                },
+                {
+                  "label": "SQLite",
+                  "description": "Embedded, file-based database with zero server setup."
+                },
+                {
+                  "label": "MySQL",
+                  "description": "Widely used relational database with a large hosting ecosystem."
+                }
+              ],
+              "multiSelect": false
+            }
+          ],
+          "answers": {
+            "Which database should the project use?": "DuckDB (typed by user as Other)"
+          },
+          "response": "Actually I prefer DuckDB",
+          "annotations": {
+            "Which database should the project use?": {
+              "notes": "small analytics workload"
+            }
+          }
+        },
+        "tool_result_meta": [
+          {
+            "id": "toolu_01VvY7PdvUH5ydpx86toV76e",
+            "permission_decision": {
+              "decision": "accept",
+              "source": "user_temporary"
+            }
+          }
+        ]
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8dQrUD49XuBSxWnXqDi",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2087,
+            "cache_read_input_tokens": 15477,
+            "output_tokens": 9,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5",
+        "uuid": "c81f6160-0860-4c50-9621-b70b2da282d9",
+        "thinking_duration_ms": 69,
+        "thinking_display": "updates"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8dQrUD49XuBSxWnXqDi",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "You chose **DuckDB**, which wasn't one of the three options I offered. It's an embedded analytical database, so it's closest to SQLite in setup, but it's columnar and built for analytical queries rather than transactional workloads. I haven't made any changes to the project yet."
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2087,
+            "cache_read_input_tokens": 15477,
+            "output_tokens": 9,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5",
+        "uuid": "6b6ab9ce-da86-4b42-828d-3ae6f72e9aa9"
+      },
+      {
+        "duration_api_ms": 3769,
+        "stop_reason": "end_turn",
+        "session_id": "88789925-6c2d-4abb-b750-3d92a57f71e5",
+        "total_cost_usd": 0.00102364,
+        "usage": {
+          "input_tokens": 4,
+          "cache_creation_input_tokens": 2087,
+          "cache_read_input_tokens": 30954,
+          "output_tokens": 332,
+          "output_tokens_details": {
+            "thinking_tokens": 50
+          },
+          "service_tier": "standard",
+          "speed": "standard"
+        },
+        "modelUsage": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1237,
+            "outputTokens": 346,
+            "cacheReadInputTokens": 30954,
+            "cacheCreationInputTokens": 2087,
+            "webSearchRequests": 0,
+            "costUSD": 0.00102364,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 50,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [],
+        "terminal_reason": "completed",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "safety_stops": 0,
+        "is_error": false,
+        "num_turns": 2,
+        "subtype": "success",
+        "api_error_status": null,
+        "result": "You chose **DuckDB**, which wasn't one of the three options I offered. It's an embedded analytical database, so it's closest to SQLite in setup, but it's columnar and built for analytical queries rather than transactional workloads. I haven't made any changes to the project yet.",
+        "ttft_ms": 2100,
+        "type": "result",
+        "duration_ms": 3512,
+        "uuid": "4503571f-9b10-4156-af1f-d78fe376714a",
+        "ttft_stream_ms": 1546,
+        "time_to_request_ms": 688,
+        "first_content_frame_ms": 1546,
+        "queued_turn_count": 0,
+        "result_index": 0,
+        "model_usage_since_last_result": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1237,
+            "outputTokens": 346,
+            "cacheReadInputTokens": 30954,
+            "cacheCreationInputTokens": 2087,
+            "webSearchRequests": 0,
+            "costUSD": 0.00102364,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 50,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      }
+    ]
+  ]
+}

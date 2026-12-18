@@ -1,0 +1,255 @@
+{
+  "source": "playground/sdk-probes/runs/claude-11-canusetool-2026-12-18T05-14-06-899Z; scrubbed (paths, home folder, account data, signatures; init lists trimmed)",
+  "sdk": "@anthropic-ai/claude-agent-sdk 0.3.352 (Claude Code 2.1.309)",
+  "notes": "canUseTool scenario `deny-interrupt` (default mode); each @canUseTool is a call the SDK made, with its recorded options.",
+  "turns": [
+    [
+      {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "/workspace",
+        "session_id": "3efac9b9-dc0b-4879-a50d-92d90a5f0321",
+        "tools": [
+          "Task",
+          "Bash",
+          "Edit",
+          "Read",
+          "Write",
+          "WebFetch",
+          "AskUserQuestion",
+          "ExitPlanMode"
+        ],
+        "mcp_servers": [],
+        "model": "claude-haiku-5-5",
+        "permissionMode": "default",
+        "slash_commands": ["compact", "context", "clear", "doctor", "review"],
+        "terminal_slash_commands": ["doctor"],
+        "claude_code_version": "2.1.309",
+        "output_style": "default",
+        "uuid": "3bb21497-4090-4725-ae73-e4f722debfc0",
+        "additional_directories": [],
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "per_turn_effort_active": true,
+        "view_mode": "default"
+      },
+      {
+        "type": "rate_limit_event",
+        "rate_limit_info": {
+          "status": "allowed",
+          "resetsAt": 1797588000,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.34,
+              "resetsAt": 1797588000
+            },
+            "seven_day": {
+              "utilization": 0.11,
+              "resetsAt": 1797814800
+            }
+          }
+        },
+        "uuid": "c6ac74c1-6869-4953-a8c3-0672e953d8be",
+        "session_id": "3efac9b9-dc0b-4879-a50d-92d90a5f0321"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011Ci8cyosk1SLzgSzDxxG9t",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_018sUvUCQrvibnasc4wQxdkC",
+              "name": "Bash",
+              "input": {
+                "command": "echo x > c.txt",
+                "description": "Write x to c.txt"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 5434,
+            "cache_read_input_tokens": 10006,
+            "output_tokens": 17,
+            "service_tier": "standard",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "3efac9b9-dc0b-4879-a50d-92d90a5f0321",
+        "uuid": "2ac256c3-b0d8-49bf-a374-b474843c2d6e",
+        "wire_tool_inputs": {
+          "toolu_018sUvUCQrvibnasc4wQxdkC": {
+            "command": "echo x > c.txt",
+            "description": "Write x to c.txt"
+          }
+        }
+      },
+      {
+        "@canUseTool": {
+          "tool": "Bash",
+          "input": {
+            "command": "echo x > c.txt",
+            "description": "Write x to c.txt"
+          },
+          "options": {
+            "suggestions": [
+              {
+                "type": "addRules",
+                "rules": [
+                  {
+                    "toolName": "Bash",
+                    "ruleContent": "echo x *"
+                  }
+                ],
+                "behavior": "allow",
+                "destination": "localSettings"
+              },
+              {
+                "type": "addDirectories",
+                "directories": ["/workspace"],
+                "destination": "session"
+              }
+            ],
+            "blockedPath": "/workspace/c.txt",
+            "displayName": "Bash",
+            "description": "Write x to c.txt",
+            "toolUseID": "toolu_018sUvUCQrvibnasc4wQxdkC",
+            "requestId": "2d12ec47-ba81-4c1e-911e-feffb6e7e195"
+          }
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.\n\nNote: The user's next message may contain a correction or preference. Pay close attention — if they explain what went wrong or how they'd prefer you to work, consider saving that to memory for future sessions.",
+              "is_error": true,
+              "tool_use_id": "toolu_018sUvUCQrvibnasc4wQxdkC"
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "3efac9b9-dc0b-4879-a50d-92d90a5f0321",
+        "uuid": "b9c2f6c1-5efa-4d30-858f-13050b6c6253",
+        "tool_use_result": "User rejected tool use",
+        "tool_result_meta": [
+          {
+            "id": "toolu_018sUvUCQrvibnasc4wQxdkC",
+            "non_execution_kind": "user-rejected"
+          }
+        ]
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "[Request interrupted by user]"
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "3efac9b9-dc0b-4879-a50d-92d90a5f0321",
+        "uuid": "26995712-a925-4f6b-92ff-184f67f2ace6"
+      },
+      {
+        "duration_api_ms": 856,
+        "stop_reason": null,
+        "session_id": "3efac9b9-dc0b-4879-a50d-92d90a5f0321",
+        "total_cost_usd": 0.00013000000000000002,
+        "usage": {
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0,
+          "service_tier": "standard",
+          "speed": "standard"
+        },
+        "modelUsage": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1195,
+            "outputTokens": 21,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0,
+            "webSearchRequests": 0,
+            "costUSD": 0.00013000000000000002,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [
+          {
+            "tool_name": "Bash",
+            "tool_use_id": "toolu_018sUvUCQrvibnasc4wQxdkC",
+            "tool_input": {
+              "command": "echo x > c.txt",
+              "description": "Write x to c.txt"
+            }
+          }
+        ],
+        "terminal_reason": "aborted_streaming",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "safety_stops": 0,
+        "is_error": true,
+        "num_turns": 3,
+        "subtype": "error_during_execution",
+        "errors": [
+          "[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"
+        ],
+        "type": "result",
+        "duration_ms": 1194,
+        "uuid": "bc6050b7-8e81-4069-8642-064f3d114b38",
+        "queued_turn_count": 0,
+        "result_index": 0,
+        "model_usage_since_last_result": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1195,
+            "outputTokens": 21,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0,
+            "webSearchRequests": 0,
+            "costUSD": 0.00013000000000000002,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      }
+    ]
+  ]
+}
