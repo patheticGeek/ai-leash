@@ -11,6 +11,7 @@ import {
   Lightbulb,
   ListCollapse,
   MessageCircleQuestion,
+  MoveHorizontal,
   MoveVertical,
   NotebookPen,
   ShieldAlert,
@@ -40,6 +41,13 @@ const HEIGHT_OPTIONS = Array.from(
   },
 );
 
+const TRANSCRIPT_WIDTH_OPTIONS = [
+  { value: "default", label: "Default (800 px)" },
+  { value: "lg", label: "LG (1024 px)" },
+  { value: "xl", label: "XL (1280 px)" },
+  { value: "full", label: "Full" },
+] satisfies { value: Preferences["transcriptWidth"]; label: string }[];
+
 // Same choices as the sidebar's filter menu (`app/LeftBar.tsx`).
 const LAYOUT_OPTIONS = [
   { value: "project", label: "Grouped by project" },
@@ -53,6 +61,7 @@ const TASK_CHAT_OPTIONS = [
 export function ChatBehaviourCards() {
   const composeMode = usePreference("composeMode");
   const composerMaxRows = usePreference("composerMaxRows");
+  const transcriptWidth = usePreference("transcriptWidth");
   const collapseFinishedTurns = usePreference("collapseFinishedTurns");
   const showNewThreadHints = usePreference("showNewThreadHints");
   const setPreferences = useSetPreferences();
@@ -93,6 +102,27 @@ export function ChatBehaviourCards() {
         />
       </SettingsCard>
       <SettingsCard title="Transcript">
+        <SettingsRow
+          title="Max transcript width"
+          icon={MoveHorizontal}
+          description="Maximum width of the centered transcript and message box."
+          control={
+            <Selector
+              label="Max transcript width"
+              isLabelHidden
+              size="sm"
+              width={CONTROL_WIDTH}
+              value={transcriptWidth}
+              onChange={(value) => {
+                const option = TRANSCRIPT_WIDTH_OPTIONS.find(
+                  (item) => item.value === value,
+                );
+                if (option) setPreferences({ transcriptWidth: option.value });
+              }}
+              options={TRANSCRIPT_WIDTH_OPTIONS}
+            />
+          }
+        />
         <SettingsRow
           title="Collapse finished turns"
           icon={ListCollapse}

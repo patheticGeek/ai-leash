@@ -10,6 +10,7 @@ import {
 } from "react";
 import { pickedMentionsIn } from "@/lib/mentions";
 import { useConversations } from "../../data/conversations";
+import { usePreference } from "../../data/preferences";
 import { getChatsRoot } from "../../lib/chatsRoot";
 import { useGenerating } from "../../lib/generatingQuery";
 import { type Attachment, api } from "../../lib/tauriApi";
@@ -21,6 +22,7 @@ import {
   startNewThreadStream,
   whenChatStreamListening,
 } from "./chatStreams";
+import { chatWidthStyles } from "./chatWidth.stylex";
 import ChatComposer from "./components/composer/ChatComposer";
 import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";
@@ -94,6 +96,7 @@ export default function ChatPanel({
   emptyState?: ReactNode;
 }) {
   const conversations = useConversations();
+  const transcriptWidth = usePreference("transcriptWidth");
   const promoteDraft = useAppStore((s) => s.promoteDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
   const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
@@ -465,8 +468,18 @@ export default function ChatPanel({
     >
       <VStack
         gap={isNewThread ? 8 : undefined}
-        maxWidth={isNewThread ? 720 : undefined}
-        xstyle={isNewThread ? styles.column : styles.contents}
+        maxWidth={
+          isNewThread && (compact || transcriptWidth === "default")
+            ? 720
+            : undefined
+        }
+        xstyle={[
+          isNewThread ? styles.column : styles.contents,
+          isNewThread &&
+            !compact &&
+            transcriptWidth !== "default" &&
+            chatWidthStyles[transcriptWidth],
+        ]}
       >
         {isNewThread ? (
           <NewThreadHero

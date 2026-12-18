@@ -93,6 +93,7 @@ describe("settings search catalog", () => {
       "Summarise work when a task is handed back",
     );
     expect(find("task chats")).toContain("Task chats in the sidebar");
+    expect(find("chat width")).toContain("Max transcript width");
     expect(find("compose nonsense")).toEqual([]);
   });
 });

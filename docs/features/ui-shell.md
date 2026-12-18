@@ -771,7 +771,9 @@ survive a restart and are not tied to the window.
   the message box and **Ctrl+Enter** (**Command+Enter** on macOS) send the message. It is off by
   default, when **Enter** sends and **Shift+Enter** adds a new line. **Max chat
   box height** sets how many lines the message box grows to before it
-  scrolls (3 to 12, default 6). **Collapse finished turns** folds a finished
+  scrolls (3 to 12, default 6). **Max transcript width** sets the transcript
+  and message box to Default (800 px), LG (1024 px), XL (1280 px), or Full
+  (the default new-thread landing remains 720 px). **Collapse finished turns** folds a finished
   turn's thinking, tool calls and earlier messages into one "Worked for" row.
   One card under a single heading, with one row per chat type (side chat, project chat, sub-agent, task and normal
   chat) sets the global agent/model, thinking effort, and permission (or the
