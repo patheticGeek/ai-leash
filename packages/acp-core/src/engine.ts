@@ -363,7 +363,8 @@ export interface ModelCallUsage {
   /**
    * What the record covers: one model call (the default), or the whole turn
    * for one model, when the vendor only reports aggregates (Claude's
-   * `result.modelUsage`). Turn records are never added to per-call ones.
+   * `result.modelUsage`). An engine sends one kind or the other for a
+   * turn, so the turn's totals never count the same tokens twice.
    */
   scope?: "call" | "turn";
 }
@@ -400,11 +401,21 @@ export interface QuotaPool {
   }[];
 }
 
-export type BillingUnit = {
-  /** GitHub Copilot: premium requests this call counted as (the multiplier). */
-  kind: "premium_request_multiplier";
-  value: number;
-};
+export type BillingUnit =
+  | {
+      /** GitHub Copilot: premium requests this call counted as (the multiplier). */
+      kind: "premium_request_multiplier";
+      value: number;
+    }
+  | {
+      /**
+       * An estimate in US dollars the vendor computed (Claude's `costUSD`),
+       * not an invoice. `basis` is the vendor's pricing basis (`list`).
+       */
+      kind: "estimated_usd";
+      value: number;
+      basis?: string;
+    };
 
 /**
  * Everything an engine reports. acp-core maps these to ACP session updates
