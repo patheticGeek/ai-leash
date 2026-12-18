@@ -17,6 +17,6 @@
   {
     "id": "a8f08478-eb8a-4f22-b396-d5f5888945d7",
     "name": "docs",
-    "command": "pnpm --filter @ai-leash/docs dev"
+    "command": "pnpm --filter @ai-leash/www dev"
   }
 ]

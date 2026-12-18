@@ -1,14 +1,14 @@
-# apps/docs
+# apps/www
 
-The docs site, package `@ai-leash/docs`: Nextra, statically exported and
+The docs site, package `@ai-leash/www`: Nextra, statically exported and
 deployed to GitHub Pages by `.github/workflows/docs.yml`. The repo root's
 `AGENTS.md` has the repo-wide context; `README.md` here explains how the
-content is generated. Paths here are relative to `apps/docs/`.
+content is generated. Paths here are relative to `apps/www/`.
 
 ```bash
 pnpm dev     # http://localhost:3000
 pnpm build   # static export to out/
-# from the repo root: pnpm --filter @ai-leash/docs dev (or build)
+# from the repo root: pnpm --filter @ai-leash/www dev (or build)
 ```
 
 ## Conventions

@@ -2,7 +2,7 @@
 
 The app's look, package `@ai-leash/theme`: the Astryx theme `ai-leash` and
 both logo SVGs. The desktop app (`apps/desktop`) and the docs site
-(`apps/docs`) depend on it with `workspace:*`. The repo root's `AGENTS.md`
+(`apps/www`) depend on it with `workspace:*`. The repo root's `AGENTS.md`
 has the repo-wide context; `apps/desktop/AGENTS.md` has the rules for how
 the app uses the theme (Astryx-only UI, StyleX, what the theme changes and
 why). Paths here are relative to `packages/theme/`.
@@ -75,7 +75,7 @@ pnpm tauri icon ../../packages/theme/public/logo.svg
 rm -rf src-tauri/icons/android src-tauri/icons/ios
 ```
 
-The docs site (`apps/docs`) copies both logos as its favicon and navbar
+The docs site (`apps/www`) copies both logos as its favicon and navbar
 logo on every build, so a logo change shows up there too.
 
 Keep `public/` to the one icon: the desktop app serves the whole folder

@@ -1,4 +1,4 @@
-// Generates apps/docs/src/content/**/*.mdx from the repo's real docs
+// Generates apps/www/src/content/**/*.mdx from the repo's real docs
 // (root README.md + docs/features/*.md) so the site has exactly one
 // source of truth. Run automatically via predev/prebuild — nothing
 // under src/content/ except the hand-maintained _meta.js files should
@@ -100,4 +100,4 @@ copyFileSync(themeAsset("logo.svg"), path.join(websiteDir, "src", "app", "icon.s
 mkdirSync(path.join(websiteDir, "public"), { recursive: true });
 copyFileSync(themeAsset("wordmark.svg"), path.join(websiteDir, "public", "wordmark.svg"));
 
-console.log("Synced docs into apps/docs/src/content/");
+console.log("Synced docs into apps/www/src/content/");
