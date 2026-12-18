@@ -611,7 +611,7 @@ describe("compaction and background work", () => {
 });
 
 describe("to-do list", () => {
-  it("shows TodoWrite as the plan, a Markdown checklist", async () => {
+  it("shows TodoWrite as the plan's items, not as a tool call", async () => {
     const h = harness(quiet);
     const sessionId = await openV2(h);
     // synthetic, a `TodoWrite` tool_use (`TodoWriteInput`, `sdk-tools.d.ts`)
@@ -646,8 +646,51 @@ describe("to-do list", () => {
     );
     const { turn } = await promptV2(h, sessionId);
     const plan = turn.find((u) => u.sessionUpdate === "plan_update");
-    expect(JSON.stringify(plan)).toContain(
-      "- [x] Read\\n- [ ] Write (in progress)\\n- [ ] Test",
+    expect(plan?.plan).toEqual({
+      type: "items",
+      planId: "todos",
+      entries: [
+        { content: "Read", status: "completed", priority: "medium" },
+        { content: "Write", status: "in_progress", priority: "medium" },
+        { content: "Test", status: "pending", priority: "medium" },
+      ],
+    });
+    expect(JSON.stringify(turn)).not.toContain("toolu_t");
+    h.close();
+  });
+
+  it("removes the plan when TodoWrite empties the list", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    queue(
+      h,
+      {
+        type: "assistant",
+        uuid: "t1",
+        message: {
+          id: "m1",
+          role: "assistant",
+          model: "claude-haiku-5-5",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_t",
+              name: "TodoWrite",
+              input: { todos: [] },
+            },
+          ],
+        },
+        parent_tool_use_id: null,
+        session_id: "s",
+      },
+      result(),
+    );
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn).toContainEqual(
+      expect.objectContaining({
+        sessionUpdate: "plan_removed",
+        planId: "todos",
+      }),
     );
     h.close();
   });

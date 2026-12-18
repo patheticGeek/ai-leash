@@ -63,7 +63,14 @@ import {
   toAsk,
 } from "./permissions.js";
 import { type CopilotSettings, DEFAULT_SETTINGS } from "./settings.js";
-import { describeTool, TURN_END_TOOLS } from "./tools.js";
+import {
+  describeTool,
+  PLAN_TOOLS,
+  PROPOSAL_PLAN_ID,
+  TODO_PLAN_ID,
+  TURN_END_TOOLS,
+  todoEntries,
+} from "./tools.js";
 
 /** The parts of `CopilotSession` the engine uses (a fake stands in for tests). */
 export interface CopilotSessionLike {
@@ -641,10 +648,11 @@ export class CopilotEngineSession implements EngineSession {
   };
 
   /**
-   * Plan approval: a permission request whose description is the plan.
-   * Approving continues interactively (never autopilot unless the setting
-   * allows it); rejecting sends no feedback, and the model revises the plan
-   * and asks again (probed).
+   * Plan approval: a permission request whose description is the plan, and
+   * the plan's approval state once the user answers (it was shown pending
+   * on `exit_plan_mode.requested`). Approving continues interactively
+   * (never autopilot unless the setting allows it); rejecting sends no
+   * feedback, and the model revises the plan and asks again (probed).
    */
   private readonly onExitPlanMode = async (
     req: ExitPlanModeRequest,
@@ -660,8 +668,14 @@ export class CopilotEngineSession implements EngineSession {
         rawInput: { summary: req.summary },
       },
     });
-    if (decision !== "allow_once" && decision !== "allow_always")
-      return { approved: false };
+    const approved = decision === "allow_once" || decision === "allow_always";
+    this.emit({
+      type: "plan",
+      planId: PROPOSAL_PLAN_ID,
+      markdown: req.planContent || req.summary,
+      approval: approved ? "approved" : "rejected",
+    });
+    if (!approved) return { approved: false };
     const allowed = req.actions.filter(
       (a) => a !== "autopilot" || this.settings.autopilot,
     );
@@ -686,6 +700,25 @@ export class CopilotEngineSession implements EngineSession {
 
   private emit(e: LeashEvent): void {
     this.host.emit(e);
+  }
+
+  /**
+   * `update_todo`'s list as the to-do plan (`todoEntries`). A list with no
+   * checklist items is sent as it was written; an empty one removes it.
+   */
+  private todos(args: unknown): void {
+    const markdown = (args as { todos?: unknown } | undefined)?.todos;
+    if (typeof markdown !== "string") return;
+    if (!markdown.trim()) {
+      this.emit({ type: "plan_removed", planId: TODO_PLAN_ID });
+      return;
+    }
+    const entries = todoEntries(markdown);
+    this.emit(
+      entries.length
+        ? { type: "plan", planId: TODO_PLAN_ID, entries }
+        : { type: "plan", planId: TODO_PLAN_ID, markdown: markdown.trim() },
+    );
   }
 
   /** A sub-agent's key: its `agentId`, bound to a start that had none. */
@@ -738,8 +771,12 @@ export class CopilotEngineSession implements EngineSession {
           this.hidden.add(d.toolCallId);
           break;
         }
-        if (!agent && d.toolName === "exit_plan_mode")
-          this.planCall = d.toolCallId;
+        if (!agent && PLAN_TOOLS.has(d.toolName)) {
+          this.hidden.add(d.toolCallId);
+          if (d.toolName === "exit_plan_mode") this.planCall = d.toolCallId;
+          else this.todos(d.arguments);
+          break;
+        }
         if (!agent && d.toolName === "ask_user") this.askCall = d.toolCallId;
         const t = describeTool(d, this.setup.cwd);
         this.open.set(d.toolCallId, agent);
@@ -776,9 +813,9 @@ export class CopilotEngineSession implements EngineSession {
         break;
       case "tool.execution_complete": {
         const d = e.data;
-        if (this.hidden.delete(d.toolCallId)) break;
         if (this.planCall === d.toolCallId) this.planCall = undefined;
         if (this.askCall === d.toolCallId) this.askCall = undefined;
+        if (this.hidden.delete(d.toolCallId)) break;
         const files = this.writes.get(d.toolCallId);
         const printed = this.shellText.get(d.toolCallId) ?? "";
         this.writes.delete(d.toolCallId);
@@ -867,12 +904,13 @@ export class CopilotEngineSession implements EngineSession {
         });
         break;
       case "exit_plan_mode.requested":
+        // The decision follows from `onExitPlanMode`.
         if (agent) break;
         this.emit({
           type: "plan",
-          // One plan per session: each request replaces the last.
-          planId: "plan",
+          planId: PROPOSAL_PLAN_ID,
           markdown: e.data.planContent || e.data.summary,
+          approval: "pending",
         });
         break;
       case "session.mode_changed":

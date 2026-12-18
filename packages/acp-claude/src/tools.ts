@@ -2,6 +2,23 @@ import { isAbsolute, relative } from "node:path";
 import type { ToolKind, ToolOutput } from "@ai-leash/acp-core";
 import { createTwoFilesPatch } from "diff";
 
+/**
+ * The root agent's tools that are the plan rather than steps of the work:
+ * `TodoWrite` (the to-do list, `TODO_PLAN_ID`) and `ExitPlanMode` (the
+ * plan-mode proposal, `PROPOSAL_PLAN_ID`, approved through a permission
+ * request). Their calls are never shown as tool calls.
+ */
+export const PLAN_TOOLS: ReadonlySet<string> = new Set([
+  "TodoWrite",
+  "ExitPlanMode",
+]);
+
+/** The to-do list's plan id: each `TodoWrite` replaces the list. */
+export const TODO_PLAN_ID = "todos";
+
+/** The plan-mode proposal's plan id: each `ExitPlanMode` replaces it. */
+export const PROPOSAL_PLAN_ID = "plan";
+
 export interface ToolDescription {
   title: string;
   kind: ToolKind;
@@ -124,12 +141,13 @@ export function describeTool(
         kind: "search",
       };
     }
+    // A sub-agent's own to-do list (the root agent's is the plan).
     case "TodoWrite":
       return { title: "Update the to-do list", kind: "think" };
     // The question itself arrives as an `elicitation/create` form.
     case "AskUserQuestion":
       return { title: "Ask you a question", kind: "other" };
-    // Its approval arrives as a permission request, the plan as `plan_update`.
+    // A sub-agent's; the root agent's is the plan (`PLAN_TOOLS`).
     case "ExitPlanMode":
       return { title: "Present the plan", kind: "switch_mode" };
     case "EnterPlanMode":

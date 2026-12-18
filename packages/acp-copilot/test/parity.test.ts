@@ -467,10 +467,25 @@ describe("plans", () => {
     ) as unknown as {
       data: { planContent: string; toolCallId: string };
     };
-    expect(turn).toContainEqual({
+    const shown = (approval: string) => ({
       sessionUpdate: "plan_update",
-      plan: { type: "markdown", planId: "plan", content: req.data.planContent },
+      plan: {
+        type: "markdown",
+        planId: "plan",
+        content: req.data.planContent,
+        _meta: { "sh.pgd.ai-leash": { planApproval: approval } },
+      },
     });
+    expect(turn).toContainEqual(shown("pending"));
+    expect(turn).toContainEqual(shown("approved"));
+    // the plan is the plan block, not a tool call too
+    expect(
+      turn.some(
+        (u) =>
+          u.sessionUpdate === "tool_call_update" &&
+          u.toolCallId === req.data.toolCallId,
+      ),
+    ).toBe(false);
     const ask = h.permissions.find((p) => p.title === "Approve this plan?");
     expect(ask).toMatchObject({
       description: req.data.planContent,
@@ -1094,6 +1109,58 @@ describe("rate limits", () => {
       ),
     ).toEqual({ errorKind: "rate_limit", rateLimit: { resetsAt: 1060 } });
     expect(limitData({ errorType: "quota", message: "out" })).toBeUndefined();
+  });
+});
+
+describe("to-do list", () => {
+  it("shows update_todo as the plan's items, not as a tool call", async () => {
+    const todo = (toolCallId: string, todos: string): FixtureEvent[] => [
+      // synthetic, in `ToolExecutionStartData`'s shape; `todos` is a
+      // Markdown checklist (the builtin tool's descriptor)
+      {
+        type: "tool.execution_start",
+        data: { toolCallId, toolName: "update_todo", arguments: { todos } },
+      },
+      {
+        type: "tool.execution_complete",
+        data: {
+          toolCallId,
+          success: true,
+          result: { content: "TODO list updated" },
+        },
+      },
+    ];
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          ...todo("t1", "- [x] Read the code\n- [ ] Fix the bug\n"),
+          ...todo("t2", ""),
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn).toContainEqual({
+      sessionUpdate: "plan_update",
+      plan: {
+        type: "items",
+        planId: "todos",
+        entries: [
+          { content: "Read the code", status: "completed", priority: "medium" },
+          { content: "Fix the bug", status: "pending", priority: "medium" },
+        ],
+      },
+    });
+    expect(turn).toContainEqual({
+      sessionUpdate: "plan_removed",
+      planId: "todos",
+    });
+    expect(turn.some((u) => u.sessionUpdate === "tool_call_update")).toBe(
+      false,
+    );
+    h.close();
   });
 });
 

@@ -357,7 +357,16 @@ describe("plan mode", () => {
     const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
     expect(h.sdk.sessions[0]?.options.permissionMode).toBe("plan");
     const { turn } = await promptV2(h, sessionId);
-    expect(kinds(turn)).toContain("plan_update");
+    const approvals = turn
+      .filter((u) => u.sessionUpdate === "plan_update")
+      .map(
+        (u) =>
+          (u.plan as { _meta?: Record<string, { planApproval?: string }> })
+            ._meta?.["sh.pgd.ai-leash"]?.planApproval,
+      );
+    expect(approvals).toEqual(["pending", "approved"]);
+    // the plan is the plan block, not a tool call too
+    expect(JSON.stringify(tools(turn))).not.toContain("Present the plan");
     const ask = h.permissions[0] as { title?: string; toolCall?: unknown };
     expect(JSON.stringify(ask)).toContain("Approve this plan?");
     await until(() => (h.sdk.sessions[0]?.modes ?? []).includes("default"));
@@ -370,9 +379,10 @@ describe("plan mode", () => {
       answer: () => ({ outcome: "selected", optionId: "reject-once" }),
     });
     const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
-    await promptV2(h, sessionId);
+    const { turn } = await promptV2(h, sessionId);
     expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({ behavior: "deny" });
     expect(h.sdk.sessions[0]?.decisions[0]).not.toHaveProperty("interrupt");
+    expect(JSON.stringify(turn)).toContain('"planApproval":"rejected"');
     h.close();
   });
 

@@ -20,6 +20,7 @@ export type {
   ModelCallUsage,
   PermissionAsk,
   PermissionDecision,
+  PlanApproval,
   PlanEntry,
   PromptPart,
   QuotaPool,
@@ -35,7 +36,7 @@ export type {
   ToolOutput,
   TurnEnd,
 } from "./engine.js";
-export { InvalidParamsError } from "./engine.js";
+export { InvalidParamsError, TODO_PRIORITY } from "./engine.js";
 export {
   CONFIG_PREVIEW_METHOD,
   clientSupports,
@@ -46,6 +47,7 @@ export {
   HISTORY_BOUNDARIES_METHOD,
   HISTORY_FORK_METHOD,
   LEDGER_NOTIFICATION,
+  PLAN_APPROVAL_FIELD,
   type SessionSetupMeta,
   setupMeta,
 } from "./extension.js";

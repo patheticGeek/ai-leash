@@ -37,6 +37,18 @@ export const HISTORY_BOUNDARIES_METHOD = extMethod("history/boundaries");
 export const HISTORY_FORK_METHOD = extMethod("history/fork");
 
 /**
+ * Fields the agent sets under `_meta["sh.pgd.ai-leash"]` on what it sends.
+ * Informational: a client that ignores them loses nothing it needs.
+ *
+ * - `planApproval` (on a `plan_update`'s Markdown plan): where a plan-mode
+ *   proposal stands, `"pending" | "approved" | "rejected"` (`PlanApproval`).
+ *   The approval itself is still asked with `session/request_permission`.
+ * - `progress` (on a `tool_call_update`): a running call's progress line.
+ * - Anything an engine adds to a notice or a cost (`meta`).
+ */
+export const PLAN_APPROVAL_FIELD = "planApproval";
+
+/**
  * Fields a client may set under `_meta["sh.pgd.ai-leash"]` on `session/new`
  * (and `session/resume`, for `systemPromptIncludes`):
  *

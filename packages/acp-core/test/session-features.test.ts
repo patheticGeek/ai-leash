@@ -316,7 +316,12 @@ describe("plans, compaction, notices and sub-agents", () => {
       title: "Reconnecting",
       meta: { infoType: "transport_reconnect" },
     });
-    host.emit({ type: "plan", planId: "p1", markdown: "# Plan\n- a" });
+    host.emit({
+      type: "plan",
+      planId: "p1",
+      markdown: "# Plan\n- a",
+      approval: "pending",
+    });
     host.emit({
       type: "plan",
       planId: "p2",
@@ -381,7 +386,12 @@ describe("plans, compaction, notices and sub-agents", () => {
     });
     expect(parent).toContainEqual({
       sessionUpdate: "plan_update",
-      plan: { type: "markdown", planId: "p1", content: "# Plan\n- a" },
+      plan: {
+        type: "markdown",
+        planId: "p1",
+        content: "# Plan\n- a",
+        _meta: { "sh.pgd.ai-leash": { planApproval: "pending" } },
+      },
     });
     expect(parent).toContainEqual({
       sessionUpdate: "compaction_update",
@@ -429,6 +439,43 @@ describe("plans, compaction, notices and sub-agents", () => {
       "state_update",
     ]);
     c.close();
+  });
+
+  it("removes a plan: plan_removed on v2, an empty checklist on v1", async () => {
+    const removing: Script = async (host) => {
+      host.emit({ type: "user_message", messageId: "u1" });
+      host.emit({ type: "plan_removed", planId: "todos" });
+      return { stopReason: "end_turn" };
+    };
+    const v2c = connectV2(new FakeEngine([removing]));
+    await v2c.init();
+    const s2 = await v2c.agent.request("session/new", { cwd: CWD });
+    await v2c.agent.request("session/prompt", {
+      sessionId: s2.sessionId,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    await until(() =>
+      v2c.seen.updates.some((u) => u.update.sessionUpdate === "plan_removed"),
+    );
+    expect(v2c.seen.updates.map((u) => u.update)).toContainEqual({
+      sessionUpdate: "plan_removed",
+      planId: "todos",
+    });
+    v2c.close();
+    const v1c = connectV1(new FakeEngine([removing]));
+    await v1c.init();
+    const s1 = await v1c.agent.request("session/new", {
+      cwd: CWD,
+      mcpServers: [],
+    });
+    await v1c.agent.request("session/prompt", {
+      sessionId: s1.sessionId,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    expect(v1c.seen.updates.map((u) => u.update)).toEqual([
+      { sessionUpdate: "plan", entries: [] },
+    ]);
+    v1c.close();
   });
 
   it("keeps v1 to what it can show: checklists, no cancelled items", async () => {
