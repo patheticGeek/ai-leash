@@ -3,7 +3,17 @@ name: Build
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - "apps/www/**"
+      - "docs/**"
+      - "README.md"
+      - ".github/workflows/docs.yml"
   pull_request:
+    paths-ignore:
+      - "apps/www/**"
+      - "docs/**"
+      - "README.md"
+      - ".github/workflows/docs.yml"
 
 jobs:
   build:
