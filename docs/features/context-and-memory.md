@@ -86,7 +86,7 @@ and says nothing about the others:
 
 A chat without a project gets your global `AGENTS.md`, global memory and
 global skills, and nothing from the folder it runs in: the home folder
-isn't a project, so no `AGENTS.md`, `.ai-leash/memory` or `.skills` there is
+isn't a project, so no `AGENTS.md`, project memory or `.skills` there is
 read, and its Actions and board tools are left out (asked for anyway, they
 say the chat has no project). The memory tools take only the `global`
 scope. The new-thread screen's **The agent starts with** row lists the
@@ -183,6 +183,33 @@ to remember, such as:
 
 Project memory helps the agent become more familiar with one project over
 time. General memory can hold preferences that should carry across projects.
+
+### Where memory is kept
+
+Memory is personal to you and isn't part of the project, so it's kept in
+AI Leash's own settings folder (`~/.config/ai-leash` on Linux, the platform's
+config folder elsewhere), never in the project where it could be committed:
+
+- General memory: `memory/MEMORY.md`.
+- Project memory: `projects/<project>/memory/MEMORY.md`, where `<project>` is
+  the project's path with separators turned into `-`, plus a short hash (for
+  example `-home-me-code-app-1a2b3c4d`).
+
+A project is identified by its git repository's main checkout, so every
+worktree of a repo, and so every board task chat working in one, shares the
+project's memory. A folder outside git is identified by its own path.
+Development builds keep their own copies (`memory.dev`, `projects.dev`), so
+they never change an installed build's memory.
+
+Older versions kept project memory in the project at
+`.ai-leash/memory/MEMORY.md`. AI Leash moves that file to the new location the
+first time the project's memory is read, unless the new location already has
+one. `.ai-leash/actions.json` stays in the project: Actions are shared with
+everyone working on it.
+
+In code: `context::memory_path` (location and the one-time move),
+`context::project_home` (main checkout via `git::main_checkout`), and
+`paths::project_dir` (the folder name).
 The agent can update memory when it learns something worth keeping, and you
 can review or edit the saved text yourself. Memory is guidance, not a
 replacement for source code or project documentation: keep precise,

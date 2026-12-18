@@ -173,6 +173,28 @@ fn create_worktree_existing_branch(root: &Path, branch: &str) -> Result<PathBuf,
     Ok(target)
 }
 
+/// The main checkout of the repo `root` is in, or `None` outside a repo.
+/// Every linked worktree of a repo, and every folder inside one, resolves to
+/// the same path, so it identifies "the project" for state that worktrees
+/// should share (project memory). Taken from the repo's common git dir: its
+/// parent when that's a `.git` folder, else the common dir itself (a bare
+/// repo, or a `--separate-git-dir` layout).
+pub(crate) fn main_checkout(root: &Path) -> Option<PathBuf> {
+    let common = run_git(root, &["rev-parse", "--git-common-dir"]).ok()?;
+    let common = PathBuf::from(common);
+    let common = if common.is_absolute() {
+        common
+    } else {
+        root.join(common)
+    };
+    let common = common.canonicalize().unwrap_or(common);
+    if common.file_name().is_some_and(|n| n == ".git") {
+        common.parent().map(Path::to_path_buf)
+    } else {
+        Some(common)
+    }
+}
+
 /// Whether `root` is inside a git work tree.
 pub(crate) fn is_git_repo(root: &Path) -> bool {
     run_git(root, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out == "true")
@@ -633,6 +655,25 @@ mod tests {
             run_git(&root, &args).unwrap();
         }
         root
+    }
+
+    #[test]
+    fn main_checkout_is_shared_by_worktrees_and_subfolders() {
+        let root = temp_repo();
+        let main = root.canonicalize().unwrap();
+        assert_eq!(main_checkout(&root), Some(main.clone()));
+
+        let sub = root.join("src/deep");
+        std::fs::create_dir_all(&sub).unwrap();
+        assert_eq!(main_checkout(&sub), Some(main.clone()));
+
+        let worktree = create_task_worktree(&root, "task/2-memory").unwrap();
+        assert_eq!(main_checkout(&worktree), Some(main));
+
+        let outside = std::env::temp_dir().join(format!("ai-leash-nogit-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&outside).unwrap();
+        assert_eq!(main_checkout(&outside), None);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[test]
