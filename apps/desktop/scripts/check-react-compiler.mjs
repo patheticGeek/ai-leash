@@ -22,7 +22,7 @@ const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!/themes|node_modules/.test(entry.name)) walk(p);
+      if (entry.name !== "node_modules") walk(p);
     } else if (
       /\.(tsx|ts)$/.test(entry.name) &&
       !/\.(test|stories|d)\.tsx?$/.test(entry.name) &&

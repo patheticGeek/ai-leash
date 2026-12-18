@@ -1,0 +1,32 @@
+{
+  "name": "@ai-leash/theme",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "26.7.0"
+  },
+  "exports": {
+    "./themes/ai-leash": {
+      "types": "./src/themes/ai-leash/ai-leash.d.ts",
+      "default": "./src/themes/ai-leash/ai-leash.js"
+    },
+    "./themes/ai-leash.css": "./src/themes/ai-leash/ai-leash.css",
+    "./themes/ai-leash.fonts.css": "./src/themes/ai-leash/ai-leash.fonts.css",
+    "./logo.svg": "./public/logo.svg",
+    "./wordmark.svg": "./assets/logo.svg",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@astryxdesign/core": "^0.7.17",
+    "@astryxdesign/theme-neutral": "^0.7.17"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.17",
+    "@astryxdesign/core": "^0.7.17",
+    "@astryxdesign/theme-neutral": "^0.7.17",
+    "@stylexjs/stylex": "^0.19.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  }
+}

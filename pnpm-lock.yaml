@@ -24,6 +24,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@ai-leash/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@astryxdesign/core':
         specifier: ^0.7.17
         version: 0.7.17(@stylexjs/stylex@0.19.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -208,6 +211,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@ai-leash/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       next:
         specifier: ^16.3.4
         version: 16.3.4(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -217,6 +223,27 @@ importers:
       nextra-theme-docs:
         specifier: ^4.6.1
         version: 4.6.1(@types/react@19.2.18)(next@16.3.4(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(nextra@4.6.1(next@16.3.4(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(use-sync-external-store@1.7.0(react@19.2.8))
+      react:
+        specifier: ^19.1.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.8(react@19.2.8)
+
+  packages/theme:
+    devDependencies:
+      '@astryxdesign/cli':
+        specifier: ^0.7.17
+        version: 0.7.17(@astryxdesign/core@0.7.17(@stylexjs/stylex@0.19.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
+      '@astryxdesign/core':
+        specifier: ^0.7.17
+        version: 0.7.17(@stylexjs/stylex@0.19.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@astryxdesign/theme-neutral':
+        specifier: ^0.7.17
+        version: 0.7.17(@astryxdesign/core@0.7.17(@stylexjs/stylex@0.19.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react@19.2.18)(react@19.2.8)
+      '@stylexjs/stylex':
+        specifier: ^0.19.2
+        version: 0.19.2
       react:
         specifier: ^19.1.0
         version: 19.2.8

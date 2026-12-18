@@ -20,6 +20,12 @@ function commitHash() {
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
+  // The app icon (`/logo.svg`: the favicon and the sidebar's avatar) lives
+  // in the @ai-leash/theme package; its public/ folder holds just that file
+  // and is served and copied to dist/ as the app's own public folder.
+  publicDir: fileURLToPath(
+    new URL(".", import.meta.resolve("@ai-leash/theme/logo.svg")),
+  ),
   // StyleX compiles our own `stylex.create()` styles only. Astryx itself is
   // prebuilt (`@astryxdesign/core/astryx.css`) and never goes through it.
   // `classNamePrefix`: StyleX names atomic classes by hashing property+value,

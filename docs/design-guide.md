@@ -3,7 +3,7 @@
 How ai-leash should look and behave, written for the agents (and people)
 who change its UI. Read it before adding or changing any surface; the
 mechanics (Astryx only, StyleX tokens, the theme editor) are in
-`AGENTS.md` and still apply.
+`apps/desktop/AGENTS.md` and `packages/theme/AGENTS.md` and still apply.
 
 ai-leash is an agentic harness: people hand work to agents and keep them
 on a leash — see what they do, steer them, stop them. Every UI decision
@@ -456,8 +456,8 @@ gives the file the whole tab and floats its few controls over it:
    Compiler silently skips (and leaves unmemoized) any component or hook
    it can't compile: refs read or written during render, `try`/`finally`,
    computed-key destructuring.
-7. Theme changes: through the theme editor only, then look at the
-   `editor show --png` pictures.
+7. Theme changes: through the theme editor only (run in `packages/theme`),
+   then look at the `editor show --png` pictures.
 8. Update the matching `docs/features/*.md`.
 
 ## Where these ideas come from

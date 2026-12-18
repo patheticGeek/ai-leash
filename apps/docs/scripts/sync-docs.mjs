@@ -9,7 +9,6 @@ import path from "node:path";
 
 const websiteDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repoRoot = path.resolve(websiteDir, "..", "..");
-const desktopDir = path.join(repoRoot, "apps", "desktop");
 const contentDir = path.join(websiteDir, "src", "content");
 
 const GITHUB_BLOB_BASE = "https://github.com/patheticGeek/ai-leash/blob/master";
@@ -88,17 +87,17 @@ for (const name of readdirSync(featuresDir)) {
   write(`docs/features/${slug}.mdx`, escapeMdxOutsideCode(rewriteFeatureDocLinks(source)));
 }
 
-// App icon (apps/desktop/public/logo.svg, the squircle "ai" + leash mark
-// used to generate every apps/desktop/src-tauri/icons/* variant) -> the site's favicon, via
-// Next's app/icon.svg file convention. app/wordmark.svg (the "ai leash"
-// text logo used in LeftBar.tsx/SettingsModal.tsx) -> the navbar logo.
+// Both logos come from the @ai-leash/theme package. The app icon
+// (@ai-leash/theme/logo.svg, the squircle "ai" + leash mark used to
+// generate every apps/desktop/src-tauri/icons/* variant) -> the site's
+// favicon, via Next's app/icon.svg file convention. The wordmark
+// (@ai-leash/theme/wordmark.svg, the "ai leash" text logo the app's
+// Logo.tsx shows) -> public/wordmark.svg, the navbar logo.
 // Copied rather than hand-duplicated so the site can't drift from what
 // the app actually ships.
-copyFileSync(path.join(desktopDir, "public", "logo.svg"), path.join(websiteDir, "src", "app", "icon.svg"));
+const themeAsset = (name) => fileURLToPath(import.meta.resolve(`@ai-leash/theme/${name}`));
+copyFileSync(themeAsset("logo.svg"), path.join(websiteDir, "src", "app", "icon.svg"));
 mkdirSync(path.join(websiteDir, "public"), { recursive: true });
-copyFileSync(
-  path.join(desktopDir, "src", "assets", "logo.svg"),
-  path.join(websiteDir, "public", "wordmark.svg"),
-);
+copyFileSync(themeAsset("wordmark.svg"), path.join(websiteDir, "public", "wordmark.svg"));
 
 console.log("Synced docs into apps/docs/src/content/");
