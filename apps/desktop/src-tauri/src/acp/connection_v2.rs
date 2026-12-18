@@ -37,6 +37,7 @@ use super::events::{
     debug_json, emit_acp_debug, handle_session_update_v2, CurrentSegment, SharedMapper,
     SuppressReplay,
 };
+use super::extension;
 use super::mapping::same_shape;
 use super::permissions::bridge_acp_permission_v2;
 use super::process::{
@@ -109,6 +110,35 @@ fn protocol_error(error: &v2::Error) -> agent_client_protocol::Error {
         out = out.data(data.clone());
     }
     out
+}
+
+/// What goes in the standard `systemPrompt` setup field.
+struct SetupPrompt {
+    text: String,
+    /// It carries the AGENTS.md files (the agent reads our
+    /// `systemPromptIncludes`, so it skips its own copy).
+    with_instructions: bool,
+}
+
+impl SetupPrompt {
+    fn field(&self) -> v2::SystemPrompt {
+        v2::SystemPrompt::new(vec![v2::ContentBlock::from(self.text.clone())])
+            .mode(v2::SystemPromptMode::Append)
+    }
+
+    fn meta(&self) -> Option<v2::Meta> {
+        self.with_instructions
+            .then(extension::prompt_includes_instructions)
+    }
+
+    /// For the ACP Events tab: its size and what it carries, not the text.
+    fn debug(&self) -> serde_json::Value {
+        json!({
+            "mode": "append",
+            "chars": self.text.chars().count(),
+            "includesProjectInstructions": self.with_instructions,
+        })
+    }
 }
 
 pub(super) async fn drive(
@@ -299,6 +329,21 @@ pub(super) async fn drive(
                 &cwd,
                 AgentBackend::Acp,
             );
+            // The standard `session.systemPrompt` setup field, when the
+            // agent advertises it: the harness guidance (and, for an agent
+            // that reads our `systemPromptIncludes`, the AGENTS.md files)
+            // goes in at setup, on every `session/new` and `session/resume`,
+            // instead of riding along with the first prompt.
+            let system_prompt = session_caps.system_prompt.is_some().then(|| {
+                let with_instructions = extension::reads_setup_field(
+                    init.capabilities.meta.as_ref(),
+                    "systemPromptIncludes",
+                );
+                SetupPrompt {
+                    text: crate::context::acp_system_prompt(&cwd, &chat, with_instructions),
+                    with_instructions,
+                }
+            });
             let mcp_servers = mcp_servers_for(&app, &session_id, &cwd, &chat);
             let mcp_debug = mcp_servers_debug(&mcp_servers);
             let mcp_servers = mcp_servers_v2(&mcp_servers);
@@ -321,13 +366,19 @@ pub(super) async fn drive(
                 stored_agent_session_id
             {
                 let request = v2::ResumeSessionRequest::new(stored_id.as_str(), cwd.clone())
-                    .mcp_servers(mcp_servers);
+                    .mcp_servers(mcp_servers)
+                    .system_prompt(system_prompt.as_ref().map(SetupPrompt::field))
+                    .meta(system_prompt.as_ref().and_then(SetupPrompt::meta));
                 emit_acp_debug(
                     &app,
                     &session_id,
                     "sent",
                     "session/resume",
-                    json!({ "sessionId": stored_id.as_str(), "mcpServers": mcp_debug }),
+                    json!({
+                        "sessionId": stored_id.as_str(),
+                        "mcpServers": mcp_debug,
+                        "systemPrompt": system_prompt.as_ref().map(SetupPrompt::debug),
+                    }),
                 );
                 *our_session.lock().unwrap() = Some(stored_id.as_str().to_string());
                 suppress_replay.store(true, Ordering::Release);
@@ -378,6 +429,8 @@ pub(super) async fn drive(
                 let new_session = |initial: &[(String, String)]| {
                     v2::NewSessionRequest::new(cwd.clone())
                         .mcp_servers(mcp_servers.clone())
+                        .system_prompt(system_prompt.as_ref().map(SetupPrompt::field))
+                        .meta(system_prompt.as_ref().and_then(SetupPrompt::meta))
                         .config_options(
                             initial
                                 .iter()
@@ -392,7 +445,11 @@ pub(super) async fn drive(
                     &session_id,
                     "sent",
                     "session/new",
-                    json!({ "mcpServers": mcp_debug, "configOptions": initial }),
+                    json!({
+                        "mcpServers": mcp_debug,
+                        "configOptions": initial,
+                        "systemPrompt": system_prompt.as_ref().map(SetupPrompt::debug),
+                    }),
                 );
                 let response = match connection
                     .send_request(new_session(&initial))
@@ -446,7 +503,11 @@ pub(super) async fn drive(
                 Some(available_commands_payload_v2(&available_commands)),
                 caps.image,
             );
-            let mut first_prompt_context = FirstPromptContext::new(&chat);
+            let mut first_prompt_context = if system_prompt.is_some() {
+                FirstPromptContext::none()
+            } else {
+                FirstPromptContext::new(&chat)
+            };
 
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
@@ -935,6 +996,32 @@ mod tests {
             v2::StateUpdate::Idle(idle) => idle,
             other => panic!("not idle: {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_setup_prompt_goes_in_the_standard_field_with_our_meta() {
+        let with = SetupPrompt {
+            text: "guidance".into(),
+            with_instructions: true,
+        };
+        let request = v2::NewSessionRequest::new("/p")
+            .system_prompt(Some(with.field()))
+            .meta(with.meta());
+        let value = serde_json::to_value(&request).unwrap();
+        assert_eq!(
+            value["systemPrompt"],
+            json!({ "mode": "append", "content": [{ "type": "text", "text": "guidance" }] })
+        );
+        assert_eq!(
+            value["_meta"],
+            json!({ "sh.pgd.ai-leash": { "systemPromptIncludes": ["projectInstructions"] } })
+        );
+        let without = SetupPrompt {
+            text: "guidance".into(),
+            with_instructions: false,
+        };
+        assert!(without.meta().is_none());
+        assert_eq!(without.debug()["chars"], 8);
     }
 
     #[test]

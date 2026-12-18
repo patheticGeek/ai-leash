@@ -5,6 +5,7 @@ mod connection_v2;
 mod discovery;
 pub mod elicitation;
 mod events;
+mod extension;
 #[cfg(test)]
 mod fixture;
 mod mapping;
