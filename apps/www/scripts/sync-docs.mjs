@@ -3,7 +3,7 @@
 // source of truth. Run automatically via predev/prebuild — nothing
 // under src/content/ except the hand-maintained _meta.js files should
 // ever be edited directly; it's all overwritten on every run.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -67,9 +67,10 @@ function write(relPath, content) {
   writeFileSync(dest, content);
 }
 
-// Root README.md -> the site's home page.
+// Root README.md -> /docs. Remove the old generated home page when upgrading.
 const readme = readFileSync(path.join(repoRoot, "README.md"), "utf8");
-write("index.mdx", escapeMdxOutsideCode(rewriteReadmeLinks(readme)));
+rmSync(path.join(contentDir, "index.mdx"), { force: true });
+write("docs/index.mdx", escapeMdxOutsideCode(rewriteReadmeLinks(readme)));
 
 // docs/features/README.md -> /docs/features (the section landing page).
 const featuresDir = path.join(repoRoot, "docs", "features");

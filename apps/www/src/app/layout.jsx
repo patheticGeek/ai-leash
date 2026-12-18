@@ -1,41 +1,23 @@
-import { Footer, Layout, Navbar } from "nextra-theme-docs";
 import { Head } from "nextra/components";
-import { getPageMap } from "nextra/page-map";
 import "nextra-theme-docs/style.css";
+import "./site.css";
 
 export const metadata = {
   title: {
-    template: "%s — Docs",
-    default: "ai-leash",
+    template: "%s — AI Leash",
+    default: "AI Leash — an agentic harness",
   },
-  description: "A small, better agentic harness.",
+  description: "A desktop harness for agent work. Bring your agent, see what it does, and stay in control.",
 };
 
-export default async function RootLayout({ children }) {
-  const navbar = (
-    <Navbar
-      // Plain <img>, not next/image: the site is served from the root of
-      // ai-leash.pgd.sh, so local assets are root-relative paths.
-      logo={<img src="/wordmark.svg" alt="ai leash" height={20} style={{ height: 20, width: "auto" }} />}
-      projectLink="https://github.com/patheticGeek/ai-leash"
-    />
-  );
-  const pageMap = await getPageMap();
+export default function RootLayout({ children }) {
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
-      <Head />
-      <body>
-        <Layout
-          navbar={navbar}
-          footer={<Footer>ai-leash, built with Nextra.</Footer>}
-          editLink="Edit this page on GitHub"
-          docsRepositoryBase="https://github.com/patheticGeek/ai-leash/blob/master"
-          sidebar={{ defaultMenuCollapseLevel: 1 }}
-          pageMap={pageMap}
-        >
-          {children}
-        </Layout>
-      </body>
+      <Head
+        color={{ hue: 30, saturation: 8, lightness: { light: 35, dark: 65 } }}
+        backgroundColor={{ light: "#fafaf9", dark: "#0f0f10" }}
+      />
+      <body>{children}</body>
     </html>
   );
 }

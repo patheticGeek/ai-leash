@@ -1,9 +1,6 @@
 export default {
-  index: "Overview",
-  // "children": the "docs" folder itself doesn't show as a sidebar row —
-  // its contents (currently just "features") get promoted up a level
-  // instead of sitting under an extra "Docs" wrapper nobody needs to
-  // click through. Routes are unaffected (still /docs/features/...).
+  index: { display: "hidden" },
+  // Promote the documentation pages without an extra sidebar wrapper.
   docs: {
     display: "children",
   },
