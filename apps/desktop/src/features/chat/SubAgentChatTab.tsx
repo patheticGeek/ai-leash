@@ -1,5 +1,6 @@
 import { ChatSystemMessage } from "@astryxdesign/core/Chat";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
@@ -15,6 +16,9 @@ import { useTurnDurations } from "./hooks/useTurnDurations";
 
 const styles = stylex.create({
   fill: { height: "100%", minHeight: 0 },
+  // The status line stays put above the transcript, which scrolls under it.
+  header: { flexShrink: 0, paddingBlock: spacingVars["--spacing-2"] },
+  transcript: { flexGrow: 1, minHeight: 0 },
 });
 
 const STATUS = {
@@ -29,8 +33,9 @@ const STATUS = {
 // (grouping, metadata rows, fades, scroll-to-bottom, opening at the end,
 // following new output, empty / loading / error states). Only Retry is off,
 // since a sub-agent can't re-run a turn. Its status and model are a system
-// line at the top, where the main chat's system prompt line goes; what it
-// was asked is its tab's title and its first message.
+// line pinned at the top, above the scrolling transcript, so how it's going
+// stays in view however far down its work runs; what it was asked is its
+// tab's title and its first message.
 export default function SubAgentChatTab({
   subSessionId,
 }: {
@@ -103,35 +108,37 @@ export default function SubAgentChatTab({
     : null;
   return (
     <VStack xstyle={styles.fill}>
-      <ChatEntryList
-        cacheKey={subSessionId}
-        entries={entries}
-        leading={
-          <ChatSystemMessage
-            icon={
-              <StatusDot
-                variant={dot.variant}
-                label={dot.label}
-                isPulsing={running}
-              />
-            }
-          >
-            {["Sub-agent", model, dot.label].filter(Boolean).join(" · ")}
-          </ChatSystemMessage>
-        }
-        // Live events can fill a running sub-agent's thread before its
-        // saved transcript loads; only an empty one waits on the load.
-        historyLoaded={loaded || entries.length > 0}
-        historyError={entries.length > 0 ? null : loadError}
-        onReloadHistory={() => {
-          setLoaded(false);
-          setAttempt((n) => n + 1);
-        }}
-        sending={running}
-        allowRetry={false}
-        turnDurations={turnDurations}
-        replyStartedAt={running ? (task?.startedAt ?? null) : null}
-      />
+      <VStack xstyle={styles.header}>
+        <ChatSystemMessage
+          icon={
+            <StatusDot
+              variant={dot.variant}
+              label={dot.label}
+              isPulsing={running}
+            />
+          }
+        >
+          {["Sub-agent", model, dot.label].filter(Boolean).join(" · ")}
+        </ChatSystemMessage>
+      </VStack>
+      <VStack xstyle={styles.transcript}>
+        <ChatEntryList
+          cacheKey={subSessionId}
+          entries={entries}
+          // Live events can fill a running sub-agent's thread before its
+          // saved transcript loads; only an empty one waits on the load.
+          historyLoaded={loaded || entries.length > 0}
+          historyError={entries.length > 0 ? null : loadError}
+          onReloadHistory={() => {
+            setLoaded(false);
+            setAttempt((n) => n + 1);
+          }}
+          sending={running}
+          allowRetry={false}
+          turnDurations={turnDurations}
+          replyStartedAt={running ? (task?.startedAt ?? null) : null}
+        />
+      </VStack>
     </VStack>
   );
 }

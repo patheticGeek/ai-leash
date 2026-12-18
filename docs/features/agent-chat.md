@@ -171,8 +171,9 @@ the newest step is always the one on show. Sub-agent steps and messages to
 other chats are never part of a group or a **Worked for** fold. What the
 agent sends elsewhere shows as lines on the left, in its turn, built like
 the incoming lines (see below) and opening into a bubble: **Message to**
-and the chat it went to, for a `send_message` (tagged **Not sent** if it
-failed), and one **Sub-agent started · *task*** line per sub-agent a
+and the chat it went to, named like an incoming sender (**Task 123 ·
+*title***, **Project chat**) and linking to it, for a `send_message`
+(tagged **Not sent** if it failed), and one **Sub-agent started · *task*** line per sub-agent a
 `spawn_sub_agent` call started, the task linking to the sub-agent's
 transcript tab (**Sub-agent not started** if the call failed), opening to
 the task it was given; how it went is its result's line. Each splits the
@@ -604,8 +605,9 @@ at once. You can also open a sub-agent's transcript from the Sub Agents view;
 see [the UI shell guide](./ui-shell.md). A sub-agent's tab is the same transcript a
 conversation uses, without the message box: the same grouping, rows, fades,
 scroll-to-bottom button and empty / loading / error states, opening at the
-end and following new output. A line at its top shows its model and whether
-it is running, finished or failed.
+end and following new output. A line pinned at its top, above the
+scrolling transcript, shows its model and whether it is running, finished
+or failed.
 
 While any sub-agent of the conversation is running, a compact banner sits
 just above the message box, as the last row of the banner stack: a spinner,
