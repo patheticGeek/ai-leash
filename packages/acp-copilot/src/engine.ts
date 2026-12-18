@@ -65,8 +65,11 @@ import {
 import { type CopilotSettings, DEFAULT_SETTINGS } from "./settings.js";
 import {
   describeTool,
+  onlyTodoSql,
   PLAN_TOOLS,
   PROPOSAL_PLAN_ID,
+  type SqlTodo,
+  sqlTodoEntries,
   TODO_PLAN_ID,
   TURN_END_TOOLS,
   todoEntries,
@@ -98,6 +101,9 @@ export interface CopilotSessionLike {
     };
     history: {
       importConversation(params: { events: ImportEvent[] }): Promise<void>;
+    };
+    plan: {
+      readSqlTodos(): Promise<{ rows: SqlTodo[] }>;
     };
     mode: {
       get(): Promise<AgentMode>;
@@ -345,10 +351,26 @@ interface Turn {
   /** Message/reasoning ids that streamed deltas, and what they streamed. */
   streamed: Map<string, string>;
   finish(end: TurnEnd): void;
+  /** `finish` is on its way: later events aren't this turn's. */
+  ended?: boolean;
+  /**
+   * Started while a cancelled turn's tail was still running (`stale`):
+   * its events are dropped until this turn's own user message, or the
+   * tail's `session.idle`.
+   */
+  waitStart?: boolean;
 }
 
 export class CopilotEngineSession implements EngineSession {
   private session!: CopilotSessionLike;
+  /** The to-do table read in flight (`todosChanged`), and the last list sent. */
+  private todoRead: Promise<void> = Promise.resolve();
+  private sqlTodos = "[]";
+  /**
+   * A cancelled turn ended before the SDK's `session.idle` (see
+   * `assistant.idle`): the SDK may still be running its tail.
+   */
+  private stale = false;
   private level: PermissionLevel;
   private turn?: Turn;
   /** Calls not shown as tool calls (turn-end markers). */
@@ -541,6 +563,7 @@ export class CopilotEngineSession implements EngineSession {
       this.turn = {
         buffer: [],
         aborted: false,
+        ...(this.stale ? { waitStart: true } : {}),
         streamed: new Map(),
         finish: (end) => {
           this.turn = undefined;
@@ -689,13 +712,32 @@ export class CopilotEngineSession implements EngineSession {
 
   /** Every SDK event; only the running turn's are mapped. */
   onEvent(e: SessionEvent): void {
+    const root = !(e as { agentId?: string }).agentId;
     const turn = this.turn;
-    if (!turn) return;
+    if (!turn || turn.ended) {
+      if (root && e.type === "session.idle") this.stale = false;
+      return;
+    }
     if (turn.buffer) {
       turn.buffer.push(e);
       return;
     }
     this.handle(e, turn);
+  }
+
+  /** Whether `e` is the tail of a cancelled turn (`Turn.waitStart`). */
+  private staleTail(e: SessionEvent, turn: Turn): boolean {
+    if (!turn.waitStart || (e as { agentId?: string }).agentId) return false;
+    if (e.type === "user.message") {
+      turn.waitStart = false;
+      this.stale = false;
+      return false;
+    }
+    if (e.type === "session.idle") {
+      turn.waitStart = false;
+      this.stale = false;
+    }
+    return true;
   }
 
   private emit(e: LeashEvent): void {
@@ -721,6 +763,30 @@ export class CopilotEngineSession implements EngineSession {
     );
   }
 
+  /**
+   * `session.todos_changed` is a bare signal (it fires in pairs): read the
+   * table and send the list when it changed. Reads run one at a time.
+   */
+  private todosChanged(): void {
+    this.todoRead = this.todoRead
+      .then(() => this.session.rpc.plan.readSqlTodos())
+      .then(
+        ({ rows }) => {
+          const entries = sqlTodoEntries(rows ?? []);
+          const key = JSON.stringify(entries);
+          if (key === this.sqlTodos) return;
+          const had = this.sqlTodos !== "[]";
+          this.sqlTodos = key;
+          if (entries.length)
+            this.emit({ type: "plan", planId: TODO_PLAN_ID, entries });
+          else if (had)
+            this.emit({ type: "plan_removed", planId: TODO_PLAN_ID });
+        },
+        // No session database: no list.
+        () => {},
+      );
+  }
+
   /** A sub-agent's key: its `agentId`, bound to a start that had none. */
   private agentKey(agentId: string): string {
     const known = this.agents.get(agentId);
@@ -738,6 +804,7 @@ export class CopilotEngineSession implements EngineSession {
   }
 
   private handle(e: SessionEvent, turn: Turn): void {
+    if (turn.ended || this.staleTail(e, turn)) return;
     const agentId = (e as { agentId?: string }).agentId;
     const agent = agentId ? this.agentKey(agentId) : "";
     switch (e.type) {
@@ -768,6 +835,15 @@ export class CopilotEngineSession implements EngineSession {
       case "tool.execution_start": {
         const d = e.data;
         if (TURN_END_TOOLS.has(d.toolName)) {
+          this.hidden.add(d.toolCallId);
+          break;
+        }
+        if (
+          !agent &&
+          d.toolName === "sql" &&
+          onlyTodoSql((d.arguments as { query?: unknown } | undefined)?.query)
+        ) {
+          // The list itself follows from `session.todos_changed`.
           this.hidden.add(d.toolCallId);
           break;
         }
@@ -975,22 +1051,45 @@ export class CopilotEngineSession implements EngineSession {
       case "abort":
         if (!agent) turn.aborted = true;
         break;
+      case "session.todos_changed":
+        this.todosChanged();
+        break;
+      // After an abort the SDK says `assistant.idle {aborted}` at once, but
+      // holds `session.idle` while a background shell runs: when it ends,
+      // the model is told and answers, and only then is the session idle
+      // (probed on 2.0.15; a dev server would hold it forever). The turn is
+      // cancelled at the first; what follows is dropped (`stale`).
+      case "assistant.idle":
+        if (!agent && (e.data as { aborted?: boolean }).aborted) {
+          if (!this.endTurn(turn, true)) break;
+          this.stale = true;
+        }
+        break;
       case "session.idle":
         if (agent) break;
-        this.closeRejected();
-        turn.finish(
-          turn.aborted || e.data.aborted
-            ? { stopReason: "cancelled" }
-            : turn.error
-              ? {
-                  stopReason: "error",
-                  message: turn.error,
-                  ...(turn.errorData ? { data: turn.errorData } : {}),
-                }
-              : { stopReason: "end_turn" },
-        );
+        this.endTurn(turn, e.data.aborted);
         break;
     }
+  }
+
+  /** Ends the turn once; false when it had already ended. */
+  private endTurn(turn: Turn, aborted?: boolean): boolean {
+    if (turn.ended) return false;
+    turn.ended = true;
+    this.closeRejected();
+    const end: TurnEnd =
+      turn.aborted || aborted
+        ? { stopReason: "cancelled" }
+        : turn.error
+          ? {
+              stopReason: "error",
+              message: turn.error,
+              ...(turn.errorData ? { data: turn.errorData } : {}),
+            }
+          : { stopReason: "end_turn" };
+    // A to-do list read still in flight goes out before the turn ends.
+    void this.todoRead.then(() => turn.finish(end));
+    return true;
   }
 
   /** The key a sub-agent started without an `agentId` got. */

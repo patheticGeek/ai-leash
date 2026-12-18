@@ -40,7 +40,7 @@ export const PLAN_TOOLS: ReadonlySet<string> = new Set([
   "exit_plan_mode",
 ]);
 
-/** The to-do list's plan id: each `update_todo` replaces the list. */
+/** The to-do list's plan id: each change sends the whole list again. */
 export const TODO_PLAN_ID = "todos";
 
 /** The plan-mode proposal's plan id: each request replaces it. */
@@ -65,6 +65,76 @@ export function todoEntries(markdown: string): PlanEntry[] {
     });
   }
   return out;
+}
+
+/** A row of the session database's `todos` table (`PlanSqlTodosRow`). */
+export interface SqlTodo {
+  id?: string;
+  title?: string;
+  status?: string;
+}
+
+/**
+ * The session database's to-dos as plan entries. Copilot now keeps its
+ * to-do list in a `todos` table it writes with the `sql` tool
+ * (`update_todo` is no longer offered to the model, seen live on 2.0.15),
+ * and signals each write with `session.todos_changed`; the rows come from
+ * `rpc.plan.readSqlTodos()` (`copilot-interactions.md` §4). The table's
+ * status is free text: the agent writes `pending` and `done`, so the
+ * common spellings are mapped and anything else is pending.
+ */
+export function sqlTodoEntries(rows: readonly SqlTodo[]): PlanEntry[] {
+  return rows.flatMap((r): PlanEntry[] => {
+    const content = r.title?.trim() || r.id?.trim();
+    if (!content) return [];
+    return [{ content, status: sqlStatus(r.status), priority: TODO_PRIORITY }];
+  });
+}
+
+function sqlStatus(status: string | undefined): PlanEntry["status"] {
+  switch (
+    status
+      ?.trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, "_")
+  ) {
+    case "done":
+    case "completed":
+    case "complete":
+    case "finished":
+      return "completed";
+    case "in_progress":
+    case "active":
+    case "doing":
+    case "started":
+      return "in_progress";
+    case "cancelled":
+    case "canceled":
+    case "skipped":
+      return "cancelled";
+  }
+  return "pending";
+}
+
+/**
+ * Whether a `sql` call only touches the to-do tables (`todos`,
+ * `todo_deps`): part of the to-do list, not a step of the work. Every
+ * statement must read or write one of them.
+ */
+export function onlyTodoSql(query: unknown): boolean {
+  if (typeof query !== "string") return false;
+  const statements = query
+    .split(";")
+    .map((q) => q.trim())
+    .filter(Boolean);
+  return (
+    statements.length > 0 &&
+    statements.every((q) =>
+      /^(?:insert\s+(?:or\s+\w+\s+)?into|update|delete\s+from|select\b[\s\S]*?\bfrom|replace\s+into)\s+["`]?todo(?:s|_deps)["`]?(?:\s|\(|$)/i.test(
+        q,
+      ),
+    )
+  );
 }
 
 /**

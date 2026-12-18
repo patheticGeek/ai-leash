@@ -1164,6 +1164,93 @@ describe("to-do list", () => {
   });
 });
 
+describe("to-do list in the session database", () => {
+  // Seen live on 2.0.15: the model writes its to-dos with `sql` into the
+  // `todos` table, and `session.todos_changed` (no payload, in pairs)
+  // signals each write (`copilot-interactions.md` §4).
+  const sql = (toolCallId: string, query: string): FixtureEvent[] => [
+    {
+      type: "tool.execution_start",
+      data: { toolCallId, toolName: "sql", arguments: { query } },
+    },
+    { type: "session.todos_changed", data: {} },
+    { type: "session.todos_changed", data: {} },
+    {
+      type: "tool.execution_complete",
+      data: { toolCallId, success: true, result: { content: "ok" } },
+    },
+  ];
+
+  it("reads the table on todos_changed and hides the to-do sql calls", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          ...sql(
+            "s1",
+            "INSERT INTO todos (id, title, status) VALUES ('a', 'Create hello.txt', 'pending'), ('b', 'Run ls', 'pending')",
+          ),
+          ...sql("s2", "UPDATE todos SET status = 'done' WHERE id = 'a'"),
+          ...sql("s3", "SELECT * FROM notes"),
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const s = h.client.sessions[0];
+    if (!s) throw new Error("no session");
+    s.todoReads = [
+      [
+        { id: "a", title: "Create hello.txt", status: "pending" },
+        { id: "b", title: "Run ls", status: "pending" },
+      ],
+      // The second signal of the pair reads the same list: not resent.
+      [
+        { id: "a", title: "Create hello.txt", status: "pending" },
+        { id: "b", title: "Run ls", status: "pending" },
+      ],
+      [
+        { id: "a", title: "Create hello.txt", status: "done" },
+        { id: "b", title: "Run ls", status: "in_progress" },
+      ],
+    ];
+    const { turn } = await promptV2(h, sessionId);
+    const plans = turn.filter((u) => u.sessionUpdate === "plan_update");
+    expect(plans.map((p) => p.plan)).toEqual([
+      {
+        type: "items",
+        planId: "todos",
+        entries: [
+          {
+            content: "Create hello.txt",
+            status: "pending",
+            priority: "medium",
+          },
+          { content: "Run ls", status: "pending", priority: "medium" },
+        ],
+      },
+      {
+        type: "items",
+        planId: "todos",
+        entries: [
+          {
+            content: "Create hello.txt",
+            status: "completed",
+            priority: "medium",
+          },
+          { content: "Run ls", status: "in_progress", priority: "medium" },
+        ],
+      },
+    ]);
+    const shown = JSON.stringify(turn);
+    expect(shown).not.toContain('"s1"');
+    expect(shown).not.toContain('"s2"');
+    // A query on another table is a step of the work.
+    expect(shown).toContain('"s3"');
+    h.close();
+  });
+});
+
 describe("agent modes", () => {
   it("offers Agent and Plan, sets them with rpc.mode.set, and follows Copilot's own switch", async () => {
     const h = harness(

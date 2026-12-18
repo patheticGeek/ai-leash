@@ -422,6 +422,108 @@ describe("cancel", () => {
   });
 });
 
+describe("cancel with a background shell running", () => {
+  // In the order a probe of 2.0.15 recorded (scratch, 2026-12-19): after an
+  // abort, `assistant.idle {aborted}` comes at once but `session.idle` only
+  // once the background shell ends, after the model was told and answered.
+  const msg = (messageId: string, content: string) => ({
+    type: "assistant.message",
+    data: { messageId, content, toolRequests: [] },
+  });
+  const f: Fixture = {
+    source: "synthetic, in the recorded order",
+    notes: "abort while a background shell runs",
+    turns: [
+      [
+        { type: "user.message", data: { messageId: "u1", content: "sleep" } },
+        {
+          type: "tool.execution_start",
+          data: {
+            toolCallId: "bash1",
+            toolName: "bash",
+            arguments: { command: "sleep 20", mode: "async" },
+          },
+        },
+        {
+          type: "tool.execution_complete",
+          data: {
+            toolCallId: "bash1",
+            success: true,
+            result: {
+              content: "<command started in background with shellId: 0>",
+            },
+          },
+        },
+        msg("m1", "Started in the background."),
+        { type: "assistant.idle", data: {} },
+        { type: "@abort" },
+        { type: "abort", data: { reason: "user_initiated" } },
+        {
+          type: "session.info",
+          data: {
+            infoType: "cancellation",
+            message: "Operation cancelled by user",
+          },
+          ephemeral: true,
+        },
+        { type: "assistant.idle", data: { aborted: true } },
+      ],
+      [
+        // The cancelled turn's tail, still running when the next prompt goes.
+        {
+          type: "tool.execution_start",
+          data: {
+            toolCallId: "read1",
+            toolName: "read_bash",
+            arguments: { shellId: "0", delay: 0 },
+          },
+        },
+        {
+          type: "tool.execution_complete",
+          data: {
+            toolCallId: "read1",
+            success: true,
+            result: { content: "slept" },
+          },
+        },
+        msg("m2", "Done! It slept."),
+        { type: "session.idle", data: { aborted: true } },
+        { type: "user.message", data: { messageId: "u2", content: "hi" } },
+        msg("m3", "Hello."),
+        { type: "session.idle", data: {} },
+      ],
+    ],
+  };
+
+  it("ends the turn at the abort and keeps its tail out of the next turn", async () => {
+    const h = harness(f, {
+      answer: () => ({ outcome: "selected", optionId: "allow-once" }),
+    });
+    const sessionId = await openV2(h, { level: "full-access" });
+    const mark = h.updates.length;
+    await h.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "sleep" }],
+    });
+    await until(() =>
+      h.updates
+        .slice(mark)
+        .some((u) => u.sessionUpdate === "agent_message_chunk"),
+    );
+    await h.agent.notify("session/cancel", { sessionId });
+    await until(() => h.updates.slice(mark).some((u) => u.state === "idle"));
+    const first = h.updates.slice(mark);
+    expect(first.at(-1)).toMatchObject({ stopReason: "cancelled" });
+
+    const { turn } = await promptV2(h, sessionId, "hi");
+    expect(JSON.stringify(turn)).not.toContain("read1");
+    expect(JSON.stringify(turn)).not.toContain("slept");
+    expect([...messages(turn).values()]).toEqual(["Hello."]);
+    expect(turn.at(-1)).toMatchObject({ stopReason: "end_turn" });
+    h.close();
+  });
+});
+
 describe("errors", () => {
   it("ends the turn with the SDK's error on the idle state", async () => {
     const f = loadFixture("model-error");
