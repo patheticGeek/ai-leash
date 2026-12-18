@@ -8,7 +8,7 @@
 //! keys live in the OS keychain (`secrets`), not the file, and never go back
 //! to the frontend at all (`Registry::view`).
 
-use super::{secrets, Backend, NativeBackend};
+use super::{presets, secrets, Backend, NativeBackend};
 use crate::acp::AcpBackend;
 use crate::paths;
 use crate::provider::ProviderConfig;
@@ -158,6 +158,10 @@ pub struct Registry {
     /// Where a brand-new conversation starts. Always an enabled backend's id
     /// when one exists (see `reconciled`).
     pub default_backend_id: String,
+    /// One-time changes already made to this file (`migrate`), so each runs
+    /// once: a user who undoes one keeps their choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub applied_migrations: Vec<String>,
 }
 
 /// A fresh install has no agents: the first-run setup dialog detects the
@@ -167,6 +171,7 @@ impl Default for Registry {
         Registry {
             backends: Vec::new(),
             default_backend_id: String::new(),
+            applied_migrations: Vec::new(),
         }
     }
 }
@@ -312,6 +317,79 @@ fn store_api_key(state: &AppState, config: &mut BackendConfig, previous: Option<
         Err(e) => {
             *state.key_storage_error.lock().unwrap() = Some(e);
         }
+    }
+}
+
+/// The GitHub Copilot preset moved from `copilot --acp` to AI Leash's own
+/// adapter (`presets::COPILOT_ADAPTER_COMMAND`).
+const COPILOT_ADAPTER_MIGRATION: &str = "copilot-preset-to-adapter";
+
+impl Registry {
+    /// One-time changes to a saved registry. Returns the launch commands a
+    /// backend moved between (`from`, `to`), so the caller can carry each
+    /// chat's stored agent session over.
+    ///
+    /// - The GitHub Copilot preset, if it still runs exactly
+    ///   `copilot --acp`, switches to the adapter. A preset whose command
+    ///   was edited, and any other agent running Copilot, are left alone;
+    ///   so is everything once this has run, so switching the preset back
+    ///   to `copilot --acp` (Settings > Agents) sticks.
+    fn migrate(&mut self) -> Vec<(String, String)> {
+        let mut moved = Vec::new();
+        if self
+            .applied_migrations
+            .iter()
+            .any(|m| m == COPILOT_ADAPTER_MIGRATION)
+        {
+            return moved;
+        }
+        self.applied_migrations
+            .push(COPILOT_ADAPTER_MIGRATION.into());
+        for b in &mut self.backends {
+            if let BackendKind::Acp { launch_command } = &mut b.kind {
+                if b.id == presets::COPILOT_PRESET_ID
+                    && launch_command.trim() == presets::COPILOT_CLI_COMMAND
+                {
+                    moved.push((
+                        launch_command.clone(),
+                        presets::COPILOT_ADAPTER_COMMAND.to_string(),
+                    ));
+                    *launch_command = presets::COPILOT_ADAPTER_COMMAND.into();
+                }
+            }
+        }
+        moved
+    }
+}
+
+/// Runs `Registry::migrate` on a saved registry at startup. A first launch
+/// (no `backends.json` yet) has nothing to migrate and must not create the
+/// file, which would stop the one-time localStorage import. Each chat's
+/// stored agent session is copied to the new command, so it tries to resume
+/// the same Copilot session; if that fails the chat starts a new one, as
+/// for any session the agent no longer knows.
+pub fn migrate_saved_registry(app: &AppHandle) {
+    if !registry_path().exists() {
+        return;
+    }
+    let pending = {
+        let state = app.state::<AppState>();
+        let r = state.backends.lock().unwrap();
+        !r.applied_migrations
+            .iter()
+            .any(|m| m == COPILOT_ADAPTER_MIGRATION)
+    };
+    if !pending {
+        return;
+    }
+    let mut moved = Vec::new();
+    let _ = update(app, |r| {
+        moved = r.migrate();
+        Ok(())
+    });
+    let state = app.state::<AppState>();
+    for (from, to) in moved {
+        crate::db::copy_acp_agent_sessions(&state.db, &from, &to);
     }
 }
 
@@ -677,23 +755,93 @@ mod tests {
         );
     }
 
+    fn acp_running(id: &str, launch_command: &str) -> BackendConfig {
+        BackendConfig {
+            kind: BackendKind::Acp {
+                launch_command: launch_command.into(),
+            },
+            ..acp(id)
+        }
+    }
+
+    fn command(r: &Registry, id: &str) -> String {
+        match &r.get(id).unwrap().kind {
+            BackendKind::Acp { launch_command } => launch_command.clone(),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn the_copilot_preset_moves_to_the_adapter_once() {
+        let mut r = Registry {
+            backends: vec![
+                acp_running(presets::COPILOT_PRESET_ID, "copilot --acp"),
+                acp_running("mine", "copilot --acp"),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            r.migrate(),
+            vec![(
+                "copilot --acp".to_string(),
+                presets::COPILOT_ADAPTER_COMMAND.to_string()
+            )]
+        );
+        assert_eq!(
+            command(&r, presets::COPILOT_PRESET_ID),
+            presets::COPILOT_ADAPTER_COMMAND
+        );
+        // Only the preset: a custom agent running the CLI is the user's.
+        assert_eq!(command(&r, "mine"), "copilot --acp");
+        // Switched back by the user: it stays.
+        if let BackendKind::Acp { launch_command } = &mut r.backends[0].kind {
+            *launch_command = "copilot --acp".into();
+        }
+        assert!(r.migrate().is_empty());
+        assert_eq!(command(&r, presets::COPILOT_PRESET_ID), "copilot --acp");
+        let saved = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            saved["appliedMigrations"],
+            serde_json::json!(["copilot-preset-to-adapter"])
+        );
+    }
+
+    #[test]
+    fn an_edited_copilot_preset_is_left_alone() {
+        let mut r = Registry {
+            backends: vec![acp_running(
+                presets::COPILOT_PRESET_ID,
+                "copilot --acp --model gpt-5",
+            )],
+            ..Default::default()
+        };
+        assert!(r.migrate().is_empty());
+        assert_eq!(
+            command(&r, presets::COPILOT_PRESET_ID),
+            "copilot --acp --model gpt-5"
+        );
+    }
+
     #[test]
     fn the_chosen_default_is_kept_else_the_first_enabled_acp_agent_or_backend() {
         let registry = Registry {
             backends: vec![ollama("o", true, ""), acp("a")],
             default_backend_id: "o".into(),
+            ..Default::default()
         }
         .reconciled();
         assert_eq!(registry.default_backend_id, "o");
         let registry = Registry {
             backends: vec![ollama("o", true, ""), acp("a")],
             default_backend_id: String::new(),
+            ..Default::default()
         }
         .reconciled();
         assert_eq!(registry.default_backend_id, "a");
         let registry = Registry {
             backends: vec![ollama("off", false, ""), ollama("on", true, "")],
             default_backend_id: "gone".into(),
+            ..Default::default()
         }
         .reconciled();
         assert_eq!(registry.default_backend_id, "on");
@@ -715,6 +863,7 @@ mod tests {
                 },
             }],
             default_backend_id: "o".into(),
+            ..Default::default()
         };
         let view = serde_json::to_string(&registry.view(Some("locked".into()))).unwrap();
         assert!(!view.contains("sk-secret"));
@@ -728,6 +877,7 @@ mod tests {
         let registry = Registry {
             backends: vec![acp("a"), ollama("o", true, "qwen")],
             default_backend_id: "a".into(),
+            ..Default::default()
         };
         let native = registry.default_native();
         assert_eq!(native.model, "qwen");

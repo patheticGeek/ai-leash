@@ -87,6 +87,20 @@ pub fn delete_acp_agent_session_id(db: &Db, conversation_id: &str, launch_comman
     );
 }
 
+/// Copies every stored agent session id from one launch command to
+/// another, for an agent whose command changed but whose sessions the new
+/// command can resume (`backend::registry::migrate_saved_registry`). The
+/// old rows stay, so switching back finds them; a pair already stored
+/// under `to` keeps its own.
+pub fn copy_acp_agent_sessions(db: &Db, from: &str, to: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "INSERT OR IGNORE INTO acp_agent_sessions (conversation_id, launch_command, agent_session_id, updated_at)
+         SELECT conversation_id, ?2, agent_session_id, updated_at FROM acp_agent_sessions WHERE launch_command = ?1",
+        params![from, to],
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +108,25 @@ mod tests {
     fn temp_db() -> Db {
         let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         Db::open(path)
+    }
+
+    #[test]
+    fn copies_sessions_to_a_new_command_and_keeps_the_old() {
+        let db = temp_db();
+        let id = AgentSessionId::new("copilot-sess");
+        set_acp_agent_session_id(&db, "c1", "copilot --acp", &id);
+        set_acp_agent_session_id(&db, "c2", "new", &AgentSessionId::new("own"));
+        set_acp_agent_session_id(&db, "c2", "copilot --acp", &AgentSessionId::new("old"));
+        copy_acp_agent_sessions(&db, "copilot --acp", "new");
+        assert_eq!(get_acp_agent_session_id(&db, "c1", "new"), Some(id.clone()));
+        assert_eq!(
+            get_acp_agent_session_id(&db, "c1", "copilot --acp"),
+            Some(id)
+        );
+        assert_eq!(
+            get_acp_agent_session_id(&db, "c2", "new"),
+            Some(AgentSessionId::new("own"))
+        );
     }
 
     #[test]
