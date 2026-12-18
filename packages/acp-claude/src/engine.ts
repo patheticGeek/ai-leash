@@ -320,6 +320,10 @@ export class ClaudeEngine implements Engine {
       .getSessionMessages(sessionId, { dir: setup.cwd })
       .catch(() => []);
     const known = transcript.length > 0;
+    // Claude Code doesn't keep a session's model across a resume: without
+    // a pick, the model that last answered in the transcript continues.
+    if (!setup.configPicks?.[MODEL_CONFIG_ID])
+      session.continueModel(lastModel(transcript));
     await session.start(sessionId, known);
     return session;
   }
@@ -538,6 +542,21 @@ export class ClaudeEngineSession implements EngineSession {
 
   get sessionId(): string {
     return this.id;
+  }
+
+  /**
+   * Resume on `model` (a concrete id from the transcript): the catalog row
+   * standing for it, the default row first, then an alias, then the id.
+   */
+  continueModel(model: string | undefined): void {
+    if (!model) return;
+    const row =
+      this.catalog.find(
+        (m) => m.id === DEFAULT_MODEL && m.resolved === model,
+      ) ??
+      this.catalog.find((m) => m.resolved === model) ??
+      this.catalog.find((m) => m.id === model);
+    if (row) this.model = row.id;
   }
 
   /** Query options for this session (see `settings.ts` for each default). */
@@ -821,7 +840,7 @@ export class ClaudeEngineSession implements EngineSession {
       this.host.requestPermission(c.ask),
       options.signal,
     );
-    return c.result(decision ?? "cancelled");
+    return this.ending(c.result(decision ?? "cancelled"));
   };
 
   /** `AskUserQuestion`: one form for all its questions (see `questions.ts`). */
@@ -834,7 +853,22 @@ export class ClaudeEngineSession implements EngineSession {
       this.host.elicit(questionForm(questions, options.toolUseID)),
       options.signal,
     );
-    return questionResult(questions, input, answer ?? { action: "cancel" });
+    return this.ending(
+      questionResult(questions, input, answer ?? { action: "cancel" }),
+    );
+  }
+
+  /**
+   * A deny that stops the turn (a dismissed permission request, which is
+   * how AI Leash sends "Deny", or a dismissed question or plan) ends the
+   * turn as cancelled: Claude Code
+   * then interrupts itself, and its error result and stream error are the
+   * expected end (`claude-interactions.md` §1).
+   */
+  private ending(r: PermissionResult): PermissionResult {
+    if (r.behavior === "deny" && r.interrupt && this.turn)
+      this.turn.cancelled = true;
+    return r;
   }
 
   /**
@@ -868,11 +902,11 @@ export class ClaudeEngineSession implements EngineSession {
       return { behavior: "allow" };
     }
     if (decision === "cancelled" || decision === undefined)
-      return {
+      return this.ending({
         behavior: "deny",
         message: "The user dismissed the plan.",
         interrupt: true,
-      };
+      });
     return { behavior: "deny", message: "The user didn't approve this plan." };
   }
 
@@ -1450,6 +1484,26 @@ export function resultEnd(
   if (r.subtype !== "success" && r.subtype !== "error_during_execution")
     return { stopReason: "max_turn_requests" };
   return { stopReason: "end_turn" };
+}
+
+/** The model of the transcript's last root assistant message. */
+function lastModel(messages: readonly unknown[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i] as {
+      type?: string;
+      parent_tool_use_id?: string | null;
+      message?: { model?: string };
+    };
+    const model = m.message?.model;
+    if (
+      m.type === "assistant" &&
+      !m.parent_tool_use_id &&
+      model &&
+      model !== "<synthetic>"
+    )
+      return model;
+  }
+  return undefined;
 }
 
 /** Why a query couldn't start, in words the user can act on. */

@@ -610,6 +610,49 @@ describe("compaction and background work", () => {
   });
 });
 
+describe("to-do list", () => {
+  it("shows TodoWrite as the plan, a Markdown checklist", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    // synthetic, a `TodoWrite` tool_use (`TodoWriteInput`, `sdk-tools.d.ts`)
+    queue(
+      h,
+      {
+        type: "assistant",
+        uuid: "t1",
+        message: {
+          id: "m1",
+          role: "assistant",
+          model: "claude-haiku-5-5",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_t",
+              name: "TodoWrite",
+              input: {
+                todos: [
+                  { content: "Read", status: "completed", activeForm: "x" },
+                  { content: "Write", status: "in_progress", activeForm: "x" },
+                  { content: "Test", status: "pending", activeForm: "x" },
+                ],
+              },
+            },
+          ],
+        },
+        parent_tool_use_id: null,
+        session_id: "s",
+      },
+      result(),
+    );
+    const { turn } = await promptV2(h, sessionId);
+    const plan = turn.find((u) => u.sessionUpdate === "plan_update");
+    expect(JSON.stringify(plan)).toContain(
+      "- [x] Read\\n- [ ] Write (in progress)\\n- [ ] Test",
+    );
+    h.close();
+  });
+});
+
 describe("session/list, resume and fork", () => {
   const transcript = [
     {
@@ -622,7 +665,11 @@ describe("session/list, resume and fork", () => {
     {
       type: "assistant",
       uuid: "a1",
-      message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
+      message: {
+        role: "assistant",
+        model: "claude-haiku-5-5",
+        content: [{ type: "text", text: "ok" }],
+      },
       parent_tool_use_id: null,
       session_id: "s1",
     },
@@ -690,7 +737,11 @@ describe("session/list, resume and fork", () => {
       cwd: "/workspace",
       mcpServers: [],
     } as never);
-    expect(h.sdk.sessions[0]?.options).toMatchObject({ resume: "s1" });
+    // the model that last answered continues (Claude Code doesn't keep it)
+    expect(h.sdk.sessions[0]?.options).toMatchObject({
+      resume: "s1",
+      model: "haiku",
+    });
     expect(h.sdk.sessions[0]?.options.systemPrompt).toMatchObject({
       snapshot: false,
     });
@@ -702,6 +753,27 @@ describe("session/list, resume and fork", () => {
     } as never);
     expect(h.sdk.sessions[1]?.options).toMatchObject({ sessionId: fresh });
     expect(h.sdk.sessions[1]?.options).not.toHaveProperty("resume");
+    h.close();
+  });
+
+  it("resumes on the picked model over the transcript's", async () => {
+    const h = harness(quiet);
+    h.sdk.transcripts.set("s1", transcript);
+    await h.agent.request("initialize", {
+      protocolVersion: 2,
+      info: { name: "t", version: "0" },
+      capabilities: {},
+    });
+    await h.agent.request("session/resume", {
+      sessionId: "s1",
+      cwd: "/workspace",
+      mcpServers: [],
+      configOptions: [{ configId: "model", type: "id", value: "opus" }],
+    } as never);
+    expect(h.sdk.sessions[0]?.options).toMatchObject({
+      resume: "s1",
+      model: "opus",
+    });
     h.close();
   });
 

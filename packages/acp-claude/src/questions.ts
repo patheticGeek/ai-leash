@@ -60,8 +60,9 @@ export function questionForm(
  * shape); an "Other" text wins over the choice. A question left blank is
  * marked `skipped` (`AskUserQuestionOutput.annotations`, `sdk-tools.d.ts`),
  * never sent as an allow without answers, which makes Claude ask again
- * (verified). Declining or dismissing the form denies the tool, which
- * Claude reports as the user declining to answer (verified).
+ * (verified). Declining the form denies the tool, which Claude reports as
+ * the user declining to answer (verified); dismissing it also stops the
+ * turn, as a dismissed plan does.
  */
 export function questionResult(
   questions: readonly Question[],
@@ -71,7 +72,11 @@ export function questionResult(
   if (answer.action === "decline")
     return { behavior: "deny", message: "The user declined to answer." };
   if (answer.action === "cancel")
-    return { behavior: "deny", message: "The user dismissed the questions." };
+    return {
+      behavior: "deny",
+      message: "The user dismissed the questions.",
+      interrupt: true,
+    };
   const answers: Record<string, string> = {};
   const annotations: Record<string, { unanswered: "skipped" }> = {};
   questions.forEach((q, i) => {

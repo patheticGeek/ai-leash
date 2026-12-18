@@ -244,7 +244,12 @@ describe("permissions", () => {
       behavior: "deny",
       interrupt: true,
     });
-    expect(turn.at(-1)).toMatchObject({ state: "idle" });
+    // AI Leash's "Deny" is a cancelled request: the turn ends cancelled,
+    // not with Claude Code's error result
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "cancelled",
+    });
     h.close();
   });
 });
@@ -327,6 +332,22 @@ describe("questions", () => {
     });
     h.close();
   });
+
+  it("ends the turn as cancelled when the user dismisses the question", async () => {
+    const f = loadFixture("askuser-deny");
+    const h = harness(f, { elicit: () => ({ action: "cancel" }) });
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({
+      behavior: "deny",
+      interrupt: true,
+    });
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "cancelled",
+    });
+    h.close();
+  });
 });
 
 describe("plan mode", () => {
@@ -351,6 +372,24 @@ describe("plan mode", () => {
     const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
     await promptV2(h, sessionId);
     expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({ behavior: "deny" });
+    expect(h.sdk.sessions[0]?.decisions[0]).not.toHaveProperty("interrupt");
+    h.close();
+  });
+
+  it("ends the turn as cancelled when the user dismisses the plan", async () => {
+    const f = loadFixture("plan-reject");
+    const h = harness(f, { answer: () => ({ outcome: "cancelled" }) });
+    const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
+    const { turn } = await promptV2(h, sessionId);
+    expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({
+      behavior: "deny",
+      message: "The user dismissed the plan.",
+      interrupt: true,
+    });
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "cancelled",
+    });
     h.close();
   });
 });
