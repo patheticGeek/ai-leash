@@ -14,17 +14,8 @@
     "lint:fix": "biome check --write .",
     "prepare": "lefthook install"
   },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx,json,css}": [
-      "biome check --write --no-errors-on-unmatched"
-    ],
-    "apps/desktop/src-tauri/**/*.rs": [
-      "rustfmt --edition 2021"
-    ]
-  },
   "devDependencies": {
     "@biomejs/biome": "2.5.12",
-    "lefthook": "^2.1.12",
-    "lint-staged": "^17.5.1"
+    "lefthook": "^2.1.12"
   }
 }

@@ -1,12 +1,36 @@
+# Git hooks, installed by `pnpm install` (the root `prepare` script).
+#
+# GUI git clients run hooks without the login shell's PATH, so each command
+# sources nvm (for node) or rustup's env (for cargo/rustfmt) itself. Biome
+# runs from node_modules/.bin, which needs node but not pnpm.
+#
+# The fixers get only the staged files and re-stage what they change
+# (stage_fixed). Lefthook hides the unstaged part of a partially staged file
+# while they run and puts it back afterwards, so only the staged part is
+# fixed and committed.
+
+# Standard `**` globbing: `**/` also matches no folder at all (so the Rust
+# globs cover src-tauri/build.rs), and `*` stays within one folder.
+glob_matcher: doublestar
+
 pre-commit:
   commands:
-    lint-staged:
+    biome:
+      glob: "**/*.{js,jsx,ts,tsx,json,css}"
       run: >-
         bash -c '
           [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh";
+          exec node_modules/.bin/biome check --write --no-errors-on-unmatched "$@"
+        ' biome {staged_files}
+      stage_fixed: true
+    rustfmt:
+      glob: "apps/desktop/src-tauri/**/*.rs"
+      run: >-
+        bash -c '
           [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env";
-          pnpm exec lint-staged
-        '
+          exec rustfmt --edition 2021 "$@"
+        ' rustfmt {staged_files}
+      stage_fixed: true
     rust-clippy:
       glob: "apps/desktop/src-tauri/**/*.rs"
       run: >-

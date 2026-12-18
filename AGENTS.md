@@ -42,9 +42,11 @@ packaging/        Arch Linux package (PKGBUILD, tarball script)
 ## Commands
 
 Run from the repo root. The root `package.json` only holds workspace-wide
-tooling (Biome, lefthook, lint-staged) and scripts that run across the
-whole workspace; each app's own scripts live in its `package.json` and run
-with `pnpm --filter <package> <script>` (or from the app's folder).
+tooling (Biome, and lefthook, whose pre-commit hook in `lefthook.yml` runs
+Biome and rustfmt on the staged files and clippy on Rust changes) and
+scripts that run across the whole workspace; each app's own scripts live
+in its `package.json` and run with `pnpm --filter <package> <script>` (or
+from the app's folder).
 
 ```bash
 pnpm install          # deps for the whole workspace (apps/*, packages/*)
