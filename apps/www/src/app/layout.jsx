@@ -14,10 +14,9 @@ export const metadata = {
 export default async function RootLayout({ children }) {
   const navbar = (
     <Navbar
-      // next/image's `unoptimized` mode doesn't prepend basePath, and this
-      // is a static export with a fixed basePath, so hardcode it here to
-      // match next.config.mjs's `basePath: "/ai-leash"`.
-      logo={<img src="/ai-leash/wordmark.svg" alt="ai leash" height={20} style={{ height: 20, width: "auto" }} />}
+      // Plain <img>, not next/image: the site is served from the root of
+      // ai-leash.pgd.sh, so local assets are root-relative paths.
+      logo={<img src="/wordmark.svg" alt="ai leash" height={20} style={{ height: 20, width: "auto" }} />}
       projectLink="https://github.com/patheticGeek/ai-leash"
     />
   );

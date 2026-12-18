@@ -19,11 +19,10 @@ pnpm build   # static export to out/
   of truth is the root `README.md` / `docs/features/*.md` / the two logo
   SVGs in `@ai-leash/theme` (`packages/theme`). Don't hand-edit generated
   output.
-- Static export + `basePath: "/ai-leash"` on the docs site
-  (`next.config.mjs`): `next/image` in `unoptimized` mode does **not**
-  prepend `basePath` to `src` — use a plain `<img>` with the basePath
-  hardcoded (matches the existing pattern for `GITHUB_BLOB_BASE` etc.),
-  not `next/image`, for local assets there.
+- The docs site is a static export served from the root of
+  `https://ai-leash.pgd.sh` (GitHub Pages custom domain, DNS on
+  Cloudflare), so there is no `basePath` — local assets are plain
+  root-relative `<img src="/…">`. Don't reintroduce a `basePath`.
 - MDX (`@mdx-js/mdx` via Nextra) chokes on a `{` landing as the first
   character of a soft-wrapped continuation line inside a list item —
   even inside an inline code span. `sync-docs.mjs` works around this by

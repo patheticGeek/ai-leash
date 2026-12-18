@@ -5,7 +5,6 @@ const withNextra = nextra({});
 export default withNextra({
   output: "export",
   images: { unoptimized: true },
-  basePath: "/ai-leash",
   trailingSlash: true,
   // Next.js 16 dev mode otherwise writes its own AGENTS.md/CLAUDE.md into
   // this directory on every `next dev` — noise we don't want committed,
