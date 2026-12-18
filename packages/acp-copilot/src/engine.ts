@@ -1093,6 +1093,8 @@ function toolOutput(
   }
   const r = d.result;
   if (d.fileEdits?.length) {
+    // The diff is the result. The SDK's `content` only restates it for the
+    // model ("Created file … with N characters"), so it isn't repeated.
     const patch = r?.detailedContent?.trim();
     return [
       {
@@ -1109,7 +1111,6 @@ function toolOutput(
         ...(patch?.startsWith("diff --git") ? { patch } : {}),
         ...(files?.length ? { files } : {}),
       },
-      ...(r?.content ? [{ type: "text" as const, text: r.content }] : []),
     ];
   }
   const exit = r?.contents?.find((c) => c.type === "shell_exit");

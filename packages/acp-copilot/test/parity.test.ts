@@ -1297,3 +1297,46 @@ describe("MCP tools", () => {
     h.close();
   });
 });
+
+describe("file changes", () => {
+  it("shows a created file's result as its diff alone", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          // synthetic, in `ToolExecutionStartData`/`…CompleteData`'s shapes
+          {
+            type: "tool.execution_start",
+            data: {
+              toolCallId: "c1",
+              toolName: "create",
+              arguments: { path: "/w/a.txt", file_text: "hi\n" },
+            },
+          },
+          {
+            type: "tool.execution_complete",
+            data: {
+              toolCallId: "c1",
+              success: true,
+              result: {
+                content: "Created file /w/a.txt with 3 characters",
+                detailedContent:
+                  "--- /dev/null\n+++ /w/a.txt\n@@ -0,0 +1 @@\n+hi\n",
+              },
+              fileEdits: [{ path: "/w/a.txt", kind: "create" }],
+            },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    const done = turn.find(
+      (u) => u.sessionUpdate === "tool_call_update" && u.status === "completed",
+    ) as { content: { type: string }[] } | undefined;
+    expect(done?.content.map((c) => c.type)).toEqual(["diff"]);
+    expect(JSON.stringify(turn)).not.toContain("with 3 characters");
+    h.close();
+  });
+});
