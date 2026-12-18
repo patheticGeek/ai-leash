@@ -232,35 +232,33 @@ function FileChip({
             onClick: () => open(true),
           },
         ]}
-        // The menu opens on press, and keeps the release from light-
+        // The menu would open on press and keep the release from light-
         // dismissing it by making the trigger its `popovertarget` for the
-        // press. That only works on a <button>: a Token with a remove
-        // button (the composer's drawer) is a <span> with its buttons
-        // inside, so the release closed the menu it had just opened. There
-        // it opens on click instead, after the release; a press on the open
-        // menu's chip has already light-dismissed it, so that click doesn't
-        // reopen it.
+        // press. That only works on a <button>, and a Token's root is a
+        // <span> (its real button is invisible inside), so the release
+        // closed the menu it had just opened. Instead the chip opens it
+        // after its click has been fully handled (a task later), when no
+        // engine's light dismiss is still to run. A press on the chip of
+        // an open menu has already light-dismissed it, so that click
+        // doesn't reopen it.
         renderTrigger={({
           onClick,
-          onPointerDown,
-          onClickCapture,
+          onPointerDown: _pressOpen,
+          onClickCapture: _pressHold,
           ...props
         }) => (
           <Token
             {...props}
-            {...(onRemove
-              ? {
-                  onPointerDown: () => {
-                    wasOpenAtPress.current = props["aria-expanded"];
-                  },
-                }
-              : { onPointerDown, onClickCapture })}
+            onPointerDown={() => {
+              wasOpenAtPress.current = props["aria-expanded"];
+            }}
             onClick={(e) => {
-              if (onRemove && wasOpenAtPress.current) {
+              if (wasOpenAtPress.current) {
                 wasOpenAtPress.current = false;
                 return;
               }
-              onClick(e as MouseEvent<HTMLElement>);
+              const click = e as MouseEvent<HTMLElement>;
+              window.setTimeout(() => onClick(click), 0);
             }}
             size="sm"
             color={warning ? "yellow" : "default"}
