@@ -9,7 +9,7 @@
     "includes": [
       "**",
       "!!**/dist",
-      "!!**/apps/docs",
+      "!!**/apps/www",
       "!!**/src-tauri",
       "!!**/themes",
       "!!**/src/themes",

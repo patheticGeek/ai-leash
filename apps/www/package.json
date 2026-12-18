@@ -1,6 +1,7 @@
 {
-  "name": "@ai-leash/docs",
+  "name": "@ai-leash/www",
   "private": true,
+  "packageManager": "pnpm@11.29.1",
   "type": "module",
   "engines": {
     "node": "26.7.0"
