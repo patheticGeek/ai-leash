@@ -276,9 +276,10 @@ it runs its own shell commands through AI Leash's terminals instead of its
 own processes, so they appear above the message box too, and a
 tool call that shows a terminal shows that terminal's output in the
 transcript. Whether an agent does so is its own choice; nothing is
-agent-specific. Claude Code's adapter (`claude-agent-acp`) doesn't: it runs
-Bash itself and only reports its output, so for Claude the instructions
-above are what keeps background commands in AI Leash's terminals.
+agent-specific. Neither Claude Code adapter (AI Leash's `acp-claude` or
+the community `claude-agent-acp`) does: Claude Code runs Bash itself and
+only reports its output, so for Claude the instructions above are what
+keeps background commands in AI Leash's terminals.
 
 ## Why permission prompts appear
 

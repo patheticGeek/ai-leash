@@ -404,7 +404,13 @@ agent without learning a different chat interface.
 
 The agent backend settings include ready-to-use entries for:
 
-- **Claude Code**, which uses your existing Claude Code sign-in.
+- **Claude Code**, which runs your installed `claude`. It runs AI Leash's
+  own Claude adapter, `npx -y @ai-leash/acp-claude@<version>` (pinned,
+  never `@latest`), built on the Claude Agent SDK. Editing the agent in
+  Settings → Agents shows **Use AI Leash's Claude adapter**; turning it off
+  runs the community adapter,
+  `npx -y @agentclientprotocol/claude-agent-acp@latest`, instead. See
+  [AI Leash's Claude adapter](#ai-leashs-claude-adapter).
 - **GitHub Copilot**, which uses your existing Copilot CLI sign-in. It runs
   AI Leash's own Copilot adapter, `npx -y @ai-leash/acp-copilot@<version>`
   (pinned, never `@latest`), built on the GitHub Copilot SDK. Editing the
@@ -424,9 +430,11 @@ An external agent may expose additional controls:
 - **Effort**: choose a thinking or reasoning level when the agent supports
   one. Options and names come from the agent, so not every agent offers this
   picker.
-- **Mode**: the agent's own permission modes, such as Claude Code's
-  **Default**, **Accept Edits**, and **Plan Mode**. When an agent offers
-  modes, the permission picker shows them instead of Ask/Bypass (see
+- **Mode**: the agent's own permission modes. AI Leash's adapters offer
+  **Ask first**, **Auto-review** and **Full access**; the community Claude
+  Code adapter offers Claude Code's own (**Default**, **Accept Edits**,
+  **Plan Mode**, …). When an agent offers modes, the permission picker
+  shows them instead of Ask/Bypass (see
   [Work with tools safely](#work-with-tools-safely)).
 
 These controls are next to the main model/agent picker. Changing one affects
@@ -509,6 +517,69 @@ be changed with a flag on the command (`--memory=on`, `--autopilot=on`,
 memory is off (AI Leash's memory is the one agents use), autopilot is off,
 and infinite sessions use the SDK's documented thresholds (0.80 and 0.95);
 `packages/acp-copilot/src/settings.ts` names the source of each.
+
+#### AI Leash's Claude adapter
+
+`packages/acp-claude` (`@ai-leash/acp-claude`, on `packages/acp-core`) is
+an ACP agent for Claude Code built on `@anthropic-ai/claude-agent-sdk`
+(pinned to 0.3.352). It speaks v2 (and v1 to v1 clients) and is the Claude
+Code preset's default (`backend/presets.rs`; `data/backends.ts` mirrors
+it). For local development, point a custom ACP agent at
+`node packages/acp-claude/dist/bin.js` after `pnpm build`.
+
+It runs the `claude` on your PATH, so a session uses the same Claude Code
+version, models and authentication as your terminal; without one it stops
+at launch and says how to point it at another (`--claude-executable`).
+It needs authentication Claude Code supports for the Agent SDK: an API key
+(`ANTHROPIC_API_KEY`) or a supported cloud provider. Without it, the first
+turn fails with that hint.
+
+**Existing setups.** At startup, a saved Claude Code preset whose command
+is still exactly `npx -y @agentclientprotocol/claude-agent-acp@latest`
+switches to the adapter, once (the same `appliedMigrations` marker as the
+Copilot move, as `claude-preset-to-adapter`). A first launch, an edited
+command and any other agent running it are left alone. Each chat's stored
+Claude session is copied to the new command; both adapters use Claude
+Code's own session store, so the chat resumes the same session.
+
+What it sends (all standard ACP v2 unless noted; the comparison with
+`claude-agent-acp` is in `docs/research/claude-adapter-parity.md`):
+
+- **Options before the session**: model, effort, permission level and
+  agent mode answer `session/options`, from a Claude Code query that never
+  sends a message (no session, transcript or hooks). A model without auto
+  mode can't take Auto-review: switching to one moves the chat to Ask
+  first, with a notice.
+- **Permission levels** as the `mode` picker: Ask first (Claude Code's
+  `default`), Auto-review (`auto`, Claude Code's classifier) and Full
+  access (`bypassPermissions`, only ever launched when you pick it). Plan
+  is the second option (`agent-mode`), which the chat bar doesn't show
+  yet; after a plan is approved, the chosen level applies again.
+- **Permission questions** with real titles and diffs; "always allow"
+  is remembered for the chat only, never written to Claude Code's
+  settings files.
+- **Questions** (`AskUserQuestion`) as one form, **plans** as
+  `plan_update` plus an approval, **sub-agents** as `subagent_update`,
+  background shells and compaction as notices and compaction entries.
+- **Cost** as an estimate on `usage_update.cost`, per-model token usage on
+  the ledger, the context gauge, and Claude Code's usage limits as
+  `quota/status_update`. A refused turn carries `errorKind: "rate_limit"`
+  error data with the limit's type and reset time, which drives the
+  usage-limit banner and auto-resume.
+- **Claude Code's slash commands**, without the ones that don't work over
+  ACP (`/clear`, `/doctor`, …); `/compact` and `/context` work.
+- **The system prompt**: Claude Code's own plus AI Leash's (chat context
+  and `AGENTS.md`, which Claude Code never reads itself), rendered fresh
+  on every connect. No settings files are loaded, so your `CLAUDE.md`,
+  hooks and plugins from Claude Code's settings don't apply, and Claude
+  Code's own auto-memory is off (AI Leash's memory is the one agents use).
+
+**Launch settings.** Every default is passed explicitly and can be changed
+with a flag on the command (`--claude-executable=bundled`,
+`--setting-sources=user,project,local`, `--auto-memory=on`,
+`--agents-md=off`, `--max-budget-usd=5`, `--fallback-model=sonnet`,
+`--ask-user=off`); `packages/acp-claude/src/settings.ts` names the source
+of each.
 
 #### Protocol versions
 
