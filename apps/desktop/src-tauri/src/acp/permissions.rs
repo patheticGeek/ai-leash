@@ -80,7 +80,8 @@ pub(super) async fn bridge_acp_permission(
 
 /// A v1 request names only its tool call: an `execute` call is a command
 /// (the call's own text as the reason), one with full-text diffs is a file
-/// change, anything else its title and content.
+/// change, anything else its title and content (or, with no content, the
+/// paths it names).
 fn ask_v1(request: &RequestPermissionRequest) -> Ask {
     let fields = &request.tool_call.fields;
     let title = fields
@@ -105,6 +106,17 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
         .collect();
     if !diffs.is_empty() && diffs.len() == content.len() {
         return Ask::edit(title, diffs.join("\n"));
+    }
+    // A call with no content yet is about its locations, if it names any
+    // (nothing has run, so "(no output)" would be wrong).
+    if content.is_empty() {
+        let paths: Vec<String> = fields
+            .locations
+            .iter()
+            .flatten()
+            .map(|l| l.path.display().to_string())
+            .collect();
+        return Ask::other(title, paths.join("\n"));
     }
     Ask::other(title, summarize_tool_call_content(&content))
 }
@@ -427,5 +439,15 @@ mod tests {
             "toolCallId": "r1", "title": "`ls`", "kind": "execute",
         })));
         assert_eq!(run, Ask::command("ls".into(), None));
+        // No content (a file write announced only by its location).
+        let bare = ask_v1(&request(serde_json::json!({
+            "toolCallId": "c1", "title": "Create file", "kind": "edit",
+            "rawInput": { "fileName": "/p/hello.txt" },
+            "locations": [{ "path": "/p/hello.txt" }],
+        })));
+        assert_eq!(
+            bare,
+            Ask::other("Create file".into(), "/p/hello.txt".into())
+        );
     }
 }
