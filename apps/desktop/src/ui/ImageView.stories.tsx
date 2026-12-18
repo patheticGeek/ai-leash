@@ -1,6 +1,6 @@
+import logoUrl from "@ai-leash/theme/wordmark.svg";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import logoUrl from "../assets/logo.svg";
 import ImageView from "./ImageView";
 
 const meta = {

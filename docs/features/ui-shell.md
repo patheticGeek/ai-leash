@@ -712,9 +712,10 @@ too, drawn like a popover: the `#1c1c1e` popover background, `#ededef`
 primary text and the popover's low shadow (which in dark mode carries a
 faint 1px light edge), rather than Astryx's stock inverted (light) tooltip. App chrome (tabs,
 sidebar rows and small buttons, pickers and inputs) uses 12px text around
-14px content. The theme lives in `apps/desktop/themes/ai-leash/` and is
-changed only through `pnpm exec astryx experimental theme editor` (run in
-`apps/desktop`). Icons are
+14px content. The theme lives in the `@ai-leash/theme` package
+(`packages/theme/themes/ai-leash/`, which the app imports) and is changed
+only through `pnpm exec astryx experimental theme editor` (run in
+`packages/theme`). Icons are
 `lucide-react` throughout. You can change the fonts and text sizes under
 [Settings](#settings), and adjust the panel widths as described above.
 

@@ -16,7 +16,8 @@ pnpm build   # static export to out/
   favicon/navbar logo are generated, gitignored, and rebuilt by
   `scripts/sync-docs.mjs` on every `predev`/`prebuild` — single source
   of truth is the root `README.md` / `docs/features/*.md` / the two logo
-  SVGs in `apps/desktop`. Don't hand-edit generated output.
+  SVGs in `@ai-leash/theme` (`packages/theme`). Don't hand-edit generated
+  output.
 - Static export + `basePath: "/ai-leash"` on the docs site
   (`next.config.mjs`): `next/image` in `unoptimized` mode does **not**
   prepend `basePath` to `src` — use a plain `<img>` with the basePath

@@ -131,6 +131,7 @@ apps/desktop/     the Tauri app
                   file tree, settings, and Zustand store slices
 apps/docs/        the docs site (Nextra), generated from README.md and
                   docs/features/
+packages/theme/   the Astryx theme and the logos, shared by both apps
 docs/features/    Per-feature reference docs, kept current with the code
 ```
 
