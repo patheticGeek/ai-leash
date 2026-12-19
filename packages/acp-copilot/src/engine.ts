@@ -866,13 +866,14 @@ export class CopilotEngineSession implements EngineSession {
    * Plan approval: a permission request whose description is the plan, and
    * the plan's approval state once the user answers (it was shown pending
    * on `exit_plan_mode.requested`). Approving continues interactively
-   * (never autopilot unless the setting allows it); rejecting sends no
-   * feedback, and the model revises the plan and asks again (probed).
+   * (never autopilot unless the setting allows it); rejecting sends the
+   * user's feedback when they gave some, and the model revises the plan and
+   * asks again (probed).
    */
   private readonly onExitPlanMode = async (
     req: ExitPlanModeRequest,
   ): Promise<ExitPlanModeResult> => {
-    const decision = await this.host.requestPermission({
+    const answer = await this.host.askPermission({
       title: "Approve this plan?",
       description: req.planContent || req.summary,
       ...(this.planCall ? { toolCallId: this.planCall } : {}),
@@ -883,6 +884,7 @@ export class CopilotEngineSession implements EngineSession {
         rawInput: { summary: req.summary },
       },
     });
+    const { decision, feedback } = answer;
     const approved = decision === "allow_once" || decision === "allow_always";
     this.emit({
       type: "plan",
@@ -890,7 +892,8 @@ export class CopilotEngineSession implements EngineSession {
       markdown: req.planContent || req.summary,
       approval: approved ? "approved" : "rejected",
     });
-    if (!approved) return { approved: false };
+    if (!approved)
+      return { approved: false, ...(feedback ? { feedback } : {}) };
     const allowed = req.actions.filter(
       (a) => a !== "autopilot" || this.settings.autopilot,
     );

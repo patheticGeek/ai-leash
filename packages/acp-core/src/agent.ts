@@ -13,6 +13,7 @@ import {
   InvalidParamsError,
   type LeashEvent,
   type McpServerSpec,
+  type PermissionAnswer,
   type PermissionAsk,
   type PermissionDecision,
   type PromptPart,
@@ -24,10 +25,12 @@ import {
 import {
   CONFIG_PREVIEW_METHOD,
   clientSupports,
+  EXT_NAMESPACE,
   extensionAdvertisement,
   HISTORY_BOUNDARIES_METHOD,
   HISTORY_FORK_METHOD,
   LEDGER_NOTIFICATION,
+  PERMISSION_FEEDBACK_FIELD,
   setupMeta,
 } from "./extension.js";
 import {
@@ -111,6 +114,10 @@ class LiveSession {
     },
     requestPermission: async (ask) => {
       // Behind everything already emitted (the tool call it's about).
+      await this.enqueue(async () => {});
+      return (await this.askClient(ask)).decision;
+    },
+    askPermission: async (ask) => {
       await this.enqueue(async () => {});
       return this.askClient(ask);
     },
@@ -290,7 +297,7 @@ class LiveSession {
     }
   }
 
-  private async askClient(ask: PermissionAsk): Promise<PermissionDecision> {
+  private async askClient(ask: PermissionAsk): Promise<PermissionAnswer> {
     const options = [
       { optionId: OPTION.allowOnce, name: "Allow once", kind: "allow_once" },
       ...(ask.allowAlwaysLabel
@@ -305,7 +312,13 @@ class LiveSession {
       { optionId: OPTION.reject, name: "Reject", kind: "reject_once" },
     ];
     const toolCall = permissionToolCall(ask);
-    let response: { outcome: { outcome: string; optionId?: string } };
+    let response: {
+      outcome: {
+        outcome: string;
+        optionId?: string;
+        _meta?: Record<string, unknown>;
+      };
+    };
     try {
       if (this.proto === 2) {
         const content = permissionToolCallContentV2(ask);
@@ -342,15 +355,24 @@ class LiveSession {
       }
     } catch {
       // A failed request never approves.
-      return "reject";
+      return { decision: "reject" };
     }
     const o = response.outcome;
-    if (o.outcome === "cancelled") return "cancelled";
-    if (o.outcome !== "selected") return "reject";
-    if (o.optionId === OPTION.allowOnce) return "allow_once";
-    if (o.optionId === OPTION.allowAlways && ask.allowAlwaysLabel)
-      return "allow_always";
-    return "reject";
+    if (o.outcome === "cancelled") return { decision: "cancelled" };
+    if (o.outcome !== "selected") return { decision: "reject" };
+    const ours = o._meta?.[EXT_NAMESPACE] as
+      | Record<string, unknown>
+      | undefined;
+    const said = ours?.[PERMISSION_FEEDBACK_FIELD];
+    const feedback =
+      typeof said === "string" && said.trim() ? said.trim() : undefined;
+    const decision: PermissionDecision =
+      o.optionId === OPTION.allowOnce
+        ? "allow_once"
+        : o.optionId === OPTION.allowAlways && ask.allowAlwaysLabel
+          ? "allow_always"
+          : "reject";
+    return feedback ? { decision, feedback } : { decision };
   }
 
   /**

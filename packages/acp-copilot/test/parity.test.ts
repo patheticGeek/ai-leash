@@ -534,6 +534,24 @@ describe("plans", () => {
       { approved: false },
     ]);
     reject.close();
+
+    // The client's feedback (our `_meta` on the outcome) goes with it.
+    const feedback = harness(fixture(turns), {
+      answer: (req) =>
+        req.title === "Approve this plan?"
+          ? {
+              outcome: "selected",
+              optionId: "reject-once",
+              _meta: { "sh.pgd.ai-leash": { feedback: "Keep the old API" } },
+            }
+          : { outcome: "selected", optionId: "allow-once" },
+    });
+    const s3 = await openV2(feedback);
+    await promptV2(feedback, s3);
+    expect(feedback.client.sessions[0]?.interactions).toEqual([
+      { approved: false, feedback: "Keep the old API" },
+    ]);
+    feedback.close();
   });
 });
 

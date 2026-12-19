@@ -29,7 +29,9 @@ use similar::{ChangeTag, TextDiff};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
-pub(crate) use permissions::{request_permission, request_permission_with_reason, PermissionKind};
+pub(crate) use permissions::{
+    request_permission, request_permission_with_reason, PermissionAnswer, PermissionKind,
+};
 pub use schema::tool_definitions;
 
 #[derive(Clone, Default, Serialize, Deserialize)]

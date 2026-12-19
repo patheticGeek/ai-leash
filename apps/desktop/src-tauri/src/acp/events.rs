@@ -546,8 +546,11 @@ fn apply_effect(
 /// A plan is a `plan` row holding its `PlanEvent` as JSON, one per plan id
 /// per turn: the turn's first change of a plan adds the row, later ones in
 /// the same turn rewrite it, and a removal deletes it (a plan shown in an
-/// earlier turn stays in that turn's history). Like `status` rows, never
-/// sent to a model as history (`chat::history`).
+/// earlier turn stays in that turn's history). Removing an earlier turn's
+/// plan writes a row holding the removal (`plan: null`), which the
+/// transcript doesn't show but which tells a reloaded chat the plan is gone
+/// (its pinned to-do list, its Plan tab). Like `status` rows, never sent to
+/// a model as history (`chat::history`).
 fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
     let state = app.state::<AppState>();
     let existing = mapper.lock().unwrap().plan_row(&plan.plan_id);
@@ -556,7 +559,14 @@ fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: 
             db::delete_message(&state.db, row);
             mapper.lock().unwrap().forget_plan_row(&plan.plan_id);
         }
-        (None, None) => {}
+        (None, None) => {
+            let Ok(json) = serde_json::to_string(plan) else {
+                return;
+            };
+            if let Some(id) = chat::start_streaming_message(&state, session_id, "plan") {
+                db::update_streaming_message(&state.db, id, &json);
+            }
+        }
         (Some(_), row) => {
             let Ok(json) = serde_json::to_string(plan) else {
                 return;

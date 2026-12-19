@@ -294,6 +294,47 @@ describe("v2 connection", () => {
     c.close();
   });
 
+  it("passes the user's feedback with an answer on to the engine", async () => {
+    const said: unknown[] = [];
+    const turn: Script = async (host) => {
+      host.emit({ type: "user_message", messageId: "u" });
+      said.push(
+        await host.askPermission({
+          title: "Approve this plan?",
+          description: "# Plan",
+          subject: { type: "tool_call", title: "Plan", kind: "switch_mode" },
+        }),
+      );
+      return { stopReason: "end_turn" };
+    };
+    const engine = new FakeEngine([turn, turn]);
+    const answers = [
+      {
+        outcome: "selected" as const,
+        optionId: "reject-once",
+        _meta: { "sh.pgd.ai-leash": { feedback: "  Use SQLite " } },
+      },
+      { outcome: "selected" as const, optionId: "allow-once" },
+    ];
+    const c = connectV2(engine, {
+      answer: () => answers.shift() ?? { outcome: "cancelled" },
+    });
+    await c.init();
+    const { sessionId } = await c.agent.request("session/new", { cwd: CWD });
+    for (let i = 0; i < 2; i++) {
+      await c.agent.request("session/prompt", {
+        sessionId,
+        prompt: [{ type: "text", text: "go" }],
+      });
+      await until(() => said.length === i + 1);
+    }
+    expect(said).toEqual([
+      { decision: "reject", feedback: "Use SQLite" },
+      { decision: "allow_once" },
+    ]);
+    c.close();
+  });
+
   it("closes calls a cancelled turn left running", async () => {
     const turn: Script = async (host, { cancelled }) => {
       host.emit({ type: "user_message", messageId: "u" });

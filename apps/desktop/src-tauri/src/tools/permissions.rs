@@ -16,6 +16,28 @@ pub(crate) enum PermissionKind {
     Shell,
     Edit,
     Acp,
+    /// A plan-mode proposal waiting on approval (an ACP agent asking about a
+    /// `switch_mode` tool call, with the plan as its text): the frontend
+    /// answers it from the chat's Plan tab, not the generic prompt, and a
+    /// rejection can carry feedback.
+    Plan,
+}
+
+/// The user's answer to a permission prompt: yes or no, and (for a
+/// rejected plan) what to change.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct PermissionAnswer {
+    pub approved: bool,
+    pub feedback: Option<String>,
+}
+
+impl PermissionAnswer {
+    pub fn approved() -> Self {
+        Self {
+            approved: true,
+            feedback: None,
+        }
+    }
 }
 
 /// `permission://request`: a tool call waiting on the user.
@@ -73,7 +95,9 @@ pub(crate) async fn request_permission(
     if !needs_prompt(caller, bypassed) {
         return true;
     }
-    prompt(app, state, session_id, kind, title, detail, None).await
+    prompt(app, state, session_id, kind, title, detail, None)
+        .await
+        .approved
 }
 
 /// An ACP agent's own `session/request_permission` (`acp::permissions`),
@@ -87,9 +111,9 @@ pub(crate) async fn request_permission_with_reason(
     title: String,
     detail: String,
     reason: Option<String>,
-) -> bool {
+) -> PermissionAnswer {
     if state.permission_bypass.lock().unwrap().contains(session_id) {
-        return true;
+        return PermissionAnswer::approved();
     }
     prompt(app, state, session_id, kind, title, detail, reason).await
 }
@@ -103,7 +127,7 @@ async fn prompt(
     title: String,
     detail: String,
     reason: Option<String>,
-) -> bool {
+) -> PermissionAnswer {
     let id = Uuid::new_v4().to_string();
     let parent_session_id = state
         .sub_agent_parents
@@ -130,7 +154,7 @@ async fn prompt(
             reason,
         },
     );
-    rx.await.unwrap_or(false)
+    rx.await.unwrap_or_default()
 }
 
 /// Resolves a pending request and lets every subscriber (not just whichever
@@ -140,16 +164,21 @@ async fn prompt(
 /// `permission://resolved`. Frontend state (`pendingPermissions` in
 /// `store.ts`) is keyed by `sessionId`, not `id`, so the event only needs to
 /// carry `id` — the store already knows how to find which session's entry
-/// that belongs to.
+/// that belongs to. `feedback`: what to change, with a rejected plan (blank
+/// is none); an ACP agent gets it in the response's `_meta`.
 #[tauri::command]
 pub fn respond_permission(
     app: AppHandle,
     state: State<AppState>,
     id: String,
     approved: bool,
+    feedback: Option<String>,
 ) -> Result<(), String> {
     if let Some(tx) = state.pending_permissions.lock().unwrap().remove(&id) {
-        let _ = tx.send(approved);
+        let feedback = feedback
+            .map(|f| f.trim().to_string())
+            .filter(|f| !f.is_empty());
+        let _ = tx.send(PermissionAnswer { approved, feedback });
         let _ = app.emit("permission://resolved", json!({ "id": id }));
         Ok(())
     } else {

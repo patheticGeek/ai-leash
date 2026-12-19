@@ -87,6 +87,11 @@ export class FakeEngine implements Engine {
         engine.decisions.push(d);
         return d;
       },
+      askPermission: async (ask) => {
+        const a = await host.askPermission(ask);
+        engine.decisions.push(a.decision);
+        return a;
+      },
       elicit: async (ask) => {
         const a = await host.elicit(ask);
         engine.answers.push(a);

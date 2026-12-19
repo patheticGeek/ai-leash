@@ -115,7 +115,7 @@ reason?: string, };
  * shows: a shell command, a file change (a unified diff), or anything else
  * an ACP agent asks about (plain text).
  */
-export type PermissionKind = "shell" | "edit" | "acp";
+export type PermissionKind = "shell" | "edit" | "acp" | "plan";
 
 /**
  * `elicitation://request`: a form an agent wants filled in. `schema` is

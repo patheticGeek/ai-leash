@@ -3,12 +3,13 @@
 //! a file change as a diff, or anything else as text. The agent's options
 //! are picked by their kind, never by position.
 
+use super::extension::NAMESPACE;
 use super::mapping::{summarize_tool_call_content, summarize_v2};
 use crate::state::AppState;
-use crate::tools::{self, PermissionKind};
+use crate::tools::{self, PermissionAnswer, PermissionKind};
 use agent_client_protocol::v1::schema::{
-    PermissionOption, PermissionOptionId, PermissionOptionKind, RequestPermissionOutcome,
-    RequestPermissionRequest, SelectedPermissionOutcome, ToolCallContent, ToolKind,
+    PermissionOptionId, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
+    SelectedPermissionOutcome, ToolCallContent, ToolKind,
 };
 use agent_client_protocol::v2::schema as v2;
 use tauri::{AppHandle, Manager};
@@ -45,6 +46,19 @@ impl Ask {
         }
     }
 
+    /// A plan-mode proposal: an agent asking to leave plan mode (a
+    /// `switch_mode` tool call) with the plan as its text. Answered from the
+    /// chat's Plan tab; a rejection goes back as the agent's reject option,
+    /// so it can revise the plan, with the user's feedback.
+    fn plan(title: String, plan: String) -> Self {
+        Self {
+            kind: PermissionKind::Plan,
+            title,
+            detail: plan,
+            reason: None,
+        }
+    }
+
     fn other(title: String, detail: String) -> Self {
         Self {
             kind: PermissionKind::Acp,
@@ -55,8 +69,8 @@ impl Ask {
     }
 }
 
-/// Shows `ask` and waits for the user's yes or no.
-async fn prompt(app: &AppHandle, session_id: &str, ask: Ask) -> bool {
+/// Shows `ask` and waits for the user's answer.
+async fn prompt(app: &AppHandle, session_id: &str, ask: Ask) -> PermissionAnswer {
     let state = app.state::<AppState>();
     tools::request_permission_with_reason(
         app, &state, session_id, ask.kind, ask.title, ask.detail, ask.reason,
@@ -69,11 +83,19 @@ pub(super) async fn bridge_acp_permission(
     session_id: &str,
     request: &RequestPermissionRequest,
 ) -> RequestPermissionOutcome {
-    let approved = prompt(app, session_id, ask_v1(request)).await;
-    match select_permission_option(&request.options, approved) {
-        Some(option_id) => {
-            RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option_id))
-        }
+    let ask = ask_v1(request);
+    let kind = ask.kind;
+    let answer = prompt(app, session_id, ask).await;
+    let options: Vec<(OptionKind, String)> = request
+        .options
+        .iter()
+        .map(|o| (OptionKind::of_v1(&o.kind), o.option_id.to_string()))
+        .collect();
+    match answer_option(&options, kind, &answer) {
+        Some(id) => RequestPermissionOutcome::Selected(
+            SelectedPermissionOutcome::new(PermissionOptionId::new(id))
+                .meta(feedback_meta(&answer)),
+        ),
         None => RequestPermissionOutcome::Cancelled,
     }
 }
@@ -89,6 +111,9 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
         .clone()
         .unwrap_or_else(|| "ACP tool call".to_string());
     let content = fields.content.clone().unwrap_or_default();
+    if fields.kind == Some(ToolKind::SwitchMode) && !content.is_empty() {
+        return Ask::plan(title, summarize_tool_call_content(&content));
+    }
     if fields.kind == Some(ToolKind::Execute) {
         let reason = (!content.is_empty()).then(|| summarize_tool_call_content(&content));
         return Ask::command(execute_command(fields.raw_input.as_ref(), &title), reason);
@@ -135,18 +160,52 @@ pub(super) async fn bridge_acp_permission_v2(
     session_id: &str,
     request: &v2::RequestPermissionRequest,
 ) -> v2::RequestPermissionOutcome {
-    let approved = prompt(app, session_id, ask_v2(request)).await;
+    let ask = ask_v2(request);
+    let kind = ask.kind;
+    let answer = prompt(app, session_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
         .options
         .iter()
         .map(|o| (OptionKind::of_v2(&o.kind), o.option_id.to_string()))
         .collect();
-    match pick_option(&options, approved) {
-        Some(id) => v2::RequestPermissionOutcome::Selected(v2::SelectedPermissionOutcome::new(
-            v2::PermissionOptionId::new(id),
-        )),
+    match answer_option(&options, kind, &answer) {
+        Some(id) => v2::RequestPermissionOutcome::Selected(
+            v2::SelectedPermissionOutcome::new(v2::PermissionOptionId::new(id))
+                .meta(feedback_meta(&answer)),
+        ),
         None => v2::CancelledPermissionOutcome::new().into(),
     }
+}
+
+/// The option an answer picks: approving picks as `pick_option` does; a
+/// rejected plan picks the agent's reject-once option, so the agent hears
+/// "not this plan" and can revise it (not a cancel, which ends the turn);
+/// any other refusal, or a plan with no such option, is a cancel (`None`).
+fn answer_option(
+    options: &[(OptionKind, String)],
+    kind: PermissionKind,
+    answer: &PermissionAnswer,
+) -> Option<String> {
+    if answer.approved || kind != PermissionKind::Plan {
+        return pick_option(options, answer.approved);
+    }
+    options
+        .iter()
+        .find(|(k, _)| *k == OptionKind::RejectOnce)
+        .map(|(_, id)| id.clone())
+}
+
+/// The user's feedback on a rejected plan, under our namespace in the
+/// selected outcome's `_meta` (`feedback`); an agent that doesn't read it
+/// just sees the rejection.
+fn feedback_meta(answer: &PermissionAnswer) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let feedback = answer.feedback.as_ref()?;
+    let mut meta = serde_json::Map::new();
+    meta.insert(
+        NAMESPACE.into(),
+        serde_json::json!({ "feedback": feedback }),
+    );
+    Some(meta)
 }
 
 /// A `command` subject is a command; a `tool_call` subject an `execute`
@@ -162,6 +221,15 @@ fn ask_v2(request: &v2::RequestPermissionRequest) -> Ask {
         ),
         Some(v2::RequestPermissionSubject::ToolCall(subject)) => {
             let call = &subject.tool_call;
+            if call.kind.value() == Some(&v2::ToolKind::SwitchMode) {
+                let content = call.content.value().cloned().unwrap_or_default();
+                let plan = description
+                    .clone()
+                    .or_else(|| (!content.is_empty()).then(|| summarize_v2(&content)));
+                if let Some(plan) = plan {
+                    return Ask::plan(request.title.clone(), plan);
+                }
+            }
             if call.kind.value() == Some(&v2::ToolKind::Execute) {
                 let call_title = call.title.value().cloned().unwrap_or_default();
                 return Ask::command(
@@ -268,43 +336,30 @@ fn execute_command(raw_input: Option<&serde_json::Value>, title: &str) -> String
         })
 }
 
-/// Collapses ACP's multi-option permission request down to our existing
-/// boolean approve/deny UI. Approve prefers `AllowOnce`, falls back to
-/// `AllowAlways`, and — if the agent offers no Allow* option at all — falls
-/// back to the first option offered. Deny always maps to `None` (the caller
-/// turns that into `RequestPermissionOutcome::Cancelled`, a legitimate
-/// protocol response), regardless of what options were offered.
-fn select_permission_option(
-    options: &[PermissionOption],
-    approved: bool,
-) -> Option<PermissionOptionId> {
-    let kinds: Vec<(OptionKind, String)> = options
-        .iter()
-        .map(|o| {
-            let kind = match o.kind {
-                PermissionOptionKind::AllowOnce => OptionKind::AllowOnce,
-                PermissionOptionKind::AllowAlways => OptionKind::AllowAlways,
-                _ => OptionKind::Other,
-            };
-            (kind, o.option_id.to_string())
-        })
-        .collect();
-    pick_option(&kinds, approved).map(PermissionOptionId::new)
-}
-
 /// A permission option's kind, as far as picking one goes.
-#[derive(PartialEq, Clone, Copy)]
+#[derive(PartialEq, Clone, Copy, Debug)]
 enum OptionKind {
     AllowOnce,
     AllowAlways,
+    RejectOnce,
     Other,
 }
 
 impl OptionKind {
+    fn of_v1(kind: &PermissionOptionKind) -> Self {
+        match kind {
+            PermissionOptionKind::AllowOnce => Self::AllowOnce,
+            PermissionOptionKind::AllowAlways => Self::AllowAlways,
+            PermissionOptionKind::RejectOnce => Self::RejectOnce,
+            _ => Self::Other,
+        }
+    }
+
     fn of_v2(kind: &v2::PermissionOptionKind) -> Self {
         match kind {
             v2::PermissionOptionKind::AllowOnce => Self::AllowOnce,
             v2::PermissionOptionKind::AllowAlways => Self::AllowAlways,
+            v2::PermissionOptionKind::RejectOnce => Self::RejectOnce,
             _ => Self::Other,
         }
     }
@@ -345,6 +400,24 @@ mod tests {
     }
 
     use super::*;
+    use agent_client_protocol::v1::schema::PermissionOption;
+
+    /// Collapses ACP's multi-option permission request down to our existing
+    /// boolean approve/deny UI. Approve prefers `AllowOnce`, falls back to
+    /// `AllowAlways`, and — if the agent offers no Allow* option at all — falls
+    /// back to the first option offered. Deny always maps to `None` (the caller
+    /// turns that into `RequestPermissionOutcome::Cancelled`, a legitimate
+    /// protocol response), regardless of what options were offered.
+    fn select_permission_option(
+        options: &[PermissionOption],
+        approved: bool,
+    ) -> Option<PermissionOptionId> {
+        let kinds: Vec<(OptionKind, String)> = options
+            .iter()
+            .map(|o| (OptionKind::of_v1(&o.kind), o.option_id.to_string()))
+            .collect();
+        pick_option(&kinds, approved).map(PermissionOptionId::new)
+    }
 
     fn option(id: &str, kind: PermissionOptionKind) -> PermissionOption {
         PermissionOption::new(id.to_string(), id.to_string(), kind)
@@ -510,5 +583,94 @@ mod tests {
             bare,
             Ask::other("Create file".into(), "/p/hello.txt".into())
         );
+    }
+
+    /// An agent asking to leave plan mode (a `switch_mode` call) with the
+    /// plan as its text is a plan prompt, on v2 and v1 alike.
+    #[test]
+    fn a_switch_mode_request_with_a_plan_is_a_plan_prompt() {
+        let v2: v2::RequestPermissionRequest = serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "title": "Approve this plan?",
+            "description": "# Plan\n- a",
+            "subject": { "type": "tool_call", "toolCall": {
+                "toolCallId": "c1", "title": "Present the plan", "kind": "switch_mode",
+            }},
+            "options": [{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }],
+        }))
+        .unwrap();
+        assert_eq!(
+            ask_v2(&v2),
+            Ask::plan("Approve this plan?".into(), "# Plan\n- a".into())
+        );
+        let v1: RequestPermissionRequest = serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "toolCall": {
+                "toolCallId": "c1", "title": "Ready to code?", "kind": "switch_mode",
+                "content": [{ "type": "content", "content": { "type": "text", "text": "Do a" } }],
+            },
+            "options": [{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }],
+        }))
+        .unwrap();
+        assert_eq!(ask_v1(&v1).kind, PermissionKind::Plan);
+        assert_eq!(ask_v1(&v1).detail, "Do a");
+        // With nothing to read, it's an ordinary prompt.
+        let bare: v2::RequestPermissionRequest = serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "title": "Switch mode?",
+            "subject": { "type": "tool_call", "toolCall": {
+                "toolCallId": "c1", "title": "Switch", "kind": "switch_mode",
+            }},
+            "options": [{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }],
+        }))
+        .unwrap();
+        assert_eq!(ask_v2(&bare).kind, PermissionKind::Acp);
+    }
+
+    /// A rejected plan picks the agent's reject option (so it can revise),
+    /// with the feedback in `_meta`; any other refusal is a cancel.
+    #[test]
+    fn a_rejected_plan_picks_reject_with_feedback() {
+        let options = vec![
+            (OptionKind::AllowOnce, "yes".to_string()),
+            (OptionKind::RejectOnce, "no".to_string()),
+        ];
+        let rejected = PermissionAnswer {
+            approved: false,
+            feedback: Some("Use SQLite".into()),
+        };
+        assert_eq!(
+            answer_option(&options, PermissionKind::Plan, &rejected).as_deref(),
+            Some("no")
+        );
+        assert_eq!(
+            answer_option(&options, PermissionKind::Acp, &rejected),
+            None
+        );
+        assert_eq!(
+            answer_option(
+                &options,
+                PermissionKind::Plan,
+                &PermissionAnswer::approved()
+            )
+            .as_deref(),
+            Some("yes")
+        );
+        // No reject option to pick: a cancel.
+        let allow_only = vec![(OptionKind::AllowOnce, "yes".to_string())];
+        assert_eq!(
+            answer_option(&allow_only, PermissionKind::Plan, &rejected),
+            None
+        );
+        let outcome = v2::SelectedPermissionOutcome::new(v2::PermissionOptionId::new("no"))
+            .meta(feedback_meta(&rejected));
+        assert_eq!(
+            serde_json::to_value(&outcome).unwrap(),
+            serde_json::json!({
+                "optionId": "no",
+                "_meta": { "sh.pgd.ai-leash": { "feedback": "Use SQLite" } },
+            })
+        );
+        assert!(feedback_meta(&PermissionAnswer::approved()).is_none());
     }
 }
