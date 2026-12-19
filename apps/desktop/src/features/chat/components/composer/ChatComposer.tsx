@@ -11,6 +11,8 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
 import { useElementHeight } from "@/hooks/useElementHeight";
+import { usePresence } from "@/hooks/usePresence";
+import { showsTodoList } from "@/lib/chatPlans";
 import { rememberMention } from "@/lib/mentions";
 import { insertQuote } from "@/lib/quote";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -34,6 +36,7 @@ import { chatWidthStyles } from "../../chatWidth.stylex";
 import { useAttachments } from "../../hooks/useAttachments";
 import { useChatInput } from "../../hooks/useChatInput";
 import type { ChatSession } from "../../hooks/useChatSession";
+import { useChatStreamField } from "../../hooks/useChatStream";
 import { useComposerFocusRequest } from "../../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../../hooks/useMentionPicker";
 import { useMessageQueue } from "../../hooks/useMessageQueue";
@@ -58,6 +61,7 @@ import ComposerInput from "./ComposerInput";
 import ContextUsage from "./ContextUsage";
 import CheckoutBar, { type CheckoutBarProps } from "./checkout/CheckoutBar";
 import QueuedDrawer from "./QueuedDrawer";
+import TodoDrawer from "./TodoDrawer";
 
 const styles = stylex.create({
   dock: {
@@ -528,6 +532,10 @@ export default function ChatComposer({
     !hasContent || attach.pending.length > 0 || !backendReady;
   const { pendingPermission, respondPermission } = permissions;
   const { pendingElicitation, respondElicitation } = elicitation;
+  // The agent's to-do list, pinned on top of the drawers while it has work
+  // left (or the turn runs), animated in and out.
+  const todo = useChatStreamField(sessionId, "plans")?.todo ?? null;
+  const todoPresence = usePresence(showsTodoList(todo, sending) && todo);
 
   return (
     <VStack
@@ -576,11 +584,19 @@ export default function ChatComposer({
             isStopShown={sending}
             density={compact ? "compact" : "balanced"}
             drawer={
+              todoPresence.value ||
               queue.queued.length > 0 ||
               hasReview ||
               hasAttachments ||
               attach.isDragOver ? (
                 <>
+                  {todoPresence.value && (
+                    <TodoDrawer
+                      todo={todoPresence.value}
+                      xstyle={todoPresence.xstyle}
+                      onAnimationEnd={todoPresence.onAnimationEnd}
+                    />
+                  )}
                   {(hasAttachments || attach.isDragOver) && (
                     <AttachmentsDrawer
                       attachments={attach.attachments}

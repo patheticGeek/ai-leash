@@ -386,6 +386,25 @@ describe("plan mode", () => {
     h.close();
   });
 
+  it("sends the user's feedback on a rejected plan with the deny", async () => {
+    const f = loadFixture("plan-reject");
+    const h = harness(f, {
+      answer: () => ({
+        outcome: "selected",
+        optionId: "reject-once",
+        _meta: { "sh.pgd.ai-leash": { feedback: "Split it in two" } },
+      }),
+    });
+    const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
+    await promptV2(h, sessionId);
+    expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({
+      behavior: "deny",
+      message:
+        "The user didn't approve this plan. Their feedback: Split it in two",
+    });
+    h.close();
+  });
+
   it("ends the turn as cancelled when the user dismisses the plan", async () => {
     const f = loadFixture("plan-reject");
     const h = harness(f, { answer: () => ({ outcome: "cancelled" }) });

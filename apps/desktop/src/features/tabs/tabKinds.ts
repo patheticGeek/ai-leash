@@ -1,5 +1,6 @@
 import {
   Bot,
+  ClipboardList,
   Eye,
   FileDiff,
   FileText,
@@ -30,6 +31,7 @@ import ChatStreamKeeper from "../chat/ChatStreamKeeper";
 import SideChatTab from "../chat/SideChatTab";
 import SubAgentChatTab from "../chat/SubAgentChatTab";
 import DiffTab from "../diff/DiffTab";
+import PlanTab from "../plan/PlanTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
 import ActionsTab from "../sidebar/tabs/ActionsTab";
 import ActionTerminalTab from "../sidebar/tabs/ActionTerminalTab";
@@ -198,6 +200,20 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     label: "Diff",
     hint: "Review what changed in this checkout",
     icon: FileDiff,
+  },
+  // The chat's plan-mode proposal, with Approve / Reject while the agent
+  // waits on it. Only ever opened by a plan (`openPlanTab` when one arrives
+  // for approval, or the transcript row's Open), never from the tab
+  // chooser. Keep-mounted and paused while hidden, so feedback being
+  // written survives a switch to another tab; it reads the stream.
+  plan: {
+    kind: "plan",
+    render: () => createElement(PlanTab),
+    mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    openableFromPicker: false,
+    label: "Plan",
+    icon: ClipboardList,
   },
   // Keep-mounted: a live chat, like a sub-agent's. Each pick of its tile
   // opens a new one, for the chat on screen (`openPanelTab`).

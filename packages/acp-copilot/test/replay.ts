@@ -374,7 +374,7 @@ function streamPair() {
 
 export type Update = Record<string, unknown> & { sessionUpdate: string };
 export type Answer =
-  | { outcome: "selected"; optionId: string }
+  | { outcome: "selected"; optionId: string; _meta?: Record<string, unknown> }
   | { outcome: "cancelled" };
 
 export interface Harness {

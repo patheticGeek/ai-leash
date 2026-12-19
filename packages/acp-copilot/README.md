@@ -29,7 +29,9 @@ reads the rows (`rpc.plan.readSqlTodos()`), maps the table's free-text
 status (`done` is completed), and hides `sql` calls that only touch the
 to-do tables. The older `update_todo` tool (a Markdown checklist) maps the
 same way, or as the Markdown when it isn't a checklist. Plan mode's proposal (`exit_plan_mode`) as a Markdown plan whose `_meta`
-says where it stands (`planApproval`: pending, then approved or rejected).
+says where it stands (`planApproval`: pending, then approved or rejected);
+a rejection passes on the client's feedback (`_meta["sh.pgd.ai-leash"]
+.feedback` on the selected outcome) as `ExitPlanModeResult.feedback`.
 Neither shows as a tool call (a sub-agent's do). A file change's result
 is its diff alone.
 

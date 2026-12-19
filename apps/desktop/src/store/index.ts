@@ -53,6 +53,8 @@ export type { PermissionMode } from "./permissionSlice";
 export {
   permissionForSession,
   permissionsForSession,
+  planRequestFor,
+  promptPermissionsForSession,
 } from "./permissionSlice";
 // Re-exported so every existing `from "../store"` (or `from "./store"`)
 // import site keeps working unchanged — this module is the same public API

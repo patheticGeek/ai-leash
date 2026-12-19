@@ -19,6 +19,12 @@ import {
   messagesToEntries,
   updateToolCall,
 } from "../../lib/chatEntries";
+import {
+  applyPlanEvent,
+  type ChatPlans,
+  NO_PLANS,
+  plansFromMessages,
+} from "../../lib/chatPlans";
 import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
 import type {
   PlanEvent,
@@ -36,6 +42,7 @@ import {
   api,
   type ContextUsagePayload,
   type FollowNotice,
+  type PersistedMessage,
 } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 
@@ -132,6 +139,9 @@ export interface ChatStreamState {
   // a reply's "Worked for" at this, not at whenever a chat that was hidden
   // when it ended gets shown again.
   turnEndedAt: number | null;
+  // The agent's current to-do list and plan-mode proposal
+  // (`lib/chatPlans.ts`): what the pinned to-do list and the Plan tab show.
+  plans: ChatPlans;
 }
 
 const EMPTY_STATE: ChatStreamState = {
@@ -146,6 +156,7 @@ const EMPTY_STATE: ChatStreamState = {
   rateLimit: null,
   agentMode: null,
   turnEndedAt: null,
+  plans: NO_PLANS,
 };
 
 // What a chat with no id yet (a still-unsent new thread) reads.
@@ -214,7 +225,7 @@ function create(id: string, newThread: boolean): ChatStream {
       ? NEW_THREAD_STATE
       : {
           ...EMPTY_STATE,
-          entries: prefetched ? messagesToEntries(prefetched) : [],
+          ...(prefetched ? fromHistory(prefetched) : {}),
           historyLoaded: prefetched !== undefined,
         },
     refs: 0,
@@ -234,6 +245,16 @@ function create(id: string, newThread: boolean): ChatStream {
   };
   streams.set(id, stream);
   return stream;
+}
+
+// A saved transcript's entries and the plans it leaves the chat with.
+function fromHistory(
+  messages: PersistedMessage[],
+): Pick<ChatStreamState, "entries" | "plans"> {
+  return {
+    entries: messagesToEntries(messages),
+    plans: plansFromMessages(messages),
+  };
 }
 
 function streamFor(id: string): ChatStream {
@@ -321,10 +342,13 @@ export function setChatStreamEntries(
   const stream = streams.get(id);
   if (!stream) return;
   stream.batch.flush();
-  patch(stream, {
-    entries:
-      typeof update === "function" ? update(stream.state.entries) : update,
-  });
+  const entries =
+    typeof update === "function" ? update(stream.state.entries) : update;
+  // A cleared transcript (`/clear`) takes its plans with it.
+  patch(
+    stream,
+    entries.length === 0 ? { entries, plans: NO_PLANS } : { entries },
+  );
 }
 
 export function setChatStreamError(id: string, error: string | null) {
@@ -355,12 +379,14 @@ function loadHistory(stream: ChatStream) {
     .loadConversationHistory(stream.id)
     .then((messages) => {
       if (stream.loadAttempt !== attempt) return;
-      const loaded = messagesToEntries(messages);
+      const loaded = fromHistory(messages);
       // Doesn't clobber a live event that already arrived while this load
       // was in flight.
-      if (loaded.length > 0 && stream.state.entries.length === 0) {
-        setChatStreamEntries(stream.id, loaded);
+      if (loaded.entries.length > 0 && stream.state.entries.length === 0) {
+        setChatStreamEntries(stream.id, loaded.entries);
       }
+      if (stream.state.plans === NO_PLANS)
+        patch(stream, { plans: loaded.plans });
     })
     .catch((e: unknown) => {
       if (stream.loadAttempt === attempt) {
@@ -420,7 +446,7 @@ function startStream(stream: ChatStream) {
     if (prefetched) {
       // Consumed — a later open must read fresh, not this copy.
       forgetPrefetchedConversationHistory(id);
-      set({ entries: messagesToEntries(prefetched), historyLoaded: true });
+      set({ ...fromHistory(prefetched), historyLoaded: true });
     } else {
       loadHistory(stream);
     }
@@ -483,9 +509,10 @@ function startStream(stream: ChatStream) {
   on<ToolOutputEvent>("tool_output", (p) =>
     update((prev) => applyToolOutput(prev as Entry[], p) as PanelEntry[]),
   );
-  on<PlanEvent>("plan", (p) =>
-    update((prev) => applyPlan(prev as Entry[], p) as PanelEntry[]),
-  );
+  on<PlanEvent>("plan", (p) => {
+    update((prev) => applyPlan(prev as Entry[], p) as PanelEntry[]);
+    set({ plans: applyPlanEvent(stream.state.plans, p) });
+  });
 
   // Context usage: Rust keeps each conversation's latest figure for the
   // app's lifetime (`chat::usage`), so seed from it — the chat may have
@@ -524,8 +551,11 @@ function startStream(stream: ChatStream) {
     api
       .loadConversationHistory(id)
       .then((messages) => {
-        const saved = messagesToEntries(messages);
-        if (saved.length > 0) update(() => saved);
+        const saved = fromHistory(messages);
+        if (saved.entries.length > 0) {
+          update(() => saved.entries);
+          set({ plans: saved.plans });
+        }
       })
       .catch(() => {});
   });

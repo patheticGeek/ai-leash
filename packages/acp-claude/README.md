@@ -44,7 +44,9 @@ work there.
 - `AskUserQuestion` as one `elicitation/create` form; plan approval
   (`ExitPlanMode`) as a plan update plus a permission question, the plan's
   `_meta` carrying where it stands (`planApproval`: pending, approved,
-  rejected).
+  rejected). A rejection is a deny Claude reads and revises the plan from,
+  with the client's feedback when it sends some (`_meta["sh.pgd.ai-leash"]
+  .feedback` on the selected outcome).
 - The to-do list as plan items (content, status, priority); an empty list
   removes the plan. Claude Code's to-do tools are now `TaskCreate`,
   `TaskUpdate`, `TaskList` and `TaskGet` (2.1.x; `TodoWrite` is gone), and

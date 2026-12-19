@@ -1,12 +1,13 @@
 import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
+import { isPlanTabRequest } from "../lib/chatPlans";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import type { PermissionRequestPayload } from "../lib/tauriApi";
 import { api } from "../lib/tauriApi";
 import type { ConversationSummary } from "./conversationSlice";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
-import { isOpenSideChat } from "./panelSlice";
+import { isOpenSideChat, type TabState } from "./panelSlice";
 
 export type PermissionMode = "ask" | "bypass";
 
@@ -55,6 +56,31 @@ export function permissionsForSession(
   return own ? [own, ...subAgents] : subAgents;
 }
 
+// The plan approval waiting on `sessionId` that its Plan tab answers, if
+// any (`isPlanTabRequest`): such a request isn't shown in the composer.
+export function planRequestFor(
+  s: Pick<AppStore, "pendingPermissions"> & TabState,
+  sessionId: string | null,
+): PermissionRequestPayload | null {
+  if (!sessionId) return null;
+  const request = s.pendingPermissions[sessionId];
+  return request && isPlanTabRequest(request, isOpenSideChat(s, sessionId))
+    ? request
+    : null;
+}
+
+// `permissionsForSession`, less the one the Plan tab answers: what the
+// composer's permission prompt steps through.
+export function promptPermissionsForSession(
+  s: Pick<AppStore, "pendingPermissions"> & TabState,
+  sessionId: string,
+): PermissionRequestPayload[] {
+  const plan = planRequestFor(s, sessionId);
+  return permissionsForSession(s.pendingPermissions, sessionId).filter(
+    (p) => p !== plan,
+  );
+}
+
 export interface PermissionSlice {
   // Per-conversation Ask/Bypass permission choice — see the module doc
   // comment above. Missing entry means "ask" (the default).
@@ -69,8 +95,17 @@ export interface PermissionSlice {
   // `LeftBar.tsx`), same shape as `chat://generating` — one listener total,
   // not one per project, since the backend event itself carries `sessionId`.
   pendingPermissions: Record<string, PermissionRequestPayload>;
+  // Also opens the chat's Plan tab for a plan approval (`planRequestFor`).
   addPendingPermission: (payload: PermissionRequestPayload) => void;
   resolvePendingPermission: (id: string) => void;
+  // Answers a pending request: drops it at once (optimistic, no flicker
+  // waiting on `permission://resolved`), then tells the backend. `feedback`
+  // goes with a rejected plan. Rejects if the backend no longer has it.
+  answerPermission: (
+    id: string,
+    approved: boolean,
+    feedback?: string,
+  ) => Promise<void>;
   // Persists the choice (in memory here, and to `conversations.
   // permission_mode` via `set_permission_mode`, which also flips the
   // backend's in-memory enforcement flag) — see the module doc comment.
@@ -99,13 +134,18 @@ export const permissionSlice: StateCreator<
   permissionMode: {},
   pendingPermissions: {},
 
-  addPendingPermission: (payload) =>
+  addPendingPermission: (payload) => {
     set((s) => ({
       pendingPermissions: {
         ...s.pendingPermissions,
         [payload.sessionId]: payload,
       },
-    })),
+    }));
+    // A plan to approve opens its chat's Plan tab, which answers it.
+    if (planRequestFor(get(), payload.sessionId)?.id === payload.id) {
+      get().openPlanTab(payload.sessionId);
+    }
+  },
 
   resolvePendingPermission: (id) =>
     set((s) => {
@@ -117,6 +157,11 @@ export const permissionSlice: StateCreator<
       delete pendingPermissions[entry[0]];
       return { pendingPermissions };
     }),
+
+  answerPermission: async (id, approved, feedback) => {
+    get().resolvePendingPermission(id);
+    await api.respondPermission(id, approved, feedback);
+  },
 
   setPermissionMode: (sessionId, mode) => {
     set((s) => ({

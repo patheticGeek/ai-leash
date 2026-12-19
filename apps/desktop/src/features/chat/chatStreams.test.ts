@@ -46,6 +46,7 @@ const {
   chatStreamState,
   peekChatStream,
   retainChatStream,
+  setChatStreamEntries,
   startNewThreadStream,
   whenChatStreamListening,
 } = await import("./chatStreams");
@@ -97,6 +98,59 @@ describe("chatStreams", () => {
     await whenChatStreamListening("c");
     expect(chatStreamState("c").historyLoaded).toBe(true);
     expect(loadConversationHistory).not.toHaveBeenCalled();
+    release();
+    await tick();
+  });
+});
+
+describe("a chat's plans", () => {
+  it("follow its plan events, and a cleared transcript takes them", async () => {
+    const release = retainChatStream("p", { start: true });
+    await whenChatStreamListening("p");
+    emit("chat://p/plan", {
+      planId: "todos",
+      plan: {
+        kind: "items",
+        entries: [{ content: "Fix it", status: "in_progress" }],
+      },
+    });
+    emit("chat://p/plan", {
+      planId: "plan",
+      plan: { kind: "text", text: "# Plan", approval: "pending" },
+    });
+    expect(chatStreamState("p").plans.todo?.entries).toHaveLength(1);
+    expect(chatStreamState("p").plans.proposal?.approval).toBe("pending");
+    emit("chat://p/plan", { planId: "todos", plan: null });
+    expect(chatStreamState("p").plans.todo).toBeNull();
+    await tick();
+    setChatStreamEntries("p", []);
+    expect(chatStreamState("p").plans.proposal).toBeNull();
+    release();
+    await tick();
+  });
+
+  it("are rebuilt from the saved transcript", async () => {
+    loadConversationHistory.mockResolvedValueOnce([
+      {
+        id: 1,
+        role: "plan",
+        content: JSON.stringify({
+          planId: "todos",
+          plan: {
+            kind: "items",
+            entries: [{ content: "Fix it", status: "pending" }],
+          },
+        }),
+        toolCalls: null,
+        createdAt: 1,
+        durationSeconds: null,
+        attachments: [],
+      },
+    ] as never);
+    const release = retainChatStream("q", { start: true });
+    await whenChatStreamListening("q");
+    await tick();
+    expect(chatStreamState("q").plans.todo?.entries[0]?.content).toBe("Fix it");
     release();
     await tick();
   });

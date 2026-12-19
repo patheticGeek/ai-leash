@@ -924,7 +924,8 @@ export class ClaudeEngineSession implements EngineSession {
    * permission request whose description is the plan. Approving returns
    * Claude Code to the mode it was in before plan mode, not to our level
    * (`claude-interactions.md` §4), so the level is re-asserted once the
-   * call finishes.
+   * call finishes. A rejection goes back as the deny message, with the
+   * user's feedback when they gave some, and Claude revises the plan.
    */
   private async approvePlan(
     input: Record<string, unknown>,
@@ -939,8 +940,8 @@ export class ClaudeEngineSession implements EngineSession {
         approval,
       });
     show("pending");
-    const decision = await untilAborted(
-      this.host.requestPermission({
+    const answer = await untilAborted(
+      this.host.askPermission({
         title: "Approve this plan?",
         ...(plan ? { description: plan } : {}),
         ...(options.toolUseID ? { toolCallId: options.toolUseID } : {}),
@@ -953,6 +954,7 @@ export class ClaudeEngineSession implements EngineSession {
       }),
       options.signal,
     );
+    const decision = answer?.decision;
     const approved = decision === "allow_once" || decision === "allow_always";
     show(approved ? "approved" : "rejected");
     if (approved) {
@@ -965,7 +967,12 @@ export class ClaudeEngineSession implements EngineSession {
         message: "The user dismissed the plan.",
         interrupt: true,
       });
-    return { behavior: "deny", message: "The user didn't approve this plan." };
+    return {
+      behavior: "deny",
+      message: answer?.feedback
+        ? `The user didn't approve this plan. Their feedback: ${answer.feedback}`
+        : "The user didn't approve this plan.",
+    };
   }
 
   /** After an approved plan: our agent mode and level again. */

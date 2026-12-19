@@ -49,6 +49,14 @@ export const HISTORY_FORK_METHOD = extMethod("history/fork");
 export const PLAN_APPROVAL_FIELD = "planApproval";
 
 /**
+ * A field a client may set under `_meta["sh.pgd.ai-leash"]` on the selected
+ * outcome of a `session/request_permission` response: `feedback`, the
+ * user's words with their answer (why a plan was rejected, what to change).
+ * Engines pass it on to the vendor (`PermissionAnswer.feedback`).
+ */
+export const PERMISSION_FEEDBACK_FIELD = "feedback";
+
+/**
  * Fields a client may set under `_meta["sh.pgd.ai-leash"]` on `session/new`
  * (and `session/resume`, for `systemPromptIncludes`):
  *

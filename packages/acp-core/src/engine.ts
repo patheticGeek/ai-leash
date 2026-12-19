@@ -213,6 +213,11 @@ export interface SessionHost {
   emit(event: LeashEvent): void;
   /** Ask the user. Never resolves to an approval the user didn't give. */
   requestPermission(ask: PermissionAsk): Promise<PermissionDecision>;
+  /**
+   * `requestPermission`, with what the user said alongside their answer
+   * (`PermissionAnswer.feedback`, e.g. why a plan was rejected).
+   */
+  askPermission(ask: PermissionAsk): Promise<PermissionAnswer>;
   /** Ask the user to fill in a form (ACP `elicitation/create`). */
   elicit(ask: ElicitationAsk): Promise<ElicitationAnswer>;
   /**
@@ -593,3 +598,14 @@ export type PermissionDecision =
   | "reject"
   /** The client dismissed the request (e.g. the turn was cancelled). */
   | "cancelled";
+
+/** A permission decision and what the user said with it. */
+export interface PermissionAnswer {
+  decision: PermissionDecision;
+  /**
+   * The user's own words with the answer, when the client sent any under
+   * our namespace (`PERMISSION_FEEDBACK_FIELD`): what to change in a
+   * rejected plan.
+   */
+  feedback?: string;
+}

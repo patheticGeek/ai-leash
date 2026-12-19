@@ -10,7 +10,11 @@ import {
   truncateLines,
 } from "../../../../lib/promptKeys";
 import type { PermissionRequestPayload } from "../../../../lib/tauriApi";
-import { permissionsForSession, useAppStore } from "../../../../store";
+import {
+  permissionsForSession,
+  planRequestFor,
+  useAppStore,
+} from "../../../../store";
 import { CodeBlock } from "../../../../ui/CodeBlock";
 import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
 import PromptCard, { ButtonKbd } from "./PromptCard";
@@ -28,6 +32,9 @@ const KIND_HEADING: Record<PermissionRequestPayload["kind"], string> = {
   shell: "Wants to run a command",
   edit: "Wants to edit a file",
   acp: "Wants to use a tool",
+  // Shown here only where no Plan tab answers it (a side chat, a
+  // sub-agent): see `isPlanTabRequest`.
+  plan: "Wants to start on a plan",
 };
 
 // A long command or diff shows this many lines until "Show all".
@@ -58,7 +65,13 @@ export default function PermissionPrompt({
 }: PermissionPromptProps) {
   const projectId = request.parentSessionId ?? request.sessionId;
   const pending = useAppStore((s) => s.pendingPermissions);
-  const all = permissionsForSession(pending, projectId);
+  // A plan approval its Plan tab answers isn't stepped through here.
+  const planRequestId = useAppStore(
+    (s) => planRequestFor(s, projectId)?.id ?? null,
+  );
+  const all = permissionsForSession(pending, projectId).filter(
+    (r) => r.id !== planRequestId,
+  );
   const queue = all.length > 0 ? all : [request];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const index = currentPromptIndex(
