@@ -67,9 +67,10 @@ fn hydrate_in_memory(state: &AppState, session_id: &str, messages: &[PersistedMe
             // provider's chat API understands. A conversation that
             // switches off ACP later must not have one leak in from
             // before the switch.
-            // Nor are "status" rows (an ACP agent's status lines, see
-            // `acp/mapping.rs`): they were never part of the model's reply.
-            .filter(|m| m.role != "thinking" && m.role != "status")
+            // Nor are "status" and "plan" rows (an ACP agent's status
+            // lines and plans, see `acp/mapping.rs`): they were never part
+            // of the model's reply.
+            .filter(|m| !matches!(m.role.as_str(), "thinking" | "status" | "plan"))
             .map(|m| ChatMessage {
                 // A board note (`board::messaging`) is context the model
                 // should see, so it goes over as a user message.

@@ -10,7 +10,6 @@ use rusqlite::params;
 
 pub struct PendingRateLimit {
     pub reset_at_ms: i64,
-    pub kind: Option<String>,
     pub message: String,
     /// `None` = not answered yet, `Some(true)` = auto-resume armed,
     /// `Some(false)` = declined.
@@ -20,14 +19,13 @@ pub struct PendingRateLimit {
 pub fn get_pending_rate_limit(db: &Db, conversation_id: &str) -> Option<PendingRateLimit> {
     let conn = db.0.lock().unwrap();
     conn.query_row(
-        "SELECT reset_at_ms, kind, message, armed FROM rate_limits WHERE conversation_id = ?1",
+        "SELECT reset_at_ms, message, armed FROM rate_limits WHERE conversation_id = ?1",
         params![conversation_id],
         |row| {
             Ok(PendingRateLimit {
                 reset_at_ms: row.get(0)?,
-                kind: row.get(1)?,
-                message: row.get(2)?,
-                armed: row.get(3)?,
+                message: row.get(1)?,
+                armed: row.get(2)?,
             })
         },
     )
@@ -35,20 +33,16 @@ pub fn get_pending_rate_limit(db: &Db, conversation_id: &str) -> Option<PendingR
 }
 
 /// Records a freshly hit limit, replacing any earlier one and its answer.
-pub fn set_pending_rate_limit(
-    db: &Db,
-    conversation_id: &str,
-    reset_at_ms: i64,
-    kind: Option<&str>,
-    message: &str,
-) {
+/// (The table's `kind` column, the agent's name for the limit's window, is
+/// no longer read: the agent's `message` names the limit.)
+pub fn set_pending_rate_limit(db: &Db, conversation_id: &str, reset_at_ms: i64, message: &str) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
         "INSERT INTO rate_limits (conversation_id, reset_at_ms, kind, message, armed)
-         VALUES (?1, ?2, ?3, ?4, NULL)
+         VALUES (?1, ?2, NULL, ?3, NULL)
          ON CONFLICT(conversation_id) DO UPDATE
-         SET reset_at_ms = ?2, kind = ?3, message = ?4, armed = NULL",
-        params![conversation_id, reset_at_ms, kind, message],
+         SET reset_at_ms = ?2, kind = NULL, message = ?3, armed = NULL",
+        params![conversation_id, reset_at_ms, message],
     );
 }
 

@@ -1,0 +1,120 @@
+// Generated from the Rust shapes in `src-tauri/src/chat/events.rs` (and
+// the few it names elsewhere) by its `generated_types_are_current` test.
+// Don't edit: change the Rust and run
+// `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
+
+/**
+ * `chat://{id}/tool_call`: a tool call started. `name` is the title the
+ * row shows: a native tool's name, or an ACP agent's own title for the
+ * call ("Read src/a.rs").
+ */
+export type ToolCallEvent = { id: string | null, name: string, arguments: unknown, 
+/**
+ * ACP's tool kind (`read`, `edit`, `execute`, …); `null` for native
+ * tools, whose `name` says what they are.
+ */
+kind: string | null, 
+/**
+ * The files the call is about (ACP `locations`), absolute.
+ */
+locations: Array<string>, };
+
+/**
+ * `chat://{id}/tool_call_update`: an ACP agent told us more about a call
+ * it already started (a proper title, its input, where it works). Only
+ * what changed is set.
+ */
+export type ToolCallUpdateEvent = { id: string, name?: string, arguments?: unknown, kind?: string, locations?: Array<string>, };
+
+/**
+ * `chat://{id}/tool_result`: a call finished. A result starting `Error:`
+ * is a failure.
+ */
+export type ToolResultEvent = { id: string | null, result: string, };
+
+/**
+ * `chat://{id}/plan`: the agent's plan changed. `plan: null` removes it.
+ * Also what a `plan` transcript row holds (as JSON), so a reload shows
+ * the same.
+ */
+export type PlanEvent = { planId: string, plan: Plan | null, };
+
+/**
+ * A plan, in one of its two kinds.
+ */
+export type Plan = { "kind": "items", entries: Array<PlanItem>, } | { "kind": "text", text: string, approval: PlanApproval | null, };
+
+export type PlanItem = { content: string, status: PlanItemStatus, };
+
+export type PlanItemStatus = "pending" | "in_progress" | "completed" | "cancelled";
+
+export type PlanApproval = "pending" | "approved" | "rejected";
+
+/**
+ * `chat://{id}/usage` (and `get_context_usage`).
+ */
+export type ContextUsage = { promptTokens: number, completionTokens: number, 
+/**
+ * The context window it's measured against, when the backend reports
+ * one (ACP does; the native loop leaves it to the model list).
+ */
+contextLength?: number, 
+/**
+ * The session's cumulative cost so far, when an ACP agent reports one
+ * (`usage_update.cost`). An estimate from the agent, in its currency.
+ */
+cost?: UsageCost, };
+
+/**
+ * ACP `usage_update.cost`: a cumulative amount in an ISO 4217 currency.
+ */
+export type UsageCost = { amount: number, currency: string, };
+
+/**
+ * `chat://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
+ * usage limit, whichever agent it is. `message` is the agent's own words
+ * for it (they name the limit), `reset_at` epoch millis.
+ */
+export type RateLimitResume = { message: string, resetAt: number, armed: boolean, };
+
+/**
+ * `permission://request`: a tool call waiting on the user.
+ */
+export type PermissionRequest = { id: string, 
+/**
+ * Which project (or sub-agent — see `permissionForSession` in
+ * `store.ts`) this came from, so the frontend can route the popover to
+ * the right `ChatPanel` and glow the right sidebar row instead of
+ * showing one global modal for every project at once.
+ */
+sessionId: string, 
+/**
+ * The top-level conversation `session_id` was spawned by, when it's a
+ * sub-agent — a sub-agent has no textarea of its own, so its request is
+ * shown above (and glows the sidebar row of) this conversation instead.
+ * Resolved here, backend-side, because the frontend can't reliably: it
+ * only hears a conversation's `subtask_start` while that conversation
+ * is the one mounted.
+ */
+parentSessionId: string | null, kind: PermissionKind, title: string, detail: string, 
+/**
+ * Why the agent wants this, when it said (an ACP tool call's own text
+ * next to its command); shown as a muted line under the detail.
+ */
+reason?: string, };
+
+/**
+ * What a permission prompt is about, which decides how its `detail`
+ * shows: a shell command, a file change (a unified diff), or anything else
+ * an ACP agent asks about (plain text).
+ */
+export type PermissionKind = "shell" | "edit" | "acp";
+
+/**
+ * `elicitation://request`: a form an agent wants filled in. `schema` is
+ * the request's `requestedSchema` passed through as-is (it already
+ * serializes to the JSON Schema subset the wire format defines), so the
+ * frontend types it once (`ElicitationSchema` in `tauriApi.ts`) instead of
+ * us mirroring every property kind in a second Rust struct.
+ */
+export type ElicitationRequest = { id: string, sessionId: string, message: string, schema: unknown, };

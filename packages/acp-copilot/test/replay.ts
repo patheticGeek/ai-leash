@@ -82,6 +82,9 @@ export class ReplaySession implements CopilotSessionLike {
 
   readonly permissionModeResult = { success: true, mode: "manual" };
 
+  /** What `rpc.plan.readSqlTodos` returns, read by read. */
+  todoReads: { id?: string; title?: string; status?: string }[][] = [];
+
   /** `setModel` calls, in order. */
   readonly modelCalls: { model: string; reasoningEffort?: string }[] = [];
   /** What `importConversation` got. */
@@ -114,6 +117,15 @@ export class ReplaySession implements CopilotSessionLike {
       importConversation: async ({ events }: { events: unknown[] }) => {
         this.imported.push(events);
       },
+    },
+    plan: {
+      // Each read returns the next list (the last one again once used up).
+      readSqlTodos: async () => ({
+        rows:
+          (this.todoReads.length > 1
+            ? this.todoReads.shift()
+            : this.todoReads[0]) ?? [],
+      }),
     },
     mode: {
       get: async () => this.agentMode,

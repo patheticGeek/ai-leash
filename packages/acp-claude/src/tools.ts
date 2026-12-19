@@ -2,6 +2,40 @@ import { isAbsolute, relative } from "node:path";
 import type { ToolKind, ToolOutput } from "@ai-leash/acp-core";
 import { createTwoFilesPatch } from "diff";
 
+/**
+ * Claude Code's task tools: its to-do list since `TodoWrite` was replaced
+ * (2.1.x: asking for `TodoWrite` gets these). They aren't in the default
+ * tool set, only when named in `allowedTools` (probed on 2.1.352), so the
+ * engine always names them. `TaskCreate` adds a task, `TaskUpdate` changes
+ * or deletes one by id, `TaskList`/`TaskGet` read the list
+ * (`sdk-tools.d.ts`).
+ */
+export const TASK_TOOLS: readonly string[] = [
+  "TaskCreate",
+  "TaskUpdate",
+  "TaskList",
+  "TaskGet",
+];
+
+/**
+ * The root agent's tools that are the plan rather than steps of the work:
+ * the to-do list (`TODO_PLAN_ID`: `TodoWrite` on older Claude Code, the
+ * `TASK_TOOLS` now) and `ExitPlanMode` (the plan-mode proposal,
+ * `PROPOSAL_PLAN_ID`, approved through a permission request). Their calls
+ * are never shown as tool calls.
+ */
+export const PLAN_TOOLS: ReadonlySet<string> = new Set([
+  "TodoWrite",
+  ...TASK_TOOLS,
+  "ExitPlanMode",
+]);
+
+/** The to-do list's plan id: each change sends the whole list again. */
+export const TODO_PLAN_ID = "todos";
+
+/** The plan-mode proposal's plan id: each `ExitPlanMode` replaces it. */
+export const PROPOSAL_PLAN_ID = "plan";
+
 export interface ToolDescription {
   title: string;
   kind: ToolKind;
@@ -124,12 +158,24 @@ export function describeTool(
         kind: "search",
       };
     }
+    // A sub-agent's own to-do list (the root agent's is the plan).
     case "TodoWrite":
+    case "TaskUpdate":
       return { title: "Update the to-do list", kind: "think" };
+    case "TaskCreate": {
+      const subject = str(input, "subject");
+      return {
+        title: subject ? `Add to the to-do list: ${subject}` : "Add a to-do",
+        kind: "think",
+      };
+    }
+    case "TaskList":
+    case "TaskGet":
+      return { title: "Read the to-do list", kind: "think" };
     // The question itself arrives as an `elicitation/create` form.
     case "AskUserQuestion":
       return { title: "Ask you a question", kind: "other" };
-    // Its approval arrives as a permission request, the plan as `plan_update`.
+    // A sub-agent's; the root agent's is the plan (`PLAN_TOOLS`).
     case "ExitPlanMode":
       return { title: "Present the plan", kind: "switch_mode" };
     case "EnterPlanMode":

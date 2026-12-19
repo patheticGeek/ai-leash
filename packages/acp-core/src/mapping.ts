@@ -10,7 +10,7 @@ import type {
   ToolKind,
   ToolOutput,
 } from "./engine.js";
-import { EXT_NAMESPACE } from "./extension.js";
+import { EXT_NAMESPACE, PLAN_APPROVAL_FIELD } from "./extension.js";
 
 interface ToolState {
   title: string;
@@ -191,15 +191,26 @@ export class SessionMapper {
           {
             sessionUpdate: "plan_update",
             plan:
-              e.entries !== undefined
+              "entries" in e
                 ? { type: "items", planId: e.planId, entries: e.entries }
                 : {
                     type: "markdown",
                     planId: e.planId,
-                    content: e.markdown ?? "",
+                    content: e.markdown,
+                    ...(e.approval
+                      ? {
+                          _meta: {
+                            [EXT_NAMESPACE]: {
+                              [PLAN_APPROVAL_FIELD]: e.approval,
+                            },
+                          },
+                        }
+                      : {}),
                   },
           },
         ];
+      case "plan_removed":
+        return [{ sessionUpdate: "plan_removed", planId: e.planId }];
       case "compaction":
         return [
           {
@@ -330,7 +341,7 @@ export class SessionMapper {
       case "plan":
         // v1 plans are checklists only; a Markdown plan has no v1 shape.
         // and has no `cancelled` status: cancelled items are left out.
-        return e.entries !== undefined
+        return "entries" in e
           ? [
               {
                 sessionUpdate: "plan",
@@ -340,6 +351,9 @@ export class SessionMapper {
               },
             ]
           : [];
+      case "plan_removed":
+        // v1 has one plan per session; an empty one clears it.
+        return [{ sessionUpdate: "plan", entries: [] }];
       case "notice":
       case "usage":
       case "user_message":

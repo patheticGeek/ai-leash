@@ -1,10 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Icon, type IconColor } from "@astryxdesign/core/Icon";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Eye } from "lucide-react";
+import {
+  Circle,
+  CircleCheck,
+  CircleDot,
+  CircleSlash,
+  Eye,
+  type LucideIcon,
+} from "lucide-react";
 import { isToolError } from "../../../../lib/chatEntries";
+import type {
+  Plan,
+  PlanItemStatus,
+} from "../../../../lib/generated/chatEvents";
 import { useAppStore } from "../../../../store";
 import { CodeBlock } from "../../../../ui/CodeBlock";
+import Markdown from "../../../../ui/Markdown";
 import type { PanelEntry } from "../../chatStreams";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
@@ -62,5 +75,39 @@ export function ToolDetail({
         />
       )}
     </VStack>
+  );
+}
+
+const ITEM_ICON: Record<
+  PlanItemStatus,
+  { icon: LucideIcon; color: IconColor }
+> = {
+  pending: { icon: Circle, color: "tertiary" },
+  in_progress: { icon: CircleDot, color: "accent" },
+  completed: { icon: CircleCheck, color: "success" },
+  cancelled: { icon: CircleSlash, color: "tertiary" },
+};
+
+// A plan row's expanded detail: its checklist, one item per line with its
+// status as the icon, or the proposal's text.
+export function PlanDetail({ plan }: { plan: Plan }) {
+  if (plan.kind === "text") return <Markdown content={plan.text} />;
+  return (
+    <List density="compact" edge="flush">
+      {plan.entries.map((item, i) => (
+        <ListItem
+          // biome-ignore lint/suspicious/noArrayIndexKey: items have no id, and a list is replaced whole
+          key={i}
+          label={item.content}
+          startContent={
+            <Icon
+              icon={ITEM_ICON[item.status].icon}
+              color={ITEM_ICON[item.status].color}
+              size="sm"
+            />
+          }
+        />
+      ))}
+    </List>
   );
 }

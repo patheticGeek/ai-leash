@@ -63,7 +63,17 @@ import {
   toAsk,
 } from "./permissions.js";
 import { type CopilotSettings, DEFAULT_SETTINGS } from "./settings.js";
-import { describeTool, TURN_END_TOOLS } from "./tools.js";
+import {
+  describeTool,
+  onlyTodoSql,
+  PLAN_TOOLS,
+  PROPOSAL_PLAN_ID,
+  type SqlTodo,
+  sqlTodoEntries,
+  TODO_PLAN_ID,
+  TURN_END_TOOLS,
+  todoEntries,
+} from "./tools.js";
 
 /** The parts of `CopilotSession` the engine uses (a fake stands in for tests). */
 export interface CopilotSessionLike {
@@ -91,6 +101,9 @@ export interface CopilotSessionLike {
     };
     history: {
       importConversation(params: { events: ImportEvent[] }): Promise<void>;
+    };
+    plan: {
+      readSqlTodos(): Promise<{ rows: SqlTodo[] }>;
     };
     mode: {
       get(): Promise<AgentMode>;
@@ -338,10 +351,26 @@ interface Turn {
   /** Message/reasoning ids that streamed deltas, and what they streamed. */
   streamed: Map<string, string>;
   finish(end: TurnEnd): void;
+  /** `finish` is on its way: later events aren't this turn's. */
+  ended?: boolean;
+  /**
+   * Started while a cancelled turn's tail was still running (`stale`):
+   * its events are dropped until this turn's own user message, or the
+   * tail's `session.idle`.
+   */
+  waitStart?: boolean;
 }
 
 export class CopilotEngineSession implements EngineSession {
   private session!: CopilotSessionLike;
+  /** The to-do table read in flight (`todosChanged`), and the last list sent. */
+  private todoRead: Promise<void> = Promise.resolve();
+  private sqlTodos = "[]";
+  /**
+   * A cancelled turn ended before the SDK's `session.idle` (see
+   * `assistant.idle`): the SDK may still be running its tail.
+   */
+  private stale = false;
   private level: PermissionLevel;
   private turn?: Turn;
   /** Calls not shown as tool calls (turn-end markers). */
@@ -534,6 +563,7 @@ export class CopilotEngineSession implements EngineSession {
       this.turn = {
         buffer: [],
         aborted: false,
+        ...(this.stale ? { waitStart: true } : {}),
         streamed: new Map(),
         finish: (end) => {
           this.turn = undefined;
@@ -641,10 +671,11 @@ export class CopilotEngineSession implements EngineSession {
   };
 
   /**
-   * Plan approval: a permission request whose description is the plan.
-   * Approving continues interactively (never autopilot unless the setting
-   * allows it); rejecting sends no feedback, and the model revises the plan
-   * and asks again (probed).
+   * Plan approval: a permission request whose description is the plan, and
+   * the plan's approval state once the user answers (it was shown pending
+   * on `exit_plan_mode.requested`). Approving continues interactively
+   * (never autopilot unless the setting allows it); rejecting sends no
+   * feedback, and the model revises the plan and asks again (probed).
    */
   private readonly onExitPlanMode = async (
     req: ExitPlanModeRequest,
@@ -660,8 +691,14 @@ export class CopilotEngineSession implements EngineSession {
         rawInput: { summary: req.summary },
       },
     });
-    if (decision !== "allow_once" && decision !== "allow_always")
-      return { approved: false };
+    const approved = decision === "allow_once" || decision === "allow_always";
+    this.emit({
+      type: "plan",
+      planId: PROPOSAL_PLAN_ID,
+      markdown: req.planContent || req.summary,
+      approval: approved ? "approved" : "rejected",
+    });
+    if (!approved) return { approved: false };
     const allowed = req.actions.filter(
       (a) => a !== "autopilot" || this.settings.autopilot,
     );
@@ -675,8 +712,12 @@ export class CopilotEngineSession implements EngineSession {
 
   /** Every SDK event; only the running turn's are mapped. */
   onEvent(e: SessionEvent): void {
+    const root = !(e as { agentId?: string }).agentId;
     const turn = this.turn;
-    if (!turn) return;
+    if (!turn || turn.ended) {
+      if (root && e.type === "session.idle") this.stale = false;
+      return;
+    }
     if (turn.buffer) {
       turn.buffer.push(e);
       return;
@@ -684,8 +725,66 @@ export class CopilotEngineSession implements EngineSession {
     this.handle(e, turn);
   }
 
+  /** Whether `e` is the tail of a cancelled turn (`Turn.waitStart`). */
+  private staleTail(e: SessionEvent, turn: Turn): boolean {
+    if (!turn.waitStart || (e as { agentId?: string }).agentId) return false;
+    if (e.type === "user.message") {
+      turn.waitStart = false;
+      this.stale = false;
+      return false;
+    }
+    if (e.type === "session.idle") {
+      turn.waitStart = false;
+      this.stale = false;
+    }
+    return true;
+  }
+
   private emit(e: LeashEvent): void {
     this.host.emit(e);
+  }
+
+  /**
+   * `update_todo`'s list as the to-do plan (`todoEntries`). A list with no
+   * checklist items is sent as it was written; an empty one removes it.
+   */
+  private todos(args: unknown): void {
+    const markdown = (args as { todos?: unknown } | undefined)?.todos;
+    if (typeof markdown !== "string") return;
+    if (!markdown.trim()) {
+      this.emit({ type: "plan_removed", planId: TODO_PLAN_ID });
+      return;
+    }
+    const entries = todoEntries(markdown);
+    this.emit(
+      entries.length
+        ? { type: "plan", planId: TODO_PLAN_ID, entries }
+        : { type: "plan", planId: TODO_PLAN_ID, markdown: markdown.trim() },
+    );
+  }
+
+  /**
+   * `session.todos_changed` is a bare signal (it fires in pairs): read the
+   * table and send the list when it changed. Reads run one at a time.
+   */
+  private todosChanged(): void {
+    this.todoRead = this.todoRead
+      .then(() => this.session.rpc.plan.readSqlTodos())
+      .then(
+        ({ rows }) => {
+          const entries = sqlTodoEntries(rows ?? []);
+          const key = JSON.stringify(entries);
+          if (key === this.sqlTodos) return;
+          const had = this.sqlTodos !== "[]";
+          this.sqlTodos = key;
+          if (entries.length)
+            this.emit({ type: "plan", planId: TODO_PLAN_ID, entries });
+          else if (had)
+            this.emit({ type: "plan_removed", planId: TODO_PLAN_ID });
+        },
+        // No session database: no list.
+        () => {},
+      );
   }
 
   /** A sub-agent's key: its `agentId`, bound to a start that had none. */
@@ -705,6 +804,7 @@ export class CopilotEngineSession implements EngineSession {
   }
 
   private handle(e: SessionEvent, turn: Turn): void {
+    if (turn.ended || this.staleTail(e, turn)) return;
     const agentId = (e as { agentId?: string }).agentId;
     const agent = agentId ? this.agentKey(agentId) : "";
     switch (e.type) {
@@ -738,8 +838,21 @@ export class CopilotEngineSession implements EngineSession {
           this.hidden.add(d.toolCallId);
           break;
         }
-        if (!agent && d.toolName === "exit_plan_mode")
-          this.planCall = d.toolCallId;
+        if (
+          !agent &&
+          d.toolName === "sql" &&
+          onlyTodoSql((d.arguments as { query?: unknown } | undefined)?.query)
+        ) {
+          // The list itself follows from `session.todos_changed`.
+          this.hidden.add(d.toolCallId);
+          break;
+        }
+        if (!agent && PLAN_TOOLS.has(d.toolName)) {
+          this.hidden.add(d.toolCallId);
+          if (d.toolName === "exit_plan_mode") this.planCall = d.toolCallId;
+          else this.todos(d.arguments);
+          break;
+        }
         if (!agent && d.toolName === "ask_user") this.askCall = d.toolCallId;
         const t = describeTool(d, this.setup.cwd);
         this.open.set(d.toolCallId, agent);
@@ -776,9 +889,9 @@ export class CopilotEngineSession implements EngineSession {
         break;
       case "tool.execution_complete": {
         const d = e.data;
-        if (this.hidden.delete(d.toolCallId)) break;
         if (this.planCall === d.toolCallId) this.planCall = undefined;
         if (this.askCall === d.toolCallId) this.askCall = undefined;
+        if (this.hidden.delete(d.toolCallId)) break;
         const files = this.writes.get(d.toolCallId);
         const printed = this.shellText.get(d.toolCallId) ?? "";
         this.writes.delete(d.toolCallId);
@@ -867,12 +980,13 @@ export class CopilotEngineSession implements EngineSession {
         });
         break;
       case "exit_plan_mode.requested":
+        // The decision follows from `onExitPlanMode`.
         if (agent) break;
         this.emit({
           type: "plan",
-          // One plan per session: each request replaces the last.
-          planId: "plan",
+          planId: PROPOSAL_PLAN_ID,
           markdown: e.data.planContent || e.data.summary,
+          approval: "pending",
         });
         break;
       case "session.mode_changed":
@@ -937,22 +1051,45 @@ export class CopilotEngineSession implements EngineSession {
       case "abort":
         if (!agent) turn.aborted = true;
         break;
+      case "session.todos_changed":
+        this.todosChanged();
+        break;
+      // After an abort the SDK says `assistant.idle {aborted}` at once, but
+      // holds `session.idle` while a background shell runs: when it ends,
+      // the model is told and answers, and only then is the session idle
+      // (probed on 2.0.15; a dev server would hold it forever). The turn is
+      // cancelled at the first; what follows is dropped (`stale`).
+      case "assistant.idle":
+        if (!agent && (e.data as { aborted?: boolean }).aborted) {
+          if (!this.endTurn(turn, true)) break;
+          this.stale = true;
+        }
+        break;
       case "session.idle":
         if (agent) break;
-        this.closeRejected();
-        turn.finish(
-          turn.aborted || e.data.aborted
-            ? { stopReason: "cancelled" }
-            : turn.error
-              ? {
-                  stopReason: "error",
-                  message: turn.error,
-                  ...(turn.errorData ? { data: turn.errorData } : {}),
-                }
-              : { stopReason: "end_turn" },
-        );
+        this.endTurn(turn, e.data.aborted);
         break;
     }
+  }
+
+  /** Ends the turn once; false when it had already ended. */
+  private endTurn(turn: Turn, aborted?: boolean): boolean {
+    if (turn.ended) return false;
+    turn.ended = true;
+    this.closeRejected();
+    const end: TurnEnd =
+      turn.aborted || aborted
+        ? { stopReason: "cancelled" }
+        : turn.error
+          ? {
+              stopReason: "error",
+              message: turn.error,
+              ...(turn.errorData ? { data: turn.errorData } : {}),
+            }
+          : { stopReason: "end_turn" };
+    // A to-do list read still in flight goes out before the turn ends.
+    void this.todoRead.then(() => turn.finish(end));
+    return true;
   }
 
   /** The key a sub-agent started without an `agentId` got. */
@@ -1055,6 +1192,8 @@ function toolOutput(
   }
   const r = d.result;
   if (d.fileEdits?.length) {
+    // The diff is the result. The SDK's `content` only restates it for the
+    // model ("Created file … with N characters"), so it isn't repeated.
     const patch = r?.detailedContent?.trim();
     return [
       {
@@ -1071,7 +1210,6 @@ function toolOutput(
         ...(patch?.startsWith("diff --git") ? { patch } : {}),
         ...(files?.length ? { files } : {}),
       },
-      ...(r?.content ? [{ type: "text" as const, text: r.content }] : []),
     ];
   }
   const exit = r?.contents?.find((c) => c.type === "shell_exit");

@@ -10,17 +10,19 @@ use std::collections::BTreeMap;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
-/// Payload of `elicitation://request`. `schema` is the request's
-/// `requestedSchema` passed through as-is (it already serializes to the JSON
-/// Schema subset the wire format defines), so the frontend types it once
-/// (`ElicitationSchema` in `tauriApi.ts`) instead of us mirroring every
-/// property kind in a second Rust struct.
+/// `elicitation://request`: a form an agent wants filled in. `schema` is
+/// the request's `requestedSchema` passed through as-is (it already
+/// serializes to the JSON Schema subset the wire format defines), so the
+/// frontend types it once (`ElicitationSchema` in `tauriApi.ts`) instead of
+/// us mirroring every property kind in a second Rust struct.
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-struct ElicitationRequestPayload {
+pub(crate) struct ElicitationRequest {
     id: String,
     session_id: String,
     message: String,
+    #[cfg_attr(test, ts(type = "unknown"))]
     schema: serde_json::Value,
 }
 
@@ -103,7 +105,7 @@ async fn ask(
     crate::notifications::on_ask(app, session_id);
     let _ = app.emit(
         "elicitation://request",
-        ElicitationRequestPayload {
+        ElicitationRequest {
             id,
             session_id: session_id.to_string(),
             message,

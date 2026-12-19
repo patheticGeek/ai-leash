@@ -498,7 +498,13 @@ noted; the full comparison is in
   `subagent_update`, and **notices** with Copilot's category in
   `_meta["sh.pgd.ai-leash"].infoType`. Copilot's feature-flag line,
   its "Operation cancelled by user" echo and the created-file path line
-  are left out.
+  are left out. The **to-do list** is the session database's `todos`
+  table (Copilot writes it with its `sql` tool and signals each write
+  with `session.todos_changed`), sent as `plan_update` items; `sql` calls
+  that only touch the to-do tables are hidden.
+- **Stop** ends the turn at once even with a background shell running
+  (Copilot holds its own idle until the shell ends); what Copilot does
+  after the abort stays out of the next turn.
 - **A denied permission** ends the turn as cancelled, with the call closed
   once as rejected.
 - **Usage limits** end the turn with `errorKind: "rate_limit"` error data,
@@ -561,6 +567,14 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 - **Questions** (`AskUserQuestion`) as one form, **plans** as
   `plan_update` plus an approval, **sub-agents** as `subagent_update`,
   background shells and compaction as notices and compaction entries.
+- **The to-do list** as `plan_update` items. Claude Code's to-do tools
+  (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`; `TodoWrite` on older
+  versions) are only offered when named in `allowedTools`, so the adapter
+  always names them and rebuilds the list from their results; their calls,
+  and the `ToolSearch` that loads them, are hidden. `claude-agent-acp`
+  (0.113.0) maps the same tools but starts Claude Code with the default
+  tool preset, which doesn't offer them, so through it Claude has no
+  to-do list.
 - **Cost** as an estimate on `usage_update.cost`, per-model token usage on
   the ledger, the context gauge, and Claude Code's usage limits as
   `quota/status_update`. A refused turn carries `errorKind: "rate_limit"`
@@ -651,15 +665,18 @@ otherwise; v1 agents get a v1 `session/new` as before.
 #### How an external agent's updates show in the chat
 
 AI Leash maps what the agent streams onto the transcript by ACP's rules
-alone, the same for every agent:
+alone, the same for every agent, v1 or v2, AI Leash's own adapters or
+anyone else's. Every agent's updates become the same events, in the same
+shapes (see "One shape per event" below); the few rules that exist only for
+older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
 
 - **Reply and thinking text** stream into one message per run. A run ends
   when a tool call or the other kind of text starts, or when the agent's
   `messageId` changes: a new `messageId` is a new message, so two messages
   are never run together.
-- **Status lines.** A text chunk with no `messageId` that arrives while a
-  tool call is still running, such as GitHub Copilot's `Info: <path>` after
-  it creates a file, isn't part of the reply (the model is waiting on the
+- **Status lines** (a v1 workaround). A text chunk with no `messageId`
+  that arrives while a tool call is still running, such as `copilot --acp`'s
+  `Info: <path>` after it creates a file, isn't part of the reply (the model is waiting on the
   tool, not writing). It shows as a **Status** row among the turn's
   tool calls (and folds into **Worked for** with them). An untagged chunk
   while no tool call is running is still reply text; Copilot's end-of-turn
@@ -667,7 +684,9 @@ alone, the same for every agent:
   reply also shows as a Status row naming it.
 - **Tool calls** take their title from later updates too, so a call that
   opens as "Preparing file…" or "Terminal" shows its real title once the
-  agent sends it. A call's output is its `content`, or its `rawOutput` when
+  agent sends it. A call also carries its ACP `kind` and the files it's
+  about (`locations`); the row shows the first file after the title unless
+  the title already names it, and an `.html` file gets a Preview button. A call's output is its `content`, or its `rawOutput` when
   it finished without any (Copilot's file views), rather than "(no output)".
   A failed call shows as an error, with the reason from `rawOutput` when it
   has one.
@@ -675,7 +694,8 @@ alone, the same for every agent:
   short summary of what it did and what's left. How closely it follows that
   is up to the agent: Copilot's autopilot mode ends with its own
   `task_complete` summary, which is sometimes just "Acknowledged."
-- **Copilot's `Task completion` call is hidden.** Autopilot writes its
+- **`copilot --acp`'s `Task completion` call is hidden** (a v1
+  workaround; AI Leash's Copilot adapter never sends it). Autopilot writes its
   real summary, then calls `task_complete` (a bare `Task completion` tool
   call of kind `other` over ACP), then echoes a short line such as "Done.".
   As a tool row it split the reply, so a finished turn folded the summary
@@ -690,25 +710,50 @@ alone, the same for every agent:
   one alone. A tool call is created by the first `tool_call_update` with a
   new id; later ones patch it (an omitted field stays, `null` clears it),
   and `cancelled` ends a call like `completed` and `failed` do.
-- **Plans, notices, compaction and sub-agents** (v2) show as Status rows:
-  a `plan_update` as a checklist each time that plan changes, a `notice` as
-  its title and description, a compaction once it finishes or fails, and a
-  `subagent_update` when the sub-agent starts and when it goes idle.
+- **Plans** show as a **Plan** row among the turn's tool calls, where the
+  agent's plan used to show as a Status row. A to-do list (a v1 `plan`, a
+  v2 `plan_update` with items) is a checklist: the row reads "2 of 5 done"
+  and expands to the items, each with its status as its icon. A proposal (a
+  v2 `plan_update` with Markdown text, such as a plan-mode plan) expands to
+  its text, and the row says where it stands: "Waiting for approval",
+  "Approved" or "Rejected", from the `planApproval` field AI Leash's
+  adapters put in its `_meta`. The approval itself is still asked through
+  the permission prompt. A plan updates its row in place within a turn; a
+  later turn's update starts a new row. `plan_removed` (or an empty v1
+  `plan`) removes this turn's row.
+- **Notices, compaction and sub-agents** (v2) show as Status rows: a
+  `notice` as its title and description, a compaction once it finishes or
+  fails, and a `subagent_update` when the sub-agent starts and when it goes
+  idle.
 
 Under the hood, `acp/mapping.rs`'s `TurnMapper` (with `acp/mapping/v2.rs`
-for v2's updates) turns each `session/update`
-into effects (text, status, tool call, title, arguments, result), which
-`acp/events.rs` applies: DB rows and `chat://{id}/…` events
-(`chunk`, `thinking`, `message_break`, `status`, `tool_call`,
-`tool_call_title`, `tool_call_args`, `tool_result`). A status line is a
-`status` row, never sent to a model as history (`chat::history`) and
-skipped wherever the last reply is read (sub-agent results, the board's
-turn-end update). The mapper forgets running tool calls on each new prompt,
-so a call a cancelled turn never finished doesn't affect the next turn.
-Its tests replay short update sequences in the shapes Copilot and Claude
-Code send. On the frontend, `chatEntries.ts` adds `status` entries
-(`appendStatus`), closes a reply on a break (`breakMessage`), and renames
-calls (`updateToolTitle`).
+for v2's updates and `acp/mapping/v1_workarounds.rs` for the v1-only rules)
+turns each `session/update` into effects (text, status, tool call, tool
+call update, result, plan), which `acp/events.rs` applies: DB rows and
+`chat://{id}/…` events (`chunk`, `thinking`, `message_break`, `status`,
+`tool_call`, `tool_call_update`, `tool_result`, `plan`). A status line is a
+`status` row and a plan a `plan` row (its `PlanEvent` as JSON); neither is
+sent to a model as history (`chat::history`), and both are skipped wherever
+the last reply is read (sub-agent results, the board's turn-end update).
+The mapper forgets running tool calls on each new prompt, so a call a
+cancelled turn never finished doesn't affect the next turn. Its tests
+replay short update sequences in the shapes `copilot --acp`,
+`claude-agent-acp` and AI Leash's v2 adapters send. On the frontend,
+`chatEntries.ts` adds `status` entries (`appendStatus`), closes a reply on
+a break (`breakMessage`), patches calls (`updateToolCall`) and places plans
+(`applyPlan`).
+
+#### One shape per event
+
+The payloads of `chat://{id}/tool_call`, `tool_call_update`, `tool_result`,
+`plan`, `usage` and `rate_limit`, and of `permission://request` and
+`elicitation://request`, are Rust types in `chat/events.rs` (and the few it
+names elsewhere). The frontend's types for them are generated from those
+into `apps/desktop/src/lib/generated/chatEvents.ts` by ts-rs, a test-only
+dependency: the `generated_types_are_current` test fails when the file is
+out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`
+rewrites it. Native turns emit the same tool call and result shapes as ACP
+agents.
 
 A conversation keeps its external agent's session only once something has
 been sent in it. Opening a chat that has no messages yet, such as a
@@ -743,7 +788,10 @@ your answer. A conversation's Ask/Bypass choice is kept, and applies again if
 you switch it to an agent or model without modes.
 
 An external agent uses the same approval prompt when it asks AI Leash for
-permission. When it calls one of AI Leash's own tools over the MCP bridge
+permission. The prompt shows what's being approved: a command, a diff, the
+files a change names, or, for a tool call that says nothing else about
+itself (an MCP tool such as AI Leash's own `shell`), the call's arguments
+as `key: value` lines in the order the agent sent them. When it calls one of AI Leash's own tools over the MCP bridge
 (`create_action`, for instance), AI Leash doesn't prompt again: the agent's
 own mode already decided whether to ask (see
 [Tools and permissions](./tools.md#why-permission-prompts-appear)). Stopping a turn sends a cancellation request to the external
@@ -1461,8 +1509,9 @@ session. Built-in commands take precedence when they have the same name.
 ## Usage limits
 
 When an agent's turn fails because you've hit a usage limit (Claude Code's
-5-hour or weekly limit), the chat shows a warning banner — "Claude 5-hour
-usage limit reached" — with the time the limit resets. By default the
+5-hour or weekly limit, say), the chat shows a warning banner — "Usage limit
+reached" — with the agent's own message (which names the limit) and the time
+it resets. The banner is the same for every agent. By default the
 automatic resume is armed straight away: AI Leash sends a resume message for
 you once the limit has reset, the banner counts down to it ("resuming in
 1:42:07"), and **Don't resume** turns it off for that limit.

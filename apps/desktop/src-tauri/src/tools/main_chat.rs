@@ -452,6 +452,7 @@ mod tests {
                     name: name.into(),
                     arguments: args,
                 },
+                ..Default::default()
             }]),
             ..msg("assistant", content)
         }

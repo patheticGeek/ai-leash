@@ -80,7 +80,7 @@ async fn shell(
         state,
         caller,
         session_id,
-        "shell",
+        super::PermissionKind::Shell,
         if background {
             match bg_terminals::clean_title(args.get("title").and_then(Value::as_str)) {
                 Some(title) => format!("Run in the background: {title}"),
@@ -262,7 +262,7 @@ async fn write_terminal(
         state,
         caller,
         session_id,
-        "shell",
+        super::PermissionKind::Shell,
         format!("Type into background terminal `{}`", term.command),
         input.escape_debug().to_string(),
     )

@@ -187,8 +187,8 @@ export function elicitationFields(
 // One screen of the form: a question, plus — for a choice question — the
 // free-text box that rides along under its options. Agents can't put an
 // "Other" escape hatch inside an enum, so they send it as its own optional
-// string property right after the choice (the Claude adapter's
-// `question_<n>_custom`, for one); shown as a step of its own it reads as an
+// string property right after the choice (`question_<n>_custom` from
+// AI Leash's adapters, for one); shown as a step of its own it reads as an
 // unrelated question. Grouping is purely layout: `other` still has its own
 // name and its own key in the submitted `content`.
 export interface ElicitationStep {

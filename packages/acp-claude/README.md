@@ -37,7 +37,16 @@ The SDK installs the bundled Claude Code as an optional platform package
   always" is remembered for the session only, never written to
   `.claude/settings.local.json`.
 - `AskUserQuestion` as one `elicitation/create` form; plan approval
-  (`ExitPlanMode`) as a plan update plus a permission question.
+  (`ExitPlanMode`) as a plan update plus a permission question, the plan's
+  `_meta` carrying where it stands (`planApproval`: pending, approved,
+  rejected).
+- The to-do list as plan items (content, status, priority); an empty list
+  removes the plan. Claude Code's to-do tools are now `TaskCreate`,
+  `TaskUpdate`, `TaskList` and `TaskGet` (2.1.x; `TodoWrite` is gone), and
+  it only offers them when they're named in `allowedTools`, so the adapter
+  always names them; the list is rebuilt from their results. Older Claude
+  Code's `TodoWrite` maps the same way. Neither these calls nor the
+  `ToolSearch` that loads them show as tool calls (a sub-agent's do).
 - Sub-agents (the `Agent` tool) as child sessions (`subagent_update`).
   Background shells show as notices.
 - Estimated cost (`total_cost_usd`) as `usage_update.cost`, per-model token

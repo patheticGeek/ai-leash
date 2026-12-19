@@ -561,7 +561,7 @@ mod tests {
                         for effect in notif_mapper.lock().unwrap().map(&n.update) {
                             notif_rows.lock().unwrap().push(match effect {
                                 Effect::Text { text, .. } => text,
-                                Effect::ToolCall { title, .. } => format!("call: {title}"),
+                                Effect::ToolCall(call) => format!("call: {}", call.name),
                                 Effect::ToolResult { result, .. } => format!("result: {result}"),
                                 _ => continue,
                             });

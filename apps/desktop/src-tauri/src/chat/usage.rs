@@ -10,7 +10,9 @@ use crate::state::AppState;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+/// `chat://{id}/usage` (and `get_context_usage`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ContextUsage {
     pub prompt_tokens: u64,
@@ -18,15 +20,18 @@ pub struct ContextUsage {
     /// The context window it's measured against, when the backend reports
     /// one (ACP does; the native loop leaves it to the model list).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub context_length: Option<u64>,
     /// The session's cumulative cost so far, when an ACP agent reports one
     /// (`usage_update.cost`). An estimate from the agent, in its currency.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub cost: Option<UsageCost>,
 }
 
 /// ACP `usage_update.cost`: a cumulative amount in an ISO 4217 currency.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UsageCost {
     pub amount: f64,
     pub currency: String,

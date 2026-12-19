@@ -53,6 +53,11 @@ notify-debouncer-full = "0.8.0"
 nucleo-matcher = "0.3.1"
 notify-rust = "4.18"
 
+# Test-only: the frontend's chat event types are generated from the Rust
+# shapes (`chat::events`), and a test keeps the generated file current.
+[dev-dependencies]
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

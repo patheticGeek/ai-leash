@@ -485,15 +485,21 @@ export type LeashEvent =
       meta?: Record<string, unknown>;
     }
   /**
-   * The agent's plan, whole each time (ACP v2 `plan_update`). Either a
-   * checklist or a Markdown document.
+   * The agent's plan, whole each time (ACP v2 `plan_update`): a to-do list
+   * (`entries`, the vendor's to-do tool: Copilot `update_todo`, Claude
+   * `TodoWrite`) or a plan-mode proposal (`markdown`, with where its
+   * approval stands). Engines hide the tool call that carried it.
    */
+  | { type: "plan"; planId: string; entries: PlanEntry[] }
   | {
       type: "plan";
       planId: string;
-      entries?: PlanEntry[];
-      markdown?: string;
+      markdown: string;
+      /** Sent under our namespace in the plan's `_meta` (`planApproval`). */
+      approval?: PlanApproval;
     }
+  /** The plan is gone (ACP v2 `plan_removed`; v1 gets an empty `plan`). */
+  | { type: "plan_removed"; planId: string }
   /** The conversation was (or is being) compacted. */
   | {
       type: "compaction";
@@ -537,9 +543,26 @@ export type SubagentEvent = Extract<
 export interface PlanEntry {
   content: string;
   status: "pending" | "in_progress" | "completed" | "cancelled";
-  /** Required by ACP; engines without priorities send items as Markdown instead. */
+  /**
+   * Required by ACP. Neither vendor's to-do tool has one, so engines send
+   * `TODO_PRIORITY` for every entry.
+   */
   priority: "high" | "medium" | "low";
 }
+
+/**
+ * The priority of a to-do entry whose vendor has none: `medium`, as
+ * `claude-agent-acp` sends for `TodoWrite` (its `planEntries`). AI Leash
+ * doesn't show priorities.
+ */
+export const TODO_PRIORITY: PlanEntry["priority"] = "medium";
+
+/**
+ * Where a plan-mode proposal stands: waiting on the user (the permission
+ * request that asks is open), approved, or not approved (rejected or
+ * dismissed).
+ */
+export type PlanApproval = "pending" | "approved" | "rejected";
 
 /** A permission question, protocol-neutral. */
 export interface PermissionAsk {

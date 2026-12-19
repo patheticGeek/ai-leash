@@ -9,12 +9,15 @@ import {
   type LeashEvent,
   type McpServerSpec,
   type PermissionLevel,
+  type PlanApproval,
+  type PlanEntry,
   type PromptPart,
   type SessionHost,
   type SessionSetup,
   type SessionSummary,
   type SlashCommand,
   type SubagentEvent,
+  TODO_PRIORITY,
   type TurnEnd,
 } from "@ai-leash/acp-core";
 import type {
@@ -58,7 +61,16 @@ import { type CanUseToolOptions, toAsk } from "./permissions.js";
 import { parseQuestions, questionForm, questionResult } from "./questions.js";
 import { quotaPools, type RateWindows, rateWindows } from "./quota.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "./settings.js";
-import { describeTool, toolOutput } from "./tools.js";
+import { TaskList } from "./todos.js";
+import {
+  describeTool,
+  PLAN_TOOLS,
+  PROPOSAL_PLAN_ID,
+  resultText,
+  TASK_TOOLS,
+  TODO_PLAN_ID,
+  toolOutput,
+} from "./tools.js";
 
 /** The parts of the SDK's `Query` the engine uses (a fake stands in for tests). */
 export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
@@ -509,6 +521,16 @@ export class ClaudeEngineSession implements EngineSession {
   /** API message id of each stream's current message (by parent tool id). */
   private readonly streaming = new Map<string, string>();
   private readonly open = new Map<string, OpenTool>();
+  /**
+   * The root agent's plan tools (`PLAN_TOOLS`) by call id: shown as the plan
+   * (`plan` events), never as tool calls.
+   */
+  private readonly planTools = new Map<
+    string,
+    { name: string; input: unknown }
+  >();
+  /** The task tools' list (`TASK_TOOLS`), sent as the to-do plan. */
+  private readonly taskList = new TaskList();
   /** Background tasks (not sub-agents) by task id, for their notices. */
   private readonly tasks = new Map<string, string>();
   /** Sub-agent tasks: task id → the Agent call's id. */
@@ -593,6 +615,9 @@ export class ClaudeEngineSession implements EngineSession {
       },
       includePartialMessages: true,
       ...(servers ? { mcpServers: servers } : {}),
+      // The to-do list: Claude Code only offers its task tools when they're
+      // named here (`TASK_TOOLS`).
+      allowedTools: [...TASK_TOOLS],
       ...(s.askUser === "off" ? { disallowedTools: ["AskUserQuestion"] } : {}),
     };
   }
@@ -872,17 +897,25 @@ export class ClaudeEngineSession implements EngineSession {
   }
 
   /**
-   * Plan approval: the plan as `plan_update`, and a permission request whose
-   * description is the plan. Approving returns Claude Code to the mode it
-   * was in before plan mode, not to our level (`claude-interactions.md`
-   * §4), so the level is re-asserted once the call finishes.
+   * Plan approval: the plan as `plan_update` with its approval state, and a
+   * permission request whose description is the plan. Approving returns
+   * Claude Code to the mode it was in before plan mode, not to our level
+   * (`claude-interactions.md` §4), so the level is re-asserted once the
+   * call finishes.
    */
   private async approvePlan(
     input: Record<string, unknown>,
     options: CanUseToolOptions,
   ): Promise<PermissionResult> {
     const plan = typeof input.plan === "string" ? input.plan : "";
-    this.host.emit({ type: "plan", planId: "plan", markdown: plan });
+    const show = (approval: PlanApproval) =>
+      this.host.emit({
+        type: "plan",
+        planId: PROPOSAL_PLAN_ID,
+        markdown: plan,
+        approval,
+      });
+    show("pending");
     const decision = await untilAborted(
       this.host.requestPermission({
         title: "Approve this plan?",
@@ -897,7 +930,9 @@ export class ClaudeEngineSession implements EngineSession {
       }),
       options.signal,
     );
-    if (decision === "allow_once" || decision === "allow_always") {
+    const approved = decision === "allow_once" || decision === "allow_always";
+    show(approved ? "approved" : "rejected");
+    if (approved) {
       this.approvedPlan = options.toolUseID ?? "";
       return { behavior: "allow" };
     }
@@ -1060,6 +1095,14 @@ export class ClaudeEngineSession implements EngineSession {
       return;
     }
     if (block.type === "tool_use" && block.id && block.name) {
+      if (
+        !agent &&
+        (PLAN_TOOLS.has(block.name) || loadsPlanTools(block.name, block.input))
+      ) {
+        this.planTools.set(block.id, { name: block.name, input: block.input });
+        if (block.name === "TodoWrite") this.todos(block.input);
+        return;
+      }
       const d = describeTool(block.name, block.input, this.setup.cwd);
       this.open.set(block.id, { name: block.name, input: block.input, agent });
       this.emitAs(agent, {
@@ -1071,22 +1114,30 @@ export class ClaudeEngineSession implements EngineSession {
         ...(block.input !== undefined ? { rawInput: block.input } : {}),
         ...(d.locations ? { locations: d.locations } : {}),
       });
-      if (block.name === "TodoWrite") this.todos(block.input);
     }
   }
 
-  /** TodoWrite's list as the plan (a Markdown checklist: no priorities). */
+  /**
+   * TodoWrite's list (`TodoWriteInput`, `sdk-tools.d.ts`) as the to-do
+   * plan: one entry per to-do, by its `content`. An empty list removes it.
+   */
   private todos(input: unknown): void {
     const todos = (input as { todos?: unknown } | undefined)?.todos;
     if (!Array.isArray(todos)) return;
-    const lines = todos.flatMap((t) => {
+    const entries = todos.flatMap((t): PlanEntry[] => {
       const x = t as { content?: unknown; status?: unknown };
       if (typeof x.content !== "string") return [];
-      const mark = x.status === "completed" ? "x" : " ";
-      const now = x.status === "in_progress" ? " (in progress)" : "";
-      return [`- [${mark}] ${x.content}${now}`];
+      const status =
+        x.status === "completed" || x.status === "in_progress"
+          ? x.status
+          : "pending";
+      return [{ content: x.content, status, priority: TODO_PRIORITY }];
     });
-    this.emit({ type: "plan", planId: "todos", markdown: lines.join("\n") });
+    this.emit(
+      entries.length
+        ? { type: "plan", planId: TODO_PLAN_ID, entries }
+        : { type: "plan_removed", planId: TODO_PLAN_ID },
+    );
   }
 
   private onUser(m: SDKUserMessage): void {
@@ -1100,6 +1151,33 @@ export class ClaudeEngineSession implements EngineSession {
         is_error?: boolean;
       };
       if (b.type !== "tool_result" || !b.tool_use_id) continue;
+      const planTool = this.planTools.get(b.tool_use_id);
+      if (planTool) {
+        this.planTools.delete(b.tool_use_id);
+        if (
+          !b.is_error &&
+          this.taskList.apply({
+            name: planTool.name,
+            input: planTool.input,
+            text: resultText(b.content),
+            structured: content.length === 1 ? m.tool_use_result : undefined,
+          })
+        ) {
+          const entries = this.taskList.entries();
+          this.emit(
+            entries.length
+              ? { type: "plan", planId: TODO_PLAN_ID, entries }
+              : { type: "plan_removed", planId: TODO_PLAN_ID },
+          );
+        }
+        if (
+          planTool.name === "ExitPlanMode" &&
+          this.approvedPlan === b.tool_use_id &&
+          !b.is_error
+        )
+          void this.afterPlan();
+        continue;
+      }
       const tool = this.open.get(b.tool_use_id);
       if (!tool) continue;
       this.open.delete(b.tool_use_id);
@@ -1120,12 +1198,6 @@ export class ClaudeEngineSession implements EngineSession {
         status: b.is_error ? "failed" : "completed",
         output,
       });
-      if (
-        tool.name === "ExitPlanMode" &&
-        this.approvedPlan === b.tool_use_id &&
-        !b.is_error
-      )
-        void this.afterPlan();
     }
   }
 
@@ -1624,3 +1696,15 @@ type SystemMessage = { type: "system"; subtype: string; uuid: string } & Record<
   string,
   unknown
 >;
+
+/**
+ * A `ToolSearch` that only loads plan tools (Claude Code defers the task
+ * tools): part of the to-do list, not a step of the work.
+ */
+function loadsPlanTools(name: string, input: unknown): boolean {
+  if (name !== "ToolSearch") return false;
+  const query = (input as { query?: unknown } | undefined)?.query;
+  if (typeof query !== "string" || !query.startsWith("select:")) return false;
+  const names = query.slice("select:".length).split(",");
+  return names.every((n) => PLAN_TOOLS.has(n.trim()));
+}

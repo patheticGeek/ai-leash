@@ -46,7 +46,7 @@ import {
   localCommandsFor,
 } from "../../slashCommands";
 import ChatBanners from "../banners/ChatBanners";
-import type { ClaudeRateLimit } from "../banners/ClaudeRateLimitBanner";
+import type { RateLimit } from "../banners/RateLimitBanner";
 import type { TranscriptNoticesProps } from "../banners/TranscriptNotices";
 import ElicitationPrompt from "../popovers/ElicitationPrompt";
 import MentionMenu from "../popovers/MentionMenu";
@@ -130,8 +130,8 @@ interface ChatComposerProps {
   session: ChatSession;
   sending: boolean;
   usage: { prompt: number; completion: number; contextLength?: number } | null;
-  claudeRateLimit: {
-    rateLimit: ClaudeRateLimit | null;
+  rateLimit: {
+    rateLimit: RateLimit | null;
     autoResumeArmed: boolean;
     onArmAutoResume: () => void;
     onDismiss: () => void;
@@ -200,7 +200,7 @@ export default function ChatComposer({
   session,
   sending,
   usage,
-  claudeRateLimit,
+  rateLimit,
   checkout,
   notices,
   compact,
@@ -543,10 +543,10 @@ export default function ChatComposer({
       <ChatBanners
         sessionId={sessionId}
         notices={notices}
-        claudeRateLimit={claudeRateLimit.rateLimit}
-        claudeAutoResumeArmed={claudeRateLimit.autoResumeArmed}
-        onArmAutoResume={claudeRateLimit.onArmAutoResume}
-        onDismissRateLimit={claudeRateLimit.onDismiss}
+        rateLimit={rateLimit.rateLimit}
+        autoResumeArmed={rateLimit.autoResumeArmed}
+        onArmAutoResume={rateLimit.onArmAutoResume}
+        onDismissRateLimit={rateLimit.onDismiss}
         helpOpen={helpOpen}
         commands={allCommands}
         onCloseHelp={() => setHelpOpen(false)}

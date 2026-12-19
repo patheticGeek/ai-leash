@@ -15,18 +15,23 @@
 //! - **Agent-owned terminals** stream their output as `terminal_update` /
 //!   `terminal_output_chunk`; a finished call that embeds one shows that
 //!   output (the client-side `terminal/*` methods are v1 only).
-//! - **Plans, notices, compaction and sub-agents** have no row type of their
-//!   own in the transcript yet, so each becomes a status row: a plan (each
-//!   `plan_update` replaces the plan with that `planId`) when it changed, a
-//!   notice as its title and description, a compaction when it finished,
-//!   and a sub-agent when it first appears and when it goes idle.
+//! - **Plans** are `Effect::Plan`s (each `plan_update` replaces the plan
+//!   with that `planId`, `plan_removed` drops it): a to-do list's items, or
+//!   Markdown with the approval state our extension's `planApproval` gives.
+//! - **Notices, compaction and sub-agents** have no row type of their own
+//!   in the transcript yet, so each becomes a status row: a notice as its
+//!   title and description, a compaction when it finished, and a sub-agent
+//!   when it first appears and when it goes idle.
 
-use super::{raw_output_text, Effect, SegmentRole, TurnMapper};
+use super::{raw_output_text, wire_name, Effect, SegmentRole, TurnMapper};
+use crate::chat::events::{
+    Plan, PlanApproval, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
+};
 use agent_client_protocol::v1::schema as v1;
 use agent_client_protocol::v2::schema::{
     CompactionStatus, ContentBlock, DiffChangeOperation, EmbeddedResourceResource, NoticeSeverity,
     PlanEntryStatus, PlanUpdateContent, SessionUpdate, StateUpdate, SubagentUpdate,
-    ToolCallContent, ToolCallStatus, ToolCallUpdate,
+    ToolCallContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -42,8 +47,6 @@ pub(in crate::acp) struct V2State {
     terminals: HashMap<String, Vec<u8>>,
     /// Messages that have shown text this turn (streamed or whole).
     messages: HashSet<String>,
-    /// The last plan shown, by `planId`, so an unchanged one isn't repeated.
-    plans: HashMap<String, String>,
     /// Sub-agents seen, and whether their going idle was shown.
     subagents: HashMap<String, Subagent>,
     /// Compactions whose end was shown.
@@ -128,17 +131,11 @@ impl TurnMapper {
                 }
                 vec![]
             }
-            SessionUpdate::PlanUpdate(update) => match plan_text(&update.plan) {
-                Some((id, text)) if self.v2.plans.get(&id) != Some(&text) => {
-                    self.v2.plans.insert(id, text.clone());
-                    self.status(&text)
-                }
-                _ => vec![],
+            SessionUpdate::PlanUpdate(update) => match plan_of(&update.plan) {
+                Some((id, plan)) => self.plan(&id, Some(plan)),
+                None => vec![],
             },
-            SessionUpdate::PlanRemoved(removed) => {
-                self.v2.plans.remove(&removed.plan_id.to_string());
-                vec![]
-            }
+            SessionUpdate::PlanRemoved(removed) => self.plan(&removed.plan_id.to_string(), None),
             SessionUpdate::Notice(notice) => {
                 let prefix = match &notice.severity {
                     NoticeSeverity::Warning => "Warning: ",
@@ -233,17 +230,15 @@ impl TurnMapper {
         let id = update.tool_call_id.to_string();
         let mut effects = vec![];
         if let Some(call) = self.v2.calls.get_mut(&id) {
-            if let Some(title) = update.title.value().filter(|t| !t.is_empty()) {
-                effects.push(Effect::ToolTitle {
-                    id: id.clone(),
-                    title: title.clone(),
-                });
-            }
-            if let Some(raw_input) = update.raw_input.value() {
-                effects.push(Effect::ToolArgs {
-                    id: id.clone(),
-                    raw_input: raw_input.clone(),
-                });
+            let patch = ToolCallUpdateEvent {
+                id: id.clone(),
+                name: update.title.value().filter(|t| !t.is_empty()).cloned(),
+                arguments: update.raw_input.value().cloned(),
+                kind: update.kind.value().and_then(wire_name),
+                locations: update.locations.value().map(|ls| paths(ls)),
+            };
+            if !patch.is_empty() {
+                effects.push(Effect::ToolUpdate(patch));
             }
             if !update.content.is_undefined() {
                 call.content = update.content.value().cloned().unwrap_or_default();
@@ -260,11 +255,17 @@ impl TurnMapper {
                 .filter(|t| !t.is_empty())
                 .cloned()
                 .unwrap_or_else(|| "Tool call".to_string());
-            effects.push(Effect::ToolCall {
-                id: id.clone(),
-                title,
-                raw_input: update.raw_input.value().cloned(),
-            });
+            effects.push(Effect::ToolCall(ToolCallEvent {
+                id: Some(id.clone()),
+                name: title,
+                arguments: update.raw_input.value().cloned().unwrap_or(Value::Null),
+                kind: update.kind.value().and_then(wire_name),
+                locations: update
+                    .locations
+                    .value()
+                    .map(|ls| paths(ls))
+                    .unwrap_or_default(),
+            }));
             self.v2.calls.insert(
                 id.clone(),
                 Call {
@@ -324,32 +325,51 @@ impl TurnMapper {
     }
 }
 
-/// A plan as a status row, by its `planId`: a checklist for `items`, the
-/// text itself for `markdown`.
-fn plan_text(plan: &PlanUpdateContent) -> Option<(String, String)> {
+/// A `plan_update`'s plan and its id: a to-do list's items, or Markdown
+/// with its approval state when the agent sends one (our extension's
+/// `planApproval`). Unknown plan kinds aren't shown.
+fn plan_of(plan: &PlanUpdateContent) -> Option<(String, Plan)> {
     match plan {
-        PlanUpdateContent::Items(items) => {
-            let lines: Vec<String> = items
-                .entries
-                .iter()
-                .map(|e| match e.status {
-                    PlanEntryStatus::Completed => format!("- [x] {}", e.content),
-                    PlanEntryStatus::InProgress => format!("- [ ] {} (in progress)", e.content),
-                    PlanEntryStatus::Cancelled => format!("- ~~{}~~", e.content),
-                    _ => format!("- [ ] {}", e.content),
-                })
-                .collect();
-            Some((
-                items.plan_id.to_string(),
-                format!("Plan\n\n{}", lines.join("\n")),
-            ))
-        }
+        PlanUpdateContent::Items(items) => Some((
+            items.plan_id.to_string(),
+            Plan::Items {
+                entries: items
+                    .entries
+                    .iter()
+                    .map(|e| PlanItem {
+                        content: e.content.clone(),
+                        status: match e.status {
+                            PlanEntryStatus::InProgress => PlanItemStatus::InProgress,
+                            PlanEntryStatus::Completed => PlanItemStatus::Completed,
+                            PlanEntryStatus::Cancelled => PlanItemStatus::Cancelled,
+                            _ => PlanItemStatus::Pending,
+                        },
+                    })
+                    .collect(),
+            },
+        )),
         PlanUpdateContent::Markdown(md) => Some((
             md.plan_id.to_string(),
-            format!("Plan\n\n{}", md.content.trim()),
+            Plan::Text {
+                text: md.content.trim().to_string(),
+                approval: md
+                    .meta
+                    .as_ref()
+                    .and_then(|m| m.get(super::super::extension::NAMESPACE))
+                    .and_then(|ours| ours.get("planApproval"))
+                    .and_then(|a| serde_json::from_value::<PlanApproval>(a.clone()).ok()),
+            },
         )),
         _ => None,
     }
+}
+
+/// ACP `locations` as the paths they name.
+fn paths(locations: &[ToolCallLocation]) -> Vec<String> {
+    locations
+        .iter()
+        .map(|l| l.path.0.display().to_string())
+        .collect()
 }
 
 /// A finished call's result, as v1's `tool_result`: content first (raw
@@ -456,49 +476,16 @@ mod tests {
     use super::*;
 
     /// The transcript rows a stream of v2 `session/update` payloads makes,
-    /// as `(role, content)` — the same replay as the v1 tests.
+    /// as `(role, content)` — the same rows as the v1 tests.
     fn replay(mapper: &mut TurnMapper, json: &[&str]) -> Vec<(String, String)> {
-        let mut rows: Vec<(String, String)> = vec![];
-        let mut open: Option<usize> = None;
-        let mut calls: HashMap<String, usize> = HashMap::new();
+        let mut rows = super::super::tests::Rows::default();
         for j in json {
             let update: SessionUpdate = serde_json::from_str(j).expect("a v2 session/update");
             for effect in mapper.map_v2(&update) {
-                match effect {
-                    Effect::Text {
-                        role,
-                        text,
-                        new_message,
-                    } => match open {
-                        Some(i) if rows[i].0 == role.as_db_role() && !new_message => {
-                            rows[i].1.push_str(&text)
-                        }
-                        _ => {
-                            rows.push((role.as_db_role().into(), text));
-                            open = Some(rows.len() - 1);
-                        }
-                    },
-                    Effect::Image(_) => rows.push(("image".into(), String::new())),
-                    Effect::Status(s) => {
-                        rows.push(("status".into(), s));
-                        open = None;
-                    }
-                    Effect::ToolCall { id, title, .. } => {
-                        rows.push(("tool_call".into(), title));
-                        calls.insert(id, rows.len() - 1);
-                        open = None;
-                    }
-                    Effect::ToolTitle { id, title } => {
-                        if let Some(&i) = calls.get(&id) {
-                            rows[i].1 = title;
-                        }
-                    }
-                    Effect::ToolArgs { .. } => {}
-                    Effect::ToolResult { result, .. } => rows.push(("tool".into(), result)),
-                }
+                rows.apply(effect);
             }
         }
-        rows
+        rows.rows
     }
 
     fn rows(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -585,15 +572,21 @@ mod tests {
         );
     }
 
-    /// Plans show when they change, notices and compactions as status, and
-    /// a sub-agent when it starts and when it goes idle.
+    /// Plans are plan rows, shown when they change (a proposal's approval
+    /// read from our extension's `_meta`, removal by `plan_removed`);
+    /// notices and compactions are status, and so is a sub-agent when it
+    /// starts and when it goes idle.
     #[test]
-    fn plans_notices_compaction_and_subagents_are_status() {
+    fn plans_notices_compaction_and_subagents() {
         let got = replay(
             &mut TurnMapper::default(),
             &[
                 r#"{"sessionUpdate":"plan_update","plan":{"type":"items","planId":"p1","entries":[{"content":"Read code","priority":"high","status":"completed"},{"content":"Fix bug","priority":"high","status":"in_progress"}]}}"#,
                 r#"{"sessionUpdate":"plan_update","plan":{"type":"items","planId":"p1","entries":[{"content":"Read code","priority":"high","status":"completed"},{"content":"Fix bug","priority":"high","status":"in_progress"}]}}"#,
+                r#"{"sessionUpdate":"plan_update","plan":{"type":"markdown","planId":"plan","content":"Plan\n- a\n","_meta":{"sh.pgd.ai-leash":{"planApproval":"pending"}}}}"#,
+                r#"{"sessionUpdate":"plan_update","plan":{"type":"markdown","planId":"other","content":"Notes"}}"#,
+                r#"{"sessionUpdate":"plan_removed","planId":"p1"}"#,
+                r#"{"sessionUpdate":"plan_removed","planId":"p1"}"#,
                 r#"{"sessionUpdate":"notice","severity":"warning","title":"Approaching limit","description":"80% used"}"#,
                 r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"in_progress"}"#,
                 r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"completed"}"#,
@@ -605,14 +598,53 @@ mod tests {
             got,
             rows(&[
                 (
-                    "status",
-                    "Plan\n\n- [x] Read code\n- [ ] Fix bug (in progress)"
+                    "plan",
+                    r#"{"planId":"p1","plan":{"kind":"items","entries":[{"content":"Read code","status":"completed"},{"content":"Fix bug","status":"in_progress"}]}}"#
                 ),
+                (
+                    "plan",
+                    r#"{"planId":"plan","plan":{"kind":"text","text":"Plan\n- a","approval":"pending"}}"#
+                ),
+                (
+                    "plan",
+                    r#"{"planId":"other","plan":{"kind":"text","text":"Notes","approval":null}}"#
+                ),
+                ("plan", r#"{"planId":"p1","plan":null}"#),
                 ("status", "Warning: Approaching limit\n\n80% used"),
                 ("status", "Context compacted"),
                 ("status", "Sub-agent: Explore\n\nFind the parser"),
                 ("status", "Sub-agent finished: Explore"),
             ])
+        );
+    }
+
+    /// A tool call carries its kind and locations, and a later update's.
+    #[test]
+    fn tool_calls_carry_kind_and_locations() {
+        let mut mapper = TurnMapper::default();
+        let effects: Vec<Effect> = [
+            r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","title":"Read a.rs","kind":"read","status":"in_progress","locations":[{"path":"/p/a.rs"}]}"#,
+            r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","kind":"edit"}"#,
+        ]
+        .iter()
+        .flat_map(|j| mapper.map_v2(&serde_json::from_str(j).unwrap()))
+        .collect();
+        assert_eq!(
+            effects,
+            [
+                Effect::ToolCall(ToolCallEvent {
+                    id: Some("c1".into()),
+                    name: "Read a.rs".into(),
+                    arguments: Value::Null,
+                    kind: Some("read".into()),
+                    locations: vec!["/p/a.rs".into()],
+                }),
+                Effect::ToolUpdate(ToolCallUpdateEvent {
+                    id: "c1".into(),
+                    kind: Some("edit".into()),
+                    ..Default::default()
+                }),
+            ]
         );
     }
 

@@ -260,21 +260,17 @@ pub fn finish_streaming_message(
     db.1.lock().unwrap().remove(&message_id);
 }
 
-/// Patches a persisted tool call's name and/or arguments in place.
-/// `persist_tool_call` (in `acp/events.rs`) writes whatever title and
-/// `raw_input` the initial `ToolCall` notification carried, but some ACP
-/// agents only fill them in later via a `ToolCallUpdate` (Claude Code opens
-/// a call as "Preparing file…" and names it once it knows the path); that
-/// update is otherwise only forwarded live (`tool_call_title` /
-/// `tool_call_args`, see `chatEntries.ts`), so without this a reload
-/// rebuilds the entry from the original title and arguments.
+/// Patches a persisted tool call in place with what a later ACP
+/// `tool_call_update` said about it (`chat::events::ToolCallUpdateEvent`:
+/// a proper title, its input, kind or locations). `persist_tool_call` (in
+/// `acp/events.rs`) writes whatever the call opened with; without this a
+/// reload would rebuild the entry from that.
 pub fn update_tool_call(
     db: &Db,
     conversation_id: &str,
-    call_id: &str,
-    name: Option<&str>,
-    arguments: Option<&serde_json::Value>,
+    update: &crate::chat::events::ToolCallUpdateEvent,
 ) {
+    let call_id = update.id.as_str();
     let conn = db.0.lock().unwrap();
     let like_pattern = format!("%\"id\":\"{call_id}\"%");
     let row: Option<(i64, String)> = conn
@@ -289,11 +285,17 @@ pub fn update_tool_call(
     };
     for call in &mut calls {
         if call.id.as_deref() == Some(call_id) {
-            if let Some(name) = name {
-                call.function.name = name.to_string();
+            if let Some(name) = &update.name {
+                call.function.name = name.clone();
             }
-            if let Some(arguments) = arguments {
+            if let Some(arguments) = &update.arguments {
                 call.function.arguments = arguments.clone();
+            }
+            if let Some(kind) = &update.kind {
+                call.kind = Some(kind.clone());
+            }
+            if let Some(locations) = &update.locations {
+                call.locations = locations.clone();
             }
         }
     }
@@ -303,6 +305,14 @@ pub fn update_tool_call(
             params![updated_json, id],
         );
     }
+}
+
+/// Deletes one message row (an ACP plan the agent removed in the turn
+/// that wrote it, see `acp/events.rs`'s `persist_plan`).
+pub fn delete_message(db: &Db, message_id: i64) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute("DELETE FROM messages WHERE id = ?1", params![message_id]);
+    db.1.lock().unwrap().remove(&message_id);
 }
 
 /// Loads a conversation's full history, oldest first, timestamps attached —
@@ -658,6 +668,7 @@ mod tests {
                         name: "read_file".into(),
                         arguments: serde_json::json!({ "path": "a.rs" }),
                     },
+                    ..Default::default()
                 }]),
                 attachments: Vec::new(),
             },
@@ -739,6 +750,7 @@ mod tests {
                         name: "read_file".into(),
                         arguments: serde_json::json!({ "path": "a.rs" }),
                     },
+                    ..Default::default()
                 }]),
                 attachments: Vec::new(),
             },
@@ -791,19 +803,33 @@ mod tests {
                         name: "read_file".into(),
                         arguments: serde_json::Value::Null,
                     },
+                    ..Default::default()
                 }]),
                 attachments: Vec::new(),
             },
         );
 
+        use crate::chat::events::ToolCallUpdateEvent;
         update_tool_call(
             &db,
             "/proj",
-            "call-1",
-            None,
-            Some(&serde_json::json!({ "path": "a.rs" })),
+            &ToolCallUpdateEvent {
+                id: "call-1".into(),
+                arguments: Some(serde_json::json!({ "path": "a.rs" })),
+                ..Default::default()
+            },
         );
-        update_tool_call(&db, "/proj", "call-1", Some("Read a.rs"), None);
+        update_tool_call(
+            &db,
+            "/proj",
+            &ToolCallUpdateEvent {
+                id: "call-1".into(),
+                name: Some("Read a.rs".into()),
+                kind: Some("read".into()),
+                locations: Some(vec!["/proj/a.rs".into()]),
+                ..Default::default()
+            },
+        );
 
         let loaded = load_messages(&db, "/proj");
         let calls = loaded[0].tool_calls.as_ref().unwrap();
@@ -812,6 +838,8 @@ mod tests {
             serde_json::json!({ "path": "a.rs" })
         );
         assert_eq!(calls[0].function.name, "Read a.rs");
+        assert_eq!(calls[0].kind.as_deref(), Some("read"));
+        assert_eq!(calls[0].locations, ["/proj/a.rs"]);
     }
 
     #[test]

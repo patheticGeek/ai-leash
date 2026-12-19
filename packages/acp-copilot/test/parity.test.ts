@@ -467,10 +467,25 @@ describe("plans", () => {
     ) as unknown as {
       data: { planContent: string; toolCallId: string };
     };
-    expect(turn).toContainEqual({
+    const shown = (approval: string) => ({
       sessionUpdate: "plan_update",
-      plan: { type: "markdown", planId: "plan", content: req.data.planContent },
+      plan: {
+        type: "markdown",
+        planId: "plan",
+        content: req.data.planContent,
+        _meta: { "sh.pgd.ai-leash": { planApproval: approval } },
+      },
     });
+    expect(turn).toContainEqual(shown("pending"));
+    expect(turn).toContainEqual(shown("approved"));
+    // the plan is the plan block, not a tool call too
+    expect(
+      turn.some(
+        (u) =>
+          u.sessionUpdate === "tool_call_update" &&
+          u.toolCallId === req.data.toolCallId,
+      ),
+    ).toBe(false);
     const ask = h.permissions.find((p) => p.title === "Approve this plan?");
     expect(ask).toMatchObject({
       description: req.data.planContent,
@@ -1097,6 +1112,145 @@ describe("rate limits", () => {
   });
 });
 
+describe("to-do list", () => {
+  it("shows update_todo as the plan's items, not as a tool call", async () => {
+    const todo = (toolCallId: string, todos: string): FixtureEvent[] => [
+      // synthetic, in `ToolExecutionStartData`'s shape; `todos` is a
+      // Markdown checklist (the builtin tool's descriptor)
+      {
+        type: "tool.execution_start",
+        data: { toolCallId, toolName: "update_todo", arguments: { todos } },
+      },
+      {
+        type: "tool.execution_complete",
+        data: {
+          toolCallId,
+          success: true,
+          result: { content: "TODO list updated" },
+        },
+      },
+    ];
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          ...todo("t1", "- [x] Read the code\n- [ ] Fix the bug\n"),
+          ...todo("t2", ""),
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn).toContainEqual({
+      sessionUpdate: "plan_update",
+      plan: {
+        type: "items",
+        planId: "todos",
+        entries: [
+          { content: "Read the code", status: "completed", priority: "medium" },
+          { content: "Fix the bug", status: "pending", priority: "medium" },
+        ],
+      },
+    });
+    expect(turn).toContainEqual({
+      sessionUpdate: "plan_removed",
+      planId: "todos",
+    });
+    expect(turn.some((u) => u.sessionUpdate === "tool_call_update")).toBe(
+      false,
+    );
+    h.close();
+  });
+});
+
+describe("to-do list in the session database", () => {
+  // Seen live on 2.0.15: the model writes its to-dos with `sql` into the
+  // `todos` table, and `session.todos_changed` (no payload, in pairs)
+  // signals each write (`copilot-interactions.md` §4).
+  const sql = (toolCallId: string, query: string): FixtureEvent[] => [
+    {
+      type: "tool.execution_start",
+      data: { toolCallId, toolName: "sql", arguments: { query } },
+    },
+    { type: "session.todos_changed", data: {} },
+    { type: "session.todos_changed", data: {} },
+    {
+      type: "tool.execution_complete",
+      data: { toolCallId, success: true, result: { content: "ok" } },
+    },
+  ];
+
+  it("reads the table on todos_changed and hides the to-do sql calls", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          ...sql(
+            "s1",
+            "INSERT INTO todos (id, title, status) VALUES ('a', 'Create hello.txt', 'pending'), ('b', 'Run ls', 'pending')",
+          ),
+          ...sql("s2", "UPDATE todos SET status = 'done' WHERE id = 'a'"),
+          ...sql("s3", "SELECT * FROM notes"),
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const s = h.client.sessions[0];
+    if (!s) throw new Error("no session");
+    s.todoReads = [
+      [
+        { id: "a", title: "Create hello.txt", status: "pending" },
+        { id: "b", title: "Run ls", status: "pending" },
+      ],
+      // The second signal of the pair reads the same list: not resent.
+      [
+        { id: "a", title: "Create hello.txt", status: "pending" },
+        { id: "b", title: "Run ls", status: "pending" },
+      ],
+      [
+        { id: "a", title: "Create hello.txt", status: "done" },
+        { id: "b", title: "Run ls", status: "in_progress" },
+      ],
+    ];
+    const { turn } = await promptV2(h, sessionId);
+    const plans = turn.filter((u) => u.sessionUpdate === "plan_update");
+    expect(plans.map((p) => p.plan)).toEqual([
+      {
+        type: "items",
+        planId: "todos",
+        entries: [
+          {
+            content: "Create hello.txt",
+            status: "pending",
+            priority: "medium",
+          },
+          { content: "Run ls", status: "pending", priority: "medium" },
+        ],
+      },
+      {
+        type: "items",
+        planId: "todos",
+        entries: [
+          {
+            content: "Create hello.txt",
+            status: "completed",
+            priority: "medium",
+          },
+          { content: "Run ls", status: "in_progress", priority: "medium" },
+        ],
+      },
+    ]);
+    const shown = JSON.stringify(turn);
+    expect(shown).not.toContain('"s1"');
+    expect(shown).not.toContain('"s2"');
+    // A query on another table is a step of the work.
+    expect(shown).toContain('"s3"');
+    h.close();
+  });
+});
+
 describe("agent modes", () => {
   it("offers Agent and Plan, sets them with rpc.mode.set, and follows Copilot's own switch", async () => {
     const h = harness(
@@ -1227,6 +1381,49 @@ describe("MCP tools", () => {
     expect(turn).toContainEqual(
       expect.objectContaining({ toolCallId: "m1", status: "completed" }),
     );
+    h.close();
+  });
+});
+
+describe("file changes", () => {
+  it("shows a created file's result as its diff alone", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          // synthetic, in `ToolExecutionStartData`/`…CompleteData`'s shapes
+          {
+            type: "tool.execution_start",
+            data: {
+              toolCallId: "c1",
+              toolName: "create",
+              arguments: { path: "/w/a.txt", file_text: "hi\n" },
+            },
+          },
+          {
+            type: "tool.execution_complete",
+            data: {
+              toolCallId: "c1",
+              success: true,
+              result: {
+                content: "Created file /w/a.txt with 3 characters",
+                detailedContent:
+                  "--- /dev/null\n+++ /w/a.txt\n@@ -0,0 +1 @@\n+hi\n",
+              },
+              fileEdits: [{ path: "/w/a.txt", kind: "create" }],
+            },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    const done = turn.find(
+      (u) => u.sessionUpdate === "tool_call_update" && u.status === "completed",
+    ) as { content: { type: string }[] } | undefined;
+    expect(done?.content.map((c) => c.type)).toEqual(["diff"]);
+    expect(JSON.stringify(turn)).not.toContain("with 3 characters");
     h.close();
   });
 });

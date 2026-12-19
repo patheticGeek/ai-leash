@@ -29,17 +29,24 @@ use similar::{ChangeTag, TextDiff};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
-pub(crate) use permissions::{request_permission, request_permission_with_reason};
+pub(crate) use permissions::{request_permission, request_permission_with_reason, PermissionKind};
 pub use schema::tool_definitions;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ToolCall {
     #[serde(default)]
     pub id: Option<String>,
     pub function: ToolCallFunction,
+    /// An ACP call's tool kind (`ToolCallEvent::kind`), kept so a reload
+    /// shows the same row. Never sent to a provider (`provider::wire`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// An ACP call's `locations`, likewise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locations: Vec<String>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ToolCallFunction {
     pub name: String,
     #[serde(default)]

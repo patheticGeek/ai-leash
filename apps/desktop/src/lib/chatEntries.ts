@@ -1,3 +1,10 @@
+import type {
+  Plan,
+  PlanEvent,
+  ToolCallEvent,
+  ToolCallUpdateEvent,
+  ToolResultEvent,
+} from "./generated/chatEvents";
 import { splitMentions } from "./mentions";
 import type { Attachment, FollowNotice, PersistedMessage } from "./tauriApi";
 
@@ -49,14 +56,26 @@ export interface ToolEntry {
   name: string;
   args: unknown;
   result?: string;
+  // An ACP call's tool kind (`read`, `edit`, `execute`, …) and the files
+  // it's about; absent for native tools.
+  toolKind?: string;
+  locations?: string[];
 }
 
-// A status line an ACP agent sent mid-turn ("Info: <path>" while a tool
-// call ran) rather than reply text — see `acp/mapping.rs`. Shown as a row
-// of the turn's activity, like a tool call.
+// A status line an agent sent mid-turn rather than reply text (a notice,
+// say) — see `acp/mapping.rs`. Shown as a row of the turn's activity, like
+// a tool call.
 export interface StatusEntry {
   kind: "status";
   content: string;
+}
+
+// The agent's plan (`chat://{id}/plan`): a checklist, or a proposal with
+// its approval. One per plan id per turn, updated in place as it changes.
+export interface PlanEntry {
+  kind: "plan";
+  planId: string;
+  plan: Plan;
 }
 
 export type Entry =
@@ -64,28 +83,8 @@ export type Entry =
   | ThinkingEntry
   | ToolEntry
   | NoteEntry
-  | StatusEntry;
-
-export interface ToolCallPayload {
-  id: string | null;
-  name: string;
-  arguments: unknown;
-}
-
-export interface ToolResultPayload {
-  id: string | null;
-  result: string;
-}
-
-export interface ToolCallArgsPayload {
-  id: string | null;
-  arguments: unknown;
-}
-
-export interface ToolCallTitlePayload {
-  id: string | null;
-  name: string;
-}
+  | StatusEntry
+  | PlanEntry;
 
 export function finishThinking(prev: Entry[]): Entry[] {
   const last = prev[prev.length - 1];
@@ -168,24 +167,39 @@ export function appendAttachment(
   ];
 }
 
-export function appendToolCall(
-  prev: Entry[],
-  payload: ToolCallPayload,
-): Entry[] {
+function toolEntry(
+  id: string | null,
+  name: string,
+  args: unknown,
+  toolKind: string | null | undefined,
+  locations: string[] | undefined,
+): ToolEntry {
+  return {
+    kind: "tool",
+    callId: String(id),
+    name,
+    args,
+    ...(toolKind ? { toolKind } : {}),
+    ...(locations?.length ? { locations } : {}),
+  };
+}
+
+export function appendToolCall(prev: Entry[], payload: ToolCallEvent): Entry[] {
   return [
     ...finishThinking(prev),
-    {
-      kind: "tool",
-      callId: String(payload.id),
-      name: payload.name,
-      args: payload.arguments,
-    },
+    toolEntry(
+      payload.id,
+      payload.name,
+      payload.arguments,
+      payload.kind,
+      payload.locations,
+    ),
   ];
 }
 
 export function applyToolResult(
   prev: Entry[],
-  payload: ToolResultPayload,
+  payload: ToolResultEvent,
 ): Entry[] {
   return prev.map((entry) =>
     entry.kind === "tool" && entry.callId === String(payload.id)
@@ -194,33 +208,68 @@ export function applyToolResult(
   );
 }
 
-// Patches in a tool call's input after the entry already exists — some ACP
-// agents (unlike the initial `ToolCall` notification `appendToolCall` reads)
-// only send `rawInput` later via a `ToolCallUpdate`, so the args shown can't
-// always be filled in at creation time. See `emit_tool_call_update` in
-// `acp/events.rs` for the backend half.
-export function updateToolArgs(
+// What an ACP agent told us about a call after it started
+// (`chat://{id}/tool_call_update`): a proper title, its input, its kind or
+// files. Only the fields it sets change.
+export function updateToolCall(
   prev: Entry[],
-  payload: ToolCallArgsPayload,
+  payload: ToolCallUpdateEvent,
 ): Entry[] {
-  return prev.map((entry) =>
-    entry.kind === "tool" && entry.callId === String(payload.id)
-      ? { ...entry, args: payload.arguments }
-      : entry,
-  );
+  return prev.map((entry) => {
+    if (entry.kind !== "tool" || entry.callId !== payload.id) return entry;
+    return {
+      ...entry,
+      ...(payload.name !== undefined ? { name: payload.name } : {}),
+      ...(payload.arguments !== undefined ? { args: payload.arguments } : {}),
+      ...(payload.kind !== undefined ? { toolKind: payload.kind } : {}),
+      ...(payload.locations !== undefined
+        ? { locations: payload.locations }
+        : {}),
+    };
+  });
 }
 
-// A tool call's proper title, sent after the call opened (Claude Code
-// opens one as "Preparing file…" and names it once it knows the path).
-export function updateToolTitle(
-  prev: Entry[],
-  payload: ToolCallTitlePayload,
-): Entry[] {
-  return prev.map((entry) =>
-    entry.kind === "tool" && entry.callId === String(payload.id)
-      ? { ...entry, name: payload.name }
-      : entry,
+// The index of the current turn's first entry: just after the last user
+// message (0 when there's none).
+function turnStart(prev: Entry[]): number {
+  for (let i = prev.length - 1; i >= 0; i--) {
+    const e = prev[i];
+    if (e.kind === "text" && e.role === "user") return i + 1;
+  }
+  return 0;
+}
+
+// The agent's plan changed (`chat://{id}/plan`). The same plan id this turn
+// is updated where it is; a new one (or one from an earlier turn) is added
+// at the end, the way the backend writes its `plan` rows. `plan: null`
+// removes this turn's.
+export function applyPlan(prev: Entry[], payload: PlanEvent): Entry[] {
+  const start = turnStart(prev);
+  const at = prev.findIndex(
+    (e, i) => i >= start && e.kind === "plan" && e.planId === payload.planId,
   );
+  if (payload.plan === null) {
+    return at < 0 ? prev : prev.filter((_, i) => i !== at);
+  }
+  const entry: PlanEntry = {
+    kind: "plan",
+    planId: payload.planId,
+    plan: payload.plan,
+  };
+  if (at >= 0) return prev.map((e, i) => (i === at ? entry : e));
+  return [...finishThinking(prev), entry];
+}
+
+// A persisted `plan` row's content: the `PlanEvent` it was written from.
+function planFromRow(content: string): PlanEntry | null {
+  try {
+    const event = JSON.parse(content) as PlanEvent;
+    return event.plan
+      ? { kind: "plan", planId: event.planId, plan: event.plan }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export function isToolError(result: string | undefined): boolean {
@@ -276,6 +325,9 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
       });
     } else if (message.role === "status") {
       entries.push({ kind: "status", content: message.content });
+    } else if (message.role === "plan") {
+      const plan = planFromRow(message.content);
+      if (plan) entries.push(plan);
     } else if (message.role === "thinking") {
       if (message.content) {
         entries.push({
@@ -298,12 +350,15 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         });
       }
       for (const call of message.toolCalls ?? []) {
-        entries.push({
-          kind: "tool",
-          callId: String(call.id),
-          name: call.function.name,
-          args: call.function.arguments,
-        });
+        entries.push(
+          toolEntry(
+            call.id,
+            call.function.name,
+            call.function.arguments,
+            call.kind,
+            call.locations,
+          ),
+        );
       }
     } else if (message.role === "tool") {
       const pending = entries.find(isPendingTool);

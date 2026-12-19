@@ -3,9 +3,10 @@ import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { isToolError } from "../../../../lib/chatEntries";
+import type { Plan } from "../../../../lib/generated/chatEvents";
 import Markdown from "../../../../ui/Markdown";
 import type { PanelEntry } from "../../chatStreams";
-import { PreviewFileButton, ToolDetail } from "./ToolDetail";
+import { PlanDetail, PreviewFileButton, ToolDetail } from "./ToolDetail";
 
 // How a transcript's thinking and tool entries become rows of Astryx's
 // `ChatToolCalls` (status icon, mono name, target, expandable detail). The
@@ -23,15 +24,13 @@ function firstLine(text: string): string {
   return text.trim().split("\n")[0] ?? "";
 }
 
-// The argument most tools are "about" — a path, a command, a query — so the
-// row reads `read  src/App.tsx` rather than a JSON blob. Falls back to the
-// whole arguments object on one line.
+// The argument a native tool is "about" — a path, a command, a query — so
+// the row reads `read_file  src/App.tsx` rather than a JSON blob. An ACP
+// agent's call says what it's about itself (its title and `locations`).
+// Falls back to the whole arguments object on one line.
 const TARGET_KEYS = [
   "path",
-  "file_path",
-  "filePath",
   "command",
-  "cmd",
   "pattern",
   "query",
   "url",
@@ -70,17 +69,43 @@ function jsonTarget(args: unknown): string | undefined {
   return json.length > TARGET_MAX ? `${json.slice(0, TARGET_MAX)}…` : json;
 }
 
+type ToolEntry = Extract<PanelEntry, { kind: "tool" }>;
+
+// The files a call is about: an ACP call's `locations`, a native tool's
+// `path` argument.
+function filesOf(entry: ToolEntry): string[] {
+  if (entry.locations?.length) return entry.locations;
+  const args = entry.args;
+  if (!args || typeof args !== "object" || Array.isArray(args)) return [];
+  const path = (args as Record<string, unknown>).path;
+  return typeof path === "string" && path.trim() ? [path.trim()] : [];
+}
+
+// What the row shows after the name: the call's file, else its main
+// argument; nothing when the name (an ACP agent's title, "Read src/a.rs")
+// already says it.
+function targetOf(entry: ToolEntry): string | undefined {
+  const target = entry.locations?.[0] ?? toolTarget(entry.args);
+  return target && entry.name.includes(target) ? undefined : target;
+}
+
 // The `.html`/`.htm` file a tool call wrote or read, if any — its row gets a
 // Preview button.
-function htmlFileOf(args: unknown): string | undefined {
-  if (!args || typeof args !== "object" || Array.isArray(args)) return;
-  const record = args as Record<string, unknown>;
-  for (const key of ["path", "file_path", "filePath"]) {
-    const value = record[key];
-    if (typeof value === "string" && /\.html?$/i.test(value.trim())) {
-      return value.trim();
-    }
+function htmlFileOf(entry: ToolEntry): string | undefined {
+  return filesOf(entry).find((file) => /\.html?$/i.test(file));
+}
+
+// A plan row's summary: how far a checklist is ("2 of 5 done") or where a
+// proposal stands.
+function planTarget(plan: Plan): string {
+  if (plan.kind === "items") {
+    const done = plan.entries.filter((e) => e.status === "completed").length;
+    return `${done} of ${plan.entries.length} done`;
   }
+  if (plan.approval === "pending") return "Waiting for approval";
+  if (plan.approval === "approved") return "Approved";
+  if (plan.approval === "rejected") return "Rejected";
+  return firstLine(plan.text);
 }
 
 // One thinking or tool entry as a `ChatToolCalls` row. `isLast` — whether
@@ -118,14 +143,33 @@ export function toolCallFor(
       resultDetail: body ? <Markdown content={body} /> : undefined,
     };
   }
+  // The agent's plan (`chat://{id}/plan`), where its status line used to
+  // be: the checklist or proposal as its detail.
+  if (entry.kind === "plan") {
+    const { plan } = entry;
+    const approval = plan.kind === "text" ? plan.approval : null;
+    return {
+      key,
+      name: "Plan",
+      target: planTarget(plan),
+      status:
+        approval === "pending"
+          ? "pending"
+          : approval === "rejected"
+            ? "error"
+            : "complete",
+      errorMessage: approval === "rejected" ? "Rejected" : undefined,
+      resultDetail: <PlanDetail plan={plan} />,
+    };
+  }
   if (entry.kind !== "tool") return null;
   const failed = isToolError(entry.result);
   const htmlFile =
-    entry.result !== undefined && !failed ? htmlFileOf(entry.args) : undefined;
+    entry.result !== undefined && !failed ? htmlFileOf(entry) : undefined;
   return {
     key,
     name: entry.name,
-    target: toolTarget(entry.args),
+    target: targetOf(entry),
     status:
       entry.result === undefined ? "running" : failed ? "error" : "complete",
     errorMessage: failed ? firstLine(entry.result ?? "") : undefined,

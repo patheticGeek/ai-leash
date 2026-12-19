@@ -43,13 +43,15 @@ use discovery::{format_acp_error, model_options_payload, ConfigKind, ConfigOptio
 /// The ACP half of `backend::cancel`: wakes the connection's
 /// `tokio::select!` (`connection_v1.rs`/`connection_v2.rs`) immediately even while a `Prompt` is in
 /// flight — the command channel is only drained between commands, and a
-/// `Prompt` typically occupies it for the agent's entire turn — then queues
-/// a `Cancel` too. `current_prompt_cancel` is `None` whenever nothing's
-/// running, so this is a no-op then.
+/// `Prompt` typically occupies it for the agent's entire turn — or queues
+/// a `Cancel` only when no prompt is in flight. The woken `select!` sends
+/// the turn's `session/cancel` itself, so queueing one as well sent a
+/// second, stray `session/cancel` once the cancelled turn had ended.
 pub(crate) fn cancel(state: &AppState, session_id: &str) {
     if let Some(session) = state.acp_sessions.lock().unwrap().get(session_id) {
         if let Some(notify) = session.current_prompt_cancel.lock().unwrap().as_ref() {
             notify.notify_one();
+            return;
         }
         let _ = session.sender.send(AcpCommand::Cancel);
     }

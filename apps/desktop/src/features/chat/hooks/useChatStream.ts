@@ -58,11 +58,11 @@ export function useChatStream(sessionId: string | null) {
     clearAcpRestoreFailed: () => {
       if (sessionId) clearAcpRestoreFailed(sessionId);
     },
-    claudeRateLimit: rateLimit,
-    claudeAutoResumeArmed: rateLimit?.armed ?? false,
-    armClaudeAutoResume: () =>
+    rateLimit,
+    autoResumeArmed: rateLimit?.armed ?? false,
+    armAutoResume: () =>
       sessionId ? api.armRateLimitResume(sessionId) : Promise.resolve(),
-    dismissClaudeRateLimit: () =>
+    dismissRateLimit: () =>
       sessionId ? api.dismissRateLimitResume(sessionId) : Promise.resolve(),
   };
 }

@@ -89,13 +89,14 @@ pub async fn run_shell_command(
                     name: "shell".into(),
                     arguments: arguments.clone(),
                 },
+                ..Default::default()
             }]),
             attachments: Vec::new(),
         },
     );
     let _ = app.emit(
         &format!("chat://{session_id}/tool_call"),
-        json!({ "id": call_id, "name": "shell", "arguments": arguments }),
+        crate::chat::events::ToolCallEvent::native(&call_id, "shell", arguments),
     );
 
     chat::push_message(
@@ -110,7 +111,7 @@ pub async fn run_shell_command(
     );
     let _ = app.emit(
         &format!("chat://{session_id}/tool_result"),
-        json!({ "id": call_id, "result": &result }),
+        crate::chat::events::ToolResultEvent::new(&call_id, result.clone()),
     );
     // No turn ran, so no turn end sends what was queued behind it.
     chat::queue::drain(&app, &session_id);
