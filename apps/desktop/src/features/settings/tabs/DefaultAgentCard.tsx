@@ -1,13 +1,17 @@
 import { Selector } from "@astryxdesign/core/Selector";
 import { Bot } from "lucide-react";
-import { useBackends, useDefaultBackendId } from "../../../data/backends";
+import {
+  isUsable,
+  useBackends,
+  useDefaultBackendId,
+} from "../../../data/backends";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 import ChatDefaultsCard from "./ChatDefaultsCard";
 import { useMakeDefaultBackend } from "./useMakeDefaultBackend";
 
 // The agent a chat starts on when nothing picks one.
 export default function DefaultAgentCard() {
-  const enabled = useBackends().filter((b) => b.enabled);
+  const enabled = useBackends().filter(isUsable);
   const defaultId = useDefaultBackendId();
   const select = useMakeDefaultBackend();
 

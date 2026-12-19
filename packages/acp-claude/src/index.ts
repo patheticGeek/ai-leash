@@ -4,7 +4,6 @@ export {
   ClaudeEngineSession,
   type ClaudeQuery,
   type ClaudeSdk,
-  findOnPath,
   HIDDEN_BUILT_IN_COMMANDS,
   Inbox,
   isLoginText,

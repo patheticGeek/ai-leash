@@ -24,9 +24,8 @@ use agent_client_protocol::v1::schema::{
     RequestPermissionRequest, RequestPermissionResponse, SessionNotification,
 };
 use agent_client_protocol::v1::ConnectionTo;
-use agent_client_protocol::{AcpAgent, Agent, Client};
+use agent_client_protocol::{Agent, Client};
 use std::path::PathBuf;
-use std::str::FromStr;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // `pub(crate)`, not `pub use`: `state.rs` and `tools/sub_agent_tools.rs`
@@ -177,7 +176,7 @@ async fn discover_acp_options_v2(
     use agent_client_protocol::v2::schema as v2;
     use agent_client_protocol::v2::InitializeOutcome;
 
-    let agent = AcpAgent::from_str(launch_command).map_err(|e| format_acp_error(&e))?;
+    let agent = crate::backend::builtin::agent(launch_command).map_err(|e| format_acp_error(&e))?;
     Client
         .v2()
         .on_receive_notification(
@@ -253,7 +252,7 @@ async fn discover_acp_options_v1(
     root: PathBuf,
     launch_command: &str,
 ) -> Result<AcpDiscoveredOptions, String> {
-    let agent = AcpAgent::from_str(launch_command).map_err(|e| format_acp_error(&e))?;
+    let agent = crate::backend::builtin::agent(launch_command).map_err(|e| format_acp_error(&e))?;
 
     Client
         .v1()
@@ -300,13 +299,11 @@ async fn discover_acp_options_v1(
 /// in — before that, `refresh_acp_catalog_in_background` covers it).
 pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let agents: Vec<(String, String, String)> = state
-        .backends
-        .lock()
-        .unwrap()
+    let registry = state.backends.lock().unwrap().clone();
+    let agents: Vec<(String, String, String)> = registry
         .backends
         .iter()
-        .filter(|b| b.enabled)
+        .filter(|b| registry.usable(b))
         .filter_map(|b| match &b.kind {
             BackendKind::Acp { launch_command } => {
                 Some((b.id.clone(), b.label.clone(), launch_command.clone()))
@@ -468,6 +465,13 @@ fn save_acp_catalog_to_disk(entries: &[AcpAgentCatalogEntry]) {
 /// transient failure (binary temporarily missing/busy) shouldn't erase a
 /// catalog entry that was working before this refresh happened to run.
 pub(crate) async fn refresh_acp_catalog_in_background(app: AppHandle) {
+    // A built-in agent installed (or removed) since startup joins (or
+    // leaves) the catalog first.
+    let handle = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        crate::backend::registry::refresh_builtins(&handle)
+    })
+    .await;
     let snapshot = {
         let state = app.state::<AppState>();
         let catalog = state.acp_agent_catalog.lock().unwrap().clone();

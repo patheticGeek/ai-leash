@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && pnpm bundle:adapters",
     "frontendDist": "../dist"
   },
   "app": {
@@ -32,6 +32,9 @@
   },
   "bundle": {
     "active": true,
+    "resources": {
+      "resources/adapters/": "adapters/"
+    },
     "targets": [
       "deb",
       "dmg"

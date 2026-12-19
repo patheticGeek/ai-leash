@@ -2,14 +2,17 @@
 
 An [Agent Client Protocol](https://agentclientprotocol.com) agent for Claude
 Code, built on `@anthropic-ai/claude-agent-sdk` (pinned to 0.3.352). It is
-the default for AI Leash's Claude Code preset; any ACP client can run it.
+AI Leash's built-in Claude Code agent: AI Leash ships it inside the app
+(bundled into one file, `apps/desktop/scripts/bundle-adapters.mjs`); any
+ACP client can run it.
 
 ```bash
-npx -y @ai-leash/acp-claude@0.1.0             # published
 node packages/acp-claude/dist/bin.js           # from this repo, after pnpm build
+npx -y @ai-leash/acp-claude@0.1.0             # if published (optional)
 ```
 
-It speaks ACP v2 and still serves v1 clients.
+It speaks ACP v2 and still serves v1 clients, on Node.js `^20.19.0 ||
+>=22.12.0` (`engines`).
 
 ## Requirements
 
@@ -28,6 +31,8 @@ It speaks ACP v2 and still serves v1 clients.
 The SDK installs the bundled Claude Code as an optional platform package
 (about 300 MB on Linux x64). Pass `--omit=optional` to npm (or set
 `npm_config_omit=optional`) to skip it when you use your own `claude`.
+AI Leash's bundle leaves it out, so `--claude-executable=bundled` doesn't
+work there.
 
 ## What it maps
 

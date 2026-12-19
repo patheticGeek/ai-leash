@@ -46,19 +46,21 @@ project, in your home folder, with no worktree and branch bar (see [Chats
 without a project](./ui-shell.md#chats-without-a-project)). **Add project…** opens the folder picker and starts
 the thread in the folder you add.
 
-**First-run setup.** A fresh install has no agents configured. On first
-launch a **Welcome to AI Leash** dialog opens. It can't be dismissed, and a
+**First-run setup.** A fresh install has only the [built-in
+agents](#built-in-agents), Claude Code and GitHub Copilot, which run as soon
+as their CLI and Node.js are installed. When none of them can run on first
+launch, a **Welcome to AI Leash** dialog opens. It can't be dismissed, and a
 stepper above its content shows three steps, with Back / Next buttons:
 
 1. **Agents** — explains that AI Leash drives the agent CLIs you already have
    through their ACP mode (so they keep their own login and settings), and
    shows the Settings → Agents page in two columns — what to add on the left
-   (an add form replaces it), what is already added on the right. The backend
+   (an add form replaces it), what is already added on the right, where each
+   built-in agent that can't run says what to install. The backend
    command `detect_agent_clis`
-   looks on `PATH` for `claude`, `copilot` and `gemini`, and each one found
-   has an **Add** button that saves the matching ACP preset
-   (`acp-preset-claude-code`, `acp-preset-github-copilot`,
-   `acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
+   looks on `PATH` for the other agent CLIs AI Leash has presets for
+   (`gemini`), and each one found has an **Add** button that saves the
+   matching ACP preset (`acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
    buttons adds a custom ACP command or a provider (Add Ollama opens with "Local Ollama" and `localhost:11434` filled in; the same row ends
    Settings → Agents, where detected CLIs already added are left out). Next is
    disabled until an agent or provider is enabled, and while an add form
@@ -358,12 +360,13 @@ The built-in agent can use either:
   Settings says so and the key is stored unencrypted in the app's settings
   file instead.
 
-Open Settings from the gear button and select **Agents**. External ACP agents
-and the built-in providers are listed in two groups, one row each, with the
-installed agent CLIs offered as one-click presets. Use a row's **⋯** menu to
-**Edit** (for example the Ollama host or an API's base URL, key and model) or
-**Delete** it, and **Add ACP agent**, **Add Ollama** or **Add OpenAI** to add
-one. Provider settings are used by the conversations that select
+Open Settings from the gear button and select **Agents**. The built-in
+agents, other external ACP agents and the model providers (Ollama,
+OpenAI-compatible APIs) are listed in three groups, one row each, with the
+other installed agent CLIs offered as one-click presets. Use a row's **⋯**
+menu to **Edit** (for example the Ollama host or an API's base URL, key and
+model) or **Delete** it (every row but a built-in agent's), and **Add ACP
+agent**, **Add Ollama** or **Add OpenAI** to add one. Provider settings are used by the conversations that select
 that provider; the model or provider selection itself is still
 conversation-specific.
 
@@ -387,7 +390,8 @@ supports these parameters. Context compaction remains manual via `/compact`.
 
 Every provider and external agent row in **Settings > Agents** has a switch
 to turn it off, a **Make default** button (or the **Default** Token) beside
-it on enabled agents, and a ⋯ menu with Edit and Delete. A turned-off agent stays saved, but it is hidden from the chat
+it on enabled agents, and a ⋯ menu with Edit and (except on a built-in
+agent) Delete. A turned-off agent stays saved, but it is hidden from the chat
 bar picker, skipped by the background connection check and model discovery,
 and cannot be the default for new conversations (the default moves to the
 next enabled agent). Turn it back on at any time. A conversation that already
@@ -402,21 +406,15 @@ tools, and permissions. AI Leash presents its replies and activity in the
 same chat panel, so you can switch between the built-in agent and an external
 agent without learning a different chat interface.
 
-The agent backend settings include ready-to-use entries for:
+Two are built in (see [Built-in agents](#built-in-agents)):
 
-- **Claude Code**, which runs your installed `claude`. It runs AI Leash's
-  own Claude adapter, `npx -y @ai-leash/acp-claude@<version>` (pinned,
-  never `@latest`), built on the Claude Agent SDK. Editing the agent in
-  Settings → Agents shows **Use AI Leash's Claude adapter**; turning it off
-  runs the community adapter,
-  `npx -y @agentclientprotocol/claude-agent-acp@latest`, instead. See
-  [AI Leash's Claude adapter](#ai-leashs-claude-adapter).
-- **GitHub Copilot**, which uses your existing Copilot CLI sign-in. It runs
-  AI Leash's own Copilot adapter, `npx -y @ai-leash/acp-copilot@<version>`
-  (pinned, never `@latest`), built on the GitHub Copilot SDK. Editing the
-  agent in Settings → Agents shows **Use AI Leash's Copilot adapter**;
-  turning it off runs Copilot CLI's own ACP server, `copilot --acp`,
-  instead. See [AI Leash's Copilot adapter](#ai-leashs-copilot-adapter).
+- **Claude Code**, which runs your installed `claude` through AI Leash's
+  own Claude adapter, built on the Claude Agent SDK and shipped inside the
+  app. See [AI Leash's Claude adapter](#ai-leashs-claude-adapter).
+- **GitHub Copilot**, which runs your installed `copilot` (and its sign-in)
+  through AI Leash's own Copilot adapter, built on the GitHub Copilot SDK
+  and shipped inside the app. See [AI Leash's Copilot
+  adapter](#ai-leashs-copilot-adapter).
 
 The corresponding command-line program must be installed and authenticated
 on your computer. You can also add another ACP-compatible agent in Settings
@@ -462,24 +460,108 @@ it isn't added to the transcript. An agent that advertises ACP's
 `systemPrompt` setup field gets this in its system prompt instead. See [What the agent is told about its
 chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat).
 
+#### Built-in agents
+
+Claude Code and GitHub Copilot are always listed in Settings → Agents, in
+their own **Built-in agents** group, under their old preset ids
+(`acp-preset-claude-code`, `acp-preset-github-copilot`; `backend/presets.rs`,
+mirrored in `data/backends.ts`). They can be turned off but not deleted. Each
+runs AI Leash's adapter for it (below), which ships inside the app: nothing
+is downloaded from npm.
+
+**What they need.** A built-in agent runs only when its CLI (`claude` /
+`copilot`) is on `PATH` and so is a `node` the adapter supports: the
+`engines.node` range in the adapter's `package.json` (`^20.19.0 ||
+>=22.12.0` today), which the Rust backend reads from that file at compile
+time (`backend/builtin.rs`), so the two can't drift. When something is
+missing the row is greyed out, its switch is off and disabled, and its
+description says what to install: the CLI, Node.js, or a newer Node.js
+(with the version found). A chat already on it can't send until it's
+installed, and new chats start on the next agent that can run; a
+not-installed default stays the chosen default, so installing it brings it
+back. What's missing is kept apart from your own on/off switch and never
+saved: it's checked again at startup, whenever Settings → Agents opens and
+when the background model discovery runs, so installing the missing piece
+turns the agent on unless you turned it off yourself.
+
+**The opt-out.** Editing a built-in agent shows **Use AI Leash's adapter**.
+Turning it off runs the vendor's own ACP server instead: Copilot CLI's
+`copilot --acp`, or the community Claude adapter
+`npx -y @agentclientprotocol/claude-agent-acp@latest`. With it off the
+**Launch command** field appears, holding that command, and can be edited
+(e.g. `copilot --acp --model gpt-5`). An opt-out needs its CLI and the
+command's own program (`npx` for the Claude one), not the adapter's Node.js
+range.
+
+**Launching.** While a built-in agent runs the adapter, its stored launch
+command is `ai-leash:acp-claude` / `ai-leash:acp-copilot`: a name, not a
+path (the app's resources move with every install and update), which also
+keys the agent's stored sessions and model catalog. The backend turns it
+into `node <adapter>` when the agent starts (`backend::builtin::agent`),
+taking the adapter from, in order:
+
+1. `$AI_LEASH_ADAPTER_DIR/acp-claude.js` / `acp-copilot.js`, when
+   `AI_LEASH_ADAPTER_DIR` is set (a folder of bundles, e.g. to try release
+   bundles in a debug build);
+2. in a debug build, the workspace's `packages/acp-*/dist/bin.js` (built by
+   `pnpm --filter "@ai-leash/acp-*" build`, or kept fresh by the **adapters
+   watch** Action, `tsc --watch` on all three packages);
+3. otherwise the bundle in the app's resources, `adapters/acp-*.js`.
+
+**Bundling.** `apps/desktop/scripts/bundle-adapters.mjs`
+(`pnpm --filter @ai-leash/desktop bundle:adapters`) builds each adapter's
+bin from its TypeScript source (the `@ai-leash/source` export condition)
+into one ESM file with esbuild, targeting the lowest Node.js in its
+`engines.node`, into `src-tauri/resources/adapters/` (gitignored), which
+`tauri.conf.json` ships as the `adapters/` resource folder; `tauri build`
+runs it first (`beforeBuildCommand`), so every bundle ships fresh adapters,
+and the Arch package installs them where the deb does
+(`/usr/lib/AI Leash/adapters/`). The vendors' native runtimes are left out:
+`@anthropic-ai/claude-agent-sdk-<platform>` (the SDK's own Claude Code),
+`@microsoft/copilot-sdk-<platform>` (the SDK's own Copilot runtime) and
+`koffi` / `@koromix/koffi-*` (the FFI its in-process mode loads), since the
+adapters run your installed CLIs. `koffi` becomes a stub that only throws,
+with that explanation, if the Copilot SDK's in-process mode ever loads it.
+
+**Existing setups.** At startup, once (`backend::registry::migrate`, the
+`builtin-agents` marker in `backends.json`'s `appliedMigrations`), a saved
+Claude Code or GitHub Copilot preset moves to the shipped adapter when it
+ran the adapter from npm (`npx -y @ai-leash/acp-claude@0.1.0`,
+`npx -y @ai-leash/acp-copilot@0.1.0`), or ran exactly the vendor's own ACP
+server (`copilot --acp`, `claude-agent-acp@latest`) and the earlier one-time
+move to the adapter (`copilot-preset-to-adapter`,
+`claude-preset-to-adapter`) never ran. A preset you switched back to the
+vendor's server after that move, or whose command you edited, keeps its
+command as the built-in agent's opt-out; a deleted preset comes back as the
+built-in agent, turned on; one you turned off stays off. Custom agents
+running any of these commands are left alone. The two older markers are
+replaced by the new one. Each chat's stored agent session is copied to the
+new command, so it tries to resume the same session (the adapter and the
+vendor's server share the vendor's session store); if that fails the chat
+starts a new session the usual way.
+
+**Publishing** the adapters to npm is optional: nothing in AI Leash depends
+on it. The packages stay publish-ready for other ACP clients.
+
 #### AI Leash's Copilot adapter
 
 `packages/acp-copilot` (`@ai-leash/acp-copilot`, on `packages/acp-core`)
 is an ACP agent for GitHub Copilot built on `@microsoft/copilot-sdk`. It
-speaks v2 (and v1 to v1 clients) and is the GitHub Copilot preset's
-default (`backend/presets.rs`; `data/backends.ts` mirrors it for the
-legacy-settings import). For local development, point a custom ACP agent
-at `node packages/acp-copilot/dist/bin.js` after `pnpm build`.
+speaks v2 (and v1 to v1 clients) and is what the built-in GitHub Copilot
+agent runs (see [Built-in agents](#built-in-agents) for how it ships and
+launches, and how existing setups move to it).
 
-**Existing setups.** At startup, a saved GitHub Copilot preset whose
-command is still exactly `copilot --acp` switches to the adapter, once
-(`backend::registry::migrate_saved_registry`, recorded as
-`appliedMigrations` in `backends.json`, so switching it back sticks). A
-first launch, an edited preset command and any other agent running
-`copilot --acp` are left alone. Each chat's stored Copilot session is
-copied to the new command, so the chat tries to resume the same session
-(both read `~/.copilot/session-state`); if Copilot refuses it, the chat
-starts a new session the usual way.
+It runs the `copilot` on your PATH (or `COPILOT_CLI_PATH`, the SDK's own
+override, or `--copilot-executable=<path>`) as a child process over stdio
+(`RuntimeConnection.forSpawnedStdio`), so sessions use your normal Copilot
+sign-in and config; without one it stops at launch and says what to
+install. When your Copilot CLI has updated itself to an SDK protocol the
+adapter's SDK doesn't speak (or is older than it), starting a session
+fails with "Your Copilot CLI 1.0.140 speaks protocol 5, but this version
+of AI Leash supports protocol 4. Update AI Leash or your Copilot CLI."
+(the CLI's version from `copilot --version`) instead of the SDK's own
+message. `--copilot-executable=bundled` uses the SDK's in-process runtime
+instead, which AI Leash's bundle doesn't ship.
 
 What it sends that `copilot --acp` doesn't (all standard ACP v2 unless
 noted; the full comparison is in
@@ -549,10 +631,8 @@ and infinite sessions use the SDK's documented thresholds (0.80 and 0.95);
 
 `packages/acp-claude` (`@ai-leash/acp-claude`, on `packages/acp-core`) is
 an ACP agent for Claude Code built on `@anthropic-ai/claude-agent-sdk`
-(pinned to 0.3.352). It speaks v2 (and v1 to v1 clients) and is the Claude
-Code preset's default (`backend/presets.rs`; `data/backends.ts` mirrors
-it). For local development, point a custom ACP agent at
-`node packages/acp-claude/dist/bin.js` after `pnpm build`.
+(pinned to 0.3.352). It speaks v2 (and v1 to v1 clients) and is what the
+built-in Claude Code agent runs (see [Built-in agents](#built-in-agents)).
 
 It runs the `claude` on your PATH, so a session uses the same Claude Code
 version, models and authentication as your terminal; without one it stops
@@ -560,14 +640,6 @@ at launch and says how to point it at another (`--claude-executable`).
 It needs authentication Claude Code supports for the Agent SDK: an API key
 (`ANTHROPIC_API_KEY`) or a supported cloud provider. Without it, the first
 turn fails with that hint.
-
-**Existing setups.** At startup, a saved Claude Code preset whose command
-is still exactly `npx -y @agentclientprotocol/claude-agent-acp@latest`
-switches to the adapter, once (the same `appliedMigrations` marker as the
-Copilot move, as `claude-preset-to-adapter`). A first launch, an edited
-command and any other agent running it are left alone. Each chat's stored
-Claude session is copied to the new command; both adapters use Claude
-Code's own session store, so the chat resumes the same session.
 
 What it sends (all standard ACP v2 unless noted; the comparison with
 `claude-agent-acp` is in `docs/research/claude-adapter-parity.md`):

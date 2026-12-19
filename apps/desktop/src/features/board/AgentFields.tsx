@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
+  isUsable,
   useBackendModels,
   useBackends,
   useDefaultBackendId,
@@ -107,7 +108,7 @@ export default function AgentFields(props: AgentFieldsProps) {
   const [modelOpen, setModelOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
   const configuredBackend = backends.find(
-    (b) => b.id === taskChatBackendId && b.enabled,
+    (b) => b.id === taskChatBackendId && isUsable(b),
   );
   const taskDefaultBackendId = configuredBackend?.id ?? defaultBackendId;
   const backendId =
@@ -115,7 +116,7 @@ export default function AgentFields(props: AgentFieldsProps) {
       ? (value.backendId ?? taskDefaultBackendId)
       : (value.modelBackendId ?? taskDefaultBackendId);
   const backend = backends.find(
-    (b) => b.id === backendId && (b.enabled || mode === "start"),
+    (b) => b.id === backendId && (isUsable(b) || mode === "start"),
   );
   const acp =
     backend?.kind === "acp"
@@ -158,33 +159,31 @@ export default function AgentFields(props: AgentFieldsProps) {
       subtitle: "Uses Settings > Chat > Task chat",
       section: "Default",
     },
-    ...backends
-      .filter((b) => b.enabled)
-      .flatMap((b) => {
-        const models =
-          b.kind === "acp"
-            ? catalog.find((c) => c.id === b.id)?.modelOptions?.options
-            : modelsByBackend[b.id]?.map((m) => ({
-                value: m.name,
-                name: m.name,
-              }));
-        const subtitle =
-          b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
-        return [
-          {
-            key: optionKey(b.id, null),
-            label: models?.length ? `${b.label}'s default` : b.label,
-            subtitle,
-            section: b.label,
-          },
-          ...(models ?? []).map((m) => ({
-            key: optionKey(b.id, m.value),
-            label: m.name,
-            subtitle,
-            section: b.label,
-          })),
-        ];
-      }),
+    ...backends.filter(isUsable).flatMap((b) => {
+      const models =
+        b.kind === "acp"
+          ? catalog.find((c) => c.id === b.id)?.modelOptions?.options
+          : modelsByBackend[b.id]?.map((m) => ({
+              value: m.name,
+              name: m.name,
+            }));
+      const subtitle =
+        b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
+      return [
+        {
+          key: optionKey(b.id, null),
+          label: models?.length ? `${b.label}'s default` : b.label,
+          subtitle,
+          section: b.label,
+        },
+        ...(models ?? []).map((m) => ({
+          key: optionKey(b.id, m.value),
+          label: m.name,
+          subtitle,
+          section: b.label,
+        })),
+      ];
+    }),
   ];
   const taskModelKey = value.modelBackendId
     ? optionKey(value.modelBackendId, value.model ?? null)
@@ -361,7 +360,7 @@ export default function AgentFields(props: AgentFieldsProps) {
               value={value.backendId}
               unsetLabel={inheritLabel}
               options={backends
-                .filter((b) => b.enabled || b.id === value.backendId)
+                .filter((b) => isUsable(b) || b.id === value.backendId)
                 .map((b) => ({ value: b.id, name: b.label }))}
               onChange={(backendId) =>
                 props.onChange({

@@ -18,11 +18,19 @@ depends=(
   'libsoup3'
   'webkit2gtk-4.1'
 )
+# The built-in agents run their adapters with the user's own Node.js and
+# Claude Code / GitHub Copilot CLI (often installed outside pacman, e.g.
+# with nvm), so they're optional: Settings > Agents says what's missing.
+optdepends=(
+  'nodejs: the built-in Claude Code and GitHub Copilot agents'
+)
 # No URLs: this PKGBUILD ships inside ai-leash-bin.tar.gz alongside the
 # files it installs (see build-tarball.sh), so makepkg needs no network
 # access at all.
 source=(
   'ai-leash'
+  'acp-claude.js'
+  'acp-copilot.js'
   'ai-leash.desktop'
   'ai-leash-bin.install'
   'ai-leash-32.png'
@@ -40,10 +48,16 @@ sha256sums=('SKIP'
             'SKIP'
             'SKIP'
             'SKIP'
+            'SKIP'
+            'SKIP'
             'SKIP')
 
 package() {
   install -Dm755 "$srcdir/ai-leash" "$pkgdir/usr/bin/ai-leash"
+  # Where Tauri looks for the app's resources next to /usr/bin/ai-leash
+  # (`../lib/<productName>`), as the deb installs them.
+  install -Dm644 "$srcdir/acp-claude.js" "$pkgdir/usr/lib/AI Leash/adapters/acp-claude.js"
+  install -Dm644 "$srcdir/acp-copilot.js" "$pkgdir/usr/lib/AI Leash/adapters/acp-copilot.js"
   install -Dm644 "$srcdir/ai-leash.desktop" \
     "$pkgdir/usr/share/applications/ai-leash.desktop"
   install -Dm644 "$srcdir/ai-leash-32.png" \

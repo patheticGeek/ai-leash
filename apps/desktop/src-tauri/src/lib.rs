@@ -114,10 +114,16 @@ pub fn run() {
                 info.token,
             ));
             acp::rate_limit::rearm_all(app.handle());
+            // The built-in agents run adapters shipped as resources.
+            if let Ok(dir) = app.path().resource_dir() {
+                backend::builtin::set_resource_dir(dir);
+            }
             // The catalog on disk may predate the registry's current agents.
-            // One-time changes to saved agents (the Copilot preset's move
-            // to AI Leash's adapter), before anything connects.
+            // One-time changes to saved agents (the presets becoming the
+            // built-in agents), then which built-ins can run here, before
+            // anything connects.
             backend::registry::migrate_saved_registry(app.handle());
+            backend::registry::check_builtins(app.handle());
             acp::sync_catalog_with_registry(app.handle());
             // Off the main thread: the keychain may ask to be unlocked.
             let handle = app.handle().clone();
@@ -164,6 +170,7 @@ pub fn run() {
             preferences::get_preferences,
             preferences::set_preferences,
             commands::detect_agent_clis,
+            backend::registry::refresh_builtin_agents,
             git::list_git_branches,
             git::list_git_worktrees,
             git::get_current_git_branch,

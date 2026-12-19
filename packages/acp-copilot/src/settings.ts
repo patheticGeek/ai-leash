@@ -6,6 +6,20 @@
  */
 export interface CopilotSettings {
   /**
+   * Which Copilot runs the sessions. `path`: the user's installed `copilot`
+   * (`COPILOT_CLI_PATH` when set, else found on `PATH`), spawned as a child
+   * process over stdio (`RuntimeConnection.forSpawnedStdio({ path })`,
+   * PLAN.md Wave 7.3: "runs the user's CLI 1.0.129, protocolVersion 4, 16
+   * models; with a path the SDK skips `ensureRuntimeBundle`"), so sessions
+   * use the user's own Copilot login and config, and nothing of the SDK's
+   * platform runtime is needed. `bundled`: the SDK's in-process runtime
+   * (its platform package and koffi, what the SDK uses with no connection
+   * given: "The default when no connection or environment override is
+   * supplied", `RuntimeConnection` in `dist/types.d.ts`); AI Leash's bundle
+   * doesn't ship those. Or an absolute path to a `copilot`.
+   */
+  executable: "path" | "bundled" | string;
+  /**
    * Copilot's own memory (`state.memory.enabled`). Off: AI Leash's memory
    * is the only one (PLAN.md decision Q12). Probed in
    * `playground/sdk-probes/findings/copilot-config.md` §8: off is the
@@ -41,6 +55,7 @@ export interface CopilotSettings {
 }
 
 export const DEFAULT_SETTINGS: CopilotSettings = {
+  executable: "path",
   memory: false,
   autopilot: false,
   infiniteSessions: true,
@@ -65,6 +80,17 @@ const ratio = (v: string) => {
 };
 
 const FLAGS: Record<string, Flag> = {
+  "copilot-executable": {
+    key: "executable",
+    help: "path|bundled|<absolute path>",
+    parse: (v) =>
+      v === "path" ||
+      v === "bundled" ||
+      v.startsWith("/") ||
+      /^[A-Za-z]:[\\/]/.test(v)
+        ? v
+        : undefined,
+  },
   memory: { key: "memory", help: "on|off", parse: onOff },
   autopilot: { key: "autopilot", help: "on|off", parse: onOff },
   "infinite-sessions": {

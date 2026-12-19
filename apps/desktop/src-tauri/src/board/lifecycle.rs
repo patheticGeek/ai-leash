@@ -202,7 +202,9 @@ pub(crate) fn start(
         let backends = state.backends.lock().unwrap();
         let (default_id, _) = backends.default_selection();
         let configured_exists = !configured_backend.is_empty()
-            && backends.get(&configured_backend).is_some_and(|b| b.enabled);
+            && backends
+                .get(&configured_backend)
+                .is_some_and(|b| backends.usable(b));
         let backend_id = agent.backend_id.clone().unwrap_or_else(|| {
             if configured_exists {
                 configured_backend.clone()
@@ -518,6 +520,8 @@ mod tests {
                 host: String::new(),
                 model: "remembered".into(),
             },
+            builtin: false,
+            unavailable: None,
         };
         let inherited = AgentDefaults::default();
         assert_eq!(

@@ -1,16 +1,26 @@
 # @ai-leash/acp-copilot
 
 An [Agent Client Protocol](https://agentclientprotocol.com) agent for GitHub
-Copilot, built on `@microsoft/copilot-sdk`. It is the default for AI Leash's
-GitHub Copilot preset; any ACP client can run it.
+Copilot, built on `@microsoft/copilot-sdk`. AI Leash ships it inside the
+app (bundled into one file, `apps/desktop/scripts/bundle-adapters.mjs`) as
+its built-in GitHub Copilot agent; any ACP client can run it.
 
 ```bash
-npx -y @ai-leash/acp-copilot@0.1.0            # published
 node packages/acp-copilot/dist/bin.js          # from this repo, after pnpm build
+npx -y @ai-leash/acp-copilot@0.1.0            # if published (optional)
 ```
 
-It speaks ACP v2 and still serves v1 clients. You need a Copilot
-subscription and a signed-in Copilot setup (`copilot login`).
+It speaks ACP v2 and still serves v1 clients, on Node.js `^20.19.0 ||
+>=22.12.0` (`engines`). You need a Copilot subscription and the GitHub
+Copilot CLI, installed as `copilot` and signed in (`copilot login`): the
+adapter runs it as a child process over stdio
+(`RuntimeConnection.forSpawnedStdio({ path })`), so sessions use its login
+and config. `COPILOT_CLI_PATH` (the SDK's own override) or
+`--copilot-executable=/path/to/copilot` picks another one; without one the
+adapter stops at launch with what to do. When the CLI speaks another SDK
+protocol than the adapter's SDK (it updated itself, or is older), starting a
+session fails with which versions differ and "Update AI Leash or your
+Copilot CLI."
 
 The to-do list goes out as plan items (content, status, priority). Copilot
 keeps it in the session database's `todos` table, written with its `sql`
@@ -34,6 +44,7 @@ Every default is set explicitly at launch; pass `--name=value` to change one.
 
 | Flag | Default | Source |
 |---|---|---|
+| `--copilot-executable=path\|bundled\|<path>` | `path` | the installed `copilot` (`COPILOT_CLI_PATH` first), spawned over stdio; `bundled` is the SDK's in-process runtime, its default with no connection given ("The default when no connection or environment override is supplied") |
 | `--memory=on\|off` | `off` | AI Leash keeps its own memory; Copilot's (`state.memory`) writes to GitHub's cloud memory service |
 | `--autopilot=on\|off` | `off` | the SDK defaults autopilot continuations on (`AutopilotOptions`) |
 | `--infinite-sessions=on\|off` | `on` | `InfiniteSessionConfig.enabled` "@default true" |

@@ -8,12 +8,13 @@
 //! keys live in the OS keychain (`secrets`), not the file, and never go back
 //! to the frontend at all (`Registry::view`).
 
-use super::{presets, secrets, Backend, NativeBackend};
+use super::{builtin, presets, secrets, Backend, NativeBackend};
 use crate::acp::AcpBackend;
 use crate::paths;
 use crate::provider::ProviderConfig;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -32,6 +33,20 @@ pub struct BackendConfig {
     pub native_settings: NativeSettings,
     #[serde(flatten)]
     pub kind: BackendKind,
+    /// One of the built-in agents (`presets::BUILTINS`): Settings > Agents
+    /// can turn it off but not delete it. Only in what the frontend sees
+    /// (`Registry::view`); never saved, never read back.
+    #[serde(default, skip_deserializing, skip_serializing_if = "is_false")]
+    pub builtin: bool,
+    /// Why a built-in can't run on this computer (what to install), from
+    /// `Registry::unavailable`. Only in what the frontend sees, like
+    /// `builtin`.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -162,16 +177,23 @@ pub struct Registry {
     /// once: a user who undoes one keeps their choice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub applied_migrations: Vec<String>,
+    /// The built-in agents that can't run on this computer, by id, with
+    /// what to install (`builtin::check`). Kept apart from `enabled` (the
+    /// user's own choice) and never saved: checked again at startup, when
+    /// Settings opens and when discovery runs (`refresh_builtins`).
+    #[serde(skip)]
+    pub unavailable: HashMap<String, String>,
 }
 
-/// A fresh install has no agents: the first-run setup dialog detects the
-/// agent CLIs on `PATH` and adds the ones the user picks.
+/// A fresh install has only the built-in agents (`reconciled` adds them);
+/// the first-run setup dialog offers the other agent CLIs on `PATH`.
 impl Default for Registry {
     fn default() -> Self {
         Registry {
             backends: Vec::new(),
             default_backend_id: String::new(),
             applied_migrations: Vec::new(),
+            unavailable: HashMap::new(),
         }
     }
 }
@@ -181,35 +203,78 @@ impl Registry {
         self.backends.iter().find(|b| b.id == id)
     }
 
-    /// Keeps the chosen `default_backend_id` while it is an enabled backend;
-    /// otherwise falls back to the first enabled ACP agent, else the first
-    /// enabled backend ("" with none).
+    /// Whether `b` can answer a chat: turned on, and (a built-in) installed.
+    pub fn usable(&self, b: &BackendConfig) -> bool {
+        b.enabled && !self.unavailable.contains_key(&b.id)
+    }
+
+    /// The first usable ACP agent, else the first usable backend.
+    fn first_usable(&self) -> Option<&BackendConfig> {
+        self.backends
+            .iter()
+            .find(|b| self.usable(b) && matches!(b.kind, BackendKind::Acp { .. }))
+            .or_else(|| self.backends.iter().find(|b| self.usable(b)))
+    }
+
+    /// Adds any missing built-in agent (`presets::BUILTINS`), in Settings
+    /// order ahead of the rest, running AI Leash's adapter.
+    fn with_builtins(&mut self) {
+        for (i, agent) in presets::BUILTINS.into_iter().enumerate() {
+            if self.get(agent.id).is_none() {
+                self.backends.insert(
+                    i.min(self.backends.len()),
+                    BackendConfig {
+                        id: agent.id.into(),
+                        label: agent.label.into(),
+                        enabled: true,
+                        native_settings: NativeSettings::default(),
+                        kind: BackendKind::Acp {
+                            launch_command: agent.adapter_command.into(),
+                        },
+                        builtin: false,
+                        unavailable: None,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Adds the built-in agents, and keeps the chosen `default_backend_id`
+    /// while the user has it turned on (one that's only not installed stays
+    /// chosen, so installing it makes it the default again; see
+    /// `effective_default`); otherwise falls back to the first usable ACP
+    /// agent, else the first usable backend ("" with none).
     fn reconciled(mut self) -> Self {
+        self.with_builtins();
         if self
             .get(&self.default_backend_id)
             .is_some_and(|b| b.enabled)
         {
             return self;
         }
-        let first_acp = self
-            .backends
-            .iter()
-            .find(|b| b.enabled && matches!(b.kind, BackendKind::Acp { .. }));
-        self.default_backend_id = first_acp
-            .or_else(|| self.backends.iter().find(|b| b.enabled))
+        self.default_backend_id = self
+            .first_usable()
             .map(|b| b.id.clone())
             .unwrap_or_default();
         self
     }
 
+    /// The backend new conversations start on: the chosen default while it
+    /// can run, else the first usable one. The frontend's
+    /// `defaultBackendId` mirrors it.
+    fn effective_default(&self) -> Option<&BackendConfig> {
+        self.get(&self.default_backend_id)
+            .filter(|b| self.usable(b))
+            .or_else(|| self.first_usable())
+    }
+
     /// The backend a conversation starts on when nothing picks one, with the
     /// model last used on it ("" for an ACP agent: its own default).
     pub fn default_selection(&self) -> (String, String) {
-        let model = self
-            .get(&self.default_backend_id)
-            .map(|b| b.remembered_model().to_string())
-            .unwrap_or_default();
-        (self.default_backend_id.clone(), model)
+        match self.effective_default() {
+            Some(b) => (b.id.clone(), b.remembered_model().to_string()),
+            None => (String::new(), String::new()),
+        }
     }
 
     /// Whether `id` is one of our own providers rather than an ACP agent —
@@ -222,7 +287,7 @@ impl Registry {
     /// names no agent: the default backend if it's native, else the first
     /// enabled native one, with the model last used on it.
     pub fn default_native(&self) -> NativeBackend {
-        let native = |b: &&BackendConfig| b.enabled && b.is_native();
+        let native = |b: &&BackendConfig| self.usable(b) && b.is_native();
         let chosen = self
             .get(&self.default_backend_id)
             .filter(native)
@@ -260,6 +325,8 @@ impl Registry {
             if let BackendKind::OpenAiCompatible { api_key, .. } = &mut b.kind {
                 api_key.clear();
             }
+            b.builtin = presets::builtin(&b.id).is_some();
+            b.unavailable = self.unavailable.get(&b.id).cloned();
         }
         RegistryView {
             registry,
@@ -320,23 +387,15 @@ fn store_api_key(state: &AppState, config: &mut BackendConfig, previous: Option<
     }
 }
 
-/// One-time preset moves (`Registry::migrate`): the marker saved once it
-/// ran, the preset's id, and the exact command it moves from and to.
-const PRESET_MIGRATIONS: [(&str, &str, &str, &str); 2] = [
-    // GitHub Copilot: `copilot --acp` to AI Leash's own adapter.
-    (
-        "copilot-preset-to-adapter",
-        presets::COPILOT_PRESET_ID,
-        presets::COPILOT_CLI_COMMAND,
-        presets::COPILOT_ADAPTER_COMMAND,
-    ),
-    // Claude Code: `claude-agent-acp` to AI Leash's own adapter.
-    (
-        "claude-preset-to-adapter",
-        presets::CLAUDE_PRESET_ID,
-        presets::CLAUDE_AGENT_ACP_COMMAND,
-        presets::CLAUDE_ADAPTER_COMMAND,
-    ),
+/// The one-time change to saved built-in agents (`Registry::migrate`).
+const BUILTIN_AGENTS_MIGRATION: &str = "builtin-agents";
+
+/// The Wave 6 and 7 preset moves `BUILTIN_AGENTS_MIGRATION` replaces, by
+/// preset: once one ran, its preset back on the vendor's own ACP server was
+/// the user's choice.
+const PRESET_MOVE_MARKERS: [(&str, &str); 2] = [
+    (presets::COPILOT.id, "copilot-preset-to-adapter"),
+    (presets::CLAUDE.id, "claude-preset-to-adapter"),
 ];
 
 impl Registry {
@@ -348,27 +407,45 @@ impl Registry {
     /// backend moved between (`from`, `to`), so the caller can carry each
     /// chat's stored agent session over.
     ///
-    /// - Each preset in `PRESET_MIGRATIONS` that still runs exactly its old
-    ///   command switches to AI Leash's adapter. A preset whose command was
-    ///   edited, and any other agent running the same command, are left
-    ///   alone; so is everything once a migration has run, so switching the
-    ///   preset back (Settings > Agents) sticks.
+    /// Each built-in agent's saved preset moves to the adapter shipped in
+    /// the app (`BuiltinAgent::adapter_command`) when it ran the adapter
+    /// from npm (`presets::NPX_ADAPTER_COMMANDS`, Waves 6 and 7), or ran
+    /// exactly the vendor's own ACP server (`opt_out_command`) before the
+    /// Wave 6/7 move (`PRESET_MOVE_MARKERS`) could switch it. A preset the
+    /// user switched back to the vendor's server after that move, or whose
+    /// command they edited, keeps its command as the built-in's opt-out;
+    /// any other agent running the same command is left alone. Runs once:
+    /// switching a built-in back later (Settings > Agents) sticks.
     fn migrate(&mut self) -> Vec<(String, String)> {
+        if self.migrated(BUILTIN_AGENTS_MIGRATION) {
+            return Vec::new();
+        }
         let mut moved = Vec::new();
-        for (marker, id, from, to) in PRESET_MIGRATIONS {
-            if self.migrated(marker) {
+        for agent in presets::BUILTINS {
+            let moved_before = PRESET_MOVE_MARKERS
+                .iter()
+                .any(|(id, marker)| *id == agent.id && self.migrated(marker));
+            let npx = presets::NPX_ADAPTER_COMMANDS
+                .iter()
+                .find(|(id, _)| *id == agent.id)
+                .map(|(_, command)| *command);
+            let Some(BackendConfig {
+                kind: BackendKind::Acp { launch_command },
+                ..
+            }) = self.backends.iter_mut().find(|b| b.id == agent.id)
+            else {
                 continue;
-            }
-            self.applied_migrations.push(marker.into());
-            for b in &mut self.backends {
-                if let BackendKind::Acp { launch_command } = &mut b.kind {
-                    if b.id == id && launch_command.trim() == from {
-                        moved.push((launch_command.clone(), to.to_string()));
-                        *launch_command = to.into();
-                    }
-                }
+            };
+            let command = launch_command.trim();
+            if Some(command) == npx || (command == agent.opt_out_command && !moved_before) {
+                moved.push((launch_command.clone(), agent.adapter_command.to_string()));
+                *launch_command = agent.adapter_command.into();
             }
         }
+        self.applied_migrations
+            .retain(|m| !PRESET_MOVE_MARKERS.iter().any(|(_, marker)| marker == m));
+        self.applied_migrations
+            .push(BUILTIN_AGENTS_MIGRATION.into());
         moved
     }
 }
@@ -377,20 +454,19 @@ impl Registry {
 /// (no `backends.json` yet) has nothing to migrate and must not create the
 /// file, which would stop the one-time localStorage import. Each chat's
 /// stored agent session is copied to the new command, so it tries to resume
-/// the same agent session (both Copilot commands, and both Claude ones,
-/// share their agent's session store); if that fails the chat starts a new one, as
-/// for any session the agent no longer knows.
+/// the same agent session (the adapter and the vendor's own ACP server
+/// share the vendor's session store); if that fails the chat starts a new
+/// one, as for any session the agent no longer knows.
 pub fn migrate_saved_registry(app: &AppHandle) {
     if !registry_path().exists() {
         return;
     }
-    let pending = {
-        let state = app.state::<AppState>();
-        let r = state.backends.lock().unwrap();
-        PRESET_MIGRATIONS
-            .iter()
-            .any(|(marker, ..)| !r.migrated(marker))
-    };
+    let pending = !app
+        .state::<AppState>()
+        .backends
+        .lock()
+        .unwrap()
+        .migrated(BUILTIN_AGENTS_MIGRATION);
     if !pending {
         return;
     }
@@ -403,6 +479,54 @@ pub fn migrate_saved_registry(app: &AppHandle) {
     for (from, to) in moved {
         crate::db::copy_acp_agent_sessions(&state.db, &from, &to);
     }
+}
+
+/// Checks again whether each built-in agent can run here (`builtin::check`;
+/// it runs `node --version`, so call it off the main thread). Returns
+/// whether that changed; `refresh_builtins` also publishes the change.
+pub fn check_builtins(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let backends = state.backends.lock().unwrap().backends.clone();
+    let unavailable = builtin::check(&backends);
+    let mut registry = state.backends.lock().unwrap();
+    if registry.unavailable == unavailable {
+        return false;
+    }
+    registry.unavailable = unavailable;
+    true
+}
+
+/// `check_builtins`, then tells the frontend and brings the ACP catalog in
+/// line when anything changed (a just-installed agent gets discovered).
+pub fn refresh_builtins(app: &AppHandle) {
+    if !check_builtins(app) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let view = state
+        .backends
+        .lock()
+        .unwrap()
+        .view(state.key_storage_error.lock().unwrap().clone());
+    let _ = app.emit("backends://changed", &view);
+    crate::acp::sync_catalog_with_registry(app);
+}
+
+/// Settings > Agents asks for this when it opens: the built-ins' state,
+/// checked again.
+#[tauri::command]
+pub async fn refresh_builtin_agents(app: AppHandle) -> Result<RegistryView, String> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || refresh_builtins(&handle))
+        .await
+        .map_err(|e| e.to_string())?;
+    let state = app.state::<AppState>();
+    let view = state
+        .backends
+        .lock()
+        .unwrap()
+        .view(state.key_storage_error.lock().unwrap().clone());
+    Ok(view)
 }
 
 /// Keys an earlier build wrote into `backends.json` move to the keychain —
@@ -461,7 +585,23 @@ fn update(
         let mut current = state.backends.lock().unwrap();
         let mut next = current.clone();
         change(&mut next)?;
-        let next = next.reconciled();
+        let mut next = next.reconciled();
+        // A built-in switched to or from its opt-out needs other things.
+        let commands = |r: &Registry| -> Vec<(String, String)> {
+            r.backends
+                .iter()
+                .filter(|b| presets::builtin(&b.id).is_some())
+                .filter_map(|b| match &b.kind {
+                    BackendKind::Acp { launch_command } => {
+                        Some((b.id.clone(), launch_command.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        if commands(&next) != commands(&current) {
+            next.unavailable = builtin::check(&next.backends);
+        }
         save_registry_to_disk(&next)?;
         *current = next.clone();
         next
@@ -490,6 +630,12 @@ pub fn resolve(
     if !config.enabled {
         return Err(format!(
             "{} is turned off in Settings > Agents. Turn it back on, or pick another agent from the chat bar.",
+            config.label
+        ));
+    }
+    if let Some(hint) = registry.unavailable.get(id) {
+        return Err(format!(
+            "{} can't run on this computer. {hint} Or pick another agent from the chat bar.",
             config.label
         ));
     }
@@ -591,6 +737,8 @@ pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryVie
         for b in &mut r.backends {
             store_api_key(&state, b, None);
         }
+        // An old preset imported with its old command becomes the built-in.
+        r.migrate();
         Ok(())
     })
 }
@@ -599,6 +747,9 @@ pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryVie
 #[tauri::command]
 pub fn save_backend(app: AppHandle, mut config: BackendConfig) -> Result<RegistryView, String> {
     config.native_settings.validate()?;
+    if presets::builtin(&config.id).is_some() && !matches!(config.kind, BackendKind::Acp { .. }) {
+        return Err(format!("{} is a built-in ACP agent.", config.label));
+    }
     update(&app, |r| {
         let state = app.state::<AppState>();
         match r.backends.iter_mut().find(|b| b.id == config.id) {
@@ -617,6 +768,12 @@ pub fn save_backend(app: AppHandle, mut config: BackendConfig) -> Result<Registr
 
 #[tauri::command]
 pub fn delete_backend(app: AppHandle, id: String) -> Result<RegistryView, String> {
+    if let Some(agent) = presets::builtin(&id) {
+        return Err(format!(
+            "{} is built in: it can be turned off, not deleted.",
+            agent.label
+        ));
+    }
     // Best effort: a key left behind in the keychain is harmless, and a
     // failure here shouldn't keep the backend from being deleted.
     let _ = secrets::delete(&id);
@@ -629,8 +786,8 @@ pub fn delete_backend(app: AppHandle, id: String) -> Result<RegistryView, String
 #[tauri::command]
 pub fn set_default_backend(app: AppHandle, id: String) -> Result<RegistryView, String> {
     update(&app, |r| {
-        if !r.get(&id).is_some_and(|b| b.enabled) {
-            return Err(format!("no enabled backend with id {id:?}"));
+        if !r.get(&id).is_some_and(|b| r.usable(b)) {
+            return Err(format!("no usable backend with id {id:?}"));
         }
         r.default_backend_id = id;
         Ok(())
@@ -687,12 +844,16 @@ pub async fn check_backend_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use presets::{CLAUDE, COPILOT};
 
     #[test]
-    fn a_fresh_install_has_no_agents() {
+    fn a_fresh_install_has_the_built_in_agents() {
         let fresh = Registry::default().reconciled();
-        assert!(fresh.backends.is_empty());
-        assert!(fresh.default_backend_id.is_empty());
+        let ids: Vec<_> = fresh.backends.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, vec![CLAUDE.id, COPILOT.id]);
+        assert_eq!(command(&fresh, CLAUDE.id), CLAUDE.adapter_command);
+        assert_eq!(command(&fresh, COPILOT.id), COPILOT.adapter_command);
+        assert_eq!(fresh.default_backend_id, CLAUDE.id);
     }
 
     fn ollama(id: &str, enabled: bool, model: &str) -> BackendConfig {
@@ -705,18 +866,33 @@ mod tests {
                 host: String::new(),
                 model: model.into(),
             },
+            builtin: false,
+            unavailable: None,
         }
     }
 
     fn acp(id: &str) -> BackendConfig {
+        acp_running(id, "agent")
+    }
+
+    fn acp_running(id: &str, launch_command: &str) -> BackendConfig {
         BackendConfig {
             id: id.into(),
             label: id.into(),
             enabled: true,
             native_settings: NativeSettings::default(),
             kind: BackendKind::Acp {
-                launch_command: "agent".into(),
+                launch_command: launch_command.into(),
             },
+            builtin: false,
+            unavailable: None,
+        }
+    }
+
+    fn command(r: &Registry, id: &str) -> String {
+        match &r.get(id).unwrap().kind {
+            BackendKind::Acp { launch_command } => launch_command.clone(),
+            _ => unreachable!(),
         }
     }
 
@@ -739,6 +915,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(legacy.native_settings.iteration_limit, 100);
+        // What only the frontend sees is never read back from it.
+        let sent: BackendConfig = serde_json::from_value(serde_json::json!({
+            "id": "a", "label": "A", "kind": "acp", "launchCommand": "x",
+            "builtin": true, "unavailable": "Install it",
+        }))
+        .unwrap();
+        assert!(!sent.builtin);
+        assert_eq!(sent.unavailable, None);
     }
 
     #[test]
@@ -767,121 +951,169 @@ mod tests {
         );
     }
 
-    fn acp_running(id: &str, launch_command: &str) -> BackendConfig {
-        BackendConfig {
-            kind: BackendKind::Acp {
-                launch_command: launch_command.into(),
-            },
-            ..acp(id)
+    #[test]
+    fn the_npx_presets_move_to_the_shipped_adapters() {
+        let mut r = Registry {
+            backends: vec![
+                acp_running(CLAUDE.id, "npx -y @ai-leash/acp-claude@0.1.0"),
+                acp_running(COPILOT.id, "npx -y @ai-leash/acp-copilot@0.1.0"),
+                acp_running("mine", "npx -y @ai-leash/acp-claude@0.1.0"),
+            ],
+            applied_migrations: vec![
+                "copilot-preset-to-adapter".into(),
+                "claude-preset-to-adapter".into(),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            r.migrate(),
+            vec![
+                (
+                    "npx -y @ai-leash/acp-claude@0.1.0".to_string(),
+                    CLAUDE.adapter_command.to_string()
+                ),
+                (
+                    "npx -y @ai-leash/acp-copilot@0.1.0".to_string(),
+                    COPILOT.adapter_command.to_string()
+                ),
+            ]
+        );
+        assert_eq!(command(&r, CLAUDE.id), CLAUDE.adapter_command);
+        assert_eq!(command(&r, COPILOT.id), COPILOT.adapter_command);
+        // Only the presets: a custom agent is the user's.
+        assert_eq!(command(&r, "mine"), "npx -y @ai-leash/acp-claude@0.1.0");
+        // The markers it replaces go; its own stays, so it runs once.
+        let saved = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            saved["appliedMigrations"],
+            serde_json::json!(["builtin-agents"])
+        );
+        if let BackendKind::Acp { launch_command } = &mut r.backends[1].kind {
+            *launch_command = COPILOT.opt_out_command.into();
         }
-    }
-
-    fn command(r: &Registry, id: &str) -> String {
-        match &r.get(id).unwrap().kind {
-            BackendKind::Acp { launch_command } => launch_command.clone(),
-            _ => unreachable!(),
-        }
+        assert!(r.migrate().is_empty());
+        assert_eq!(command(&r, COPILOT.id), "copilot --acp");
     }
 
     #[test]
-    fn the_copilot_preset_moves_to_the_adapter_once() {
+    fn an_opt_out_the_user_chose_stays_as_the_opt_out() {
+        // Switched back to the vendor's server after the Wave 6/7 move.
         let mut r = Registry {
             backends: vec![
-                acp_running(presets::COPILOT_PRESET_ID, "copilot --acp"),
+                acp_running(CLAUDE.id, CLAUDE.opt_out_command),
+                acp_running(COPILOT.id, COPILOT.opt_out_command),
+            ],
+            applied_migrations: vec![
+                "copilot-preset-to-adapter".into(),
+                "claude-preset-to-adapter".into(),
+            ],
+            ..Default::default()
+        };
+        assert!(r.migrate().is_empty());
+        assert_eq!(command(&r, CLAUDE.id), CLAUDE.opt_out_command);
+        assert_eq!(command(&r, COPILOT.id), COPILOT.opt_out_command);
+    }
+
+    #[test]
+    fn a_preset_from_before_wave_6_moves_to_the_adapter() {
+        // A build from before the stack: the presets still run the vendors'
+        // servers, and no move has run yet.
+        let mut r = Registry {
+            backends: vec![
+                acp_running(CLAUDE.id, CLAUDE.opt_out_command),
+                acp_running(COPILOT.id, COPILOT.opt_out_command),
                 acp_running("mine", "copilot --acp"),
             ],
             ..Default::default()
         };
-        assert_eq!(
-            r.migrate(),
-            vec![(
-                "copilot --acp".to_string(),
-                presets::COPILOT_ADAPTER_COMMAND.to_string()
-            )]
-        );
-        assert_eq!(
-            command(&r, presets::COPILOT_PRESET_ID),
-            presets::COPILOT_ADAPTER_COMMAND
-        );
-        // Only the preset: a custom agent running the CLI is the user's.
+        assert_eq!(r.migrate().len(), 2);
+        assert_eq!(command(&r, CLAUDE.id), CLAUDE.adapter_command);
+        assert_eq!(command(&r, COPILOT.id), COPILOT.adapter_command);
         assert_eq!(command(&r, "mine"), "copilot --acp");
-        // Switched back by the user: it stays.
-        if let BackendKind::Acp { launch_command } = &mut r.backends[0].kind {
-            *launch_command = "copilot --acp".into();
-        }
-        assert!(r.migrate().is_empty());
-        assert_eq!(command(&r, presets::COPILOT_PRESET_ID), "copilot --acp");
-        let saved = serde_json::to_value(&r).unwrap();
-        assert_eq!(
-            saved["appliedMigrations"],
-            serde_json::json!(["copilot-preset-to-adapter", "claude-preset-to-adapter"])
-        );
     }
 
     #[test]
-    fn the_claude_preset_moves_to_the_adapter_once() {
+    fn an_edited_preset_keeps_its_command_as_the_opt_out() {
         let mut r = Registry {
             backends: vec![
-                acp_running(presets::CLAUDE_PRESET_ID, presets::CLAUDE_AGENT_ACP_COMMAND),
-                acp_running("mine", presets::CLAUDE_AGENT_ACP_COMMAND),
+                acp_running(
+                    CLAUDE.id,
+                    "npx -y @agentclientprotocol/claude-agent-acp@0.118.1",
+                ),
+                acp_running(COPILOT.id, "copilot --acp --model gpt-5"),
             ],
-            // Copilot's ran in an earlier version: Claude's still runs.
-            applied_migrations: vec!["copilot-preset-to-adapter".into()],
-            ..Default::default()
-        };
-        assert_eq!(
-            r.migrate(),
-            vec![(
-                presets::CLAUDE_AGENT_ACP_COMMAND.to_string(),
-                presets::CLAUDE_ADAPTER_COMMAND.to_string()
-            )]
-        );
-        assert_eq!(
-            command(&r, presets::CLAUDE_PRESET_ID),
-            presets::CLAUDE_ADAPTER_COMMAND
-        );
-        assert_eq!(command(&r, "mine"), presets::CLAUDE_AGENT_ACP_COMMAND);
-        // Switched back by the user: it stays.
-        if let BackendKind::Acp { launch_command } = &mut r.backends[0].kind {
-            *launch_command = presets::CLAUDE_AGENT_ACP_COMMAND.into();
-        }
-        assert!(r.migrate().is_empty());
-        assert_eq!(
-            command(&r, presets::CLAUDE_PRESET_ID),
-            presets::CLAUDE_AGENT_ACP_COMMAND
-        );
-    }
-
-    #[test]
-    fn an_edited_claude_preset_is_left_alone() {
-        let mut r = Registry {
-            backends: vec![acp_running(
-                presets::CLAUDE_PRESET_ID,
-                "npx -y @agentclientprotocol/claude-agent-acp@0.118.1",
-            )],
             ..Default::default()
         };
         assert!(r.migrate().is_empty());
         assert_eq!(
-            command(&r, presets::CLAUDE_PRESET_ID),
+            command(&r, CLAUDE.id),
             "npx -y @agentclientprotocol/claude-agent-acp@0.118.1"
         );
+        assert_eq!(command(&r, COPILOT.id), "copilot --acp --model gpt-5");
     }
 
     #[test]
-    fn an_edited_copilot_preset_is_left_alone() {
+    fn a_deleted_preset_comes_back_as_a_built_in_and_a_turned_off_one_stays_off() {
+        let mut off = acp_running(COPILOT.id, "npx -y @ai-leash/acp-copilot@0.1.0");
+        off.enabled = false;
         let mut r = Registry {
-            backends: vec![acp_running(
-                presets::COPILOT_PRESET_ID,
-                "copilot --acp --model gpt-5",
-            )],
+            backends: vec![ollama("o", true, ""), off],
+            default_backend_id: "o".into(),
             ..Default::default()
         };
-        assert!(r.migrate().is_empty());
-        assert_eq!(
-            command(&r, presets::COPILOT_PRESET_ID),
-            "copilot --acp --model gpt-5"
-        );
+        r.migrate();
+        let r = r.reconciled();
+        let ids: Vec<_> = r.backends.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, vec![CLAUDE.id, "o", COPILOT.id]);
+        assert!(r.get(CLAUDE.id).unwrap().enabled);
+        assert!(!r.get(COPILOT.id).unwrap().enabled);
+        assert_eq!(command(&r, COPILOT.id), COPILOT.adapter_command);
+        assert_eq!(r.default_backend_id, "o");
+    }
+
+    #[test]
+    fn not_installed_is_kept_apart_from_turned_off() {
+        let mut r = Registry {
+            backends: vec![ollama("o", true, "qwen")],
+            default_backend_id: CLAUDE.id.into(),
+            ..Default::default()
+        }
+        .reconciled();
+        // Claude Code isn't installed: it can't run, but stays on and the
+        // chosen default, so installing it brings both back.
+        r.unavailable
+            .insert(CLAUDE.id.into(), "Install Claude Code".into());
+        let claude = r.get(CLAUDE.id).unwrap();
+        assert!(claude.enabled);
+        assert!(!r.usable(claude));
+        let r = r.reconciled();
+        assert_eq!(r.default_backend_id, CLAUDE.id);
+        assert_eq!(r.default_selection().0, COPILOT.id);
+        let view = serde_json::to_value(r.view(None)).unwrap();
+        let shown = |id: &str| {
+            view["backends"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|b| b["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(shown(CLAUDE.id)["unavailable"], "Install Claude Code");
+        assert_eq!(shown(CLAUDE.id)["builtin"], true);
+        assert_eq!(shown(COPILOT.id)["unavailable"], serde_json::Value::Null);
+        assert_eq!(shown("o")["builtin"], serde_json::Value::Null);
+        // The saved file has neither.
+        let saved = serde_json::to_string(&r).unwrap();
+        assert!(!saved.contains("unavailable") && !saved.contains("builtin"));
+        // Installed again: the default is Claude Code's once more.
+        let mut r = r;
+        r.unavailable.clear();
+        assert_eq!(r.default_selection().0, CLAUDE.id);
+        // Turned off by the user: the default moves for good.
+        r.backends[0].enabled = false;
+        let r = r.reconciled();
+        assert_eq!(r.default_backend_id, COPILOT.id);
     }
 
     #[test]
@@ -893,16 +1125,25 @@ mod tests {
         }
         .reconciled();
         assert_eq!(registry.default_backend_id, "o");
-        let registry = Registry {
+        let mut registry = Registry {
             backends: vec![ollama("o", true, ""), acp("a")],
             default_backend_id: String::new(),
             ..Default::default()
-        }
-        .reconciled();
+        };
+        registry
+            .unavailable
+            .insert(CLAUDE.id.into(), "missing".into());
+        registry
+            .unavailable
+            .insert(COPILOT.id.into(), "missing".into());
+        let registry = registry.reconciled();
         assert_eq!(registry.default_backend_id, "a");
         let registry = Registry {
             backends: vec![ollama("off", false, ""), ollama("on", true, "")],
             default_backend_id: "gone".into(),
+            unavailable: [CLAUDE.id, COPILOT.id]
+                .map(|id| (id.to_string(), String::new()))
+                .into(),
             ..Default::default()
         }
         .reconciled();
@@ -923,6 +1164,8 @@ mod tests {
                     api_key_saved: true,
                     model: String::new(),
                 },
+                builtin: false,
+                unavailable: None,
             }],
             default_backend_id: "o".into(),
             ..Default::default()

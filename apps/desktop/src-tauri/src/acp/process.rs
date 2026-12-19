@@ -11,11 +11,9 @@ use crate::notifications::TurnOutcome;
 use crate::state::{AcpSession, AppState};
 use crate::tools::guidance;
 use agent_client_protocol::v1::schema::{ContentBlock, McpServer, TextContent};
-use agent_client_protocol::AcpAgent;
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashSet, VecDeque};
-use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -373,13 +371,10 @@ async fn run_acp_session(
         }
     };
 
-    let agent = match AcpAgent::from_str(&launch_command) {
+    let agent = match crate::backend::builtin::agent(&launch_command) {
         Ok(a) => a,
         Err(e) => {
-            let message = format!(
-                "Failed to parse ACP launch command: {}",
-                format_acp_error(&e)
-            );
+            let message = format!("Couldn't launch the ACP agent: {}", format_acp_error(&e));
             emit_acp_debug(
                 &app,
                 &session_id,
@@ -430,7 +425,7 @@ async fn run_acp_session(
         }
     }
     if on_v1 {
-        result = match AcpAgent::from_str(&launch_command) {
+        result = match crate::backend::builtin::agent(&launch_command) {
             Ok(agent) => super::connection_v1::drive(&conn, agent, &mut commands).await,
             Err(e) => Err(e),
         };

@@ -18,5 +18,10 @@
     "id": "a8f08478-eb8a-4f22-b396-d5f5888945d7",
     "name": "docs",
     "command": "pnpm --filter @ai-leash/www dev"
+  },
+  {
+    "id": "7cd1c23d-b8e7-4fd0-9b72-da185c52d315",
+    "name": "adapters watch",
+    "command": "pnpm --filter \"@ai-leash/acp-*\" --parallel exec tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   }
 ]

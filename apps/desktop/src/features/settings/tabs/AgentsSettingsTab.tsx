@@ -1,8 +1,13 @@
-// Agents: every configured backend as a settings row — external ACP agents in
-// one card, the built-in providers (Ollama, OpenAI-compatible) in another.
-// Each row has an on/off Switch and a MoreMenu (Edit, Delete); left of the
-// switch, the agent new chats start on carries a "Default" Token and every
-// other enabled one a "Make default" button. Under the list sit the Default
+// Agents: every configured backend as a settings row — the built-in agents
+// (Claude Code, GitHub Copilot) in one card, other external ACP agents in
+// another, the model providers (Ollama, OpenAI-compatible) in a third. Each
+// row has an on/off Switch and a MoreMenu (Edit, and Delete for all but the
+// built-in agents, which can only be turned off). A built-in agent that
+// can't run here (its CLI or Node.js missing) is greyed out, its switch off
+// and disabled, with what to install in place of its description; the
+// check runs again whenever this tab opens. Left of the switch, the agent
+// new chats start on carries a "Default" Token and every other usable one a
+// "Make default" button. Under the list sit the Default
 // backend and the per-chat-type defaults. A row of buttons adds one of each
 // kind; Add and Edit swap the panel for that kind's form, and adding an ACP
 // agent also offers the agent CLIs found on this computer. Which loop a
@@ -31,9 +36,10 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
-  ADAPTER_PRESETS,
-  CLAUDE_ADAPTER_COMMAND,
+  builtinAgent,
   deleteBackend,
+  isUsable,
+  refreshBuiltinAgents,
   saveBackend,
   useBackends,
   useDefaultBackendId,
@@ -120,13 +126,17 @@ function parseNativeForm(
 type View = { step: "list" } | { step: "form"; kind: Kind; id: string | null };
 
 function subtitle(config: BackendConfig): string {
+  const builtin = builtinAgent(config.id);
   const where =
     config.kind === "ollama"
       ? config.host || "localhost:11434"
       : config.kind === "acp"
-        ? config.launchCommand
+        ? builtin && config.launchCommand === builtin.adapter
+          ? builtin.adapterName
+          : config.launchCommand
         : config.baseUrl;
-  return config.enabled ? where : `${where} · turned off`;
+  const what = config.unavailable ?? where;
+  return config.enabled ? what : `${what} · turned off`;
 }
 
 /** One full-width field of an Add / Edit form, as a settings row. */
@@ -197,6 +207,10 @@ export default function AgentsSettingsTab({
   }, [dirty]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only
   useEffect(() => () => onDirtyChange(false), []);
+  // A CLI or Node.js installed since the last check turns its agent on.
+  useEffect(() => {
+    void refreshBuiltinAgents();
+  }, []);
 
   function startAdd(kind: Kind) {
     setSaveError(null);
@@ -301,19 +315,21 @@ export default function AgentsSettingsTab({
   }
 
   const agentRow = (c: BackendConfig) => {
-    const isDefault = c.enabled && c.id === defaultId;
+    const usable = isUsable(c);
+    const isDefault = usable && c.id === defaultId;
     return (
       <SettingsRow
         key={c.id}
         title={c.label}
         icon={KIND_META[c.kind].icon}
         description={subtitle(c)}
+        isDisabled={!!c.unavailable}
         control={
           <HStack gap={2} vAlign="center">
             {isDefault ? (
               <Token size="sm" label="Default" />
             ) : (
-              c.enabled && (
+              usable && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -325,7 +341,9 @@ export default function AgentsSettingsTab({
             <Switch
               label={`Turn ${c.label} on`}
               isLabelHidden
-              value={c.enabled}
+              value={usable}
+              isDisabled={!!c.unavailable}
+              disabledMessage={c.unavailable ?? undefined}
               onChange={(enabled) => void saveBackend({ ...c, enabled })}
             />
             <MoreMenu
@@ -333,12 +351,16 @@ export default function AgentsSettingsTab({
               label={`${c.label} options`}
               items={[
                 { label: "Edit", onClick: () => startEdit(c) },
-                { type: "divider" as const },
-                {
-                  label: "Delete",
-                  variant: "destructive" as const,
-                  onClick: () => void deleteBackend(c.id),
-                },
+                ...(c.builtin
+                  ? []
+                  : [
+                      { type: "divider" as const },
+                      {
+                        label: "Delete",
+                        variant: "destructive" as const,
+                        onClick: () => void deleteBackend(c.id),
+                      },
+                    ]),
               ]}
             />
           </HStack>
@@ -347,7 +369,8 @@ export default function AgentsSettingsTab({
     );
   };
 
-  const acp = backends.filter((b) => b.kind === "acp");
+  const builtins = backends.filter((b) => b.builtin);
+  const acp = backends.filter((b) => b.kind === "acp" && !b.builtin);
   // Ollama connections first, then OpenAI-compatible APIs.
   const providers = backends
     .filter((b) => b.kind !== "acp")
@@ -361,13 +384,18 @@ export default function AgentsSettingsTab({
       </Text>
     ) : (
       <VStack gap={5}>
+        {builtins.length > 0 && (
+          <SettingsCard title="Built-in agents">
+            {builtins.map(agentRow)}
+          </SettingsCard>
+        )}
         {acp.length > 0 && (
           <SettingsCard title="External agents (ACP)">
             {acp.map(agentRow)}
           </SettingsCard>
         )}
         {providers.length > 0 && (
-          <SettingsCard title="Built-in providers">
+          <SettingsCard title="Model providers">
             {providers.map(agentRow)}
           </SettingsCard>
         )}
@@ -384,6 +412,9 @@ export default function AgentsSettingsTab({
   if (view.step === "form") {
     const { kind, id } = view;
     const editing = backends.find((b) => b.id === id);
+    const builtin = id ? builtinAgent(id) : undefined;
+    const usesAdapter =
+      !!builtin && acpForm.launchCommand.trim() === builtin.adapter;
     const input = (
       label: string,
       value: string,
@@ -498,43 +529,47 @@ export default function AgentsSettingsTab({
             "Claude Code",
           )}
         />,
-        ...ADAPTER_PRESETS.filter(
-          (p) =>
-            id === p.presetId ||
-            [p.adapter, p.other].includes(acpForm.launchCommand.trim()),
-        ).map((p) => (
-          <FieldRow
-            key={`adapter-${p.presetId}`}
-            title={p.title}
-            icon={Package}
-            description={p.description}
-            input={
-              <Switch
-                label={p.title}
-                isLabelHidden
-                value={acpForm.launchCommand.trim() === p.adapter}
-                onChange={(on) =>
-                  setAcpForm({
-                    ...acpForm,
-                    launchCommand: on ? p.adapter : p.other,
-                  })
+        // A built-in agent runs AI Leash's adapter, or (off) the vendor's
+        // own ACP server, whose command is editable.
+        ...(builtin
+          ? [
+              <FieldRow
+                key="adapter"
+                title="Use AI Leash's adapter"
+                icon={Package}
+                description={`On: ${builtin.adapterName}, shipped with AI Leash. Off: ${builtin.optOutName} (${builtin.optOut}).`}
+                input={
+                  <Switch
+                    label="Use AI Leash's adapter"
+                    isLabelHidden
+                    value={usesAdapter}
+                    onChange={(on) =>
+                      setAcpForm({
+                        ...acpForm,
+                        launchCommand: on ? builtin.adapter : builtin.optOut,
+                      })
+                    }
+                  />
                 }
-              />
-            }
-          />
-        )),
-        <FieldRow
-          key="launchCommand"
-          title="Launch command"
-          icon={SquareTerminal}
-          description="Runs as an external agent process. If it advertises a model list, the chat bar shows it once a conversation using it starts."
-          input={input(
-            "Launch command",
-            acpForm.launchCommand,
-            (launchCommand) => setAcpForm({ ...acpForm, launchCommand }),
-            CLAUDE_ADAPTER_COMMAND,
-          )}
-        />,
+              />,
+            ]
+          : []),
+        ...(usesAdapter
+          ? []
+          : [
+              <FieldRow
+                key="launchCommand"
+                title="Launch command"
+                icon={SquareTerminal}
+                description="Runs as an external agent process. If it advertises a model list, the chat bar shows it once a conversation using it starts."
+                input={input(
+                  "Launch command",
+                  acpForm.launchCommand,
+                  (launchCommand) => setAcpForm({ ...acpForm, launchCommand }),
+                  builtin?.optOut ?? "gemini --experimental-acp",
+                )}
+              />,
+            ]),
       ];
     }
     const optionRows =

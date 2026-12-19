@@ -11,6 +11,7 @@
 //! explicit future type also breaks the type-inference cycle between the
 //! native agent loop, `execute_tool` and `spawn_sub_agent`.
 
+pub mod builtin;
 mod native;
 pub mod presets;
 pub mod registry;
