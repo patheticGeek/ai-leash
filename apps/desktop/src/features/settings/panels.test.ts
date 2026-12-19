@@ -86,11 +86,8 @@ describe("settings search catalog", () => {
       SEARCHABLE_SETTINGS.filter((s) => settingMatchesSearch(s, query)).map(
         (s) => s.title,
       );
-    expect(find("summarize work")).toContain(
-      "Summarise work when a task is handed back",
-    );
-    expect(find("summarise work")).toContain(
-      "Summarise work when a task is handed back",
+    expect(find("limit resume")).toContain(
+      "Resume automatically when a limit resets",
     );
     expect(find("task chats")).toContain("Task chats in the sidebar");
     expect(find("chat width")).toContain("Max transcript width");

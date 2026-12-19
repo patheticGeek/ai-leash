@@ -28,12 +28,10 @@ import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";
 import ChatEntryList from "./components/messages/ChatEntryList";
 import QuoteSelection from "./components/messages/QuoteSelection";
-import TakeOverDialog, { type TakeOverAsk } from "./components/TakeOverDialog";
 import { COMPOSER_INSET_VAR } from "./composerInset";
 import { useBackendWarmup } from "./hooks/useBackendWarmup";
 import { useChatSession } from "./hooks/useChatSession";
 import { useChatStream } from "./hooks/useChatStream";
-import { useConversationTask } from "./hooks/useConversationTask";
 import { useTurnDurations } from "./hooks/useTurnDurations";
 import { availableCommands, SlashCommandsContext } from "./slashCommands";
 
@@ -317,11 +315,7 @@ export default function ChatPanel({
   // active" round trip — shared by the composer's send path and message
   // queue. The guards about whether the *user* is allowed to
   // send right now live in the composer, not here.
-  async function submitPrompt(
-    text: string,
-    takeOver: boolean,
-    attachments: Attachment[] = [],
-  ) {
+  async function submitPrompt(text: string, attachments: Attachment[] = []) {
     // Also covers a queued message delivered after its backend was turned
     // off — the composer's own `backend.ready` check only gates typed sends.
     if (!backend.ready) return;
@@ -343,7 +337,7 @@ export default function ChatPanel({
       setSending(true);
     }
     try {
-      await backend.send(id, text, attachments, takeOver);
+      await backend.send(id, text, attachments);
       const title = await api.getConversationTitle(id);
       setConversationTitle(id, title);
     } catch (e) {
@@ -393,46 +387,20 @@ export default function ChatPanel({
     }
   }
 
-  // A task chat the project chat follows asks before the user's send or
-  // Stop takes it over (`TakeOverDialog`); `takeOverAsk.answer` settles
-  // the send's or stop's promise with the choice, or null for Cancel.
-  const task = useConversationTask(sessionId);
-  const followedTask = task?.engagedWithProject ? task : undefined;
-  const [takeOverAsk, setTakeOverAsk] = useState<{
-    ask: TakeOverAsk;
-    answer: (takeOver: boolean | null) => void;
-  } | null>(null);
-  function askTakeOver(ask: TakeOverAsk): Promise<boolean | null> {
-    if (!followedTask) return Promise.resolve(false);
-    return new Promise((resolve) =>
-      setTakeOverAsk({
-        ask,
-        answer: (takeOver) => {
-          setTakeOverAsk(null);
-          resolve(takeOver);
-        },
-      }),
-    );
-  }
-
   async function stop(): Promise<boolean> {
     if (!sessionId) return true;
-    const takeOver = await askTakeOver("stop");
-    if (takeOver === null) return false;
-    await api.cancelPrompt(sessionId, takeOver);
+    await api.cancelPrompt(sessionId);
     setSending(false);
     return true;
   }
 
   // A `choices` option in a ```ui block (`ui/UiBlock.tsx`) sends its
-  // message as the user's next turn — through the same take-over ask a typed
-  // send gets. Withheld (options disabled) while a reply is running.
-  async function sendChoice(message: string) {
-    const takeOver = await askTakeOver("send");
-    if (takeOver === null) return;
-    await submitPrompt(message, takeOver);
-  }
-  const uiSend = sending || !backend.ready ? null : sendChoice;
+  // message as the user's next turn. Withheld (options disabled) while a
+  // reply is running.
+  const uiSend =
+    sending || !backend.ready
+      ? null
+      : (message: string) => submitPrompt(message);
 
   async function retry() {
     if (!sessionId || sending || !backend.caps.retry || !backend.ready) return;
@@ -532,7 +500,7 @@ export default function ChatPanel({
               /^Stopped after \d+ agent iterations without finishing\. Send Continue to keep going\.$/.test(
                 chatError ?? "",
               )
-                ? () => void sendChoice("Continue.")
+                ? () => void submitPrompt("Continue.")
                 : undefined,
             acpRestoreFailed,
             onRetryAcpSession: retryAcpSession,
@@ -559,10 +527,6 @@ export default function ChatPanel({
             onWorktreeSelected: setDraftWorktree,
           }}
           onSubmit={submitPrompt}
-          onAskTakeOver={() => askTakeOver("send")}
-          onTakeOver={async () => {
-            if (sessionId) await api.takeOverTask(sessionId);
-          }}
           onRunShell={runShellEscape}
           onCommand={runCommand}
           onStop={stop}
@@ -571,13 +535,6 @@ export default function ChatPanel({
           prefill={isNewThread ? newThreadPrefill : null}
           quote={quote}
           onQuoteInserted={() => setQuote(null)}
-        />
-        {/* Always mounted, so a pending ask can't be left unanswered. */}
-        <TakeOverDialog
-          ask={takeOverAsk?.ask ?? null}
-          taskNumber={task?.number ?? 0}
-          onChoose={(takeOver) => takeOverAsk?.answer(takeOver)}
-          onCancel={() => takeOverAsk?.answer(null)}
         />
         {isNewThread && (
           <StartsWithRow

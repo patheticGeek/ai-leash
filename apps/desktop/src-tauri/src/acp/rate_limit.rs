@@ -49,17 +49,17 @@ impl ResumeKind {
 /// login, so it lifts for every chat that uses the same agent, but the
 /// agent's own history still says its task chats and sub-agents were
 /// blocked too, so a bare "continue" let it conclude they still were and do
-/// their work itself. Followed task chats and sub-agents have no timer of
-/// their own (the project chat / parent deals with them), so the chat that
-/// resumes is told to restart them.
+/// their work itself. Sub-agents have no timer of their own (their parent
+/// deals with them), so the chat that resumes is told to restart them; a
+/// task chat resumes on its own timer.
 fn resume_prompt(kind: ResumeKind) -> &'static str {
     match kind {
         ResumeKind::Chat => {
             "The rate limit has reset, for this chat and for every other chat that uses the same \
              agent, including task chats and sub-agents. Anything that failed or stopped because of it \
-             can run again. Task chats you follow and sub-agents that stopped on the limit don't \
-             resume on their own: message those task chats to carry on, and spawn sub-agents \
-             again for work that didn't finish. Continue as you were, delegating as usual."
+             can run again. Task chats resume on their own. Sub-agents that stopped on the limit \
+             don't: continue them with message_sub_agent, or spawn new ones, for work that didn't \
+             finish. Continue as you were, delegating as usual."
         }
         ResumeKind::TaskChat => {
             "The rate limit has reset, for this task chat and for every other chat that uses \
@@ -222,13 +222,9 @@ struct Detected {
     armed: bool,
 }
 
-/// `None` when there's no pending limit, the user already answered "No" /
-/// cancelled for it, or this is a task chat the project chat is following
-/// (the project chat deals with that one's limit).
+/// `None` when there's no pending limit, or the user already answered
+/// "No" / cancelled for it.
 fn detect(db: &db::Db, session_id: &str) -> Option<Detected> {
-    if db::task_for_conversation(db, session_id).is_some_and(|t| t.engaged_with_project) {
-        return None;
-    }
     let pending = db::get_pending_rate_limit(db, session_id)?;
     if pending.armed == Some(false) {
         return None;
@@ -672,30 +668,6 @@ mod tests {
     }
 
     #[test]
-    fn a_followed_task_chat_gets_none() {
-        let db = temp_db();
-        let task = db::create_task(
-            &db,
-            "/proj",
-            db::NewTask {
-                title: "t".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        say(&db, "task-chat", "user", "go");
-        db::set_task_conversation(&db, &task.id, Some("task-chat"), true);
-        record_error(&db, "task-chat", &real_limit_error(), 0);
-        assert!(detect(&db, "task-chat").is_none());
-
-        db::set_task_engaged(&db, &task.id, false);
-        assert!(
-            detect(&db, "task-chat").is_some(),
-            "unfollowed task chats show it"
-        );
-    }
-
-    #[test]
     fn the_resume_prompt_names_the_kind_of_chat() {
         let db = temp_db();
         assert_eq!(ResumeKind::of(&db, "conv"), ResumeKind::Chat);
@@ -734,6 +706,6 @@ mod tests {
             assert!(p.contains("sub-agents"), "{kind:?}");
             assert!(p.contains("Continue as you were"), "{kind:?}");
         }
-        assert!(resume_prompt(ResumeKind::Chat).contains("don't resume on their own"));
+        assert!(resume_prompt(ResumeKind::Chat).contains("message_sub_agent"));
     }
 }

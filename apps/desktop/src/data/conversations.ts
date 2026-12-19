@@ -7,12 +7,21 @@ import { qk } from "./keys";
 
 export type { ConversationSummary };
 
-// How a conversation is named in the sidebar and the command palette: a
-// board task's chat leads with its task number, `Task 42 · Fix app colours`.
+// A conversation's title, as its sidebar row shows it: a task chat's too,
+// without its number, which the row has no room for.
+export function conversationTitle(
+  conversation: Pick<ConversationSummary, "title">,
+): string {
+  return conversation.title || "New conversation";
+}
+
+// How a conversation is named where there's room for which task it is
+// (the command palette, the sidebar row's hover card): a board task's chat
+// leads with its task number, `Task 42 · Fix app colours`.
 export function conversationLabel(
   conversation: Pick<ConversationSummary, "title" | "taskNumber">,
 ): string {
-  const title = conversation.title || "New conversation";
+  const title = conversationTitle(conversation);
   return conversation.taskNumber != null
     ? `${taskLabel(conversation.taskNumber)} · ${title}`
     : title;

@@ -1,8 +1,19 @@
-//! Two-way messaging between a project's board chat and its task chats.
+//! Messaging between chats: the project chat, task chats, side chats and
+//! plain chats can all message each other with `send_message` (sub-agents
+//! can't: they only answer the chat that spawned them, see
+//! `tools::sub_agent_tools`). Nothing is ever forwarded on its own: a chat
+//! only hears from another when that chat sends it something, and a reply
+//! is just another `send_message`. A chat's own reply only reaches the user.
+//!
+//! A message is addressed by `to` (`resolve`): `"project"`, a task's number
+//! (`"Task 12"`, `"12"`), `"parent"` from a side chat (its main chat), a
+//! chat's handle (`handle`, as `list_chats` shows it) or a title only one
+//! chat has. Only chats in the sender's own project are reachable; a
+//! projectless chat reaches other projectless chats.
 //!
 //! Every delivery lands in the receiver's transcript, tagged with the
-//! sending conversation (`messages.from_conversation_id`). It goes one of
-//! two ways:
+//! sending conversation (`messages.from_conversation_id`), and says how to
+//! answer. It goes one of two ways:
 //!
 //! - **Woken**: a user-role message the receiver answers with a turn of its
 //!   own (`Backend::continue_turn`) — right away, or, if it's mid-turn,
@@ -12,28 +23,10 @@
 //!   agent keeps its own, so it gets pending notes prepended to its next
 //!   prompt (`with_pending_notes`).
 //!
-//! The project chat *follows* the tasks it starts
-//! (`Task::engaged_with_project`): whenever a followed task's turn ends, the
-//! project chat is woken with its reply (`on_turn_end`). Once the user takes
-//! a task over — sends in its chat, or stops it, saying so
-//! (`take_over`, `on_user_message`) — nothing is forwarded from it any more:
-//! the project chat gets one note saying so, and from then on the two only
-//! hear from each other through `send_message`, which still wakes either
-//! side. Messaging a task it isn't following doesn't make the project chat
-//! follow it again; only the task chat's "Hand back to project chat"
-//! (`set_task_engaged`, `hand_back`) does, and the task chat is then asked
-//! to summarise its work for the project chat if it replied since the
-//! project chat last heard from it.
-//!
-//! The user starting a followed task, taking one over or handing one back
-//! is a `FollowEvent`: one note to the project chat (`announce`), tagged
-//! in `messages.notice` so its transcript shows a compact row.
-//!
 //! Agents answering each other could go on forever, so once a chat has had
 //! `MAX_AGENT_MESSAGES_IN_A_ROW` agent messages since a person last wrote
 //! in it, further ones arrive as notes until someone does.
 
-use super::emit_board_changed_for;
 use crate::backend::registry;
 use crate::chat::history::emit_conversation_changed;
 use crate::chat::{self, ChatMessage};
@@ -41,14 +34,14 @@ use crate::commands;
 use crate::db::{self, ConversationSummary};
 use crate::state::{AppState, ConversationRoot};
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const MAX_AGENT_MESSAGES_IN_A_ROW: usize = 8;
 
-/// How much of a task's last reply its update to the project chat quotes.
-const REPLY_EXCERPT_CHARS: usize = 1500;
+/// How many characters of a conversation id its handle is.
+const HANDLE_LEN: usize = 8;
 
 /// In-memory delivery state; lives in `AppState::mailroom`. Lost on exit:
 /// a queued message is already in its sender's transcript as the tool call
@@ -59,10 +52,6 @@ pub struct Mailroom {
     queued: Mutex<HashMap<String, Vec<Queued>>>,
     /// Notes an ACP agent hasn't been sent yet.
     notes: Mutex<HashMap<String, Vec<String>>>,
-    /// Task chats that messaged the project chat themselves during their
-    /// current turn, which then needs no separate turn-ended update.
-    /// Cleared at every turn end, followed or not.
-    reported: Mutex<HashSet<String>>,
 }
 
 impl Mailroom {
@@ -94,6 +83,16 @@ pub enum Delivered {
     Paused,
 }
 
+/// A chat's handle: the start of its id, short enough to type, which
+/// `list_chats` shows and `send_message` takes.
+pub(crate) fn handle(conversation_id: &str) -> &str {
+    let end = conversation_id
+        .char_indices()
+        .nth(HANDLE_LEN)
+        .map_or(conversation_id.len(), |(i, _)| i);
+    &conversation_id[..end]
+}
+
 /// Who `conversation_id` is, as the messages it sends are labelled.
 fn label(db: &db::Db, conversation_id: &str) -> String {
     if let Some(task) = db::task_for_conversation(db, conversation_id) {
@@ -101,6 +100,10 @@ fn label(db: &db::Db, conversation_id: &str) -> String {
     }
     match db::get_conversation(db, conversation_id) {
         Some(c) if c.role.as_deref() == Some("project") => "the project chat".into(),
+        Some(c) if c.role.as_deref() == Some("side") => {
+            let main = db::side_chat_main(db, conversation_id).unwrap_or_default();
+            format!("a side chat of {}", label(db, &main))
+        }
         Some(c) => format!("the chat \"{}\"", c.title.as_deref().unwrap_or("Untitled")),
         None => "another chat".into(),
     }
@@ -137,7 +140,7 @@ pub(crate) fn with_pending_notes(state: &AppState, session_id: &str, prompt: Str
     let notes = state.mailroom.notes.lock().unwrap().remove(session_id);
     match notes {
         Some(notes) if !notes.is_empty() => format!(
-            "[Updates from the board since your last turn]\n\n{}\n\n---\n\n{prompt}",
+            "[Messages from other chats since your last turn]\n\n{}\n\n---\n\n{prompt}",
             notes.join("\n\n")
         ),
         _ => prompt,
@@ -147,22 +150,9 @@ pub(crate) fn with_pending_notes(state: &AppState, session_id: &str, prompt: Str
 /// Leaves `text` in `to`'s transcript as a note from `from`: shown, and seen
 /// by the agent on its next turn, without starting one.
 pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<(), String> {
-    note_with_notice(app, to, from, text, None)
-}
-
-/// `note`, tagged with the follow event it records, which the UI shows as
-/// a compact row instead of `text` (`messages.notice`).
-fn note_with_notice(
-    app: &AppHandle,
-    to: &str,
-    from: &str,
-    text: &str,
-    notice: Option<FollowEvent>,
-) -> Result<(), String> {
     let state = app.state::<AppState>();
     let row = prepare(&state, to)?;
-    let notice = notice.map(FollowEvent::key);
-    db::save_message_with_notice(
+    db::save_message_from(
         &state.db,
         to,
         &row.project_root,
@@ -173,7 +163,6 @@ fn note_with_notice(
             attachments: Vec::new(),
         },
         Some(from),
-        notice,
     );
     if state
         .backends
@@ -203,10 +192,21 @@ fn note_with_notice(
     }
     let _ = app.emit(
         &format!("chat://{to}/board_note"),
-        json!({ "from": from, "content": text, "notice": notice }),
+        json!({ "from": from, "content": text, "notice": null }),
     );
     emit_conversation_changed(app, to, "message");
     Ok(())
+}
+
+/// Which preferences' defaults a woken conversation runs with when its row
+/// doesn't name a model: Settings > Chat's project chat, side chat or task
+/// chat ones (a plain chat's row always names one).
+fn preference_role(row: &ConversationSummary) -> &'static str {
+    match row.role.as_deref() {
+        Some("project") => "project",
+        Some("side") => "side",
+        _ => "task",
+    }
 }
 
 /// Sends `text` to `to` from `from` and has it answer — now, or once its
@@ -245,11 +245,7 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(&state, to)?;
-    let role = if row.role.as_deref() == Some("project") {
-        "project"
-    } else {
-        "task"
-    };
+    let role = preference_role(&row);
     let row_backend = backend_id(&state, &row);
     let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
         let prefs = state.preferences.lock().unwrap();
@@ -310,378 +306,244 @@ pub(crate) fn wake(
     Ok(Delivered::Now)
 }
 
-/// Where a `send_message` goes and what it says — worked out from the board
-/// alone, before anything is delivered.
-#[derive(Debug)]
-enum Outgoing {
-    /// To the project chat, from one of its tasks (or another chat).
-    Project { project_chat: String, text: String },
-    /// To a task's chat. `followed`: whether the project chat follows it —
-    /// left as it is either way.
-    Task {
-        conversation_id: String,
-        number: i64,
-        followed: bool,
-        text: String,
-    },
+/// Who a `send_message` goes to, worked out before anything is delivered.
+#[derive(Debug, PartialEq)]
+struct Recipient {
+    conversation_id: String,
+    /// How the sender's result names it: "the project chat", "Task 12".
+    label: String,
 }
 
-fn plan_send(
-    db: &db::Db,
-    from: &str,
-    project_root: &str,
-    to: &str,
-    message: &str,
-) -> Result<Outgoing, String> {
-    if message.trim().is_empty() {
-        return Err("`message` is empty".into());
+/// The chats `from` can reach by handle or title: every listed chat in its
+/// project (projectless chats: every projectless chat), plus its own side
+/// chats, which the sidebar doesn't list. Not itself.
+fn reachable(db: &db::Db, from: &str, project_root: &str) -> Vec<ConversationSummary> {
+    let mut chats: Vec<ConversationSummary> = db::list_all_conversations(db)
+        .into_iter()
+        .filter(|c| c.project_root == project_root && c.id != from)
+        .collect();
+    chats.extend(
+        db::side_chats_of(db, from)
+            .iter()
+            .filter_map(|id| db::get_conversation(db, id)),
+    );
+    chats
+}
+
+/// How `chat` is addressed in `send_message`'s `to`, from a chat in the
+/// same project: `"project"`, `"Task 12"`, or its handle.
+fn address(db: &db::Db, chat: &str) -> String {
+    if let Some(task) = db::task_for_conversation(db, chat) {
+        return format!("Task {}", task.number);
     }
-    let text = format!("Message from {}:\n\n{}", label(db, from), message.trim());
-    let to = to.trim();
+    match db::get_conversation(db, chat) {
+        Some(c) if c.role.as_deref() == Some("project") => "project".into(),
+        _ => handle(chat).to_string(),
+    }
+}
+
+/// Whether `to` could be (the start of) a conversation id rather than a
+/// title: hex digits and dashes, at least six of them.
+fn looks_like_handle(to: &str) -> bool {
+    to.len() >= 6 && to.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+/// Resolves `to` for a message from `from` (in `project_root`, empty when
+/// it has no project).
+fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Recipient, String> {
+    let to = to.trim().trim_matches('"').trim();
+    if to.is_empty() {
+        return Err("`to` is empty".into());
+    }
+    let has_project = !project_root.is_empty();
 
     if to.eq_ignore_ascii_case("project") || to.eq_ignore_ascii_case("project chat") {
+        if !has_project {
+            return Err("This chat has no project, so there's no project chat to message.".into());
+        }
         let project_chat = db::ensure_project_chat(db, project_root);
         if project_chat == from {
-            return Err(
-                "This is the project chat. To message a task, use its number, e.g. \"Task 12\"."
-                    .into(),
-            );
+            return Err("This is the project chat.".into());
         }
-        // Followed or not: an explicit message is always delivered.
-        return Ok(Outgoing::Project { project_chat, text });
+        return Ok(Recipient {
+            conversation_id: project_chat,
+            label: "the project chat".into(),
+        });
     }
 
-    let task = db::find_task(db, project_root, to).ok_or_else(|| {
-        format!(
-            "`to` must be \"project\" or a task's number (e.g. \"Task 12\"); there's no task `{to}`."
-        )
-    })?;
-    let conversation_id = task.conversation_id.clone().ok_or_else(|| {
-        format!(
-            "Task {} hasn't been started, so it has no chat to message yet.",
-            task.number
-        )
-    })?;
-    if conversation_id == from {
-        return Err("That's this chat.".into());
+    if to.eq_ignore_ascii_case("parent") || to.eq_ignore_ascii_case("main") {
+        let main = db::side_chat_main(db, from).ok_or(
+            "Only a side chat has a parent (the chat it was opened from). Address this one by \
+             \"project\", a task's number, or a handle from list_chats.",
+        )?;
+        return Ok(Recipient {
+            label: label(db, &main),
+            conversation_id: main,
+        });
     }
-    // Messaging a task never makes the project chat follow it again; only
-    // the task chat's "Hand back to project chat" does.
-    let followed = task.engaged_with_project;
-    Ok(Outgoing::Task {
-        conversation_id,
-        number: task.number,
-        followed,
-        text: if followed {
-            text
-        } else {
-            format!("{text}{UNFOLLOWED_FRAMING}")
-        },
-    })
+
+    if has_project {
+        if let Some(number) = db::parse_task_number(to) {
+            let task = db::find_task(db, project_root, to)
+                .ok_or_else(|| format!("There's no Task {number} on this project's board."))?;
+            let conversation_id = task.conversation_id.clone().ok_or_else(|| {
+                format!(
+                    "Task {} hasn't been started, so it has no chat to message yet.",
+                    task.number
+                )
+            })?;
+            if conversation_id == from {
+                return Err("That's this chat.".into());
+            }
+            return Ok(Recipient {
+                conversation_id,
+                label: format!("Task {}", task.number),
+            });
+        }
+    }
+
+    let chats = reachable(db, from, project_root);
+    let lower = to.to_lowercase();
+    let by_handle: Vec<&ConversationSummary> = chats
+        .iter()
+        .filter(|c| c.id == to || (looks_like_handle(to) && c.id.starts_with(&lower)))
+        .collect();
+    let matches = if by_handle.is_empty() {
+        chats
+            .iter()
+            .filter(|c| {
+                c.title
+                    .as_deref()
+                    .is_some_and(|t| t.trim().eq_ignore_ascii_case(to))
+            })
+            .collect()
+    } else {
+        by_handle
+    };
+    match matches.as_slice() {
+        [one] => Ok(Recipient {
+            conversation_id: one.id.clone(),
+            label: label(db, &one.id),
+        }),
+        [] => {
+            Err(format!(
+            "No chat matches `{to}`. Use \"project\"{}, \"parent\" from a side chat, or a handle \
+             or exact title from list_chats.",
+            if has_project { ", a task's number (\"Task 12\")" } else { "" }
+        ))
+        }
+        many => Err(format!(
+            "`{to}` matches more than one chat; use its handle instead:\n{}",
+            many.iter()
+                .map(|c| chat_line(db, c))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )),
+    }
 }
 
-/// The `send_message` tool: from the calling conversation to `"project"`
-/// (its project's board chat) or a task (`"Task 12"`). Wakes the receiver
-/// whether or not the project chat follows the task.
+/// One `list_chats` line.
+fn chat_line(db: &db::Db, chat: &ConversationSummary) -> String {
+    let title = chat.title.as_deref().unwrap_or("Untitled");
+    let kind = if let Some(task) = db::task_for_conversation(db, &chat.id) {
+        format!("Task {}'s chat", task.number)
+    } else {
+        match chat.role.as_deref() {
+            Some("project") => "the project chat".into(),
+            Some("side") => "a side chat of this chat".into(),
+            _ => "chat".into(),
+        }
+    };
+    format!(
+        "- `{}` · {kind} · \"{title}\" (send to \"{}\")",
+        handle(&chat.id),
+        address(db, &chat.id)
+    )
+}
+
+/// The `list_chats` tool: the chats `session_id` can message.
+pub(crate) fn list_chats(state: &AppState, session_id: &str) -> Result<String, String> {
+    let from = commands::top_level_session_id(state, session_id);
+    let project_root = db::get_conversation(&state.db, &from)
+        .map(|c| c.project_root)
+        .unwrap_or_default();
+    let mut chats = reachable(&state.db, &from, &project_root);
+    if let Some(main) = db::side_chat_main(&state.db, &from) {
+        if let Some(i) = chats.iter().position(|c| c.id == main) {
+            chats.remove(i);
+        }
+        if let Some(row) = db::get_conversation(&state.db, &main) {
+            let line = format!("{} — also \"parent\"", chat_line(&state.db, &row));
+            let mut lines = vec![line];
+            lines.extend(chats.iter().map(|c| chat_line(&state.db, c)));
+            return Ok(lines.join("\n"));
+        }
+    }
+    if chats.is_empty() {
+        return Ok("No other chats to message.".into());
+    }
+    Ok(chats
+        .iter()
+        .map(|c| chat_line(&state.db, c))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// What the receiver reads: who it's from, the message, and how to answer.
+fn framed(db: &db::Db, from: &str, message: &str) -> String {
+    format!(
+        "Message from {}:\n\n{}\n\n(To answer, use send_message to \"{}\". Your reply here only \
+         reaches the user.)",
+        label(db, from),
+        message.trim(),
+        address(db, from)
+    )
+}
+
+/// The `send_message` tool: from the calling conversation to `to` (see
+/// `resolve`). Wakes the receiver; its answer only comes back if it sends
+/// one.
 pub(crate) fn send_message(
     app: &AppHandle,
     session_id: &str,
-    project_root: &str,
     to: &str,
     message: &str,
 ) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("`message` is empty".into());
+    }
     let state = app.state::<AppState>();
     let from = commands::top_level_session_id(&state, session_id);
-    match plan_send(&state.db, &from, project_root, to, message)? {
-        Outgoing::Project { project_chat, text } => {
-            state.mailroom.reported.lock().unwrap().insert(from.clone());
-            Ok(match wake(app, &project_chat, &from, text)? {
-                Delivered::Now => "Sent to the project chat.".into(),
-                Delivered::Queued => "Sent: the project chat is busy and gets it once its current turn ends.".into(),
-                Delivered::Paused => "Left as a note: the project chat has had too many agent messages in a row, so it isn't answering them automatically until the user writes there.".into(),
-            })
-        }
-        Outgoing::Task {
-            conversation_id,
-            number,
-            followed,
-            text,
-        } => {
-            let delivered = wake(app, &conversation_id, &from, text)?;
-            Ok(send_to_task_result(number, followed, &delivered))
-        }
-    }
-}
-
-/// Appended to a message delivered to a task the project chat isn't
-/// following: nothing it says comes back on its own.
-const UNFOLLOWED_FRAMING: &str = "\n\n(The user is handling this task, so your reply here \
-     won't be forwarded automatically. To answer, use send_message to \"project\".)";
-
-/// What `send_message` tells the sender of a message to task `number`.
-fn send_to_task_result(number: i64, followed: bool, delivered: &Delivered) -> String {
-    let unfollowed = format!(
-        " Task {number} is being handled by the user. Its replies won't be forwarded \
-         automatically; it can answer you with send_message."
-    );
-    let tail = if followed { "" } else { unfollowed.as_str() };
-    match delivered {
-        Delivered::Now if followed => {
-            format!("Sent to Task {number}; its reply will come back to you.")
-        }
-        Delivered::Now => format!("Sent to Task {number}.{tail}"),
-        Delivered::Queued => {
-            format!("Sent: Task {number} is busy and gets it once its current turn ends.{tail}")
-        }
-        Delivered::Paused => format!(
-            "Left as a note: Task {number} has had too many agent messages in a row, so it \
-             isn't answering them automatically until the user writes there.{tail}"
-        ),
-    }
-}
-
-/// Stops the project chat following `session_id`'s task, if it was. The
-/// released task, for the caller to announce.
-fn release(db: &db::Db, session_id: &str) -> Option<db::Task> {
-    let task = db::task_for_conversation(db, session_id)?;
-    if !task.engaged_with_project {
-        return None;
-    }
-    db::set_task_engaged(db, &task.id, false);
-    Some(task)
-}
-
-/// The user took `session_id` over — sent in it or stopped it, choosing to
-/// (`take_over`). If it's a followed task's chat, the project chat stops
-/// following it and is told so once; nothing more is forwarded from it.
-pub(crate) fn on_user_message(app: &AppHandle, session_id: &str) {
-    let state = app.state::<AppState>();
-    let Some(task) = release(&state.db, session_id) else {
-        return;
-    };
-    emit_board_changed_for(app, &state, &task.project_id, Some(&task.id), "released");
-    crate::acp::rate_limit::publish(app, session_id);
-    announce(app, &task, FollowEvent::TakenOver);
-}
-
-/// A change to whether the project chat follows a task that the user made
-/// (not the project chat itself), which it's told about once, as a note —
-/// information for its next turn, not a wake-up. Its transcript shows it as
-/// a compact row ("You took over Task 70") rather than this text.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum FollowEvent {
-    /// The user started a task the project chat follows (not `start_task`).
-    Started,
-    /// The user took over a task chat the project chat followed.
-    TakenOver,
-    /// The user handed a task chat back. `true`: it was asked for a
-    /// summary of what it did meanwhile, which comes next — and the project
-    /// chat is told to answer that with a brief ack, not a restatement.
-    HandedBack(bool),
-}
-
-impl FollowEvent {
-    /// `messages.notice`, which the UI keys its row on.
-    fn key(self) -> &'static str {
-        match self {
-            FollowEvent::Started => "started",
-            FollowEvent::TakenOver => "taken_over",
-            FollowEvent::HandedBack(_) => "handed_back",
-        }
-    }
-
-    /// What the project chat's agent reads.
-    fn text(self, number: i64, title: &str) -> String {
-        match self {
-            FollowEvent::Started => format!(
-                "The user started Task {number} ({title}) themselves. You follow it: its \
-                 replies come to you when its turns end."
-            ),
-            FollowEvent::TakenOver => format!(
-                "The user took over Task {number} ({title}); its replies won't be forwarded. \
-                 Use send_message to talk to it."
-            ),
-            FollowEvent::HandedBack(summary) => {
-                let mut text = format!(
-                    "The user handed Task {number} ({title}) back to you. You follow it again: \
-                     its replies come to you when its turns end."
-                );
-                if summary {
-                    text.push_str(&format!(
-                        " It has been asked to summarise what it did while the user had it; \
-                         that summary comes to you next. Reply to it very briefly, even just \
-                         \"Got it, I'm up to date on Task {number}.\": don't restate it, re-plan \
-                         or message the task back, unless the summary asks for something or \
-                         needs action."
-                    ));
-                }
-                text
-            }
-        }
-    }
-}
-
-/// Leaves `event` about `task` in its project chat, from the task's chat.
-pub(crate) fn announce(app: &AppHandle, task: &db::Task, event: FollowEvent) {
-    let state = app.state::<AppState>();
-    let Some(task_chat) = task.conversation_id.as_deref() else {
-        return;
-    };
-    let Some(root) = db::project_root_for_id(&state.db, &task.project_id) else {
-        return;
-    };
-    let project_chat = db::ensure_project_chat(&state.db, &root);
-    let _ = note_with_notice(
-        app,
-        &project_chat,
-        task_chat,
-        &event.text(task.number, &task.title),
-        Some(event),
-    );
-}
-
-/// What a handed-back task chat is asked, when it replied since the project
-/// chat last heard from it.
-const SUMMARY_REQUEST: &str = "The user handed this task back to the project chat, which \
-     follows it again. Send the project chat a very brief summary (a few short lines, no \
-     detail it can read in the code) of what you did while the user had it: what changed, \
-     where the task stands, what's left, anything for the reviewer. Send it with \
-     send_message to \"project\" and don't start other work this turn.";
-
-/// The user hands `task` back to the project chat: it follows it again, is
-/// told so, and — if the task chat replied since the project chat last
-/// heard from it, and summaries aren't turned off in Settings — gets a brief
-/// summary of that work, which the task chat is asked for (now, or once
-/// its current turn ends).
-fn hand_back(app: &AppHandle, task: &db::Task) {
-    let state = app.state::<AppState>();
-    db::set_task_engaged(&state.db, &task.id, true);
-    let Some(task_chat) = task.conversation_id.as_deref() else {
-        return;
-    };
-    let Some(root) = db::project_root_for_id(&state.db, &task.project_id) else {
-        return;
-    };
-    let project_chat = db::ensure_project_chat(&state.db, &root);
-    // Worked out before the note, which the project chat hears from it too.
-    let summarise = state.preferences.lock().unwrap().handback_summaries
-        && db::has_unreported_replies(&state.db, task_chat, &project_chat);
-    announce(app, task, FollowEvent::HandedBack(summarise));
-    if summarise {
-        let _ = wake(app, task_chat, &project_chat, SUMMARY_REQUEST.to_string());
-    }
-}
-
-fn excerpt(text: &str) -> String {
-    let text = text.trim();
-    if text.chars().count() <= REPLY_EXCERPT_CHARS {
-        return text.to_string();
-    }
-    let cut: String = text.chars().take(REPLY_EXCERPT_CHARS).collect();
-    format!("{cut}…")
-}
-
-/// What a task's turn end sends the project chat.
-#[derive(Debug, PartialEq)]
-enum TurnEnd {
-    /// It's followed: wake the project chat with the reply.
-    Forward,
-    /// It messaged the project chat itself this turn, or isn't followed.
-    Nothing,
-}
-
-fn turn_end(followed: bool, reported: bool) -> TurnEnd {
-    if followed && !reported {
-        TurnEnd::Forward
-    } else {
-        TurnEnd::Nothing
-    }
+    let project_root = db::get_conversation(&state.db, &from)
+        .map(|c| c.project_root)
+        .unwrap_or_default();
+    let recipient = resolve(&state.db, &from, &project_root, to)?;
+    let text = framed(&state.db, &from, message);
+    let name = recipient.label;
+    Ok(
+        match wake(app, &recipient.conversation_id, &from, text)? {
+            Delivered::Now => format!("Sent to {name}. It answers with send_message if it has something to say; nothing else it writes comes back."),
+            Delivered::Queued => format!("Sent: {name} is busy and gets it once its current turn ends."),
+            Delivered::Paused => format!("Left as a note: {name} has had too many agent messages in a row, so it isn't answering them automatically until the user writes there."),
+        },
+    )
 }
 
 /// A turn on `session_id` just ended (`chat::set_generating`). Anything
 /// that waited for it goes now — once: it's taken off the queue before it's
-/// sent. Otherwise, if it's a followed task's chat, the project chat is
-/// woken with how it went; an unfollowed one sends nothing.
+/// sent. `true` when that starts another turn.
 pub(crate) fn on_turn_end(app: &AppHandle, session_id: &str) -> bool {
-    // The user's own queued message goes first; whatever else waited (and
-    // the turn-ended update) waits for the turn it starts to end.
+    // The user's own queued message goes first; whatever else waited
+    // waits for the turn it starts to end.
     if chat::queue::on_turn_end(app, session_id) {
         return true;
     }
     let state = app.state::<AppState>();
-    if let Some((from, mut text)) = state.mailroom.take_queued(session_id) {
-        // Taken over since it was queued: say its reply won't come back.
-        let unfollowed = db::task_for_conversation(&state.db, session_id)
-            .is_some_and(|t| !t.engaged_with_project);
-        if unfollowed && !text.ends_with(UNFOLLOWED_FRAMING) {
-            text.push_str(UNFOLLOWED_FRAMING);
-        }
-        // It carries on, so its update (if it's followed) comes when that
-        // turn ends.
-        state.mailroom.reported.lock().unwrap().remove(session_id);
+    if let Some((from, text)) = state.mailroom.take_queued(session_id) {
         let _ = wake(app, session_id, &from, text);
         return true;
     }
-
-    let Some(task) = db::task_for_conversation(&state.db, session_id) else {
-        return false;
-    };
-    let reported = state.mailroom.reported.lock().unwrap().remove(session_id);
-    if turn_end(task.engaged_with_project, reported) == TurnEnd::Nothing {
-        return false;
-    }
-    let Some(root) = db::project_root_for_id(&state.db, &task.project_id) else {
-        return false;
-    };
-    let project_chat = db::ensure_project_chat(&state.db, &root);
-    let reply = db::load_messages(&state.db, session_id)
-        .into_iter()
-        .rev()
-        .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
-        .map(|m| excerpt(&m.content))
-        .unwrap_or_else(|| "(no reply)".into());
-    let text = format!(
-        "Update from Task {} ({}): its turn ended, and it's in {}.\n\nIts last reply:\n\n{}",
-        task.number,
-        task.title,
-        task.status.replace('_', " "),
-        reply
-    );
-    let _ = wake(app, &project_chat, session_id, text);
     false
-}
-
-/// The user takes `session_id` over without sending or stopping anything
-/// yet — the takeover dialog's answer when they queue a message, so the
-/// turn still running isn't forwarded either.
-#[tauri::command]
-pub fn take_over_task(app: AppHandle, session_id: String) {
-    on_user_message(&app, &session_id);
-}
-
-/// Whether the project chat is woken by `task_id` — the task chat's
-/// "Hand back to project chat" button.
-#[tauri::command]
-pub fn set_task_engaged(app: AppHandle, task_id: String, engaged: bool) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let task = db::get_task(&state.db, &task_id).ok_or("no such task")?;
-    match (task.engaged_with_project, engaged) {
-        (false, true) => hand_back(&app, &task),
-        (true, false) => {
-            if let Some(conversation_id) = &task.conversation_id {
-                on_user_message(&app, conversation_id);
-                return Ok(());
-            }
-            db::set_task_engaged(&state.db, &task_id, false);
-        }
-        _ => {}
-    }
-    emit_board_changed_for(&app, &state, &task.project_id, Some(&task_id), "engaged");
-    // A followed task chat hides its limit banner (the project chat has it).
-    if let Some(conversation_id) = &task.conversation_id {
-        crate::acp::rate_limit::publish(&app, conversation_id);
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -693,9 +555,9 @@ mod tests {
         Db::open(std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())))
     }
 
-    /// A started Task 1 in "/proj" with chat "task-chat", followed or not;
-    /// and the project chat's id.
-    fn board(followed: bool) -> (Db, db::Task, String) {
+    /// A started Task 1 in "/proj" with chat "task-chat"; and the project
+    /// chat's id.
+    fn board() -> (Db, String) {
         let db = temp_db();
         let project_chat = db::ensure_project_chat(&db, "/proj");
         let task = db::create_task(
@@ -707,80 +569,122 @@ mod tests {
             },
         )
         .unwrap();
-        db::set_task_conversation(&db, &task.id, Some("task-chat"), followed);
-        (db, task, project_chat)
+        db::set_task_conversation(&db, &task.id, Some("task-chat"), true);
+        (db, project_chat)
     }
 
-    fn followed(db: &Db, task: &db::Task) -> bool {
-        db::get_task(db, &task.id).unwrap().engaged_with_project
+    fn chat(db: &Db, id: &str, root: &str, title: &str) {
+        db::save_message(
+            db,
+            id,
+            root,
+            &ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+        db::set_conversation_title(db, id, Some(title));
     }
 
     #[test]
-    fn an_unfollowed_task_forwards_nothing_at_turn_end() {
-        assert_eq!(turn_end(false, false), TurnEnd::Nothing);
-        assert_eq!(turn_end(false, true), TurnEnd::Nothing);
-        assert_eq!(turn_end(true, false), TurnEnd::Forward);
-        // It messaged the project chat itself this turn.
-        assert_eq!(turn_end(true, true), TurnEnd::Nothing);
-    }
-
-    #[test]
-    fn an_unfollowed_task_can_still_message_the_project_chat() {
-        let (db, _, project_chat) = board(false);
-        match plan_send(&db, "task-chat", "/proj", "project", "done").unwrap() {
-            Outgoing::Project {
-                project_chat: to,
-                text,
-            } => {
-                assert_eq!(to, project_chat);
-                assert!(text.starts_with("Message from Task 1 (a)"));
-            }
-            other => panic!("{other:?}"),
+    fn a_task_reaches_the_project_chat_and_back_by_number() {
+        let (db, project_chat) = board();
+        let to_project = resolve(&db, "task-chat", "/proj", "project").unwrap();
+        assert_eq!(to_project.conversation_id, project_chat);
+        for to in ["Task 1", "task 1", "1", "#1"] {
+            let to_task = resolve(&db, &project_chat, "/proj", to).unwrap();
+            assert_eq!(to_task.conversation_id, "task-chat", "{to}");
+            assert_eq!(to_task.label, "Task 1");
         }
+        assert!(resolve(&db, &project_chat, "/proj", "project").is_err());
+        assert!(resolve(&db, "task-chat", "/proj", "Task 1").is_err());
+        assert!(resolve(&db, "task-chat", "/proj", "Task 9").is_err());
     }
 
     #[test]
-    fn the_project_chat_can_message_an_unfollowed_task_without_following_it() {
-        let (db, task, project_chat) = board(false);
-        match plan_send(&db, &project_chat, "/proj", "Task 1", "do x").unwrap() {
-            Outgoing::Task {
-                conversation_id,
-                followed: was_followed,
-                text,
-                ..
-            } => {
-                assert_eq!(conversation_id, "task-chat");
-                assert!(!was_followed);
-                assert!(text.ends_with(UNFOLLOWED_FRAMING));
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(!followed(&db, &task));
-        let result = send_to_task_result(1, false, &Delivered::Now);
-        assert!(result.contains("Task 1 is being handled by the user"));
-        assert!(!result.contains("will come back"));
-        assert!(send_to_task_result(1, false, &Delivered::Queued)
-            .contains("is being handled by the user"));
+    fn a_message_says_who_it_is_from_and_how_to_answer() {
+        let (db, project_chat) = board();
+        let to_project = framed(&db, "task-chat", " done ");
+        assert!(to_project.starts_with("Message from Task 1 (a):\n\ndone\n\n"));
+        assert!(to_project.contains("send_message to \"Task 1\""));
+        let to_task = framed(&db, &project_chat, "do x");
+        assert!(to_task.starts_with("Message from the project chat:"));
+        assert!(to_task.contains("send_message to \"project\""));
     }
 
     #[test]
-    fn a_followed_task_gets_plain_messages_and_its_reply_comes_back() {
-        let (db, task, project_chat) = board(true);
-        match plan_send(&db, &project_chat, "/proj", "Task 1", "do x").unwrap() {
-            Outgoing::Task {
-                text, followed: f, ..
-            } => {
-                assert!(f);
-                assert!(!text.contains(UNFOLLOWED_FRAMING));
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(followed(&db, &task));
-        assert!(send_to_task_result(1, true, &Delivered::Now).contains("will come back"));
+    fn plain_chats_are_reached_by_handle_or_a_unique_title() {
+        let (db, project_chat) = board();
+        let a = "aaaaaaaa-1111-4000-8000-000000000000";
+        let b = "bbbbbbbb-2222-4000-8000-000000000000";
+        let c = "cccccccc-3333-4000-8000-000000000000";
+        chat(&db, a, "/proj", "Notes");
+        chat(&db, b, "/proj", "Twin");
+        chat(&db, c, "/proj", "Twin");
+        chat(&db, "elsewhere", "/other", "Notes elsewhere");
+
+        assert_eq!(handle(a), "aaaaaaaa");
+        assert_eq!(
+            resolve(&db, &project_chat, "/proj", "aaaaaaaa")
+                .unwrap()
+                .conversation_id,
+            a
+        );
+        assert_eq!(
+            resolve(&db, &project_chat, "/proj", "notes")
+                .unwrap()
+                .conversation_id,
+            a
+        );
+        let twins = resolve(&db, &project_chat, "/proj", "Twin").unwrap_err();
+        assert!(
+            twins.contains("`bbbbbbbb`") && twins.contains("`cccccccc`"),
+            "{twins}"
+        );
+        assert_eq!(
+            resolve(&db, &project_chat, "/proj", "bbbbbbbb")
+                .unwrap()
+                .conversation_id,
+            b
+        );
+        // Another project's chats aren't reachable.
+        assert!(resolve(&db, &project_chat, "/proj", "Notes elsewhere").is_err());
+        // A plain chat is answered by its handle.
+        assert_eq!(address(&db, a), "aaaaaaaa");
     }
 
     #[test]
-    fn a_queued_message_is_delivered_once_and_its_reply_not_forwarded() {
+    fn a_side_chat_reaches_its_parent_and_is_reached_back() {
+        let (db, project_chat) = board();
+        let side = "dddddddd-4444-4000-8000-000000000000".to_string();
+        db::ensure_side_chat(&db, &side, &project_chat).unwrap();
+        let up = resolve(&db, &side, "/proj", "parent").unwrap();
+        assert_eq!(up.conversation_id, project_chat);
+        assert_eq!(up.label, "the project chat");
+        // Only side chats have a parent.
+        assert!(resolve(&db, "task-chat", "/proj", "parent").is_err());
+        // The main chat answers it by its handle.
+        let back = resolve(&db, &project_chat, "/proj", &address(&db, &side)).unwrap();
+        assert_eq!(back.conversation_id, side);
+        assert!(label(&db, &side).starts_with("a side chat of the project chat"));
+    }
+
+    #[test]
+    fn projectless_chats_have_no_project_or_tasks() {
+        let db = temp_db();
+        let a = "aaaaaaaa-1111-4000-8000-000000000000";
+        let b = "bbbbbbbb-2222-4000-8000-000000000000";
+        chat(&db, a, "", "One");
+        chat(&db, b, "", "Two");
+        assert!(resolve(&db, a, "", "project").is_err());
+        assert_eq!(resolve(&db, a, "", "Two").unwrap().conversation_id, b);
+        assert!(resolve(&db, a, "", "Task 1").is_err());
+    }
+
+    #[test]
+    fn a_queued_message_is_delivered_once() {
         let mailroom = Mailroom::default();
         for text in ["one", "two"] {
             mailroom
@@ -798,58 +702,5 @@ mod tests {
         assert_eq!(from, "project");
         assert_eq!(text, "one\n\n---\n\ntwo");
         assert!(mailroom.take_queued("task-chat").is_none());
-        // Taken over meanwhile: the turn that answers it forwards nothing.
-        assert_eq!(turn_end(false, false), TurnEnd::Nothing);
-    }
-
-    #[test]
-    fn follow_events_name_the_task_and_what_changed() {
-        assert_eq!(FollowEvent::Started.key(), "started");
-        assert_eq!(FollowEvent::TakenOver.key(), "taken_over");
-        assert_eq!(FollowEvent::HandedBack(true).key(), "handed_back");
-        assert!(FollowEvent::Started
-            .text(85, "Notify")
-            .starts_with("The user started Task 85 (Notify) themselves."));
-        let back = FollowEvent::HandedBack(false).text(70, "Fix");
-        assert!(back.starts_with("The user handed Task 70 (Fix) back to you."));
-        assert!(!back.contains("summar"));
-        assert!(FollowEvent::HandedBack(true)
-            .text(70, "Fix")
-            .contains("summary comes to you next"));
-        assert!(FollowEvent::HandedBack(true)
-            .text(70, "Fix")
-            .contains("\"Got it, I'm up to date on Task 70.\""));
-    }
-
-    #[test]
-    fn taking_over_releases_a_followed_task_once() {
-        // What Stop and a send with `take_over` both do.
-        let (db, task, _) = board(true);
-        assert_eq!(release(&db, "task-chat").unwrap().id, task.id);
-        assert!(!followed(&db, &task));
-        assert!(release(&db, "task-chat").is_none());
-        assert!(release(&db, "not-a-task").is_none());
-        assert!(FollowEvent::TakenOver
-            .text(1, "Fix it")
-            .starts_with("The user took over Task 1 (Fix it);"));
-    }
-
-    #[test]
-    fn without_taking_over_the_task_stays_followed() {
-        // `take_over: false` never calls `on_user_message`, so nothing
-        // else changes it.
-        let (db, task, project_chat) = board(true);
-        plan_send(&db, &project_chat, "/proj", "Task 1", "hi").unwrap();
-        plan_send(&db, "task-chat", "/proj", "project", "hi").unwrap();
-        assert!(followed(&db, &task));
-    }
-
-    #[test]
-    fn long_replies_are_cut_on_a_character_boundary() {
-        let long = "é".repeat(REPLY_EXCERPT_CHARS + 10);
-        let cut = excerpt(&long);
-        assert!(cut.ends_with('…'));
-        assert_eq!(cut.chars().count(), REPLY_EXCERPT_CHARS + 1);
-        assert_eq!(excerpt("  short  "), "short");
     }
 }

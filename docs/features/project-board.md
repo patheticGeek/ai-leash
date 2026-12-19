@@ -104,7 +104,7 @@ description; on the right, the agent settings and where its chat runs.
   opened it from is filled in; priority, effort and epic start empty
   (a task with no priority gets medium). Tick **Start it right away**
   (off by default) to start the task as soon as it's created, with its
-  agent settings — or the board's — and the project chat following it.
+  agent settings — or the board's.
   Ctrl+Enter creates it from anywhere in the window.
 - **Task details** opens when you click a card, press Enter on it, or
   pick **Open** from its **⋯** menu. Changes save as you make them, so
@@ -151,11 +151,14 @@ Which board tools an agent gets depends on its chat:
 | Project chat | all of them |
 | A task's chat | all but `start_task` |
 | Plain chat | all but `start_task` |
+| Side chat | `list_tasks` and `read_task` only |
 | Sub-agent | `list_tasks` and `read_task` only |
 
-Only the project chat starts tasks, because a started task's updates go
-back to the chat that started it, and only the project chat follows them.
-Any other chat that wants a task started asks the project chat with
+Every chat but a sub-agent also gets `send_message` and `list_chats`, a
+chat without a project too (see [below](#messaging-between-chats)).
+
+Only the project chat starts tasks, because a task it starts reports back
+to it. Any other chat that wants a task started asks the project chat with
 `send_message`. A task's chat keeps its own task up to date (its
 description as it learns, then status Review). On other tasks it only adds
 links or dependency notes, and anything bigger goes to the project chat. A
@@ -169,9 +172,7 @@ Click the **▶ Start** button on a card that hasn't been started (or
 **Start** in its details, which skips the questions below and uses the
 task's settings). Pick the agent, model, thinking level and permission its
 chat should use — prefilled from saved task settings and otherwise
-Settings > Chat > Task chat — whether the project chat follows it (see
-[below](#the-project-chat-and-task-chats)), and whether to open its chat
-straight away. Then click **Start**. With no thinking level picked, our
+Settings > Chat > Task chat — and whether to open its chat straight away. Then click **Start**. With no thinking level picked, our
 own providers think at a level that fits the task's size: XS and S low, M
 medium, L and XL high.
 
@@ -190,9 +191,10 @@ Starting a task:
   guidance instead, so the two don't repeat each other: it's Task N, in
   its own worktree on its own branch (commit its work there), to keep the task's
   description current and set it to Review (never Done) and summarise what
-  it changed, to touch other tasks only for links or dependency notes, to
-  report blockers to the project chat and to put out-of-scope work on the
-  board. For the built-in agent
+  it changed (to the project chat, if the project chat started it; see
+  [below](#messaging-between-chats)), to touch other tasks only for links
+  or dependency notes, to report blockers to the project chat and to put
+  out-of-scope work on the board. For the built-in agent
   that survives compaction; an external agent also gets it ahead of its
   first message (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
@@ -201,76 +203,49 @@ A started card has a chat button that opens its chat. The chat is a normal
 conversation: you can read along, answer questions, approve tool use and
 send messages of your own.
 
-## The project chat and task chats
+## Messaging between chats
 
-The project chat and a task's chat can message each other. A task's chat
-sends progress, questions or blockers to the project chat; the project
-chat sends instructions or answers to a task by its number. A message from
-another chat shows on the right of the transcript as one line, **Message
-from** and its sender: click the sender to open its chat, or the rest of
-the line to read the message. Ask the project chat things like "tell Task 12 to use the
-new API" or "what's #9 waiting on?".
+Chats talk to each other with `send_message`: the project chat, task
+chats, side chats and plain chats can all message one another. Nothing is
+ever forwarded on its own. A chat only hears from another when that chat
+sends it something, and a chat's own replies only reach you. The receiver
+is woken to act on the message, and an answer is just another
+`send_message`. Each message says who sent it and what to send an answer
+to, so the receiver knows to reply that way.
 
-What happens when a task's turn ends depends on whether the project chat
-is **following** the task:
+`send_message` takes `to`:
 
-- It follows a task it started, and one you start from the board with
-  **The project chat follows it** ticked (the default). Whenever a
-  followed task's turn ends, the project chat is woken with the task's
-  status and its last reply, so it can react: answer a question, send the
-  next instruction, or start the next task.
-- You can **take a task over**. When you send a message or press Stop in
-  a followed task's chat (or Stop in its details on the board), a dialog
-  asks first: **Take over** (or **Stop
-  and take over**) releases it, and **Keep project chat following** sends
-  without releasing it. A message you queue while the task is running is
-  asked about when you queue it: taking over then releases the task
-  straight away, so the turn still running isn't forwarded either. Once
-  you've taken a task over, nothing is
-  forwarded from it automatically, and the task's replies stay in its own
-  chat.
-- You can **hand a task back** with **Hand back to project chat** in its
-  chat, and the project chat follows it again. If the task replied since
-  the project chat last heard from it (you worked with it after taking it
-  over), the task chat is asked for a very brief summary of that work for
-  the project chat: what changed, where the task stands, what's left and
-  anything for the reviewer, in a few short lines. It sends the summary
-  with `send_message`, so it shows in the project chat like any other
-  message from the task. The "handed back" note tells the project chat to
-  answer the summary very briefly, even just "Got it, I'm up to date on
-  Task N.", without restating it, re-planning or messaging the task back
-  unless the summary asks for something or needs action. If the task is
-  in the middle of a turn, the request
-  waits until that turn ends. If the task already reported, nothing is
-  asked. To skip summaries, turn off **Summarise work when a task is
-  handed back** in Settings > Chat; it's a global setting (every board),
-  on by default.
+- `"project"`: the project chat.
+- A task's number (`"Task 12"`, `"12"` or `"#12"`): a started task's chat.
+- `"parent"`: from a side chat, the chat it was opened from.
+- A chat's handle (the start of its id) or its exact title, from
+  `list_chats`. A title more than one chat has is refused, with each one's
+  handle to use instead.
 
-The project chat is told once each time you start a task it follows, take
-one over or hand one back. Each is a note it reads on its next turn,
-naming the task and what changed, and doesn't start a turn of its own. A
-task the project chat started with `start_task` doesn't get the "started"
-note, since the project chat already knows, and neither does one started
-without the project chat following it. In the project chat's transcript
-each note is one small line on the right, at most 60% of the
-transcript's width: **You started**, **You took
-over** or **You handed back**, then the task (click it to open the task's
-chat). Hovering the words shows the text the agent got.
+Only chats in the sender's own project can be reached; a chat without a
+project reaches other chats without one. Sub-agents get neither tool: a
+sub-agent only answers the chat that spawned it, with its final reply (see
+[Sub-agents](./agent-chat.md#sub-agents)).
 
-Messages sent with `send_message` always get through, whether the task is
-followed or not. A task can still message the project chat, which wakes
-it. The project chat can still message a task you've taken over, which
-wakes the task. That doesn't make the project chat follow it again, and
-the task's answer isn't forwarded: the message tells the task to reply
-with `send_message` itself. A message to a busy chat waits until its
-current turn ends, and is delivered once. If you take a task over while a
-message is waiting for it, the message is still delivered, but the
-task's answer to it isn't forwarded.
+A message from another chat shows on the right of the transcript as one
+line, **Message from** and its sender: click the sender to open its chat,
+or the rest of the line to read the message. Ask the project chat things
+like "tell Task 12 to use the new API" or "what's Task 9 waiting on?".
 
-A task's chat shows which it is in a small line above its message box:
-**The project chat is following Task N** (click it to open the project chat),
-or **You've taken over Task N** with a **Hand back to project chat** button to
-have it follow again. That button is the only thing that does.
+The board records who started each task. A task the project chat started
+(`start_task`) reports back to it: when it's done, its chat sets the task
+to Review and sends the project chat its summary with `send_message`, then
+ends its own reply with one line instead of a second summary. Its chat
+shows **Reports to the project chat** above its message box (click it to
+open the project chat). A task you start yourself, from the board, is
+yours: its chat summarises in its own transcript and only messages the
+project chat if it's blocked or needs a decision. Either kind can be
+messaged by the project chat at any time, and answers it with
+`send_message`. Sending in a task's chat, or stopping it, changes nothing
+about this.
+
+A message to a busy chat waits until its current turn ends, and is
+delivered once.
 
 So two agents can't keep answering each other forever, a chat that's had
 8 messages from other chats in a row, with nothing from you in between,
@@ -445,8 +420,8 @@ open (`isEdited`, which ignores key order and unset values). See
 ## In the sidebar
 
 Each project's **Board** entry shows a spinner while the project chat is
-working (task counts are on the board itself, not in the sidebar). Chats started for a task appear in the same project group as
-**Task 12 · task title**. Use the filter button beside **Projects** to choose how
+working (task counts are on the board itself, not in the sidebar). Chats started for a task appear in the same project group,
+titled with the task's title (hover one for its number, or open its card). Use the filter button beside **Projects** to choose how
 they're listed:
 
 - **Mixed in**: task chats are mixed in with the rest, most recent first.

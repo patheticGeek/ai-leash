@@ -14,7 +14,7 @@ use uuid::Uuid;
 pub(crate) fn spawn_sub_agent_def() -> Value {
     json!({
         "name": "spawn_sub_agent",
-        "description": "Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting. Pick the agent, model and effort for the work rather than leaving them to defaults: call list_agent_options first, then choose a stronger model and higher effort for hard work (design, tricky bugs, reviews) and a faster, cheaper one for simple lookups or mechanical edits; split tasks that need different choices into separate calls. Sub-agents run on your own agent unless `agent` names another, and with your permission level (mapped onto that agent's levels, never more access than you have).",
+        "description": "Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result (its final reply) is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. A finished sub-agent keeps its context: to have one refine or extend its work, use message_sub_agent rather than spawning a new one. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting. Pick the agent, model and effort for the work rather than leaving them to defaults: call list_agent_options first, then choose a stronger model and higher effort for hard work (design, tricky bugs, reviews) and a faster, cheaper one for simple lookups or mechanical edits; split tasks that need different choices into separate calls. Sub-agents run on your own agent unless `agent` names another, and with your permission level (mapped onto that agent's levels, never more access than you have).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -39,10 +39,25 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
     })
 }
 
+pub(crate) fn message_sub_agent_def() -> Value {
+    json!({
+        "name": "message_sub_agent",
+        "description": "Continue a sub-agent you spawned that has finished: it picks up with its whole earlier context, works on your message, and its new final reply comes back to this conversation on its own, like its first result. Use it to have one refine, fix or extend what it did, instead of spawning a fresh one that would start from nothing. Not while it's still running: wait for its result first. Returns immediately.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "sub_session_id": { "type": "string", "description": "The sub-agent's id, copied exactly from list_sub_agents or its result" },
+                "message": { "type": "string", "description": "What to do next, self-contained enough to read alongside its earlier work" }
+            },
+            "required": ["sub_session_id", "message"]
+        }
+    })
+}
+
 pub(crate) fn list_sub_agents_def() -> Value {
     json!({
         "name": "list_sub_agents",
-        "description": "List the sub-agents you've spawned via spawn_sub_agent (running and finished), most recent first. Use this to check progress, or to find the id to pass to read_sub_agent.",
+        "description": "List the sub-agents you've spawned via spawn_sub_agent (running and finished), most recent first. Use this to check progress, or to find the id to pass to read_sub_agent or message_sub_agent.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -363,72 +378,175 @@ pub(super) fn spawn_sub_agent(
         specs.push((description, prompt, sub_session_id, link));
     }
 
-    // Every sub-agent always runs fully detached — this call never waits on
-    // any of them. Each independently records its own finish and hands its
-    // result back to the parent, which reacts with a new turn nobody typed
-    // (see `Backend::deliver_background_result`). Each gets its own fresh cancel
-    // flag rather than sharing the parent's, since nothing here awaits them
-    // together.
+    // Every sub-agent runs fully detached (`run_in_background`) — this call
+    // never waits on any of them.
     let count = specs.len();
     let labels: Vec<String> = specs.iter().map(|(d, _, _, _)| d.clone()).collect();
 
     for (description, prompt, sub_session_id, link) in specs {
-        let app = app.clone();
-        let session_id = session_id.to_string();
-        let parent = parent.clone();
-        let task_backend = task_backend.clone();
-        tokio::spawn(async move {
-            let state = app.state::<AppState>();
-            let cancel_flag = Arc::new(AtomicBool::new(false));
-            // Registered under its own sub_session_id (not the parent's) so
-            // the Sub Agents tab's Stop button (`cancel_prompt`) can target
-            // this one task without touching the parent or its siblings.
-            state
-                .cancellations
-                .lock()
-                .unwrap()
-                .insert(sub_session_id.clone(), cancel_flag.clone());
-            let outcome = task_backend
-                .run_task(&app, &session_id, &sub_session_id, &prompt, &cancel_flag)
-                .await;
-            state.cancellations.lock().unwrap().remove(&sub_session_id);
-            let (status, result) = match outcome {
-                Ok(text) => ("done", text),
-                Err(e) => ("error", format!("Error: {e}")),
-            };
-            db::record_sub_agent_finished(&state.db, &sub_session_id, status);
-            emit_agent_lifecycle(
-                &app,
-                &sub_session_id,
-                &session_id,
-                if status == "error" {
-                    "failed"
-                } else {
-                    "stopped"
-                },
-            );
-            // Nothing below resolves this sub-agent's root anymore — only the
-            // parent's, which is handed the result next.
-            drop(link);
-
-            parent
-                .deliver_background_result(
-                    &app,
-                    &session_id,
-                    BackgroundResult {
-                        tool: "sub_agent_result",
-                        arguments: json!({ "sub_session_id": sub_session_id, "description": description }),
-                        header: format!("[Sub-agent \"{description}\" finished]"),
-                        result,
-                    },
-                )
-                .await;
-        });
+        let runtime = SubAgentRuntime {
+            backend: task_backend.clone(),
+            parent: parent.clone(),
+        };
+        state
+            .sub_agent_backends
+            .lock()
+            .unwrap()
+            .insert(sub_session_id.clone(), runtime.clone());
+        run_in_background(
+            app,
+            session_id,
+            &sub_session_id,
+            description,
+            prompt,
+            runtime,
+            link,
+        );
     }
 
     Ok(format!(
-        "Spawned {count} sub-agent(s): {}. Results will be appended to this chat as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait.",
+        "Spawned {count} sub-agent(s): {}. Results will be appended to this chat as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, use message_sub_agent with its id.",
         labels.join(", ")
+    ))
+}
+
+/// What a sub-agent runs on, and the backend of the parent its results go
+/// back through — kept in `AppState::sub_agent_backends` so
+/// `message_sub_agent` continues it on the same agent and model.
+#[derive(Clone)]
+pub(crate) struct SubAgentRuntime {
+    backend: Arc<dyn Backend>,
+    parent: Arc<dyn Backend>,
+}
+
+/// Runs one turn of sub-agent `sub_session_id` fully detached — nothing
+/// waits on it. It records its own finish and hands its final reply back
+/// to `parent_session_id`, which reacts with a new turn nobody typed (see
+/// `Backend::deliver_background_result`). It gets its own fresh cancel
+/// flag rather than sharing the parent's, so the Sub Agents tab's Stop
+/// (`cancel_prompt`) can target it alone. `link` ties it to its parent
+/// until the turn ends.
+fn run_in_background(
+    app: &AppHandle,
+    parent_session_id: &str,
+    sub_session_id: &str,
+    description: String,
+    prompt: String,
+    runtime: SubAgentRuntime,
+    link: crate::commands::SubAgentLink,
+) {
+    let app = app.clone();
+    let session_id = parent_session_id.to_string();
+    let sub_session_id = sub_session_id.to_string();
+    tokio::spawn(async move {
+        let state = app.state::<AppState>();
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        state
+            .cancellations
+            .lock()
+            .unwrap()
+            .insert(sub_session_id.clone(), cancel_flag.clone());
+        let outcome = runtime
+            .backend
+            .run_task(&app, &session_id, &sub_session_id, &prompt, &cancel_flag)
+            .await;
+        state.cancellations.lock().unwrap().remove(&sub_session_id);
+        let (status, result) = match outcome {
+            Ok(text) => ("done", text),
+            Err(e) => ("error", format!("Error: {e}")),
+        };
+        db::record_sub_agent_finished(&state.db, &sub_session_id, status);
+        emit_agent_lifecycle(
+            &app,
+            &sub_session_id,
+            &session_id,
+            if status == "error" {
+                "failed"
+            } else {
+                "stopped"
+            },
+        );
+        // Nothing below resolves this sub-agent's root anymore — only the
+        // parent's, which is handed the result next.
+        drop(link);
+
+        runtime
+            .parent
+            .deliver_background_result(
+                &app,
+                &session_id,
+                BackgroundResult {
+                    tool: "sub_agent_result",
+                    arguments: json!({ "sub_session_id": sub_session_id, "description": description }),
+                    header: format!(
+                        "[Sub-agent \"{description}\" finished (id {sub_session_id}; message_sub_agent continues it)]"
+                    ),
+                    result,
+                },
+            )
+            .await;
+    });
+}
+
+/// The `message_sub_agent` tool: continues a finished sub-agent of
+/// `session_id`'s with `message`, on what it ran on before. Its new final
+/// reply comes back like its first result did.
+pub(super) fn message_sub_agent(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    session_id: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let given = args
+        .get("sub_session_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .ok_or("missing `sub_session_id`")?;
+    let message = args
+        .get("message")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .ok_or("missing or empty `message`")?;
+    let meta = db::get_sub_agent_for_parent(&state.db, session_id, given).ok_or_else(|| {
+        format!(
+            "no sub-agent with id {given:?} in this conversation. Use list_sub_agents and copy the id exactly."
+        )
+    })?;
+    if meta.status == "running" {
+        return Err(format!(
+            "Sub-agent {given} is still running. Wait for its result, then message it."
+        ));
+    }
+    let runtime = state
+        .sub_agent_backends
+        .lock()
+        .unwrap()
+        .get(given)
+        .cloned()
+        .ok_or_else(|| {
+            format!(
+                "Sub-agent {given} was spawned before the app last restarted, so it can't be continued. Read its work with read_sub_agent and spawn a new one."
+            )
+        })?;
+    let description = db::get_conversation(&state.db, given)
+        .and_then(|c| c.title)
+        .unwrap_or_else(|| "Sub-agent".into());
+
+    let link = crate::commands::SubAgentLink::new(app, session_id, given);
+    db::record_sub_agent_resumed(&state.db, given);
+    emit_agent_lifecycle(app, given, session_id, "running");
+    run_in_background(
+        app,
+        session_id,
+        given,
+        description.clone(),
+        message.to_string(),
+        runtime,
+        link,
+    );
+    Ok(format!(
+        "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this chat on its own when it finishes."
     ))
 }
 

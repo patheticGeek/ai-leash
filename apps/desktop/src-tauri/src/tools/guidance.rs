@@ -125,11 +125,15 @@ fn this_chat(ctx: &ChatContext) -> String {
     match &ctx.kind {
         ChatKind::Project => format!(
             "This is the project chat of {project}, shown beside its board. Here you plan and delegate; task chats do the work. Do as little yourself as you can.\n\n\
-             - **Delegate by default.** Any change, and any digging beyond a quick look, becomes a task: `create_tasks`, `start_task`, then `send_message` to its number (`\"Task 12\"`) for instructions and follow-ups. Look only enough to scope it: what, where, and how to tell it's done.\n\
+             - **Delegate by default.** Any change, and any digging beyond a quick look, becomes a task: `create_tasks`, `start_task`, then `send_message` to its number (`\"Task 12\"`) to follow up. Look only enough to scope it: what, where, and how to tell it's done.\n\
              - **Don't edit files, run builds or tests, or commit here** (you share the main checkout with the user) unless the user asks.\n\
-             - Task chats report back here with `send_message`; their updates arrive on their own. The user reviews each task's work and merges it."
+             - Task chats you start report back here with `send_message`; nothing else reaches you. The user reviews and merges each task's work."
         ),
-        ChatKind::Task { number, title } => {
+        ChatKind::Task {
+            number,
+            title,
+            started_by_project,
+        } => {
             // Only a worktree is this task's own: in the main checkout the
             // branch is whatever the user has checked out.
             let place = if in_worktree {
@@ -137,18 +141,24 @@ fn this_chat(ctx: &ChatContext) -> String {
             } else {
                 "in the project's main checkout"
             };
+            // Only a task the project chat started reports back to it; one
+            // the user started is theirs to follow here.
+            let report = if *started_by_project {
+                "then report to the project chat with `send_message` to `\"project\"`: what changed, how you checked it, what's left. Then end with one line, not a second summary"
+            } else {
+                "and summarise what you changed and anything left for the reviewer"
+            };
             format!(
                 "This is the chat of Task {number}, *{title}*, on the board of {project}. You work {place}.\n\n\
-                 - Keep its description current with `update_task` as you learn. When you're done, set its status to `review` (never `done`: the user reviews and merges it) and summarise what you changed and anything left for the reviewer.\n\
-                 - On other tasks, `update_task` only adds links or dependency notes. For anything bigger, or if you're blocked or need a decision, `send_message` to `\"project\"`.\n\
-                 - Work outside this task's scope goes on the board as new tasks (`create_tasks`), not here."
+                 - Keep its description current with `update_task`. When you're done, set its status to `review` (never `done`: the user merges it) {report}.\n\
+                 - Blocked or need a decision: `send_message` to `\"project\"`. Other tasks only get links or dependency notes from you; work outside this task's scope goes on the board (`create_tasks`)."
             )
         }
         ChatKind::SubAgent { .. } => format!(
-            "You are a sub-agent: a one-shot job for the chat that spawned you, {in_project}, working in {shared_checkout}. Do the job in your first message and finish. Your last message is the result handed back to that chat, so make it complete and self-contained. You can't spawn sub-agents of your own.",
+            "You are a sub-agent: a job for the chat that spawned you, {in_project}, working in {shared_checkout}. Do the job and finish. Your last message is the result handed back to that chat, so make it complete and self-contained; if you need something from it, end with the question. That chat may come back later with a follow-up, which you pick up with this context. You only answer that chat: you can't message other chats or spawn sub-agents of your own.",
         ),
         ChatKind::Side { main_label, .. } => format!(
-            "This is a side chat {in_project}: a throwaway chat the user opened from {main_label} for a quick side question. You work in {shared_checkout}, the same checkout as that chat.\n\n             - You start with none of that chat's history. When the question needs it, call `read_main_chat` for what it's about (each turn's user message and final reply, latest turns first), and `read_main_chat_turn` for one turn's tool calls and intermediate text only when the question is about how that work was done.\n             - Nothing you say here reaches that chat{}: leave its files alone unless the user asks you to change something.",
+            "This is a side chat {in_project}: a throwaway chat the user opened from {main_label} for a quick side question. You work in {shared_checkout}, the same checkout as that chat.\n\n             - You start with none of that chat's history. When the question needs it, call `read_main_chat` for what it's about (each turn's user message and final reply, latest turns first), and `read_main_chat_turn` for one turn's tool calls and intermediate text only when the question is about how that work was done.\n             - Nothing you say here reaches that chat on its own{}: leave its files alone unless the user asks you to change something. To tell it something, when the user asks, `send_message` to `\"parent\"`.",
             if ctx.has_project() { ", and you only read the board: don't change that chat's task" } else { "" },
         ),
         ChatKind::Projectless => "This chat belongs to no project: it's for general questions and work outside a project, and runs in the user's home folder. It gets no project instructions, project memory, Actions or board.\n\n\
@@ -207,7 +217,7 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
         );
     }
     rules.push("- **Show documents.** After writing a doc the user should review (spec, plan, README), `open_file` it: it opens in their side panel.");
-    rules.push("- **Live facts.** `chat_info` re-checks this chat's task status and follow state.");
+    rules.push("- **Live facts.** `chat_info` re-checks this chat's facts and task status.");
     rules.push(WRAP_UP);
     rules
 }
@@ -244,6 +254,7 @@ mod tests {
         ChatKind::Task {
             number: 12,
             title: "Fix the diff colours".into(),
+            started_by_project: false,
         }
     }
 
@@ -330,14 +341,22 @@ mod tests {
             assert!(text.contains(
                 "You work in this task's own worktree, on its own branch; commit your work there."
             ));
-            assert!(text.contains("Keep its description current with `update_task` as you learn."));
-            assert!(
-                text.contains("On other tasks, `update_task` only adds links or dependency notes")
-            );
-            assert!(text.contains(
-                "For anything bigger, or if you're blocked or need a decision, `send_message`"
-            ));
+            assert!(text.contains("Keep its description current with `update_task`."));
+            assert!(text.contains("Other tasks only get links or dependency notes from you"));
+            assert!(text.contains("Blocked or need a decision: `send_message`"));
+            // Started by the user: it summarises here, and doesn't report.
+            assert!(text.contains("summarise what you changed"));
+            assert!(!text.contains("report to the project chat"));
         }
+        let by_project = ChatKind::Task {
+            number: 12,
+            title: "Fix the diff colours".into(),
+            started_by_project: true,
+        };
+        let text = guidance(&ctx(by_project, AgentBackend::Acp));
+        assert!(text.contains("then report to the project chat with `send_message`"));
+        assert!(text.contains("not a second summary"));
+        assert!(!text.contains("summarise what you changed"));
         let mut main = ctx(task(), AgentBackend::Native);
         main.in_worktree = false;
         let text = guidance(&main);
@@ -354,7 +373,7 @@ mod tests {
         // Its own section covers the board; the general rule would repeat it.
         assert!(!text.contains("- **The board.**"));
         assert!(text.contains("report back here with `send_message`"));
-        assert!(text.contains("The user reviews each task's work and merges it."));
+        assert!(text.contains("The user reviews and merges each task's work."));
     }
 
     #[test]
@@ -557,7 +576,7 @@ mod tests {
         assert!(block
             .contains("in this task's own worktree, on its own branch; commit your work there"));
         assert!(block.contains("set its status to `review`"));
-        assert!(block.contains("other tasks, `update_task` only adds links"));
+        assert!(block.contains("Other tasks only get links"));
         assert!(block.contains("summarise what you changed"));
         assert!(block.contains("**Wrap up.**"));
     }

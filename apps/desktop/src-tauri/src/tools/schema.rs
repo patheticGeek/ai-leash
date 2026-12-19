@@ -131,6 +131,7 @@ pub fn tool_definitions(
         if let Value::Array(arr) = &mut tools {
             for definition in [
                 sub_agent_tools::spawn_sub_agent_def(),
+                sub_agent_tools::message_sub_agent_def(),
                 sub_agent_tools::list_sub_agents_def(),
                 sub_agent_tools::read_sub_agent_def(),
                 sub_agent_tools::list_agent_options_def(),
@@ -224,6 +225,7 @@ mod tests {
         let task = ChatKind::Task {
             number: 1,
             title: "t".into(),
+            started_by_project: false,
         };
         let sub = ChatKind::SubAgent { parent: "p".into() };
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub.clone()] {
@@ -250,7 +252,10 @@ mod tests {
         assert!(has(side.clone()));
         assert!(names(side.clone()).contains(&"read_main_chat_turn".to_string()));
         assert!(!names(side.clone()).contains(&"spawn_sub_agent".to_string()));
-        assert_eq!(board(side), ["list_tasks", "read_task"]);
+        assert_eq!(
+            board(side),
+            ["list_tasks", "read_task", "send_message", "list_chats"]
+        );
         for kind in [
             ChatKind::Project,
             ChatKind::Plain,
@@ -265,6 +270,7 @@ mod tests {
         let task = ChatKind::Task {
             number: 1,
             title: "t".into(),
+            started_by_project: false,
         };
         let sub = ChatKind::SubAgent { parent: "p".into() };
         for kind in [ChatKind::Project, ChatKind::Plain, task, sub] {

@@ -46,7 +46,7 @@ const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
 // New task: the empty, editable version of Task details. Prefilled with
 // the column (and epic lane) it was opened from. "Start it right away"
 // (off by default) starts it on creation, with its agent settings over
-// the task's settings and the project chat following it.
+// the task's settings.
 export default function NewTaskDialog({
   open,
   onOpenChange,

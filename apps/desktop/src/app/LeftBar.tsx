@@ -77,7 +77,11 @@ import {
   PRESS_REUSE_MS,
   prefetchConversationHistory,
 } from "../data/conversationHistory";
-import { conversationLabel, useConversations } from "../data/conversations";
+import {
+  conversationLabel,
+  conversationTitle,
+  useConversations,
+} from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectLastOpened } from "../data/projects";
 import { PriorityBadge } from "../features/board/TaskMeta";
@@ -759,7 +763,7 @@ const ConversationRow = memo(function ConversationRow({
                       isSelected && styles.rowLabelOn,
                     ]}
                   >
-                    {conversationLabel(conversation)}
+                    {conversationTitle(conversation)}
                   </Text>
                   {status}
                   {isRevealed && (
@@ -807,7 +811,7 @@ const ConversationRow = memo(function ConversationRow({
           </>
         ) : (
           <SideNavItem
-            label={conversationLabel(conversation)}
+            label={conversationTitle(conversation)}
             icon={<ChatAttention conversationId={conversation.id} inIndent />}
             isSelected={isSelected}
             onClick={onClick}

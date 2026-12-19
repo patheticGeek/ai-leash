@@ -94,6 +94,7 @@ const RELAYED_TOOLS: &[&str] = &[
     "stop_terminal",
     "list_terminals",
     "spawn_sub_agent",
+    "message_sub_agent",
     "list_sub_agents",
     "read_sub_agent",
     "list_agent_options",

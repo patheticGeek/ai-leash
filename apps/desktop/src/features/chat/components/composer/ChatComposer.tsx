@@ -154,19 +154,9 @@ interface ChatComposerProps {
   // What the composer *decides* — a plain prompt, a shell escape, a "/clear"
   // or "/compact" — is its own; what those actually do to the conversation
   // (talk to the backend, rewrite the transcript) is `ChatPanel`'s.
-  // `takeOver`: see `api.sendPrompt`. `attachments`: the files attached in
-  // the box (`useAttachments`), already staged.
-  onSubmit: (
-    text: string,
-    takeOver: boolean,
-    attachments: Attachment[],
-  ) => Promise<void>;
-  // Asked before a message is sent or queued: in a task chat the project
-  // chat follows, whether this takes it over (`TakeOverDialog`). True or
-  // false to go ahead, null if the user backed out.
-  onAskTakeOver: () => Promise<boolean | null>;
-  // Takes the task over right away — the answer for a queued message.
-  onTakeOver: () => Promise<void>;
+  // `attachments`: the files attached in the box (`useAttachments`),
+  // already staged.
+  onSubmit: (text: string, attachments: Attachment[]) => Promise<void>;
   onRunShell: (command: string) => Promise<void>;
   onCommand: (name: string) => Promise<void>;
   // Resolves to false if the user backed out of stopping.
@@ -211,8 +201,6 @@ export default function ChatComposer({
   showCheckout,
   takesFocusRequests = true,
   onSubmit,
-  onAskTakeOver,
-  onTakeOver,
   onRunShell,
   onCommand,
   onStop,
@@ -367,19 +355,11 @@ export default function ChatComposer({
     if (attach.pending.length > 0) return;
     setInputValue("");
     const attachments = attach.take();
-    const takeOver = await onAskTakeOver();
-    if (takeOver === null) {
-      setInputValue(text);
-      attach.restore(attachments);
-      return;
-    }
-    await onSubmit(text, takeOver, attachments);
+    await onSubmit(text, attachments);
   }
 
   // Appends the current input to the back of the queue, delivered in order
-  // through `onSubmit` as the turn ahead of it finishes. The takeover
-  // question comes now, not when it's sent: taking over releases the task
-  // at once, so the turn still running isn't forwarded either.
+  // through `onSubmit` as the turn ahead of it finishes.
   async function queueMessage() {
     const text = input.trim();
     // A local command is never a prompt: queued, it would go to the agent
@@ -394,17 +374,10 @@ export default function ChatComposer({
       return;
     setInputValue("");
     const attachments = attach.take();
-    const takeOver = await onAskTakeOver();
-    if (takeOver === null) {
-      setInputValue(text);
-      attach.restore(attachments);
-      return;
-    }
-    if (takeOver) await onTakeOver();
-    // The turn may have ended while the dialog was open, and the queue only
-    // flushes when it does.
+    // The turn may have ended meanwhile, and the queue only flushes when it
+    // does.
     if (sendingRef.current && sessionId) queue.enqueue(text, attachments);
-    else await onSubmit(text, false, attachments);
+    else await onSubmit(text, attachments);
   }
 
   // "Send review": every draft comment, re-anchored in its file's current
@@ -446,16 +419,10 @@ export default function ChatComposer({
     setHelpOpen(false);
     setInputValue("");
     const attachments = attach.take();
-    const takeOver = await onAskTakeOver();
-    if (takeOver === null) {
-      setInputValue(note);
-      attach.restore(attachments);
-      return;
-    }
     // The files it attaches show as chips on the sent message, like picked
     // `@` mentions.
     for (const path of reviewMentions(anchored)) rememberMention(path);
-    await onSubmit(formatReview(anchored, note), takeOver, attachments);
+    await onSubmit(formatReview(anchored, note), attachments);
     // Only the ones sent: more may have been left while it went out.
     for (const c of comments) deleteReviewComment(sessionId, c.id);
   }

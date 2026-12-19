@@ -10,9 +10,7 @@ use tauri::{AppHandle, State};
 /// agent applies them itself if this send is what starts its connection
 /// (see `AcpBackend::send`); a native backend also remembers `model` as the
 /// one to start with next time. `attachments`: ids of files staged in the
-/// composer (see `crate::attachments`), sent with the message. `take_over`: the user chose to take this
-/// chat over from the project chat, if it's a task it follows (see
-/// `board::messaging::on_user_message`); otherwise it stays followed.
+/// composer (see `crate::attachments`), sent with the message.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn send_prompt(
@@ -25,7 +23,6 @@ pub async fn send_prompt(
     agent_mode: Option<String>,
     message: String,
     attachments: Option<Vec<String>>,
-    take_over: bool,
 ) -> Result<(), String> {
     let attachments = crate::attachments::load_all(
         &crate::attachments::root(),
@@ -39,9 +36,6 @@ pub async fn send_prompt(
         agent_mode.as_deref(),
     )?;
     registry::remember_model(&app, &backend_id, &model);
-    if take_over {
-        crate::board::messaging::on_user_message(&app, &session_id);
-    }
     backend.send(&app, &session_id, message, attachments).await
 }
 

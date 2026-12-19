@@ -51,13 +51,6 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
     setting: "Default model, effort and permission",
   },
   {
-    id: "handback",
-    text: "Taking over a board task? When you hand it back, its chat can send the project chat a short summary of what it did.",
-    panel: "chat",
-    linkLabel: "Summarise work",
-    setting: "Summarise work when a task is handed back",
-  },
-  {
     id: "side-chat",
     text: "Want to ask something without derailing the agent? Press Ctrl+Shift+C for a side chat, and pick which agent answers it.",
     panel: "agents",

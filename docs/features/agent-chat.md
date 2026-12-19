@@ -108,7 +108,7 @@ list; adding one from there closes the form.
 **Hints.** Each time the screen opens it shows one random calm hint under
 the heading, with a link: a different agent per chat type, `/compact` summaries,
 collapsing finished turns, Actions, and permission levels per chat type, plus easy-to-miss
-settings: handback summaries, side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
+settings: side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
 link fills the message box with a request to find actions worth adding;
 the others open the relevant Settings panel, scrolled to that setting (Settings search results do the same). A plain open of Settings (sidebar button, shortcut) always starts on Agents. **Settings → Chat → New
 thread → Show hints** (`showNewThreadHints`, default on) turns them off
@@ -257,12 +257,12 @@ Each of these lines, incoming or outgoing, takes at most 60% of the
 transcript's width (the bubble it opens doesn't); as the line runs out of
 room, the sender's name truncates with an ellipsis, and the link's tooltip
 has the full name.
-In the project chat, the note that you started, took over or handed back a
-task it follows is a single small line on the right instead, capped at
-the same 60%, saying what
-you did: **You started Task 85 · *title***, **You took over …** or **You
-handed back …**, with the task linking to its chat and the text the agent
-got in the tooltip (see the project board's following rules).
+An older project chat's notes that you started, took over or handed back
+a task it followed (from before messaging replaced following) still show
+as a single small line on the right, capped at the same 60%: **You
+started Task 85 · *title***, **You took over …** or **You handed back …**,
+with the task linking to its chat and the text the agent got in the
+tooltip.
 Local notices such as
 **Conversation compacted** are centred one-line system messages. An empty conversation (for example after
 `/clear`) says so; while a saved conversation loads, the transcript shows
@@ -851,7 +851,7 @@ call update, result, plan), which `acp/events.rs` applies: DB rows and
 `tool_call`, `tool_call_update`, `tool_result`, `plan`). A status line is a
 `status` row and a plan a `plan` row (its `PlanEvent` as JSON); neither is
 sent to a model as history (`chat::history`), and both are skipped wherever
-the last reply is read (sub-agent results, the board's turn-end update).
+the last reply is read (sub-agent results).
 The mapper forgets running tool calls on each new prompt, so a call a
 cancelled turn never finished doesn't affect the next turn. Its tests
 replay short update sequences in the shapes `copilot --acp`,
@@ -1022,11 +1022,13 @@ Sub-agents:
   piece to finish before returning control to you.
 - Work from a focused task and their own fresh conversation context.
 - Can inspect the project and use the same project tools as the main agent,
-  but cannot create more sub-agents. Their guidance says so: they're told
-  they're a one-shot job for the chat that spawned them and that their
-  last message is the result (see [What the agent is told about its
+  but cannot create more sub-agents or message other chats. Their guidance
+  says so: they're told they're a job for the chat that spawned them, that
+  their last message is the result, and that it may come back with a
+  follow-up (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
-  An ACP sub-agent isn't offered AI Leash's sub-agent tools either.
+  An ACP sub-agent isn't offered AI Leash's sub-agent tools or
+  `send_message` either.
 - Run on the parent chat's agent unless the call names another, with the
   model and effort the call picks (the tool tells the agent to pick them
   for the work: a stronger model and more effort for hard work, a cheaper
@@ -1040,8 +1042,19 @@ Sub-agents:
   Full access on any agent; Auto-review on an agent with five modes is its
   third. An agent whose modes aren't ordered by access (a community
   adapter that lists Plan between others) still gets the right ends.
-- Return their final result to the main agent, which can then react to it
-  automatically.
+- Return their final reply to the main agent as the result, automatically,
+  and it can then react to it. A sub-agent doesn't send its result with a
+  tool call: its final reply is the one thing it says to its parent, so
+  there's no second summary.
+- Stay available once they finish. The main agent can continue one with
+  `message_sub_agent` (its id is in the result and in `list_sub_agents`),
+  for example to refine or fix what it did: the sub-agent picks up with
+  its whole earlier context, on the same agent and model, and its new
+  final reply comes back as another result. It can't be messaged while
+  it's still running. A built-in sub-agent reloads its saved transcript;
+  an ACP one reconnects and resumes its agent's own session. Which agent a
+  sub-agent runs on is kept in memory, so after the app restarts its
+  transcript is still readable but it can't be continued.
 
 When a sub-agent is started, the `spawn_sub_agent` row says how many it
 started. Open the row to see one line per sub-agent: whether it is running,
@@ -1078,8 +1091,8 @@ agent's follow-up reply is attached to it rather than to the previous
 message. Sub-agent results are saved with the conversation. Clearing the
 parent conversation also clears its sub-agent history.
 
-Sub-agents are for short, self-contained pieces of one request; you can
-watch them but not talk to them. For longer work you want to steer
+Sub-agents are for self-contained pieces of one request; you can watch
+them but not talk to them, only the chat that spawned them can. For longer work you want to steer
 yourself, put it on the [project board](./project-board.md) as a task
 instead: a started task gets a full chat of its own (in its own git
 worktree), which you can write in like any other, and which reports back
@@ -1112,10 +1125,12 @@ line at the top of its transcript says which chat it belongs to (its
   the global side-chat default when one names an agent (it then replaces the main chat's agent), otherwise the backend default; an
   explicit saved side-chat model still wins. Change it from its own picker
   like in any chat.
-- **Doesn't touch the main chat.** Nothing it says is sent to the main
-  chat, and it doesn't change the main chat's task, status or follow
-  state: it only reads the board (`list_tasks`, `read_task`) and can't
-  start sub-agents.
+- **Doesn't touch the main chat.** Nothing it says reaches the main chat
+  on its own, and it doesn't change the main chat's task or status: it
+  only reads the board (`list_tasks`, `read_task`) and can't start
+  sub-agents. When you ask, it can message the main chat with
+  `send_message` to `"parent"`, which wakes it (see [Messaging between
+  chats](./project-board.md#messaging-between-chats)).
 - **Throwaway.** It isn't listed in the sidebar. It stays (with its tab,
   across restarts) until you close the tab, which stops it and deletes it.
   Deleting the main chat deletes its side chats too; **/clear** in the main
@@ -1196,8 +1211,7 @@ in sync, and a test checks the guide covers every node type.
   fallback appears instead of breaking the transcript.
 - **Choices send a message.** A `choices` node shows buttons; clicking one
   sends its message (or its label) as your next message, exactly as if you
-  had typed it, including the take-over prompt in a followed task chat. The
-  buttons are disabled while a reply is running, and once one is picked.
+  had typed it. The buttons are disabled while a reply is running, and once one is picked.
 - **Copying gives readable text.** The message's **Copy** button replaces
   each valid `ui` block with a plain-text version — tables and charts become
   Markdown tables, stats and key/value items become lines, choices become a
@@ -1711,8 +1725,8 @@ every other chat that uses the same agent, task chats and sub-agents
 included, so it doesn't go on believing (from its history before the limit)
 that they're still blocked and do their work itself. It names the conversation as a
 "chat", "task chat" or "sub-agent". A chat's message also says that task
-chats it follows and sub-agents that stopped on the limit don't resume on
-their own, so it should message those task chats and spawn sub-agents again
+chats resume on their own, but sub-agents that stopped on the limit don't,
+so it should continue them with `message_sub_agent`, or spawn new ones,
 for unfinished work.
 
 The limit is read from the failed prompt's ACP (JSON-RPC) error rather than
@@ -1727,10 +1741,8 @@ has already passed when you open it, the banner offers **Yes, continue**
 instead. The limit ends when a message goes out — your own, a wake from the
 project chat, or the automatic resume — or when a turn completes.
 
-The banner shows in normal chats, the project chat, and board task chats the
-project chat isn't following. A task chat the project chat is following
-doesn't show it, since the project chat handles that task; handing the task
-back to you brings the banner back.
+The banner shows in every chat but a sub-agent: normal chats, the project
+chat and board task chats, each with its own timer.
 
 ## Connection status and errors
 
@@ -1762,9 +1774,9 @@ ordered by severity, top to bottom:
    dismissed; the next, different error shows again.
 2. **Warnings** — something needs a decision or your attention: earlier
    history not shared with the agent, and an agent's usage limit.
-3. **Info** — state you can change: a board task's chat that the project
-   chat isn't following (**Hand back to project chat**), and the `/help`
-   command list.
+3. **Info** — state you can change, and the `/help` command list. A board
+   task's chat the project chat started also shows a quiet **Reports to
+   the project chat** line (click it to open the project chat).
 
 Permission requests and an agent's questions don't go in the stack: they take
 the message box's place until you answer (see

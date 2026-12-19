@@ -111,6 +111,16 @@ pub fn record_sub_agent_finished(db: &Db, id: &str, status: &str) {
     );
 }
 
+/// Records a finished sub-agent running again, continued by its parent
+/// (`message_sub_agent`).
+pub fn record_sub_agent_resumed(db: &Db, id: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE conversations SET lifecycle = 'running', finished_at = NULL WHERE id = ?1",
+        params![id],
+    );
+}
+
 fn query_sub_agents(
     conn: &Connection,
     where_clause: &str,

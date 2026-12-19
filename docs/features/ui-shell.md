@@ -74,9 +74,10 @@ group per project. Each group holds:
   [board](./project-board.md) and project chat. It spins while the project
   chat is working; task counts stay on the board.
 - Then the project's conversations, most recent first. Each is one line with
-  its title; a chat started for a board task starts with the task's number,
-  such as **Task 12 · Fix app colours**. Point at a chat to see a card with its
-  full title, project, worktree (or project checkout) and branch, what it's
+  its title; a chat started for a board task shows just the task's title,
+  without its number, to save room. Point at a chat to see a card with its
+  full title (a task's chat leads with its task there, **Task 12 · Fix app
+  colours**), project, worktree (or project checkout) and branch, what it's
   waiting for if anything, and — for a task's chat — the task's status,
   effort and priority. Pointing at a project (in the flat
   list) shows its full path the same way.
@@ -158,8 +159,7 @@ Conversations that you have marked as done move into the **Done** group at
 the bottom of the sidebar, which starts folded and shows how many there are.
 Click it to open it and see the most recent ones (**Show all** lists the rest), and use a
 conversation's menu to mark it as not done. A done row is the same row as an
-open one — the same title (task chats lead with their task, `Task 12 · …`),
-hover card and reply age — only quieter, and always one line.
+open one — the same title, hover card and reply age — only quieter, and always one line.
 
 The sidebar's text has a clear hierarchy without any bold, in three tones
 and two sizes: open chat and task titles are the brightest text at rest

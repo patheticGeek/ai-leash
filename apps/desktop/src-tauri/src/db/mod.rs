@@ -41,11 +41,10 @@ pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
 pub use messages::{
-    consecutive_agent_messages, delete_message, finish_streaming_message, has_unreported_replies,
-    load_messages, referenced_attachment_ids, save_message, save_message_from,
-    save_message_with_notice, set_message_attachments, set_message_duration,
-    start_streaming_message, update_streaming_message, update_tool_call, PersistedMessage,
-    StreamingWrite,
+    consecutive_agent_messages, delete_message, finish_streaming_message, load_messages,
+    referenced_attachment_ids, save_message, save_message_from, set_message_attachments,
+    set_message_duration, start_streaming_message, update_streaming_message, update_tool_call,
+    PersistedMessage, StreamingWrite,
 };
 pub use projects::{
     ensure_project, list_projects, project_root_for_id, touch_project, ProjectSummary,
@@ -61,12 +60,13 @@ pub use rate_limit::{
 pub use side_chats::{ensure_side_chat, side_chat_main, side_chats_of};
 pub use sub_agents::{
     delete_sub_agent, get_sub_agent_for_parent, is_sub_agent, list_sub_agents_for_parent,
-    record_sub_agent_finished, record_sub_agent_started, sub_agent_parent, SubAgentSummary,
+    record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
+    sub_agent_parent, SubAgentSummary,
 };
 pub use tasks::{
     board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
     finish_task_records, get_task, list_tasks, move_task, parallel_main_checkout_tasks,
-    running_tasks, set_parallel_main_checkout_tasks, set_task_conversation, set_task_engaged,
+    parse_task_number, running_tasks, set_parallel_main_checkout_tasks, set_task_conversation,
     task_for_conversation, task_label, update_task, AgentDefaults, BoardSummary, NewTask, Task,
     TaskPatch, TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
 };

@@ -77,8 +77,9 @@ For longer-running work, see [terminal.md](./terminal.md).
 
 When available, the agent can delegate separate pieces of work to background
 sub-agents. It can then show you which sub-agents are running and read their
-results. Any actions those sub-agents want to take are still subject to the
-permission rules.
+results, and send a finished one a follow-up (`message_sub_agent`) to
+refine its work with the context it already has. Any actions those
+sub-agents want to take are still subject to the permission rules.
 
 For more about this, see [agent-chat.md](./agent-chat.md#sub-agents).
 
@@ -91,9 +92,7 @@ status, and (from the project chat) start a task. Ask it to "plan this as
 tasks" or "add a task for …" and the tasks show up on the board; it can also give each task the
 agent, model, thinking level and permission it should start with. In a task's own chat it can update
 that task without naming it, and is asked to move it to Review when its
-work is done. It can also message the project chat from a task's chat, or
-a task from the project chat — see
-[The project chat and task chats](./project-board.md#the-project-chat-and-task-chats).
+work is done.
 Which of these tools it has depends on the chat: only the project chat
 gets `start_task`, and a sub-agent can only list and read tasks (see
 [Planning by chatting](./project-board.md#planning-by-chatting)). The
@@ -105,15 +104,26 @@ points at `attach_to_project`. The same goes for the Actions tools and for
 `project`-scoped memory.
 
 These don't need an approval prompt: they change the board, not your
-files. Moving a task to Done removes its worktree, so the agent can only do
+files.
+
+### Message other chats
+
+Every chat but a sub-agent can message another with `send_message`: the
+project chat (`"project"`), a task's chat (`"Task 12"`), from a side chat
+the chat it was opened from (`"parent"`), or any chat in the same project
+by the handle or title `list_chats` shows. The other chat is woken to act
+on it. Nothing is forwarded between chats on their own, so an answer comes
+back only if the other chat sends one. A chat without a project gets these
+two tools too, and reaches other chats without a project. See [Messaging
+between chats](./project-board.md#messaging-between-chats). Moving a task to Done removes its worktree, so the agent can only do
 that when nothing would be lost; otherwise it's left for you.
 
 ### Check what its chat is right now
 
 Every chat, sub-agents included, has a `chat_info` tool that reads the
 chat's facts as they are now: its kind and project, for a task chat the
-task's number, title and status, and whether the project chat follows it
-or you've taken it over, plus whether it works in its own worktree or the
+task's number, title and status, and who started it (the project chat,
+which then expects a report, or you), plus whether it works in its own worktree or the
 main checkout (for a chat without a project: **Project: none**, working
 in your home folder). It leaves out what the agent can find out itself: the
 branch name and worktree path (its working folder and `git branch`), and

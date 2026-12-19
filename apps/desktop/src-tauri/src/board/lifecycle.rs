@@ -35,12 +35,9 @@ pub struct StartOptions {
     /// AI Leash's own tools' permission level (`tools::PermissionLevel`'s
     /// ids).
     pub permission_level: Option<String>,
-    /// Started by the project chat, so the task reports back to it — see
-    /// `Task::engaged_with_project`.
-    #[serde(default)]
-    pub engaged_with_project: bool,
-    /// The project chat's own `start_task` started it, so it isn't told the
-    /// user did (`FollowEvent::Started`). Never from the frontend.
+    /// The project chat's own `start_task` started it, so its chat reports
+    /// back there when it's done — see `Task::started_by_project`. Never
+    /// from the frontend: whatever the user starts is theirs.
     #[serde(skip)]
     pub by_project_chat: bool,
 }
@@ -309,15 +306,11 @@ pub(crate) fn start(
         &state.db,
         task_id,
         Some(&conversation_id),
-        options.engaged_with_project,
+        options.by_project_chat,
     );
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
     emit_conversation_changed(app, &conversation_id, "created");
     emit_board_changed(app, &project_root, Some(task_id), "started");
-    // The user started one the project chat follows: it's told, once.
-    if options.engaged_with_project && !options.by_project_chat {
-        super::messaging::announce(app, &task, super::messaging::FollowEvent::Started);
-    }
 
     let epic = task
         .epic_id
@@ -445,7 +438,7 @@ mod tests {
             effort: Some("m".into()),
             position: 1.0,
             conversation_id: None,
-            engaged_with_project: false,
+            started_by_project: false,
             created_at: 0,
             updated_at: 0,
             started_at: None,

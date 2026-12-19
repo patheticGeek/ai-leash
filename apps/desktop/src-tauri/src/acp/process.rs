@@ -766,6 +766,7 @@ mod tests {
             kind: ChatKind::Task {
                 number: 7,
                 title: "Add dark mode".into(),
+                started_by_project: false,
             },
             backend: AgentBackend::Acp,
             project_name: "demo".into(),

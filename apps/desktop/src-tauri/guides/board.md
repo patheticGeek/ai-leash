@@ -12,9 +12,9 @@ Each project has a Kanban board of tasks the user plans with. Columns, in order:
 ## Running tasks
 
 - `start_task` gives a task its own chat — in a new git worktree on its own branch, in a git project — which starts working on it at once, and moves it to `in_progress`.
-- The project chat and task chats talk with `send_message`: to `"project"` from a task's chat, to a task's number (`"Task 12"`) from the project chat. The other side is woken up to act on it, and a followed task's reply comes back on its own, so don't poll.
+- Chats talk with `send_message`: to `"project"` from a task's chat, to a task's number (`"Task 12"`) from the project chat, or to any chat by a handle from `list_chats`. The other side is woken up to act on it. Nothing is forwarded on its own: a reply is another `send_message`, so don't poll and don't expect a chat's own replies to reach you.
 
 ## Finishing
 
-- A task's chat sets its own task to `review` with `update_task` when its work is done, and summarises what it changed and anything left for the reviewer. It never sets `done`: the user reviews and merges the work, then moves it to Done (which removes its worktree).
+- A task's chat sets its own task to `review` with `update_task` when its work is done, and summarises what it changed and anything left for the reviewer: to the project chat with `send_message` if the project chat started it, in its own chat if the user did. It never sets `done`: the user reviews and merges the work, then moves it to Done (which removes its worktree).
 - Work outside a task's scope goes on the board as a new task with `create_tasks`, not into the current task.

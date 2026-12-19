@@ -54,25 +54,31 @@ and says nothing about the others:
   as little of the work as it can. Changes and any real investigation go
   to task chats (`create_tasks`, `start_task`, `send_message`); it looks
   only enough to scope a task well, and doesn't edit files, run builds or
-  tests, or commit unless you ask it to. Task chats report to it with
-  `send_message`, and you review and merge their work.
+  tests, or commit unless you ask it to. Task chats it starts report to it
+  with `send_message`, and nothing else they say reaches it; you review
+  and merge their work.
 - **Task chat**: it is Task N, with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
   the main checkout. The branch name and worktree path aren't given: the
   agent's working folder is the worktree, and git names the branch. It keeps the task's description current, and when it's done
   sets the task to **Review**, never **Done**, and summarises what it
-  changed. It changes other tasks only to add links or dependency notes;
+  changed: if the project chat started the task, as a report to the
+  project chat with `send_message`, ending its own reply with one line
+  instead of a second summary; if you started it, in its own chat. It changes other tasks only to add links or dependency notes;
   anything bigger, and any blocker, goes to the project chat; work outside the task's scope goes on the
   board as new tasks instead of being done there.
-- **Sub-agent**: it's a one-shot job for the chat that spawned it, working
-  in that chat's worktree or the main checkout, its last
-  message is the result, and it can't start sub-agents of its own.
+- **Sub-agent**: it's a job for the chat that spawned it, working in that
+  chat's worktree or the main checkout; its last message is the result
+  (ending with a question if it needs something), that chat may come back
+  with a follow-up, and it can't message other chats or start sub-agents
+  of its own.
 - **Side chat**: it's a throwaway chat for a side question, opened from
   a named chat (the project chat, Task N's chat, or a chat by its title),
   in that chat's checkout. It starts with none of that chat's history and
   reads it with `read_main_chat` when the question needs it, and
   `read_main_chat_turn` only for how a turn's work was done. Nothing it
-  says reaches that chat, and it only reads the board (see [Side
+  says reaches that chat on its own (it messages it with `send_message` to
+  `"parent"` when you ask), and it only reads the board (see [Side
   chats](./agent-chat.md#side-chats)).
 - **Chat without a project**: it belongs to no project, runs in your home
   folder, and has no project instructions, project memory, Actions or
@@ -148,8 +154,7 @@ namespace's fields.
 Both are snapshots: the native one from the start of the turn, the
 external agent's from connect time. The `chat_info` tool (see
 [tools.md](./tools.md#check-what-its-chat-is-right-now)), offered to every
-chat, reads the same facts live, plus the task's status and whether the
-project chat follows it; the always-sent guidance
+chat, reads the same facts live, plus the task's status; the always-sent guidance
 points at it in one line.
 
 ## Built-in guides

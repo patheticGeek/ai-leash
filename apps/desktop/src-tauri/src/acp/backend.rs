@@ -195,6 +195,10 @@ impl Backend for AcpBackend {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
             let state = app.state::<AppState>();
+            // Where this run starts: a sub-agent the parent continues
+            // (`message_sub_agent`) already has earlier runs, and its result
+            // is only this one's reply.
+            let start = db::load_messages(&state.db, sub_session_id).len();
             chat::push_message(
                 &state,
                 sub_session_id,
@@ -242,9 +246,10 @@ impl Backend for AcpBackend {
                 .map_err(|_| "ACP sub-agent connection closed before finishing.".to_string())
                 .and_then(|r| r);
 
-            // A one-shot sub-agent's connection is never worth keeping warm
-            // the way a top-level conversation's is — drop it as soon as its
-            // single prompt resolves, regardless of outcome.
+            // A sub-agent's connection isn't kept warm between runs the way
+            // a top-level conversation's is: it's dropped as soon as this
+            // prompt resolves, and `message_sub_agent` reconnects, resuming
+            // the agent's stored session.
             crate::backend::disconnect(&state, sub_session_id);
 
             // A sub-agent's result is read as "its last message", so every
@@ -266,6 +271,7 @@ impl Backend for AcpBackend {
 
             let final_text = db::load_messages(&state.db, sub_session_id)
                 .into_iter()
+                .skip(start)
                 .rev()
                 .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
                 .map(|m| m.content);

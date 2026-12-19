@@ -187,9 +187,6 @@ export interface Preferences {
   taskChatDefaultAgentMode: string;
   taskChatDefaultEffort: string;
   taskChatDefaultPermission: PermissionLevel;
-  // Whether a handed-back task chat summarises its work for the project
-  // chat. Global, on by default.
-  handbackSummaries: boolean;
   // Arms a chat's auto-resume as soon as it hits a usage limit, instead of
   // asking in the banner. On by default.
   autoResumeOnLimit: boolean;
@@ -291,13 +288,13 @@ export interface PersistedMessage {
   // from a task's chat or the project chat, or a note (`role: "event"`).
   fromConversationId: string | null;
   attachments: Attachment[];
-  // Which follow event a project chat's note records (#85), shown as a
-  // compact row instead of its text — see `FollowNotice`.
+  // Which follow event an older project chat note recorded (#85), shown as
+  // a compact row instead of its text — see `FollowNotice`.
   notice: FollowNotice | null;
 }
 
 // The user started, took over or handed back a task the project chat
-// follows (`board::messaging::FollowEvent`).
+// followed. Following is gone; older transcripts keep these rows.
 export type FollowNotice = "started" | "taken_over" | "handed_back";
 
 // An ACP agent's "model" session config option (see
@@ -620,7 +617,9 @@ export interface Task {
   position: number;
   // The task's chat, once started.
   conversationId: string | null;
-  engagedWithProject: boolean;
+  // Started by the project chat (`start_task`), so its chat reports back
+  // there when it's done.
+  startedByProject: boolean;
   createdAt: number; // epoch seconds
   updatedAt: number;
   startedAt: number | null;
@@ -693,7 +692,6 @@ export interface StartTaskOptions {
   effort?: string | null;
   agentMode?: string | null;
   permissionLevel?: PermissionLevel | null;
-  engagedWithProject?: boolean;
 }
 
 // What removing a task's worktree would lose.
@@ -920,14 +918,6 @@ export const api = {
   updateEpic: (epicId: string, patch: EpicPatch) =>
     invoke<Epic>("update_epic", { epicId, patch }),
   deleteEpic: (epicId: string) => invoke<void>("delete_epic", { epicId }),
-  // Whether the project chat is woken by this task's updates — the task
-  // chat's "Hand back to project chat".
-  setTaskEngaged: (taskId: string, engaged: boolean) =>
-    invoke<void>("set_task_engaged", { taskId, engaged }),
-  // Takes a followed task's chat over from the project chat now, as a send
-  // with `takeOver` would — for a message the user queues.
-  takeOverTask: (sessionId: string) =>
-    invoke<void>("take_over_task", { sessionId }),
   setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
   deleteProjectBoard: (projectRoot: string) =>
@@ -950,9 +940,6 @@ export const api = {
     message: string,
     // Staged attachments' ids (`stageAttachment*`).
     attachments: string[],
-    // The user chose to take a followed task's chat over from the project
-    // chat (see `TakeOverDialog`); false leaves it followed.
-    takeOver: boolean,
   ) =>
     invoke<void>("send_prompt", {
       sessionId,
@@ -962,7 +949,6 @@ export const api = {
       agentMode,
       message,
       attachments,
-      takeOver,
     }),
   // The message queue (#122), owned by the backend — see `chat/queue.rs`.
   // Changes arrive on `chat://queue` (`data/queuedMessages.ts`).
@@ -1019,9 +1005,8 @@ export const api = {
   ) => invoke<void>("retry_last", { sessionId, backendId, model, effort }),
   warmSession: (sessionId: string, backendId: string) =>
     invoke<void>("warm_session", { sessionId, backendId }),
-  // `takeOver`: stopping a followed task's chat takes it over too.
-  cancelPrompt: (sessionId: string, takeOver = false) =>
-    invoke<void>("cancel_prompt", { sessionId, takeOver }),
+  cancelPrompt: (sessionId: string) =>
+    invoke<void>("cancel_prompt", { sessionId }),
   // The `!command` chat-input escape — runs `command` as a shell command
   // directly (no LLM turn, no permission prompt) and returns its output;
   // the backend also records it as a real tool-call/result pair (see

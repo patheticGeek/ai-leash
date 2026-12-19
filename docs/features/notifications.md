@@ -27,9 +27,10 @@ You don't get one when:
 - **The chat carries straight on**: a queued message or a board message
   starts its next turn the moment this one ends. Only failures are still
   reported then.
-- **The project chat is following the task**: a followed task's chat
-  reports to the project chat instead, and you hear when the project chat's
-  turn ends. Once the task is in Review, its own chat notifies too.
+- **The project chat started the task**: its chat reports to the project
+  chat instead, and you hear when the project chat's turn ends. Once the
+  task is in Review, its own chat notifies too. A task you started
+  yourself notifies like any chat.
 - **It's a sub-agent's turn.** Its result goes back to the chat that
   started it. A sub-agent's permission request notifies under that chat.
 
