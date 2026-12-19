@@ -70,6 +70,7 @@ export function SettingsRow({
   icon,
   control,
   detail,
+  isDisabled = false,
 }: {
   title: string;
   titleAccessory?: ReactNode;
@@ -77,21 +78,33 @@ export function SettingsRow({
   icon: IconType;
   control?: ReactNode;
   detail?: ReactNode;
+  // Greyed out: what it sets can't take effect here (e.g. an agent that
+  // isn't installed); the description says why.
+  isDisabled?: boolean;
 }) {
+  const titleColor = isDisabled ? "disabled" : undefined;
   return (
     <VStack padding={4} gap={2} id={settingAnchorId(title)}>
       <Stack xstyle={row.line}>
         <StackItem size="fill">
           <HStack gap={2} align="start">
             <VStack paddingBlockStart={0.5}>
-              <Icon icon={icon} size="sm" color="secondary" />
+              <Icon
+                icon={icon}
+                size="sm"
+                color={isDisabled ? "disabled" : "secondary"}
+              />
             </VStack>
             <VStack gap={0.5} xstyle={row.textColumn}>
               {titleAccessory == null ? (
-                <Text type="label">{title}</Text>
+                <Text type="label" color={titleColor}>
+                  {title}
+                </Text>
               ) : (
                 <HStack gap={1.5} align="center">
-                  <Text type="label">{title}</Text>
+                  <Text type="label" color={titleColor}>
+                    {title}
+                  </Text>
                   {titleAccessory}
                 </HStack>
               )}

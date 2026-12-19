@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import {
+  isUsable,
   useBackendModels,
   useBackends,
   useDefaultBackendId,
@@ -94,49 +95,47 @@ export default function ChatDefaultsCard({
       subtitle: "Whichever agent and model the chat starts with",
       section: "Default",
     },
-    ...backends
-      .filter((b) => b.enabled)
-      .flatMap((b) => {
-        const models =
-          b.kind === "acp"
-            ? catalog
-                .find((e) => e.id === b.id)
-                ?.modelOptions?.options.map((o) => ({
-                  value: o.value,
-                  name: o.name,
-                }))
-            : modelsByBackend[b.id]?.map((m) => ({
-                value: m.name,
-                name: m.name,
-              }));
-        const subtitle =
-          b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
-        // A backend alone, without a model: its permission, mode and thinking
-        // pickers follow it, and the model stays its own default.
-        return models?.length
-          ? [
-              {
-                key: optionKey(b.id, null),
-                label: `${b.label}'s default`,
-                subtitle,
-                section: b.label,
-              },
-              ...models.map((m) => ({
-                key: optionKey(b.id, m.value),
-                label: m.name,
-                subtitle,
-                section: b.label,
-              })),
-            ]
-          : [
-              {
-                key: optionKey(b.id, null),
-                label: b.label,
-                subtitle,
-                section: b.label,
-              },
-            ];
-      }),
+    ...backends.filter(isUsable).flatMap((b) => {
+      const models =
+        b.kind === "acp"
+          ? catalog
+              .find((e) => e.id === b.id)
+              ?.modelOptions?.options.map((o) => ({
+                value: o.value,
+                name: o.name,
+              }))
+          : modelsByBackend[b.id]?.map((m) => ({
+              value: m.name,
+              name: m.name,
+            }));
+      const subtitle =
+        b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
+      // A backend alone, without a model: its permission, mode and thinking
+      // pickers follow it, and the model stays its own default.
+      return models?.length
+        ? [
+            {
+              key: optionKey(b.id, null),
+              label: `${b.label}'s default`,
+              subtitle,
+              section: b.label,
+            },
+            ...models.map((m) => ({
+              key: optionKey(b.id, m.value),
+              label: m.name,
+              subtitle,
+              section: b.label,
+            })),
+          ]
+        : [
+            {
+              key: optionKey(b.id, null),
+              label: b.label,
+              subtitle,
+              section: b.label,
+            },
+          ];
+    }),
   ];
   const activeKey = backendId
     ? modelOptions.some((o) => o.key === optionKey(backendId, model || null))

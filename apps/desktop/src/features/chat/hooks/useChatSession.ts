@@ -6,6 +6,7 @@ import {
 import {
   BACKEND_CAPABILITIES,
   getRegistry,
+  isUsable,
   defaultBackendId as resolveDefaultBackendId,
   unreachableMessage,
   useBackendHealth,
@@ -103,7 +104,7 @@ function initialSelection(
     };
   }
   const configured = backends.find(
-    (b) => b.id === defaults.backendId && b.enabled,
+    (b) => b.id === defaults.backendId && isUsable(b),
   );
   const backendId = configured?.id ?? defaultBackendId;
   const applies = appliesTo(backendId);
@@ -147,13 +148,16 @@ export function useChatSession(
   }, [sessionId, selection, setConversationBackend, setDraftSelection]);
 
   // Its backend was deleted or switched off in Settings > Agents after it
-  // was picked — it stays selected (nothing silently swaps it), but nothing
-  // may be sent until it's back or another one is picked.
+  // was picked, or (a built-in agent) isn't installed — it stays selected
+  // (nothing silently swaps it), but nothing may be sent until it's back or
+  // another one is picked.
   const backendDisabledReason = !config
     ? "This conversation's agent was deleted in Settings > Agents. Pick another one from the chat bar."
     : !config.enabled
       ? `${config.label} is turned off in Settings > Agents. Turn it back on, or pick another agent from the chat bar.`
-      : null;
+      : config.unavailable
+        ? `${config.label} can't run on this computer. ${config.unavailable} Or pick another agent from the chat bar.`
+        : null;
 
   // A backend that lists its models may have no model picked yet (a new
   // conversation on a backend nothing was ever used on) — fill one in once
@@ -329,7 +333,7 @@ export function useChatSession(
   // conversation is connected to, its live options) — else one bare row
   // for the backend itself.
   const backendOptions: PickerOption[] = backends
-    .filter((b) => b.enabled)
+    .filter(isUsable)
     .flatMap((b) => {
       const models =
         b.kind === "acp"

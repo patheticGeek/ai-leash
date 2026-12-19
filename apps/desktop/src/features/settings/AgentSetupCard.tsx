@@ -10,8 +10,9 @@ import { qk } from "../../data/keys";
 import { api, type DetectedAgentCli } from "../../lib/tauriApi";
 
 // Agent CLIs found on PATH, each added in one click as its ACP preset (the
-// same ids and commands as Rust's default registry, so adding one that was
-// deleted brings back exactly the preset), plus a way into adding a native /
+// same ids and commands as Rust's `presets::CLI_PRESETS`, so adding one that
+// was deleted brings back exactly the preset; the built-in agents are always
+// listed, so they're not offered here), plus a way into adding a native /
 // OpenAI-compatible provider, with one button per kind so none needs a menu.
 // Shown in Settings > Agents' Add ACP agent form, the first-run setup and,
 // with no enabled agent, on the new-thread screen.
@@ -97,7 +98,7 @@ export default function AgentSetupCard({
           <Text type="supporting" color="secondary">
             {found.length > 0
               ? "These agent CLIs are installed on this computer."
-              : "No agent CLI was found on this computer. Install one, or add one below."}
+              : "No other agent CLI was found on this computer. Install Claude Code or the GitHub Copilot CLI to use the built-in agents, or add one below."}
           </Text>
         </VStack>
         {found.map((cli) => {

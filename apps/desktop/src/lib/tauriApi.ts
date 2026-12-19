@@ -233,8 +233,15 @@ export interface NativeSettings {
 export type BackendConfig = {
   id: string;
   label: string;
+  // The user's own on/off (Settings > Agents). Whether a backend can answer
+  // a chat is `isUsable` (`data/backends.ts`): on, and installed.
   enabled: boolean;
   nativeSettings?: NativeSettings;
+  // One of the built-in agents: turned off, never deleted. From Rust only.
+  builtin?: boolean;
+  // Why a built-in agent can't run on this computer (what to install). From
+  // Rust only, checked again when Settings opens.
+  unavailable?: string | null;
 } & (
   | { kind: "ollama"; host: string; model: string }
   | {
@@ -813,6 +820,8 @@ export const api = {
   setVisibleChats: (ids: string[]) =>
     invoke<void>("set_visible_chats", { ids }),
   detectAgentClis: () => invoke<DetectedAgentCli[]>("detect_agent_clis"),
+  // Checks again whether each built-in agent's CLI and Node.js are installed.
+  refreshBuiltinAgents: () => invoke<BackendRegistry>("refresh_builtin_agents"),
   // Opens in whichever checkout `sessionId`'s conversation is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.

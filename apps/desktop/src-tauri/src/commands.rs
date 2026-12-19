@@ -18,54 +18,20 @@ pub struct DetectedAgentCli {
     pub installed: bool,
 }
 
-fn cli_is_available(executable: &str) -> bool {
-    #[cfg(target_os = "windows")]
-    let checker = "where";
-    #[cfg(not(target_os = "windows"))]
-    let checker = "which";
-    std::process::Command::new(checker)
-        .arg(executable)
-        .output()
-        .is_ok_and(|output| output.status.success())
-}
-
+/// The one-click presets whose CLI is on `PATH` (`presets::CLI_PRESETS`),
+/// for the setup card. The built-in agents are always listed already.
 #[tauri::command]
 pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
-    [
-        (
-            presets::CLAUDE_PRESET_ID,
-            "Claude Code",
-            // Our adapter runs the installed `claude`, which is also what
-            // says Claude Code is set up. Settings > Agents can switch it
-            // back to `presets::CLAUDE_AGENT_ACP_COMMAND`.
-            presets::CLAUDE_ADAPTER_COMMAND,
-            "claude",
-        ),
-        (
-            presets::COPILOT_PRESET_ID,
-            "GitHub Copilot",
-            // Our adapter runs on the Copilot SDK's own runtime; an
-            // installed `copilot` CLI still says the user has Copilot set
-            // up (and signed in). Settings > Agents can switch it back to
-            // `presets::COPILOT_CLI_COMMAND`.
-            presets::COPILOT_ADAPTER_COMMAND,
-            "copilot",
-        ),
-        (
-            "acp-preset-gemini",
-            "Gemini CLI",
-            "gemini --experimental-acp",
-            "gemini",
-        ),
-    ]
-    .into_iter()
-    .map(|(id, label, command, executable)| DetectedAgentCli {
-        id: id.into(),
-        label: label.into(),
-        command: command.into(),
-        installed: cli_is_available(executable),
-    })
-    .collect()
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    presets::CLI_PRESETS
+        .into_iter()
+        .map(|(id, label, command, executable)| DetectedAgentCli {
+            id: id.into(),
+            label: label.into(),
+            command: command.into(),
+            installed: crate::backend::builtin::find_on_path(executable, &path).is_some(),
+        })
+        .collect()
 }
 
 #[derive(Serialize, Clone)]

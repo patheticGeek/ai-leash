@@ -110,19 +110,27 @@ export function useKeyStorageError(): string | null {
 }
 
 /**
+ * Whether `config` can answer a chat: turned on, and (a built-in agent)
+ * installed on this computer. What the chat bar, pickers and defaults offer.
+ */
+export function isUsable(config: BackendConfig): boolean {
+  return config.enabled && !config.unavailable;
+}
+
+/**
  * The backend a conversation starts on when nothing else picks one: the one
- * chosen in Settings, else the first enabled external (ACP) agent, else the
- * first enabled backend.
+ * chosen in Settings while it can run, else the first usable external (ACP)
+ * agent, else the first usable backend. Rust's `effective_default`.
  */
 export function defaultBackendId(registry: {
   backends: BackendConfig[];
   defaultBackendId: string;
 }): string {
-  const enabled = registry.backends.filter((b) => b.enabled);
-  if (enabled.some((b) => b.id === registry.defaultBackendId)) {
+  const usable = registry.backends.filter(isUsable);
+  if (usable.some((b) => b.id === registry.defaultBackendId)) {
     return registry.defaultBackendId;
   }
-  return (enabled.find((b) => b.kind === "acp") ?? enabled[0])?.id ?? "";
+  return (usable.find((b) => b.kind === "acp") ?? usable[0])?.id ?? "";
 }
 
 export function useDefaultBackendId(): string {
@@ -145,6 +153,11 @@ export async function saveBackend(config: BackendConfig): Promise<void> {
   // An edited host, URL or key can change what it lists and whether it
   // answers.
   void queryClient.invalidateQueries({ queryKey: qk.backend(config.id) });
+}
+
+/** Settings > Agents, as it opens: are the built-in agents installed now? */
+export async function refreshBuiltinAgents(): Promise<void> {
+  applyRegistry(await api.refreshBuiltinAgents());
 }
 
 export async function setDefaultBackend(id: string): Promise<void> {
@@ -280,49 +293,36 @@ function readLegacyRegistry(): BackendRegistry | null {
 
 const DEFAULT_OLLAMA_ID = "ollama-default";
 
-// The GitHub Copilot preset (Rust's `backend/presets.rs`; keep them in
-// step). It runs AI Leash's own adapter by default, pinned like every
-// preset; Settings > Agents can switch it to Copilot CLI's own ACP server.
-export const COPILOT_PRESET_ID = "acp-preset-github-copilot";
-export const COPILOT_ADAPTER_COMMAND = "npx -y @ai-leash/acp-copilot@0.1.0";
-export const COPILOT_CLI_COMMAND = "copilot --acp";
-
-// The Claude Code preset, likewise: AI Leash's own adapter by default;
-// Settings > Agents can switch it to the community `claude-agent-acp`.
-export const CLAUDE_PRESET_ID = "acp-preset-claude-code";
-export const CLAUDE_ADAPTER_COMMAND = "npx -y @ai-leash/acp-claude@0.1.0";
-export const CLAUDE_AGENT_ACP_COMMAND =
-  "npx -y @agentclientprotocol/claude-agent-acp@latest";
-
-/** The presets that run AI Leash's own adapter, each with its opt-out. */
-export const ADAPTER_PRESETS = [
+// The built-in agents (Rust's `backend/presets.rs`; keep them in step).
+// Each runs AI Leash's own adapter, shipped inside the app; its launch
+// command names the adapter, and Rust runs it with the user's `node`.
+// "Use AI Leash's adapter" off switches it to the vendor's own ACP server
+// (`optOut`, editable there). Always listed in Settings > Agents: turned off,
+// never deleted.
+export const BUILTIN_AGENTS = [
   {
-    presetId: COPILOT_PRESET_ID,
-    title: "Use AI Leash's Copilot adapter",
-    adapter: COPILOT_ADAPTER_COMMAND,
-    other: COPILOT_CLI_COMMAND,
-    description: `On: AI Leash's own adapter, built on the GitHub Copilot SDK (${COPILOT_ADAPTER_COMMAND}). Off: Copilot CLI's own ACP server (${COPILOT_CLI_COMMAND}).`,
+    id: "acp-preset-claude-code",
+    adapter: "ai-leash:acp-claude",
+    optOut: "npx -y @agentclientprotocol/claude-agent-acp@latest",
+    adapterName: "AI Leash's Claude adapter, built on the Claude Agent SDK",
+    optOutName: "the community Claude Code adapter",
   },
   {
-    presetId: CLAUDE_PRESET_ID,
-    title: "Use AI Leash's Claude adapter",
-    adapter: CLAUDE_ADAPTER_COMMAND,
-    other: CLAUDE_AGENT_ACP_COMMAND,
-    description: `On: AI Leash's own adapter, built on the Claude Agent SDK (${CLAUDE_ADAPTER_COMMAND}). Off: the community Claude Code adapter (${CLAUDE_AGENT_ACP_COMMAND}).`,
+    id: "acp-preset-github-copilot",
+    adapter: "ai-leash:acp-copilot",
+    optOut: "copilot --acp",
+    adapterName: "AI Leash's Copilot adapter, built on the GitHub Copilot SDK",
+    optOutName: "Copilot CLI's own ACP server",
   },
-];
+] as const;
 
+/** The built-in agent with registry id `id`, if it is one. */
+export function builtinAgent(id: string) {
+  return BUILTIN_AGENTS.find((b) => b.id === id);
+}
+
+// What the old frontend added by default; the built-in agents are Rust's.
 const ACP_PRESETS = [
-  {
-    id: CLAUDE_PRESET_ID,
-    label: "Claude Code",
-    launchCommand: CLAUDE_ADAPTER_COMMAND,
-  },
-  {
-    id: COPILOT_PRESET_ID,
-    label: "GitHub Copilot",
-    launchCommand: COPILOT_ADAPTER_COMMAND,
-  },
   {
     id: "acp-preset-gemini",
     label: "Gemini CLI",
@@ -355,7 +355,7 @@ export function useBackendModels(): Record<string, ModelSummary[]> {
     () =>
       backends.filter(
         (b) =>
-          b.enabled &&
+          isUsable(b) &&
           b.kind !== "acp" &&
           BACKEND_CAPABILITIES[b.kind].modelListing,
       ),
@@ -427,7 +427,7 @@ export function useBackendHealth(
     },
     enabled:
       !!config &&
-      config.enabled &&
+      isUsable(config) &&
       BACKEND_CAPABILITIES[config.kind].healthCheck,
     refetchInterval: HEALTH_REFRESH_MS,
   });

@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Folder, FolderPlus, MessageSquare, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
-import { useBackends } from "@/data/backends";
+import { isUsable, useBackends } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
 import { pickHint } from "@/lib/newThreadHints";
@@ -95,7 +95,7 @@ export default function NewThreadHero({
   onPrefill: (text: string) => void;
 }) {
   const showHints = usePreference("showNewThreadHints");
-  const noAgent = !useBackends().some((b) => b.enabled);
+  const noAgent = !useBackends().some(isUsable);
   const openSettings = useAppStore((s) => s.openSettings);
   // One hint per opening of the screen.
   const [hint] = useState(() => pickHint());

@@ -18,7 +18,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { useState } from "react";
-import { useBackends } from "@/data/backends";
+import { isUsable, useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
 import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import { useAppStore } from "@/store";
@@ -64,16 +64,17 @@ const FEATURES: { icon: IconType; title: string; text: string }[] = [
   },
 ];
 
-// First launch: nothing is seeded, so this walks through adding agents
-// (detected CLIs as one-click presets, or a custom agent or provider), the
-// per-chat preferences, and a short welcome. It can't be dismissed; the last
-// step's button finishes it. Shown only when `onboardingDone` is unset and no
-// agent is enabled at launch.
+// First launch: only the built-in agents are listed, so this walks through
+// setting up agents (detected CLIs as one-click presets, or a custom agent
+// or provider), the per-chat preferences, and a short welcome. It can't be
+// dismissed; the last step's button finishes it. Shown only when
+// `onboardingDone` is unset and no agent can run at launch (a built-in one
+// whose CLI is installed counts).
 export default function OnboardingDialog() {
   const done = usePreference("onboardingDone");
   const setPreferences = useSetPreferences();
   const loadingModels = useAcpDiscovering();
-  const hasAgent = useBackends().some((b) => b.enabled);
+  const hasAgent = useBackends().some(isUsable);
   // Decided once at launch, so adding the first agent doesn't close the
   // dialog part-way through.
   const [needed] = useState(!done && !hasAgent);

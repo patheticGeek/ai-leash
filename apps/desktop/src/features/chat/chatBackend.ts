@@ -2,6 +2,7 @@ import {
   BACKEND_CAPABILITIES,
   type BackendCapabilities,
   type BackendKind,
+  isUsable,
 } from "../../data/backends";
 import { type Attachment, api, type BackendConfig } from "../../lib/tauriApi";
 
@@ -64,7 +65,7 @@ export function createChatBackend(
     caps,
     ready:
       !!config &&
-      config.enabled &&
+      isUsable(config) &&
       modelOffered &&
       (caps.ownsAgentLoop || !!model),
     send: (sessionId, message, attachments, takeOver) =>
