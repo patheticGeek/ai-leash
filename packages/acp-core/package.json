@@ -1,0 +1,35 @@
+{
+  "name": "@ai-leash/acp-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The vendor-neutral half of AI Leash's ACP adapters: the engine contract, ACP v2 (with v1 fallback) agent connection, event mapping and the sh.pgd.ai-leash extension.",
+  "packageManager": "pnpm@11.29.1",
+  "type": "module",
+  "engines": {
+    "node": "26.7.0"
+  },
+  "exports": {
+    ".": {
+      "@ai-leash/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

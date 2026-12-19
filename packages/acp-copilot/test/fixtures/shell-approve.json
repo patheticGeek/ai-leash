@@ -1,0 +1,227 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-10-permissions-2026-12-18T05-14-16-606Z (kinds), turns [0]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Manual mode, `echo hi > out.txt`, approved once. Streaming off.",
+  "turns": [
+    [
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "search_subagent_exploration_guidance",
+          "message": "Search-subagent exploration guidance: disabled."
+        }
+      },
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "80d0ed81-4a1a-43ab-bc10-bf92d4f14e5e",
+          "content": "Run the shell command `echo hi > out.txt` using the shell tool. Do nothing else."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 18086,
+          "messagesLength": 3
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16603,
+          "outputTokens": 30,
+          "cacheReadTokens": 8704,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 10602,
+          "timeToFirstTokenMs": 6279.416741,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "3ed8c386-566e-4fcc-8a8d-17eb7188f491",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_ZUIiO417JRp2ZccetfQj6z3q",
+              "name": "bash"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_ZUIiO417JRp2ZccetfQj6z3q",
+          "toolName": "bash",
+          "arguments": {
+            "command": "echo hi > out.txt",
+            "description": "Write hi to out.txt"
+          },
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": ["out.txt"],
+            "hasWriteFileRedirection": true
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "5e8ee906-27c7-42f0-ae63-335aae9c1f2b",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_ZUIiO417JRp2ZccetfQj6z3q",
+            "fullCommandText": "echo hi > out.txt",
+            "shellType": "bash",
+            "intention": "Write hi to out.txt",
+            "commands": [
+              {
+                "identifier": "echo",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "echo",
+                "fullCommandText": "echo hi",
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": ["out.txt"],
+            "canOfferSessionApproval": true,
+            "hasWriteFileRedirection": true,
+            "possibleUrls": []
+          },
+          "promptRequest": {
+            "kind": "commands",
+            "fullCommandText": "echo hi > out.txt",
+            "intention": "Write hi to out.txt",
+            "commandIdentifiers": [],
+            "canOfferSessionApproval": false,
+            "toolCallId": "call_ZUIiO417JRp2ZccetfQj6z3q"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "5e8ee906-27c7-42f0-ae63-335aae9c1f2b",
+          "toolCallId": "call_ZUIiO417JRp2ZccetfQj6z3q",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_ZUIiO417JRp2ZccetfQj6z3q",
+          "success": true,
+          "result": {
+            "content": "\n<shellId: 0 completed with exit code 0>",
+            "detailedContent": "\n<shellId: 0 completed with exit code 0>",
+            "contents": [
+              {
+                "type": "shell_exit",
+                "shellId": "0",
+                "exitCode": 0,
+                "cwd": "/workspace"
+              }
+            ]
+          },
+          "shellExecution": {
+            "exitCode": 0
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 16671,
+          "messagesLength": 5
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16658,
+          "outputTokens": 4,
+          "cacheReadTokens": 15872,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 6499,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "ee39da79-ee36-4175-ae4d-bc5011888686",
+          "content": "",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 39594100,
+          "totalPremiumRequests": 1
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}

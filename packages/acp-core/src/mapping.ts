@@ -1,0 +1,393 @@
+import { randomUUID } from "node:crypto";
+import type * as v1 from "@agentclientprotocol/sdk";
+import type * as v2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
+import type {
+  LeashEvent,
+  ModelCallUsage,
+  PermissionAsk,
+  ToolEndStatus,
+  ToolKind,
+  ToolOutput,
+} from "./engine.js";
+import { EXT_NAMESPACE } from "./extension.js";
+
+interface ToolState {
+  title: string;
+  kind: ToolKind;
+  /** Text streamed with `tool_output`, shown as the result when the end has none. */
+  streamed: string;
+  open: boolean;
+}
+
+/**
+ * Per-session mapping state, shared by the v1 and v2 emitters: which tool
+ * calls the client knows about and which are still running, and the turn's
+ * running token totals.
+ */
+export class SessionMapper {
+  private readonly tools = new Map<string, ToolState>();
+  private turnUsage: v2.Usage | undefined;
+
+  /** A new turn: forget the last turn's totals. */
+  startTurn(): void {
+    this.turnUsage = undefined;
+  }
+
+  /**
+   * Tool calls the turn left running, closed with `status`: an engine that
+   * stops without finishing a call (a cancelled turn) never leaves the client
+   * with a spinner.
+   */
+  closeOpenTools(status: ToolEndStatus): LeashEvent[] {
+    const out: LeashEvent[] = [];
+    for (const [toolCallId, t] of this.tools)
+      if (t.open) out.push({ type: "tool_end", toolCallId, status });
+    return out;
+  }
+
+  /** Adds one model call to the turn's totals (ACP end-turn `usage`). */
+  addUsage(u: ModelCallUsage): void {
+    const t = this.turnUsage ?? {
+      totalTokens: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+    };
+    t.inputTokens += u.inputTokens;
+    t.outputTokens += u.outputTokens;
+    t.totalTokens += u.inputTokens + u.outputTokens;
+    if (u.reasoningTokens !== undefined)
+      t.thoughtTokens = (t.thoughtTokens ?? 0) + u.reasoningTokens;
+    if (u.cacheReadTokens !== undefined)
+      t.cachedReadTokens = (t.cachedReadTokens ?? 0) + u.cacheReadTokens;
+    if (u.cacheWriteTokens !== undefined)
+      t.cachedWriteTokens = (t.cachedWriteTokens ?? 0) + u.cacheWriteTokens;
+    this.turnUsage = t;
+  }
+
+  turnTotals(): v2.Usage | undefined {
+    return this.turnUsage;
+  }
+
+  /** ACP v2 updates for one event. */
+  toV2(e: LeashEvent): v2.SessionUpdate[] {
+    switch (e.type) {
+      case "text":
+        return [
+          {
+            sessionUpdate: "agent_message_chunk",
+            messageId: messageId(e.messageId),
+            content: { type: "text", text: e.text },
+          },
+        ];
+      case "thinking":
+        return [
+          {
+            sessionUpdate: "agent_thought_chunk",
+            messageId: messageId(e.messageId),
+            content: { type: "text", text: e.text },
+          },
+        ];
+      case "tool_start":
+        this.tools.set(e.toolCallId, {
+          title: e.title,
+          kind: e.kind,
+          streamed: "",
+          open: true,
+        });
+        return [
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId: e.toolCallId,
+            ...(e.name ? { name: e.name } : {}),
+            title: e.title,
+            kind: e.kind,
+            status: "in_progress",
+            ...(e.rawInput !== undefined ? { rawInput: e.rawInput } : {}),
+            ...(e.locations?.length
+              ? { locations: e.locations.map((path) => ({ path })) }
+              : {}),
+          },
+        ];
+      case "tool_progress":
+        return [
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId: e.toolCallId,
+            _meta: { [EXT_NAMESPACE]: { progress: e.message } },
+          },
+        ];
+      case "tool_output": {
+        const t = this.tools.get(e.toolCallId);
+        if (t) t.streamed += e.text;
+        return [
+          {
+            sessionUpdate: "tool_call_content_chunk",
+            toolCallId: e.toolCallId,
+            content: {
+              type: "content",
+              content: { type: "text", text: e.text },
+            },
+          },
+        ];
+      }
+      case "tool_end": {
+        const known = this.tools.get(e.toolCallId);
+        const t = this.endTool(e.toolCallId, e.title);
+        return [
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId: e.toolCallId,
+            // A call the client never saw start still needs a title.
+            ...(known && !e.title ? {} : { title: t.title }),
+            ...(known ? {} : { kind: t.kind }),
+            status: e.status,
+            content: v2Content(e.output, t.streamed, e.status),
+            ...(e.rawOutput !== undefined ? { rawOutput: e.rawOutput } : {}),
+            ...(e.locations?.length
+              ? { locations: e.locations.map((path) => ({ path })) }
+              : {}),
+          },
+        ];
+      }
+      case "context":
+        return [{ sessionUpdate: "usage_update", used: e.used, size: e.size }];
+      case "notice":
+        return [
+          {
+            sessionUpdate: "notice",
+            severity: e.severity,
+            title: e.title,
+            ...(e.description ? { description: e.description } : {}),
+          },
+        ];
+      case "user_message":
+        // acp-core sends the v2 `user_message` itself (it has the prompt).
+        return [];
+      case "usage":
+        // Turn totals go on the idle `state_update`; per-call records go
+        // through the ledger extension. Never `usage_update.cost`.
+        return [];
+    }
+  }
+
+  /**
+   * ACP v1 updates for one event. v1 has no `notice`, and the v1 client we
+   * ship predates it, so notices are dropped rather than sent as reply text.
+   */
+  toV1(e: LeashEvent): v1.SessionUpdate[] {
+    switch (e.type) {
+      case "text":
+        return [
+          {
+            sessionUpdate: "agent_message_chunk",
+            messageId: messageId(e.messageId),
+            content: { type: "text", text: e.text },
+          },
+        ];
+      case "thinking":
+        return [
+          {
+            sessionUpdate: "agent_thought_chunk",
+            messageId: messageId(e.messageId),
+            content: { type: "text", text: e.text },
+          },
+        ];
+      case "tool_start":
+        this.tools.set(e.toolCallId, {
+          title: e.title,
+          kind: e.kind,
+          streamed: "",
+          open: true,
+        });
+        return [
+          {
+            sessionUpdate: "tool_call",
+            toolCallId: e.toolCallId,
+            title: e.title,
+            kind: e.kind,
+            status: "in_progress",
+            ...(e.rawInput !== undefined ? { rawInput: e.rawInput } : {}),
+            ...(e.locations?.length
+              ? { locations: e.locations.map((path) => ({ path })) }
+              : {}),
+          },
+        ];
+      case "tool_progress":
+        return [
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId: e.toolCallId,
+            _meta: { [EXT_NAMESPACE]: { progress: e.message } },
+          },
+        ];
+      case "tool_output": {
+        // v1 has no content chunks: resend everything streamed so far.
+        const t = this.tools.get(e.toolCallId);
+        if (!t) return [];
+        t.streamed += e.text;
+        return [
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId: e.toolCallId,
+            status: "in_progress",
+            content: [
+              { type: "content", content: { type: "text", text: t.streamed } },
+            ],
+          },
+        ];
+      }
+      case "tool_end": {
+        const known = this.tools.get(e.toolCallId);
+        const t = this.endTool(e.toolCallId, e.title);
+        const updates: v1.SessionUpdate[] = [];
+        if (!known)
+          updates.push({
+            sessionUpdate: "tool_call",
+            toolCallId: e.toolCallId,
+            title: t.title,
+            kind: t.kind,
+            status: "in_progress",
+          });
+        updates.push({
+          sessionUpdate: "tool_call_update",
+          toolCallId: e.toolCallId,
+          ...(known && e.title ? { title: e.title } : {}),
+          // v1 has no `cancelled` tool status; the content says "Cancelled".
+          status: e.status === "cancelled" ? "failed" : e.status,
+          content: v1Content(e.output, t.streamed, e.status),
+          ...(e.rawOutput !== undefined ? { rawOutput: e.rawOutput } : {}),
+          ...(e.locations?.length
+            ? { locations: e.locations.map((path) => ({ path })) }
+            : {}),
+        });
+        return updates;
+      }
+      case "context":
+        return [{ sessionUpdate: "usage_update", used: e.used, size: e.size }];
+      case "notice":
+      case "usage":
+      case "user_message":
+        return [];
+    }
+  }
+
+  private endTool(toolCallId: string, title: string | undefined): ToolState {
+    const t = this.tools.get(toolCallId) ?? {
+      title: title ?? "Tool call",
+      kind: "other" as const,
+      streamed: "",
+      open: false,
+    };
+    if (title) t.title = title;
+    t.open = false;
+    this.tools.set(toolCallId, t);
+    return t;
+  }
+}
+
+/**
+ * Engines must tag every chunk; this is the backstop. An untagged chunk is
+ * exactly what made Copilot's status lines read as reply text (Task 126),
+ * so a missing id becomes a fresh one rather than an omitted field.
+ */
+function messageId(id: string): string {
+  return id || randomUUID();
+}
+
+function v2Content(
+  output: ToolOutput[] | undefined,
+  streamed: string,
+  status: ToolEndStatus,
+): v2.ToolCallContent[] {
+  const parts = output ?? fallbackOutput(streamed, status);
+  return parts.map((o): v2.ToolCallContent => {
+    if (o.type === "text")
+      return { type: "content", content: { type: "text", text: o.text } };
+    return {
+      type: "diff",
+      changes: o.changes.map(
+        (c) => ({ operation: c.operation, path: c.path }) as v2.DiffChange,
+      ),
+      ...(o.patch
+        ? { patch: { format: "git_patch" as const, text: o.patch } }
+        : {}),
+    };
+  });
+}
+
+function v1Content(
+  output: ToolOutput[] | undefined,
+  streamed: string,
+  status: ToolEndStatus,
+): v1.ToolCallContent[] {
+  const parts = output ?? fallbackOutput(streamed, status);
+  const out: v1.ToolCallContent[] = [];
+  for (const o of parts) {
+    if (o.type === "text") {
+      out.push({ type: "content", content: { type: "text", text: o.text } });
+    } else if (o.files?.length) {
+      for (const f of o.files)
+        out.push({
+          type: "diff",
+          path: f.path,
+          oldText: f.oldText,
+          newText: f.newText,
+        });
+    } else {
+      // v1 diffs need the full text; without it, name the changes.
+      const text = o.changes
+        .map((c) => `${operationLabel(c.operation)} ${c.path}`)
+        .join("\n");
+      out.push({ type: "content", content: { type: "text", text } });
+    }
+  }
+  return out;
+}
+
+function fallbackOutput(streamed: string, status: ToolEndStatus): ToolOutput[] {
+  if (streamed) return [{ type: "text", text: streamed }];
+  if (status === "cancelled") return [{ type: "text", text: "Cancelled" }];
+  return [];
+}
+
+function operationLabel(op: "add" | "modify" | "delete"): string {
+  return op === "add" ? "Created" : op === "delete" ? "Deleted" : "Edited";
+}
+
+/** The permission request's tool call, for v1 (`toolCall`) and v2 (`tool_call` subject). */
+export function permissionToolCall(ask: PermissionAsk) {
+  const s = ask.subject;
+  const base = { toolCallId: ask.toolCallId ?? randomUUID() };
+  if (s.type === "command")
+    return {
+      ...base,
+      title: ask.title,
+      kind: "execute" as const,
+      rawInput: { command: s.command, cwd: s.cwd },
+    };
+  return {
+    ...base,
+    title: s.title,
+    kind: s.kind,
+    ...(s.rawInput !== undefined ? { rawInput: s.rawInput } : {}),
+    ...(s.locations?.length
+      ? { locations: s.locations.map((path) => ({ path })) }
+      : {}),
+  };
+}
+
+export function permissionToolCallContentV1(
+  ask: PermissionAsk,
+): v1.ToolCallContent[] | undefined {
+  const s = ask.subject;
+  if (s.type !== "tool_call" || !s.output) return undefined;
+  return v1Content(s.output, "", "completed");
+}
+
+export function permissionToolCallContentV2(
+  ask: PermissionAsk,
+): v2.ToolCallContent[] | undefined {
+  const s = ask.subject;
+  if (s.type !== "tool_call" || !s.output) return undefined;
+  return v2Content(s.output, "", "completed");
+}

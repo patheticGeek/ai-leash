@@ -1,0 +1,193 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-14-cancel-2026-12-18T05-21-30-245Z (abort-mid-tool), turns [0, 1]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "allow-all; abort() 1.5 s into a running bash call (@abort marks the call). No tool.execution_complete for it. Then a normal turn.",
+  "turns": [
+    [
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "search_subagent_exploration_guidance",
+          "message": "Search-subagent exploration guidance: disabled."
+        }
+      },
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "e453ba4b-1850-4add-ac36-57156bf85444",
+          "content": "Run `sleep 45 && echo finished > fin.txt` using the shell tool, then say done."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 18090,
+          "messagesLength": 3
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16607,
+          "outputTokens": 65,
+          "cacheReadTokens": 8704,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 17,
+          "cost": 1,
+          "duration": 4450,
+          "timeToFirstTokenMs": 3720.965695,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "7c2aad06-4744-44ae-916a-a490fe4b455e",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_s54Ta93WiKExkzXb6bp0AaEv",
+              "name": "bash"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_s54Ta93WiKExkzXb6bp0AaEv",
+          "toolName": "bash",
+          "arguments": {
+            "command": "sleep 45 && echo finished > fin.txt",
+            "description": "Wait 45 seconds and write fin.txt",
+            "mode": "sync",
+            "initial_wait": 60
+          },
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": ["fin.txt"],
+            "hasWriteFileRedirection": true
+          }
+        }
+      },
+      {
+        "type": "@abort"
+      },
+      {
+        "type": "abort",
+        "data": {
+          "reason": "user_initiated"
+        }
+      },
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "cancellation",
+          "message": "Operation cancelled by user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 31844400,
+          "totalPremiumRequests": 1
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {
+          "aborted": true
+        },
+        "ephemeral": true
+      }
+    ],
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "db5092de-4a73-4bd2-8968-aa989ccb94fe",
+          "content": "Say the word ok."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 16834,
+          "messagesLength": 6
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16804,
+          "outputTokens": 5,
+          "cacheReadTokens": 15872,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1829,
+          "timeToFirstTokenMs": 1734.807663,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "0788d947-7777-4e4a-8f1a-83cafb806ee3",
+          "content": "ok",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 40749100,
+          "totalPremiumRequests": 2
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}

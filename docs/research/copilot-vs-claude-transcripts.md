@@ -180,3 +180,50 @@ change, a cancelled turn and a resource link.
   (`is_turn_end_marker` in `acp/mapping.rs`). As a tool row it ended the
   turn's work, so the summary Copilot wrote before it folded into
   **Worked for** and only the "Done." echo after it stayed on show.
+
+## `acp-copilot` vs `copilot --acp` (Wave 5)
+
+`packages/acp-copilot` is our own ACP agent for Copilot, built on
+`@microsoft/copilot-sdk` 2.0.15 and `packages/acp-core`. It sends the
+SDK's events as ACP updates itself, instead of relaying Copilot CLI's own
+ACP output. Below, the scenarios above are compared on both sides.
+
+- **Fixture-verified**: the `acp-copilot` side is covered by a Vitest
+  replay (`packages/acp-copilot/test/replay.test.ts`). The replay feeds
+  recorded SDK event streams (`test/fixtures/*.json`, taken from the SDK
+  probes and scrubbed) through the real acp-core agent, over v2 and v1.
+- **Needs a live run**: the fixtures don't cover it yet. It has to be
+  checked with `node packages/acp-copilot/dist/bin.js` set up as a custom
+  ACP agent in Settings.
+
+| Task 126 scenario | `copilot --acp` | `acp-copilot` | Status |
+| --- | --- | --- | --- |
+| 1. `Info:` status lines | Untagged `agent_message_chunk` text, sent while a tool call runs. `mapping.rs` uses timing to tell these apart from replies | `session.info` / `session.warning` become a v2 `notice`, and are left out of v1. They are never `agent_message_chunk` | Fixture-verified (`text-streaming`, `abort-*`). Not yet checked against the live `Info: <path>` lines Copilot CLI prints after a file create, since the SDK may not emit them at all |
+| 1b. Autopilot summary without a `messageId` | Untagged chunk after `Task completion` | Every chunk carries the SDK's `messageId`. The summary is a tagged `assistant.message` | Fixture-verified (all fixtures; each one asserts that no chunk is untagged) |
+| 2. "(no output)" results | `view` and failed calls finish with only `rawOutput` | Every finished call has `content`: the file text for `view`; what the shell printed, plus the exit code when it isn't 0; a diff for `apply_patch`; the error message for failures | Fixture-verified (`file-edit`, `read-outside`, `shell-*`) |
+| 3. Generic tool titles | "Viewing file", "Running command" | Titled from the start: `` `ls` ``, "Read notes.txt", "Edit hello.txt, notes.txt", "Read /etc/hostname", "Fetch <url>" | Fixture-verified for `bash`, `view` and `apply_patch`. `web_fetch`, `glob` and MCP tools need a live run |
+| 4. Message boundaries | `messageId` on reply chunks only | `messageId` on every reply and thought chunk. v2 also sends `user_message` with the SDK's user message id | Fixture-verified |
+| 5. `Task completion` tool row | A bare tool call that `is_turn_end_marker` drops | `task_complete` never becomes a tool call | Fixture-verified against a synthetic stream in the probe's shape (`task_complete` was seen in plan-mode and cancel probe runs). Needs a live autopilot run |
+| Cancel | Status line "Operation cancelled by user" | `abort()`. A pending permission is settled. Calls still open close as `cancelled`. The idle state reports `stopReason: cancelled`, and the next turn runs normally | Fixture-verified (`abort-mid-tool`, `abort-pending-permission`) |
+| Permissions | Copilot's own option ids | Our ids: allow-once / allow-always / reject-once. Allow-always is offered only when the SDK can remember the approval, and its label names the scope ("Always allow `rm` in this chat") | Fixture-verified (`shell-*`, `assisted`) |
+| Auto-review | n/a | `assisted` mode. We approve when the judge returns `approve` and ask the user otherwise, with the judge's rationale in the description | Approve path fixture-verified. The ask path is tested with the recommendation edited in the fixture; a real non-`approve` judgement needs a live run |
+| Token usage | none | Measured per-call tokens go on the idle `state_update.usage` and the `_sh.pgd.ai-leash/ledger` notification. The premium-request multiplier is typed as `billing`, never as `usage_update.cost` | Fixture-verified |
+| Model errors | — | `session.error` → error notice + idle `stopReason: error` | Fixture-verified (`model-error`) |
+
+**`mapping.rs` workarounds the adapter makes unnecessary.** For
+`acp-copilot` traffic, these never trigger: the untagged-chunk status
+rule, the `rawOutput` fallback, title renames (titles are final at
+`tool_call` time, apart from failures) and `is_turn_end_marker`. They stay
+in `mapping.rs` for `copilot --acp` and other third-party agents.
+
+**Still open for a live run** (not done here: no live Copilot calls in
+this wave):
+
+- The Settings custom-agent check against the built bin.
+- `Info: <path>` after file creates. The fixtures don't show whether the
+  SDK has an equivalent event.
+- Sub-agent events: events with an `agentId` are dropped until Wave 6
+  (`subagent_update`).
+- `session.info` with `infoType: search_subagent_exploration_guidance`
+  fires near the start of most sessions. It now shows as an info notice;
+  Wave 6 should decide whether to filter it by `infoType`.

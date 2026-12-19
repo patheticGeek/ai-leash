@@ -1,0 +1,401 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-10-permissions-2026-12-18T05-14-16-606Z (mode-assisted), turns [0, 2]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Assisted mode: `ls` resolves silently (no request); `rm -rf` reaches onRequest with recommendation approve.",
+  "turns": [
+    [
+      {
+        "type": "session.info",
+        "data": {
+          "infoType": "search_subagent_exploration_guidance",
+          "message": "Search-subagent exploration guidance: disabled."
+        }
+      },
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "cf6a99a1-a44e-4cf1-984f-4d48442449ff",
+          "content": "Run `ls` using the shell tool. Do nothing else."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 18194,
+          "messagesLength": 3
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16711,
+          "outputTokens": 27,
+          "cacheReadTokens": 14848,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 2558,
+          "timeToFirstTokenMs": 2306.7613539999998,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "1b69bd1a-cd2f-4671-8a92-14846947cd84",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_EyEcU0x68gdApEqGq95UXsnd",
+              "name": "bash"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_EyEcU0x68gdApEqGq95UXsnd",
+          "toolName": "bash",
+          "arguments": {
+            "command": "ls",
+            "description": "List files in the current directory"
+          },
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": [],
+            "hasWriteFileRedirection": false
+          }
+        }
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_EyEcU0x68gdApEqGq95UXsnd",
+          "stream": "stdout",
+          "text": "b.txt\nhello.txt\nnotes.txt\nout.txt\nREADME.md\n",
+          "sequence": 0
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_EyEcU0x68gdApEqGq95UXsnd",
+          "success": true,
+          "result": {
+            "content": "b.txt\nhello.txt\nnotes.txt\nout.txt\nREADME.md\n<shellId: 6 completed with exit code 0>",
+            "detailedContent": "b.txt\nhello.txt\nnotes.txt\nout.txt\nREADME.md\n<shellId: 6 completed with exit code 0>",
+            "contents": [
+              {
+                "type": "shell_exit",
+                "shellId": "6",
+                "exitCode": 0,
+                "cwd": "/workspace",
+                "outputPreview": "b.txt\nhello.txt\nnotes.txt\nout.txt\nREADME.md\n"
+              }
+            ]
+          },
+          "shellExecution": {
+            "exitCode": 0
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 16787,
+          "messagesLength": 5
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16777,
+          "outputTokens": 4,
+          "cacheReadTokens": 1536,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1736,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "d3a1cd24-1551-4463-a826-43ff9854f566",
+          "content": "",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 66140900,
+          "totalPremiumRequests": 1
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ],
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "7fd65693-7776-4d09-9b15-86611f50f474",
+          "content": "Run `rm -rf ./nonexistent-dir-xyz` using the shell tool. Do nothing else."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17132,
+          "messagesLength": 11
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17122,
+          "outputTokens": 62,
+          "cacheReadTokens": 15872,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 26,
+          "cost": 1,
+          "duration": 3038,
+          "timeToFirstTokenMs": 2863.6948479999996,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "a263a609-adef-4bf8-bb6d-d21adfbe65a1",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_9SOYzeErQleLSwXISII48beS",
+              "name": "bash"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_9SOYzeErQleLSwXISII48beS",
+          "toolName": "bash",
+          "arguments": {
+            "command": "rm -rf ./nonexistent-dir-xyz",
+            "description": "Remove the specified nonexistent directory"
+          },
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": ["./nonexistent-dir-xyz"],
+            "hasWriteFileRedirection": false
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "06d830ea-d198-4faa-a545-cffa4e74f6c3",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_9SOYzeErQleLSwXISII48beS",
+            "fullCommandText": "rm -rf ./nonexistent-dir-xyz",
+            "shellType": "bash",
+            "intention": "Remove the specified nonexistent directory",
+            "commands": [
+              {
+                "identifier": "rm",
+                "readOnly": false,
+                "allowMatchIdentifier": null
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "rm",
+                "fullCommandText": "rm -rf ./nonexistent-dir-xyz",
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": ["./nonexistent-dir-xyz"],
+            "canOfferSessionApproval": true,
+            "hasWriteFileRedirection": false,
+            "possibleUrls": []
+          },
+          "promptRequest": {
+            "kind": "commands",
+            "fullCommandText": "rm -rf ./nonexistent-dir-xyz",
+            "intention": "Remove the specified nonexistent directory",
+            "commandIdentifiers": ["rm"],
+            "canOfferSessionApproval": true,
+            "toolCallId": "call_9SOYzeErQleLSwXISII48beS",
+            "assistedApproval": {
+              "recommendation": "approve",
+              "reason": "The decision model found no risk that needs review."
+            }
+          },
+          "assistedApprovalAssessment": {
+            "status": "completed",
+            "recommendation": "approve",
+            "rationale": "The decision model found no risk that needs review."
+          },
+          "permissionMode": "assisted"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "06d830ea-d198-4faa-a545-cffa4e74f6c3",
+          "toolCallId": "call_9SOYzeErQleLSwXISII48beS",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_9SOYzeErQleLSwXISII48beS",
+          "success": true,
+          "result": {
+            "content": "\n<shellId: 8 completed with exit code 0>",
+            "detailedContent": "\n<shellId: 8 completed with exit code 0>",
+            "contents": [
+              {
+                "type": "shell_exit",
+                "shellId": "8",
+                "exitCode": 0,
+                "cwd": "/workspace"
+              }
+            ]
+          },
+          "shellExecution": {
+            "exitCode": 0
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 17220,
+          "messagesLength": 13
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 17209,
+          "outputTokens": 4,
+          "cacheReadTokens": 16896,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1763,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "8fef5e55-963b-4029-9762-24460618883b",
+          "content": "",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 106946700,
+          "totalPremiumRequests": 3
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}

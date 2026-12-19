@@ -10,6 +10,10 @@ allowBuilds:
   lefthook: true
   '@astryxdesign/cli': false
   '@astryxdesign/core': false
+  # The Copilot SDK's FFI library (packages/acp-copilot); its prebuilt binary
+  # comes from the @koromix/koffi-<platform> package, so the source-build
+  # fallback stays off.
+  koffi: false
 
 overrides:
   # nextra-theme-docs 4.6.x fails Layout validation on every page once zod

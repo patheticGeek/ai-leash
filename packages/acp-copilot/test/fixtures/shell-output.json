@@ -1,0 +1,233 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-10-permissions-2026-12-18T05-14-16-606Z (kinds), turns [1]; scrubbed: paths, ids kept only where events reference each other",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Manual mode, `ls` with tool.shell_output, approved once.",
+  "turns": [
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "messageId": "e9f4a0de-d015-4e19-b500-ed408e81da7d",
+          "content": "Run `ls` using the shell tool. Do nothing else."
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 16795,
+          "messagesLength": 7
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16797,
+          "outputTokens": 35,
+          "cacheReadTokens": 8704,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 9,
+          "cost": 1,
+          "duration": 2979,
+          "timeToFirstTokenMs": 2808.878193,
+          "isAuto": true,
+          "initiator": "user"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "cdf1be0e-cb32-48d4-886e-02a5b0161bb0",
+          "content": "",
+          "model": "mai-code-2-flash",
+          "toolRequests": [
+            {
+              "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+              "name": "bash"
+            }
+          ]
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+          "toolName": "bash",
+          "arguments": {
+            "command": "ls",
+            "description": "List current directory"
+          },
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": [],
+            "hasWriteFileRedirection": false
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "18207cc7-b6ae-49c6-a372-095a7523285a",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+            "fullCommandText": "ls",
+            "shellType": "bash",
+            "intention": "List current directory",
+            "commands": [
+              {
+                "identifier": "ls",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "ls",
+                "fullCommandText": "ls",
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": [],
+            "readOnly": true,
+            "canOfferSessionApproval": false,
+            "possibleUrls": [],
+            "hasWriteFileRedirection": false
+          },
+          "promptRequest": {
+            "kind": "commands",
+            "fullCommandText": "ls",
+            "intention": "List current directory",
+            "commandIdentifiers": ["ls"],
+            "canOfferSessionApproval": false,
+            "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+            "readOnly": true
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "permissionMode": "manual"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "18207cc7-b6ae-49c6-a372-095a7523285a",
+          "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+          "stream": "stdout",
+          "text": "notes.txt\nout.txt\nREADME.md\n",
+          "sequence": 0
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_JSCTj6483Oeox1lzhaJXbpAe",
+          "success": true,
+          "result": {
+            "content": "notes.txt\nout.txt\nREADME.md\n<shellId: 1 completed with exit code 0>",
+            "detailedContent": "notes.txt\nout.txt\nREADME.md\n<shellId: 1 completed with exit code 0>",
+            "contents": [
+              {
+                "type": "shell_exit",
+                "shellId": "1",
+                "exitCode": 0,
+                "cwd": "/workspace",
+                "outputPreview": "notes.txt\nout.txt\nREADME.md\n"
+              }
+            ]
+          },
+          "shellExecution": {
+            "exitCode": 0
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 922000,
+          "currentTokens": 16875,
+          "messagesLength": 9
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "mai-code-2-flash",
+          "inputTokens": 16865,
+          "outputTokens": 4,
+          "cacheReadTokens": 15872,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1803,
+          "isAuto": true,
+          "initiator": "agent"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "ad9cf653-60c7-4726-a9d9-2b39778d394f",
+          "content": "",
+          "phase": "final_answer",
+          "model": "mai-code-2-flash",
+          "toolRequests": []
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.usage_checkpoint",
+        "data": {
+          "totalNanoAiu": 80679200,
+          "totalPremiumRequests": 2
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {},
+        "ephemeral": true
+      }
+    ]
+  ]
+}
