@@ -341,6 +341,7 @@ describe("launch settings", () => {
   it("defaults to the sourced values and parses flags", () => {
     expect(parseSettings([])).toEqual(DEFAULT_SETTINGS);
     expect(DEFAULT_SETTINGS).toEqual({
+      executable: "path",
       memory: false,
       autopilot: false,
       infiniteSessions: true,

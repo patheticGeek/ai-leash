@@ -74,6 +74,7 @@ import {
   judgeApproves,
   toAsk,
 } from "./permissions.js";
+import { protocolMismatchMessage } from "./runtime.js";
 import { type CopilotSettings, DEFAULT_SETTINGS } from "./settings.js";
 import {
   describeTool,
@@ -152,6 +153,11 @@ export interface CopilotEngineOptions {
   settings?: CopilotSettings;
   /** Where problems the client never sees are reported (stderr in the bin). */
   log?: (line: string) => void;
+  /**
+   * The Copilot CLI's own version (`copilot --version`), for the notice
+   * when its protocol doesn't match the SDK's.
+   */
+  cliVersion?: () => Promise<string | undefined>;
 }
 
 /**
@@ -232,7 +238,17 @@ export class CopilotEngine implements Engine {
   private started(): Promise<CopilotClientLike> {
     this.client ??= (async () => {
       const c = this.options.client();
-      await c.start();
+      try {
+        await c.start();
+      } catch (err) {
+        // Not cached: the next session tries again (after an update).
+        this.client = undefined;
+        const mismatch = protocolMismatchMessage(
+          err,
+          await this.options.cliVersion?.().catch(() => undefined),
+        );
+        throw mismatch ? new Error(mismatch, { cause: err }) : err;
+      }
       return c;
     })();
     return this.client;
