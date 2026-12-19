@@ -1,0 +1,1016 @@
+{
+  "source": "playground/sdk-probes/runs/claude-40-live-shell-2026-12-18T23-22-16-580Z (src/claude/40-live-shell.ts); scrubbed (paths, account data, timestamps; init trimmed; stream and rate-limit events left out)",
+  "sdk": "@anthropic-ai/claude-agent-sdk 0.3.352 (Claude Code 2.1.352), haiku, bypassPermissions in a scratch folder",
+  "notes": "Turn 1: a foreground `for i in 1 2 3; do echo line$i; sleep 2; done` (task_started after ~3.5 s, task_type local_bash, is_backgrounded false). Turn 2: the same loop with run_in_background; its end (task_updated, task_notification) and Claude Code's own follow-up turn come after the turn's result. `taskOutput` is every get_task_output read the probe made, per task, in order (polled every 700 ms); @wait marks where time passed.",
+  "taskOutput": {
+    "b02rc3plr": [
+      {
+        "output": "line1\nline2\n",
+        "total_bytes": 12,
+        "truncated": false,
+        "task_id": "b02rc3plr"
+      },
+      {
+        "output": "line1\nline2\n",
+        "total_bytes": 12,
+        "truncated": false,
+        "task_id": "b02rc3plr"
+      },
+      {
+        "output": "line1\nline2\nline3\n",
+        "total_bytes": 18,
+        "truncated": false,
+        "task_id": "b02rc3plr"
+      },
+      {
+        "output": "line1\nline2\nline3\n",
+        "total_bytes": 18,
+        "truncated": false,
+        "task_id": "b02rc3plr"
+      },
+      {
+        "output": "line1\nline2\nline3\n",
+        "total_bytes": 18,
+        "truncated": false,
+        "task_id": "b02rc3plr"
+      },
+      {
+        "output": "",
+        "total_bytes": 0,
+        "truncated": false,
+        "task_id": "b02rc3plr"
+      }
+    ],
+    "bgnnbb093": [
+      {
+        "output": "",
+        "total_bytes": 0,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\n",
+        "total_bytes": 4,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\n",
+        "total_bytes": 4,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\n",
+        "total_bytes": 8,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\n",
+        "total_bytes": 8,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\n",
+        "total_bytes": 8,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\n",
+        "total_bytes": 12,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\n",
+        "total_bytes": 12,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\n",
+        "total_bytes": 12,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\nbg4\n",
+        "total_bytes": 16,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\nbg4\n",
+        "total_bytes": 16,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\nbg4\n",
+        "total_bytes": 16,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      },
+      {
+        "output": "bg1\nbg2\nbg3\nbg4\n\n[exited with code 0]\n",
+        "total_bytes": 38,
+        "truncated": false,
+        "task_id": "bgnnbb093"
+      }
+    ]
+  },
+  "turns": [
+    [
+      {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "uuid": "fa63a435-9ffa-40d8-bdbc-e7f5ea476a34",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "/workspace",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "tools": ["Task", "Bash", "Edit", "Read", "Write"],
+        "mcp_servers": [],
+        "model": "claude-haiku-5-5",
+        "permissionMode": "bypassPermissions",
+        "slash_commands": ["compact", "context", "clear", "doctor", "review"],
+        "terminal_slash_commands": ["doctor"],
+        "claude_code_version": "2.1.352",
+        "output_style": "default",
+        "uuid": "0cdb4020-6381-4efd-9649-53008b169294"
+      },
+      {
+        "type": "system",
+        "subtype": "status",
+        "status": "requesting",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "d5729870-b712-4fc5-b817-3b28cf7b2134"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011CiA3ufs5zLhawbXodx99x",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01Ls5AJ9kT1itpxrqFbAEx3n",
+              "name": "Bash",
+              "input": {
+                "command": "for i in 1 2 3; do echo line$i; sleep 2; done",
+                "description": "Print three lines with two-second pauses"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 14103,
+            "cache_read_input_tokens": 0,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 14103
+            },
+            "output_tokens": 17,
+            "service_tier": "standard",
+            "inference_geo": "global",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "bfc0fdf8-2ae5-424f-9ed5-2f53a36e7fc9",
+        "timestamp": "2026-12-18T23:22:18.241Z",
+        "request_id": "req_011CiA3ufo81qtEkSbkZVDso",
+        "wire_tool_inputs": {
+          "toolu_01Ls5AJ9kT1itpxrqFbAEx3n": {
+            "command": "for i in 1 2 3; do echo line$i; sleep 2; done",
+            "description": "Print three lines with two-second pauses"
+          }
+        }
+      },
+      {
+        "type": "system",
+        "subtype": "task_started",
+        "task_id": "b02rc3plr",
+        "run_id": "0mxtm587x-1c9cd453",
+        "tool_use_id": "toolu_01Ls5AJ9kT1itpxrqFbAEx3n",
+        "description": "Print three lines with two-second pauses",
+        "is_backgrounded": false,
+        "task_type": "local_bash",
+        "uuid": "1ba2ff1e-75d8-43d5-b135-32fecfcfad07",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "@wait": 80
+      },
+      {
+        "type": "system",
+        "subtype": "task_notification",
+        "task_id": "b02rc3plr",
+        "run_id": "0mxtm587x-1c9cd453",
+        "tool_use_id": "toolu_01Ls5AJ9kT1itpxrqFbAEx3n",
+        "status": "completed",
+        "output_file": "",
+        "summary": "Print three lines with two-second pauses",
+        "duration_ms": 6019,
+        "uuid": "2131f732-846d-4c5c-8f29-4936e68109c3",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "tool_use_id": "toolu_01Ls5AJ9kT1itpxrqFbAEx3n",
+              "type": "tool_result",
+              "content": "line1\nline2\nline3",
+              "is_error": false
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "f4a48332-a66c-4cf9-bfc7-0b31e882c47e",
+        "timestamp": "2026-12-18T23:22:24.809Z",
+        "tool_use_result": {
+          "stdout": "line1\nline2\nline3",
+          "stderr": "",
+          "interrupted": false,
+          "isImage": false,
+          "noOutputExpected": false
+        },
+        "tool_result_meta": [
+          {
+            "id": "toolu_01Ls5AJ9kT1itpxrqFbAEx3n",
+            "permission_decision": {
+              "decision": "accept",
+              "source": "config",
+              "reason_type": "mode"
+            }
+          }
+        ]
+      },
+      {
+        "type": "system",
+        "subtype": "status",
+        "status": "requesting",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "bb8b23e7-f7b4-473d-b761-d6d97a830aea"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011CiA3vEn1BMWh4NwAgjpSr",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "done"
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2037,
+            "cache_read_input_tokens": 14103,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 2037
+            },
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "inference_geo": "global",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "a5eeba5c-dff1-40d3-842d-ed746c6dadd3",
+        "timestamp": "2026-12-18T23:22:25.623Z",
+        "request_id": "req_011CiA3vEgJJLszagYE5VD4R"
+      },
+      {
+        "duration_api_ms": 2511,
+        "stop_reason": "end_turn",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "total_cost_usd": 0.00355603,
+        "usage": {
+          "input_tokens": 4,
+          "cache_creation_input_tokens": 16140,
+          "cache_read_input_tokens": 14103,
+          "output_tokens": 105,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 16140,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 3,
+              "cache_read_input_tokens": 14103,
+              "cache_creation_input_tokens": 2037,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 2037
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "modelUsage": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1255,
+            "outputTokens": 123,
+            "cacheReadInputTokens": 14103,
+            "cacheCreationInputTokens": 16140,
+            "webSearchRequests": 0,
+            "costUSD": 0.00355603,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 16140,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [],
+        "terminal_reason": "completed",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "subagent_stats": {
+          "spawned": 0,
+          "requested": {
+            "background": 0,
+            "foreground": 0,
+            "unset": 0
+          },
+          "started_in_background": 0,
+          "max_depth": 0,
+          "spawned_by_subagents": 0,
+          "completed": 0,
+          "failed": 0,
+          "killed": {
+            "parent": 0,
+            "user": 0,
+            "system": 0
+          },
+          "refused": {
+            "depth_limit": 0,
+            "concurrency_limit": 0,
+            "budget": 0
+          },
+          "by_type": {}
+        },
+        "safety_stops": 0,
+        "is_error": false,
+        "num_turns": 2,
+        "subtype": "success",
+        "api_error_status": null,
+        "result": "done",
+        "ttft_ms": 1434,
+        "type": "result",
+        "duration_ms": 8821,
+        "uuid": "ead3b820-5c7a-4dfd-8969-fe2accde202a",
+        "begun_message_ids": [
+          "msg_011CiA3ufs5zLhawbXodx99x",
+          "msg_011CiA3vEn1BMWh4NwAgjpSr"
+        ],
+        "ttft_stream_ms": 1194,
+        "time_to_request_ms": 300,
+        "first_content_frame_ms": 1195,
+        "queued_turn_count": 0,
+        "result_index": 0,
+        "model_usage_since_last_result": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1255,
+            "outputTokens": 123,
+            "cacheReadInputTokens": 14103,
+            "cacheCreationInputTokens": 16140,
+            "webSearchRequests": 0,
+            "costUSD": 0.00355603,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 16140,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "idle",
+        "uuid": "248bbd67-87ae-4cd5-a68f-6b2a8c494ba8",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "uuid": "41694b22-0128-4df6-93e3-ea09930d8aa9",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "/workspace",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "tools": ["Task", "Bash", "Edit", "Read", "Write"],
+        "mcp_servers": [],
+        "model": "claude-haiku-5-5",
+        "permissionMode": "bypassPermissions",
+        "slash_commands": ["compact", "context", "clear", "doctor", "review"],
+        "terminal_slash_commands": ["doctor"],
+        "claude_code_version": "2.1.352",
+        "output_style": "default",
+        "uuid": "b06a74ed-b793-4cf8-947f-1217c8251da5"
+      },
+      {
+        "type": "system",
+        "subtype": "status",
+        "status": "requesting",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "e8878156-00e7-42cf-8325-825c9592eb2d"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011CiA3vJFrXxjZYxoFbQxSV",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_019pkRg4STfXyFF3FKTkc3Fb",
+              "name": "Bash",
+              "input": {
+                "command": "for i in 1 2 3 4; do echo bg$i; sleep 2; done",
+                "description": "Print four lines with two-second pauses in background",
+                "run_in_background": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 85,
+            "cache_read_input_tokens": 16140,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 85
+            },
+            "output_tokens": 16,
+            "service_tier": "standard",
+            "inference_geo": "global",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "f96c0256-a784-4cc5-aff9-b233be6593a5",
+        "timestamp": "2026-12-18T23:22:26.796Z",
+        "request_id": "req_011CiA3vJBPQwUetUqRGULY9",
+        "wire_tool_inputs": {
+          "toolu_019pkRg4STfXyFF3FKTkc3Fb": {
+            "command": "for i in 1 2 3 4; do echo bg$i; sleep 2; done",
+            "description": "Print four lines with two-second pauses in background",
+            "run_in_background": true
+          }
+        }
+      },
+      {
+        "type": "system",
+        "subtype": "background_tasks_changed",
+        "tasks": [
+          {
+            "task_id": "bgnnbb093",
+            "run_id": "0mxtm5c38-248547c4",
+            "task_type": "local_bash",
+            "description": "Print four lines with two-second pauses in background",
+            "start_time": 1797636146804
+          }
+        ],
+        "uuid": "6bb94e64-13db-4d47-8a43-8ed302ad3887",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "task_started",
+        "task_id": "bgnnbb093",
+        "run_id": "0mxtm5c38-248547c4",
+        "tool_use_id": "toolu_019pkRg4STfXyFF3FKTkc3Fb",
+        "description": "Print four lines with two-second pauses in background",
+        "is_backgrounded": true,
+        "task_type": "local_bash",
+        "uuid": "8c6bcab8-13ba-48a4-a550-4bd133f3fab1",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "tool_use_id": "toolu_019pkRg4STfXyFF3FKTkc3Fb",
+              "type": "tool_result",
+              "content": "Command running in background with ID: bgnnbb093. Output is being written to: /tmp/claude-1000/-workspace/b0c3bf13-055d-4ad0-800b-c53f4781cf87/tasks/bgnnbb093.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+              "is_error": false
+            }
+          ]
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "7f40776c-1d17-4f86-a5e0-0d2d69ca42de",
+        "timestamp": "2026-12-18T23:22:26.805Z",
+        "tool_use_result": {
+          "stdout": "",
+          "stderr": "",
+          "interrupted": false,
+          "isImage": false,
+          "noOutputExpected": false,
+          "backgroundTaskId": "bgnnbb093",
+          "backgroundOutputPath": "/tmp/claude-1000/-workspace/b0c3bf13-055d-4ad0-800b-c53f4781cf87/tasks/bgnnbb093.output"
+        },
+        "tool_result_meta": [
+          {
+            "id": "toolu_019pkRg4STfXyFF3FKTkc3Fb",
+            "permission_decision": {
+              "decision": "accept",
+              "source": "config",
+              "reason_type": "mode"
+            }
+          }
+        ]
+      },
+      {
+        "type": "system",
+        "subtype": "status",
+        "status": "requesting",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "dac30a29-90e1-40b1-83a1-680658d5b516"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011CiA3vPDFgegWdAK9xiCQK",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "started"
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 319,
+            "cache_read_input_tokens": 16225,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 319
+            },
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "inference_geo": "global",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "2fcefbb6-c1ef-4fa1-b6ec-e44a38381a10",
+        "timestamp": "2026-12-18T23:22:27.584Z",
+        "request_id": "req_011CiA3vP83qnVFxbyBKeDgh"
+      },
+      {
+        "duration_api_ms": 4459,
+        "stop_reason": "end_turn",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "total_cost_usd": 0.00402838,
+        "usage": {
+          "input_tokens": 4,
+          "cache_creation_input_tokens": 404,
+          "cache_read_input_tokens": 32365,
+          "output_tokens": 135,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 404,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 3,
+              "cache_read_input_tokens": 16225,
+              "cache_creation_input_tokens": 319,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 319
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "modelUsage": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1259,
+            "outputTokens": 258,
+            "cacheReadInputTokens": 46468,
+            "cacheCreationInputTokens": 16544,
+            "webSearchRequests": 0,
+            "costUSD": 0.00402838,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 16544,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [],
+        "terminal_reason": "completed",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "subagent_stats": {
+          "spawned": 0,
+          "requested": {
+            "background": 0,
+            "foreground": 0,
+            "unset": 0
+          },
+          "started_in_background": 0,
+          "max_depth": 0,
+          "spawned_by_subagents": 0,
+          "completed": 0,
+          "failed": 0,
+          "killed": {
+            "parent": 0,
+            "user": 0,
+            "system": 0
+          },
+          "refused": {
+            "depth_limit": 0,
+            "concurrency_limit": 0,
+            "budget": 0
+          },
+          "by_type": {}
+        },
+        "safety_stops": 0,
+        "is_error": false,
+        "num_turns": 2,
+        "subtype": "success",
+        "api_error_status": null,
+        "result": "started",
+        "ttft_ms": 1166,
+        "type": "result",
+        "duration_ms": 1961,
+        "uuid": "653d44da-9fee-4a4c-ac4f-f0453a9394d0",
+        "begun_message_ids": [
+          "msg_011CiA3vJFrXxjZYxoFbQxSV",
+          "msg_011CiA3vPDFgegWdAK9xiCQK"
+        ],
+        "ttft_stream_ms": 845,
+        "time_to_request_ms": 9,
+        "first_content_frame_ms": 845,
+        "queued_turn_count": 0,
+        "result_index": 1,
+        "model_usage_since_last_result": {
+          "claude-haiku-5-5": {
+            "inputTokens": 4,
+            "outputTokens": 135,
+            "cacheReadInputTokens": 32365,
+            "cacheCreationInputTokens": 404,
+            "webSearchRequests": 0,
+            "costUSD": 0.00047235000000000007,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 404,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      },
+      {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "idle",
+        "uuid": "c1617f69-1af1-4687-8fde-e72906975a99",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "@wait": 60
+      },
+      {
+        "type": "system",
+        "subtype": "task_updated",
+        "task_id": "bgnnbb093",
+        "run_id": "0mxtm5c38-248547c4",
+        "patch": {
+          "status": "completed",
+          "end_time": 1797636154826
+        },
+        "uuid": "13c50cdb-2826-4ce0-89de-7a8a06ba4960",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "task_notification",
+        "task_id": "bgnnbb093",
+        "run_id": "0mxtm5c38-248547c4",
+        "tool_use_id": "toolu_019pkRg4STfXyFF3FKTkc3Fb",
+        "status": "completed",
+        "output_file": "/tmp/claude-1000/-workspace/b0c3bf13-055d-4ad0-800b-c53f4781cf87/tasks/bgnnbb093.output",
+        "summary": "Background command \"Print four lines with two-second pauses in background\" completed (exit code 0)",
+        "duration_ms": 8023,
+        "uuid": "8392327c-38ca-47c0-9788-3d95d55aeba9",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "background_tasks_changed",
+        "tasks": [],
+        "uuid": "ef68b0b2-3f47-49e3-8350-13091ec35f99",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "uuid": "08162766-cc52-485d-a8d2-21853cda1501",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      },
+      {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "/workspace",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "tools": ["Task", "Bash", "Edit", "Read", "Write"],
+        "mcp_servers": [],
+        "model": "claude-haiku-5-5",
+        "permissionMode": "bypassPermissions",
+        "slash_commands": ["compact", "context", "clear", "doctor", "review"],
+        "terminal_slash_commands": ["doctor"],
+        "claude_code_version": "2.1.352",
+        "output_style": "default",
+        "uuid": "23a333b3-d28e-438c-ba1e-ab0581845ebc"
+      },
+      {
+        "type": "system",
+        "subtype": "status",
+        "status": "requesting",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "09301faa-3b1b-4c9d-8125-ee77eb78a91e"
+      },
+      {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-5-5",
+          "id": "msg_011CiA3vyZjRuoC3M5YSimJe",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "The background command finished with exit code 0. Its output was bg1 through bg4, each printed two seconds apart. I haven't re-read the output file, since the exit code already confirms it completed."
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 4,
+            "cache_creation_input_tokens": 414,
+            "cache_read_input_tokens": 16544,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 414
+            },
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "inference_geo": "global",
+            "speed": "standard"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "uuid": "6db05adb-8ba0-40b3-8439-d1c4a189fcdc",
+        "timestamp": "2026-12-18T23:22:35.895Z",
+        "request_id": "req_011CiA3vyTnC2Dsb6yBoktS1"
+      },
+      {
+        "duration_api_ms": 5523,
+        "stop_reason": "end_turn",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87",
+        "total_cost_usd": 0.00430752,
+        "usage": {
+          "input_tokens": 4,
+          "cache_creation_input_tokens": 414,
+          "cache_read_input_tokens": 16544,
+          "output_tokens": 61,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 414,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 4,
+              "output_tokens": 61,
+              "cache_read_input_tokens": 16544,
+              "cache_creation_input_tokens": 414,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 414
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "modelUsage": {
+          "claude-haiku-5-5": {
+            "inputTokens": 1263,
+            "outputTokens": 319,
+            "cacheReadInputTokens": 63012,
+            "cacheCreationInputTokens": 16958,
+            "webSearchRequests": 0,
+            "costUSD": 0.00430752,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 16958,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [],
+        "terminal_reason": "completed",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "origin": {
+          "kind": "task-notification",
+          "producer": "session-task",
+          "runId": "0mxtm5c38-248547c4"
+        },
+        "subagent_stats": {
+          "spawned": 0,
+          "requested": {
+            "background": 0,
+            "foreground": 0,
+            "unset": 0
+          },
+          "started_in_background": 0,
+          "max_depth": 0,
+          "spawned_by_subagents": 0,
+          "completed": 0,
+          "failed": 0,
+          "killed": {
+            "parent": 0,
+            "user": 0,
+            "system": 0
+          },
+          "refused": {
+            "depth_limit": 0,
+            "concurrency_limit": 0,
+            "budget": 0
+          },
+          "by_type": {}
+        },
+        "safety_stops": 0,
+        "is_error": false,
+        "num_turns": 1,
+        "subtype": "success",
+        "api_error_status": null,
+        "result": "The background command finished with exit code 0. Its output was bg1 through bg4, each printed two seconds apart. I haven't re-read the output file, since the exit code already confirms it completed.",
+        "ttft_ms": 1063,
+        "type": "result",
+        "duration_ms": 1073,
+        "uuid": "3fafdb69-873c-41f9-84a5-ba2765d5e72f",
+        "begun_message_ids": ["msg_011CiA3vyZjRuoC3M5YSimJe"],
+        "ttft_stream_ms": 801,
+        "time_to_request_ms": 10,
+        "first_content_frame_ms": 801,
+        "queued_turn_count": 0,
+        "result_index": 2,
+        "model_usage_since_last_result": {
+          "claude-haiku-5-5": {
+            "inputTokens": 4,
+            "outputTokens": 61,
+            "cacheReadInputTokens": 16544,
+            "cacheCreationInputTokens": 414,
+            "webSearchRequests": 0,
+            "costUSD": 0.00027914,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 0,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 414,
+            "canonicalModel": "claude-haiku-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      },
+      {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "idle",
+        "uuid": "52665551-5614-419b-b169-da3035bbf3b1",
+        "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
+      }
+    ]
+  ]
+}

@@ -33,6 +33,13 @@ export type ToolCallUpdateEvent = { id: string, name?: string, arguments?: unkno
 export type ToolResultEvent = { id: string | null, result: string, };
 
 /**
+ * `chat://{id}/tool_output`: what a call still running has output so
+ * far, whole each time (an ACP agent's streamed tool content). Not
+ * stored: its `tool_result` replaces it.
+ */
+export type ToolOutputEvent = { id: string, output: string, };
+
+/**
  * `chat://{id}/plan`: the agent's plan changed. `plan: null` removes it.
  * Also what a `plan` transcript row holds (as JSON), so a reload shows
  * the same.

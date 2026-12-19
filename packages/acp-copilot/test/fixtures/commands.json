@@ -1,0 +1,797 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-42-commands-2026-12-18T23-27-49-639Z, copilot-42-commands-2026-12-18T23-27-58-103Z, copilot-42-commands-2026-12-18T23-29-25-705Z (src/copilot/42-commands.ts); scrubbed (paths, repository, session id)",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (Copilot runtime 1.0.128)",
+  "notes": "`commands`: rpc.commands.list({includeBuiltins, includeSkills, includeClientCommands}) in a new SDK session (the default list was the same 34). `results`: rpc.commands.invoke per `name` or `name:input`; @error is the thrown error. No prompt was sent.",
+  "commands": [
+    {
+      "name": "add-dir",
+      "displayName": "/add-dir",
+      "source": "runtime",
+      "description": "Allow file access to a directory and load its .github skills and agents as trusted configuration",
+      "kind": "builtin",
+      "input": {
+        "hint": "directory",
+        "required": true,
+        "completion": "directory"
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "allow-all",
+      "displayName": "/allow-all",
+      "source": "runtime",
+      "aliases": ["yolo"],
+      "description": "Enable all permissions",
+      "kind": "builtin",
+      "input": {
+        "hint": "[on|off|show]",
+        "choices": [
+          {
+            "name": "on",
+            "description": "Auto-approve all permission requests"
+          },
+          {
+            "name": "off",
+            "description": "Require approval for each request"
+          },
+          {
+            "name": "show",
+            "description": "Show current permission status"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "permissions",
+      "displayName": "/permissions",
+      "source": "runtime",
+      "description": "Switch between permission modes",
+      "kind": "builtin",
+      "input": {
+        "hint": "[default|assisted|allow-all|show]",
+        "choices": [
+          {
+            "name": "default",
+            "description": "Require approval for each request"
+          },
+          {
+            "name": "assisted",
+            "description": "LLM review, not a security boundary: approves requests it judges safe; prompt otherwise"
+          },
+          {
+            "name": "allow-all",
+            "description": "Auto-approve all permission requests"
+          },
+          {
+            "name": "show",
+            "description": "Show current permission status"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "autopilot",
+      "displayName": "/autopilot",
+      "source": "runtime",
+      "aliases": ["goal"],
+      "description": "Toggle autopilot mode, or set an autopilot objective with an optional AI-credit limit (--max-ai-credits)",
+      "kind": "builtin",
+      "input": {
+        "hint": "[on|off|<objective>] [--max-ai-credits <N>]",
+        "choices": [
+          {
+            "name": "on",
+            "description": "Switch to autopilot mode"
+          },
+          {
+            "name": "off",
+            "description": "Switch to interactive mode"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "compact",
+      "displayName": "/compact",
+      "source": "runtime",
+      "description": "Summarize conversation history to reduce context window usage. Optionally provide focus instructions.",
+      "kind": "builtin",
+      "input": {
+        "hint": "focus instructions"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": false
+    },
+    {
+      "name": "blame",
+      "displayName": "/blame",
+      "source": "runtime",
+      "description": "Trace code history with git blame and linked Copilot sessions",
+      "kind": "builtin",
+      "input": {
+        "hint": "text | pull request | commit"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "chronicle",
+      "displayName": "/chronicle",
+      "source": "runtime",
+      "description": "Session history tools and insights",
+      "kind": "builtin",
+      "input": {
+        "hint": "[standup|search|tips|cost-tips|improve|reindex]",
+        "choices": [
+          {
+            "name": "standup",
+            "description": "Get a report on your work from the last day"
+          },
+          {
+            "name": "search",
+            "description": "Search all session content by keyword or topic"
+          },
+          {
+            "name": "tips",
+            "description": "Get personalized tips based on usage patterns"
+          },
+          {
+            "name": "cost-tips",
+            "description": "Get personalized tips to reduce token usage and cost"
+          },
+          {
+            "name": "improve",
+            "description": "Suggest improvements to copilot-instructions.md"
+          },
+          {
+            "name": "reindex",
+            "description": "Reload data into the session store index"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "context",
+      "displayName": "/context",
+      "source": "runtime",
+      "description": "Show context window token usage for the current model, split into System Prompt, Custom Instructions, System Tools, MCP Tools, Messages, Free Space and Buffer (room reserved for the reply and compaction). Experimental mode adds usage per skill, subagent, MCP server, tool and plugin, and the largest messages.",
+      "kind": "builtin",
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": false
+    },
+    {
+      "name": "cwd",
+      "displayName": "/cwd",
+      "source": "runtime",
+      "aliases": ["cd"],
+      "description": "Change working directory or show current directory",
+      "kind": "builtin",
+      "input": {
+        "hint": "directory",
+        "completion": "directory"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "env",
+      "displayName": "/env",
+      "source": "runtime",
+      "description": "Show loaded environment details (instructions, MCP servers, skills, agents, hooks, plugins, LSPs, extensions)",
+      "kind": "builtin",
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "every",
+      "displayName": "/every",
+      "source": "runtime",
+      "aliases": ["loop"],
+      "description": "Schedule a recurring prompt or skill for this session",
+      "kind": "builtin",
+      "input": {
+        "hint": "<interval> <prompt>"
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "after",
+      "displayName": "/after",
+      "source": "runtime",
+      "description": "Schedule a one-shot prompt or skill for this session",
+      "kind": "builtin",
+      "input": {
+        "hint": "<delay> <prompt>"
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "fleet",
+      "displayName": "/fleet",
+      "source": "runtime",
+      "description": "Enable fleet mode for parallel subagent execution",
+      "kind": "builtin",
+      "input": {
+        "hint": "prompt"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "index",
+      "displayName": "/index",
+      "source": "runtime",
+      "description": "Inspect and manage this worktree's shared search index",
+      "kind": "builtin",
+      "input": {
+        "hint": "[status|preview|collect --run|advance <commit>|refresh|policy <version> <file>|release]",
+        "choices": [
+          {
+            "name": "status",
+            "description": "Show authoritative view, policy, usage, and admission"
+          },
+          {
+            "name": "preview",
+            "description": "Preview collectible cache objects without deleting"
+          },
+          {
+            "name": "collect",
+            "description": "Run one bounded collection pass with --run"
+          },
+          {
+            "name": "advance",
+            "description": "Advance to an exact commit"
+          },
+          {
+            "name": "refresh",
+            "description": "Reconcile the current worktree"
+          },
+          {
+            "name": "policy",
+            "description": "Apply a version-checked policy file"
+          },
+          {
+            "name": "release",
+            "description": "Release this session's index and check worktree handle drain"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true,
+      "experimental": true
+    },
+    {
+      "name": "init",
+      "displayName": "/init",
+      "source": "runtime",
+      "description": "Initialize instructions; add guidance after /init",
+      "kind": "builtin",
+      "input": {
+        "hint": "[suppress|<instructions>]",
+        "choices": [
+          {
+            "name": "suppress",
+            "description": "Stop suggesting init for this folder"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "list-dirs",
+      "displayName": "/list-dirs",
+      "source": "runtime",
+      "description": "Display allowed directories and exact session path grants",
+      "kind": "builtin",
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "mcp",
+      "displayName": "/mcp",
+      "source": "runtime",
+      "description": "Manage MCP server configuration",
+      "kind": "builtin",
+      "input": {
+        "hint": "[list|show|enable|disable|reload]",
+        "choices": [
+          {
+            "name": "list",
+            "description": "Open the MCP server list"
+          },
+          {
+            "name": "show",
+            "description": "Show details for a server"
+          },
+          {
+            "name": "enable",
+            "description": "Re-enable a disabled server"
+          },
+          {
+            "name": "disable",
+            "description": "Temporarily disable a server"
+          },
+          {
+            "name": "reload",
+            "description": "Reload all server configurations"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "memory",
+      "displayName": "/memory",
+      "source": "runtime",
+      "description": "Show memory status, or enable/disable memory across sessions",
+      "kind": "builtin",
+      "input": {
+        "hint": "[on|off|show]",
+        "choices": [
+          {
+            "name": "on",
+            "description": "Enable cross-session memory"
+          },
+          {
+            "name": "off",
+            "description": "Disable cross-session memory"
+          },
+          {
+            "name": "show",
+            "description": "Show memory status"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "model",
+      "displayName": "/model",
+      "source": "runtime",
+      "aliases": ["models"],
+      "description": "Select the AI model for this session (use 'auto' to let Copilot pick automatically). Use /config model to set the user default, '--repo'/'--local' to set the repo default, or 'plan'/'--plan' to set the plan-mode model. Switching keeps the chat history: the conversation carries over to the chosen model, and the usage percentage is then measured against that model's own token window, so it can jump. If the conversation is over that model's prompt limit, Copilot first offers to summarize it, to switch with a long-window tier (when the model has one it fits in) or to keep the current model.",
+      "kind": "builtin",
+      "input": {
+        "hint": "model"
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "plan",
+      "displayName": "/plan",
+      "source": "runtime",
+      "description": "Create an implementation plan before coding",
+      "kind": "builtin",
+      "input": {
+        "hint": "prompt"
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "plugin",
+      "displayName": "/plugin",
+      "source": "runtime",
+      "description": "Manage plugins and plugin marketplaces",
+      "kind": "builtin",
+      "input": {
+        "hint": "[list]",
+        "choices": [
+          {
+            "name": "list",
+            "description": "List installed plugins"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "rename",
+      "displayName": "/rename",
+      "source": "runtime",
+      "description": "Rename the current session",
+      "kind": "builtin",
+      "input": {
+        "hint": "name"
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "research",
+      "displayName": "/research",
+      "source": "runtime",
+      "description": "Run deep research investigation using GitHub search and web sources",
+      "kind": "builtin",
+      "input": {
+        "hint": "topic",
+        "required": true
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "remote",
+      "displayName": "/remote",
+      "source": "runtime",
+      "description": "Show remote status or toggle remote control from GitHub web and mobile",
+      "kind": "builtin",
+      "input": {
+        "hint": "[on|off|show]",
+        "choices": [
+          {
+            "name": "on",
+            "description": "Enable remote control from web and mobile"
+          },
+          {
+            "name": "off",
+            "description": "Disconnect the remote session"
+          },
+          {
+            "name": "show",
+            "description": "Show remote connection status"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "reset-allowed-tools",
+      "displayName": "/reset-allowed-tools",
+      "source": "runtime",
+      "description": "Reset session tool and exact-path approvals, turn off allow-all, and clear saved approvals for this location",
+      "kind": "builtin",
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "review",
+      "displayName": "/review",
+      "source": "runtime",
+      "description": "Run code review agent to analyze changes",
+      "kind": "builtin",
+      "input": {
+        "hint": "additional instructions"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "rubber-duck",
+      "displayName": "/rubber-duck",
+      "source": "runtime",
+      "description": "Get an independent critique of your current work from the rubber duck agent",
+      "kind": "builtin",
+      "input": {
+        "hint": "additional instructions"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "sandbox",
+      "displayName": "/sandbox",
+      "source": "runtime",
+      "description": "Manage sandbox settings and permissions. Unless policy requires sandboxing, enable/disable are saved for new sessions; add session for this session only.",
+      "kind": "builtin",
+      "input": {
+        "hint": "[config|status|policy|enable|disable|ca]",
+        "choices": [
+          {
+            "name": "config",
+            "description": "Open settings for filesystem paths, network, and sandboxing"
+          },
+          {
+            "name": "status",
+            "description": "Show whether command sandboxing is enabled"
+          },
+          {
+            "name": "policy",
+            "description": "Show effective paths by source/access, network stance, and dev tools"
+          },
+          {
+            "name": "enable",
+            "description": "Enable command sandboxing; add session to leave saved settings unchanged"
+          },
+          {
+            "name": "disable",
+            "description": "Disable command sandboxing; add session to leave saved settings unchanged"
+          },
+          {
+            "name": "ca",
+            "description": "Install, rotate, or remove the proxy certificate authority to increase compatibility"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "security-review",
+      "displayName": "/security-review",
+      "source": "runtime",
+      "description": "Scan uncommitted changes (staged and unstaged) for security vulnerabilities, or the branch diff when the working tree is clean.",
+      "kind": "builtin",
+      "input": {
+        "hint": "additional instructions"
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "session",
+      "displayName": "/session",
+      "source": "runtime",
+      "aliases": ["sessions"],
+      "description": "View and manage sessions",
+      "kind": "builtin",
+      "input": {
+        "hint": "[info|checkpoints|files|plan|rename]",
+        "choices": [
+          {
+            "name": "info",
+            "description": "Show session details"
+          },
+          {
+            "name": "checkpoints",
+            "description": "List or view checkpoints"
+          },
+          {
+            "name": "files",
+            "description": "List files in this session's files/ folder"
+          },
+          {
+            "name": "plan",
+            "description": "Show the session plan"
+          },
+          {
+            "name": "rename",
+            "description": "Rename the current session"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": false
+    },
+    {
+      "name": "share",
+      "displayName": "/share",
+      "source": "runtime",
+      "description": "Share the session via GitHub and get a shareable link",
+      "kind": "builtin",
+      "input": {
+        "hint": "[link|off]",
+        "choices": [
+          {
+            "name": "link",
+            "description": "Share the session and get a shareable link"
+          },
+          {
+            "name": "off",
+            "description": "Stop sharing the session with repository readers"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": false
+    },
+    {
+      "name": "skills",
+      "displayName": "/skills",
+      "source": "runtime",
+      "description": "Manage skills for enhanced capabilities",
+      "kind": "builtin",
+      "input": {
+        "hint": "[list|info|reload|add|remove]",
+        "choices": [
+          {
+            "name": "list",
+            "description": "List all available skills"
+          },
+          {
+            "name": "info",
+            "description": "Show details for a skill"
+          },
+          {
+            "name": "reload",
+            "description": "Reload skills from disk"
+          },
+          {
+            "name": "add",
+            "description": "Install a skill file, directory or HTTPS URL"
+          },
+          {
+            "name": "remove",
+            "description": "Remove a personal or project skill"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true
+    },
+    {
+      "name": "subconscious",
+      "displayName": "/subconscious",
+      "source": "runtime",
+      "description": "Manage Copilot Subconscious memory consolidation",
+      "kind": "builtin",
+      "input": {
+        "hint": "[run]",
+        "choices": [
+          {
+            "name": "run",
+            "description": "Consolidate session memory now"
+          }
+        ]
+      },
+      "allowDuringAgentExecution": false,
+      "availableAtSessionStart": true,
+      "experimental": true
+    },
+    {
+      "name": "usage",
+      "displayName": "/usage",
+      "source": "runtime",
+      "description": "Display session usage metrics and statistics",
+      "kind": "builtin",
+      "allowDuringAgentExecution": true,
+      "availableAtSessionStart": false
+    }
+  ],
+  "results": {
+    "context": {
+      "kind": "text",
+      "text": "Context information is not yet available. Send a message first so Copilot can initialize the agent context."
+    },
+    "env": {
+      "kind": "text",
+      "text": "**Custom Instructions**\n\n- `AGENTS.md`\n\n**MCP Servers**\n\nNo MCP servers configured.\n\n**Skills**\n\n- customize-cloud-agent (Built-in) - `<node_modules>/@microsoft/copilot-sdk-linux-x64/builtin/customize-cloud-agent/SKILL.md`\n- github-pr-media (Built-in) - `<node_modules>/@microsoft/copilot-sdk-linux-x64/builtin/github-pr-media/SKILL.md`\n- pr-stack (Built-in) - `<node_modules>/@microsoft/copilot-sdk-linux-x64/builtin/pr-stack/SKILL.md`\n\n**Custom Agents**\n\nNo custom agents loaded.\n\n**Plugins**\n\nNo plugins installed.\n\n**Hooks**\n\nNo hooks loaded.\n\n**Extensions**\n\nNo extensions loaded.",
+      "markdown": true
+    },
+    "list-dirs": {
+      "kind": "text",
+      "text": "Allowed directories for file access:\n\n1. /workspace\n2. /tmp\n3. ~/.copilot/installed-plugins\n\nTotal: 3 directories\n\nUse /add-dir <directory> to add more directories.\nSubdirectories of allowed paths are added automatically."
+    },
+    "usage": {
+      "kind": "text",
+      "text": "Session Usage\n\nChanges: +0 -0\nRequests: 0 AI Credits (0s)",
+      "preserveAnsi": true
+    },
+    "session:info": {
+      "kind": "text",
+      "text": "Session Info\n\nID: copilot-session-1\nWorking directory: /workspace\nRepository: owner/repo\nBranch: master\nCheckpoints: 0"
+    },
+    "session": {
+      "kind": "text",
+      "text": "Session Info\n\nID: copilot-session-1\nWorking directory: /workspace\nRepository: owner/repo\nBranch: master\nCheckpoints: 0"
+    },
+    "mcp:list": {
+      "kind": "text",
+      "text": "No MCP servers configured."
+    },
+    "skills:list": {
+      "kind": "text",
+      "text": "Available Skills\n\nbuiltin:\n  - customize-cloud-agent\n    Skill for customizing the Copilot cloud agent (formerly known as Copilot coding agent) environment, including copilot-setup-steps.yml configuration, preinstalling tools and dependencies, runners, and settings. Use when the user mentions copilot-setup-steps, copilot setup steps, or wants to configure the cloud agent environment.\n  - github-pr-media\n    Upload an image or video to GitHub's user attachments API and embed it in a pull request description or comment. Use when asked to add screenshots, diagrams, recordings, or other media to a PR or GitHub comment.\n  - pr-stack\n    Manage GitHub pull request stacks. Use before merging or landing a PR and its dependencies (including partial merges), or creating, splitting, extending, restacking, or rebasing dependent PRs. Uses Git branches/worktrees and native GitHub Stack linking; not for independent PRs.\n\nFound 3 skills."
+    },
+    "permissions:show": {
+      "kind": "text",
+      "text": "Permission policy: Manual Approval for this session. Tool, path, and URL requests require individual approval."
+    },
+    "memory:show": {
+      "kind": "text",
+      "text": "🧠 Memory\n\nStatus: enabled\n\nMemory is enabled. Copilot stores and recalls facts across sessions to improve responses.\n\nLearn about Copilot Memory: https://gh.io/copilot-memory\nManage stored memories: https://gh.io/copilot-memory-manage\n\nUsage: /memory show  - Show this status\n       /memory on    - Enable memory\n       /memory off   - Disable memory",
+      "markdown": true
+    },
+    "allow-all:show": {
+      "kind": "text",
+      "text": "Permission policy: Manual Approval for this session. Tool, path, and URL requests require individual approval."
+    },
+    "cwd": {
+      "kind": "text",
+      "text": "Current working directory: /workspace"
+    },
+    "model": {
+      "kind": "completed"
+    },
+    "plan:say hi": {
+      "kind": "agent-prompt",
+      "prompt": "[[PLAN]] I want to create an implementation plan. Please:\n1. Analyze the codebase to understand the current state\n2. Ask clarifying questions if my request is ambiguous\n3. Create a structured plan and save it to the plan file in the session folder\n\nMy request: say hi",
+      "displayPrompt": "say hi",
+      "mode": "plan"
+    },
+    "review": {
+      "kind": "agent-prompt",
+      "prompt": "The user has requested a code review via the /review command. Use the task tool with agent_type: \"code-review\" to perform a code review.",
+      "displayPrompt": "Review: my code changes"
+    },
+    "chronicle": {
+      "kind": "select-subcommand",
+      "command": "chronicle",
+      "title": "Chronicle",
+      "options": [
+        {
+          "name": "standup",
+          "description": "Get a report on your work from the last day",
+          "group": "Insights"
+        },
+        {
+          "name": "search",
+          "description": "Search all session content by keyword or topic",
+          "group": "Insights"
+        },
+        {
+          "name": "tips",
+          "description": "Get personalized tips based on usage patterns",
+          "group": "Insights"
+        },
+        {
+          "name": "cost-tips",
+          "description": "Get personalized tips to reduce token usage and cost",
+          "group": "Insights"
+        },
+        {
+          "name": "improve",
+          "description": "Suggest improvements to copilot-instructions.md",
+          "group": "Insights"
+        },
+        {
+          "name": "reindex",
+          "description": "Reload data into the session store index",
+          "group": "Utilities"
+        }
+      ]
+    },
+    "mcp": {
+      "kind": "text",
+      "text": "No MCP servers configured."
+    },
+    "skills": {
+      "kind": "text",
+      "text": "Available Skills\n\nbuiltin:\n  - customize-cloud-agent\n    Skill for customizing the Copilot cloud agent (formerly known as Copilot coding agent) environment, including copilot-setup-steps.yml configuration, preinstalling tools and dependencies, runners, and settings. Use when the user mentions copilot-setup-steps, copilot setup steps, or wants to configure the cloud agent environment.\n  - github-pr-media\n    Upload an image or video to GitHub's user attachments API and embed it in a pull request description or comment. Use when asked to add screenshots, diagrams, recordings, or other media to a PR or GitHub comment.\n  - pr-stack\n    Manage GitHub pull request stacks. Use before merging or landing a PR and its dependencies (including partial merges), or creating, splitting, extending, restacking, or rebasing dependent PRs. Uses Git branches/worktrees and native GitHub Stack linking; not for independent PRs.\n\nFound 3 skills."
+    },
+    "plugin": {
+      "kind": "text",
+      "text": "No plugins installed.\n\nTo install a plugin from a marketplace:\n  1. First add a marketplace: /plugin marketplace add anthropics/skills\n  2. Browse available plugins: /plugin marketplace browse <name>\n  3. Install a plugin: /plugin install <plugin>@<marketplace>"
+    },
+    "sandbox:status": {
+      "kind": "text",
+      "text": "Current sandbox status: disabled\n\nUse /sandbox policy to see the effective policy, /sandbox config to change settings, or /sandbox <enable|disable> to turn sandboxing on and off for all sessions."
+    },
+    "permissions": {
+      "kind": "text",
+      "text": "Permission policy: Manual Approval for this session. Tool, path, and URL requests require individual approval."
+    },
+    "sandbox": {
+      "kind": "text",
+      "text": "Current sandbox status: disabled\n\nUse /sandbox policy to see the effective policy, /sandbox config to change settings, or /sandbox <enable|disable> to turn sandboxing on and off for all sessions."
+    },
+    "subconscious": {
+      "kind": "text",
+      "text": "Subconscious Command Usage:\n/subconscious run - Store current trajectory learnings for future sessions"
+    },
+    "nosuchcommand": {
+      "@error": "Error: Request session.commands.invoke failed with message: Unknown slash command: /nosuchcommand"
+    },
+    "session:checkpoints": {
+      "kind": "text",
+      "text": "No checkpoints yet. Checkpoints are created when context is compacted."
+    }
+  }
+}

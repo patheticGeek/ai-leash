@@ -4,6 +4,8 @@ import {
   appendStatus,
   appendToolCall,
   applyPlan,
+  applyToolOutput,
+  applyToolResult,
   breakMessage,
   type Entry,
   messagesToEntries,
@@ -90,6 +92,32 @@ describe("ACP status lines and message breaks", () => {
       toolKind: "edit",
       locations: ["/p/a.ts"],
     });
+  });
+});
+
+describe("live tool output", () => {
+  const call = () =>
+    appendToolCall([], {
+      id: "t1",
+      name: "`make`",
+      arguments: {},
+      kind: "execute",
+      locations: [],
+    });
+
+  it("shows what a running call has output so far, replaced each time", () => {
+    let entries = applyToolOutput(call(), { id: "t1", output: "a\n" });
+    entries = applyToolOutput(entries, { id: "t1", output: "a\nb\n" });
+    expect(entries[0]).toMatchObject({ liveOutput: "a\nb\n" });
+    expect(entries[0]).not.toHaveProperty("result");
+  });
+
+  it("drops it for the result, and ignores output after the result", () => {
+    let entries = applyToolOutput(call(), { id: "t1", output: "a\n" });
+    entries = applyToolResult(entries, { id: "t1", result: "a\nb" });
+    entries = applyToolOutput(entries, { id: "t1", output: "late" });
+    expect(entries[0]).toMatchObject({ result: "a\nb" });
+    expect(entries[0]).not.toHaveProperty("liveOutput");
   });
 });
 

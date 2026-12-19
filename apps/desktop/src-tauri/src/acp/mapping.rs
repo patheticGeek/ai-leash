@@ -74,6 +74,13 @@ pub(super) enum Effect {
         id: String,
         result: String,
     },
+    /// What a call still running has output so far (its streamed content
+    /// or the agent terminal it embeds), whole each time. Shown live,
+    /// never stored: the `ToolResult` is what the transcript keeps.
+    ToolOutput {
+        id: String,
+        output: String,
+    },
     /// The plan changed (or, with no `plan`, went away).
     Plan(PlanEvent),
 }
@@ -499,6 +506,7 @@ pub(super) mod tests {
                     }
                 }
                 Effect::ToolResult { result, .. } => rows.push(("tool".into(), result)),
+                Effect::ToolOutput { .. } => {}
                 Effect::Plan(event) => {
                     rows.push(("plan".into(), serde_json::to_string(&event).unwrap()));
                     self.open = None;

@@ -15,6 +15,9 @@
 //! - **Agent-owned terminals** stream their output as `terminal_update` /
 //!   `terminal_output_chunk`; a finished call that embeds one shows that
 //!   output (the client-side `terminal/*` methods are v1 only).
+//! - **Live output**: while a call runs, each content chunk and each
+//!   output of a terminal it embeds shows what it has output so far
+//!   (`Effect::ToolOutput`); its end status gives the result as before.
 //! - **Plans** are `Effect::Plan`s (each `plan_update` replaces the plan
 //!   with that `planId`, `plan_removed` drops it): a to-do list's items, or
 //!   Markdown with the approval state our extension's `planApproval` gives.
@@ -56,6 +59,37 @@ pub(in crate::acp) struct V2State {
 impl V2State {
     pub(super) fn start_turn(&mut self) {
         self.messages.clear();
+    }
+
+    /// What call `id` has output so far, while it runs.
+    fn live_output(&self, id: &str) -> Option<Effect> {
+        let call = self
+            .calls
+            .get(id)
+            .filter(|c| !c.done && !c.content.is_empty())?;
+        Some(Effect::ToolOutput {
+            id: id.to_string(),
+            output: live_text(&call.content, &self.terminals),
+        })
+    }
+
+    /// The live output of every running call that embeds `terminal`.
+    fn terminal_output(&self, terminal: &str) -> Vec<Effect> {
+        let mut ids: Vec<&String> = self
+            .calls
+            .iter()
+            .filter(|(_, c)| {
+                !c.done
+                    && c.content.iter().any(|item| {
+                        matches!(item, ToolCallContent::Terminal(t) if t.terminal_id.to_string() == terminal)
+                    })
+            })
+            .map(|(id, _)| id)
+            .collect();
+        ids.sort();
+        ids.into_iter()
+            .filter_map(|id| self.live_output(id))
+            .collect()
     }
 }
 
@@ -110,24 +144,28 @@ impl TurnMapper {
             ),
             SessionUpdate::ToolCallUpdate(update) => self.v2_tool_call(update),
             SessionUpdate::ToolCallContentChunk(chunk) => {
-                if let Some(call) = self.v2.calls.get_mut(&chunk.tool_call_id.to_string()) {
+                let id = chunk.tool_call_id.to_string();
+                if let Some(call) = self.v2.calls.get_mut(&id) {
                     call.content.push(chunk.content.clone());
                 }
-                vec![]
+                self.v2.live_output(&id).into_iter().collect()
             }
             SessionUpdate::TerminalOutputChunk(chunk) => {
+                let terminal = chunk.terminal_id.to_string();
                 self.v2
                     .terminals
-                    .entry(chunk.terminal_id.to_string())
+                    .entry(terminal.clone())
                     .or_default()
                     .extend(terminal_bytes(&chunk.data));
-                vec![]
+                self.v2.terminal_output(&terminal)
             }
             SessionUpdate::TerminalUpdate(update) => {
+                let terminal = update.terminal_id.to_string();
                 if let Some(output) = update.output.value() {
                     self.v2
                         .terminals
-                        .insert(update.terminal_id.to_string(), terminal_bytes(&output.data));
+                        .insert(terminal.clone(), terminal_bytes(&output.data));
+                    return self.v2.terminal_output(&terminal);
                 }
                 vec![]
             }
@@ -402,6 +440,27 @@ fn tool_result(
     }
 }
 
+/// A running call's content as text: like `summarize`, but text chunks
+/// that follow each other are one stream (each chunk is a piece of the
+/// output, not a line of its own), and only its newest end is kept.
+fn live_text(content: &[ToolCallContent], terminals: &HashMap<String, Vec<u8>>) -> String {
+    let is_text = |item: &ToolCallContent| matches!(item, ToolCallContent::Content(c) if matches!(c.content, ContentBlock::Text(_)));
+    let mut out = String::new();
+    let mut after_text = false;
+    for item in content {
+        let text = is_text(item);
+        if !out.is_empty() && !(text && after_text) {
+            out.push('\n');
+        }
+        out.push_str(&summarize(std::slice::from_ref(item), terminals));
+        after_text = text;
+    }
+    if crate::bg_terminals::keep_tail(&mut out, crate::tools::MAX_TOOL_OUTPUT) {
+        out.insert_str(0, "…\n");
+    }
+    out
+}
+
 /// Terminal output bytes from a v2 `data` field, which is base64. Output
 /// that isn't valid base64 is kept as it came, so a non-conforming agent's
 /// plain text still shows.
@@ -524,6 +583,48 @@ mod tests {
                 ("tool", "test result: ok."),
                 ("assistant", "All passed."),
             ])
+        );
+    }
+
+    /// The live output of each update, as `(call id, output so far)`.
+    fn live(mapper: &mut TurnMapper, json: &[&str]) -> Vec<(String, String)> {
+        json.iter()
+            .flat_map(|j| {
+                let update: SessionUpdate = serde_json::from_str(j).expect("a v2 session/update");
+                mapper.map_v2(&update)
+            })
+            .filter_map(|e| match e {
+                Effect::ToolOutput { id, output } => Some((id, output)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A running call shows its streamed content and its terminal's output
+    /// as they come, whole each time; once it ends, only its result.
+    #[test]
+    fn a_running_call_shows_its_output_live() {
+        let mut mapper = TurnMapper::default();
+        let got = live(
+            &mut mapper,
+            &[
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","title":"`for i in 1 2; do echo $i; done`","kind":"execute","status":"in_progress"}"#,
+                r#"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c1","content":{"type":"content","content":{"type":"text","text":"line1\n"}}}"#,
+                r#"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c1","content":{"type":"content","content":{"type":"text","text":"line2\n"}}}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"t1","title":"cargo test","status":"in_progress","content":[{"type":"terminal","terminalId":"term1"}]}"#,
+                r#"{"sessionUpdate":"terminal_output_chunk","terminalId":"term1","data":"cnVubmluZwo="}"#,
+                r#"{"sessionUpdate":"terminal_output_chunk","terminalId":"other","data":"eAo="}"#,
+                r#"{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"line1\nline2"}}]}"#,
+                r#"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c1","content":{"type":"content","content":{"type":"text","text":"late"}}}"#,
+            ],
+        );
+        assert_eq!(
+            got,
+            vec![
+                ("c1".to_string(), "line1\n".to_string()),
+                ("c1".to_string(), "line1\nline2\n".to_string()),
+                ("t1".to_string(), "running".to_string()),
+            ]
         );
     }
 

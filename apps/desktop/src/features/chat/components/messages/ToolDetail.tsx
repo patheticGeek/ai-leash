@@ -44,13 +44,15 @@ export function PreviewFileButton({ path }: { path: string }) {
   );
 }
 
-// A tool call's expanded detail: its input and its output (titled "Error" when the result is one).
+// A tool call's expanded detail: its input and its output (titled "Error"
+// when the result is one), or, while it runs, what it has output so far.
 export function ToolDetail({
   entry,
 }: {
   entry: Extract<PanelEntry, { kind: "tool" }>;
 }) {
   const failed = isToolError(entry.result);
+  const output = entry.result ?? entry.liveOutput;
   return (
     <VStack gap={2} width="100%">
       <CodeBlock
@@ -63,9 +65,9 @@ export function ToolDetail({
         maxHeight={240}
         isWrapped
       />
-      {entry.result !== undefined && (
+      {output !== undefined && (
         <CodeBlock
-          code={entry.result || "(no output)"}
+          code={output || "(no output)"}
           title={failed ? "Error" : "Output"}
           hasLanguageLabel={false}
           size="sm"

@@ -61,6 +61,12 @@ import { type CanUseToolOptions, toAsk } from "./permissions.js";
 import { parseQuestions, questionForm, questionResult } from "./questions.js";
 import { quotaPools, type RateWindows, rateWindows } from "./quota.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "./settings.js";
+import {
+  isShellTool,
+  TASK_OUTPUT_POLL_MS,
+  TaskOutputPoll,
+  type TaskOutputRead,
+} from "./shell-output.js";
 import { TaskList } from "./todos.js";
 import {
   describeTool,
@@ -82,6 +88,12 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
   applyFlagSettings(settings: { effortLevel?: string | null }): Promise<void>;
   initializationResult(): Promise<SDKControlInitializeResponse>;
   close(): void;
+  /**
+   * `get_task_output`: the end of a shell task's output so far. On the
+   * SDK's `Query` at runtime but not in its type (`shell-output.ts`), so
+   * optional and feature-detected.
+   */
+  getTaskOutput?(taskId: string): Promise<TaskOutputRead>;
 }
 
 /** The SDK functions the engine uses. */
@@ -105,6 +117,8 @@ export interface ClaudeEngineOptions {
   which?: (name: string) => string | undefined;
   /** Reads a text file, or undefined (tests replace it). */
   readText?: (path: string) => string | undefined;
+  /** How often a running command's output is read (`TASK_OUTPUT_POLL_MS`). */
+  taskOutputPollMs?: number;
 }
 
 /**
@@ -213,6 +227,10 @@ export class ClaudeEngine implements Engine {
   private catalogCache?: Promise<{
     models: CatalogModel[];
   }>;
+
+  get taskOutputPollMs(): number {
+    return this.options.taskOutputPollMs ?? TASK_OUTPUT_POLL_MS;
+  }
 
   constructor(private readonly options: ClaudeEngineOptions) {
     this.info = {
@@ -487,6 +505,17 @@ interface OpenTool {
   agent: string;
 }
 
+/** A task that isn't a sub-agent: a shell command, a Monitor, … */
+interface Task {
+  description: string;
+  /** Claude Code's `task_type` (`local_bash` for a shell command). */
+  type?: string;
+  /** In the background (its end is a notice), or a call's foreground command. */
+  background: boolean;
+  /** The foreground command's call, whose output is being read. */
+  toolUseId?: string;
+}
+
 /**
  * Login problems, matched on what Claude Code tells the user to do ("Not
  * logged in · Please run /login", "Login expired · Run /login …"), the
@@ -531,8 +560,10 @@ export class ClaudeEngineSession implements EngineSession {
   >();
   /** The task tools' list (`TASK_TOOLS`), sent as the to-do plan. */
   private readonly taskList = new TaskList();
-  /** Background tasks (not sub-agents) by task id, for their notices. */
-  private readonly tasks = new Map<string, string>();
+  /** Tasks that aren't sub-agents, by task id. */
+  private readonly tasks = new Map<string, Task>();
+  /** Live output reads of running commands, by their call's id. */
+  private readonly polls = new Map<string, TaskOutputPoll>();
   /** Sub-agent tasks: task id → the Agent call's id. */
   private readonly agents = new Map<string, string>();
   /** The ExitPlanMode call the user approved: re-assert the level after it. */
@@ -657,6 +688,7 @@ export class ClaudeEngineSession implements EngineSession {
   }
 
   private stop(): void {
+    this.stopPolls();
     this.inbox?.end();
     this.query?.close();
     this.query = undefined;
@@ -1181,6 +1213,9 @@ export class ClaudeEngineSession implements EngineSession {
       const tool = this.open.get(b.tool_use_id);
       if (!tool) continue;
       this.open.delete(b.tool_use_id);
+      // The result has the whole output: stop reading it.
+      this.polls.get(b.tool_use_id)?.stop();
+      this.polls.delete(b.tool_use_id);
       const output = toolOutput(
         tool.name,
         tool.input,
@@ -1268,14 +1303,43 @@ export class ClaudeEngineSession implements EngineSession {
               : {}),
             state: "running",
           });
-        } else {
-          this.tasks.set(taskId, description);
-          this.emit({
-            type: "notice",
-            severity: "info",
-            title: `Running in the background: ${description || taskId}`,
-            meta: { taskId, ...(m.task_type ? { taskType: m.task_type } : {}) },
+        } else if (
+          m.task_type === "local_bash" &&
+          m.is_backgrounded === false &&
+          toolUseId &&
+          this.open.has(toolUseId)
+        ) {
+          // A foreground command that has run a few seconds: its call
+          // shows its output as it comes (`shell-output.ts`).
+          this.tasks.set(taskId, {
+            description,
+            type: m.task_type,
+            background: false,
+            toolUseId,
           });
+          this.followOutput(taskId, toolUseId);
+        } else {
+          this.tasks.set(taskId, {
+            description,
+            ...(typeof m.task_type === "string" ? { type: m.task_type } : {}),
+            background: true,
+          });
+          this.backgroundNotice(taskId);
+        }
+        return;
+      }
+      case "task_updated": {
+        const patch = m.patch as { is_backgrounded?: boolean } | undefined;
+        const task = this.tasks.get(m.task_id as string);
+        // A foreground command sent to the background (Claude Code's
+        // `backgroundTasks()`): its call ends with a placeholder now.
+        if (patch?.is_backgrounded && task && !task.background) {
+          task.background = true;
+          if (task.toolUseId) {
+            this.polls.get(task.toolUseId)?.stop();
+            this.polls.delete(task.toolUseId);
+          }
+          this.backgroundNotice(m.task_id as string);
         }
         return;
       }
@@ -1312,17 +1376,41 @@ export class ClaudeEngineSession implements EngineSession {
           });
           return;
         }
-        const description = this.tasks.get(taskId) ?? taskId;
+        const task = this.tasks.get(taskId);
         this.tasks.delete(taskId);
-        this.emit({
+        if (task && !task.background) {
+          // A foreground command: its call's result says how it ended.
+          if (task.toolUseId) {
+            this.polls.get(task.toolUseId)?.stop();
+            this.polls.delete(task.toolUseId);
+          }
+          return;
+        }
+        const summary =
+          typeof m.summary === "string" && m.summary ? m.summary : undefined;
+        const notice = (output?: string): LeashEvent => ({
           type: "notice",
           severity: status === "failed" ? "warning" : "info",
-          title: `Background task ${status}: ${description}`,
-          ...(typeof m.summary === "string" && m.summary
-            ? { description: m.summary }
+          title: `Background task ${status}: ${task?.description || taskId}`,
+          ...(summary || output
+            ? {
+                description: [summary, output].filter(Boolean).join("\n\n"),
+              }
             : {}),
           meta: { taskId },
         });
+        const q = this.query;
+        if (task?.type === "local_bash" && q?.getTaskOutput) {
+          // What the command printed: Claude Code keeps a background
+          // command's output after it ends, the end of it readable once
+          // more (`get_task_output`).
+          q.getTaskOutput(taskId).then(
+            (r) => this.emit(notice(outputBlock(r))),
+            () => this.emit(notice()),
+          );
+          return;
+        }
+        this.emit(notice());
         return;
       }
       case "api_retry": {
@@ -1488,13 +1576,70 @@ export class ClaudeEngineSession implements EngineSession {
     );
   }
 
+  /** The start notice of a task in the background. */
+  private backgroundNotice(taskId: string): void {
+    const task = this.tasks.get(taskId);
+    this.emit({
+      type: "notice",
+      severity: "info",
+      title: `Running in the background: ${task?.description || taskId}`,
+      meta: { taskId, ...(task?.type ? { taskType: task.type } : {}) },
+    });
+  }
+
+  /** Streams a foreground command's output into its call as it comes. */
+  private followOutput(taskId: string, toolUseId: string): void {
+    const q = this.query;
+    const tool = this.open.get(toolUseId);
+    if (!q?.getTaskOutput || !tool || !isShellTool(tool.name)) return;
+    const read = q.getTaskOutput.bind(q);
+    this.polls.get(toolUseId)?.stop();
+    this.polls.set(
+      toolUseId,
+      new TaskOutputPoll(
+        () => read(taskId),
+        (text) => {
+          if (this.open.has(toolUseId))
+            this.emitAs(tool.agent, {
+              type: "tool_output",
+              toolCallId: toolUseId,
+              text,
+            });
+        },
+        this.engine.taskOutputPollMs,
+      ),
+    );
+  }
+
+  private stopPolls(): void {
+    for (const p of this.polls.values()) p.stop();
+    this.polls.clear();
+  }
+
   /** Calls the result left open (the SDK never finished them): close them. */
   private closeOrphans(): void {
     // acp-core closes still-open calls as failed/cancelled at the turn's
     // end; only forget them here.
+    this.stopPolls();
     this.open.clear();
     this.blocks.clear();
   }
+}
+
+/**
+ * A background command's output, for its end notice: the end Claude Code
+ * keeps (8 KiB, marked when cut), as a code block whose fence its text
+ * can't close.
+ */
+export function outputBlock(r: TaskOutputRead): string | undefined {
+  const text = r.output.trimEnd();
+  if (!text) return undefined;
+  const longest = Math.max(
+    2,
+    ...[...text.matchAll(/`+/g)].map((m) => m[0].length),
+  );
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${r.truncated ? "…\n" : ""}${text}\n${fence}`;
 }
 
 /**

@@ -3,6 +3,7 @@ import type {
   PlanEvent,
   ToolCallEvent,
   ToolCallUpdateEvent,
+  ToolOutputEvent,
   ToolResultEvent,
 } from "./generated/chatEvents";
 import { splitMentions } from "./mentions";
@@ -56,6 +57,9 @@ export interface ToolEntry {
   name: string;
   args: unknown;
   result?: string;
+  // What the call has output so far while it runs (`chat://{id}/tool_output`),
+  // shown until its result replaces it; never stored.
+  liveOutput?: string;
   // An ACP call's tool kind (`read`, `edit`, `execute`, …) and the files
   // it's about; absent for native tools.
   toolKind?: string;
@@ -201,9 +205,25 @@ export function applyToolResult(
   prev: Entry[],
   payload: ToolResultEvent,
 ): Entry[] {
+  return prev.map((entry) => {
+    if (entry.kind !== "tool" || entry.callId !== String(payload.id))
+      return entry;
+    const { liveOutput: _, ...rest } = entry;
+    return { ...rest, result: payload.result };
+  });
+}
+
+// What a running call has output so far (`chat://{id}/tool_output`), whole
+// each time. A call that already has its result keeps it.
+export function applyToolOutput(
+  prev: Entry[],
+  payload: ToolOutputEvent,
+): Entry[] {
   return prev.map((entry) =>
-    entry.kind === "tool" && entry.callId === String(payload.id)
-      ? { ...entry, result: payload.result }
+    entry.kind === "tool" &&
+    entry.callId === payload.id &&
+    entry.result === undefined
+      ? { ...entry, liveOutput: payload.output }
       : entry,
   );
 }

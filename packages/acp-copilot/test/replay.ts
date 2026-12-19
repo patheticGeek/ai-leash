@@ -13,6 +13,7 @@ import type {
   SessionListFilter,
   SessionMetadata,
 } from "@microsoft/copilot-sdk";
+import type { CommandInfo, CommandResult } from "../src/commands.js";
 import type { CopilotClientLike, CopilotSessionLike } from "../src/engine.js";
 import { CopilotEngine } from "../src/engine.js";
 import type { PolicyEntry } from "../src/models.js";
@@ -34,6 +35,23 @@ export function loadModels(): Model[] {
   return JSON.parse(
     readFileSync(new URL("./fixtures/models.json", import.meta.url), "utf8"),
   ).models as Model[];
+}
+
+/** The recorded `rpc.commands.list` and `rpc.commands.invoke` results. */
+export function loadCommands(): {
+  commands: CommandInfo[];
+  results: Record<string, CommandResult | { "@error": string }>;
+} {
+  return JSON.parse(
+    readFileSync(new URL("./fixtures/commands.json", import.meta.url), "utf8"),
+  );
+}
+
+/** What a session's `rpc.commands` answers (none, unless a test sets them). */
+export interface CommandReplay {
+  commands: CommandInfo[];
+  /** By `name`, or `name:input`; `@error` is thrown. */
+  commandResults: Record<string, CommandResult | { "@error": string }>;
 }
 
 export function loadFixture(name: string): Fixture {
@@ -67,9 +85,16 @@ export class ReplaySession implements CopilotSessionLike {
   private readonly onRequest: PermissionHandler;
   private readonly interaction: CreateSessionOptions["interaction"];
 
+  /** `rpc.commands.invoke` calls, in order. */
+  readonly invoked: { name: string; input?: string }[] = [];
+
   constructor(
     private readonly turns: FixtureEvent[][],
     readonly options: CreateSessionOptions | ResumeSessionOptions,
+    private readonly replayed: CommandReplay = {
+      commands: [],
+      commandResults: {},
+    },
   ) {
     const onEvent = options.events?.onEvent;
     const onRequest = options.permissions?.onRequest;
@@ -126,6 +151,19 @@ export class ReplaySession implements CopilotSessionLike {
             ? this.todoReads.shift()
             : this.todoReads[0]) ?? [],
       }),
+    },
+    commands: {
+      list: async () => ({ commands: this.replayed.commands }),
+      invoke: async (p: { name: string; input?: string }) => {
+        this.invoked.push(p);
+        const r =
+          this.replayed.commandResults[
+            p.input ? `${p.name}:${p.input}` : p.name
+          ];
+        if (!r) throw new Error(`Unknown slash command: /${p.name}`);
+        if ("@error" in r) throw new Error(r["@error"]);
+        return r;
+      },
     },
     mode: {
       get: async () => this.agentMode,
@@ -246,10 +284,17 @@ export class ReplaySession implements CopilotSessionLike {
   }
 
   async disconnect(): Promise<void> {}
+
+  /** An event outside any recorded turn (e.g. `commands.changed`). */
+  event(e: FixtureEvent): void {
+    this.onEvent(e as SessionEvent);
+  }
 }
 
-export class ReplayClient implements CopilotClientLike {
+export class ReplayClient implements CopilotClientLike, CommandReplay {
   readonly sessions: ReplaySession[] = [];
+  commands: CommandInfo[] = [];
+  commandResults: CommandReplay["commandResults"] = {};
   readonly created: CreateSessionOptions[] = [];
   readonly resumed: { id: string; options: ResumeSessionOptions }[] = [];
   /** The catalog `listModels()` returns (recorded, trimmed). */
@@ -303,14 +348,14 @@ export class ReplayClient implements CopilotClientLike {
 
   async createSession(options: CreateSessionOptions) {
     this.created.push(options);
-    const s = new ReplaySession(this.turns, options);
+    const s = new ReplaySession(this.turns, options, this);
     this.sessions.push(s);
     return s;
   }
 
   async resumeSession(id: string, options: ResumeSessionOptions) {
     this.resumed.push({ id, options });
-    const s = new ReplaySession(this.turns, options);
+    const s = new ReplaySession(this.turns, options, this);
     this.sessions.push(s);
     return s;
   }
