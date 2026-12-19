@@ -204,6 +204,8 @@ export class ClaudeEngine implements Engine {
   readonly settings: ClaudeSettings;
   /** Folders of the sessions this process knows, for the history calls. */
   private readonly dirs = new Map<string, string>();
+  /** Open sessions, each holding a Claude Code process (`dispose`). */
+  readonly sessions = new Set<ClaudeEngineSession>();
   private catalogCache?: Promise<{
     models: CatalogModel[];
   }>;
@@ -357,7 +359,7 @@ export class ClaudeEngine implements Engine {
         reason: `Auto-review isn't available on ${model.name}`,
       });
     rejectPicks(rejected);
-    return new ClaudeEngineSession(
+    const session = new ClaudeEngineSession(
       setup,
       host,
       this,
@@ -366,6 +368,16 @@ export class ClaudeEngine implements Engine {
       (mode as AgentMode | undefined) ?? "agent",
       this.log,
     );
+    this.sessions.add(session);
+    return session;
+  }
+
+  /**
+   * The client hung up: ends every session's Claude Code process, which
+   * would otherwise keep the adapter running after its client is gone.
+   */
+  async dispose(): Promise<void> {
+    await Promise.all([...this.sessions].map((s) => s.close()));
   }
 
   /** The append that goes after Claude Code's own system prompt. */
@@ -851,6 +863,7 @@ export class ClaudeEngineSession implements EngineSession {
   }
 
   async close(): Promise<void> {
+    this.engine.sessions.delete(this);
     this.stop();
     await this.reader?.catch(() => {});
   }
