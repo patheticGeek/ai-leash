@@ -10,16 +10,16 @@ import {
 import { isOpenSideChat } from "../../../store/panelSlice";
 import type { PermissionMode } from "../../../store/permissionSlice";
 
-// This conversation's Ask/Bypass permission mode plus whichever permission
-// request (its own or a spawned sub-agent's) is currently waiting on an
-// answer. `agentModes`: the agent advertises modes of its own, which the
-// permission picker shows instead — Ask/Bypass is then not in effect.
+// This conversation's permission level plus whichever permission request
+// (its own or a spawned sub-agent's) is currently waiting on an answer.
+// `agentModes`: the agent advertises modes of its own, which the permission
+// picker shows instead — AI Leash's own level is then not in effect.
 export function useSessionPermissions(
   sessionId: string | null,
   agentModes: boolean,
   setError: (message: string | null) => void,
 ) {
-  // Ask/Bypass permission mode — see `setPermissionMode`'s doc comment in
+  // Permission level — see `setPermissionMode`'s doc comment in
   // the store. Enforcement is backend-side and in-memory only, so this
   // pushes whatever's already stored down to it once per mount (the panel
   // remounts per conversation — see `TabContentHost`'s portal key) to
@@ -45,15 +45,16 @@ export function useSessionPermissions(
   );
   const setPermissionMode = useAppStore((s) => s.setPermissionMode);
   const setDraftPermissionMode = useAppStore((s) => s.setDraftPermissionMode);
-  // While the agent's own modes are in charge, a saved Bypass must not keep
-  // auto-approving behind a picker that no longer shows it — the backend
-  // flag goes to "ask" without touching the saved choice, which comes back
-  // if the conversation switches to a backend without modes.
+  // While the agent's own modes are in charge, a saved Full access must not
+  // keep auto-approving behind a picker that no longer shows it — the
+  // backend level goes to Ask first without touching the saved choice,
+  // which comes back if the conversation switches to a backend without
+  // modes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only re-sync (see comment above) — must not re-fire when permissionMode itself changes
   useEffect(() => {
     if (!sessionId) return;
     if (agentModes) {
-      void api.setPermissionMode(sessionId, "", false, false);
+      void api.setPermissionMode(sessionId, "", "ask-first", false);
     } else {
       setPermissionMode(sessionId, permissionMode);
     }

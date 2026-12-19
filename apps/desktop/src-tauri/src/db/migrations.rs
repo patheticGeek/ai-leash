@@ -30,6 +30,7 @@ const MIGRATIONS: &[Migration] = &[
     v11_follow_events,
     v12_queued_messages,
     v13_projectless_chats,
+    v14_permission_levels,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -235,7 +236,7 @@ fn v3_drop_sub_agents(conn: &Connection) {
 /// that conversation start from the default backend.
 /// An ACP agent's own mode (its `mode` config option — e.g. Claude Code's
 /// "Accept Edits"), remembered per conversation next to `model`/`effort`.
-/// Separate from `permission_mode`, AI Leash's own Ask/Bypass, which still
+/// Separate from `permission_mode`, AI Leash's own permission level, which still
 /// applies to backends that don't advertise modes.
 fn v5_agent_mode(conn: &Connection) {
     conn.execute("ALTER TABLE conversations ADD COLUMN agent_mode TEXT", [])
@@ -432,6 +433,41 @@ fn v13_projectless_chats(conn: &Connection) {
     }
 }
 
+/// AI Leash's own Ask/Bypass became the three permission levels our ACP
+/// adapters use (`tools::permissions::PermissionLevel`): `ask` is
+/// `ask-first` and `bypass` is `full-access`, in a conversation's
+/// `permission_mode` and in task and board agent defaults' `permissionMode`.
+fn v14_permission_levels(conn: &Connection) {
+    if has_column(conn, "conversations", "permission_mode") {
+        conn.execute(
+            "UPDATE conversations SET permission_mode = CASE permission_mode
+                 WHEN 'bypass' THEN 'full-access' ELSE 'ask-first' END
+             WHERE permission_mode IN ('ask', 'bypass')",
+            [],
+        )
+        .expect("failed to rename conversations' permission levels");
+    }
+    for (table, column) in [
+        ("tasks", "agent_defaults"),
+        ("projects", "board_agent_defaults"),
+    ] {
+        if !has_column(conn, table, column) {
+            continue;
+        }
+        conn.execute(
+            &format!(
+                "UPDATE {table} SET {column} = json_set({column}, '$.permissionMode',
+                     CASE json_extract({column}, '$.permissionMode')
+                         WHEN 'bypass' THEN 'full-access' ELSE 'ask-first' END)
+                 WHERE json_valid({column})
+                   AND json_extract({column}, '$.permissionMode') IN ('ask', 'bypass')"
+            ),
+            [],
+        )
+        .expect("failed to rename agent defaults' permission levels");
+    }
+}
+
 fn has_table(conn: &Connection, table: &str) -> bool {
     conn.query_row(
         "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
@@ -582,6 +618,38 @@ mod tests {
                 .as_deref(),
             Some("real")
         );
+    }
+
+    #[test]
+    fn v14_renames_ask_and_bypass_to_levels() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE conversations (id TEXT, permission_mode TEXT);
+             INSERT INTO conversations VALUES ('a', 'ask'), ('b', 'bypass'), ('c', NULL);
+             CREATE TABLE tasks (id TEXT, agent_defaults TEXT);
+             INSERT INTO tasks VALUES ('t', '{\"model\":\"m\",\"permissionMode\":\"bypass\"}'), ('u', NULL);",
+        )
+        .unwrap();
+        v14_permission_levels(&conn);
+        let modes: Vec<Option<String>> = conn
+            .prepare("SELECT permission_mode FROM conversations ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            modes,
+            [Some("ask-first".into()), Some("full-access".into()), None]
+        );
+        let task: String = conn
+            .query_row("SELECT agent_defaults FROM tasks WHERE id = 't'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let task: serde_json::Value = serde_json::from_str(&task).unwrap();
+        assert_eq!(task["permissionMode"], "full-access");
+        assert_eq!(task["model"], "m");
     }
 
     #[test]

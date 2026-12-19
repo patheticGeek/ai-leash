@@ -29,5 +29,5 @@ The guides below explain what each part of the app does and how to use it:
 - [Debug mode](./debug-mode.md)
 
 All conversation history and crash logs stay on the computer running AI
-Leash. In the default **Ask** permission mode, the app asks before an agent
+Leash. At the default **Ask first** permission level, the app asks before an agent
 edits files, runs commands, or takes another consequential action.

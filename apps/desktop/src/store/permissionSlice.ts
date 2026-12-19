@@ -2,28 +2,44 @@ import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
 import { isPlanTabRequest } from "../lib/chatPlans";
 import { LS_KEYS } from "../lib/localStorageKeys";
-import type { PermissionRequestPayload } from "../lib/tauriApi";
+import type {
+  PermissionLevel,
+  PermissionRequestPayload,
+} from "../lib/tauriApi";
 import { api } from "../lib/tauriApi";
 import type { ConversationSummary } from "./conversationSlice";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import { isOpenSideChat, type TabState } from "./panelSlice";
 
-export type PermissionMode = "ask" | "bypass";
+// AI Leash's own permission levels, least access first (see
+// `PERMISSION_LEVEL_OPTIONS`).
+export type PermissionMode = PermissionLevel;
 
-function isPermissionMode(value: unknown): value is PermissionMode {
-  return value === "ask" || value === "bypass";
+export function isPermissionMode(value: unknown): value is PermissionMode {
+  return (
+    value === "ask-first" || value === "auto-review" || value === "full-access"
+  );
 }
 
-// Per-session Ask/Bypass choice for tool-call permission prompts (edits,
-// shell commands, ACP's own permission requests) — see the selector next to
-// the model picker in `ChatPanel.tsx`. Persisted in `conversations.
+// Ask/Bypass, from before the three levels, as a level (the old localStorage
+// blob; Rust migrated the database's own values).
+function legacyPermissionMode(value: unknown): PermissionMode | null {
+  if (isPermissionMode(value)) return value;
+  if (value === "ask") return "ask-first";
+  if (value === "bypass") return "full-access";
+  return null;
+}
+
+// Per-session permission level for tool-call permission prompts (edits,
+// shell commands, ACP's own permission requests) — see the picker next to
+// the model picker in `ChatToolbar.tsx`. Persisted in `conversations.
 // permission_mode` (`db::set_conversation_permission_mode`) so it survives
 // an app restart, but the actual enforcement lives backend-side
-// (`request_permission` in tools.rs, gated by `AppState.permission_bypass`)
-// — that's in-memory only, so `ChatPanel` re-sends whatever's stored here
-// once per mount to keep the backend in sync (see `setPermissionMode`'s doc
-// comment below).
+// (`request_permission` in permissions.rs, reading `AppState.
+// permission_levels`) — that's in-memory only, so `ChatPanel` re-sends
+// whatever's stored here once per mount to keep the backend in sync (see
+// `setPermissionMode`'s doc comment below).
 
 // Resolves "does this project have a permission request waiting" — an
 // exact match (a top-level conversation's own tool call), or a sub-agent
@@ -82,8 +98,8 @@ export function promptPermissionsForSession(
 }
 
 export interface PermissionSlice {
-  // Per-conversation Ask/Bypass permission choice — see the module doc
-  // comment above. Missing entry means "ask" (the default).
+  // Per-conversation permission level — see the module doc comment above.
+  // Missing entry means the chat kind's default from Settings.
   permissionMode: Record<string, PermissionMode>;
   // Keyed by the *exact* session id the request came from — for a sub-agent
   // that's its own id, not its parent's. `permissionForSession` (above) is
@@ -108,11 +124,11 @@ export interface PermissionSlice {
   ) => Promise<void>;
   // Persists the choice (in memory here, and to `conversations.
   // permission_mode` via `set_permission_mode`, which also flips the
-  // backend's in-memory enforcement flag) — see the module doc comment.
+  // backend's in-memory level) — see the module doc comment.
   // `ChatPanel.tsx` also calls this once on mount with whatever's already
   // stored, to re-sync the backend's in-memory state after an app restart.
   setPermissionMode: (sessionId: string, mode: PermissionMode) => void;
-  // Drops a deleted conversation's saved Ask/Bypass choice — called by
+  // Drops a deleted conversation's saved permission level — called by
   // `conversationSlice.deleteConversation`, mirroring
   // `selectionSlice.forgetConversationBackend`. Rust already drops the row's own
   // `permission_mode` column as part of deleting the conversation, so this
@@ -167,7 +183,7 @@ export const permissionSlice: StateCreator<
     set((s) => ({
       permissionMode: { ...s.permissionMode, [sessionId]: mode },
     }));
-    // The in-memory bypass flag must always flip (enforcement can't wait);
+    // The in-memory level must always change (enforcement can't wait);
     // persisting needs a listed conversation. `conversations` (not a DB
     // round trip) is the right check here: `markConversationStarted` lists
     // a new thread *before* its first message lands in SQLite, and flushes
@@ -178,12 +194,7 @@ export const permissionSlice: StateCreator<
     const listed = getConversations().find((c) => c.id === sessionId);
     const persist = !!listed || isOpenSideChat(get(), sessionId);
     const projectRoot = listed ? listed.projectRoot : get().projectRoot;
-    void api.setPermissionMode(
-      sessionId,
-      projectRoot,
-      mode === "bypass",
-      persist,
-    );
+    void api.setPermissionMode(sessionId, projectRoot, mode, persist);
   },
 
   forgetPermissionMode: (sessionId) =>
@@ -211,8 +222,8 @@ export const permissionSlice: StateCreator<
         continue;
       }
       if (!hasLegacy) continue;
-      const migrated = legacy[row.id];
-      if (isPermissionMode(migrated)) get().setPermissionMode(row.id, migrated);
+      const migrated = legacyPermissionMode(legacy[row.id]);
+      if (migrated) get().setPermissionMode(row.id, migrated);
     }
     if (hasLegacy) localStorage.removeItem(LS_KEYS.permissionMode);
   },

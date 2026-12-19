@@ -442,7 +442,7 @@ export function useChatSession(
 
   // The agent's own modes, when it advertises them (live connection first,
   // else the catalog's cached ones, same as effort) — the permission picker
-  // shows these instead of Ask/Bypass. A choice made against the cached
+  // shows these instead of AI Leash's own levels. A choice made against the cached
   // list is sent once the connection is ready (the apply effect above).
   const modeOptions: AcpModeOptions | null =
     config?.kind === "acp"

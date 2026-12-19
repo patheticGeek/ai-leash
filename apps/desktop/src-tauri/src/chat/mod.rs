@@ -349,7 +349,7 @@ pub(crate) mod tests {
             acp_agent_catalog: Mutex::new(Vec::new()),
             acp_catalog_refresh_started: AtomicBool::new(false),
             mcp_bridge: Mutex::new(None),
-            permission_bypass: Mutex::new(HashSet::new()),
+            permission_levels: Mutex::new(HashMap::new()),
             backends: Mutex::new(Default::default()),
             key_storage_error: Mutex::new(None),
             runs: Default::default(),

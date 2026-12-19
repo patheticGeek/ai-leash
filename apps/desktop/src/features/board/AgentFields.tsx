@@ -27,12 +27,13 @@ import type {
   ConversationSummary,
   TaskAgentSettings,
 } from "../../lib/tauriApi";
+import { isPermissionMode } from "../../store";
 import EffortPickerPopover from "../chat/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
   type PickerOption,
 } from "../chat/components/popovers/ModelPickerPopover";
 import PermissionModePopover from "../chat/components/popovers/PermissionModePopover";
-import { ASK_BYPASS_OPTIONS } from "../chat/components/popovers/permissionModes";
+import { PERMISSION_LEVEL_OPTIONS } from "../chat/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../chat/hooks/useChatSession";
 
 // Stands for "unset: fall back to `inheritLabel`" as a real option, so the
@@ -40,10 +41,10 @@ import { optionKey, parseOptionKey } from "../chat/hooks/useChatSession";
 const UNSET = "unset";
 const SETTINGS_DEFAULT = "__settings_default__";
 const NATIVE_THINKING = ["low", "medium", "high"];
-const ASK_BYPASS = [
-  { value: "ask", name: "Ask" },
-  { value: "bypass", name: "Bypass" },
-];
+const PERMISSION_LEVELS = PERMISSION_LEVEL_OPTIONS.map((o) => ({
+  value: o.value,
+  name: o.label,
+}));
 
 function OptionSelect({
   label,
@@ -300,7 +301,7 @@ export default function AgentFields(props: AgentFieldsProps) {
                   label: m.name,
                   subtitle: m.description ?? null,
                 }))
-              : ASK_BYPASS_OPTIONS),
+              : PERMISSION_LEVEL_OPTIONS),
           ]}
           value={
             (modes ? value.agentMode : value.permissionMode) ?? SETTINGS_DEFAULT
@@ -310,14 +311,14 @@ export default function AgentFields(props: AgentFieldsProps) {
               set({
                 agentMode: selected === SETTINGS_DEFAULT ? null : selected,
               });
-            } else if (selected === "ask" || selected === "bypass") {
+            } else if (isPermissionMode(selected)) {
               set({ permissionMode: selected });
             } else {
               set({ permissionMode: null });
             }
             setPermissionOpen(false);
           }}
-          warn={!modes && value.permissionMode === "bypass"}
+          warn={!modes && value.permissionMode === "full-access"}
           open={permissionOpen}
           onOpenChange={setPermissionOpen}
         />
@@ -338,10 +339,12 @@ export default function AgentFields(props: AgentFieldsProps) {
           icon={ShieldCheck}
           value={value.permissionMode}
           unsetLabel={inheritLabel}
-          options={ASK_BYPASS}
+          options={PERMISSION_LEVELS}
           onChange={(permissionMode) =>
             set({
-              permissionMode: permissionMode as "ask" | "bypass" | null,
+              permissionMode: isPermissionMode(permissionMode)
+                ? permissionMode
+                : null,
             })
           }
         />
@@ -413,9 +416,9 @@ export function AgentSummary({
   ) => options?.find((o) => o.value === value)?.name ?? value;
   const permission = conversation?.agentMode
     ? named(conversation.agentMode, acp?.modeOptions?.options)
-    : conversation?.permissionMode === "bypass"
-      ? "Bypass"
-      : "Ask";
+    : (PERMISSION_LEVEL_OPTIONS.find(
+        (o) => o.value === conversation?.permissionMode,
+      )?.label ?? "Ask first");
   const rows: [string, string | null | undefined][] = [
     ["Agent", backend?.label ?? conversation?.backend],
     ["Model", named(conversation?.model, acp?.modelOptions?.options)],

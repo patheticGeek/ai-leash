@@ -64,7 +64,7 @@ not a chat is mounted in the UI:
 - permission requests: `prompt` in `tools/permissions.rs`, which every
   permission prompt the user sees goes through: built-in tools, and an ACP
   agent's own `session/request_permission` (`acp/permissions.rs`). Calls
-  that don't prompt (Bypass mode, an ACP agent calling AI Leash's MCP
+  that don't prompt (Auto-review edits, Full access, an ACP agent calling AI Leash's MCP
   tools) don't notify.
 - questions: `acp::elicitation::bridge_acp_elicitation`.
 

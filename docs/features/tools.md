@@ -59,7 +59,7 @@ The agent also has:
 - `list_terminals`: the chat's background terminals and their status.
 
 Starting a command, in the foreground or the background, asks for approval
-in Ask mode; reading, listing and stopping don't. An external agent's calls
+at Ask first and Auto-review; reading, listing and stopping don't. An external agent's calls
 to these tools (and to every other AI Leash tool) never ask here: the agent
 already asked you, or didn't, as its own mode says (see [Why permission
 prompts appear](#why-permission-prompts-appear)).
@@ -287,7 +287,7 @@ Some actions can change files, alter project settings, or execute commands.
 Those actions may have consequences beyond the current conversation, so the
 app asks for your approval before allowing them.
 
-In **Ask** mode, you receive a prompt whenever the agent requests permission
+At **Ask first**, you receive a prompt whenever the agent requests permission
 for an action that needs it. The prompt takes the message box's place until
 you answer, and explains what the agent wants to do:
 
@@ -338,19 +338,23 @@ the same time: their requests share one prompt, oldest first, and the prompt
 says when one comes from a sub-agent.
 
 There is no separate "always allow this action" choice on an individual
-prompt. In Ask mode, later file changes and commands produce their own
+prompt. At Ask first, later file changes and commands produce their own
 prompts, so you remain involved in each approval.
 
-The permission control beside the chat input also lets you choose:
+The permission control beside the chat input also lets you choose a level,
+the same three our ACP adapters offer:
 
-- **Ask** — show a prompt before every action that needs approval. This is
-  the default and gives you the most oversight.
-- **Bypass** — automatically approve permission requests for the current
-  conversation, without showing prompts. Use this only when you are
+- **Ask first** — show a prompt before every action that needs approval.
+  This is the default and gives you the most oversight.
+- **Auto-review** — file edits inside the project (`edit_file`,
+  `write_file`) run without a prompt; shell commands, memory updates and
+  new Actions still ask.
+- **Full access** — automatically approve permission requests for the
+  current conversation, without showing prompts. Use this only when you are
   comfortable letting the agent carry out those actions on your behalf. You
-  can switch back to Ask at any time.
+  can switch back at any time.
 
-Read-only exploration does not require permission in either mode. Actions
+Read-only exploration does not require permission at any level. Actions
 that you have already defined are also treated as pre-approved when the
 agent starts or stops them.
 
@@ -367,15 +371,18 @@ to edit files or run commands still use the prompt below the chat (see
 In the code, `tools::execute_tool` takes the caller (`AgentBackend::Native`
 from the agent loop, `AgentBackend::Acp` from `mcp_bridge::server`), and
 `request_permission` approves an ACP caller's call without a prompt
-(`tools::permissions::needs_prompt`). Bypass applies only to native calls.
+(`tools::permissions::needs_prompt`). The level (`PermissionLevel`, kept per
+session in `AppState::permission_levels`) applies only to native calls; a
+call says whether it only edits a file in the project, which Auto-review
+runs.
 
 ## Staying in control
 
 The agent works within the project you opened, and permission prompts give
 you a chance to inspect consequential actions before they happen. You can
-keep Ask mode enabled while reviewing changes one at a time, deny anything
-that does not match your intent, or use Bypass for a conversation where you
-want the agent to work with fewer interruptions.
+keep Ask first while reviewing changes one at a time, deny anything
+that does not match your intent, or use Auto-review or Full access for a
+conversation where you want the agent to work with fewer interruptions.
 
 If you are unsure what a proposed command or change will do, deny it and ask
 the agent to explain or take a safer, smaller step.

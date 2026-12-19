@@ -180,7 +180,8 @@ impl Backend for AcpBackend {
     /// Registers a fresh connection under the sub-agent's own
     /// `sub_session_id` (its own `chat://{sub_session_id}/...` stream for the
     /// Sub Agents tab, and Stop works through `acp::cancel`), sends at most
-    /// one model/effort `SetConfig` pair, then exactly one prompt, and awaits
+    /// one model/effort `SetConfig` pair and the parent's mode, then exactly
+    /// one prompt, and awaits
     /// its resolution via the `oneshot` threaded through
     /// `AcpCommand::Prompt`. `cancel_flag` isn't polled: the agent runs the
     /// loop, so Stop reaches it as an ACP cancel instead.
@@ -211,6 +212,14 @@ impl Backend for AcpBackend {
             }
             if let Some(value) = &self.effort_value {
                 let _ = sender.send(AcpCommand::SetConfig(ConfigKind::Effort, value.clone()));
+            }
+            // The parent's level (`spawn_sub_agent`), applied quietly: an
+            // agent that doesn't offer that value keeps its own default.
+            if let Some(value) = &self.mode_value {
+                let _ = sender.send(AcpCommand::ApplyPicks(vec![(
+                    ConfigKind::Mode,
+                    value.clone(),
+                )]));
             }
 
             let (done_tx, done_rx) = oneshot::channel();

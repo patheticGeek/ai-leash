@@ -54,7 +54,8 @@ pub struct ConversationSummary {
     /// The ACP agent's own mode, when it advertises modes — see
     /// `migrations::v5_agent_mode`.
     pub agent_mode: Option<String>,
-    /// Ask/Bypass tool-call permission choice ("ask" | "bypass") — see
+    /// Permission level for AI Leash's own tools (`tools::PermissionLevel`'s
+    /// ids: "ask-first" | "auto-review" | "full-access") — see
     /// `tools::permissions::set_permission_mode`. Missing means "ask", same
     /// default as the in-memory enforcement side.
     pub permission_mode: Option<String>,
@@ -250,7 +251,7 @@ pub fn set_conversation_backend(
     );
 }
 
-/// Persists the Ask/Bypass choice — see `ConversationSummary::permission_mode`
+/// Persists the permission level — see `ConversationSummary::permission_mode`
 /// and `tools::permissions::set_permission_mode`, which calls this alongside
 /// flipping the in-memory enforcement flag. Upserts for the same reason as
 /// `set_conversation_backend`.
@@ -1069,14 +1070,14 @@ mod tests {
     fn set_conversation_permission_mode_upserts_independently_of_backend() {
         let db = temp_db();
 
-        set_conversation_permission_mode(&db, "c1", "/proj", "bypass");
+        set_conversation_permission_mode(&db, "c1", "/proj", "full-access");
         let row = list_all_conversations(&db).into_iter().next().unwrap();
-        assert_eq!(row.permission_mode.as_deref(), Some("bypass"));
+        assert_eq!(row.permission_mode.as_deref(), Some("full-access"));
         assert_eq!(row.backend, None);
 
         set_conversation_backend(&db, "c1", "/proj", "{\"kind\":\"acp\"}", None, None, None);
         let row = list_all_conversations(&db).into_iter().next().unwrap();
-        assert_eq!(row.permission_mode.as_deref(), Some("bypass"));
+        assert_eq!(row.permission_mode.as_deref(), Some("full-access"));
         assert_eq!(row.backend.as_deref(), Some("{\"kind\":\"acp\"}"));
     }
 

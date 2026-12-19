@@ -13,9 +13,7 @@ export function startTaskWith(
     model: agent.model ?? undefined,
     effort: agent.thinking ?? null,
     agentMode: agent.agentMode ?? null,
-    bypassPermissions: agent.permissionMode
-      ? agent.permissionMode === "bypass"
-      : undefined,
+    permissionLevel: agent.permissionMode ?? undefined,
     engagedWithProject: follow,
   });
 }

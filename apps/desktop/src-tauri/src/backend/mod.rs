@@ -167,7 +167,7 @@ pub fn disconnect(state: &AppState, session_id: &str) {
 /// Forgets everything held in memory for `session_id` — its connection and
 /// the history/scoping state that isn't itself in SQLite, so a DB wipe
 /// alone doesn't reset it. `forget_permission_mode` is `false` for
-/// "/clear" (the id is reused and keeps its Ask/Bypass choice) and `true`
+/// "/clear" (the id is reused and keeps its permission level) and `true`
 /// for a deleted conversation.
 pub fn close(state: &AppState, session_id: &str, forget_permission_mode: bool) {
     disconnect(state, session_id);
@@ -177,6 +177,6 @@ pub fn close(state: &AppState, session_id: &str, forget_permission_mode: bool) {
     // Cleared or deleted: its background terminals end with it.
     crate::bg_terminals::kill_for_session(state, session_id, true);
     if forget_permission_mode {
-        state.permission_bypass.lock().unwrap().remove(session_id);
+        state.permission_levels.lock().unwrap().remove(session_id);
     }
 }

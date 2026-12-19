@@ -243,19 +243,18 @@ pub struct AppState {
     /// (`lib.rs`'s `.setup()` hook); `None` only in the brief window before
     /// that finishes.
     pub mcp_bridge: Mutex<Option<McpBridgeInfo>>,
-    /// Sessions currently in "bypass" permission mode — `request_permission`
-    /// (tools.rs) auto-approves instead of prompting for any session_id in
-    /// here. Set via the `set_permission_mode` command, which the frontend
-    /// calls from the Ask/Bypass selector next to the model picker
-    /// (`ChatPanel.tsx`). A sub-agent inherits its parent's membership at
-    /// spawn time (see `spawn_sub_agent` in tools.rs) since it shares the
-    /// parent's cancellation flag the same way.
     /// Every configured backend and the default — see `backend::registry`.
     pub backends: Mutex<crate::backend::registry::Registry>,
     /// Why the keychain last refused an API key, if it did — the key is then
     /// in `backends.json` instead. Shown in Settings.
     pub key_storage_error: Mutex<Option<String>>,
-    pub permission_bypass: Mutex<HashSet<String>>,
+    /// Each session's permission level (`tools::permissions::PermissionLevel`;
+    /// missing is Ask first), which `request_permission` checks before
+    /// prompting. Set by the `set_permission_mode` command from the level
+    /// picker next to the model picker (`ChatToolbar.tsx`), by a task chat's
+    /// start, and for a sub-agent by `spawn_sub_agent`, mapped from its
+    /// parent's level.
+    pub permission_levels: Mutex<HashMap<String, crate::tools::PermissionLevel>>,
     /// Latest run per Action, keyed by (checkout, action id) — see
     /// `run.rs`, and `actions.rs::run_key` on why the checkout is part of
     /// the key. Kept after a run ends so its outcome and output stay
