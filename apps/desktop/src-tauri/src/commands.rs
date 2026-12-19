@@ -171,9 +171,11 @@ pub fn get_chats_root() -> String {
 
 /// Resolves `session_id`'s own checkout. A session that never called
 /// `set_conversation_root` this run (a conversation reached from Rust before
-/// anyone opened it) falls back to its saved row — so a projectless chat
-/// still runs in `chats_root`, never in whatever project is open — and
-/// failing that to the single global `project_root`, with no worktree.
+/// anyone opened it: a rate-limit auto-resume, a queued message, a task
+/// chat) falls back to its saved row — its own project and worktree, or
+/// `chats_root` for a projectless chat — never to whatever project happens
+/// to be open. Only a session with no row yet uses the global
+/// `project_root`.
 pub fn get_conversation_root(
     state: &AppState,
     session_id: &str,
@@ -185,7 +187,7 @@ pub fn get_conversation_root(
             project_root: root.project_root.clone(),
         });
     }
-    if let Some(row) = db::get_conversation(&state.db, &key).filter(|r| r.project_root.is_empty()) {
+    if let Some(row) = db::get_conversation(&state.db, &key) {
         let root = ConversationRoot::for_row(&row.project_root, row.worktree_path.as_deref());
         return Ok(ConversationRootInfo {
             cwd: root.cwd,
@@ -963,6 +965,37 @@ pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{checkout_watcher, WatchBatch, WatchFilter, WatchedChange};
+
+    /// A chat reached from Rust before the frontend opened it runs in its
+    /// own saved project, not in the project that happens to be open.
+    #[test]
+    fn unopened_chat_uses_its_saved_project_not_the_open_one() {
+        let state = crate::chat::tests::test_state();
+        let base = std::env::temp_dir().join(format!("ai-leash-root-{}", uuid::Uuid::new_v4()));
+        let (open, saved) = (base.join("open"), base.join("saved"));
+        std::fs::create_dir_all(&open).unwrap();
+        std::fs::create_dir_all(&saved).unwrap();
+        *state.project_root.lock().unwrap() = Some(open.clone());
+        let message = crate::chat::ChatMessage {
+            role: "user".into(),
+            content: "hi".into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        crate::db::save_message(&state.db, "chat", &saved.display().to_string(), &message);
+        crate::db::save_message(&state.db, "loose", "", &message);
+
+        let root = super::get_conversation_root(&state, "chat").unwrap();
+        assert_eq!((root.cwd, root.project_root), (saved.clone(), saved));
+        let loose = super::get_conversation_root(&state, "loose").unwrap();
+        assert_eq!(loose.cwd, super::chats_root());
+        // No row yet: the open project.
+        assert_eq!(
+            super::get_conversation_root(&state, "new").unwrap().cwd,
+            open
+        );
+        std::fs::remove_dir_all(base).unwrap();
+    }
     use crate::preferences::Preferences;
     use std::path::PathBuf;
 
