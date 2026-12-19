@@ -1576,7 +1576,6 @@ export class ClaudeEngineSession implements EngineSession {
     );
   }
 
-  /** Calls the result left open (the SDK never finished them): close them. */
   /** The start notice of a task in the background. */
   private backgroundNotice(taskId: string): void {
     const task = this.tasks.get(taskId);
@@ -1617,6 +1616,7 @@ export class ClaudeEngineSession implements EngineSession {
     this.polls.clear();
   }
 
+  /** Calls the result left open (the SDK never finished them): close them. */
   private closeOrphans(): void {
     // acp-core closes still-open calls as failed/cancelled at the turn's
     // end; only forget them here.

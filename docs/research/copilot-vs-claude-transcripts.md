@@ -257,15 +257,10 @@ adapter. "Fixture" means a Vitest replay in `packages/acp-copilot/test`
 | Compaction | (none seen) | `session.compaction_*` → compaction entries | Fixture (synthetic) |
 | Notices | `Info:` text chunks | `notice` with `infoType` in `_meta["sh.pgd.ai-leash"]`; hidden: `search_subagent_exploration_guidance`, `cancellation`, and any ephemeral info outside the documented user-facing categories (the created-file path) | Fixture |
 | Chat context and AGENTS.md | First-prompt block; Copilot loads AGENTS.md itself | The standard `systemPrompt` setup field (guidance plus AGENTS.md) on every new and resumed session, with `skipCustomInstructions` so they aren't loaded twice; no first-prompt block | Rust test + fixture |
-| Slash commands | `available_commands_update` (`/add-dir`, …) | **Gap**: none are offered | — |
+| Slash commands | `available_commands_update` (`/add-dir`, …) | `available_commands_update` from `rpc.commands.list` (34 built-ins on runtime 1.0.128; skills and client commands when registered, re-read on `commands.changed`), minus 13 that take over AI Leash's permission level, model picker, memory, autopilot setting, folder or chat name, or schedule turns the chat wouldn't show (`EXCLUDED_COMMANDS`, each with its reason). A prompt that is a command runs with `rpc.commands.invoke` (`send()` never runs one: a `/list-dirs` prompt went to the model, probed). Each of the eight result kinds is carried out: `text` as the reply, `agent-prompt` as a turn with its `displayPrompt` and mode, `completed` / `set-plan-model` as their message, `select-subcommand` as the choices to send, `set-model` through the model option, `show-dialog` / `add-timeline-entry` as a notice saying what Copilot wanted | Fixture (`commands.json`: the recorded list and 24 invokes, kinds `text`, `agent-prompt`, `completed`, `select-subcommand`; the other four synthetic in the SDK's typed shapes, since only excluded commands such as `/model` return them) |
 
 **Gaps, by what closes them:**
 
-- **Slash commands.** The SDK lists them (`rpc.commands.list`) and runs
-  them (`rpc.commands.invoke`), but an invocation returns one of eight
-  result kinds (text, a prompt for the agent, a model change, a dialog, …)
-  that no probe has exercised. Needs a probe, then a mapping to
-  `available_commands_update` and a prompt-side dispatch.
 - **Plan mode in the chat bar.** The adapter offers it; the desktop needs
   a picker for a second `mode` option (a UI change, so a layout decision).
 - **Sub-agent detail.** The adapter sends each sub-agent's work on its own

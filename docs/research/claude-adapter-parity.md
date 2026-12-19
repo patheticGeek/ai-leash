@@ -28,7 +28,7 @@ installed Claude Code (2.1.352) with no prompt sent, so nothing was billed.
 | Questions | `AskUserQuestion` → `elicitation/create` | One form per call: a choice (or multi-select) per question plus an optional "Other" text; answers go back keyed by question text, multi-select joined with ", "; decline denies the call and the turn goes on, dismiss denies with `interrupt: true` and the turn ends cancelled | Fixture (`askuser-*`, recorded shapes) |
 | Plan mode | `ExitPlanMode` → plan + approval | `plan_update` (Markdown, `_meta` `planApproval` pending, then approved or rejected; the call itself hidden) plus "Approve this plan?" with the plan as its description; approval re-asserts the chosen level (Claude Code itself returns to the pre-plan mode), rejection sends feedback so Claude revises, dismissing the request ends the turn cancelled | Fixture (`plan-approve`, `plan-reject`) |
 | To-do list | `TodoWrite` → an ACP `plan` update with one entry per to-do (content, status, priority) | `TodoWrite` → `plan_update` items (content, status, priority "medium" as `claude-agent-acp` sets it) under one plan id, replaced on each call; an empty list is `plan_removed`. The call itself is hidden (a sub-agent's stays a tool call). Claude Code 2.1.x replaced `TodoWrite` with `TaskCreate`/`TaskUpdate`/`TaskList`/`TaskGet`, offered only when named in `allowedTools` (probed on 2.1.352): the adapter names them and rebuilds the list from their results; `claude-agent-acp` (0.113.0) maps them too but starts with the default `tools` preset, so its Claude isn't offered them | Fixture (synthetic) |
-| Terminals / background shells | Claude Code runs Bash; background shells' output streamed into a `terminal_output` meta | Claude Code runs Bash; the result is what the shell printed. Background shells (`task_started` with a non-agent type) and their end are notices | Fixture (synthetic). **Gap**: no live output of a running or background shell |
+| Terminals / background shells | Claude Code runs Bash; a foreground command's output polled with `get_task_output` and a background command's output file tailed into its display terminal (v2 background work), sent as `terminal_output` / `terminal_output_delta` meta on v1 | Claude Code runs Bash; the result is what the shell printed. A foreground command that runs long enough to become a task (`task_started`, `local_bash`, `is_backgrounded: false`, ~3.5 s in) streams its output into its call as `tool_call_content_chunk`, from `get_task_output` every 500 ms, until the result replaces it. A background command is a start notice and an end notice carrying the output tail (`get_task_output` once after its `task_notification`); a foreground command moved to the background (`task_updated`) gets the start notice then | Fixture (`shell-live`, recorded: foreground and background loop with their `get_task_output` reads). **Gap**: a background command's output isn't live (see below) |
 | MCP, incl. the AI Leash bridge | `mcpServers` passed through | stdio and http servers passed through as SDK `mcpServers`; calls titled `server: tool`; Claude Code's tool search may defer MCP tools behind a `ToolSearch` call ("Load …") | Fixture (bridge shape) |
 | Plugins | Loads the user's Claude Code settings, so installed plugins and skills apply | `settingSources: []` (PLAN.md): Claude Code's settings files, `CLAUDE.md`, hooks and plugins don't load; `--setting-sources=user,project,local` brings them back | Fixture. Deliberate difference |
 | Images / attachments | Images as base64, files as `[@name](file://…)`, embedded text as `<context ref>` | The same conversion | Fixture |
@@ -58,8 +58,15 @@ skips it.
 - **Plan mode in the chat bar** (desktop UI, shared with Copilot).
 - **Claude Code's task tools** (`TaskCreate`, `TaskUpdate`, …) still show
   as tool calls, not as plan items.
-- **Live shell output**: the SDK reports a Bash call's output only when it
-  ends; background shells show as start and end notices.
+- **Live output of a background command.** Claude Code ends the Bash call
+  that starts it at once ("Command running in background with ID …"), so
+  there's no running call to stream into, and acp-core closes a turn's
+  open calls when it ends. `claude-agent-acp` shows it as ACP v2
+  background work: a display terminal listed in `state_update.background`
+  and kept current with terminal output. AI Leash's desktop ignores
+  `background` and has no view for agent terminals outside a tool call,
+  so that needs the desktop to render background work first. Until then,
+  the end notice carries what the command printed.
 - **Rewind**: not offered; the desktop doesn't use it for external agents.
 - **Seeding** a new session with another agent's history: possible only
   through an alpha `SessionStore` API with an undocumented entry shape

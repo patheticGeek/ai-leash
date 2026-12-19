@@ -514,7 +514,28 @@ noted; the full comparison is in
   system prompt (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
 
-Not there yet: Copilot's slash commands aren't offered.
+- **Copilot's slash commands** as `available_commands_update` (read with
+  the SDK's `rpc.commands.list`, again when Copilot reports a change). A
+  prompt that is one of them (text only, `/name` first, any case, aliases
+  included) runs with `rpc.commands.invoke` instead of going to the model;
+  Copilot's `send()` never runs a command itself, so a typed `/name` that
+  isn't offered is plain text to the model. What the command returns is
+  carried out by kind: text as the reply (terminal text in a code block,
+  escape sequences stripped; Markdown as it is), a prompt for the agent as
+  a turn of its own (showing the short form the command gives, and
+  switching to the mode it names, as `/plan` does), a finished command's
+  message as the reply (or a "done" notice), a parent command's choices as
+  a list of the commands to send (`/chronicle`), a model it picked through
+  the model option, and the dialogs and timeline entries Copilot's
+  terminal would show as a notice that says so. Not offered, because each
+  takes over something AI Leash owns or runs turns the chat wouldn't show:
+  `/allow-all`, `/permissions`, `/reset-allowed-tools` and `/add-dir` (the
+  permission level), `/model` (the model picker), `/autopilot` (a launch
+  setting), `/memory` and `/subconscious` (AI Leash's memory only), `/cwd`
+  (the chat's folder), `/rename` (the chat's name), `/every` and `/after`
+  (scheduled prompts) and `/remote` (steering from GitHub's apps);
+  `EXCLUDED_COMMANDS` in `packages/acp-copilot/src/commands.ts` gives each
+  reason.
 
 **Launch settings.** Every default is passed explicitly at launch and can
 be changed with a flag on the command (`--memory=on`, `--autopilot=on`,
@@ -567,6 +588,16 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 - **Questions** (`AskUserQuestion`) as one form, **plans** as
   `plan_update` plus an approval, **sub-agents** as `subagent_update`,
   background shells and compaction as notices and compaction entries.
+- **Live shell output.** Claude Code streams none (a Bash call's output
+  comes with its result), but a command that runs for about three seconds
+  becomes one of its tasks, whose output so far the SDK's
+  `get_task_output` reads. The adapter reads it every 500 ms and streams
+  the new part into the call as `tool_call_content_chunk`, until the
+  result replaces it. A quicker command shows its output when it ends, as
+  before. A command run in the background shows as a start notice and an
+  end notice that carries what it printed (the last 8 KiB Claude Code
+  keeps); its output isn't live, since the call that started it has
+  already ended (`docs/research/claude-adapter-parity.md`).
 - **The to-do list** as `plan_update` items. Claude Code's to-do tools
   (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`; `TodoWrite` on older
   versions) are only offered when named in `allowedTools`, so the adapter
@@ -627,6 +658,13 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   only. On v2 the agent runs its own commands and streams their output in
   `terminal_update`/`terminal_output_chunk`, which a finished tool call that
   embeds the terminal shows as its result.
+- **Live tool output.** While a call runs, what it has output so far shows
+  in its detail (expand the running row): each `tool_call_content_chunk`
+  (text chunks in a row are one stream) and each output of an agent
+  terminal the call embeds sends the whole output so far as
+  `chat://{id}/tool_output` (`Effect::ToolOutput`, newest end kept). It is
+  never stored; the call's result replaces it when it ends. Both of AI
+  Leash's adapters stream shell output this way.
 - **Permission requests** carry their own `title` and `subject`: a
   `command` subject asks to run that command, a `tool_call` one shows the
   call. The answer is picked by option kind, as on v1.
