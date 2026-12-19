@@ -202,17 +202,17 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     icon: FileDiff,
   },
   // The chat's plan-mode proposal, with Approve / Reject while the agent
-  // waits on it. Opens by itself when a plan arrives for approval
-  // (`openPlanTab`). Keep-mounted and paused while hidden, so feedback
-  // being written survives a switch to another tab; it reads the stream.
+  // waits on it. Only ever opened by a plan (`openPlanTab` when one arrives
+  // for approval, or the transcript row's Open), never from the tab
+  // chooser. Keep-mounted and paused while hidden, so feedback being
+  // written survives a switch to another tab; it reads the stream.
   plan: {
     kind: "plan",
     render: () => createElement(PlanTab),
     mountMode: "keep-mounted-per-tab",
     pauseWhenHidden: true,
-    openableFromPicker: true,
+    openableFromPicker: false,
     label: "Plan",
-    hint: "Read and approve the agent's plan",
     icon: ClipboardList,
   },
   // Keep-mounted: a live chat, like a sub-agent's. Each pick of its tile

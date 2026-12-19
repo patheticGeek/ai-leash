@@ -558,7 +558,9 @@ lists](./agent-chat.md#plans-and-to-do-lists)). When an agent asks you to
 approve a plan, AI Leash opens this tab by itself (or brings it forward,
 wherever it is) and opens the panel if it's closed; for a conversation
 that isn't on screen, the tab is added to its saved tabs. Its icon is
-amber while the plan waits. Before any plan, it says how one gets here. In
+amber while the plan waits. It isn't in the tab chooser: only a plan opens
+it, by itself as above or with **Open** on the plan's row in the
+transcript. If the plan goes away (`/clear`), it says how one gets here. In
 code it is the `plan` tab kind (`features/plan/PlanTab.tsx`), opened with
 `openPlanTab` in `store/panelSlice.ts`.
 
