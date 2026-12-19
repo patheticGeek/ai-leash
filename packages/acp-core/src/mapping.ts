@@ -5,6 +5,7 @@ import type {
   LeashEvent,
   ModelCallUsage,
   PermissionAsk,
+  SlashCommand,
   ToolEndStatus,
   ToolKind,
   ToolOutput,
@@ -151,6 +152,30 @@ export class SessionMapper {
       }
       case "context":
         return [{ sessionUpdate: "usage_update", used: e.used, size: e.size }];
+      case "cost":
+        // v2's `used` and `size` are optional: a cost-only update leaves
+        // the context figures as they were.
+        return [
+          {
+            sessionUpdate: "usage_update",
+            cost: {
+              amount: e.amount,
+              currency: e.currency,
+              ...(e.meta ? { _meta: { [EXT_NAMESPACE]: e.meta } } : {}),
+            },
+          },
+        ];
+      case "commands":
+        return [
+          {
+            sessionUpdate: "available_commands_update",
+            availableCommands: toV2Commands(e.commands),
+          },
+        ];
+      case "quota":
+        // Connection-wide, not a session update: acp-core sends it as
+        // `quota/status_update`.
+        return [];
       case "notice":
         return [
           {
@@ -295,6 +320,13 @@ export class SessionMapper {
       }
       case "context":
         return [{ sessionUpdate: "usage_update", used: e.used, size: e.size }];
+      case "commands":
+        return [
+          {
+            sessionUpdate: "available_commands_update",
+            availableCommands: toV1Commands(e.commands),
+          },
+        ];
       case "plan":
         // v1 plans are checklists only; a Markdown plan has no v1 shape.
         // and has no `cancelled` status: cancelled items are left out.
@@ -312,6 +344,10 @@ export class SessionMapper {
       case "usage":
       case "user_message":
       case "compaction":
+      // v1's `usage_update` needs `used` and `size`, so a cost alone has no
+      // v1 shape; quota has no v1 counterpart.
+      case "cost":
+      case "quota":
       case "subagent":
       case "subagent_event":
         // No v1 counterpart (v1 has no notices, compaction or sub-agents).
@@ -400,6 +436,27 @@ function fallbackOutput(streamed: string, status: ToolEndStatus): ToolOutput[] {
 
 function operationLabel(op: "add" | "modify" | "delete"): string {
   return op === "add" ? "Created" : op === "delete" ? "Deleted" : "Edited";
+}
+
+export function toV2Commands(
+  commands: readonly SlashCommand[],
+): v2.AvailableCommand[] {
+  return commands.map((c) => ({
+    type: "command" as const,
+    name: c.name,
+    description: c.description,
+    ...(c.hint ? { input: { type: "text" as const, hint: c.hint } } : {}),
+  }));
+}
+
+export function toV1Commands(
+  commands: readonly SlashCommand[],
+): v1.AvailableCommand[] {
+  return commands.map((c) => ({
+    name: c.name,
+    description: c.description,
+    ...(c.hint ? { input: { hint: c.hint } } : {}),
+  }));
 }
 
 /** The permission request's tool call, for v1 (`toolCall`) and v2 (`tool_call` subject). */

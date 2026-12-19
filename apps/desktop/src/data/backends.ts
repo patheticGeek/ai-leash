@@ -287,11 +287,36 @@ export const COPILOT_PRESET_ID = "acp-preset-github-copilot";
 export const COPILOT_ADAPTER_COMMAND = "npx -y @ai-leash/acp-copilot@0.1.0";
 export const COPILOT_CLI_COMMAND = "copilot --acp";
 
+// The Claude Code preset, likewise: AI Leash's own adapter by default;
+// Settings > Agents can switch it to the community `claude-agent-acp`.
+export const CLAUDE_PRESET_ID = "acp-preset-claude-code";
+export const CLAUDE_ADAPTER_COMMAND = "npx -y @ai-leash/acp-claude@0.1.0";
+export const CLAUDE_AGENT_ACP_COMMAND =
+  "npx -y @agentclientprotocol/claude-agent-acp@latest";
+
+/** The presets that run AI Leash's own adapter, each with its opt-out. */
+export const ADAPTER_PRESETS = [
+  {
+    presetId: COPILOT_PRESET_ID,
+    title: "Use AI Leash's Copilot adapter",
+    adapter: COPILOT_ADAPTER_COMMAND,
+    other: COPILOT_CLI_COMMAND,
+    description: `On: AI Leash's own adapter, built on the GitHub Copilot SDK (${COPILOT_ADAPTER_COMMAND}). Off: Copilot CLI's own ACP server (${COPILOT_CLI_COMMAND}).`,
+  },
+  {
+    presetId: CLAUDE_PRESET_ID,
+    title: "Use AI Leash's Claude adapter",
+    adapter: CLAUDE_ADAPTER_COMMAND,
+    other: CLAUDE_AGENT_ACP_COMMAND,
+    description: `On: AI Leash's own adapter, built on the Claude Agent SDK (${CLAUDE_ADAPTER_COMMAND}). Off: the community Claude Code adapter (${CLAUDE_AGENT_ACP_COMMAND}).`,
+  },
+];
+
 const ACP_PRESETS = [
   {
-    id: "acp-preset-claude-code",
+    id: CLAUDE_PRESET_ID,
     label: "Claude Code",
-    launchCommand: "npx -y @agentclientprotocol/claude-agent-acp@latest",
+    launchCommand: CLAUDE_ADAPTER_COMMAND,
   },
   {
     id: COPILOT_PRESET_ID,

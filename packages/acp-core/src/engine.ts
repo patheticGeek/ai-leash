@@ -62,6 +62,12 @@ export interface Engine {
    * `image` prompt capability and passes `image` parts on.
    */
   readonly images?: boolean;
+  /**
+   * Whether the engine reports account quota (`quota` events): acp-core then
+   * advertises the unstable ACP `quota` capability and sends each snapshot
+   * as `quota/status_update` to v2 clients.
+   */
+  readonly quota?: boolean;
   /** Release the SDK (called when the process shuts down). */
   dispose?(): Promise<void>;
 }
@@ -147,6 +153,11 @@ export interface EngineHistory {
    * omitted). Returns the new session's id; resume it to use it.
    */
   fork(sessionId: string, cursorId?: string): Promise<{ sessionId: string }>;
+  /**
+   * Whether `createSession` takes `SessionSetup.seedHistory` (our
+   * extension's `seedHistory`). Omitted means yes.
+   */
+  readonly seeds?: boolean;
 }
 
 export interface SessionSetup {
@@ -210,6 +221,13 @@ export interface SessionHost {
    * `config_option_update` snapshot.
    */
   configChanged(): void;
+  /**
+   * The engine had to move the session to another permission level (the
+   * vendor can't keep the current one, e.g. after a model switch). Only
+   * ever towards asking more: acp-core records it and sends a full
+   * `config_option_update` snapshot.
+   */
+  permissionLevelChanged(level: PermissionLevel): void;
 }
 
 /**
@@ -251,6 +269,11 @@ export interface EngineSession {
   setPermissionLevel(level: PermissionLevel): Promise<void>;
   /** The engine's own config options as they are now (model, effort, …). */
   configOptions?(): ConfigSelect[];
+  /**
+   * The slash commands the session offers now, for setup responses (later
+   * changes go out as `commands` events).
+   */
+  availableCommands?(): SlashCommand[];
   /**
    * Change one of the engine's own options. Throws for an unknown option
    * or value; the client then gets an invalid-params error.
@@ -337,13 +360,62 @@ export interface ModelCallUsage {
   billing?: BillingUnit;
   /** Where the record came from, e.g. `copilot:assistant.usage`. */
   source: string;
+  /**
+   * What the record covers: one model call (the default), or the whole turn
+   * for one model, when the vendor only reports aggregates (Claude's
+   * `result.modelUsage`). An engine sends one kind or the other for a
+   * turn, so the turn's totals never count the same tokens twice.
+   */
+  scope?: "call" | "turn";
 }
 
-export type BillingUnit = {
-  /** GitHub Copilot: premium requests this call counted as (the multiplier). */
-  kind: "premium_request_multiplier";
-  value: number;
-};
+/** A slash command the agent offers (ACP `available_commands_update`). */
+export interface SlashCommand {
+  /** Without the leading `/`, no whitespace. */
+  name: string;
+  description: string;
+  /** What to type after the name, when it takes input. */
+  hint?: string;
+}
+
+/**
+ * One quota pool, protocol-neutral (ACP's unstable `QuotaPool`): a limit
+ * the account shares, with one meter per window it is measured over.
+ */
+export interface QuotaPool {
+  poolId: string;
+  label?: string;
+  description?: string;
+  url?: string;
+  state?: "available" | "exhausted" | "unavailable";
+  meters: {
+    meterId: string;
+    label?: string;
+    /** 0–100. */
+    usedPercent?: number;
+    /** ISO 8601 duration (`PT5H`, `P7D`). */
+    window?: string;
+    /** RFC 3339. */
+    resetsAt?: string;
+    status?: "ok" | "warning" | "exceeded";
+  }[];
+}
+
+export type BillingUnit =
+  | {
+      /** GitHub Copilot: premium requests this call counted as (the multiplier). */
+      kind: "premium_request_multiplier";
+      value: number;
+    }
+  | {
+      /**
+       * An estimate in US dollars the vendor computed (Claude's `costUSD`),
+       * not an invoice. `basis` is the vendor's pricing basis (`list`).
+       */
+      kind: "estimated_usd";
+      value: number;
+      basis?: string;
+    };
 
 /**
  * Everything an engine reports. acp-core maps these to ACP session updates
@@ -388,6 +460,21 @@ export type LeashEvent =
   | { type: "usage"; usage: ModelCallUsage }
   /** How full the context window is. */
   | { type: "context"; used: number; size: number }
+  /**
+   * The session's cumulative monetary cost so far (ACP `usage_update.cost`).
+   * Money only, never a billing multiplier; engines label estimates in
+   * `meta` (sent under our namespace in the cost's `_meta`).
+   */
+  | {
+      type: "cost";
+      amount: number;
+      currency: string;
+      meta?: Record<string, unknown>;
+    }
+  /** The account's quota, whole each time (ACP `quota/status_update`). */
+  | { type: "quota"; pools: QuotaPool[] }
+  /** The slash commands on offer changed (ACP `available_commands_update`). */
+  | { type: "commands"; commands: SlashCommand[] }
   /** A status line: never part of the reply. */
   | {
       type: "notice";

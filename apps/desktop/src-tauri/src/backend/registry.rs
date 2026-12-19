@@ -320,41 +320,52 @@ fn store_api_key(state: &AppState, config: &mut BackendConfig, previous: Option<
     }
 }
 
-/// The GitHub Copilot preset moved from `copilot --acp` to AI Leash's own
-/// adapter (`presets::COPILOT_ADAPTER_COMMAND`).
-const COPILOT_ADAPTER_MIGRATION: &str = "copilot-preset-to-adapter";
+/// One-time preset moves (`Registry::migrate`): the marker saved once it
+/// ran, the preset's id, and the exact command it moves from and to.
+const PRESET_MIGRATIONS: [(&str, &str, &str, &str); 2] = [
+    // GitHub Copilot: `copilot --acp` to AI Leash's own adapter.
+    (
+        "copilot-preset-to-adapter",
+        presets::COPILOT_PRESET_ID,
+        presets::COPILOT_CLI_COMMAND,
+        presets::COPILOT_ADAPTER_COMMAND,
+    ),
+    // Claude Code: `claude-agent-acp` to AI Leash's own adapter.
+    (
+        "claude-preset-to-adapter",
+        presets::CLAUDE_PRESET_ID,
+        presets::CLAUDE_AGENT_ACP_COMMAND,
+        presets::CLAUDE_ADAPTER_COMMAND,
+    ),
+];
 
 impl Registry {
+    fn migrated(&self, marker: &str) -> bool {
+        self.applied_migrations.iter().any(|m| m == marker)
+    }
+
     /// One-time changes to a saved registry. Returns the launch commands a
     /// backend moved between (`from`, `to`), so the caller can carry each
     /// chat's stored agent session over.
     ///
-    /// - The GitHub Copilot preset, if it still runs exactly
-    ///   `copilot --acp`, switches to the adapter. A preset whose command
-    ///   was edited, and any other agent running Copilot, are left alone;
-    ///   so is everything once this has run, so switching the preset back
-    ///   to `copilot --acp` (Settings > Agents) sticks.
+    /// - Each preset in `PRESET_MIGRATIONS` that still runs exactly its old
+    ///   command switches to AI Leash's adapter. A preset whose command was
+    ///   edited, and any other agent running the same command, are left
+    ///   alone; so is everything once a migration has run, so switching the
+    ///   preset back (Settings > Agents) sticks.
     fn migrate(&mut self) -> Vec<(String, String)> {
         let mut moved = Vec::new();
-        if self
-            .applied_migrations
-            .iter()
-            .any(|m| m == COPILOT_ADAPTER_MIGRATION)
-        {
-            return moved;
-        }
-        self.applied_migrations
-            .push(COPILOT_ADAPTER_MIGRATION.into());
-        for b in &mut self.backends {
-            if let BackendKind::Acp { launch_command } = &mut b.kind {
-                if b.id == presets::COPILOT_PRESET_ID
-                    && launch_command.trim() == presets::COPILOT_CLI_COMMAND
-                {
-                    moved.push((
-                        launch_command.clone(),
-                        presets::COPILOT_ADAPTER_COMMAND.to_string(),
-                    ));
-                    *launch_command = presets::COPILOT_ADAPTER_COMMAND.into();
+        for (marker, id, from, to) in PRESET_MIGRATIONS {
+            if self.migrated(marker) {
+                continue;
+            }
+            self.applied_migrations.push(marker.into());
+            for b in &mut self.backends {
+                if let BackendKind::Acp { launch_command } = &mut b.kind {
+                    if b.id == id && launch_command.trim() == from {
+                        moved.push((launch_command.clone(), to.to_string()));
+                        *launch_command = to.into();
+                    }
                 }
             }
         }
@@ -366,7 +377,8 @@ impl Registry {
 /// (no `backends.json` yet) has nothing to migrate and must not create the
 /// file, which would stop the one-time localStorage import. Each chat's
 /// stored agent session is copied to the new command, so it tries to resume
-/// the same Copilot session; if that fails the chat starts a new one, as
+/// the same agent session (both Copilot commands, and both Claude ones,
+/// share their agent's session store); if that fails the chat starts a new one, as
 /// for any session the agent no longer knows.
 pub fn migrate_saved_registry(app: &AppHandle) {
     if !registry_path().exists() {
@@ -375,9 +387,9 @@ pub fn migrate_saved_registry(app: &AppHandle) {
     let pending = {
         let state = app.state::<AppState>();
         let r = state.backends.lock().unwrap();
-        !r.applied_migrations
+        PRESET_MIGRATIONS
             .iter()
-            .any(|m| m == COPILOT_ADAPTER_MIGRATION)
+            .any(|(marker, ..)| !r.migrated(marker))
     };
     if !pending {
         return;
@@ -802,7 +814,57 @@ mod tests {
         let saved = serde_json::to_value(&r).unwrap();
         assert_eq!(
             saved["appliedMigrations"],
-            serde_json::json!(["copilot-preset-to-adapter"])
+            serde_json::json!(["copilot-preset-to-adapter", "claude-preset-to-adapter"])
+        );
+    }
+
+    #[test]
+    fn the_claude_preset_moves_to_the_adapter_once() {
+        let mut r = Registry {
+            backends: vec![
+                acp_running(presets::CLAUDE_PRESET_ID, presets::CLAUDE_AGENT_ACP_COMMAND),
+                acp_running("mine", presets::CLAUDE_AGENT_ACP_COMMAND),
+            ],
+            // Copilot's ran in an earlier version: Claude's still runs.
+            applied_migrations: vec!["copilot-preset-to-adapter".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            r.migrate(),
+            vec![(
+                presets::CLAUDE_AGENT_ACP_COMMAND.to_string(),
+                presets::CLAUDE_ADAPTER_COMMAND.to_string()
+            )]
+        );
+        assert_eq!(
+            command(&r, presets::CLAUDE_PRESET_ID),
+            presets::CLAUDE_ADAPTER_COMMAND
+        );
+        assert_eq!(command(&r, "mine"), presets::CLAUDE_AGENT_ACP_COMMAND);
+        // Switched back by the user: it stays.
+        if let BackendKind::Acp { launch_command } = &mut r.backends[0].kind {
+            *launch_command = presets::CLAUDE_AGENT_ACP_COMMAND.into();
+        }
+        assert!(r.migrate().is_empty());
+        assert_eq!(
+            command(&r, presets::CLAUDE_PRESET_ID),
+            presets::CLAUDE_AGENT_ACP_COMMAND
+        );
+    }
+
+    #[test]
+    fn an_edited_claude_preset_is_left_alone() {
+        let mut r = Registry {
+            backends: vec![acp_running(
+                presets::CLAUDE_PRESET_ID,
+                "npx -y @agentclientprotocol/claude-agent-acp@0.118.1",
+            )],
+            ..Default::default()
+        };
+        assert!(r.migrate().is_empty());
+        assert_eq!(
+            command(&r, presets::CLAUDE_PRESET_ID),
+            "npx -y @agentclientprotocol/claude-agent-acp@0.118.1"
         );
     }
 

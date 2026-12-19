@@ -64,7 +64,12 @@ export interface ExtensionAdvertisement {
 }
 
 export function extensionAdvertisement(
-  features: { configPreview?: boolean; history?: boolean } = {},
+  features: {
+    configPreview?: boolean;
+    history?: boolean;
+    /** The engine takes `seedHistory` (defaults to `history`). */
+    seeds?: boolean;
+  } = {},
 ): Record<string, unknown> {
   const ad: ExtensionAdvertisement = {
     version: EXT_VERSION,
@@ -77,7 +82,7 @@ export function extensionAdvertisement(
     ],
     sessionSetup: [
       "systemPromptIncludes",
-      ...(features.history ? ["seedHistory"] : []),
+      ...((features.seeds ?? features.history) ? ["seedHistory"] : []),
     ],
   };
   return { [EXT_NAMESPACE]: ad };

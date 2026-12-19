@@ -16,6 +16,7 @@ import {
   type PermissionAsk,
   type PermissionDecision,
   type PromptPart,
+  type QuotaPool,
   type SessionHost,
   type SessionSetup,
   type TurnEnd,
@@ -34,6 +35,7 @@ import {
   permissionToolCallContentV1,
   permissionToolCallContentV2,
   SessionMapper,
+  toV2Commands,
 } from "./mapping.js";
 import {
   DEFAULT_PERMISSION_LEVEL,
@@ -87,6 +89,8 @@ class LiveSession {
     private readonly ledger: boolean,
     private readonly canElicit: boolean,
     level: PermissionLevel,
+    /** Where `quota` events go (connection-wide, not per session). */
+    private readonly onQuota: (pools: QuotaPool[]) => Promise<void>,
   ) {
     this.level = level;
     // Nothing goes out before the session id is known.
@@ -114,18 +118,24 @@ class LiveSession {
       await this.enqueue(async () => {});
       return this.elicitClient(ask);
     },
-    configChanged: () => {
-      this.enqueue(() =>
-        this.update({
-          sessionUpdate: "config_option_update",
-          configOptions:
-            this.proto === 2
-              ? toV2Options(this.configOptions())
-              : (toV1Options(this.configOptions()) as never),
-        } as acp2.SessionUpdate),
-      );
+    configChanged: () => this.sendOptions(),
+    permissionLevelChanged: (level) => {
+      this.level = level;
+      this.sendOptions();
     },
   };
+
+  private sendOptions(): void {
+    this.enqueue(() =>
+      this.update({
+        sessionUpdate: "config_option_update",
+        configOptions:
+          this.proto === 2
+            ? toV2Options(this.configOptions())
+            : (toV1Options(this.configOptions()) as never),
+      } as acp2.SessionUpdate),
+    );
+  }
 
   /** Every option the session has: the permission level, then the engine's. */
   configOptions(): ConfigSelect[] {
@@ -226,6 +236,10 @@ class LiveSession {
       }
       this.accepted?.(event.messageId);
       this.accepted = undefined;
+      return;
+    }
+    if (event.type === "quota") {
+      await this.onQuota(event.pools);
       return;
     }
     if (event.type === "usage") {
@@ -551,7 +565,7 @@ function setupFromMeta(
 ): Pick<SessionSetup, "projectInstructionsInPrompt" | "seedHistory"> {
   const m = setupMeta(meta);
   const seed = m.seedHistory?.length ? m.seedHistory : undefined;
-  if (seed && !(allowSeed && engine.history))
+  if (seed && !(allowSeed && engine.history && engine.history.seeds !== false))
     throw acp2.RequestError.invalidParams(
       { seedHistory: seed.length },
       "This agent can't seed a session with history",
@@ -634,6 +648,10 @@ class Connection {
   readonly sessions = new Map<string, LiveSession>();
   ledger = false;
   canElicit = false;
+  /** The latest quota snapshot any session reported (`quota/status`). */
+  quota: QuotaPool[] = [];
+  private quotaSent = "";
+  private peer?: Peer;
 
   constructor(
     readonly engine: Engine,
@@ -652,12 +670,14 @@ class Connection {
     level: PermissionLevel,
     resumeId?: string,
   ): Promise<LiveSession> {
+    this.peer = peer;
     const live = new LiveSession(
       this.proto,
       peer,
       this.ledger,
       this.canElicit,
       level,
+      (pools) => this.reportQuota(pools),
     );
     const full = { ...setup, permissionLevel: level };
     let session: EngineSession;
@@ -672,6 +692,18 @@ class Connection {
     live.bind(session);
     this.sessions.set(session.sessionId, live);
     return live;
+  }
+
+  /**
+   * A quota snapshot from any session: kept for `quota/status` and pushed to
+   * v2 clients as `quota/status_update` when it changed.
+   */
+  async reportQuota(pools: QuotaPool[]): Promise<void> {
+    this.quota = pools;
+    const json = JSON.stringify(pools);
+    if (this.proto !== 2 || json === this.quotaSent || !this.peer) return;
+    this.quotaSent = json;
+    await this.peer.notify("quota/status_update", { pools });
   }
 
   async setConfig(sessionId: string, configId: string, value: unknown) {
@@ -796,6 +828,11 @@ function v2App(engine: Engine) {
   const features = {
     configPreview: Boolean(engine.previewConfig),
     history: Boolean(engine.history),
+    seeds: Boolean(engine.history && engine.history.seeds !== false),
+  };
+  const commands = (live: LiveSession) => {
+    const list = live.engineSession.availableCommands?.();
+    return list ? { availableCommands: toV2Commands(list) } : {};
   };
   return acp2
     .agent()
@@ -813,7 +850,9 @@ function v2App(engine: Engine) {
               ...(engine.images ? { image: {} } : {}),
             },
             ...(engine.sessionOptions ? { options: {} } : {}),
+            ...(engine.history ? { fork: {} } : {}),
           },
+          ...(engine.quota ? { quota: {} } : {}),
           _meta: extensionAdvertisement(features),
         },
       };
@@ -835,7 +874,42 @@ function v2App(engine: Engine) {
       return {
         sessionId: live.engineSession.sessionId,
         configOptions: toV2Options(live.configOptions()),
+        ...commands(live),
       };
+    })
+    .onRequest("session/fork", async ({ params, client }) => {
+      // Standard ACP fork (unstable): the engine copies the history (up to
+      // `cursorId`, one of our `history/boundaries` ids, else all of it) to
+      // a new session, which is then attached like a resumed one. Nothing
+      // is re-run and the source doesn't change.
+      checkCwd(params.cwd);
+      const h = engine.history;
+      if (!h) throw acp2.RequestError.methodNotFound("session/fork");
+      const { level, picks } = initialPicks(params.configOptions);
+      const forked = await asInvalidParams(() =>
+        h.fork(params.sessionId, params.cursorId ?? undefined),
+      );
+      const live = await conn.open(
+        client,
+        {
+          cwd: params.cwd,
+          systemPrompt: systemPromptText(params.systemPrompt),
+          mcpServers: mcpSpecs(params.mcpServers),
+          configPicks: picks,
+          ...setupFromMeta(params._meta, engine, false),
+        },
+        level,
+        forked.sessionId,
+      );
+      return {
+        sessionId: live.engineSession.sessionId,
+        configOptions: toV2Options(live.configOptions()),
+        ...commands(live),
+      };
+    })
+    .onRequest("quota/status", async () => {
+      if (!engine.quota) throw acp2.RequestError.methodNotFound("quota/status");
+      return { pools: conn.quota };
     })
     .onRequest("session/resume", async ({ params, client }) => {
       checkCwd(params.cwd);
@@ -866,7 +940,10 @@ function v2App(engine: Engine) {
         sessionId: params.sessionId,
         update: { sessionUpdate: "state_update", state: "idle" },
       });
-      return { configOptions: toV2Options(live.configOptions()) };
+      return {
+        configOptions: toV2Options(live.configOptions()),
+        ...commands(live),
+      };
     })
     .onRequest("session/list", async ({ params }) =>
       conn.listSessions(params.cwd),
