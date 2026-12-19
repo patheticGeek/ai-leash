@@ -1,5 +1,6 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack } from "@astryxdesign/core/Stack";
@@ -35,9 +36,7 @@ function SubAgentDot({ status }: { status: SubAgentTask["status"] }) {
   );
 }
 
-// The side panel's Sub agents tab: the active conversation's sub-agents as
-// compact rows (`List` in a zero-padding section, the List owns the inset).
-export default function SubAgentsTab() {
+function SubAgentsContent() {
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const { tasks, isLoading, error, refetch } =
     useSubAgentsQuery(activeSessionId);
@@ -65,6 +64,7 @@ export default function SubAgentsTab() {
       />
     );
   }
+
   if (tasks.length === 0) {
     return (
       <PanelEmptyState
@@ -137,5 +137,19 @@ export default function SubAgentsTab() {
         );
       })}
     </List>
+  );
+}
+
+// The List owns its inset; the content frame scrolls when the rows overflow.
+export default function SubAgentsTab() {
+  return (
+    <Layout
+      height="fill"
+      content={
+        <LayoutContent padding={0} isScrollable>
+          <SubAgentsContent />
+        </LayoutContent>
+      }
+    />
   );
 }
