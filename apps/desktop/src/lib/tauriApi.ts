@@ -775,6 +775,25 @@ export const api = {
   // `commands.rs`'s `list_dir` doc comment.
   listDir: (checkoutPath: string, path?: string) =>
     invoke<DirEntryInfo[]>("list_dir", { checkoutPath, path }),
+  // The Files tab's edits (`fs_ops.rs`), each scoped to the checkout and
+  // resolving to the new path. A name clash rejects with a message starting
+  // `FS_EXISTS_ERROR`.
+  createFile: (checkoutPath: string, parent: string, name: string) =>
+    invoke<string>("create_file", { checkoutPath, parent, name }),
+  createDir: (checkoutPath: string, parent: string, name: string) =>
+    invoke<string>("create_dir", { checkoutPath, parent, name }),
+  renamePath: (checkoutPath: string, path: string, newName: string) =>
+    invoke<string>("rename_path", { checkoutPath, path, newName }),
+  // `replace`: on a clash, trash what's there and take its place.
+  movePath: (
+    checkoutPath: string,
+    path: string,
+    destDir: string,
+    replace = false,
+  ) => invoke<string>("move_path", { checkoutPath, path, destDir, replace }),
+  // To the OS trash.
+  deletePaths: (checkoutPath: string, paths: string[]) =>
+    invoke<void>("delete_paths", { checkoutPath, paths }),
   // The new-thread screen's "starts with" row — see `context.rs`'s
   // `starting_context`.
   // `null` for a projectless new thread: only the global sources.
@@ -1129,3 +1148,6 @@ export const api = {
     invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
   stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
 };
+
+/** What `fs_ops.rs` prefixes the error of a name clash with. */
+export const FS_EXISTS_ERROR = "already exists";

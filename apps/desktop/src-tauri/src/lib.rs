@@ -15,6 +15,7 @@ mod db;
 mod env;
 mod file_context;
 mod fonts;
+mod fs_ops;
 mod git;
 mod git_diff;
 mod git_status;
@@ -151,6 +152,11 @@ pub fn run() {
             commands::set_view_root,
             commands::get_chats_root,
             commands::list_dir,
+            fs_ops::create_file,
+            fs_ops::create_dir,
+            fs_ops::rename_path,
+            fs_ops::move_path,
+            fs_ops::delete_paths,
             commands::get_starting_context,
             commands::search_files,
             git_status::git_status,

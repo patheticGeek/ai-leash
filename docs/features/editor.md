@@ -20,6 +20,35 @@ build, and version-control folders. It also updates when files are changed by
 the agent, a terminal command, or another program, so newly created or
 modified files appear without requiring you to restart the app.
 
+## Create, rename, move and delete
+
+The Files tab edits the checkout too, one item at a time (the tree has no
+multi-select).
+
+- **New file / New folder:** the buttons beside the search box create at the
+  top level; a folder's right-click menu creates inside it. Type the name in
+  the new row: Enter creates it, Esc cancels. A new file opens in the editor.
+- **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
+  cancels, and leaving the field saves. Open tabs of the file, or of files in
+  a renamed folder, follow the new path.
+- **Delete:** right-click **Delete** or press Delete/Backspace. Items go to
+  the OS trash, never deleted for good. A file goes straight away; a folder
+  asks first. Tabs of deleted files close; one with unsaved edits stays open
+  with a "Deleted from disk" note, and saving writes the file back.
+- **Move:** drag a row onto a folder (or the folder a file sits in) to move
+  it there; drop outside any row for the top level. The target is
+  highlighted. A folder can't go into itself. If the name is taken you're
+  asked whether to **Replace** it (the old one goes to the trash), as in
+  VS Code. Dragging onto the message box still adds an `@` mention.
+
+Search results are read-only: edit from the tree. The list and git status
+refresh through the file watcher.
+
+Under the hood, `fs_ops.rs` has `create_file`, `create_dir`, `rename_path`,
+`move_path` and `delete_paths`. Every path must resolve inside the checkout:
+`..` escapes and symlinks pointing out are refused, the checkout root itself
+is never touched, and a symlink is renamed, moved or deleted as itself.
+
 ## Open and edit a file
 
 When you select a file, it opens in a tab in the side panel. You can:
