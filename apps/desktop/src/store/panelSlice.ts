@@ -24,7 +24,8 @@ export type PanelTabKind =
   | "action"
   | "bgterminal"
   | "sidechat"
-  | "diff";
+  | "diff"
+  | "plan";
 
 // Every tab kind, either area: the panel kinds above plus the chat kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
@@ -54,6 +55,7 @@ const KNOWN_TAB_KINDS = {
   bgterminal: true,
   sidechat: true,
   diff: true,
+  plan: true,
   primary: true,
   subagent: true,
   preview: true,
@@ -192,7 +194,7 @@ export function withProjectChatTab(
   };
 }
 
-type TabState = Pick<
+export type TabState = Pick<
   PanelSlice,
   "panelTabs" | "activePanelTabId" | "chatTabs" | "activeChatTabId"
 >;
@@ -482,6 +484,12 @@ export interface PanelSlice {
   // `line`. For a conversation that isn't on screen, it's added to that
   // conversation's saved tabs, so it's there when it's next opened.
   openAgentFile: (sessionId: string, path: string, line?: number) => void;
+  // A plan proposal waiting on approval (`isPlanTabRequest`): opens (or
+  // brings forward) `sessionId`'s Plan tab, opening its side panel. For a
+  // conversation that isn't on screen, it goes into that conversation's
+  // saved tabs, so the plan is there, and the panel open, when it's next
+  // opened.
+  openPlanTab: (sessionId: string) => void;
   // Both take a tab in either area.
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
@@ -670,6 +678,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       bgterminal: opts?.label ?? "Background terminal",
       sidechat: "Side chat",
       diff: "Diff",
+      plan: "Plan",
     };
     const tab: WorkspaceTab = {
       id,
@@ -733,6 +742,50 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
                 ? panel.panelTabs
                 : [...panel.panelTabs, { id, kind: "file", path, label: name }],
               activePanelTabId: id,
+            } satisfies ConversationPanelState,
+            chat,
+          };
+      if (getConversations().some((c) => c.id === sessionId)) {
+        queueTabStateWrite(sessionId, { ...next.panel, ...next.chat });
+      }
+      return {
+        panelStateByConversation: {
+          ...s.panelStateByConversation,
+          [sessionId]: next.panel,
+        },
+        chatStateByConversation: {
+          ...s.chatStateByConversation,
+          [sessionId]: next.chat,
+        },
+      };
+    });
+  },
+
+  openPlanTab: (sessionId) => {
+    if (get().activeSessionId === sessionId) {
+      get().openPanelTab("plan");
+      return;
+    }
+    const id = panelTabIdFor("plan");
+    set((s) => {
+      const panel = s.panelStateByConversation[sessionId] ?? {
+        panelTabs: [],
+        activePanelTabId: null,
+      };
+      const chat = s.chatStateByConversation[sessionId] ?? {
+        chatTabs: [PRIMARY_CHAT_TAB],
+        activeChatTabId: PRIMARY_TAB_ID,
+      };
+      const next = chat.chatTabs.some((t) => t.id === id)
+        ? { panel, chat: { ...chat, activeChatTabId: id } }
+        : {
+            panel: {
+              ...panel,
+              panelTabs: panel.panelTabs.some((t) => t.id === id)
+                ? panel.panelTabs
+                : [...panel.panelTabs, { id, kind: "plan", label: "Plan" }],
+              activePanelTabId: id,
+              sidePanelOpen: true,
             } satisfies ConversationPanelState,
             chat,
           };

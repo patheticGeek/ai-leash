@@ -1068,8 +1068,13 @@ export const api = {
       mainSessionId,
       sideSessionId,
     }),
-  respondPermission: (id: string, approved: boolean) =>
-    invoke<void>("respond_permission", { id, approved }),
+  // `feedback`: what to change, with a rejected plan.
+  respondPermission: (id: string, approved: boolean, feedback?: string) =>
+    invoke<void>("respond_permission", {
+      id,
+      approved,
+      feedback: feedback?.trim() || null,
+    }),
   // `persist: false` only forces the flag off without touching the saved
   // choice — see `set_permission_mode`'s doc comment in permissions.rs. The
   // bypass flag itself always flips in memory either way.

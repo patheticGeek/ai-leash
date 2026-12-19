@@ -7,6 +7,7 @@ import {
   CircleCheck,
   CircleDot,
   CircleSlash,
+  ClipboardList,
   Eye,
   type LucideIcon,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { useAppStore } from "../../../../store";
 import { CodeBlock } from "../../../../ui/CodeBlock";
 import Markdown from "../../../../ui/Markdown";
 import type { PanelEntry } from "../../chatStreams";
+import { useChatStreamField } from "../../hooks/useChatStream";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
 // module exports no components and this one only components (Fast Refresh).
@@ -39,6 +41,31 @@ export function PreviewFileButton({ path }: { path: string }) {
       onClick={(e) => {
         e.stopPropagation();
         openPreviewTab({ path, sessionId });
+      }}
+    />
+  );
+}
+
+// Opens the chat's Plan tab, on the row of the proposal it shows: the
+// chat's current one (an earlier turn's plan just expands in place). Like
+// Preview, it sits inside the row's own toggle, so its click and keys stop
+// there.
+export function OpenPlanButton({ text }: { text: string }) {
+  const sessionId = useAppStore((s) => s.activeSessionId);
+  const openPlanTab = useAppStore((s) => s.openPlanTab);
+  const current = useChatStreamField(sessionId, "plans")?.proposal;
+  if (!sessionId || current?.text !== text) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      label="Open"
+      tooltip="Open the plan in the side panel"
+      icon={<Icon icon={ClipboardList} size="sm" />}
+      onKeyDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        openPlanTab(sessionId);
       }}
     />
   );

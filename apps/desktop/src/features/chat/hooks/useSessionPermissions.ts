@@ -2,7 +2,11 @@ import { useEffect } from "react";
 import { getConversations } from "../../../data/conversations";
 import { getPreferences } from "../../../data/preferences";
 import { api } from "../../../lib/tauriApi";
-import { permissionForSession, useAppStore } from "../../../store";
+import {
+  permissionsForSession,
+  planRequestFor,
+  useAppStore,
+} from "../../../store";
 import { isOpenSideChat } from "../../../store/panelSlice";
 import type { PermissionMode } from "../../../store/permissionSlice";
 
@@ -56,16 +60,20 @@ export function useSessionPermissions(
   }, [sessionId, agentModes]);
 
   // Resolves to a real request only while this project (or a sub-agent it
-  // spawned) has one pending — see `permissionForSession`. Global listeners
+  // spawned) has one pending — see `permissionForSession` — other than a
+  // plan approval its Plan tab answers (`planRequestFor`). Global listeners
   // that populate `pendingPermissions` live in `LeftBar.tsx`, always mounted
   // regardless of which project is currently open, same pattern as
   // `useGeneratingListener`.
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
-  const resolvePendingPermission = useAppStore(
-    (s) => s.resolvePendingPermission,
+  const planRequestId = useAppStore(
+    (s) => planRequestFor(s, sessionId)?.id ?? null,
   );
+  const answerPermission = useAppStore((s) => s.answerPermission);
   const pendingPermission = sessionId
-    ? permissionForSession(pendingPermissions, sessionId)
+    ? (permissionsForSession(pendingPermissions, sessionId).find(
+        (p) => p.id !== planRequestId,
+      ) ?? null)
     : null;
 
   // Clears the popover immediately (optimistic — no round-trip flicker)
@@ -77,9 +85,8 @@ export function useSessionPermissions(
   async function respondPermission(approved: boolean, requestId?: string) {
     const id = requestId ?? pendingPermission?.id;
     if (!id) return;
-    resolvePendingPermission(id);
     try {
-      await api.respondPermission(id, approved);
+      await answerPermission(id, approved);
     } catch (e) {
       setError(String(e));
     }

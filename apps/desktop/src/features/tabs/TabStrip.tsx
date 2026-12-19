@@ -19,6 +19,7 @@ import {
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
 import {
+  ClipboardList,
   Pencil,
   Play,
   RotateCcw,
@@ -31,7 +32,12 @@ import { useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
-import { tabTitle, useAppStore, type WorkspaceTab } from "../../store";
+import {
+  planRequestFor,
+  tabTitle,
+  useAppStore,
+  type WorkspaceTab,
+} from "../../store";
 import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
@@ -157,6 +163,21 @@ function BgTerminalTabIcon({ terminalId }: { terminalId: string }) {
   );
 }
 
+// The Plan tab's icon: amber while the plan waits on your approval, the
+// colour the sidebar row and the transcript's Plan row use for it.
+function PlanTabIcon() {
+  const waiting = useAppStore(
+    (s) => planRequestFor(s, s.activeSessionId) !== null,
+  );
+  return (
+    <Icon
+      icon={ClipboardList}
+      size="sm"
+      color={waiting ? "warning" : "secondary"}
+    />
+  );
+}
+
 // One tab of the strip: its kind's icon, then its title, then any status.
 // A Tab is a <button>, so a close IconButton can't go inside it (a button in
 // a button is invalid) and one beside it breaks the hover pill and the
@@ -240,6 +261,8 @@ function StripTab({
       <BgTerminalTabIcon terminalId={tab.path} />
     ) : isTerminal ? (
       <TerminalTabIcon tabId={tab.id} />
+    ) : tab.kind === "plan" ? (
+      <PlanTabIcon />
     ) : (
       <Icon icon={tabIcon(tab, isBoard)} size="sm" color="secondary" />
     );

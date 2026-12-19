@@ -6,7 +6,12 @@ import { isToolError } from "../../../../lib/chatEntries";
 import type { Plan } from "../../../../lib/generated/chatEvents";
 import Markdown from "../../../../ui/Markdown";
 import type { PanelEntry } from "../../chatStreams";
-import { PlanDetail, PreviewFileButton, ToolDetail } from "./ToolDetail";
+import {
+  OpenPlanButton,
+  PlanDetail,
+  PreviewFileButton,
+  ToolDetail,
+} from "./ToolDetail";
 
 // How a transcript's thinking and tool entries become rows of Astryx's
 // `ChatToolCalls` (status icon, mono name, target, expandable detail). The
@@ -159,6 +164,9 @@ export function toolCallFor(
             ? "error"
             : "complete",
       errorMessage: approval === "rejected" ? "Rejected" : undefined,
+      // A proposal's full text is the Plan tab's; the row opens it.
+      stats:
+        plan.kind === "text" ? <OpenPlanButton text={plan.text} /> : undefined,
       resultDetail: <PlanDetail plan={plan} />,
     };
   }
