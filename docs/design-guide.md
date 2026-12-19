@@ -336,6 +336,13 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   oldest first by default.
 - Announce the prompt through `useAnnounce` (what is asked, and which keys
   answer it); the card is a labelled `region`.
+- A prompt about something too big for the composer's place (a plan-mode
+  proposal) shows the thing in a side-panel tab (the **Plan** tab) with the
+  same `PromptCard` at the tab's bottom, and leaves the message box alone.
+  The tab opens by itself when the prompt arrives and its icon turns amber
+  while it waits. A refusal that the agent can act on takes the user's
+  words: a third option opens a field for them, where `Enter` sends and
+  `Esc` goes back.
 
 ### Transcript
 
@@ -387,6 +394,12 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   drawer's component, which mounts only while it has items, so a new batch
   starts open; something that must be seen (the attachments' drop target
   during a drag) forces it open through `isCollapsed`.
+- The agent's to-do list (`TodoDrawer`) is the one drawer that starts
+  collapsed: it's there to glance at while the agent works, so its
+  `collapsedSummary` is a live bar (a muted `ListChecks` icon, "2 of 5 done"
+  in primary with tabular numbers, the current item in secondary, cut to
+  one line) and it sits on top of the other drawers. Expanded, it's the
+  same checklist as the transcript's Plan row.
 
 ### Floating controls
 
@@ -433,6 +446,12 @@ gives the file the whole tab and floats its few controls over it:
   — and play the exit before hiding it.
 - When an action reveals something off-screen, bring it into view (opening
   the board's Done column scrolls to it).
+- Something that comes and goes with a value (the pinned to-do list, the
+  Plan tab's approval card and its plan) uses `usePresence`
+  (`hooks/usePresence.ts`): it arrives at `--duration-medium` on
+  `--ease-entrance`, leaves the same way back at `--duration-exit` on
+  `--ease-exit` while still showing its last value, and fades in place
+  under Reduce Motion. Never let it vanish without its exit.
 
 ### Settings
 

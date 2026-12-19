@@ -360,6 +360,7 @@ starts with the current default panel state and width; changing either also
 updates those defaults for conversations without saved panel state.
 
 Anything that opens a tool tab opens the panel again if it's closed:
+a plan arriving for your approval (the Plan tab),
 opening a file from the tree, a file chip in the chat or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
 **Sub agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
@@ -546,6 +547,21 @@ when the agent uses `spawn_sub_agent`. While the list loads it shows
 placeholder rows, and if it can't be loaded the tab says what went wrong and
 offers **Try again**.
 
+### Plan
+
+**Plan** shows the conversation's plan-mode proposal: the plan the agent
+wrote, as Markdown, under a one-line status (waiting for your approval,
+approved or rejected). While the agent waits on it, the approval card sits
+at the bottom of the tab: **Approve**, **Reject** and **Reject with
+feedback**, keyboard-first like a permission prompt (see [Plans and to-do
+lists](./agent-chat.md#plans-and-to-do-lists)). When an agent asks you to
+approve a plan, AI Leash opens this tab by itself (or brings it forward,
+wherever it is) and opens the panel if it's closed; for a conversation
+that isn't on screen, the tab is added to its saved tabs. Its icon is
+amber while the plan waits. Before any plan, it says how one gets here. In
+code it is the `plan` tab kind (`features/plan/PlanTab.tsx`), opened with
+`openPlanTab` in `store/panelSlice.ts`.
+
 ### Actions
 
 **Actions** lists the project's saved commands, one row each, with a status
@@ -559,7 +575,7 @@ keep an eye on it without losing your other terminal sessions. See
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
 the panel: a list with one row each for Files, Terminal, Sub agents, Actions,
-Diff and Side chat, each with a short description and its shortcut. Every tool is
+Diff, Plan and Side chat, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side chat in a
 new thread that hasn't been sent yet). Each Side chat pick opens a new one.
 The Sub agents row shows how many sub-agents are running in this

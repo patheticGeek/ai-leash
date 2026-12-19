@@ -576,7 +576,8 @@ noted; the full comparison is in
   rest) and Full access. Copilot's own Agent and Plan modes are a second
   option (`agent-mode`), which the chat bar doesn't show yet.
 - **Questions** as form questions (`elicitation/create`), **plans** as
-  `plan_update` plus an approval, **compaction**, **sub-agents** as
+  `plan_update` plus an approval (a rejection sends your feedback as
+  `ExitPlanModeResult.feedback`), **compaction**, **sub-agents** as
   `subagent_update`, and **notices** with Copilot's category in
   `_meta["sh.pgd.ai-leash"].infoType`. Copilot's feature-flag line,
   its "Operation cancelled by user" echo and the created-file path line
@@ -658,7 +659,8 @@ What it sends (all standard ACP v2 unless noted; the comparison with
   is remembered for the chat only, never written to Claude Code's
   settings files.
 - **Questions** (`AskUserQuestion`) as one form, **plans** as
-  `plan_update` plus an approval, **sub-agents** as `subagent_update`,
+  `plan_update` plus an approval (a rejection is a deny Claude reads, with
+  your feedback, so it revises the plan), **sub-agents** as `subagent_update`,
   background shells and compaction as notices and compaction entries.
 - **Live shell output.** Claude Code streams none (a Bash call's output
   comes with its result), but a command that runs for about three seconds
@@ -827,10 +829,13 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
   v2 `plan_update` with Markdown text, such as a plan-mode plan) expands to
   its text, and the row says where it stands: "Waiting for approval",
   "Approved" or "Rejected", from the `planApproval` field AI Leash's
-  adapters put in its `_meta`. The approval itself is still asked through
-  the permission prompt. A plan updates its row in place within a turn; a
-  later turn's update starts a new row. `plan_removed` (or an empty v1
-  `plan`) removes this turn's row.
+  adapters put in its `_meta`; the current proposal's row also has an
+  **Open** button for the Plan tab. A plan updates its row in place within
+  a turn; a later turn's update starts a new row. `plan_removed` (or an
+  empty v1 `plan`) removes this turn's row. Besides the rows, the chat keeps
+  its current to-do list and proposal, which are pinned above the message
+  box and shown in the Plan tab (see [Plans and to-do
+  lists](#plans-and-to-do-lists)).
 - **Notices, compaction and sub-agents** (v2) show as Status rows: a
   `notice` as its title and description, a compaction once it finishes or
   fails, and a `subagent_update` when the sub-agent starts and when it goes
@@ -907,6 +912,55 @@ own mode already decided whether to ask (see
 [Tools and permissions](./tools.md#why-permission-prompts-appear)). Stopping a turn sends a cancellation request to the external
 agent as well, and Stop works even while the agent is partway through a
 turn.
+
+## Plans and to-do lists
+
+An agent's plans show in two places besides their transcript rows, one for
+each kind, whichever agent sent them (the frontend renders one plan shape,
+`chat://{id}/plan`):
+
+- **A plan-mode proposal** (a written plan that needs your approval before
+  the agent starts) opens in the side panel's **Plan** tab, which opens by
+  itself (and opens the side panel) when the agent asks you to approve it.
+  The tab shows the plan as Markdown under a one-line status: "Waiting for
+  your approval" in amber, "Approved" in green, "Rejected" in red. While the
+  agent waits, the approval card sits at the tab's bottom, in place of the
+  permission prompt that would otherwise take the message box: **Approve**
+  (`Enter` or `1`), **Reject** (`Esc` or `2`) and **Reject with feedback**
+  (`3`), which opens a field for what should change; there `Enter` sends
+  the feedback with the rejection and `Esc` goes back. The message box stays
+  free while the plan waits. The tab's icon is amber while it waits, and the
+  conversation's sidebar row highlights as for any approval. A plan for a
+  chat that isn't on screen is waiting in its Plan tab when you open it.
+  A rejected plan goes back to the agent, which revises it and asks again;
+  stopping the turn dismisses it.
+- **A to-do list** (a checklist the agent ticks off as it works) is pinned
+  above the message box as one of its drawers, collapsed to a live bar:
+  "2 of 5 done" and the item the agent is on. Click it (or focus it and
+  press `Enter`) to expand the checklist, each item with its status as its
+  icon; it updates in place. It goes away when the agent removes or empties
+  the list, or once every item is finished and the turn has ended.
+
+Each chat has its own: switching chats shows that chat's to-do list and,
+in its own side panel, its plan. Both come back after a restart, from the
+saved `plan` rows (`lib/chatPlans.ts`'s `plansFromMessages`; removing an
+earlier turn's plan writes a removal row for this).
+
+Under the hood, a permission request about a `switch_mode` tool call that
+carries text (the plan, as the request's description or the call's
+content) is a `plan` permission (`PermissionKind::Plan`,
+`acp/permissions.rs`). The frontend's `planRequestFor` routes it to the
+Plan tab (`isPlanTabRequest`: a chat's own request; a sub-agent's, or a
+side chat's, still uses the permission prompt), and
+`addPendingPermission` opens the tab (`openPlanTab`). Approving answers as
+any approval does. Rejecting picks the agent's `reject_once` option, so the
+agent hears "not this plan" rather than a cancelled turn, with your
+feedback under `_meta["sh.pgd.ai-leash"].feedback` on the selected outcome
+(`respond_permission`'s `feedback`). AI Leash's adapters read it through
+`acp-core` (`SessionHost.askPermission`): the Claude adapter adds it to
+the deny message Claude reads ("The user didn't approve this plan. Their
+feedback: …"), the Copilot adapter sends it as the SDK's
+`ExitPlanModeResult.feedback`. Other agents see a plain rejection.
 
 ## Answer an agent's questions
 
