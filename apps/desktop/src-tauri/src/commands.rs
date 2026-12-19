@@ -1,3 +1,4 @@
+use crate::backend::presets;
 use crate::db;
 use crate::state::FsWatcher;
 use crate::state::{blocking, off_main, AppState, ConversationRoot};
@@ -38,9 +39,13 @@ pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
             "claude",
         ),
         (
-            "acp-preset-github-copilot",
+            presets::COPILOT_PRESET_ID,
             "GitHub Copilot",
-            "copilot --acp",
+            // Our adapter runs on the Copilot SDK's own runtime; an
+            // installed `copilot` CLI still says the user has Copilot set
+            // up (and signed in). Settings > Agents can switch it back to
+            // `presets::COPILOT_CLI_COMMAND`.
+            presets::COPILOT_ADAPTER_COMMAND,
             "copilot",
         ),
         (

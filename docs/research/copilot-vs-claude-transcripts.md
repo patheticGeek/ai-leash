@@ -216,14 +216,60 @@ rule, the `rawOutput` fallback, title renames (titles are final at
 `tool_call` time, apart from failures) and `is_turn_end_marker`. They stay
 in `mapping.rs` for `copilot --acp` and other third-party agents.
 
-**Still open for a live run** (not done here: no live Copilot calls in
-this wave):
+**Still open after Wave 5**, and where Wave 6 left each:
 
-- The Settings custom-agent check against the built bin.
-- `Info: <path>` after file creates. The fixtures don't show whether the
-  SDK has an equivalent event.
-- Sub-agent events: events with an `agentId` are dropped until Wave 6
-  (`subagent_update`).
-- `session.info` with `infoType: search_subagent_exploration_guidance`
-  fires near the start of most sessions. It now shows as an info notice;
-  Wave 6 should decide whether to filter it by `infoType`.
+- The Settings custom-agent check against the built bin: the Wave 6 smoke
+  run (below).
+- `Info: <path>` after file creates: the SDK sends it as an ephemeral
+  `session.info` whose category isn't one of the user-facing ones; it is
+  dropped by category (see the table).
+- Sub-agent events: now `subagent_update` plus a child session each.
+- `search_subagent_exploration_guidance`: filtered by its `infoType`.
+
+## Parity with `copilot --acp` (Wave 6)
+
+Wave 6 makes `acp-copilot` the GitHub Copilot preset's default, so it has
+to do everything AI Leash does with `copilot --acp` today. The rows below
+are every capability the desktop uses with Copilot, checked against the
+adapter. "Fixture" means a Vitest replay in `packages/acp-copilot/test`
+(`replay.test.ts`, `parity.test.ts`) through the real acp-core agent;
+"synthetic" marks a stream written in the SDK's typed shapes
+(`session-events.d.ts`) because no probe recorded one.
+
+| Capability | `copilot --acp` today | `acp-copilot` | Verified by |
+| --- | --- | --- | --- |
+| Model picker | `model` option after `session/new` (v1) | `model` from `listModels()` before any session (`session/options`), disabled models left out, premium multiplier added from the selection policy after a turn | Fixture (`models.json`, recorded) |
+| Effort picker | `reasoning_effort` option | `effort` per model; a model whose levels the catalog doesn't list is `unknown` (no picker, picks refused) and one without effort is `unavailable`, kept apart in our `config/preview` | Fixture |
+| Modes | Agent / Plan / Autopilot as the `mode` option | The `mode` picker is the permission level (Ask first / Auto-review / Full access, decision Q9). Copilot's Agent / Plan are a second `mode`-category option, `agent-mode`; Autopilot only with `--autopilot=on` | Fixture (synthetic `session.mode_changed`). **Gap in the desktop**: it shows only the first `mode` option, so Plan can't be picked from the chat bar yet |
+| Permissions | Copilot's option ids; allow-always | Our ids; allow-always only when the SDK can remember it, labelled with its scope | Fixture (`shell-*`, `assisted`) |
+| Denied permission | Turn ends cancelled, plus an "Operation cancelled by user" line | Turn ends `cancelled` with the call closed once as "Rejected"; the `cancellation` info is dropped by category | Fixture |
+| Questions | (none seen over ACP) | `ask_user` → `elicitation/create` form, which the desktop advertises and shows; dismissed for clients without forms | Fixture (`elicitation.json`, recorded) |
+| Plans | Plan text as reply | `exit_plan_mode` → `plan_update` (Markdown) and an approval request; approving never picks autopilot while it's off | Fixture (`plan-mode.json`, recorded) |
+| Terminals / shells | Copilot runs commands itself (no client `terminal/*` in recorded runs) | The same: `bash` output streams as tool output, the result is what the shell printed (plus a non-zero exit code); background shells (`read_bash`, `stop_bash`) are tool calls. AI Leash's own `shell` tool goes through the MCP bridge for both | Fixture (`shell-*`) |
+| MCP tools, incl. AI Leash's bridge | `mcpServers` on `session/new` | stdio and http servers passed to the SDK with every tool allowed; calls titled `server: tool` | Fixture (synthetic, bridge shape from `acp/discovery.rs`) |
+| Attachments | Files as `resource_link`; images not advertised | Files as SDK `file` attachments, embedded text inline; images advertised and sent as `blob` attachments | Fixture |
+| Resume | `session/load` (v1) | `session/resume` (v2) via `resumeSession`, every setting sent again; `session/list` via `listSessions` | Fixture |
+| Cancel | Status line | `abort()`, open calls closed as cancelled, idle `cancelled` | Fixture (`abort-*`, recorded) |
+| Rate limits | Plain error text, no auto-resume | `errorType: "rate_limit"` ends the turn with `{errorKind: "rate_limit", rateLimit}` data, which the desktop's usage-limit banner and auto-resume read; `resetsAt` only when Copilot gives `retryAfterSeconds`, else the banner has no reset time | Fixture (synthetic) |
+| Quota | none | Not sent: `unstable_quota` needs a source the SDK doesn't stream per turn; the multiplier is on the ledger | — (no change) |
+| Sub-agents | Shown as the spawning tool call only | `subagent_update` with a child session each; the desktop shows start and finish as Status rows (it doesn't render child sessions yet) | Fixture (synthetic) |
+| Usage / context | `usage_update` | `usage_update` (context), idle-state token usage, `_sh.pgd.ai-leash/ledger` per model call | Fixture |
+| Compaction | (none seen) | `session.compaction_*` → compaction entries | Fixture (synthetic) |
+| Notices | `Info:` text chunks | `notice` with `infoType` in `_meta["sh.pgd.ai-leash"]`; hidden: `search_subagent_exploration_guidance`, `cancellation`, and any ephemeral info outside the documented user-facing categories (the created-file path) | Fixture |
+| Chat context and AGENTS.md | First-prompt block; Copilot loads AGENTS.md itself | The standard `systemPrompt` setup field (guidance plus AGENTS.md) on every new and resumed session, with `skipCustomInstructions` so they aren't loaded twice; no first-prompt block | Rust test + fixture |
+| Slash commands | `available_commands_update` (`/add-dir`, …) | **Gap**: none are offered | — |
+
+**Gaps, by what closes them:**
+
+- **Slash commands.** The SDK lists them (`rpc.commands.list`) and runs
+  them (`rpc.commands.invoke`), but an invocation returns one of eight
+  result kinds (text, a prompt for the agent, a model change, a dialog, …)
+  that no probe has exercised. Needs a probe, then a mapping to
+  `available_commands_update` and a prompt-side dispatch.
+- **Plan mode in the chat bar.** The adapter offers it; the desktop needs
+  a picker for a second `mode` option (a UI change, so a layout decision).
+- **Sub-agent detail.** The adapter sends each sub-agent's work on its own
+  child session; the desktop drops updates for sessions other than its own.
+- **Rate-limit reset time** when Copilot doesn't say when to retry: the
+  banner then can't arm an auto-resume. Copilot's `errorCode` names the
+  limit (`user_weekly_rate_limited`, …) but not when it lifts.

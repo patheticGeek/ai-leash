@@ -23,6 +23,7 @@ import {
   Cloud,
   KeyRound,
   Link,
+  Package,
   Server,
   SlidersHorizontal,
   SquareTerminal,
@@ -30,6 +31,9 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
+  COPILOT_ADAPTER_COMMAND,
+  COPILOT_CLI_COMMAND,
+  COPILOT_PRESET_ID,
   deleteBackend,
   saveBackend,
   useBackends,
@@ -495,6 +499,36 @@ export default function AgentsSettingsTab({
             "Claude Code",
           )}
         />,
+        ...(id === COPILOT_PRESET_ID ||
+        [COPILOT_ADAPTER_COMMAND, COPILOT_CLI_COMMAND].includes(
+          acpForm.launchCommand.trim(),
+        )
+          ? [
+              <FieldRow
+                key="copilotAdapter"
+                title="Use AI Leash's Copilot adapter"
+                icon={Package}
+                description={`On: AI Leash's own adapter, built on the GitHub Copilot SDK (${COPILOT_ADAPTER_COMMAND}). Off: Copilot CLI's own ACP server (${COPILOT_CLI_COMMAND}).`}
+                input={
+                  <Switch
+                    label="Use AI Leash's Copilot adapter"
+                    isLabelHidden
+                    value={
+                      acpForm.launchCommand.trim() === COPILOT_ADAPTER_COMMAND
+                    }
+                    onChange={(on) =>
+                      setAcpForm({
+                        ...acpForm,
+                        launchCommand: on
+                          ? COPILOT_ADAPTER_COMMAND
+                          : COPILOT_CLI_COMMAND,
+                      })
+                    }
+                  />
+                }
+              />,
+            ]
+          : []),
         <FieldRow
           key="launchCommand"
           title="Launch command"

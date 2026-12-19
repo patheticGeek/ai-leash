@@ -1,29 +1,51 @@
 export { createAgent, toPromptParts } from "./agent.js";
+export {
+  permissionLevelOption,
+  toV1Options,
+  toV2Options,
+} from "./config.js";
 export type {
   BillingUnit,
+  ConfigPreview,
+  ConfigSelect,
+  ElicitationAnswer,
+  ElicitationAsk,
   Engine,
+  EngineHistory,
   EngineSession,
+  HistoryBoundary,
+  HistoryEntry,
   LeashEvent,
   McpServerSpec,
   ModelCallUsage,
   PermissionAsk,
   PermissionDecision,
+  PlanEntry,
   PromptPart,
   SessionHost,
   SessionSetup,
+  SessionSummary,
+  SettingAvailability,
   StopReason,
+  SubagentEvent,
   ToolEndStatus,
   ToolKind,
   ToolOutput,
   TurnEnd,
 } from "./engine.js";
+export { InvalidParamsError } from "./engine.js";
 export {
+  CONFIG_PREVIEW_METHOD,
   clientSupports,
   EXT_NAMESPACE,
   EXT_VERSION,
   extensionAdvertisement,
   extMethod,
+  HISTORY_BOUNDARIES_METHOD,
+  HISTORY_FORK_METHOD,
   LEDGER_NOTIFICATION,
+  type SessionSetupMeta,
+  setupMeta,
 } from "./extension.js";
 export { SessionMapper } from "./mapping.js";
 export {

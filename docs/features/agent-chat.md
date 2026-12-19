@@ -405,7 +405,12 @@ agent without learning a different chat interface.
 The agent backend settings include ready-to-use entries for:
 
 - **Claude Code**, which uses your existing Claude Code sign-in.
-- **GitHub Copilot**, which uses your existing Copilot CLI sign-in.
+- **GitHub Copilot**, which uses your existing Copilot CLI sign-in. It runs
+  AI Leash's own Copilot adapter, `npx -y @ai-leash/acp-copilot@<version>`
+  (pinned, never `@latest`), built on the GitHub Copilot SDK. Editing the
+  agent in Settings → Agents shows **Use AI Leash's Copilot adapter**;
+  turning it off runs Copilot CLI's own ACP server, `copilot --acp`,
+  instead. See [AI Leash's Copilot adapter](#ai-leashs-copilot-adapter).
 
 The corresponding command-line program must be installed and authenticated
 on your computer. You can also add another ACP-compatible agent in Settings
@@ -445,8 +450,65 @@ Every time an external agent connects, new session or resumed, the first
 message it gets starts with a short block from AI Leash describing the chat
 (for a task chat, the task and whether it has its own worktree, say) and naming the
 built-in guides. Later messages on the same connection don't repeat it, and
-it isn't added to the transcript. See [What the agent is told about its
+it isn't added to the transcript. An agent that advertises ACP's
+`systemPrompt` setup field gets this in its system prompt instead. See [What the agent is told about its
 chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat).
+
+#### AI Leash's Copilot adapter
+
+`packages/acp-copilot` (`@ai-leash/acp-copilot`, on `packages/acp-core`)
+is an ACP agent for GitHub Copilot built on `@microsoft/copilot-sdk`. It
+speaks v2 (and v1 to v1 clients) and is the GitHub Copilot preset's
+default (`backend/presets.rs`; `data/backends.ts` mirrors it for the
+legacy-settings import). For local development, point a custom ACP agent
+at `node packages/acp-copilot/dist/bin.js` after `pnpm build`.
+
+**Existing setups.** At startup, a saved GitHub Copilot preset whose
+command is still exactly `copilot --acp` switches to the adapter, once
+(`backend::registry::migrate_saved_registry`, recorded as
+`appliedMigrations` in `backends.json`, so switching it back sticks). A
+first launch, an edited preset command and any other agent running
+`copilot --acp` are left alone. Each chat's stored Copilot session is
+copied to the new command, so the chat tries to resume the same session
+(both read `~/.copilot/session-state`); if Copilot refuses it, the chat
+starts a new session the usual way.
+
+What it sends that `copilot --acp` doesn't (all standard ACP v2 unless
+noted; the full comparison is in
+`docs/research/copilot-vs-claude-transcripts.md`):
+
+- **Options before the session**: the model list (from Copilot's catalog)
+  and each model's effort levels answer `session/options`. A model whose
+  effort levels Copilot doesn't publish gets no effort picker until a
+  session runs, rather than a guess.
+- **Permission levels** as the `mode` picker: Ask first, Auto-review (a
+  safety check approves what it judges low-risk and asks you about the
+  rest) and Full access. Copilot's own Agent and Plan modes are a second
+  option (`agent-mode`), which the chat bar doesn't show yet.
+- **Questions** as form questions (`elicitation/create`), **plans** as
+  `plan_update` plus an approval, **compaction**, **sub-agents** as
+  `subagent_update`, and **notices** with Copilot's category in
+  `_meta["sh.pgd.ai-leash"].infoType`. Copilot's feature-flag line,
+  its "Operation cancelled by user" echo and the created-file path line
+  are left out.
+- **A denied permission** ends the turn as cancelled, with the call closed
+  once as rejected.
+- **Usage limits** end the turn with `errorKind: "rate_limit"` error data,
+  which drives the usage-limit banner (with a reset time only when Copilot
+  says when to retry).
+- **Images** as attachments, and the chat context and `AGENTS.md` in the
+  system prompt (see [What the agent is told about its
+  chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
+
+Not there yet: Copilot's slash commands aren't offered.
+
+**Launch settings.** Every default is passed explicitly at launch and can
+be changed with a flag on the command (`--memory=on`, `--autopilot=on`,
+`--infinite-sessions=off`, `--compaction-threshold=0.7`,
+`--buffer-exhaustion-threshold=0.9`, `--ask-user=off`). Copilot's own
+memory is off (AI Leash's memory is the one agents use), autopilot is off,
+and infinite sessions use the SDK's documented thresholds (0.80 and 0.95);
+`packages/acp-copilot/src/settings.ts` names the source of each.
 
 #### Protocol versions
 

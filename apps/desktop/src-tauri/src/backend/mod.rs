@@ -12,6 +12,7 @@
 //! native agent loop, `execute_tool` and `spawn_sub_agent`.
 
 mod native;
+pub mod presets;
 pub mod registry;
 mod secrets;
 pub mod session;

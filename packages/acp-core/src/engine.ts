@@ -1,6 +1,16 @@
 import type { PermissionLevel } from "./permission-levels.js";
 
 /**
+ * Thrown by an engine when the client asked for something it can't do (an
+ * unknown model, an effort the model lacks): the client gets an
+ * invalid-params error with this message. Any other error is an internal
+ * error, with its message.
+ */
+export class InvalidParamsError extends Error {
+  override readonly name = "InvalidParamsError";
+}
+
+/**
  * The contract between acp-core and a vendor engine (Copilot, Claude, …).
  * acp-core owns ACP: protocol versions, ids, message boundaries, the
  * permission option and our extension. An engine owns its SDK and turns its
@@ -20,8 +30,123 @@ export interface Engine {
     setup: SessionSetup,
     host: SessionHost,
   ): Promise<EngineSession>;
+  /**
+   * Sessions the vendor knows about, newest first, for ACP `session/list`.
+   * `cwd` filters to sessions started in that directory.
+   */
+  listSessions?(filter: { cwd?: string }): Promise<SessionSummary[]>;
+  /**
+   * The engine's own config options (model, effort, …) a new session in
+   * `cwd` would start with, for ACP `session/options`. Must not create a
+   * session or touch any history: clients call it before `session/new`.
+   */
+  sessionOptions?(cwd: string): Promise<ConfigSelect[]>;
+  /**
+   * What a new session would offer if it started with `picks` (configId →
+   * value), without creating one: the prospective-config preview behind
+   * our extension's `config/preview`. Same no-session rule as
+   * `sessionOptions`.
+   */
+  previewConfig?(
+    cwd: string,
+    picks: Record<string, string>,
+  ): Promise<ConfigPreview>;
+  /**
+   * Experimental (our extension, `history/*`): the points a session can be
+   * forked at, and forking at one. Nothing is re-run: a fork copies the
+   * conversation up to the boundary.
+   */
+  history?: EngineHistory;
+  /**
+   * Whether prompts may carry images: acp-core then advertises the ACP
+   * `image` prompt capability and passes `image` parts on.
+   */
+  readonly images?: boolean;
   /** Release the SDK (called when the process shuts down). */
   dispose?(): Promise<void>;
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  cwd: string;
+  title?: string;
+  /** ISO 8601. */
+  updatedAt?: string;
+}
+
+/**
+ * A select config option, protocol-neutral (acp-core turns it into v1's
+ * `id` or v2's `configId` shape). `meta` goes out under our namespace in
+ * the option's `_meta`.
+ */
+export interface ConfigSelect {
+  id: string;
+  name: string;
+  description?: string;
+  /** ACP category: `model`, `thought_level`, `mode`, … */
+  category?: string;
+  currentValue: string;
+  options: {
+    value: string;
+    name: string;
+    description?: string;
+    meta?: Record<string, unknown>;
+  }[];
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Whether a setting exists for the prospective session. `unavailable`: the
+ * vendor says it has none (a model without reasoning effort). `unknown`:
+ * the vendor's catalog doesn't say, so it is only known once a real
+ * session runs. Never guessed either way.
+ */
+export type SettingAvailability = "available" | "unavailable" | "unknown";
+
+export interface ConfigPreview {
+  /** The options the session would start with, after the picks. */
+  options: ConfigSelect[];
+  /** Per setting the engine knows of (by config id). */
+  availability: Record<string, SettingAvailability>;
+  /** Picks the engine can't apply (unknown option or value), with why. */
+  rejected: { id: string; value: string; reason: string }[];
+}
+
+/** A point in a session's history a fork can start from. */
+export interface HistoryBoundary {
+  /** Opaque id, minted by the engine (`cp:<event id>` for Copilot). */
+  cursorId: string;
+  /** The user message this boundary sits before. */
+  messageId?: string;
+  /** A short excerpt of that message, for display. */
+  excerpt: string;
+}
+
+/**
+ * One turn of history to seed a new session with, vendor-neutral. Tool
+ * calls are history only: they are never run again.
+ */
+export type HistoryEntry =
+  | { role: "user"; text: string }
+  | {
+      role: "assistant";
+      text: string;
+      toolCalls?: {
+        id: string;
+        name: string;
+        arguments?: unknown;
+        result: { success: boolean; text: string };
+      }[];
+    };
+
+export interface EngineHistory {
+  /** Fork points of a session, oldest first. */
+  boundaries(sessionId: string): Promise<HistoryBoundary[]>;
+  /**
+   * A new session with the history before `cursorId` (all of it when
+   * omitted). Returns the new session's id; resume it to use it.
+   */
+  fork(sessionId: string, cursorId?: string): Promise<{ sessionId: string }>;
 }
 
 export interface SessionSetup {
@@ -36,6 +161,24 @@ export interface SessionSetup {
   permissionLevel: PermissionLevel;
   /** MCP servers the client wants the agent to use (e.g. AI Leash's bridge). */
   mcpServers: McpServerSpec[];
+  /**
+   * The client's initial picks for the engine's own config options
+   * (configId → value), from `session/new`'s `configOptions`. The
+   * permission level is taken out first. Engines reject picks they can't
+   * apply rather than ignoring them.
+   */
+  configPicks?: Record<string, string>;
+  /**
+   * The client says `systemPrompt` already carries the project's
+   * instruction files (our extension's `systemPrompt.includes`), so the
+   * engine should not load its own copy of them.
+   */
+  projectInstructionsInPrompt?: boolean;
+  /**
+   * Experimental (our extension): history to seed a new session with
+   * before its first prompt. Never re-run.
+   */
+  seedHistory?: HistoryEntry[];
 }
 
 export type McpServerSpec =
@@ -59,7 +202,39 @@ export interface SessionHost {
   emit(event: LeashEvent): void;
   /** Ask the user. Never resolves to an approval the user didn't give. */
   requestPermission(ask: PermissionAsk): Promise<PermissionDecision>;
+  /** Ask the user to fill in a form (ACP `elicitation/create`). */
+  elicit(ask: ElicitationAsk): Promise<ElicitationAnswer>;
+  /**
+   * The engine's config options changed on its own (a catalog refresh, a
+   * model switch that drops effort): acp-core sends a full
+   * `config_option_update` snapshot.
+   */
+  configChanged(): void;
 }
+
+/**
+ * A form question. The schema is ACP's restricted JSON Schema: an object of
+ * `string` (optionally `enum`/`oneOf`), `number`, `integer`, `boolean` and
+ * `array` (multi-select of `enum`/`anyOf`) properties.
+ */
+export interface ElicitationAsk {
+  message: string;
+  requestedSchema: {
+    type: "object";
+    title?: string;
+    description?: string;
+    properties: Record<string, Record<string, unknown>>;
+    required?: string[];
+  };
+  toolCallId?: string;
+}
+
+export type ElicitationAnswer =
+  | { action: "accept"; content: Record<string, unknown> }
+  /** The user chose not to answer (ACP "decline"). */
+  | { action: "decline" }
+  /** The question was dismissed (the user, a cancelled turn, an error). */
+  | { action: "cancel" };
 
 export interface EngineSession {
   /** The session id clients use; engines reuse their vendor's id. */
@@ -74,6 +249,13 @@ export interface EngineSession {
   /** Stop the running turn; `done` then resolves with `cancelled`. */
   cancel(): Promise<void>;
   setPermissionLevel(level: PermissionLevel): Promise<void>;
+  /** The engine's own config options as they are now (model, effort, …). */
+  configOptions?(): ConfigSelect[];
+  /**
+   * Change one of the engine's own options. Throws for an unknown option
+   * or value; the client then gets an invalid-params error.
+   */
+  setConfigOption?(id: string, value: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -86,7 +268,17 @@ export type StopReason =
 
 export type TurnEnd =
   | { stopReason: StopReason }
-  | { stopReason: "error"; message: string };
+  | {
+      stopReason: "error";
+      message: string;
+      /**
+       * JSON-RPC error `data` for the client. A usage limit goes as
+       * `{errorKind: "rate_limit", rateLimit?: {rateLimitType?, resetsAt?}}`
+       * (`resetsAt` in Unix seconds), the shape ACP clients such as AI Leash
+       * already read from Claude Code's adapter.
+       */
+      data?: Record<string, unknown>;
+    };
 
 /** A prompt, already reduced from ACP content blocks. */
 export type PromptPart =
@@ -94,7 +286,12 @@ export type PromptPart =
   /** A file the user referenced (ACP `resource_link` with a `file:` URI). */
   | { type: "file"; path: string; name?: string }
   /** Text the client embedded (ACP `resource` with text contents). */
-  | { type: "embedded"; uri: string; text: string };
+  | { type: "embedded"; uri: string; text: string }
+  /**
+   * An image (ACP `image` block, base64). Only sent by clients when the
+   * engine sets `images`, since that is what acp-core advertises.
+   */
+  | { type: "image"; data: string; mimeType: string; uri?: string };
 
 export type ToolKind =
   | "read"
@@ -197,7 +394,65 @@ export type LeashEvent =
       severity: "info" | "warning" | "error";
       title: string;
       description?: string;
-    };
+      /** Sent under our namespace in the notice's `_meta` (e.g. the vendor's category). */
+      meta?: Record<string, unknown>;
+    }
+  /**
+   * The agent's plan, whole each time (ACP v2 `plan_update`). Either a
+   * checklist or a Markdown document.
+   */
+  | {
+      type: "plan";
+      planId: string;
+      entries?: PlanEntry[];
+      markdown?: string;
+    }
+  /** The conversation was (or is being) compacted. */
+  | {
+      type: "compaction";
+      compactionId: string;
+      status: "in_progress" | "completed" | "failed";
+      summary?: string;
+      error?: string;
+    }
+  /**
+   * A sub-agent the turn started or that changed state. `subagentId` is the
+   * engine's stable id for it; acp-core turns it into a child session.
+   */
+  | {
+      type: "subagent";
+      subagentId: string;
+      title?: string;
+      description?: string;
+      state: "running" | "idle";
+      /** With `idle`: how its work ended. */
+      stopReason?: StopReason | "error";
+      error?: string;
+    }
+  /** Something a sub-agent did, shown in its own child session. */
+  | { type: "subagent_event"; subagentId: string; event: SubagentEvent };
+
+/** What a sub-agent's child session can show. */
+export type SubagentEvent = Extract<
+  LeashEvent,
+  {
+    type:
+      | "text"
+      | "thinking"
+      | "tool_start"
+      | "tool_progress"
+      | "tool_output"
+      | "tool_end"
+      | "notice";
+  }
+>;
+
+export interface PlanEntry {
+  content: string;
+  status: "pending" | "in_progress" | "completed" | "cancelled";
+  /** Required by ACP; engines without priorities send items as Markdown instead. */
+  priority: "high" | "medium" | "low";
+}
 
 /** A permission question, protocol-neutral. */
 export interface PermissionAsk {

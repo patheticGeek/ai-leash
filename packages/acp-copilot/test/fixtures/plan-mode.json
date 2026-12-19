@@ -1,0 +1,2203 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-12-plan-mode-2026-12-18T05-19-39-413Z (s, per-message agentMode plan), turn [0]; scrubbed: paths, noise events dropped; long strings cut to 300 chars (plan text kept whole)",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "Plan mode: the model writes a plan, calls exit_plan_mode; the probe approved with selectedAction interactive and the turn ended. The replay calls onExitPlanModeRequest at exit_plan_mode.requested.",
+  "turns": [
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "content": "Plan how to add a file CHANGELOG.md with three bullet entries to this project. Write the plan, then call exit_plan_mode to present it. Do not create CHANGELOG.md yet.",
+          "hasSubmittedTask": true,
+          "messageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "supportedNativeDocumentMimeTypes": [],
+          "agentMode": "plan",
+          "delivery": "idle",
+          "turnId": "0",
+          "parentAgentTaskId": "825c64dd-8d12-47eb-a0e1-d3651685046c",
+          "responsesReasoning": {
+            "model": "gpt-6-luna",
+            "initialEffort": "medium",
+            "effort": "medium"
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 17782,
+          "messagesLength": 5,
+          "systemTokens": 8822,
+          "conversationTokens": 130,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": true
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 16360,
+          "outputTokens": 627,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 16357,
+          "reasoningTokens": 468,
+          "cost": 1,
+          "duration": 7062,
+          "timeToFirstTokenMs": 5839.745863,
+          "outputTtftMs": 5839.746684,
+          "cacheExpiresAt": "2026-12-18T05:49:44.714Z",
+          "interTokenLatencyMs": 12.183521527472529,
+          "initiator": "user",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 82996,
+          "requestBodyWireBytes": 82996,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "27acdc3b-8a7e-4ac7-b85e-0299d5e02622",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "74b4baaa-0456-4a06-ad31-701a79c55d2e",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 0,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 2,
+          "toolCounts": {
+            "bash": 2
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 1,
+            "usageId": "JvLvKI/menWEbOY/DDnswKT5EZvpWNM6wF2Ex5/lbbMa3qzyItVGjjU+TSvBAy4qRScqjA4xON6cjurDxAo+8eHo4TOonvLyv1D41yT2jXMQoRVwj13a8L3ISl3dP1Itypzw5LjGZ+HbxQ6hCMm8i6SII6OCLUJzw0P0IdYwz9vEeDi4XsscuuwXL5LzDUX9sgYLgZy6o9jzEXt1b1wuogPlPuJ0CkD5mMGjrG41wj10dAqtTQ/5+3BbMXqX747sxu3Cqu1Jo//kT4s0MLKYzZvJNQhtn3DVeU3Fox9qHJP0\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "f0057c09-28d0-40f1-b812-2b0e8f860cbe",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+              "name": "bash",
+              "arguments": {
+                "command": "git -C /home/user/Projects/ai-leash status --short && git -C /home/user/Projects/ai-leash log -3 --oneline",
+                "description": "Check repository changes and recent history"
+              },
+              "type": "function",
+              "intentionSummary": "Check repository changes and recent history",
+              "toolTitle": "Running command"
+            },
+            {
+              "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+              "name": "bash",
+              "arguments": {
+                "command": "if test -f /home/user/Projects/ai-leash/CHANGELOG.md; then printf 'CHANGELOG exists\\n'; else printf 'CHANGELOG absent\\n'; fi; ls -1 /home/user/Projects/ai-leash | head -40",
+                "description": "Check changelog and project root conventions"
+              },
+              "type": "function",
+              "intentionSummary": "Check changelog and project root conventions",
+              "toolTitle": "Running command"
+            }
+          ],
+          "turnId": "0",
+          "reasoningText": "**Considering project entries**\n\nI could ask for exact entries, but the instructions suggest confirming assumptions first. It might be more effective to propose entries based on recent project changes. I should inspect the top-level repo and its status, maybe check the last three commits while consi\u2026",
+          "outputTokens": 627,
+          "rte": true,
+          "reasoningBlocks": {
+            "provider": "openai-responses",
+            "blocks": [
+              {
+                "content": [],
+                "encrypted_content": "Z4o77/qJyiqE/U39Vxx6olz174L7u8jxu7f0p7KU6QeRmrI7/ybv/jfnpIacdET4gIY8Bu6Q7TbNNDSYMA69dq1zyT4aHOntyzNqgkOyyDYNTEgpTVMtCnMSJlkyaSEMEEwX6N9Y0SNjzG61RP9/ttzXRFh6diJ8oj5WEyLP8WnuqMOhv7P60c7ZcExdIwIqlu2X4THLxAVJL9LFg3BaRirzqUxwqD7RChSF34jwgsCkINxqHUehbj57FGtZz70jhZyqh0mHhmcLj0J772W7gj5IpOEy8ifDs03421Agmicg\u2026",
+                "id": "3vyXNqPKOrHWYfVCII65QOHcUoBONQXNbOUCeqFhNrWExFMJXM7wnetSzBObs7lY+EkG7TdybR4YddtCYD5vJEstRDXYaLVbzi+CE2fdWbnBaDCT/PQUZGgs/eLefgY1PvQtNAmSBx6mZTT9NrTGQw0xmjTX2wLh2pFGM6Ut/GbUFphrTi7cDy4vdMfuEwpYGDtvEeb90b9k9Ci1FGWkk5QxGJ7QmPvn49mvroBOzJzk0NZn+JJYrORKz3RQMGBJaT0tZfn6LeQdw+GjSGBQ7527kSyFzlLYyHD8QOTwKMBA\u2026",
+                "summary": [
+                  {
+                    "text": "**Considering project entries**\n\nI could ask for exact entries, but the instructions suggest confirming assumptions first. It might be more effective to propose entries based on recent project changes. I should inspect the top-level repo and its status, maybe check the last three commits while consi\u2026",
+                    "type": "summary_text"
+                  }
+                ],
+                "type": "reasoning"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "assistant.reasoning",
+        "data": {
+          "reasoningId": "483df6dc-e7d7-459d-b603-4441b1883f36",
+          "content": "**Considering project entries**\n\nI could ask for exact entries, but the instructions suggest confirming assumptions first. It might be more effective to propose entries based on recent project changes. I should inspect the top-level repo and its status, maybe check the last three commits while consi\u2026",
+          "rte": true,
+          "turnId": "0",
+          "model": "gpt-6-luna",
+          "isByok": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "toolName": "bash",
+          "arguments": {
+            "command": "git -C /home/user/Projects/ai-leash status --short && git -C /home/user/Projects/ai-leash log -3 --oneline",
+            "description": "Check repository changes and recent history"
+          },
+          "turnId": "0",
+          "model": "gpt-6-luna",
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": ["/home/user/Projects/ai-leash", "status", "log"],
+            "hasWriteFileRedirection": false
+          }
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+          "toolName": "bash",
+          "arguments": {
+            "command": "if test -f /home/user/Projects/ai-leash/CHANGELOG.md; then printf 'CHANGELOG exists\\n'; else printf 'CHANGELOG absent\\n'; fi; ls -1 /home/user/Projects/ai-leash | head -40",
+            "description": "Check changelog and project root conventions"
+          },
+          "turnId": "0",
+          "model": "gpt-6-luna",
+          "toolTitle": "Running command",
+          "shellToolInfo": {
+            "possiblePaths": [
+              "/home/user/Projects/ai-leash/CHANGELOG.md",
+              "/home/user/Projects/ai-leash"
+            ],
+            "hasWriteFileRedirection": false
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "bad690bb-ee03-47a4-b84c-4959a3d34593",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+            "fullCommandText": "git -C /home/user/Projects/ai-leash status --short && git -C /home/user/Projects/ai-leash log -3 --oneline",
+            "shellType": "bash",
+            "intention": "Check repository changes and recent history",
+            "commands": [
+              {
+                "identifier": "git status",
+                "readOnly": false,
+                "allowMatchIdentifier": "git -C"
+              },
+              {
+                "identifier": "git log",
+                "readOnly": false,
+                "allowMatchIdentifier": "git -C"
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "git status",
+                "fullCommandText": "git -C /home/user/Projects/ai-leash status --short",
+                "allowMatchIdentifier": "git -C",
+                "staticTokens": [
+                  "git",
+                  "-C",
+                  "/home/user/Projects/ai-leash",
+                  "status",
+                  "--short"
+                ],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "git log",
+                "fullCommandText": "git -C /home/user/Projects/ai-leash log -3 --oneline",
+                "allowMatchIdentifier": "git -C",
+                "staticTokens": [
+                  "git",
+                  "-C",
+                  "/home/user/Projects/ai-leash",
+                  "log",
+                  "-3",
+                  "--oneline"
+                ],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": ["/home/user/Projects/ai-leash", "status", "log"],
+            "canOfferSessionApproval": true,
+            "hasWriteFileRedirection": false,
+            "possibleUrls": []
+          },
+          "promptRequest": {
+            "kind": "path",
+            "accessKind": "shell",
+            "paths": ["/home/user/Projects/ai-leash"],
+            "fullCommandText": "git -C /home/user/Projects/ai-leash status --short && git -C /home/user/Projects/ai-leash log -3 --oneline",
+            "intention": "Check repository changes and recent history",
+            "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "agentMode": "plan",
+          "permissionMode": "manual",
+          "ownerSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03"
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "5770cacb-c592-4fb0-819e-cdbe5fc6a217",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+            "fullCommandText": "if test -f /home/user/Projects/ai-leash/CHANGELOG.md; then printf 'CHANGELOG exists\\n'; else printf 'CHANGELOG absent\\n'; fi; ls -1 /home/user/Projects/ai-leash | head -40",
+            "shellType": "bash",
+            "intention": "Check changelog and project root conventions",
+            "commands": [
+              {
+                "identifier": "test",
+                "readOnly": false,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "printf",
+                "readOnly": false,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "ls",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "head",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "test",
+                "fullCommandText": "test -f /home/user/Projects/ai-leash/CHANGELOG.md",
+                "allowMatchIdentifier": null,
+                "staticTokens": [
+                  "test",
+                  "-f",
+                  "/home/user/Projects/ai-leash/CHANGELOG.md"
+                ],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "printf",
+                "fullCommandText": "printf 'CHANGELOG exists\\n'",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["printf", "CHANGELOG exists\\n"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "printf",
+                "fullCommandText": "printf 'CHANGELOG absent\\n'",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["printf", "CHANGELOG absent\\n"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "ls",
+                "fullCommandText": "ls -1 /home/user/Projects/ai-leash",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["ls", "-1", "/home/user/Projects/ai-leash"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "head",
+                "fullCommandText": "head -40",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["head", "-40"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": [
+              "/home/user/Projects/ai-leash/CHANGELOG.md",
+              "/home/user/Projects/ai-leash"
+            ],
+            "canOfferSessionApproval": false,
+            "hasWriteFileRedirection": false,
+            "possibleUrls": []
+          },
+          "promptRequest": {
+            "kind": "path",
+            "accessKind": "shell",
+            "paths": [
+              "/home/user/Projects/ai-leash/CHANGELOG.md",
+              "/home/user/Projects/ai-leash"
+            ],
+            "fullCommandText": "if test -f /home/user/Projects/ai-leash/CHANGELOG.md; then printf 'CHANGELOG exists\\n'; else printf 'CHANGELOG absent\\n'; fi; ls -1 /home/user/Projects/ai-leash | head -40",
+            "intention": "Check changelog and project root conventions",
+            "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "agentMode": "plan",
+          "permissionMode": "manual",
+          "ownerSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "bad690bb-ee03-47a4-b84c-4959a3d34593",
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "5770cacb-c592-4fb0-819e-cdbe5fc6a217",
+          "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "42820d88-eb32-475c-ba4c-465730051f07",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+            "fullCommandText": "git -C /home/user/Projects/ai-leash status --short && git -C /home/user/Projects/ai-leash log -3 --oneline",
+            "shellType": "bash",
+            "intention": "Check repository changes and recent history",
+            "commands": [
+              {
+                "identifier": "git status",
+                "readOnly": false,
+                "allowMatchIdentifier": "git -C"
+              },
+              {
+                "identifier": "git log",
+                "readOnly": false,
+                "allowMatchIdentifier": "git -C"
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "git status",
+                "fullCommandText": "git -C /home/user/Projects/ai-leash status --short",
+                "allowMatchIdentifier": "git -C",
+                "staticTokens": [
+                  "git",
+                  "-C",
+                  "/home/user/Projects/ai-leash",
+                  "status",
+                  "--short"
+                ],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "git log",
+                "fullCommandText": "git -C /home/user/Projects/ai-leash log -3 --oneline",
+                "allowMatchIdentifier": "git -C",
+                "staticTokens": [
+                  "git",
+                  "-C",
+                  "/home/user/Projects/ai-leash",
+                  "log",
+                  "-3",
+                  "--oneline"
+                ],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": ["/home/user/Projects/ai-leash", "status", "log"],
+            "canOfferSessionApproval": true,
+            "hasWriteFileRedirection": false,
+            "possibleUrls": []
+          },
+          "promptRequest": {
+            "kind": "commands",
+            "fullCommandText": "git -C /home/user/Projects/ai-leash status --short && git -C /home/user/Projects/ai-leash log -3 --oneline",
+            "intention": "Check repository changes and recent history",
+            "commandIdentifiers": ["git status", "git log"],
+            "canOfferSessionApproval": false,
+            "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "agentMode": "plan",
+          "permissionMode": "manual",
+          "ownerSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03"
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "0b17ee0d-8fc8-411a-8cb7-066de00e0f16",
+          "permissionRequest": {
+            "kind": "shell",
+            "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+            "fullCommandText": "if test -f /home/user/Projects/ai-leash/CHANGELOG.md; then printf 'CHANGELOG exists\\n'; else printf 'CHANGELOG absent\\n'; fi; ls -1 /home/user/Projects/ai-leash | head -40",
+            "shellType": "bash",
+            "intention": "Check changelog and project root conventions",
+            "commands": [
+              {
+                "identifier": "test",
+                "readOnly": false,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "printf",
+                "readOnly": false,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "ls",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              },
+              {
+                "identifier": "head",
+                "readOnly": true,
+                "allowMatchIdentifier": null
+              }
+            ],
+            "hasParseErrors": false,
+            "commandSegments": [
+              {
+                "identifier": "test",
+                "fullCommandText": "test -f /home/user/Projects/ai-leash/CHANGELOG.md",
+                "allowMatchIdentifier": null,
+                "staticTokens": [
+                  "test",
+                  "-f",
+                  "/home/user/Projects/ai-leash/CHANGELOG.md"
+                ],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "printf",
+                "fullCommandText": "printf 'CHANGELOG exists\\n'",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["printf", "CHANGELOG exists\\n"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "printf",
+                "fullCommandText": "printf 'CHANGELOG absent\\n'",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["printf", "CHANGELOG absent\\n"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "ls",
+                "fullCommandText": "ls -1 /home/user/Projects/ai-leash",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["ls", "-1", "/home/user/Projects/ai-leash"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              },
+              {
+                "identifier": "head",
+                "fullCommandText": "head -40",
+                "allowMatchIdentifier": null,
+                "staticTokens": ["head", "-40"],
+                "hasUnboundExecutableContent": false,
+                "workingDirectory": "/workspace"
+              }
+            ],
+            "possiblePaths": [
+              "/home/user/Projects/ai-leash/CHANGELOG.md",
+              "/home/user/Projects/ai-leash"
+            ],
+            "readOnly": true,
+            "canOfferSessionApproval": false,
+            "possibleUrls": [],
+            "hasWriteFileRedirection": false
+          },
+          "promptRequest": {
+            "kind": "commands",
+            "fullCommandText": "if test -f /home/user/Projects/ai-leash/CHANGELOG.md; then printf 'CHANGELOG exists\\n'; else printf 'CHANGELOG absent\\n'; fi; ls -1 /home/user/Projects/ai-leash | head -40",
+            "intention": "Check changelog and project root conventions",
+            "commandIdentifiers": ["test", "printf", "ls", "head"],
+            "canOfferSessionApproval": false,
+            "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+            "readOnly": true
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "agentMode": "plan",
+          "permissionMode": "manual",
+          "ownerSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "42820d88-eb32-475c-ba4c-465730051f07",
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "0b17ee0d-8fc8-411a-8cb7-066de00e0f16",
+          "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+          "stream": "stdout",
+          "text": "CHANGELOG absent\n",
+          "sequence": 0
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+          "stream": "stdout",
+          "text": "AGENTS.md\napps\nbiome.json\ndocs\nlefthook.yml\nLICENSE\nnode_modules\npackage.json\npackages\npackaging\nPLAN.md\nplayground\npnpm-lock.yaml\npnpm-workspace.yaml\nREADME.md\n",
+          "sequence": 1
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_1772c19cf7e54e58870d10eb25df6d90",
+          "model": "gpt-6-luna",
+          "turnId": "0",
+          "rte": true,
+          "shellExecution": {
+            "exitCode": 0
+          },
+          "success": true,
+          "result": {
+            "content": "CHANGELOG absent\nAGENTS.md\napps\nbiome.json\ndocs\nlefthook.yml\nLICENSE\nnode_modules\npackage.json\npackages\npackaging\nPLAN.md\nplayground\npnpm-lock.yaml\npnpm-workspace.yaml\nREADME.md\n<shellId: 1 completed with exit code 0>",
+            "detailedContent": "CHANGELOG absent\nAGENTS.md\napps\nbiome.json\ndocs\nlefthook.yml\nLICENSE\nnode_modules\npackage.json\npackages\npackaging\nPLAN.md\nplayground\npnpm-lock.yaml\npnpm-workspace.yaml\nREADME.md\n<shellId: 1 completed with exit code 0>",
+            "contents": [
+              {
+                "type": "shell_exit",
+                "shellId": "1",
+                "exitCode": 0,
+                "cwd": "/workspace",
+                "outputPreview": "CHANGELOG absent\nAGENTS.md\napps\nbiome.json\ndocs\nlefthook.yml\nLICENSE\nnode_modules\npackage.json\npackages\npackaging\nPLAN.md\nplayground\npnpm-lock.yaml\npnpm-workspace.yaml\nREADME.md\n"
+              }
+            ],
+            "structuredContent": {
+              "shellId": "1"
+            }
+          },
+          "toolTelemetry": {
+            "properties": {
+              "customTimeout": "false",
+              "executionMode": "sync",
+              "detached": "false",
+              "sandboxApplied": "false",
+              "sandboxOptOutRequested": "false"
+            },
+            "metrics": {
+              "commandTimeout": 30000,
+              "context_token_limit": 272000,
+              "context_current_tokens": 17782,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 67
+            }
+          }
+        }
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "stream": "stdout",
+          "text": " M apps/desktop/src-tauri/src/preferences.rs\n M apps/desktop/src/features/chat/ChatPanel.tsx\n M apps/desktop/src/features/chat/components/composer/ChatComposer.tsx\n M apps/desktop/src/features/chat/components/messages/ChatEntryList.tsx\n M apps/desktop/src/features/settings/panels.test.ts\n M apps/des\u2026",
+          "sequence": 0
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "stream": "stdout",
+          "text": "d3b8854 Serve the docs site from ai-leash.pgd.sh (#235)\n",
+          "sequence": 1
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "stream": "stdout",
+          "text": "6bb64ef Rename the docs site to apps/www (#234)\n",
+          "sequence": 2
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.shell_output",
+        "data": {
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "stream": "stdout",
+          "text": "9fb901e Tidy the workspace: root scripts, lefthook, GEMINI.md, ACP research (#232)\n",
+          "sequence": 3
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_7cb7ca15716746639792ee7dd3181fc7",
+          "model": "gpt-6-luna",
+          "turnId": "0",
+          "rte": true,
+          "shellExecution": {
+            "exitCode": 0
+          },
+          "success": true,
+          "result": {
+            "content": " M apps/desktop/src-tauri/src/preferences.rs\n M apps/desktop/src/features/chat/ChatPanel.tsx\n M apps/desktop/src/features/chat/components/composer/ChatComposer.tsx\n M apps/desktop/src/features/chat/components/messages/ChatEntryList.tsx\n M apps/desktop/src/features/settings/panels.test.ts\n M apps/des\u2026",
+            "detailedContent": " M apps/desktop/src-tauri/src/preferences.rs\n M apps/desktop/src/features/chat/ChatPanel.tsx\n M apps/desktop/src/features/chat/components/composer/ChatComposer.tsx\n M apps/desktop/src/features/chat/components/messages/ChatEntryList.tsx\n M apps/desktop/src/features/settings/panels.test.ts\n M apps/des\u2026",
+            "contents": [
+              {
+                "type": "shell_exit",
+                "shellId": "0",
+                "exitCode": 0,
+                "cwd": "/workspace",
+                "outputPreview": " M apps/desktop/src-tauri/src/preferences.rs\n M apps/desktop/src/features/chat/ChatPanel.tsx\n M apps/desktop/src/features/chat/components/composer/ChatComposer.tsx\n M apps/desktop/src/features/chat/components/messages/ChatEntryList.tsx\n M apps/desktop/src/features/settings/panels.test.ts\n M apps/des\u2026"
+              }
+            ],
+            "structuredContent": {
+              "shellId": "0"
+            }
+          },
+          "toolTelemetry": {
+            "properties": {
+              "customTimeout": "false",
+              "executionMode": "sync",
+              "detached": "false",
+              "sandboxApplied": "false",
+              "sandboxOptOutRequested": "false"
+            },
+            "metrics": {
+              "commandTimeout": 30000,
+              "context_token_limit": 272000,
+              "context_current_tokens": 17782,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 340
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 17443,
+          "messagesLength": 8,
+          "systemTokens": 8613,
+          "conversationTokens": 0,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 17414,
+          "outputTokens": 538,
+          "cacheReadTokens": 16357,
+          "cacheWriteTokens": 1054,
+          "reasoningTokens": 489,
+          "cost": 1,
+          "duration": 5774,
+          "timeToFirstTokenMs": 5659.575722,
+          "outputTtftMs": 5659.576333,
+          "cacheExpiresAt": "2026-12-18T05:49:51.855Z",
+          "interTokenLatencyMs": 0.061914676470588265,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 41991,
+          "requestBodyWireBytes": 41991,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "d0ac769f-4799-4a45-96ca-e3357bce734b",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "8fa10798-b26a-444e-bce4-1a851b410204",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 0,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 1,
+          "toolCounts": {
+            "view": 1
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 2,
+            "usageId": "Ixoqipa6dP8Wihs6bwu+Z8SV4texVdzJlTOpN59PQupkxaT7mEpIbZKyCQcGOvmAj2nfbVqwoCrZfmZrM4M4l3EB+dqaw5Y72dVLcC/b1Us/3UPpENY2ztsvrOGL8C4DoNevcj6E8neftfYu1ai2z8GPnX8H1MB9rfFJ21wervQvXBAuxJb0HWJ8AS1rBxpCjNUibsr+2O9QnnhoH2cWCPUjX33bVWV+mZZ/MgggxmSGneATnsYOgSp+Jhjrr3chgK8t2MhMHxJCO7S47WaKl5nxqpv0V3m7cJgXrqBYfgz2\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "78d4aa53-c358-44f4-afa5-6e91474fd536",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+              "name": "view",
+              "arguments": {
+                "path": "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03"
+              },
+              "type": "function",
+              "intentionSummary": "view the file at /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03.",
+              "toolTitle": "Viewing file"
+            }
+          ],
+          "turnId": "1",
+          "outputTokens": 538,
+          "rte": true,
+          "reasoningBlocks": {
+            "provider": "openai-responses",
+            "blocks": [
+              {
+                "content": [],
+                "encrypted_content": "DPkoBT6+CLXPl60Ux2VEoKvo8D5QTcQ5fsMpBJ0J7SkK59jUYnlhEk+mw6l2VrYOOsvc3ksfx36U0pnqOBY8+Itv/Ygd6ZdnpZphNaxUQwInmUmYxYEmmnMrao3QGmIh6TKhfRRW8shm4ugTwR+NMUun816/OuHu4jISbJXc2bt1PIvRTG2v+cjs0E5IWE1KLYBLEXqZFfekmDj1XFfPwv9Z/YVbq2kIX4rrkKEn7iDCEnPksIFVGWIRookQOqaoNyvxBZxXFCdOUuviwBe3SQO/beSimsKg+msHA5z8fMAK\u2026",
+                "id": "GkIcIXkB9WILeGjVTNLBTOQ88MbiEleM0qiL8bGL7t7WFTBztEjhG0G2B0XRoo3URRQRCrq2WpfgkpoV0xcqpYq/uGEKiZeO9golg1qSecaukt61W2HZZdrbg8Ij87UXY2GDRDEaG+7UOm/K8rd6+usoKD5GaMcRR0JfWQI7M6US3aBIb8XKa0PQYV+6XjoQInI80QSPONjG11p3XUqIfYBjLyjH/KCt/RHwTrL0i6FCIdN5sEGd+EEpTTdvW39CBnStANp+0D6VtokYXfirRiAmDgfXm5qc5D9MIP/yU/T8\u2026",
+                "summary": [],
+                "type": "reasoning"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+          "toolName": "view",
+          "arguments": {
+            "path": "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03"
+          },
+          "turnId": "1",
+          "model": "gpt-6-luna",
+          "toolTitle": "Viewing file"
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "e87f9b4e-6739-4fe6-b567-695388a2934f",
+          "permissionRequest": {
+            "kind": "read",
+            "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+            "intention": "List directory: /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03",
+            "path": "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03"
+          },
+          "promptRequest": {
+            "kind": "path",
+            "accessKind": "read",
+            "paths": [
+              "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03"
+            ],
+            "readOnlyDirectories": [
+              "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03"
+            ],
+            "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "agentMode": "plan",
+          "permissionMode": "manual",
+          "ownerSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "e87f9b4e-6739-4fe6-b567-695388a2934f",
+          "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "permission.requested",
+        "data": {
+          "requestId": "739bf33a-32c7-41c3-9417-ac2bb6a5f373",
+          "permissionRequest": {
+            "kind": "read",
+            "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+            "intention": "List directory: /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03",
+            "path": "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03"
+          },
+          "promptRequest": {
+            "kind": "read",
+            "intention": "List directory: /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03",
+            "path": "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03",
+            "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a"
+          },
+          "assistedApprovalAssessment": {
+            "status": "not-run",
+            "reason": "inactive"
+          },
+          "agentMode": "plan",
+          "permissionMode": "manual",
+          "ownerSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03"
+        }
+      },
+      {
+        "type": "permission.completed",
+        "data": {
+          "requestId": "739bf33a-32c7-41c3-9417-ac2bb6a5f373",
+          "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+          "result": {
+            "kind": "approved"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_b429d15a96ea497693b7699f5f23c10a",
+          "model": "gpt-6-luna",
+          "turnId": "1",
+          "rte": true,
+          "success": true,
+          "result": {
+            "content": ".workspace-fork.lock\ncheckpoints\nevents.jsonl\nfiles\ninuse.1049964.hold\ninuse.1049964.lock\nresearch\nworkspace.yaml",
+            "detailedContent": "\ndiff --git a/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03 b/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03\n@@ -1,\u2026"
+          },
+          "toolTelemetry": {
+            "properties": {
+              "command": "view",
+              "options": "{\"truncateBasedOn\":\"tokenCount\",\"truncateStyle\":\"middle\"}",
+              "inputs": "[\"path\",\"command\"]",
+              "resolvedPathAgainstCwd": "false",
+              "fileExtension": "[\"directory\"]",
+              "viewType": "directory"
+            },
+            "restrictedProperties": {},
+            "metrics": {
+              "resultLength": 113,
+              "resultForLlmLength": 113,
+              "context_token_limit": 272000,
+              "context_current_tokens": 17443,
+              "result_token_count": 35
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "2",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 18012,
+          "messagesLength": 10,
+          "systemTokens": 8822,
+          "conversationTokens": 360,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 17997,
+          "outputTokens": 424,
+          "cacheReadTokens": 17411,
+          "cacheWriteTokens": 583,
+          "reasoningTokens": 221,
+          "cost": 1,
+          "duration": 4944,
+          "timeToFirstTokenMs": 2656.976377,
+          "outputTtftMs": 2656.976998,
+          "cacheExpiresAt": "2026-12-18T05:49:57.649Z",
+          "interTokenLatencyMs": 6.21648267039106,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 40530,
+          "requestBodyWireBytes": 40530,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "08cd5f0d-eecc-44a2-a681-5e584e7d8797",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "f7fdc7c0-9969-4e3a-b709-0d9d6a6f0afe",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 0,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 1,
+          "toolCounts": {
+            "apply_patch": 1
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 3,
+            "usageId": "ec65yl0PUR5vut+KG1e6Hj3OEWz4APlcWLSBxk2NUJibYQmntIWwCR1gZQqjfoMeeHGPwefzhGY84KTbR8iUYTxaIRHwdVs6pz6rIR5PicEyg/P1TxdtvYyZgkSYaFsZnOsMIBWROy6aPLpppvxC6AZS9L+sqBwFwEp9azAtuyui+Ih3gwCDRmhWzVGFLHw19JyzAc43Db5nEKzxNno4Bw1Byb3jgMUbvnvrKCVaN8zegGdjLSbeVRnMx320uzK6si8q2IgUmGgo8g+33e4ZceYl6+DtHnLCqHrIJGqaLXUj\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "ffe6c42f-4367-47c7-8a7c-a0671bcf171d",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "custom_call_0dcee0cfeb8b4956860dd43b9194aae5",
+              "name": "apply_patch",
+              "arguments": "*** Begin Patch\n*** Add File: /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md\n+# Plan: Add `CHANGELOG.md`\n+\n+## Problem and approach\n+\n+The project has no root-level `CHANGELOG.md`. Add one with exactly three concise Markdown bullet entries, using the three latest comm\u2026",
+              "type": "custom",
+              "toolTitle": "Applying patch"
+            }
+          ],
+          "turnId": "2",
+          "reasoningText": "**Planning a CHANGELOG**\n\nI'm creating a plan to add a root CHANGELOG file with exactly three bullet points derived from the recent committed project history. The idea is to select entries based on the latest three commits, ensuring I don't include any uncommitted changes. This approach seems reason\u2026",
+          "outputTokens": 424,
+          "rte": true,
+          "serverTools": {
+            "provider": "openai-responses",
+            "rawContentBlocks": [
+              {
+                "type": "custom_tool_call",
+                "call_id": "call_0dcee0cfeb8b4956860dd43b9194aae5",
+                "status": "completed"
+              }
+            ]
+          },
+          "reasoningBlocks": {
+            "provider": "openai-responses",
+            "blocks": [
+              {
+                "content": [],
+                "encrypted_content": "J+upsYf9+qHQU+DTZPy5OSEOXDi2/cyoH1UlXPhjaYGueWvxDJTtn1Iz/SfMinl5hqNnlKR3pzd2ahQiyxpuV7z3jTRJqhVI9kAWwAbwxgr3cXqhaeDcSzrHpNzVqlx7Zv2CZU6M0TbObd50bRujnW8MvwRMkA/jw8ePOFUEoyjQd3c0z70PJ/6seQOwgKQtPJ4AVydr+pEwMz1JmlV8tIjP/1w2i53FfuOGNLaLxUh8zf9LgENL0+WfYqr3rlTbB45mmOViEdWO15pPLQDmKmnQpYsOWebUvqka7sRI75Rp\u2026",
+                "id": "8d0E/fEUDPMAPVPk0hmC198Vc9NzEF03kWQcrBNMs1mbJ+glyE0y8FgsXMu9UtfYnycLTUzv3nE+hMfyRpTKU4+62trEJ7M52IDNVrA512+D+ede5vrZQ9K+AjvB9T5VjfwqUi15/oU+wRbQAPKjozjvq9N8d237ocSaY9hnOEsjJ0Ec8P2TBcLM700G0+QM0BKt1kBkZRdmUAe4mCWEONFpRk76eSfHS3MJpg8agAUqtgttg/59NBHISaEuImEmoXcWrmwHLnCEGC9MqFDjaTnYGdpedAWy1UcZOeZFWOU3\u2026",
+                "summary": [
+                  {
+                    "text": "**Planning a CHANGELOG**\n\nI'm creating a plan to add a root CHANGELOG file with exactly three bullet points derived from the recent committed project history. The idea is to select entries based on the latest three commits, ensuring I don't include any uncommitted changes. This approach seems reason\u2026",
+                    "type": "summary_text"
+                  },
+                  {
+                    "text": "**Considering tool calls**\n\nI'm thinking about whether I can run tool calls in parallel, specifically the apply_patch and SQL tasks. These two seem independent, so it might be feasible. After writing the plan, I\u2019ll need to reflect on the to-dos. It makes sense to apply the patch first, then execute \u2026",
+                    "type": "summary_text"
+                  }
+                ],
+                "type": "reasoning"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "assistant.reasoning",
+        "data": {
+          "reasoningId": "25d0fc46-03f5-4261-9cfb-d33dd8843172",
+          "content": "**Planning a CHANGELOG**\n\nI'm creating a plan to add a root CHANGELOG file with exactly three bullet points derived from the recent committed project history. The idea is to select entries based on the latest three commits, ensuring I don't include any uncommitted changes. This approach seems reason\u2026",
+          "rte": true,
+          "turnId": "2",
+          "model": "gpt-6-luna",
+          "isByok": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "custom_call_0dcee0cfeb8b4956860dd43b9194aae5",
+          "toolName": "apply_patch",
+          "arguments": "*** Begin Patch\n*** Add File: /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md\n+# Plan: Add `CHANGELOG.md`\n+\n+## Problem and approach\n+\n+The project has no root-level `CHANGELOG.md`. Add one with exactly three concise Markdown bullet entries, using the three latest comm\u2026",
+          "turnId": "2",
+          "model": "gpt-6-luna",
+          "toolTitle": "Applying patch"
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "custom_call_0dcee0cfeb8b4956860dd43b9194aae5",
+          "model": "gpt-6-luna",
+          "turnId": "2",
+          "rte": true,
+          "fileEdits": [
+            {
+              "path": "/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md",
+              "kind": "create"
+            }
+          ],
+          "success": true,
+          "result": {
+            "content": "Added 1 file(s): /home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md",
+            "detailedContent": "\ndiff --git a/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md b/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md\ncreate file mode 100644\nindex 0000000..0000000\n--- a/dev/null\n+++ b/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34f\u2026"
+          },
+          "toolTelemetry": {
+            "properties": {
+              "fileExtension": "[\".md\"]",
+              "languageId": "[\"markdown\"]",
+              "codeBlocks": "[{\"fileExt\":\".md\",\"languageId\":\"markdown\",\"linesAdded\":15,\"linesRemoved\":0}]"
+            },
+            "restrictedProperties": {
+              "filePaths": "[\"/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md\"]",
+              "movedFromPaths": "[]",
+              "addedPaths": "[\"/home/user/.copilot/session-state/47309fac-f910-4fe0-9a6f-34facf526a03/plan.md\"]",
+              "deletedPaths": "[]"
+            },
+            "metrics": {
+              "linesAdded": 15,
+              "linesRemoved": 0,
+              "context_token_limit": 272000,
+              "context_current_tokens": 18012,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 40
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "2"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "3",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 18487,
+          "messagesLength": 12,
+          "systemTokens": 8822,
+          "conversationTokens": 835,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 18472,
+          "outputTokens": 131,
+          "cacheReadTokens": 17994,
+          "cacheWriteTokens": 475,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1760,
+          "timeToFirstTokenMs": 1025.027861,
+          "outputTtftMs": 1025.028562,
+          "cacheExpiresAt": "2026-12-18T05:50:02.612Z",
+          "interTokenLatencyMs": 5.787043627118643,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 40508,
+          "requestBodyWireBytes": 40508,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "0ed595cd-b52e-41be-9ba8-e8bb41dbf0ea",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "919dd2e5-b5dc-4403-ade1-f497bfc92126",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 1,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 1,
+          "toolCounts": {
+            "sql": 1
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 4,
+            "usageId": "0Rvcqw0NBth1kjR2rknjfauGAygFtOdKjtSGv8tIjMJY5/lgqDMajS62JmGLzfkYJSd9Ps++KDqJTw+OSf2t0/h6tb44RSvgutgXfdUmdjIJ8FhnA9KrXBQ5EyHKWXLeoTBje/9wsQiqtYTxKkmOjLe3tAsc+jb0PtMzRh+Y0UOhFKCr+75JE0h4XVVlzzI3OD+/qRz9/2zqYKV7CFQ0fR1XcMCtviokqudtO2kgvexeeDmEDN7lz+QDF1Wri598jIBwnE3TtSHF3/aTM8sZblSBp8Ln//iKuehzqunHlqAS\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "574f5567-a1cb-4179-8034-da8d6f3b4665",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "call_9d4e6212b7f94b5e9c97d1ef38a47669",
+              "name": "sql",
+              "arguments": {
+                "description": "Track changelog plan",
+                "query": "INSERT INTO todos (id, title, description) VALUES ('create-changelog', 'Creating project changelog', 'Add a root CHANGELOG.md containing exactly three concise bullets on the three latest committed changes, excluding uncommitted worktree changes.'), ('verify-changelog-plan', 'Verifying changelog entr\u2026"
+              },
+              "type": "function",
+              "intentionSummary": "Track changelog plan"
+            }
+          ],
+          "turnId": "3",
+          "outputTokens": 131,
+          "rte": true,
+          "serverTools": {
+            "provider": "openai-responses"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_9d4e6212b7f94b5e9c97d1ef38a47669",
+          "toolName": "sql",
+          "arguments": {
+            "description": "Track changelog plan",
+            "query": "INSERT INTO todos (id, title, description) VALUES ('create-changelog', 'Creating project changelog', 'Add a root CHANGELOG.md containing exactly three concise bullets on the three latest committed changes, excluding uncommitted worktree changes.'), ('verify-changelog-plan', 'Verifying changelog entr\u2026"
+          },
+          "turnId": "3",
+          "model": "gpt-6-luna"
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_9d4e6212b7f94b5e9c97d1ef38a47669",
+          "model": "gpt-6-luna",
+          "turnId": "3",
+          "rte": true,
+          "success": true,
+          "result": {
+            "content": "Executed 2 statement(s):\n\n1. INSERT\n   2 row(s) inserted. Last inserted row ID: 2.\n\n2. INSERT\n   1 row(s) inserted. Last inserted row ID: 1.",
+            "detailedContent": "SQL: INSERT INTO todos (id, title, description) VALUES ('create-changelog', 'Creating project changelog', 'Add a root CHANGELOG.md containing exactly three concise bullets on the three latest committed changes, excluding uncommitted worktree changes.'), ('verify-changelog-plan', 'Verifying changelog\u2026"
+          },
+          "toolTelemetry": {
+            "properties": {
+              "queryType": "BATCH",
+              "statementTypes": "[\"INSERT\",\"INSERT\"]"
+            },
+            "restrictedProperties": {
+              "query": "INSERT INTO todos (id, title, description) VALUES ('create-changelog', 'Creating project changelog', 'Add a root CHANGELOG.md containing exactly three concise bullets on the three latest committed changes, excluding uncommitted worktree changes.'), ('verify-changelog-plan', 'Verifying changelog entr\u2026"
+            },
+            "metrics": {
+              "rowsAffected": 3,
+              "rowsReturned": 0,
+              "statementCount": 2,
+              "context_token_limit": 272000,
+              "context_current_tokens": 18487,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 46
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "3"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "4",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 18679,
+          "messagesLength": 14,
+          "systemTokens": 8822,
+          "conversationTokens": 1027,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 18659,
+          "outputTokens": 98,
+          "cacheReadTokens": 18469,
+          "cacheWriteTokens": 187,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 1583,
+          "timeToFirstTokenMs": 1023.2316079999999,
+          "outputTtftMs": 1023.2322490000001,
+          "cacheExpiresAt": "2026-12-18T05:50:04.406Z",
+          "interTokenLatencyMs": 5.938920795180723,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 40556,
+          "requestBodyWireBytes": 40556,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "408cc741-d22c-446d-92c5-dfc1d5b1cc12",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "7cc91dad-305d-4e9f-803c-123001603f82",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 1,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 1,
+          "toolCounts": {
+            "exit_plan_mode": 1
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 5,
+            "usageId": "/AsiKk5F4q7eG5MZzPEkVRd4wjMGIHyYkeLhv0nVcgee0ZtGnN+gJGtSUvXFoUlxHxSMual9s7fIoj8QCH8G9ecLn1FAonaJRjNnf3A75rbFQZGOQIPbDPn7fR3VDjJnjJhToHEGfAGjVv/qjz52tNxVihTDAzklsymgmy/tcWkmKZJ3XMrzTkKe/Iahih0QoSvlNvLGn91pDGQMLh7RowpISbDe0duydJxziYMWZmTyND8Tq8GoVlRVgA9Zstk0r/IYWENNisJZKRD1yG/H573JwiGAwNZgh+8rywQ4JKm2\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "ae836e51-bcdc-4907-a7a7-220b2a0f139c",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "call_7bf65da0a4cb45e290b0a43b51b2659a",
+              "name": "exit_plan_mode",
+              "arguments": {
+                "summary": "- Add a root-level `CHANGELOG.md` with exactly three concise bullets based on the three latest committed changes: docs-site launch, docs-site rename, and workspace cleanup.\n- Exclude uncommitted worktree changes and leave all existing files untouched.\n- Verify the new file has exactly three bullet entries. No repository files will be changed until the plan is approved.",
+                "recommendedAction": "interactive"
+              },
+              "type": "function",
+              "intentionSummary": "- Add a root-level `CHANGELOG.md` with exactly ...",
+              "toolTitle": "Plan ready for review"
+            }
+          ],
+          "turnId": "4",
+          "outputTokens": 98,
+          "rte": true,
+          "serverTools": {
+            "provider": "openai-responses"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_7bf65da0a4cb45e290b0a43b51b2659a",
+          "toolName": "exit_plan_mode",
+          "arguments": {
+            "summary": "- Add a root-level `CHANGELOG.md` with exactly three concise bullets based on the three latest committed changes: docs-site launch, docs-site rename, and workspace cleanup.\n- Exclude uncommitted worktree changes and leave all existing files untouched.\n- Verify the new file has exactly three bullet entries. No repository files will be changed until the plan is approved.",
+            "recommendedAction": "interactive"
+          },
+          "turnId": "4",
+          "model": "gpt-6-luna",
+          "toolTitle": "Plan ready for review"
+        }
+      },
+      {
+        "type": "exit_plan_mode.requested",
+        "data": {
+          "requestId": "3fbed98f-0be9-4b85-81d5-b95037c2651c",
+          "summary": "- Add a root-level `CHANGELOG.md` with exactly three concise bullets based on the three latest committed changes: docs-site launch, docs-site rename, and workspace cleanup.\n- Exclude uncommitted worktree changes and leave all existing files untouched.\n- Verify the new file has exactly three bullet entries. No repository files will be changed until the plan is approved.",
+          "actions": ["autopilot", "interactive", "exit_only"],
+          "recommendedAction": "interactive",
+          "toolCallId": "call_7bf65da0a4cb45e290b0a43b51b2659a",
+          "model": "auto",
+          "planContent": "# Plan: Add `CHANGELOG.md`\n\n## Problem and approach\n\nThe project has no root-level `CHANGELOG.md`. Add one with exactly three concise Markdown bullet entries, using the three latest committed project changes as the entry topics. Do not include uncommitted worktree changes.\n\n## Todos\n\n1. Create a root-level `CHANGELOG.md` with three bullets covering the recent docs-site launch, docs-site rename, and workspace cleanup.\n2. Verify the file contains exactly three bullet entries and no unrelated edits were made.\n\n## Notes\n\n- Keep the change limited to the new changelog file.\n- Do not edit or stage any existing files.\n"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "exit_plan_mode.completed",
+        "data": {
+          "approved": true,
+          "selectedAction": "interactive",
+          "requestId": "3fbed98f-0be9-4b85-81d5-b95037c2651c"
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_7bf65da0a4cb45e290b0a43b51b2659a",
+          "model": "gpt-6-luna",
+          "turnId": "4",
+          "rte": true,
+          "success": true,
+          "result": {
+            "content": "Plan approved! Exited plan mode.\n\nYou are now in interactive mode. Start implementing the plan now, in this same response. Approving the plan is your go-signal, so do not stop to ask whether to proceed or wait for another message. Do NOT call task_complete or claim the task is done until you have ac\u2026",
+            "detailedContent": "\u2705 Plan approved, exited plan mode (interactive)"
+          },
+          "toolTelemetry": {
+            "metrics": {
+              "context_token_limit": 272000,
+              "context_current_tokens": 18679,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 81
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "4"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "5",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 18866,
+          "messagesLength": 16,
+          "systemTokens": 8822,
+          "conversationTokens": 1214,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 18850,
+          "outputTokens": 546,
+          "cacheReadTokens": 18656,
+          "cacheWriteTokens": 191,
+          "reasoningTokens": 509,
+          "cost": 1,
+          "duration": 5829,
+          "timeToFirstTokenMs": 5760.42957,
+          "outputTtftMs": 5760.430021,
+          "cacheExpiresAt": "2026-12-18T05:50:06.004Z",
+          "interTokenLatencyMs": 0.01928904761904762,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 40796,
+          "requestBodyWireBytes": 40796,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "8789ecde-5c09-43ea-a7c6-4b04aa045bd4",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "c9660259-4b70-4bdf-8a4d-5dd34bf771a7",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 1,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 1,
+          "toolCounts": {
+            "task_complete": 1
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 6,
+            "usageId": "j/KTBgl+Eizw1xtYqA8iSEnA7RmhhI9aAM1RB6eVicMSKLNTL6x/i7jeBCr4eKbMaj3LUNvriQA3FxUegxlkEj/wV7Iq7z7Z9kfEiEKoNJ2Nl5FLuNnlMonohtY3F3kHgyBOw+jKjPlNNGc/jrThU6/pnLKhQV3YANeOEGOdt7AZgsAiomwGokas55fk8BvltUnret12+QQPRpu5fom8R/1gl26zqFMFIZK/UUIoenatQ2m4E9utkXMOHdKJYMFuQE/on0UFO1SEUKVAEVRm2mh7uPFStBhTUMUkofFQ9xNr\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "1de5d8f8-0265-4844-b098-a9f0fc5cf11f",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "call_d12672a98c114223aa9928a8af62543e",
+              "name": "task_complete",
+              "arguments": {
+                "summary": "The plan was presented for approval, and `CHANGELOG.md` has not been created."
+              },
+              "type": "function",
+              "intentionSummary": "The plan was presented for approval, and `CHANGELOG.md` h...",
+              "toolTitle": "Task complete"
+            }
+          ],
+          "turnId": "5",
+          "outputTokens": 546,
+          "rte": true,
+          "reasoningBlocks": {
+            "provider": "openai-responses",
+            "blocks": [
+              {
+                "content": [],
+                "encrypted_content": "Yhy4yze7IsfAjNlTe0mzjMyw8xHtuMT3oJL9aQhkKJd+dv+JWr4W4Gdv4suoZOjJvnRgEAAOLzFYWr3YEIeqLGmYiYsfmImkojPH0n2cZtpvyDGumGs096OPlugcv8+Q8wZxiRr9/GMdQi0yx5JIVQgRTvQh36gKFpKqqwi68pZ+XBIbiyiNzctvclCmN2K/Vrv1r9UfzyQdQbstKAxk5D1ayS41UymXNlpVUY4o6vr6VRSCwqJcCg1qYoEy0vBpkwCbxuB12iEI9sTrUQz06gnnDHp8zNt/NKL9u+itf0uo\u2026",
+                "id": "LECbOfuqErL377q4ZibqyI4fs1Ab7bOmVfITGW3sTFSMZDkqeaR6kH816awhEVUyEe723DH5CVAJBAZNw/nvWAX2stEw3gBVD/g3AlWhPOFEW7yBVWOszl/jbpDQTSRtAUrXwD/RhAbNvlLCuhrzNVxw7mbZcRPU94s4mZJn9vJ1VJOPacZYjgztAtBxuILpO7Tz9ftl5B4BnAKaXHyNJOZXaa8RHHnq26omoQo34RB3abhLrLFmuUBvu30jdESiL8hzdPmrnn7z/qWQccZZL/rR1jK4J0bwHFMAVWrWljeP\u2026",
+                "summary": [],
+                "type": "reasoning"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_d12672a98c114223aa9928a8af62543e",
+          "toolName": "task_complete",
+          "arguments": {
+            "summary": "The plan was presented for approval, and `CHANGELOG.md` has not been created."
+          },
+          "turnId": "5",
+          "model": "gpt-6-luna",
+          "toolTitle": "Task complete"
+        }
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_d12672a98c114223aa9928a8af62543e",
+          "model": "gpt-6-luna",
+          "turnId": "5",
+          "rte": true,
+          "success": true,
+          "result": {
+            "content": "This tool is not applicable in the current mode. Continue working.",
+            "detailedContent": "This tool is not applicable in the current mode. Continue working."
+          },
+          "toolTelemetry": {
+            "properties": {
+              "mode_tool_withdrawn": "true"
+            },
+            "metrics": {
+              "context_token_limit": 272000,
+              "context_current_tokens": 18866,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 13
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "5"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "6",
+          "agentMode": "plan"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 19432,
+          "messagesLength": 18,
+          "systemTokens": 8822,
+          "conversationTokens": 1780,
+          "toolDefinitionsTokens": 8830,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 19420,
+          "outputTokens": 62,
+          "cacheReadTokens": 18847,
+          "cacheWriteTokens": 570,
+          "reasoningTokens": 37,
+          "cost": 1,
+          "duration": 2643,
+          "timeToFirstTokenMs": 1538.4804010000003,
+          "outputTtftMs": 1538.481022,
+          "cacheExpiresAt": "2026-12-18T05:50:11.846Z",
+          "interTokenLatencyMs": 10.903803968750005,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 40476,
+          "requestBodyWireBytes": 40476,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "775a6e30-5801-4ede-8321-5075362c55f8",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "11de7bab-b024-4227-8319-c591b4410248",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 27,
+          "toolTokenCount": 8830,
+          "customToolCallCount": 1,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 0,
+          "toolCounts": {},
+          "finishReason": "stop",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "47309fac-f910-4fe0-9a6f-34facf526a03",
+            "sequence": 7,
+            "usageId": "HOXKV29LPvExAc6TMyaofwZXfqH0a7aM65W9PS95ig9BB6zmoQsEoVEOKxlGY7A2OQhQfBCKgwu3ZAvZJifNMkQgIVZvDDuK2YzQ7lThOOgERxCahVQO/iX6Rsw2ItBdzTdN9os8roW37T6Hhjmyht9qamlWb70qhHnTTvOJa/OnO2zFn7t4YH5ZiMUh9yJBu9QkM4o5Y+PPUTyqu1S3UxvOPfe5qMHDMX7lc+Y/myKlUr7q2qP9b6hF2BxaJBBb1azX8HX7Ve5AaUXdHvcfB6WuDE2oTUPwfMNcED3rEkTh\u2026"
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "903e3c68-5f86-44d5-bb13-ba1c3c5e1806",
+          "originatingMessageId": "78b7c4be-eb2c-4324-9d46-eb245e45a438",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "The plan was written and presented for approval. `CHANGELOG.md` has not been created.",
+          "toolRequests": [],
+          "turnId": "6",
+          "reasoningText": "**Finalizing response**\n\nI need to make a final response without using any tools. I'll note that the task is declined due to the current mode. It's essential to present the saved plan concisely. However, I haven't created a changelog, which was requested. So, I need to make sure to clarify that in m\u2026",
+          "phase": "final_answer",
+          "outputTokens": 62,
+          "rte": true,
+          "serverTools": {
+            "provider": "openai-responses"
+          },
+          "reasoningBlocks": {
+            "provider": "openai-responses",
+            "blocks": [
+              {
+                "content": [],
+                "encrypted_content": "5njrgGX/EdBLv9liVrqzqqMzUvELfiko5L34aK02KaXfpK1bf/3hBcG3swvTSTBEM07Oh3FqTK5UCBF+RIiH4rIntzhA3hAwpVXnZbNmU2LiWewoaImebz2eIQSckyguIy/2b/IOSVlkdHlovRmeSk2XH63SU3imxMeY996OZ8Nh56rWkqXAqcb9izTBXL/Z+9xVWIDaSJXGuLlj6lOdzHxgcIAFKAU4hUUtGQB92CzoBn7v0ekQX/atBwOQaJmS5Op9E0veTWSL9+L12BB/RbcxCzOuwqj/6vyzZvkGDpGb\u2026",
+                "id": "4hsPGqr09zoFjTqZYVpf+P9h5CBl1sW69wzgz86dJx62q+8GimNSonYjM0w0wBtDzP40NbMiCSndTbLdsUJIk4LBqEE/Zh4jHxTg+64eweVAltF7k5FzidZAH94dsx9q4SHQM4IVbzm2vsTzH2Y3xT9BgAGpKHVAK45TSm3FIOEJ5v9b6IJERUG2hP5MyGp4LdhOkh8tedG3PW0ORoYCEtmSD7ooVnURoEQjLjIovjKBEK7k3du3OwBMdw8Mefk3Gra5ZEfjn59jEVshM/yGIwx6O5xh8PL5xrc2eo79JDKZ\u2026",
+                "summary": [
+                  {
+                    "text": "**Finalizing response**\n\nI need to make a final response without using any tools. I'll note that the task is declined due to the current mode. It's essential to present the saved plan concisely. However, I haven't created a changelog, which was requested. So, I need to make sure to clarify that in m\u2026",
+                    "type": "summary_text"
+                  }
+                ],
+                "type": "reasoning"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "assistant.reasoning",
+        "data": {
+          "reasoningId": "97a0d1f0-2cb3-4f73-982e-dd67292b043a",
+          "content": "**Finalizing response**\n\nI need to make a final response without using any tools. I'll note that the task is declined due to the current mode. It's essential to present the saved plan concisely. However, I haven't created a changelog, which was requested. So, I need to make sure to clarify that in m\u2026",
+          "rte": true,
+          "turnId": "6",
+          "model": "gpt-6-luna",
+          "isByok": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "6"
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {
+          "mode": "interactive"
+        },
+        "ephemeral": true
+      }
+    ]
+  ]
+}

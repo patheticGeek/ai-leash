@@ -5,13 +5,18 @@ import { createAgent } from "@ai-leash/acp-core";
 import type {
   CreateSessionOptions,
   MessageOptions,
+  Model,
   PermissionHandler,
   PermissionRequestResult,
   ResumeSessionOptions,
   SessionEvent,
+  SessionListFilter,
+  SessionMetadata,
 } from "@microsoft/copilot-sdk";
 import type { CopilotClientLike, CopilotSessionLike } from "../src/engine.js";
 import { CopilotEngine } from "../src/engine.js";
+import type { PolicyEntry } from "../src/models.js";
+import type { CopilotSettings } from "../src/settings.js";
 
 /** One recorded event, or `@abort`: where the probe called `abort()`. */
 export type FixtureEvent =
@@ -22,6 +27,13 @@ export interface Fixture {
   source: string;
   notes: string;
   turns: FixtureEvent[][];
+}
+
+/** The recorded `listModels()` catalog, trimmed to the fields the adapter reads. */
+export function loadModels(): Model[] {
+  return JSON.parse(
+    readFileSync(new URL("./fixtures/models.json", import.meta.url), "utf8"),
+  ).models as Model[];
 }
 
 export function loadFixture(name: string): Fixture {
@@ -41,13 +53,19 @@ export class ReplaySession implements CopilotSessionLike {
   readonly sent: MessageOptions[] = [];
   /** What our `onRequest` returned, in order. */
   readonly decisions: (PermissionRequestResult | "aborted")[] = [];
+  /** What our question and plan handlers returned, in order. */
+  readonly interactions: unknown[] = [];
   readonly modes: string[] = [];
+  /** Agent modes set with `rpc.mode.set`, in order. */
+  readonly agentModes: string[] = [];
+  agentMode: "interactive" | "plan" | "autopilot" = "interactive";
   aborts = 0;
   private next = 0;
   private abortNow!: () => void;
   private aborted: Promise<void>;
   private readonly onEvent: (e: SessionEvent) => void;
   private readonly onRequest: PermissionHandler;
+  private readonly interaction: CreateSessionOptions["interaction"];
 
   constructor(
     private readonly turns: FixtureEvent[][],
@@ -58,16 +76,51 @@ export class ReplaySession implements CopilotSessionLike {
     if (!onEvent || !onRequest) throw new Error("engine must pass handlers");
     this.onEvent = onEvent;
     this.onRequest = onRequest;
+    this.interaction = options.interaction;
     this.aborted = this.freshAbort();
   }
 
   readonly permissionModeResult = { success: true, mode: "manual" };
+
+  /** `setModel` calls, in order. */
+  readonly modelCalls: { model: string; reasoningEffort?: string }[] = [];
+  /** What `importConversation` got. */
+  readonly imported: unknown[][] = [];
+  current: { modelId?: string; reasoningEffort?: string } = {
+    modelId: "auto",
+  };
+  policy: { ready: boolean; models: PolicyEntry[] } = {
+    ready: false,
+    models: [],
+  };
+
+  async setModel(model: string, options?: { reasoningEffort?: string }) {
+    this.modelCalls.push({ model, ...options });
+    this.current = { modelId: model, ...options };
+  }
 
   readonly rpc = {
     permissions: {
       setMode: async ({ mode }: { mode: string }) => {
         this.modes.push(mode);
         return { success: true, mode };
+      },
+    },
+    model: {
+      getCurrent: async () => this.current,
+      getSelectionPolicy: async () => this.policy,
+    },
+    history: {
+      importConversation: async ({ events }: { events: unknown[] }) => {
+        this.imported.push(events);
+      },
+    },
+    mode: {
+      get: async () => this.agentMode,
+      set: async ({ mode }: { mode: "interactive" | "plan" | "autopilot" }) => {
+        this.agentModes.push(mode);
+        this.agentMode = mode;
+        return { modelChanged: false, modeApplied: true };
       },
     },
   };
@@ -97,6 +150,46 @@ export class ReplaySession implements CopilotSessionLike {
         continue;
       }
       this.onEvent(ev as SessionEvent);
+      if (ev.type === "elicitation.requested" && "data" in ev) {
+        // The SDK calls the handler with the request (probe-logged shape).
+        const d = ev.data as Record<string, unknown>;
+        const handler = this.interaction?.onElicitationRequest;
+        if (handler)
+          this.interactions.push(
+            await this.settle(
+              handler({
+                requestId: d.requestId as string,
+                sessionId: this.sessionId,
+                message: d.message as string,
+                requestedSchema: d.requestedSchema as never,
+                ...(d._meta
+                  ? { _meta: d._meta as Record<string, unknown> }
+                  : {}),
+              }),
+            ),
+          );
+      }
+      if (ev.type === "exit_plan_mode.requested" && "data" in ev) {
+        const d = ev.data as Record<string, unknown>;
+        const handler = this.interaction?.onExitPlanModeRequest;
+        if (handler)
+          this.interactions.push(
+            await this.settle(
+              handler(
+                {
+                  summary: d.summary as string,
+                  ...(d.planContent
+                    ? { planContent: d.planContent as string }
+                    : {}),
+                  actions: d.actions as string[],
+                  recommendedAction: d.recommendedAction as string,
+                  requestId: d.requestId as string,
+                },
+                { sessionId: this.sessionId },
+              ),
+            ),
+          );
+      }
       if (ev.type === "permission.requested" && "data" in ev) {
         const d = ev.data as {
           requestId: string;
@@ -127,6 +220,14 @@ export class ReplaySession implements CopilotSessionLike {
     }
   }
 
+  /** A handler's answer, or "aborted" when the turn is aborted first. */
+  private settle<T>(answer: T | Promise<T>): Promise<T | "aborted"> {
+    return Promise.race([
+      Promise.resolve(answer),
+      this.aborted.then(() => "aborted" as const),
+    ]);
+  }
+
   async abort(): Promise<void> {
     this.aborts++;
     this.abortNow();
@@ -139,8 +240,51 @@ export class ReplayClient implements CopilotClientLike {
   readonly sessions: ReplaySession[] = [];
   readonly created: CreateSessionOptions[] = [];
   readonly resumed: { id: string; options: ResumeSessionOptions }[] = [];
+  /** The catalog `listModels()` returns (recorded, trimmed). */
+  models: Model[] = loadModels();
+  listed: SessionMetadata[] = [];
+  /** A session's persisted journal, for `readPersistedEvents`. */
+  journal: { id: string; type: string; data?: unknown }[] = [];
+  readonly forks: { sessionId: string; toEventId?: string }[] = [];
+  listModelsCalls = 0;
 
   constructor(private readonly turns: FixtureEvent[][]) {}
+
+  async listModels() {
+    this.listModelsCalls++;
+    return this.models;
+  }
+
+  async listSessions(filter?: SessionListFilter) {
+    return this.listed.filter(
+      (m) =>
+        !filter?.workingDirectory ||
+        m.context?.workingDirectory === filter.workingDirectory,
+    );
+  }
+
+  readonly rpc = {
+    sessions: {
+      readPersistedEvents: async (p: {
+        sessionId: string;
+        cursor?: string;
+      }) => {
+        // two pages, to exercise paging
+        const half = Math.ceil(this.journal.length / 2);
+        return p.cursor
+          ? { events: this.journal.slice(half), cursor: "end", hasMore: false }
+          : {
+              events: this.journal.slice(0, half),
+              cursor: "p2",
+              hasMore: true,
+            };
+      },
+      fork: async (p: { sessionId: string; toEventId?: string }) => {
+        this.forks.push(p);
+        return { sessionId: `${p.sessionId}-fork` };
+      },
+    },
+  };
 
   async start() {}
   async stop() {}
@@ -178,6 +322,10 @@ export type Answer =
 
 export interface Harness {
   client: ReplayClient;
+  canElicit: boolean;
+  /** Every update with the session it was sent on (sub-agents have their own). */
+  sent: { sessionId: string; update: Update }[];
+  elicitations: Record<string, unknown>[];
   updates: Update[];
   permissions: Record<string, unknown>[];
   ledger: Record<string, unknown>[];
@@ -196,13 +344,22 @@ export function harness(
     proto?: 1 | 2;
     ledger?: boolean;
     answer?: (req: Record<string, unknown>) => Answer | Promise<Answer>;
+    /** Advertise form elicitation and answer each form with this. */
+    elicit?: (req: Record<string, unknown>) => Record<string, unknown>;
+    settings?: CopilotSettings;
   } = {},
 ): Harness {
   const client = new ReplayClient(fixture.turns);
-  const engine = new CopilotEngine({ client: () => client, version: "0.0.0" });
+  const engine = new CopilotEngine({
+    client: () => client,
+    version: "0.0.0",
+    ...(opts.settings ? { settings: opts.settings } : {}),
+  });
   const pair = streamPair();
   createAgent(engine).connect(pair.agent);
   const updates: Update[] = [];
+  const sent: { sessionId: string; update: Update }[] = [];
+  const elicitations: Record<string, unknown>[] = [];
   const permissions: Record<string, unknown>[] = [];
   const ledger: Record<string, unknown>[] = [];
   const answer = async (params: unknown) => {
@@ -224,6 +381,9 @@ export function harness(
       .connect(pair.client);
     return {
       client,
+      canElicit: false,
+      sent,
+      elicitations,
       updates,
       permissions,
       ledger,
@@ -232,10 +392,22 @@ export function harness(
       close: () => conn.close(),
     };
   }
+  let root: string | undefined;
   const conn = acp2
     .client()
     .onNotification("session/update", ({ params }) => {
-      updates.push(params.update as Update);
+      sent.push({
+        sessionId: params.sessionId,
+        update: params.update as Update,
+      });
+      // `updates` is the root session's view (the first id seen).
+      root ??= params.sessionId;
+      if (params.sessionId === root) updates.push(params.update as Update);
+    })
+    .onRequest("elicitation/create", async ({ params }) => {
+      const p = params as unknown as Record<string, unknown>;
+      elicitations.push(p);
+      return (opts.elicit?.(p) ?? { action: "cancel" }) as never;
     })
     .onNotification(
       "_sh.pgd.ai-leash/ledger",
@@ -248,6 +420,9 @@ export function harness(
     .connect(pair.client);
   return {
     client,
+    canElicit: Boolean(opts.elicit),
+    sent,
+    elicitations,
     updates,
     permissions,
     ledger,
@@ -268,9 +443,12 @@ export async function openV2(
   await h.agent.request("initialize", {
     protocolVersion: 2,
     info: { name: "test", version: "0" },
-    capabilities: setup.ledger
-      ? { _meta: { "sh.pgd.ai-leash": { ledger: true } } }
-      : {},
+    capabilities: {
+      ...(setup.ledger
+        ? { _meta: { "sh.pgd.ai-leash": { ledger: true } } }
+        : {}),
+      ...(h.canElicit ? { elicitation: { form: {} } } : {}),
+    },
   });
   const { sessionId } = await h.agent.request("session/new", {
     cwd: "/workspace",

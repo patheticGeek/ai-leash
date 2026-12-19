@@ -27,7 +27,8 @@ mod tasks;
 mod terminals;
 
 pub use acp_sessions::{
-    delete_acp_agent_session_id, get_acp_agent_session_id, set_acp_agent_session_id, AgentSessionId,
+    copy_acp_agent_sessions, delete_acp_agent_session_id, get_acp_agent_session_id,
+    set_acp_agent_session_id, AgentSessionId,
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
 pub use conversations::{

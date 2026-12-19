@@ -53,6 +53,8 @@ describe("v2 connection", () => {
       "sh.pgd.ai-leash": {
         version: 1,
         notifications: ["_sh.pgd.ai-leash/ledger"],
+        methods: [],
+        sessionSetup: ["systemPromptIncludes"],
       },
     });
     expect(init.capabilities?.session?.systemPrompt).toEqual({});
@@ -398,13 +400,20 @@ describe("v2 connection", () => {
       systemPrompt: { mode: "append", content: [{ type: "text", text: "S" }] },
       replayFrom: { type: "start" },
     });
-    await until(() => c.seen.updates.length === 1);
+    // replay_complete, then the current state the spec asks for
+    await until(() => c.seen.updates.length === 2);
     expect(engine.resumed).toEqual(["old-session"]);
     expect(engine.setups[0]?.systemPrompt).toBe("S");
-    expect(c.seen.updates[0]).toEqual({
-      sessionId: "old-session",
-      update: { sessionUpdate: "replay_complete" },
-    });
+    expect(c.seen.updates).toEqual([
+      {
+        sessionId: "old-session",
+        update: { sessionUpdate: "replay_complete" },
+      },
+      {
+        sessionId: "old-session",
+        update: { sessionUpdate: "state_update", state: "idle" },
+      },
+    ]);
     c.close();
   });
 

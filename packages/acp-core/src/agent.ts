@@ -2,22 +2,32 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as acp1 from "@agentclientprotocol/sdk";
 import * as acp2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import type {
-  Engine,
-  EngineSession,
-  LeashEvent,
-  McpServerSpec,
-  PermissionAsk,
-  PermissionDecision,
-  PromptPart,
-  SessionHost,
-  SessionSetup,
-  TurnEnd,
+import { permissionLevelOption, toV1Options, toV2Options } from "./config.js";
+import {
+  type ConfigSelect,
+  type ElicitationAnswer,
+  type ElicitationAsk,
+  type Engine,
+  type EngineSession,
+  type HistoryEntry,
+  InvalidParamsError,
+  type LeashEvent,
+  type McpServerSpec,
+  type PermissionAsk,
+  type PermissionDecision,
+  type PromptPart,
+  type SessionHost,
+  type SessionSetup,
+  type TurnEnd,
 } from "./engine.js";
 import {
+  CONFIG_PREVIEW_METHOD,
   clientSupports,
   extensionAdvertisement,
+  HISTORY_BOUNDARIES_METHOD,
+  HISTORY_FORK_METHOD,
   LEDGER_NOTIFICATION,
+  setupMeta,
 } from "./extension.js";
 import {
   permissionToolCall,
@@ -30,7 +40,6 @@ import {
   isPermissionLevel,
   PERMISSION_LEVEL_CONFIG_ID,
   type PermissionLevel,
-  permissionLevelSelect,
 } from "./permission-levels.js";
 
 type Proto = 1 | 2;
@@ -66,11 +75,17 @@ class LiveSession {
   private accepted?: (messageId: string) => void;
   /** The running turn's prompt, echoed back as the v2 `user_message`. */
   private promptBlocks: acp2.ContentBlock[] = [];
+  /** Sub-agents announced to the client: engine id → child session. */
+  private readonly children = new Map<
+    string,
+    { sessionId: string; mapper: SessionMapper; running: boolean }
+  >();
 
   constructor(
     private readonly proto: Proto,
     private readonly peer: Peer,
     private readonly ledger: boolean,
+    private readonly canElicit: boolean,
     level: PermissionLevel,
   ) {
     this.level = level;
@@ -95,7 +110,30 @@ class LiveSession {
       await this.enqueue(async () => {});
       return this.askClient(ask);
     },
+    elicit: async (ask) => {
+      await this.enqueue(async () => {});
+      return this.elicitClient(ask);
+    },
+    configChanged: () => {
+      this.enqueue(() =>
+        this.update({
+          sessionUpdate: "config_option_update",
+          configOptions:
+            this.proto === 2
+              ? toV2Options(this.configOptions())
+              : (toV1Options(this.configOptions()) as never),
+        } as acp2.SessionUpdate),
+      );
+    },
   };
+
+  /** Every option the session has: the permission level, then the engine's. */
+  configOptions(): ConfigSelect[] {
+    return [
+      permissionLevelOption(this.level),
+      ...(this.engineSession.configOptions?.() ?? []),
+    ];
+  }
 
   private enqueue(job: () => Promise<void>): Promise<void> {
     const next = this.outbox.then(job).catch((err: unknown) => {
@@ -107,11 +145,73 @@ class LiveSession {
 
   private async update(
     update: acp1.SessionUpdate | acp2.SessionUpdate,
+    sessionId = this.sessionId,
   ): Promise<void> {
-    await this.peer.notify("session/update", {
-      sessionId: this.sessionId,
-      update,
-    });
+    await this.peer.notify("session/update", { sessionId, update });
+  }
+
+  /**
+   * A sub-agent as an ACP v2 child session: announced on the parent with
+   * `subagent_update` before anything is sent on the child's id, its state
+   * mirrored on both (the spec asks for both).
+   */
+  private async subagent(
+    e: Extract<LeashEvent, { type: "subagent" }>,
+  ): Promise<void> {
+    const child = await this.child(e.subagentId, e.title, e.description);
+    const running = e.state === "running";
+    if (child.running === running && !e.title && !e.description) return;
+    child.running = running;
+    if (!running)
+      // A finished sub-agent leaves no spinner behind.
+      for (const end of child.mapper.closeOpenTools(
+        e.stopReason === "cancelled" ? "cancelled" : "failed",
+      ))
+        for (const u of child.mapper.toV2(end))
+          await this.update(u, child.sessionId);
+    const state = running
+      ? { state: "running" as const }
+      : e.stopReason === "error"
+        ? {
+            state: "idle" as const,
+            stopReason: "error" as const,
+            error: { code: -32603, message: e.error ?? "Sub-agent failed" },
+          }
+        : { state: "idle" as const, stopReason: e.stopReason ?? "end_turn" };
+    await this.update({
+      sessionUpdate: "subagent_update",
+      sessionId: child.sessionId,
+      ...(e.title ? { title: e.title } : {}),
+      ...(e.description ? { description: e.description } : {}),
+      state,
+    } as acp2.SessionUpdate);
+    await this.update(
+      { sessionUpdate: "state_update", ...state } as acp2.SessionUpdate,
+      child.sessionId,
+    );
+  }
+
+  private async child(
+    subagentId: string,
+    title?: string,
+    description?: string,
+  ) {
+    let child = this.children.get(subagentId);
+    if (child) return child;
+    child = {
+      // Opaque to clients; unique per parent session and sub-agent.
+      sessionId: `${this.sessionId}/subagent/${subagentId}`,
+      mapper: new SessionMapper(),
+      running: false,
+    };
+    this.children.set(subagentId, child);
+    await this.update({
+      sessionUpdate: "subagent_update",
+      sessionId: child.sessionId,
+      title: title ?? "Sub-agent",
+      ...(description ? { description } : {}),
+    } as acp2.SessionUpdate);
+    return child;
   }
 
   private async deliver(event: LeashEvent): Promise<void> {
@@ -137,9 +237,43 @@ class LiveSession {
         });
       return;
     }
+    if (this.proto === 2 && event.type === "subagent") {
+      await this.subagent(event);
+      return;
+    }
+    if (this.proto === 2 && event.type === "subagent_event") {
+      const child = await this.child(event.subagentId);
+      for (const u of child.mapper.toV2(event.event))
+        await this.update(u, child.sessionId);
+      return;
+    }
     const updates =
       this.proto === 2 ? this.mapper.toV2(event) : this.mapper.toV1(event);
     for (const u of updates) await this.update(u);
+  }
+
+  private async elicitClient(ask: ElicitationAsk): Promise<ElicitationAnswer> {
+    // A client that can't show forms is never asked: the question is
+    // dismissed, not answered for the user.
+    if (!this.canElicit) return { action: "cancel" };
+    try {
+      const r = await this.peer.request<{
+        action: string;
+        content?: Record<string, unknown> | null;
+      }>("elicitation/create", {
+        sessionId: this.sessionId,
+        ...(ask.toolCallId ? { toolCallId: ask.toolCallId } : {}),
+        mode: "form",
+        message: ask.message,
+        requestedSchema: ask.requestedSchema,
+      });
+      if (r.action === "accept")
+        return { action: "accept", content: r.content ?? {} };
+      if (r.action === "decline") return { action: "decline" };
+      return { action: "cancel" };
+    } catch {
+      return { action: "cancel" };
+    }
   }
 
   private async askClient(ask: PermissionAsk): Promise<PermissionDecision> {
@@ -234,10 +368,14 @@ class LiveSession {
       // Inside the outbox, after everything the turn emitted: only calls
       // still open then get closed, and totals include every usage event.
       await this.enqueue(async () => {
-        const left = this.mapper.closeOpenTools(
-          end.stopReason === "cancelled" ? "cancelled" : "failed",
-        );
-        for (const e of left) await this.deliver(e);
+        const status = end.stopReason === "cancelled" ? "cancelled" : "failed";
+        for (const e of this.mapper.closeOpenTools(status))
+          await this.deliver(e);
+        if (this.proto === 2)
+          for (const c of this.children.values())
+            for (const e of c.mapper.closeOpenTools(status))
+              for (const u of c.mapper.toV2(e))
+                await this.update(u, c.sessionId);
         if (this.proto !== 2) return;
         const usage = this.mapper.turnTotals();
         await this.update({
@@ -246,7 +384,11 @@ class LiveSession {
           ...(end.stopReason === "error"
             ? {
                 stopReason: "error",
-                error: { code: -32603, message: end.message },
+                error: {
+                  code: -32603,
+                  message: end.message,
+                  ...(end.data ? { data: end.data } : {}),
+                },
               }
             : { stopReason: end.stopReason }),
           ...(usage ? { usage } : {}),
@@ -263,7 +405,7 @@ class LiveSession {
     if ("end" in first) {
       // The engine ended the turn without accepting the prompt.
       throw acp2.RequestError.internalError(
-        undefined,
+        first.end.stopReason === "error" ? first.end.data : undefined,
         first.end.stopReason === "error"
           ? first.end.message
           : `Turn ended before the prompt was accepted (${first.end.stopReason})`,
@@ -286,6 +428,8 @@ export function toPromptParts(
       uri?: string;
       name?: string;
       resource?: { uri: string; text?: string };
+      data?: string;
+      mimeType?: string;
     };
     if (b.type === "text" && typeof b.text === "string")
       parts.push({ type: "text", text: b.text });
@@ -299,8 +443,20 @@ export function toPromptParts(
         uri: b.resource.uri,
         text: b.resource.text,
       });
+    } else if (
+      b.type === "image" &&
+      typeof b.data === "string" &&
+      typeof b.mimeType === "string"
+    ) {
+      parts.push({
+        type: "image",
+        data: b.data,
+        mimeType: b.mimeType,
+        ...(b.uri ? { uri: b.uri } : {}),
+      });
     }
-    // Images and audio aren't advertised, so clients don't send them.
+    // Audio isn't advertised, so clients don't send it; images only when
+    // the engine takes them.
   }
   return parts;
 }
@@ -360,23 +516,124 @@ function checkCwd(cwd: string): void {
     throw acp2.RequestError.invalidParams({ cwd }, "cwd must be absolute");
 }
 
-function initialLevel(
+/**
+ * Initial config picks from `session/new` (v2 `configOptions`): the
+ * permission level, and everything else for the engine.
+ */
+function initialPicks(
   options: readonly { configId: string; value?: unknown }[] | undefined,
-): PermissionLevel {
-  const opt = options?.find((o) => o.configId === PERMISSION_LEVEL_CONFIG_ID);
-  if (opt === undefined) return DEFAULT_PERMISSION_LEVEL;
-  if (!isPermissionLevel(opt.value))
+): { level: PermissionLevel; picks: Record<string, string> } {
+  let level: PermissionLevel = DEFAULT_PERMISSION_LEVEL;
+  const picks: Record<string, string> = {};
+  for (const o of options ?? []) {
+    if (o.configId === PERMISSION_LEVEL_CONFIG_ID) {
+      if (!isPermissionLevel(o.value))
+        throw acp2.RequestError.invalidParams(
+          { configId: o.configId, value: o.value },
+          "Unknown permission level",
+        );
+      level = o.value;
+    } else if (typeof o.value === "string") picks[o.configId] = o.value;
+    else
+      throw acp2.RequestError.invalidParams(
+        { configId: o.configId, value: o.value },
+        "Config values must be ids",
+      );
+  }
+  return { level, picks };
+}
+
+/** Our `session/new` `_meta` fields as `SessionSetup` fields. */
+function setupFromMeta(
+  meta: Record<string, unknown> | null | undefined,
+  engine: Engine,
+  allowSeed: boolean,
+): Pick<SessionSetup, "projectInstructionsInPrompt" | "seedHistory"> {
+  const m = setupMeta(meta);
+  const seed = m.seedHistory?.length ? m.seedHistory : undefined;
+  if (seed && !(allowSeed && engine.history))
     throw acp2.RequestError.invalidParams(
-      { configId: opt.configId, value: opt.value },
-      "Unknown permission level",
+      { seedHistory: seed.length },
+      "This agent can't seed a session with history",
     );
-  return opt.value;
+  return {
+    ...(m.systemPromptIncludes?.includes("projectInstructions")
+      ? { projectInstructionsInPrompt: true }
+      : {}),
+    ...(seed ? { seedHistory: seed.map(historyEntry) } : {}),
+  };
+}
+
+function historyEntry(raw: unknown): HistoryEntry {
+  const bad = () =>
+    acp2.RequestError.invalidParams({ entry: raw }, "Bad seedHistory entry");
+  if (!raw || typeof raw !== "object") throw bad();
+  const e = raw as Record<string, unknown>;
+  if (typeof e.text !== "string") throw bad();
+  if (e.role === "user") return { role: "user", text: e.text };
+  if (e.role !== "assistant") throw bad();
+  const calls = Array.isArray(e.toolCalls) ? e.toolCalls : [];
+  return {
+    role: "assistant",
+    text: e.text,
+    ...(calls.length
+      ? {
+          toolCalls: calls.map((c) => {
+            const t = c as Record<string, unknown>;
+            const r = t.result as Record<string, unknown> | undefined;
+            if (
+              typeof t.id !== "string" ||
+              typeof t.name !== "string" ||
+              typeof r?.success !== "boolean" ||
+              typeof r?.text !== "string"
+            )
+              throw bad();
+            return {
+              id: t.id,
+              name: t.name,
+              ...(t.arguments !== undefined ? { arguments: t.arguments } : {}),
+              result: { success: r.success, text: r.text },
+            };
+          }),
+        }
+      : {}),
+  };
+}
+
+/** Engine errors (bad picks, unknown sessions) reach the client as invalid params. */
+async function asInvalidParams<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof acp2.RequestError) throw err;
+    throw acp2.RequestError.invalidParams(
+      undefined,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}
+
+/**
+ * Engine errors with their message: `InvalidParamsError` as invalid params,
+ * anything else as an internal error.
+ */
+async function engineCall<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof acp2.RequestError) throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    if (err instanceof InvalidParamsError)
+      throw acp2.RequestError.invalidParams(undefined, message);
+    throw acp2.RequestError.internalError(undefined, message);
+  }
 }
 
 /** Per-connection state shared by the v1 and v2 handler sets. */
 class Connection {
   readonly sessions = new Map<string, LiveSession>();
   ledger = false;
+  canElicit = false;
 
   constructor(
     readonly engine: Engine,
@@ -395,36 +652,133 @@ class Connection {
     level: PermissionLevel,
     resumeId?: string,
   ): Promise<LiveSession> {
-    const live = new LiveSession(this.proto, peer, this.ledger, level);
+    const live = new LiveSession(
+      this.proto,
+      peer,
+      this.ledger,
+      this.canElicit,
+      level,
+    );
     const full = { ...setup, permissionLevel: level };
     let session: EngineSession;
+    const engine = this.engine;
     if (resumeId) {
-      if (!this.engine.resumeSession)
-        throw acp2.RequestError.methodNotFound("session/resume");
-      session = await this.engine.resumeSession(resumeId, full, live.host);
+      const resume = engine.resumeSession?.bind(engine);
+      if (!resume) throw acp2.RequestError.methodNotFound("session/resume");
+      session = await engineCall(() => resume(resumeId, full, live.host));
     } else {
-      session = await this.engine.createSession(full, live.host);
+      session = await engineCall(() => engine.createSession(full, live.host));
     }
     live.bind(session);
     this.sessions.set(session.sessionId, live);
     return live;
   }
 
-  async setLevel(sessionId: string, configId: string, value: unknown) {
+  async setConfig(sessionId: string, configId: string, value: unknown) {
     const live = this.get(sessionId);
-    if (configId !== PERMISSION_LEVEL_CONFIG_ID)
+    if (configId === PERMISSION_LEVEL_CONFIG_ID) {
+      if (!isPermissionLevel(value))
+        throw acp2.RequestError.invalidParams(
+          { value },
+          "Unknown permission level",
+        );
+      await live.engineSession.setPermissionLevel(value);
+      live.level = value;
+      return live;
+    }
+    const own = live.engineSession.configOptions?.() ?? [];
+    if (
+      !live.engineSession.setConfigOption ||
+      !own.some((o) => o.id === configId)
+    )
       throw acp2.RequestError.invalidParams(
         { configId },
         "Unknown config option",
       );
-    if (!isPermissionLevel(value))
+    if (typeof value !== "string")
       throw acp2.RequestError.invalidParams(
         { value },
-        "Unknown permission level",
+        "Config values must be ids",
       );
-    await live.engineSession.setPermissionLevel(value);
-    live.level = value;
+    const set = live.engineSession.setConfigOption.bind(live.engineSession);
+    await asInvalidParams(() => set(configId, value));
     return live;
+  }
+
+  /** `session/options`: what a new session would start with. */
+  async newSessionOptions(cwd: string): Promise<ConfigSelect[]> {
+    return [
+      permissionLevelOption(DEFAULT_PERMISSION_LEVEL),
+      ...((await this.engine.sessionOptions?.(cwd)) ?? []),
+    ];
+  }
+
+  async preview(params: unknown) {
+    const p = (params ?? {}) as {
+      cwd?: unknown;
+      configOptions?: { configId?: unknown; value?: unknown }[];
+    };
+    if (typeof p.cwd !== "string")
+      throw acp2.RequestError.invalidParams({ cwd: p.cwd }, "cwd is required");
+    checkCwd(p.cwd);
+    const engine = this.engine;
+    if (!engine.previewConfig)
+      throw acp2.RequestError.methodNotFound(CONFIG_PREVIEW_METHOD);
+    const { level, picks } = initialPicks(
+      (p.configOptions ?? []).map((o) => ({
+        configId: String(o.configId),
+        value: o.value,
+      })),
+    );
+    const cwd = p.cwd;
+    const r = await asInvalidParams(() =>
+      (engine.previewConfig as NonNullable<Engine["previewConfig"]>)(
+        cwd,
+        picks,
+      ),
+    );
+    const options = [permissionLevelOption(level), ...r.options];
+    return {
+      configOptions:
+        this.proto === 2 ? toV2Options(options) : toV1Options(options),
+      availability: {
+        [PERMISSION_LEVEL_CONFIG_ID]: "available",
+        ...r.availability,
+      },
+      rejected: r.rejected,
+    };
+  }
+
+  async listSessions(cwd: string | null | undefined) {
+    const list = (await this.engine.listSessions?.(cwd ? { cwd } : {})) ?? [];
+    return {
+      sessions: list.map((s) => ({
+        sessionId: s.sessionId,
+        cwd: s.cwd,
+        ...(s.title ? { title: s.title } : {}),
+        ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}),
+      })),
+    };
+  }
+
+  async boundaries(params: unknown) {
+    const h = this.engine.history;
+    if (!h) throw acp2.RequestError.methodNotFound(HISTORY_BOUNDARIES_METHOD);
+    const id = (params as { sessionId?: unknown } | undefined)?.sessionId;
+    if (typeof id !== "string")
+      throw acp2.RequestError.invalidParams(undefined, "sessionId is required");
+    return { boundaries: await asInvalidParams(() => h.boundaries(id)) };
+  }
+
+  async fork(params: unknown) {
+    const h = this.engine.history;
+    if (!h) throw acp2.RequestError.methodNotFound(HISTORY_FORK_METHOD);
+    const p = (params ?? {}) as { sessionId?: unknown; cursorId?: unknown };
+    if (typeof p.sessionId !== "string")
+      throw acp2.RequestError.invalidParams(undefined, "sessionId is required");
+    const id = p.sessionId;
+    const cursor = typeof p.cursorId === "string" ? p.cursorId : undefined;
+    return asInvalidParams(() => h.fork(id, cursor));
   }
 
   async close(sessionId: string): Promise<void> {
@@ -435,61 +789,68 @@ class Connection {
   }
 }
 
-function v2ConfigOptions(level: PermissionLevel): acp2.SessionConfigOption[] {
-  return [
-    { configId: PERMISSION_LEVEL_CONFIG_ID, ...permissionLevelSelect(level) },
-  ];
-}
-
-function v1ConfigOptions(level: PermissionLevel): acp1.SessionConfigOption[] {
-  return [{ id: PERMISSION_LEVEL_CONFIG_ID, ...permissionLevelSelect(level) }];
-}
+const passThrough = (p: unknown) => p;
 
 function v2App(engine: Engine) {
   const conn = new Connection(engine, 2);
+  const features = {
+    configPreview: Boolean(engine.previewConfig),
+    history: Boolean(engine.history),
+  };
   return acp2
     .agent()
     .onRequest("initialize", ({ params }) => {
       conn.ledger = clientSupports(params.capabilities?._meta, "ledger");
+      conn.canElicit = Boolean(params.capabilities?.elicitation?.form);
       return {
         protocolVersion: acp2.PROTOCOL_VERSION,
         info: engine.info,
         capabilities: {
           session: {
             systemPrompt: {},
-            prompt: { embeddedContext: {} },
+            prompt: {
+              embeddedContext: {},
+              ...(engine.images ? { image: {} } : {}),
+            },
+            ...(engine.sessionOptions ? { options: {} } : {}),
           },
-          _meta: extensionAdvertisement(),
+          _meta: extensionAdvertisement(features),
         },
       };
     })
     .onRequest("session/new", async ({ params, client }) => {
       checkCwd(params.cwd);
+      const { level, picks } = initialPicks(params.configOptions);
       const live = await conn.open(
         client,
         {
           cwd: params.cwd,
           systemPrompt: systemPromptText(params.systemPrompt),
           mcpServers: mcpSpecs(params.mcpServers),
+          configPicks: picks,
+          ...setupFromMeta(params._meta, engine, true),
         },
-        initialLevel(params.configOptions),
+        level,
       );
       return {
         sessionId: live.engineSession.sessionId,
-        configOptions: v2ConfigOptions(live.level),
+        configOptions: toV2Options(live.configOptions()),
       };
     })
     .onRequest("session/resume", async ({ params, client }) => {
       checkCwd(params.cwd);
       await conn.close(params.sessionId);
+      const { level, picks } = initialPicks(params.configOptions);
       const live = await conn.open(
         client,
         {
           cwd: params.cwd,
           systemPrompt: systemPromptText(params.systemPrompt),
           mcpServers: mcpSpecs(params.mcpServers),
+          configPicks: picks,
+          ...setupFromMeta(params._meta, engine, false),
         },
-        initialLevel(params.configOptions),
+        level,
         params.sessionId,
       );
       // The client owns the history (adapters are stateless), so there is
@@ -499,7 +860,26 @@ function v2App(engine: Engine) {
           sessionId: params.sessionId,
           update: { sessionUpdate: "replay_complete" },
         });
-      return { configOptions: v2ConfigOptions(live.level) };
+      // The spec asks for the current state before the response, replay or
+      // not; a freshly resumed session runs nothing.
+      await client.notify("session/update", {
+        sessionId: params.sessionId,
+        update: { sessionUpdate: "state_update", state: "idle" },
+      });
+      return { configOptions: toV2Options(live.configOptions()) };
+    })
+    .onRequest("session/list", async ({ params }) =>
+      conn.listSessions(params.cwd),
+    )
+    .onRequest("session/options", async ({ params }) => {
+      checkCwd(params.cwd);
+      const live = params.sessionId
+        ? conn.sessions.get(params.sessionId)
+        : undefined;
+      const options = live
+        ? live.configOptions()
+        : await conn.newSessionOptions(params.cwd);
+      return { configOptions: toV2Options(options) };
     })
     .onRequest("session/prompt", async ({ params }) => {
       const { messageId } = await conn
@@ -511,17 +891,26 @@ function v2App(engine: Engine) {
       await conn.sessions.get(params.sessionId)?.engineSession.cancel();
     })
     .onRequest("session/set_config_option", async ({ params }) => {
-      const live = await conn.setLevel(
+      const live = await conn.setConfig(
         params.sessionId,
         params.configId,
         params.value,
       );
-      return { configOptions: v2ConfigOptions(live.level) };
+      return { configOptions: toV2Options(live.configOptions()) };
     })
     .onRequest("session/close", async ({ params }) => {
       await conn.close(params.sessionId);
       return {};
-    });
+    })
+    .onRequest(CONFIG_PREVIEW_METHOD, passThrough, ({ params }) =>
+      conn.preview(params),
+    )
+    .onRequest(HISTORY_BOUNDARIES_METHOD, passThrough, ({ params }) =>
+      conn.boundaries(params),
+    )
+    .onRequest(HISTORY_FORK_METHOD, passThrough, ({ params }) =>
+      conn.fork(params),
+    );
 }
 
 function v1App(engine: Engine) {
@@ -530,13 +919,24 @@ function v1App(engine: Engine) {
     .agent()
     .onRequest("initialize", ({ params }) => {
       conn.ledger = clientSupports(params.clientCapabilities?._meta, "ledger");
+      conn.canElicit = Boolean(params.clientCapabilities?.elicitation?.form);
       return {
         protocolVersion: acp1.PROTOCOL_VERSION,
         agentInfo: engine.info,
         agentCapabilities: {
-          promptCapabilities: { embeddedContext: true },
-          sessionCapabilities: { systemPrompt: {}, close: {} },
-          _meta: extensionAdvertisement(),
+          promptCapabilities: {
+            embeddedContext: true,
+            ...(engine.images ? { image: true } : {}),
+          },
+          sessionCapabilities: {
+            systemPrompt: {},
+            close: {},
+            list: {},
+            ...(engine.resumeSession ? { resume: {} } : {}),
+          },
+          _meta: extensionAdvertisement({
+            configPreview: Boolean(engine.previewConfig),
+          }),
         },
         authMethods: [],
       };
@@ -549,37 +949,60 @@ function v1App(engine: Engine) {
           cwd: params.cwd,
           systemPrompt: systemPromptText(params.systemPrompt),
           mcpServers: mcpSpecs(params.mcpServers),
+          ...setupFromMeta(params._meta, engine, false),
         },
         DEFAULT_PERMISSION_LEVEL,
       );
       return {
         sessionId: live.engineSession.sessionId,
-        configOptions: v1ConfigOptions(live.level),
+        configOptions: toV1Options(live.configOptions()),
       };
     })
+    .onRequest("session/resume", async ({ params, client }) => {
+      checkCwd(params.cwd);
+      await conn.close(params.sessionId);
+      const live = await conn.open(
+        client,
+        {
+          cwd: params.cwd,
+          systemPrompt: systemPromptText(params.systemPrompt),
+          mcpServers: mcpSpecs(params.mcpServers),
+          ...setupFromMeta(params._meta, engine, false),
+        },
+        DEFAULT_PERMISSION_LEVEL,
+        params.sessionId,
+      );
+      return { configOptions: toV1Options(live.configOptions()) };
+    })
+    .onRequest("session/list", async ({ params }) =>
+      conn.listSessions(params.cwd),
+    )
     .onRequest("session/prompt", async ({ params }) => {
       const { done } = await conn.get(params.sessionId).prompt(params.prompt);
       const end = await done;
       if (end.stopReason === "error")
         // v1 has no error stop reason: fail the request instead.
-        throw acp1.RequestError.internalError(undefined, end.message);
+        throw acp1.RequestError.internalError(end.data, end.message);
       return { stopReason: end.stopReason };
     })
     .onNotification("session/cancel", async ({ params }) => {
       await conn.sessions.get(params.sessionId)?.engineSession.cancel();
     })
     .onRequest("session/set_config_option", async ({ params }) => {
-      const live = await conn.setLevel(
+      const live = await conn.setConfig(
         params.sessionId,
         params.configId,
         "value" in params ? params.value : undefined,
       );
-      return { configOptions: v1ConfigOptions(live.level) };
+      return { configOptions: toV1Options(live.configOptions()) };
     })
     .onRequest("session/close", async ({ params }) => {
       await conn.close(params.sessionId);
       return {};
-    });
+    })
+    .onRequest(CONFIG_PREVIEW_METHOD, passThrough, ({ params }) =>
+      conn.preview(params),
+    );
 }
 
 /** Builds a fresh app (and so fresh per-connection state) for each connection. */

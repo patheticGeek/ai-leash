@@ -104,18 +104,15 @@ describe("text streaming", () => {
     h.close();
   });
 
-  it("turns `session.info` into a notice, not reply text", async () => {
+  it("drops the exploration-guidance `session.info` by its infoType", async () => {
     const f = loadFixture("text-streaming");
     const h = harness(f);
     const sessionId = await openV2(h);
     // the probe's info event arrived before user.message; replay it in-turn
-    const info = sdkEvents(f, "session.info")[0] as { message: string };
+    const info = sdkEvents(f, "session.info")[0] as { infoType: string };
+    expect(info.infoType).toBe("search_subagent_exploration_guidance");
     const { turn } = await promptV2(h, sessionId);
-    expect(turn).toContainEqual({
-      sessionUpdate: "notice",
-      severity: "info",
-      title: info.message,
-    });
+    expect(kinds(turn)).not.toContain("notice");
     expectCleanReplies(turn);
     h.close();
   });
@@ -467,7 +464,20 @@ describe("session setup", () => {
         mode: "append",
         content: "Project rules.",
       });
-      expect(o?.state).toEqual({ memory: { enabled: false } });
+      // every default explicit (settings.ts has each value's source)
+      expect(o?.state).toEqual({
+        memory: { enabled: false },
+        infiniteSessions: {
+          enabled: true,
+          backgroundCompactionThreshold: 0.8,
+          bufferExhaustionThreshold: 0.95,
+        },
+      });
+      expect(o?.execution).toEqual({
+        autopilot: { continuationEnabled: false, maxContinues: 0 },
+      });
+      expect(o?.interaction?.askUserVariant).toBe("elicitation");
+      expect(o?.instructions).toBeUndefined();
       expect(o?.workingDirectory).toBe("/workspace");
       expect(o?.events?.streaming).toBe(true);
     }

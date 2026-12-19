@@ -1,10 +1,13 @@
 import type {
+  ConfigSelect,
+  ElicitationAnswer,
   Engine,
   EngineSession,
   PermissionDecision,
   PromptPart,
   SessionHost,
   SessionSetup,
+  SessionSummary,
   TurnEnd,
 } from "../src/engine.js";
 import type { PermissionLevel } from "../src/permission-levels.js";
@@ -24,10 +27,45 @@ export class FakeEngine implements Engine {
   readonly decisions: PermissionDecision[] = [];
   readonly prompts: PromptPart[][] = [];
   cancels = 0;
+  readonly answers: ElicitationAnswer[] = [];
+  /** The live sessions' `configChanged`, to trigger an update from a test. */
+  readonly changed: (() => void)[] = [];
+  /** The model option's current value, per session (only with `models`). */
+  model = "m1";
+  listed: SessionSummary[] = [];
 
-  constructor(private readonly scripts: Script[]) {}
+  constructor(
+    private readonly scripts: Script[],
+    /** Give the engine a model option with these values. */
+    private readonly models?: string[],
+  ) {}
+
+  private modelOption(current: string): ConfigSelect[] {
+    if (!this.models) return [];
+    return [
+      {
+        id: "model",
+        name: "Model",
+        category: "model",
+        currentValue: current,
+        options: this.models.map((m) => ({
+          value: m,
+          name: m.toUpperCase(),
+          meta: { efforts: m === "m1" ? ["low", "high"] : null },
+        })),
+      },
+    ];
+  }
+
+  async listSessions(filter: { cwd?: string }) {
+    return this.listed.filter((s) => !filter.cwd || s.cwd === filter.cwd);
+  }
 
   async createSession(setup: SessionSetup, host: SessionHost) {
+    const pick = setup.configPicks?.model;
+    if (pick && !this.models?.includes(pick))
+      throw new Error(`Unknown model ${pick}`);
+    if (pick) this.model = pick;
     this.setups.push(setup);
     return this.session(`fake-${this.setups.length}`, host);
   }
@@ -49,7 +87,14 @@ export class FakeEngine implements Engine {
         engine.decisions.push(d);
         return d;
       },
+      elicit: async (ask) => {
+        const a = await host.elicit(ask);
+        engine.answers.push(a);
+        return a;
+      },
+      configChanged: () => host.configChanged(),
     };
+    this.changed.push(() => host.configChanged());
     return {
       sessionId,
       async prompt(parts) {
@@ -68,6 +113,16 @@ export class FakeEngine implements Engine {
       async setPermissionLevel(level) {
         engine.levels.push(level);
       },
+      ...(engine.models
+        ? {
+            configOptions: () => engine.modelOption(engine.model),
+            async setConfigOption(id: string, value: string) {
+              if (id !== "model" || !engine.models?.includes(value))
+                throw new Error(`No such model: ${value}`);
+              engine.model = value;
+            },
+          }
+        : {}),
       async close() {},
     };
   }

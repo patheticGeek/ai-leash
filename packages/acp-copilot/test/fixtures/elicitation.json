@@ -1,0 +1,510 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-11-questions-2026-12-18T05-17-54-211Z (elic-two), turn [0]; scrubbed: paths, run-level ids and noise events (model.*, mcp, skills, pending_messages) dropped",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "notes": "askUserVariant elicitation: one form with a single-select and a multi-select; answered accept {language: Python, enabled: [lint]}. The replay calls onElicitationRequest at elicitation.requested.",
+  "turns": [
+    [
+      {
+        "type": "user.message",
+        "data": {
+          "content": "Use your ask_user tool to ask me TWO things: (1) which language I prefer: Python or Rust (multiple choice), and (2) which of these I want enabled, any number: lint, test, docs (multi-select if the tool supports it). Ask them in one ask_user call if possible. Then summarize my answers in one line, or say what happened.",
+          "hasSubmittedTask": true,
+          "messageId": "c9b2d699-fdba-4af3-a011-68ce9ae671c1",
+          "supportedNativeDocumentMimeTypes": [],
+          "delivery": "idle",
+          "turnId": "0",
+          "parentAgentTaskId": "23ad7d99-b53b-4cc5-8cb7-da1c006ebd6f",
+          "responsesReasoning": {
+            "model": "gpt-6-luna",
+            "initialEffort": "medium",
+            "effort": "medium"
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "0",
+          "agentMode": "interactive"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 17864,
+          "messagesLength": 4,
+          "systemTokens": 7891,
+          "conversationTokens": 169,
+          "toolDefinitionsTokens": 9804,
+          "isInitial": true
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 16018,
+          "outputTokens": 93,
+          "cacheReadTokens": 9473,
+          "cacheWriteTokens": 6542,
+          "reasoningTokens": 0,
+          "cost": 1,
+          "duration": 2403,
+          "timeToFirstTokenMs": 1598.56556,
+          "outputTtftMs": 1598.566131,
+          "cacheExpiresAt": "2026-12-18T05:49:20.998Z",
+          "interTokenLatencyMs": 3.515976379746834,
+          "initiator": "user",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 83240,
+          "requestBodyWireBytes": 83240,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "3c0bef0b-6ce9-4e06-b60d-7d266d4f1cee",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "5bf60bac-2993-4cef-823d-5e8328f84b45",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 26,
+          "toolTokenCount": 9804,
+          "customToolCallCount": 0,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 1,
+          "toolCounts": {
+            "ask_user": 1
+          },
+          "finishReason": "tool_calls",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "cc6ee60f-b48e-4edd-ae1f-5be34306cbb4",
+            "sequence": 1,
+            "usageId": "iJzPCj6bWfZ14Flu6mKwh05FU1vr1wiz7p+ugbHzuLuI5qvImKj8rPxFTjNvR/QdfX6tNvL9KOdD7//XpPO1CHdPjUUFBajxW1LjFEokrZS6NxGkfDI7NOTzr5IwDkYqcahzL+jfJ5co/jZ97xFTtaaLJ2X2/dqLX738lUINhRpFh/c4rGgVUMtK/jYD5cWxdGOO7BdfONxMFKECBcRx1i3o2MY4XC3tXr43q594B7gFyq9/WmLnPDWURZ6CUmaiDT3tibwyO+IFLEyAGY0Rat5ehln4Cy2RpTFddYyT/6pMDYCefnJ3xcdWPsU+qOj+bguYeZKDw9ZkvxdZrhbSpxrOXYPpzFnSBthNnfxuk6/NWBTtQIFp9/WEf/NZfNlnt1l1VBo2+xV3xl4O7qeY0/l8FExPShIEIPOfJQht0gOTOgQ5USb9xye8iiL7bcM4ZKvt7bYvzHiUndTbkpZdcC/o6G1bj0D4SW5IfdaK4HkhjA=="
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "0008671b-f4ce-4aef-8546-543076f2d52b",
+          "originatingMessageId": "c9b2d699-fdba-4af3-a011-68ce9ae671c1",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "",
+          "toolRequests": [
+            {
+              "toolCallId": "call_10c6efd3637d47d0a1d28a657c890edd",
+              "name": "ask_user",
+              "arguments": {
+                "message": "Please choose your preferred language and which options you want enabled.",
+                "requestedSchema": {
+                  "properties": {
+                    "language": {
+                      "type": "string",
+                      "title": "Preferred language",
+                      "description": "Choose one language.",
+                      "enum": ["Python", "Rust"]
+                    },
+                    "enabled": {
+                      "type": "array",
+                      "title": "Enable options",
+                      "description": "Select any number of options.",
+                      "items": {
+                        "type": "string",
+                        "enum": ["lint", "test", "docs"]
+                      }
+                    }
+                  }
+                }
+              },
+              "type": "function",
+              "intentionSummary": "Please choose your preferred language and which options y...",
+              "toolTitle": "Asking user"
+            }
+          ],
+          "turnId": "0",
+          "outputTokens": 93,
+          "rte": true,
+          "serverTools": {
+            "provider": "openai-responses"
+          }
+        }
+      },
+      {
+        "type": "tool.execution_start",
+        "data": {
+          "toolCallId": "call_10c6efd3637d47d0a1d28a657c890edd",
+          "toolName": "ask_user",
+          "arguments": {
+            "message": "Please choose your preferred language and which options you want enabled.",
+            "requestedSchema": {
+              "properties": {
+                "language": {
+                  "type": "string",
+                  "title": "Preferred language",
+                  "description": "Choose one language.",
+                  "enum": ["Python", "Rust"]
+                },
+                "enabled": {
+                  "type": "array",
+                  "title": "Enable options",
+                  "description": "Select any number of options.",
+                  "items": {
+                    "type": "string",
+                    "enum": ["lint", "test", "docs"]
+                  }
+                }
+              }
+            }
+          },
+          "turnId": "0",
+          "model": "gpt-6-luna",
+          "toolTitle": "Asking user"
+        }
+      },
+      {
+        "type": "elicitation.requested",
+        "data": {
+          "requestId": "4634127c-4a34-49a8-b9e6-5e76d0654f96",
+          "message": "Please choose your preferred language and which options you want enabled.",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {
+              "language": {
+                "type": "string",
+                "title": "Preferred language",
+                "description": "Choose one language.",
+                "enum": ["Python", "Rust"]
+              },
+              "enabled": {
+                "type": "array",
+                "title": "Enable options",
+                "description": "Select any number of options.",
+                "items": {
+                  "type": "string",
+                  "enum": ["lint", "test", "docs"]
+                }
+              }
+            }
+          },
+          "toolCallId": "call_10c6efd3637d47d0a1d28a657c890edd",
+          "_meta": {
+            "github.com/copilot/ask-user-images": {
+              "version": 1,
+              "imageAttachmentConstraints": {
+                "allowedMimeTypes": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp",
+                  "image/gif"
+                ],
+                "maxCount": 50,
+                "maxBytesPerImage": 3145728
+              },
+              "fieldNames": ["language", "enabled"]
+            }
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "elicitation.completed",
+        "data": {
+          "requestId": "4634127c-4a34-49a8-b9e6-5e76d0654f96",
+          "action": "accept",
+          "content": {
+            "language": "Python",
+            "enabled": ["lint"]
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "tool.execution_complete",
+        "data": {
+          "toolCallId": "call_10c6efd3637d47d0a1d28a657c890edd",
+          "model": "gpt-6-luna",
+          "turnId": "0",
+          "rte": true,
+          "success": true,
+          "result": {
+            "content": "User responded: language=Python, enabled=lint",
+            "detailedContent": "User responded:\nPreferred language: Python\nEnable options: lint"
+          },
+          "toolTelemetry": {
+            "properties": {
+              "elicitation_action": "accept",
+              "elicitation_field_types": "[\"enum\",\"multi-enum\"]"
+            },
+            "metrics": {
+              "elicitation_field_count": 2,
+              "context_token_limit": 272000,
+              "context_current_tokens": 17864,
+              "large_output_threshold_bytes": 20480,
+              "result_token_count": 10
+            }
+          }
+        }
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "0"
+        }
+      },
+      {
+        "type": "assistant.turn_start",
+        "data": {
+          "turnId": "1",
+          "agentMode": "interactive"
+        }
+      },
+      {
+        "type": "session.usage_info",
+        "data": {
+          "tokenLimit": 272000,
+          "currentTokens": 16147,
+          "messagesLength": 6,
+          "systemTokens": 6343,
+          "conversationTokens": 0,
+          "toolDefinitionsTokens": 9804,
+          "isInitial": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.usage",
+        "data": {
+          "model": "gpt-6-luna",
+          "responseModel": "gpt-6-luna",
+          "provider": {
+            "id": "copilot",
+            "kind": "copilot",
+            "label": "GitHub Copilot"
+          },
+          "modelDisplayName": "GPT-6 Luna",
+          "inputTokens": 16132,
+          "outputTokens": 25,
+          "cacheReadTokens": 16015,
+          "cacheWriteTokens": 114,
+          "reasoningTokens": 10,
+          "cost": 1,
+          "duration": 1791,
+          "timeToFirstTokenMs": 1734.7399939999998,
+          "outputTtftMs": 1734.740505,
+          "cacheExpiresAt": "2026-12-18T05:49:23.416Z",
+          "interTokenLatencyMs": 0.006442000000000001,
+          "initiator": "agent",
+          "interactionType": "conversation-agent",
+          "isByok": false,
+          "isAuto": true,
+          "routedAutoTier": "balance",
+          "maxPromptTokens": 272000,
+          "transport": "websocket",
+          "inferenceGateway": false,
+          "requestBodyBytes": 45185,
+          "requestBodyWireBytes": 45185,
+          "requestBodyEncoding": "identity",
+          "serviceRequestId": "f94256e2-bb08-4bab-a14f-a36095cb3212",
+          "rte": true,
+          "apiEndpoint": "ws:/responses",
+          "quotaSnapshots": {
+            "cfi_overage": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1000,
+              "usedRequests": 503,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 49.7,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "chat": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "completions": {
+              "isUnlimitedEntitlement": true,
+              "entitlementRequests": -1,
+              "usedRequests": 0,
+              "usageAllowedWithExhaustedQuota": false,
+              "overage": 0,
+              "overageAllowedWithExhaustedQuota": false,
+              "remainingPercentage": 100,
+              "resetDate": "2027-01-01T00:00:00Z"
+            },
+            "premium_interactions": {
+              "isUnlimitedEntitlement": false,
+              "entitlementRequests": 1500,
+              "usedRequests": 1500,
+              "usageAllowedWithExhaustedQuota": true,
+              "overage": 502.7,
+              "overageAllowedWithExhaustedQuota": true,
+              "remainingPercentage": 0,
+              "overageEntitlement": 1000,
+              "resetDate": "2027-01-01T00:00:00Z"
+            }
+          },
+          "aiCreditsStatus": "complete",
+          "reasoningEffort": "medium",
+          "reasoningSummary": "detailed",
+          "thinkingDroppedBlocks": 0,
+          "logicalRequestId": "6cfcddfd-bead-4338-b27c-41a0bdf8f92c",
+          "afterResume": false,
+          "attemptIndex": 0,
+          "retryIndex": 0,
+          "availableToolCount": 26,
+          "toolTokenCount": 9804,
+          "customToolCallCount": 0,
+          "unmatchedToolResultCount": 0,
+          "orphanToolCallCount": 0,
+          "frontierSource": "reported_writes",
+          "cacheTtlSeconds": 1800,
+          "cachePolicyTtlSeconds": 1800,
+          "cacheDetailsReported": true,
+          "numToolCalls": 0,
+          "toolCounts": {},
+          "finishReason": "stop",
+          "contentFilterTriggered": false,
+          "accounting": {
+            "sourceSessionId": "cc6ee60f-b48e-4edd-ae1f-5be34306cbb4",
+            "sequence": 2,
+            "usageId": "rC+A37aO0rz3+oqE1cQQ7bG1jAu4tTHJJBB/oM9ZcZhEcS+47oarJZrOcHxdcnMdVxMeCr1pqs7jwkoNYRniF+SdA+fQV8z9L79QrMrBny0xTYaoQ49u4KvQIS+jQOdEI6i4cFjtH1DbsJo1LLuZ9hmVd4UX7ZrIja8YkkapljBuHr8GSoYUcyy0jnoGMSpxTBYvrIwruOEunJg5ZYbXnCAvVxr/4lTArB+Yb9muuj/IxwJ8uR+hG2Z6Uj6rrl/Bw/Peu4m9iZWwNjAEr29s4U1cFgpPSjbJARjdYZkFKmTJl0zy2DfVJWEaGLpA72NBgXMDMhQDEPRMIEkgqWswvZ40v9eZFFIVQk7ZoWsG7TISqOWY34p/ruq5ZQMO5Qk/kJCRK6UoTr8LfZUepqYn6YkHmPkb6lUmXwZTTxz63KeYvPinguqIesgHY+Ko3Ivs7tvqYoeDfuoEXl/MY6VGdtHpzKauIrKzh1h2JExUY+b5Hg=="
+          }
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.message",
+        "data": {
+          "messageId": "1ea01965-f062-4d54-b315-344c933e269e",
+          "originatingMessageId": "c9b2d699-fdba-4af3-a011-68ce9ae671c1",
+          "model": "gpt-6-luna",
+          "providerId": "copilot",
+          "content": "You prefer Python, and want lint enabled.",
+          "toolRequests": [],
+          "turnId": "1",
+          "reasoningOpaque": "6XxsksJ4/AXlNmscHWU624qTzbpJRgbW3ur9sAfIzBMh+VRI8IYNHPdGc9hDdq3nO/kuJYGtCU6xeel/1Gnl+zWMH4JjXDV1AEOzBDfxJHGiCRtlrlZN63612ngRL21iTWVQ1L616V/unmAW0CoLembnvrRD8wGqmJdwqCpo7HGyfdXvbWT3hrAOY/MDepepZ6/ulbdEtmLQwwWv7NVzn5MLE1d+47HBFtWoq8CKs3rhhjjowjH8KzUZIslnF5/yw8sqO2USrzrDvCWPo3oOTHD/egIYurl/FZDE4cPnGzftBES2PnqzZUyIBWf/f+Y1FoN2Ew9fzXHcDWTTj9AYgvIsi1302ltILcPYvnKQxIyqn6bej7SSae2ow2lvVNhrMZhseI2PhOgZM5zmtOt/kQrY3LTAN57TsU5O4cKNwQPtK8/8YUw6y9wYobzCaIQVnOBom0hF9Fh28JU/n9OcA+/1+NdL1/xCKWbR/AJxl5s=",
+          "reasoningText": "",
+          "phase": "final_answer",
+          "outputTokens": 25,
+          "rte": true,
+          "serverTools": {
+            "provider": "openai-responses"
+          },
+          "reasoningBlocks": {
+            "provider": "openai-responses",
+            "blocks": [
+              {
+                "content": [],
+                "encrypted_content": "9x57V+KfWPd2nVmGPCwAJWdCRprpgyvPv7Ms3lTjPR5bXeXQUl2ptGn4+4v9gzeaiJM5eiyJWkwop4GTrN5ujPPY8JP/UviR/TGF5L0bguSZSjmIsF+Zz0HJZn/9Yb2LbKWOQw9DfbIKonIUv5rmxRqreDm+3Fm7irtrCwFSzb77/mzwLmskNKlCcH9/plnplGoO3xrdh0ufj21a7fadSBzr0fQrhlw3iLELYpEOR1mUKg+0cYqnuviRZurR0g1ps0SEnyrk8BE2P0xHCk6MjRqMIFUfyRRh+wrh4qTcmTu2EmSphGJTbSVrnBvURR6ynntdTxTTt9P2AJVsv8i7NmNnXKE028JJSN7dp4v4iYlp5cGigqcPquZtZGG5RnLkQ8HnRDKEaAnFbBE8fN94M5bVa/kJ2cybN+Y/3wgrT494ItTlpgsyhiqchLMhLne3ozvTfgIU/mcwmjj+7jZfMO8gLYTSm0fhjFELiGauNXP3uLCvs7bbASghU/2KOayaW+ZqADpu/hYM9jox5BdFqLMNX4S9/lmG+WVYaqBy5rMIYSIRtQ/D4fzV6WlmkXWkNhV7BDfkb8Z+wg41XF0LZtkMm8Yc+eSg1NcEjldbID8ge8ggMxO0s9f4JKI8sC6Ljs/qgyBMN0oLlji4mA89sSl6p2sQLrcb3pnSgRIyYJvNSmdaZMEHPyecEivSXuEHpah0xJ5iXOIBRYhC9gHBiCN9DeCkOnaPgsOeCi7Tn0pU+uYRri4nerMff3k3vrsG7V759AyLjngfj/4+s66caYx2XygrWYA9MqOOpWLwauk+NGfOmwWlSSn0Ajjm4JOdK3fcA1Hn/5MvB5zmry2TgWJvy5G7t3os7z4ZWICuV2Qml15vROXhAE3mNjiWkhh4jXTDQBcL7sDwIao4KlXViqLOiCVgZsLyWQ9kVKZWb+T3ww/txDsT+5BPQF6rCWrMYNftktMhFxviR3YgvvQ3ld35r8M/CGoUIkSz5UtnxuXGZyBmJDPEY5B4XVUytWhih9vCYiBhceHn1M/uZfD84VrZlce6aN9hX24AvsIWlYUaMtXKUA9l/JQtC5XSE1CY/fV1wanqaJFyeEgW95iSWeuIpbYN2xBRej8JO8YEwWelvZktmitiqyViIKZsh3klB1Wg+5VMB38npcVCQM9UpaTF0HETqAtvxV+ZceXCAGNsM1LXbagU1lqSbZRaqowfhNyO/Yk897ZL2Nc7W9Rrew8gU3mFBzcvIMcQkE6+QNHIYrmHLRnc8w+RrnWRtCOv8E580PNcyLevepjtrJaxDQxJwnxfsr7Krs2LuPlB3OmXqGEHKq98UffyO64ZURdVzv+82Q7t561bl/59tB8orWd/IRQVjEVPZy3/mN0tirmg2vKuFNkeaMG6zEcpqQufdbJCzGQObbNmLng8hw/XGMUj5S3+jegDyNdO90BWkYunuRqpmnqoquPea2N4r4ThKdOxQ+Neb80oqyE1sw1aQz1/9Ogn6vpLolUso9oIkttLrFOcuyYl0H+OZWyEfuzlnCQgImaYnvBTGlk8YvzztOCmz0VtzVFXMQQXcz7d/SFxq8RrtIm5MoFHiGbSGI1Rly4pgLqhYLBJcz+TFxeVVEahRWBZcaGd/WzgCgs6S5H/eMefotxFauBYUf1h4I/PpBhhRq0oeIWE+hwmISBAqt0tbLABsg399cZesg4rAvLRyPL9rUvRnhxkOSM+r4LC1nwvXfpoV3ilFOlXMJqMyWq+RgljuJ/fGuZP2Y9N5hqZtcEJAHqsT167B4dHIHnN8BB19aVWMfhJf4jZoXkzIEOF0ZghGVqXLuL/p5w3cU1uQll8dqj6fKsnH29ET9bV+SL/L3PlMuJQGysUfQ06M6z19DgIU43cowtQU0JU/o45JGAYFHHgdSIWlD8VoYj/+DFdbkPG1LIlMZVW1dLjToYlDqD8VO4OAXOmR9w68itIB2Ng8fDZiFnIDmlRIwZVdTSojfmtG8w69alh9vgyAlRXqWhhuUJO1H6Su4ljN2uon3kcakH2JKw4ksxRcblUGXf1+6mxxsOpHssOBU0ygQFuLnrcd1x1oo4w0X4HTO33pCLiHlJw2UMEX2T2MbO09w9usm4A30u+5/CwOrtCP3ux09Izj48T0F0I9sBC9ZV4AnryBChMLAU/Jr+C+vuuYrhs1sDJj65Ig+a9lxntGz2C5McUP3k14+4R/B6bxmnNjEe2kt+Mkq1JuCr0ss+ZUsmOO7u+J++B9PyvyBzOg3voY47uShIIgzt1uKEQs83tVAwN9e//gzIfKaw1pV/hpb4PTUMU6y095GMisGi/p4JaYts1AXIuri/VJjN7ZUGa8NeVu5Q6zRJn+s4yCFbY0+sYnN2DAuOKCYbK/8g1Jb0/KemE9DPVpoNKADClXGLJv+P5tFXVW53497DNVumYoneGcPw6qLjwrY7OgFkQ/k6sYb3JeV5TzG+CNTdZpUflklvyjJlAukWCHsJPOHwzSbdkLN/J2Gab4jvr4JpKXBgRaSJlnQI71TGLFN/S9sAU2JsxnoLMt0/Smhd1+ITHodgmSLi2aVC4+rI/tgqd0edfKsk5gVuWDadeCX/TNfpYH6g7/NympZhH4GrHw+/e2GjtD2fYVVw/FliNik4P+VBE6v6WOBw6EWTILbDAxgak9zjeIX1JzGY1+pUxu8OSHIxBrFLPEG3esMd7Us1+xpbO6aExdz6euYjNek4y94RHGq5aT8lwA92RBn3Yuf0XIkCHXXVQaM5nhcAqy5yMsX257Qzh3Jz8oDrj98BTfRCiHe67wLHJdVAYpfP1m7WV3ciy2hWMKXxRWWOxj2DFyc17SmcnEIqR33c45XPnOMKyDtudSPHRDT4hJdD6jhiXDoW0WaxRacQl8meWVKph+llfqqLvGXiIDaHfAnBA6tEcW29/Q2UF5KQZlCi2s/y4Az5qu/z3OJ36TEq3c8U53KcA+pS32BAPWRXXw2JFFnVVFyIah06iM9/jBaZ9God/ZK3biLMQjK1YSLxfn779Y8vDOTjz5heRA9xRt3P8T14VB0x11j+SoCw4aL0AhPFRtXlu33C9OhrScX5+H5m/7n13JmGQ32ZhXSPOX9cs3eHOsXghoCZvsJv8fwwmb/ozubycNaIFfuFD6I7YrlcqlntxmuSvl1UVweWUrrbSj/KHf7EA0S9MzeqXYAkO3RfyB1bpUWKPULTDM5OdCwz+HKhP874cIu0M24c4dCuui0tHXAou2/wBAcM7ZH2KxuBPjxfTQVV/qhrZQkBvarUCKFsoIsLQCr4tCUwaUJrLtHjO0w95QU+XlMyN3erIzTEmTvGl0SMlHbFMEZPqZOYBFcu6aTJP7T07COt2s6XFhaN/UvhxbyIr6ehRcNiOwGmjZWa6ZiCnly8DQOSh4pimiJESreN+c3osT7xkvb9G83NH2SVqjcA8zfmZlQQcLijvipXtaTwEE571XlqVJx1ZMcaQTW7XhA1x/rajxVxAjeEodUC6EfOkwluqwzK69oH/C5taqr7I0VCzXmBGzF2un75GhjQf5GqhQdBjWV+Kznh0N/xmX/ajf1N2qkDwIXGkIshiJj7zMF7YK8weUhh0cVKht4PHoeogpdUdwFYohkNdzvt5CykNpdetj8mEjC77twRGogxFLKKzPkPtkyE5jBcCZj12mkdWmlLpaApNzJLD7sfvxz0gll/Vas06cQIzH4jNuCpQ8014oDwD9PxxQd98tDsCI+IK61NPyU1As6Vkx5eUxLR/gWHNPHT44kSuSyj27Tv5+9Fm/SnKuNHNTU+vG57jERjqktueQtBgXCKBdzG+uvGfRMCn/sLwUBK+eSHw3Bn0FUqcI1ujoxbVSsNYRr/n03osbpml0GDKT4ATJ3PpNPZNumIYg0t499HkMr8J4vSGENbgi99RG0sSwIsZqpAWcact0ULjeIFO0iGdoBkHCPuShRGfioLStkU0XFH+pTZ12DdhF0S3w77Xx8IcZ57+GtOI1Tq+0ij3sH+HIT9n8iuotg0JnwEEz8XyL77k/N25c+uV4mRX9u7j891kj90bEV7UHfpE8geh1JKFv02fhtNZ7gNKyw7V5D3EV2cQELGZQ11jTPD2SXNj/mVEk7wqcQ0KeVzJbTJzQQiAkrOByKWIaROje7Bc5T6NXHl3kCbqjzNTB06UZbiNZGiL4qav95BUa43OpLF7QnYeY/caNIfYE6SOUsiYvkOosqFOrlYuKGmxULYDxQjUsEpprWa8ehluVdybdUuRS+4GPzjnTRxtJS6KLAhXdtnOmy0y5OmXJ6DFa6eiqvJkmgr3WalUKud/XHgY11728DSYwQRhnKrIetKpCUcefqMoBf70waF6e5PRouoSbfAxO/szQdR0+rECszy8WxsimQdLh0aicENKykDCk3KRurYdjM4zkRM+FYmW1MMO2sn+ubAGPmWeN30FefNKeIughvRAeQW645jpnEawOZiCqkMDx+NAQwg/jsmHir107a1fLEa3rM1nHFa4kxjv04lvZyRVwJmGmgkK9yJoKOkM7vabhPmrt+KHZFQmGxiVy4/o9RXDrGU0bmjEM74pwBtoZyD3WE48kfgRh4OgstY5GOyGslN5SnxJ51MLTVQN/ul6bHJ4/uIk4h30QS1MESFjRu8WpXy8dWJotq9t+twRtSbcoM+FXC3U2af1CH6WP1uMJTRXq/6zndPQxkdXwqhxryBSdde6SocfzGAvH1eDMnK8itvrLueEX8yXc162nN9FKisSGEbu4UqT6Y11ywsxJS2Kz66INXK+pTZTrglPy6Flr9cXaZMy9IYZi04fvvsVCo+majQI9iVwz2s0SjiTWu34l/NzYOWA7hO3/vEiiGgT7jB4N7V9JEMljzz+5EoIvyiAogqiErAUoHLxwe5119gXw1+1Nx/eeVDPQONLx8KeHiKP7yIecb0uT2MASMXqQjGgfZduA7Uf3B1M4tyZsji8ul0W14yy16wSYbJZV3zVRL6aVRJuT/9RmMAbZxOuf/rWx+cWy0Nq13lCapbIV190TGPR/vlVcUQpqqmNU3OndZ1T30oymB5b7KWU49zKYduGNE+CEh9BPNxUu6wHZcRCrfrMxDTHZBJ+kF0G6DeoFAFapQuInWlxRyR4WtfZOb5yuYbw5Wm1D7Cp1dUCygasRvZp+VBB4Uy4NCMaBBr5AH/oPvGRbwTjvTiwdJnUAQIvEsW69EKIjCDo0dnd++e+Fxv7+3Dmd6n9YrWSG6EATKURZNNcNZLv4GrhJVBEI8sHZrenfDa0f3VQ33aF0XSmJw8pwPhvQ7urWDs23uSCdtCPWXGfCuahDNuubgWToIPsef/LhseQbxXgk6LrTfNYsPinjQuSYFqOlNE7HG6yFUgpG8fl/swpsljYEElP2ZBPp0iWYHRsOc4bR7NNY1whM9oYkfxloIc1EfwLEeJLvM9MK4LvvZ04ZXo2Xit0eA/ekJbN/zNdAK2hYYoCtNGlZj12QWcSRr8ZEfoa+gXMZJb/59cmIAf8+Iv2JuVyNKnIJoMryl0n3aiI/lU5JWlrZPeqhc/J6j8Kk0sVrz8ksgMwqmPq+QBCkQZk/b/uPuSXL2mNgOlSwwHrjhWhxYO4aWgy8XQ9hcqIcTq9ehBLZ6U1Cy5ikXvpM83j0eShLWbYhGlSJ8OPSFtCGTUMzEG9uORpOWqql+qkvIz0FmQjPrfTiqEWfbgVqCoI08dMd6Se/COU83ThcMM+hyleYmEXiC6vCgKTBFcKvNcRMbW6WsmYHSISb+fRXfjzxngx4okgs5/xi9E01k1pFgUs3qaC0gbatJu1M56WxDjk+gWO8B3yzFHG+KAMefUBGiz4QCfFBjV4+uHOld0TyfBt0ippe1AsYOL9wf6B0qJRt9GQ1J/cnolPpdC3WDlNUCUrH1veKqKkkJTBQbPQCoXA9+AeNAPyf/5DLyk8Z7Ib5r/Z7S8XDPZJjNu5jhhcqgdcn6V1WLEuSUdU6sfdcSUASwKAB/6fUyxWfJY8KL3efH9dzzFpswPG9N+k5E1bSuq7sER/9gzGyWhibU9GmmyKVwXvkW1YyfjiqjaVw40KKVCXi/mllj9Ry6nrWOS+70cjaGXSuJPUvhQltFhC7nbslWyUhEuGCpHHsBy73cA9qRHfm4t1G5EBWoaB9H5rdoA7TQRcV060os6WhY08+BilQvuwHNlTT7hCse9YfhIsHza1RpotZ2rycDgIz0r9OOiPlutiOr0JOqhnXyNNddAv7bfH0ymyowqYYpLRHvCjWQm7eCX+W+d92iNSXqksfkO+Pofe0fYBlo56M7pbm2rlcnCW9SYi5jtkql4xewQwywlUr4mCPZ87c3mDTyOpkNLVQM9BdS1EK+rx325O0z2OTodZ0Uvn2f6iZwga63Mrd3uv6t+/tvYgDfpJdmn55j/SaV/X3dAGDUen0S6R0CzC4qd45UrwCJ+z3Tn7/J8TRBCIbr4EfYjhVv+YRNHSD/fjLl5hOq1pdQl+aJ+tx5fSHQx2dPe6jxKw3+TFVEEI56hm87QUVInsQcNdv68jAbdI5r10toyIwDRqUt+EBXq34qB6xVqgh9Lj9KpGRgJVe+shqrT5iVCZpHCf5Uvh76UMZFBAcR6+vK2BkSTuLpleorK3QU5HjaQHyHzqAaBdPOOGw4jhM8fEim3xUumKMKKZpzb3jgnG8IMk5QSUnwKHL6xswa7LLzBHeeNhJjj3o2hG+mN9e4GdeYal4UoW7JaSFIS+wsDbaD4eFh4wDMSaNlZTr6qffnFhJ6KjREm5GcCAtbJOl5TxOZnMlLg0ZLkxF52+FRL4H13dfRx5iROVdlwE8iIKW1YoX+FpFXabV4/GoTz1uHvwsEB7bM4qgF/ywtFFzS2Vnj0sUNcKkw6V5VP1zlPdndLzFkszHa0Sca16coT7Hc2Q8lbde3ilQlsOoX9bUMU9yuI/vq5xBn6QiJnOEIJtCnypcXuyycaO9TAAiCs3KC7IAOSkr7C0vwH8mogZSKc0gIwJcukrDHCPr7uD2bfQxYwzf12VQ4tQ4YXI3Be9riH4sIVpylEq6LP20dDvX37qTJul1xaq15kdjZZmYE7NR6kYtkrxr+8SvYOzEepLLUxqEgMHyKId0OURdXTenU3ccpSkPz1tCTJ6l/E4JMnCY+Cea6vhYVnS8ECua1byRux5Ik8rIQZjrZo0Efap7EOaI3l1P2wB204lbZpIXLZ6LN9lzpmv2eNPh5DoXC0T6J7fokxUGkDOCYNm4Dp0FXg8tPULDDN/anK1tmKQ8QB10L/RKPCAcy72AePl5b6OAqjOVwS2F+CJq+EpoI6AN5Q6+MGgkPSXIC2EmF0u1TmWCHi1R1C8sBPiI1gm7injtxnxCBC3vPE9/7tTNAUYtKHqzhjyRZu72vVeUtWGi0cNbFTIvHZbuRby4qKIHyiAuM2dvGrUt6BUh1tfogkq8d94Xb2xPTSZfuuoHQcgbaDVG5sPw3OdqKY0rZkiiznwJaunFEjcodd4Xz/1bMuwAGvOP0hLk7frkrxU92UAUQhKv36BjpHcAf0muTAuzeywrYc9m/XNggNr3jaZw17KSdkp8oY0LWv/1k/kuTriPIu1zLNINohCfdyIcK/62eQf8OLnT651NrDbO3C6VH8SEgHizSz3zFV4q3c+UXGs/eNtFxjtFmEjDeGVREck57ornAuU6ZGPCyS5HL76mHbzE4b6dPubbrZejUUOc4jckJmXdzaN5g2Ng2xljzCjhbL9Qyghz0xGOcUSHUeP7KetraSQTaHubVpMcGLOD0X30/om5fg0y3bQ+myv8JL1FibdKYsTz97Bixc6Ni0Wsbf1DNzfWfHdK6H+6z5hRshnlKpY5bAKkd3ccswGusY+psGXz+b6qPKFhEut+7zdR0DP101TtE7SBTxl+v/itWKC+Q==",
+                "id": "6XxsksJ4/AXlNmscHWU624qTzbpJRgbW3ur9sAfIzBMh+VRI8IYNHPdGc9hDdq3nO/kuJYGtCU6xeel/1Gnl+zWMH4JjXDV1AEOzBDfxJHGiCRtlrlZN63612ngRL21iTWVQ1L616V/unmAW0CoLembnvrRD8wGqmJdwqCpo7HGyfdXvbWT3hrAOY/MDepepZ6/ulbdEtmLQwwWv7NVzn5MLE1d+47HBFtWoq8CKs3rhhjjowjH8KzUZIslnF5/yw8sqO2USrzrDvCWPo3oOTHD/egIYurl/FZDE4cPnGzftBES2PnqzZUyIBWf/f+Y1FoN2Ew9fzXHcDWTTj9AYgvIsi1302ltILcPYvnKQxIyqn6bej7SSae2ow2lvVNhrMZhseI2PhOgZM5zmtOt/kQrY3LTAN57TsU5O4cKNwQPtK8/8YUw6y9wYobzCaIQVnOBom0hF9Fh28JU/n9OcA+/1+NdL1/xCKWbR/AJxl5s=",
+                "summary": [],
+                "type": "reasoning"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "assistant.reasoning",
+        "data": {
+          "reasoningId": "6XxsksJ4/AXlNmscHWU624qTzbpJRgbW3ur9sAfIzBMh+VRI8IYNHPdGc9hDdq3nO/kuJYGtCU6xeel/1Gnl+zWMH4JjXDV1AEOzBDfxJHGiCRtlrlZN63612ngRL21iTWVQ1L616V/unmAW0CoLembnvrRD8wGqmJdwqCpo7HGyfdXvbWT3hrAOY/MDepepZ6/ulbdEtmLQwwWv7NVzn5MLE1d+47HBFtWoq8CKs3rhhjjowjH8KzUZIslnF5/yw8sqO2USrzrDvCWPo3oOTHD/egIYurl/FZDE4cPnGzftBES2PnqzZUyIBWf/f+Y1FoN2Ew9fzXHcDWTTj9AYgvIsi1302ltILcPYvnKQxIyqn6bej7SSae2ow2lvVNhrMZhseI2PhOgZM5zmtOt/kQrY3LTAN57TsU5O4cKNwQPtK8/8YUw6y9wYobzCaIQVnOBom0hF9Fh28JU/n9OcA+/1+NdL1/xCKWbR/AJxl5s=",
+          "content": "",
+          "rte": true,
+          "turnId": "1",
+          "model": "gpt-6-luna",
+          "isByok": false
+        },
+        "ephemeral": true
+      },
+      {
+        "type": "assistant.turn_end",
+        "data": {
+          "turnId": "1"
+        }
+      },
+      {
+        "type": "session.idle",
+        "data": {
+          "mode": "interactive"
+        },
+        "ephemeral": true
+      }
+    ]
+  ]
+}

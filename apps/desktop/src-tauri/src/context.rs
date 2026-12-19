@@ -397,6 +397,30 @@ pub fn build_system_prompt(
     Some(sections.join("\n\n---\n\n"))
 }
 
+/// The system prompt for an ACP agent that advertises the standard
+/// `session.systemPrompt` setup field (sent in `append` mode on
+/// `session/new` and `session/resume`): the harness guidance, which replaces
+/// the first-prompt "This chat" block (`guidance::first_prompt_block`) for
+/// those agents, plus — only with `with_instructions`, when the agent can
+/// be told to skip its own copy — the global and project AGENTS.md. Memory,
+/// Actions and skills stay behind the MCP bridge's tools, as before.
+pub fn acp_system_prompt(root: &Path, chat: &ChatContext, with_instructions: bool) -> String {
+    let mut sections = vec![guidance::guidance(chat)];
+    if with_instructions {
+        if let Some(global_agents) = global_agents_md() {
+            sections.push(format!(
+                "# Global instructions (AGENTS.md)\n\n{global_agents}"
+            ));
+        }
+        if chat.has_project() {
+            for (label, content) in collect_agents_md(root, &[]) {
+                sections.push(format!("# Project instructions ({label})\n\n{content}"));
+            }
+        }
+    }
+    sections.join("\n\n---\n\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +437,26 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ai-leash-mem-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn acp_system_prompt_carries_instructions_only_when_asked() {
+        let project = temp_dir();
+        std::fs::write(project.join("AGENTS.md"), "use tabs").unwrap();
+        let chat = ChatContext {
+            kind: crate::chat_context::ChatKind::Plain,
+            backend: crate::chat_context::AgentBackend::Acp,
+            project_name: "p".into(),
+            project_root: project.display().to_string(),
+            in_worktree: false,
+        };
+        let with = acp_system_prompt(&project, &chat, true);
+        assert!(with.starts_with("# AI Leash"));
+        assert!(with.contains("# This chat"));
+        assert!(with.contains("# Project instructions (AGENTS.md)\n\nuse tabs"));
+        let without = acp_system_prompt(&project, &chat, false);
+        assert!(without.contains("# This chat"));
+        assert!(!without.contains("use tabs"));
     }
 
     #[test]

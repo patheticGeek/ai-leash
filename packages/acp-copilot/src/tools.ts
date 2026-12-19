@@ -100,6 +100,12 @@ export function describeTool(start: ToolStart, cwd: string): ToolDescription {
       if (pattern) return { title: `Find \`${pattern}\``, kind: "search" };
       break;
     }
+    // The question itself arrives as an `elicitation/create` form.
+    case "ask_user":
+      return { title: "Ask you a question", kind: "other" };
+    // Its approval arrives as a permission request, the plan as `plan_update`.
+    case "exit_plan_mode":
+      return { title: "Present the plan", kind: "switch_mode" };
   }
   return {
     title: str("description") ?? start.toolTitle ?? start.toolName,

@@ -280,6 +280,13 @@ function readLegacyRegistry(): BackendRegistry | null {
 
 const DEFAULT_OLLAMA_ID = "ollama-default";
 
+// The GitHub Copilot preset (Rust's `backend/presets.rs`; keep them in
+// step). It runs AI Leash's own adapter by default, pinned like every
+// preset; Settings > Agents can switch it to Copilot CLI's own ACP server.
+export const COPILOT_PRESET_ID = "acp-preset-github-copilot";
+export const COPILOT_ADAPTER_COMMAND = "npx -y @ai-leash/acp-copilot@0.1.0";
+export const COPILOT_CLI_COMMAND = "copilot --acp";
+
 const ACP_PRESETS = [
   {
     id: "acp-preset-claude-code",
@@ -287,9 +294,9 @@ const ACP_PRESETS = [
     launchCommand: "npx -y @agentclientprotocol/claude-agent-acp@latest",
   },
   {
-    id: "acp-preset-github-copilot",
+    id: COPILOT_PRESET_ID,
     label: "GitHub Copilot",
-    launchCommand: "copilot --acp",
+    launchCommand: COPILOT_ADAPTER_COMMAND,
   },
   {
     id: "acp-preset-gemini",

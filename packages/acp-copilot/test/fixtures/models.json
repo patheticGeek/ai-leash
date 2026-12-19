@@ -1,0 +1,98 @@
+{
+  "source": "playground/sdk-probes/runs/copilot-01-basics-2026-12-18T05-11-27-568Z, the `models` record (client.listModels()); trimmed to six models and to the fields the adapter reads. `disabled-model` is synthetic (policy filtering).",
+  "sdk": "@microsoft/copilot-sdk 2.0.15 (runtime 1.0.128)",
+  "models": [
+    {
+      "id": "auto",
+      "name": "Auto",
+      "capabilities": {
+        "supports": {}
+      }
+    },
+    {
+      "id": "claude-sonnet-5.5",
+      "name": "Claude Sonnet 5.5",
+      "capabilities": {
+        "supports": {
+          "reasoningEffort": true
+        }
+      },
+      "policy": {
+        "state": "enabled"
+      },
+      "supportedReasoningEfforts": ["low", "medium", "high", "xhigh", "max"],
+      "defaultReasoningEffort": "medium"
+    },
+    {
+      "id": "claude-haiku-4.5",
+      "name": "Claude Haiku 4.5",
+      "capabilities": {
+        "supports": {
+          "reasoningEffort": false
+        }
+      },
+      "policy": {
+        "state": "enabled"
+      }
+    },
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "capabilities": {
+        "supports": {
+          "reasoningEffort": true
+        }
+      },
+      "policy": {
+        "state": "enabled"
+      },
+      "supportedReasoningEfforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "defaultReasoningEffort": "medium"
+    },
+    {
+      "id": "mai-code-2-flash",
+      "name": "MAI Code 2 Flash",
+      "capabilities": {
+        "supports": {
+          "reasoningEffort": true
+        }
+      },
+      "policy": {
+        "state": "enabled"
+      },
+      "supportedReasoningEfforts": ["low", "medium", "high", "xhigh", "max"],
+      "defaultReasoningEffort": "medium"
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "capabilities": {
+        "supports": {
+          "reasoningEffort": true
+        }
+      },
+      "policy": {
+        "state": "enabled"
+      },
+      "supportedReasoningEfforts": ["low", "high", "max"],
+      "defaultReasoningEffort": "high"
+    },
+    {
+      "id": "disabled-model",
+      "name": "Disabled Model",
+      "capabilities": {
+        "supports": {}
+      },
+      "policy": {
+        "state": "disabled"
+      }
+    }
+  ]
+}

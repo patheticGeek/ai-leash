@@ -97,6 +97,11 @@ impl FirstPromptContext {
         Self(Some(guidance::first_prompt_block(chat)))
     }
 
+    /// No block: the agent got the guidance in its system prompt.
+    pub(super) fn none() -> Self {
+        Self(None)
+    }
+
     /// The block, the first time only.
     pub(super) fn take(&mut self) -> Option<String> {
         self.0.take()
