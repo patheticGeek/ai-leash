@@ -96,6 +96,21 @@ describe("v2 connection", () => {
     c.close();
   });
 
+  it("ignores an initial level it doesn't offer, starting at Ask first", async () => {
+    const engine = new FakeEngine([workTurn]);
+    const c = connectV2(engine);
+    await c.init();
+    // A mode remembered from another agent (claude-agent-acp's `auto`).
+    await c.agent.request("session/new", {
+      cwd: CWD,
+      configOptions: [
+        { configId: "permission-level", type: "id", value: "auto" },
+      ],
+    });
+    expect(engine.setups[0]?.permissionLevel).toBe("ask-first");
+    c.close();
+  });
+
   it("takes an initial level and changes it with set_config_option", async () => {
     const engine = new FakeEngine([workTurn]);
     const c = connectV2(engine);

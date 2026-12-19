@@ -281,7 +281,15 @@ export function useChatSession(
         api.setSessionModel(sessionId, model).catch((e) => setError(String(e)));
       }
     }
-    if (live.effort && effort && applied.effort !== effort) {
+    // A remembered effort or mode the agent doesn't offer (a pick saved
+    // under another agent, e.g. before a preset moved to AI Leash's
+    // adapter) isn't sent: it would only get an error back.
+    if (
+      live.effort &&
+      effort &&
+      applied.effort !== effort &&
+      live.effort.options.some((o) => o.value === effort)
+    ) {
       applied.effort = effort;
       if (live.effort.currentValue !== effort) {
         patchAcpSessionOptions(sessionId, (o) =>
@@ -294,7 +302,12 @@ export function useChatSession(
           .catch((e) => setError(String(e)));
       }
     }
-    if (live.mode && agentMode && applied.agentMode !== agentMode) {
+    if (
+      live.mode &&
+      agentMode &&
+      applied.agentMode !== agentMode &&
+      live.mode.options.some((o) => o.value === agentMode)
+    ) {
       applied.agentMode = agentMode;
       if (live.mode.currentValue !== agentMode) {
         patchAcpSessionOptions(sessionId, (o) =>

@@ -563,12 +563,10 @@ function initialPicks(
   const picks: Record<string, string> = {};
   for (const o of options ?? []) {
     if (o.configId === PERMISSION_LEVEL_CONFIG_ID) {
-      if (!isPermissionLevel(o.value))
-        throw acp2.RequestError.invalidParams(
-          { configId: o.configId, value: o.value },
-          "Unknown permission level",
-        );
-      level = o.value;
+      // An initial value this agent doesn't offer (a pick remembered from
+      // another agent) is ignored, leaving the default, Ask first: an
+      // initial pick is a preference, and the session starts without it.
+      if (isPermissionLevel(o.value)) level = o.value;
     } else if (typeof o.value === "string") picks[o.configId] = o.value;
     else
       throw acp2.RequestError.invalidParams(
