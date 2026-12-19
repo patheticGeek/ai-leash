@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Assembles ai-leash-bin.tar.gz: the prebuilt binary, desktop file, icons,
-# license, and PKGBUILD, all sitting flat next to each other so `makepkg`
+# Assembles ai-leash-bin.tar.gz: the prebuilt binary, the bundled ACP
+# adapters (Tauri resources), desktop file, icons, license, and PKGBUILD, all sitting flat next to each other so `makepkg`
 # needs no network access. Run from the repo root after
 # `pnpm --filter @ai-leash/desktop tauri build --bundles deb`; writes ai-leash-bin.tar.gz to $PWD.
 set -euo pipefail
@@ -18,6 +18,9 @@ bsdtar -C "$workdir/extracted" -xf "$workdir/data.tar.gz" ./usr
 out="$workdir/ai-leash-bin"
 mkdir "$out"
 install -Dm755 "$workdir/extracted/usr/bin/ai-leash" "$out/ai-leash"
+for adapter in acp-claude.js acp-copilot.js; do
+  install -Dm644 "$workdir/extracted/usr/lib/AI Leash/adapters/$adapter" "$out/$adapter"
+done
 install -Dm644 packaging/arch-bin/ai-leash.desktop "$out/ai-leash.desktop"
 install -Dm644 packaging/arch-bin/ai-leash-bin.install "$out/ai-leash-bin.install"
 install -Dm644 "$workdir/extracted/usr/share/icons/hicolor/32x32/apps/ai-leash.png" "$out/ai-leash-32.png"
