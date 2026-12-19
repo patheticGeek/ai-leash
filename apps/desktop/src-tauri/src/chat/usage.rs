@@ -19,6 +19,17 @@ pub struct ContextUsage {
     /// one (ACP does; the native loop leaves it to the model list).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_length: Option<u64>,
+    /// The session's cumulative cost so far, when an ACP agent reports one
+    /// (`usage_update.cost`). An estimate from the agent, in its currency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<UsageCost>,
+}
+
+/// ACP `usage_update.cost`: a cumulative amount in an ISO 4217 currency.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UsageCost {
+    pub amount: f64,
+    pub currency: String,
 }
 
 fn emit(app: &AppHandle, session_id: &str, usage: Option<&ContextUsage>) {

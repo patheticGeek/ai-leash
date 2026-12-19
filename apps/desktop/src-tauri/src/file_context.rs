@@ -16,7 +16,7 @@
 //! `AcpCommand::Prompt`, to `acp_blocks`.
 
 use crate::commands::{resolve_within_root, IGNORED_NAMES};
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     ContentBlock, EmbeddedResource, EmbeddedResourceResource, ResourceLink, TextResourceContents,
 };
 use std::path::{Path, PathBuf};

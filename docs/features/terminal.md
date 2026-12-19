@@ -140,8 +140,10 @@ When an agent starts a command that should keep running while it works —
 a development server, a test watcher, a long build — it runs it in a
 background terminal instead of waiting for it (the `shell` tool's
 background mode; see [Run commands](./tools.md#run-commands)). External
-agents that use AI Leash's terminals for their own shell commands (ACP's
-terminal support) land here too.
+agents that use AI Leash's terminals for their own shell commands (ACP v1's
+terminal support) land here too. ACP v2 dropped the client-side terminal
+methods, so a v2 agent runs its commands itself and its output shows in the
+tool call instead.
 
 While a background command runs in the chat (or one of its sub-agents), a
 banner sits right above the message box, under the running sub-agents one:
@@ -306,7 +308,8 @@ another one.
   native agent and the MCP bridge. `read_terminal`'s text is
   `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a
   line redrawn with `\r` kept as its last state.
-- ACP terminals (`apps/desktop/src-tauri/src/acp/terminals.rs`): the client advertises
+- ACP terminals (`apps/desktop/src-tauri/src/acp/terminals.rs`), on ACP v1
+  connections only (`acp/connection_v1.rs`): the client advertises
   `clientCapabilities.terminal`; `terminal/create` starts a background
   terminal (origin `acp`, in the request's `cwd` or the chat's checkout,
   with its `env`), `terminal/output` returns the plain text cut to the

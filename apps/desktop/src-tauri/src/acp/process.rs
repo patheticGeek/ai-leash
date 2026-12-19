@@ -1,35 +1,23 @@
 use super::attachments::PromptCaps;
-use super::discovery::{apply_config_options, format_acp_error, mcp_servers_for, ConfigKind};
-use super::elicitation::{bridge_acp_elicitation, cancel_pending_elicitations};
-use super::events::{
-    close_segment, debug_json, emit_acp_debug, handle_session_notification, CurrentSegment,
-    SharedMapper, SuppressReplay,
-};
-use super::permissions::bridge_acp_permission;
+use super::discovery::{apply_config_options, format_acp_error, ConfigKind, ConfigOption};
+use super::elicitation::cancel_pending_elicitations;
+use super::events::{close_segment, debug_json, emit_acp_debug, CurrentSegment, SharedMapper};
 use crate::backend::NativeBackend;
-use crate::chat_context::{AgentBackend, ChatContext};
+use crate::chat_context::ChatContext;
 use crate::commands;
 use crate::db;
 use crate::mcp_bridge;
 use crate::notifications::TurnOutcome;
 use crate::state::{AcpSession, AppState};
 use crate::tools::guidance;
-use agent_client_protocol::schema::v1::{
-    CancelNotification, ClientCapabilities, ContentBlock, CreateElicitationRequest,
-    CreateElicitationResponse, CreateTerminalRequest, ElicitationCapabilities,
-    ElicitationFormCapabilities, InitializeRequest, KillTerminalRequest, LoadSessionRequest,
-    McpServer, NewSessionRequest, PromptRequest, ReleaseTerminalRequest, RequestPermissionRequest,
-    RequestPermissionResponse, SessionConfigId, SessionConfigOption, SessionId,
-    SessionNotification, SetSessionConfigOptionRequest, StopReason, TerminalOutputRequest,
-    TextContent, WaitForTerminalExitRequest, WaitForTerminalExitResponse,
-};
-use agent_client_protocol::schema::ProtocolVersion;
-use agent_client_protocol::{AcpAgent, Agent, Client, ConnectionTo};
+use agent_client_protocol::v1::schema::{ContentBlock, McpServer, TextContent};
+use agent_client_protocol::AcpAgent;
 use serde::Serialize;
 use serde_json::json;
+use std::collections::{HashSet, VecDeque};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{mpsc, oneshot, Notify};
 
@@ -61,7 +49,7 @@ pub(crate) enum AcpCommand {
     SetConfig(ConfigKind, String),
     /// A conversation's remembered picks, queued ahead of its first prompt on
     /// a connection that isn't up yet (see `AcpBackend::send`) — applied once
-    /// `session/new`/`session/load` has answered, before that prompt runs.
+    /// `session/new`/`session/load`/`session/resume` has answered, before that prompt runs.
     /// Unlike `SetConfig`, a kind the agent doesn't expose is skipped
     /// silently: these weren't asked for one by one.
     ApplyPicks(Vec<(ConfigKind, String)>),
@@ -73,7 +61,7 @@ pub(crate) enum AcpCommand {
 /// user attached (`super::attachments::prompt_blocks`) — each in the
 /// richest form `caps` allows. The text block is left out when it's empty
 /// and there are files to send instead.
-fn prompt_blocks(
+pub(super) fn prompt_blocks(
     context: Option<String>,
     text: String,
     files: &[crate::file_context::FileContext],
@@ -96,20 +84,21 @@ fn prompt_blocks(
 }
 
 /// The "This chat" block (`guidance::first_prompt_block`) for the first
-/// `session/prompt` after this connection's `session/new` or `session/load`,
+/// `session/prompt` after this connection's `session/new` or resume (`session/load`/
+/// `session/resume`),
 /// and for no later one. Agents may clip or ignore the MCP bridge's
 /// `instructions`, but they read their prompt. Made once per connection,
-/// so a resumed session (a new connection doing `session/load`) gets it
+/// so a resumed session (a new connection resuming it) gets it
 /// again, with the context as it is now (a task's branch, say).
-struct FirstPromptContext(Option<String>);
+pub(super) struct FirstPromptContext(Option<String>);
 
 impl FirstPromptContext {
-    fn new(chat: &ChatContext) -> Self {
+    pub(super) fn new(chat: &ChatContext) -> Self {
         Self(Some(guidance::first_prompt_block(chat)))
     }
 
     /// The block, the first time only.
-    fn take(&mut self) -> Option<String> {
+    pub(super) fn take(&mut self) -> Option<String> {
         self.0.take()
     }
 }
@@ -119,7 +108,7 @@ impl FirstPromptContext {
 /// unlike the rest of a conversation's own transcript, the ACP Events tab is
 /// meant to be safe to glance at or paste into a bug report, and that token
 /// is a live credential for AI Leash's own local MCP bridge server.
-fn mcp_servers_debug(mcp_servers: &[McpServer]) -> serde_json::Value {
+pub(super) fn mcp_servers_debug(mcp_servers: &[McpServer]) -> serde_json::Value {
     let mut value = debug_json(&mcp_servers);
     redact_env_value(&mut value, mcp_bridge::TOKEN_ENV);
     value
@@ -201,7 +190,7 @@ pub(super) fn ensure_acp_session(
     publish_session_options(app, session_id);
 
     // Read now, before the caller saves whatever message this connection
-    // was opened to send — see `drive_acp_connection`'s `history_truncated`.
+    // was opened to send — see `publish_ready`'s `history_truncated`.
     let had_history = has_replayable_history(&db::load_messages(&state.db, session_id));
 
     // Not `tokio::spawn`: this can be reached from outside the runtime.
@@ -216,7 +205,7 @@ pub(super) fn ensure_acp_session(
 }
 
 /// Whether `session_id`'s connection has answered `session/new`/
-/// `session/load` — false too when it has none at all.
+/// `session/load`/`session/resume` — false too when it has none at all.
 pub(super) fn session_ready(state: &AppState, session_id: &str) -> bool {
     state
         .acp_sessions
@@ -309,7 +298,7 @@ pub(super) fn cache_acp_config(
 /// within the `Prompt` arm below, around the request it guards, so the
 /// lookup can't fail in practice; a no-op if the session's already gone for
 /// some other reason, same reasoning as `cache_acp_config`.
-fn set_prompt_cancel(app: &AppHandle, session_id: &str, notify: Option<Arc<Notify>>) {
+pub(super) fn set_prompt_cancel(app: &AppHandle, session_id: &str, notify: Option<Arc<Notify>>) {
     if let Some(session) = app
         .state::<AppState>()
         .acp_sessions
@@ -406,17 +395,42 @@ async fn run_acp_session(
         json!({ "launchCommand": launch_command }),
     );
 
-    if let Err(e) = drive_acp_connection(
-        app.clone(),
-        session_id.clone(),
-        launch_command.clone(),
-        root,
-        agent,
+    let conn = Connection {
+        app: app.clone(),
+        session_id: session_id.clone(),
+        launch_command: launch_command.clone(),
+        cwd: root,
         had_history,
-        &mut commands,
-    )
-    .await
-    {
+    };
+    let mut commands = Commands::new(&mut commands);
+    // ACP v2 first; an agent that answers v1 (or can't parse a v2
+    // `initialize`) is reconnected on v1, the agent spawned again.
+    let mut result = Ok(());
+    let mut on_v1 = known_v1(&launch_command);
+    if !on_v1 {
+        match super::connection_v2::drive(&conn, agent, &mut commands).await {
+            Ok(super::connection_v2::Ended::Closed) => {}
+            Ok(super::connection_v2::Ended::LowerVersion) => on_v1 = true,
+            Err(e) => result = Err(e),
+        }
+        if on_v1 {
+            remember_v1(&launch_command);
+            emit_acp_debug(
+                &app,
+                &session_id,
+                "sent",
+                "connection/fallback_v1",
+                json!({ "launchCommand": launch_command }),
+            );
+        }
+    }
+    if on_v1 {
+        result = match AcpAgent::from_str(&launch_command) {
+            Ok(agent) => super::connection_v1::drive(&conn, agent, &mut commands).await,
+            Err(e) => Err(e),
+        };
+    }
+    if let Err(e) = result {
         let message = format!("ACP agent exited: {}", format_acp_error(&e));
         emit_acp_debug(
             &app,
@@ -439,583 +453,313 @@ async fn run_acp_session(
     remove_if_still_current(&app, &session_id, &launch_command);
 }
 
-async fn drive_acp_connection(
-    app: AppHandle,
-    session_id: String,
-    launch_command: String,
-    cwd: std::path::PathBuf,
-    agent: AcpAgent,
-    had_history: bool,
-    commands: &mut mpsc::UnboundedReceiver<AcpCommand>,
-) -> Result<(), agent_client_protocol::Error> {
-    // Shared between the notification handler (which streams
-    // AgentMessageChunk/AgentThoughtChunk text as it arrives, one DB row per
-    // contiguous run — see `CurrentSegment`'s doc comment) and the prompt
-    // loop below, which closes out whatever run is still open once
-    // PromptRequest resolves.
-    let current_segment: CurrentSegment = Arc::new(StdMutex::new(None));
-    // Maps this connection's updates onto the transcript (in-flight tool
-    // calls, message ids) — see `mapping.rs`.
-    let mapper: SharedMapper = Arc::default();
-    // See `SuppressReplay`'s doc comment — held true only around the
-    // `LoadSessionRequest` call below, while the agent is replaying a
-    // resumed session's history we already have in SQLite.
-    let suppress_replay: SuppressReplay = Arc::new(AtomicBool::new(false));
+/// The protocol version each launch command answered with, once a v2
+/// `initialize` came back as v1: later connections to it (and discovery)
+/// start on v1 straight away instead of spawning the agent twice. Kept for
+/// the app's lifetime only, so an agent upgraded to v2 is picked up on the
+/// next launch.
+static KNOWN_V1: LazyLock<StdMutex<HashSet<String>>> = LazyLock::new(Default::default);
 
-    let notif_app = app.clone();
-    let notif_session_id = session_id.clone();
-    let notif_current_segment = current_segment.clone();
-    let notif_mapper = mapper.clone();
-    let notif_suppress_replay = suppress_replay.clone();
-    let perm_app = app.clone();
-    let perm_session_id = session_id.clone();
-    let elicit_app = app.clone();
-    let elicit_session_id = session_id.clone();
-    // ACP terminals this connection created (`acp::terminals`), released
-    // when it ends.
-    let created_terminals: Arc<StdMutex<Vec<String>>> = Arc::new(StdMutex::new(Vec::new()));
-    let term_create = (
-        app.clone(),
-        session_id.clone(),
-        cwd.clone(),
-        created_terminals.clone(),
-    );
-    let term_output = (app.clone(), session_id.clone());
-    let term_wait = (app.clone(), session_id.clone());
-    let term_kill = (app.clone(), session_id.clone());
-    let term_release = (app.clone(), session_id.clone());
-    let end_app = app.clone();
+pub(super) fn known_v1(launch_command: &str) -> bool {
+    KNOWN_V1.lock().unwrap().contains(launch_command)
+}
 
-    let result = Client
-        .builder()
-        .on_receive_notification(
-            async move |notification: SessionNotification, _cx| {
-                handle_session_notification(
-                    &notif_app,
-                    &notif_session_id,
-                    &notif_current_segment,
-                    &notif_mapper,
-                    &notif_suppress_replay,
-                    notification.update,
-                );
-                Ok(())
-            },
-            agent_client_protocol::on_receive_notification!(),
-        )
-        .on_receive_request(
-            async move |request: RequestPermissionRequest, responder, _cx| {
-                emit_acp_debug(
-                    &perm_app,
-                    &perm_session_id,
-                    "received",
-                    "session/request_permission",
-                    debug_json(&request),
-                );
-                let outcome = bridge_acp_permission(&perm_app, &perm_session_id, &request).await;
-                emit_acp_debug(
-                    &perm_app,
-                    &perm_session_id,
-                    "sent",
-                    "session/request_permission_response",
-                    debug_json(&outcome),
-                );
-                responder.respond(RequestPermissionResponse::new(outcome))
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .on_receive_request(
-            async move |request: CreateElicitationRequest, responder, _cx| {
-                emit_acp_debug(
-                    &elicit_app,
-                    &elicit_session_id,
-                    "received",
-                    "elicitation/create",
-                    debug_json(&request),
-                );
-                let action =
-                    bridge_acp_elicitation(&elicit_app, &elicit_session_id, &request).await;
-                emit_acp_debug(
-                    &elicit_app,
-                    &elicit_session_id,
-                    "sent",
-                    "elicitation/create_response",
-                    debug_json(&action),
-                );
-                responder.respond(CreateElicitationResponse::new(action))
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .on_receive_request(
-            async move |request: CreateTerminalRequest, responder, _cx| {
-                let (app, session_id, cwd, created) = &term_create;
-                emit_acp_debug(
-                    app,
-                    session_id,
-                    "received",
-                    "terminal/create",
-                    debug_json(&request),
-                );
-                let response = super::terminals::create(app, session_id, cwd, &request);
-                if let Ok(r) = &response {
-                    created.lock().unwrap().push(r.terminal_id.to_string());
-                }
-                responder.respond_with_result(response)
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .on_receive_request(
-            async move |request: TerminalOutputRequest, responder, _cx| {
-                let (app, session_id) = &term_output;
-                responder.respond_with_result(super::terminals::output(app, session_id, &request))
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .on_receive_request(
-            async move |request: WaitForTerminalExitRequest, responder, _cx| {
-                let (app, session_id) = &term_wait;
-                let term = match super::terminals::find(app, session_id, &request.terminal_id) {
-                    Ok(term) => term,
-                    Err(e) => return responder.respond_with_error(e),
-                };
-                // Answered from its own task: a handler blocks the
-                // connection's dispatch loop until it returns, and a dev
-                // server may never exit.
-                tauri::async_runtime::spawn(async move {
-                    term.wait_exit(None).await;
-                    let status = super::terminals::exit_status(&term).unwrap_or_default();
-                    let _ = responder.respond(WaitForTerminalExitResponse::new(status));
-                });
-                Ok(())
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .on_receive_request(
-            async move |request: KillTerminalRequest, responder, _cx| {
-                let (app, session_id) = &term_kill;
-                emit_acp_debug(
-                    app,
-                    session_id,
-                    "received",
-                    "terminal/kill",
-                    debug_json(&request),
-                );
-                responder.respond_with_result(super::terminals::kill(app, session_id, &request))
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .on_receive_request(
-            async move |request: ReleaseTerminalRequest, responder, _cx| {
-                let (app, session_id) = &term_release;
-                responder.respond_with_result(super::terminals::release(app, session_id, &request))
-            },
-            agent_client_protocol::on_receive_request!(),
-        )
-        .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
-            emit_acp_debug(&app, &session_id, "sent", "initialize", json!({}));
-            let init_response = connection
-                .send_request(
-                    InitializeRequest::new(ProtocolVersion::V1).client_capabilities(
-                        ClientCapabilities::new()
-                            .elicitation(
-                                ElicitationCapabilities::new()
-                                    .form(ElicitationFormCapabilities::new()),
-                            )
-                            // `terminal/*` lands in our background terminals
-                            // (`acp::terminals`).
-                            .terminal(true),
-                    ),
-                )
-                .block_task()
-                .await?;
-            emit_acp_debug(
-                &app,
-                &session_id,
-                "received",
-                "initialize/response",
-                debug_json(&init_response),
-            );
+pub(super) fn remember_v1(launch_command: &str) {
+    KNOWN_V1.lock().unwrap().insert(launch_command.to_string());
+}
 
-            // Snapshot at connect time, like the Actions and skills the
-            // bridge lists: for the bridge's instructions and the first
-            // prompt's context block.
-            let chat = ChatContext::load(
-                &app.state::<AppState>().db,
-                &session_id,
-                &cwd,
-                AgentBackend::Acp,
-            );
-            let mcp_servers = mcp_servers_for(&app, &session_id, &cwd, &chat);
-            // Whether `@path` mentions and attached files can go as
-            // embedded resources (with their contents) or only as
-            // `resource_link`s, and attached images as `image` blocks — see
-            // `prompt_blocks`. Images are also published (`images` in
-            // `AcpSessionOptions`) so the composer can refuse them.
-            let prompt_capabilities = &init_response.agent_capabilities.prompt_capabilities;
-            let caps = PromptCaps {
-                image: prompt_capabilities.image,
-                embedded_context: prompt_capabilities.embedded_context,
-            };
+/// Whether a failed v2 `initialize` should be retried as v1: the agent
+/// answered (it's running and speaks JSON-RPC) but rejected the request
+/// itself — `-32022` (unsupported protocol version) or `-32602` (invalid
+/// params, from a v1 agent that can't parse v2's renamed fields). A spawn
+/// failure or a crash is not retried.
+pub(super) fn retry_as_v1(error: &agent_client_protocol::Error) -> bool {
+    matches!(i32::from(error.code), -32022 | -32602)
+}
 
-            // Only worth a lookup at all if the agent can actually resume
-            // from it — an agent that never advertises `loadSession` would
-            // just reject the id anyway.
-            //
-            // Nor if this conversation has no messages yet: there's nothing
-            // to restore, so a failed `session/load` would only show the
-            // user an error about a session they never used. The stale id
-            // is dropped and a fresh one started instead.
-            let stored_agent_session_id = if !init_response.agent_capabilities.load_session {
-                None
-            } else if !had_history {
-                let state = app.state::<AppState>();
-                db::delete_acp_agent_session_id(&state.db, &session_id, &launch_command);
-                None
-            } else {
-                let state = app.state::<AppState>();
-                db::get_acp_agent_session_id(&state.db, &session_id, &launch_command)
-            };
-            // No `session/load` to fall back on for this connection (either
-            // this agent never advertised the capability, or it's simply
-            // never handled this conversation before) — ACP has no
-            // cross-agent "import history" primitive (`session/load` only
-            // lets an agent resume *its own* prior session), so rather than
-            // silently starting this agent blank, or synthesizing a fake
-            // context block it never actually saw, we tell the user their
-            // earlier messages won't be visible to it (see
-            // `chat://{session_id}/acp_history_truncated` below).
-            let is_fresh_session = stored_agent_session_id.is_none();
+/// A connection's command channel, plus commands taken off it early and
+/// still to run: the v2 setup reads the remembered picks queued ahead of
+/// the first prompt (`take_picks`) before creating its session.
+pub(super) struct Commands<'a> {
+    rx: &'a mut mpsc::UnboundedReceiver<AcpCommand>,
+    backlog: VecDeque<AcpCommand>,
+}
 
-            // A new session's id, saved once it's sent its first prompt
-            // rather than on connect: warming up a conversation nobody has
-            // talked in yet (a project's board chat exists before its first
-            // message) shouldn't leave a session id behind for it.
-            let mut unsaved_session_id: Option<db::AgentSessionId> = None;
-            let (acp_session_id, config_options): (SessionId, Option<Vec<SessionConfigOption>>) =
-                if let Some(stored_id) = stored_agent_session_id {
-                    emit_acp_debug(
-                        &app,
-                        &session_id,
-                        "sent",
-                        "session/load",
-                        json!({
-                            "sessionId": stored_id.as_str(),
-                            "mcpServers": mcp_servers_debug(&mcp_servers),
-                        }),
-                    );
-                    suppress_replay.store(true, Ordering::Release);
-                    let load_result = connection
-                        .send_request(
-                            LoadSessionRequest::new(SessionId::new(stored_id.as_str()), cwd)
-                                .mcp_servers(mcp_servers),
-                        )
-                        .block_task()
-                        .await;
-                    suppress_replay.store(false, Ordering::Release);
+impl<'a> Commands<'a> {
+    pub(super) fn new(rx: &'a mut mpsc::UnboundedReceiver<AcpCommand>) -> Self {
+        Self {
+            rx,
+            backlog: VecDeque::new(),
+        }
+    }
 
-                    match load_result {
-                        Ok(resp) => {
-                            emit_acp_debug(
-                                &app,
-                                &session_id,
-                                "received",
-                                "session/load/response",
-                                debug_json(&resp),
-                            );
-                            (SessionId::new(stored_id.as_str()), resp.config_options)
-                        }
-                        Err(e) => {
-                            emit_acp_debug(
-                                &app,
-                                &session_id,
-                                "received",
-                                "session/load/error",
-                                json!({ "message": format_acp_error(&e) }),
-                            );
-                            // The agent no longer recognizes this id (expired,
-                            // or its own session store was cleared) — drop it
-                            // so the next attempt (the user retrying, or just
-                            // sending another message) goes straight to a
-                            // fresh `session/new` instead of repeating this
-                            // same failure. Told to the user rather than
-                            // silently started over, since context from the
-                            // prior conversation is genuinely gone from the
-                            // agent's side even though our own transcript
-                            // still has it.
-                            let state = app.state::<AppState>();
-                            db::delete_acp_agent_session_id(
-                                &state.db,
-                                &session_id,
-                                &launch_command,
-                            );
-                            let _ = app.emit(
-                                &format!("chat://{session_id}/acp_session_restore_failed"),
-                                format_acp_error(&e),
-                            );
-                            return Ok(());
-                        }
-                    }
-                } else {
-                    emit_acp_debug(
-                        &app,
-                        &session_id,
-                        "sent",
-                        "session/new",
-                        json!({ "mcpServers": mcp_servers_debug(&mcp_servers) }),
-                    );
-                    let new_session = connection
-                        .send_request(NewSessionRequest::new(cwd).mcp_servers(mcp_servers))
-                        .block_task()
-                        .await?;
-                    emit_acp_debug(
-                        &app,
-                        &session_id,
-                        "received",
-                        "session/new/response",
-                        debug_json(&new_session),
-                    );
-                    unsaved_session_id =
-                        Some(db::AgentSessionId::new(new_session.session_id.to_string()));
-                    (new_session.session_id, new_session.config_options)
-                };
+    pub(super) async fn next(&mut self) -> Option<AcpCommand> {
+        match self.backlog.pop_front() {
+            Some(cmd) => Some(cmd),
+            None => self.rx.recv().await,
+        }
+    }
 
-            // Emitted on every connect, true or false, so switching back to
-            // an agent that *can* resume natively clears a stale banner left
-            // over from an earlier switch to one that couldn't. Judged by the
-            // transcript as it was when this connection was opened, not now:
-            // a new thread's first send opens it and saves its own message
-            // straight after, which this agent is about to receive, not lose.
-            let history_truncated = is_fresh_session && had_history;
-            let _ = app.emit(
-                &format!("chat://{session_id}/acp_history_truncated"),
-                history_truncated,
-            );
-
-            // The model, effort levels and modes this agent offers, if it
-            // exposes them as config options (many don't — the chat bar then
-            // shows nothing to pick, or Ask/Bypass for the mode). Published
-            // together with `ready` so the frontend sees the connection come
-            // up in one snapshot.
-            let config_options = config_options.unwrap_or_default();
-            let config_id = |kind: ConfigKind| -> Option<SessionConfigId> {
-                kind.find(&config_options).map(|o| o.id.clone())
-            };
-            // Whether the session was new or loaded, its first prompt here
-            // carries the chat's context.
-            let mut first_prompt_context = FirstPromptContext::new(&chat);
-            cache_acp_config(&app, &session_id, |s| {
-                s.model_options = None;
-                s.effort_options = None;
-                s.mode_options = None;
-                apply_config_options(s, &config_options);
-                s.images = caps.image;
-                s.ready = true;
-            });
-
-            while let Some(cmd) = commands.recv().await {
-                // Prompt and Cancel are handled in place; the two config
-                // commands fall through to one shared loop below as
-                // `(kind, value, report_missing)`.
-                let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, attachments, done_tx) => {
-                        let context = first_prompt_context.take();
-                        emit_acp_debug(
-                            &app,
-                            &session_id,
-                            "sent",
-                            "session/prompt",
-                            json!({ "context": context, "text": text }),
-                        );
-                        if let Some(id) = unsaved_session_id.take() {
-                            let state = app.state::<AppState>();
-                            db::set_acp_agent_session_id(
-                                &state.db,
-                                &session_id,
-                                &launch_command,
-                                &id,
-                            );
-                        }
-                        *current_segment.lock().unwrap() = None;
-                        mapper.lock().unwrap().start_turn();
-                        crate::chat::set_generating(&app, &session_id, true, false);
-
-                        // Registered for the duration of this one request so
-                        // `backend::cancel` can wake the
-                        // `select!` below immediately, even while the
-                        // request itself is still in flight — see
-                        // `AcpSession::current_prompt_cancel`'s doc comment
-                        // on why that can't go through `commands` (this same
-                        // channel) instead.
-                        let cancel_notify = Arc::new(Notify::new());
-                        set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));
-
-                        let prompt_fut = connection
-                            .send_request(PromptRequest::new(
-                                acp_session_id.clone(),
-                                prompt_blocks(context, text, &files, &attachments, caps),
-                            ))
-                            .block_task();
-                        tokio::pin!(prompt_fut);
-                        let result = loop {
-                            tokio::select! {
-                                res = &mut prompt_fut => break res,
-                                _ = cancel_notify.notified() => {
-                                    cancel_pending_elicitations(&app, &session_id);
-                                    let _ = connection.send_notification(
-                                        CancelNotification::new(acp_session_id.clone()),
-                                    );
-                                }
-                            }
-                        };
-                        set_prompt_cancel(&app, &session_id, None);
-                        cancel_pending_elicitations(&app, &session_id);
-
-                        crate::chat::set_generating(&app, &session_id, false, false);
-
-                        let outcome = match result {
-                            Ok(response) => {
-                                emit_acp_debug(
-                                    &app,
-                                    &session_id,
-                                    "received",
-                                    "session/prompt/response",
-                                    json!({}),
-                                );
-                                // Whatever run was still open (reply or
-                                // thinking) is done now that the turn has
-                                // resolved — close it out so its bookkeeping
-                                // (see `close_segment`) isn't lost.
-                                close_segment(&app, &session_id, &current_segment);
-                                super::rate_limit::on_turn_completed(&app, &session_id);
-                                let _ = app.emit(&format!("chat://{session_id}/done"), ());
-                                if let Some(tx) = done_tx {
-                                    let _ = tx.send(Ok(()));
-                                }
-                                if response.stop_reason == StopReason::Cancelled {
-                                    TurnOutcome::Cancelled
-                                } else {
-                                    TurnOutcome::Completed
-                                }
-                            }
-                            Err(e) => {
-                                let message = format_acp_error(&e);
-                                super::rate_limit::on_prompt_error(&app, &session_id, &e);
-                                emit_acp_debug(
-                                    &app,
-                                    &session_id,
-                                    "received",
-                                    "session/prompt/error",
-                                    json!({ "message": message }),
-                                );
-                                let _ = app
-                                    .emit(&format!("chat://{session_id}/error"), message.clone());
-                                let rate_limited = crate::db::get_pending_rate_limit(
-                                    &app.state::<AppState>().db,
-                                    &session_id,
-                                )
-                                .is_some();
-                                if let Some(tx) = done_tx {
-                                    let _ = tx.send(Err(message));
-                                }
-                                if rate_limited {
-                                    TurnOutcome::RateLimited
-                                } else {
-                                    TurnOutcome::Failed
-                                }
-                            }
-                        };
-                        // After `close_segment` has saved the reply, which
-                        // the board's turn-ended update quotes.
-                        let continues = crate::board::messaging::on_turn_end(&app, &session_id);
-                        crate::notifications::on_turn_end(&app, &session_id, outcome, continues);
-                        continue;
-                    }
-                    AcpCommand::Cancel => {
-                        emit_acp_debug(&app, &session_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&app, &session_id);
-                        let _ = connection
-                            .send_notification(CancelNotification::new(acp_session_id.clone()));
-                        continue;
-                    }
-                    AcpCommand::SetConfig(kind, value) => vec![(kind, value, true)],
-                    AcpCommand::ApplyPicks(picks) => picks
-                        .into_iter()
-                        .map(|(kind, value)| (kind, value, false))
-                        .collect(),
-                };
-                for (kind, value, report_missing) in configs {
-                    if !report_missing && config_id(kind).is_none() {
-                        continue;
-                    }
-                    emit_acp_debug(
-                        &app,
-                        &session_id,
-                        "sent",
-                        kind.debug_method(),
-                        json!({ "value": value }),
-                    );
-                    let Some(config_id) = config_id(kind) else {
-                        let _ = app.emit(
-                            &format!("chat://{session_id}/error"),
-                            format!(
-                                "This ACP agent doesn't expose a {} to select.",
-                                kind.label()
-                            ),
-                        );
-                        continue;
-                    };
-                    match connection
-                        .send_request(SetSessionConfigOptionRequest::new(
-                            acp_session_id.clone(),
-                            config_id,
-                            value.as_str(),
-                        ))
-                        .block_task()
-                        .await
-                    {
-                        Ok(resp) => {
-                            emit_acp_debug(
-                                &app,
-                                &session_id,
-                                "received",
-                                &format!("{}/response", kind.debug_method()),
-                                debug_json(&resp),
-                            );
-                            // The full option list: a changed model can
-                            // change what effort levels are offered too.
-                            cache_acp_config(&app, &session_id, |s| {
-                                apply_config_options(s, &resp.config_options)
-                            });
-                        }
-                        Err(e) => {
-                            emit_acp_debug(
-                                &app,
-                                &session_id,
-                                "received",
-                                &format!("{}/error", kind.debug_method()),
-                                json!({ "message": format_acp_error(&e) }),
-                            );
-                            let _ = app.emit(
-                                &format!("chat://{session_id}/error"),
-                                format!("Failed to set {}: {}", kind.label(), format_acp_error(&e)),
-                            );
-                        }
-                    }
-                }
+    /// Every `ApplyPicks` already queued, merged in order; whatever else is
+    /// queued stays queued, in order.
+    pub(super) fn take_picks(&mut self) -> Vec<(ConfigKind, String)> {
+        while let Ok(cmd) = self.rx.try_recv() {
+            self.backlog.push_back(cmd);
+        }
+        let mut picks = Vec::new();
+        self.backlog.retain_mut(|cmd| match cmd {
+            AcpCommand::ApplyPicks(p) => {
+                picks.append(p);
+                false
             }
+            _ => true,
+        });
+        picks
+    }
 
-            Ok(())
-        })
-        .await;
-    // Ended (closed, errored or replaced): its terminals go with it.
-    let created = std::mem::take(&mut *created_terminals.lock().unwrap());
-    crate::bg_terminals::release_acp(&end_app, &created);
-    result
+    /// Runs `cmd` before anything still queued.
+    pub(super) fn push_front(&mut self, cmd: AcpCommand) {
+        self.backlog.push_front(cmd);
+    }
+}
+
+/// A prompt was sent: nothing of the last turn is still open.
+pub(super) fn begin_turn(
+    app: &AppHandle,
+    session_id: &str,
+    current_segment: &CurrentSegment,
+    mapper: &SharedMapper,
+) {
+    *current_segment.lock().unwrap() = None;
+    mapper.lock().unwrap().start_turn();
+    crate::chat::set_generating(app, session_id, true, false);
+}
+
+/// How a prompt turn ended.
+pub(super) enum TurnEnd {
+    Completed,
+    Cancelled,
+    Failed(agent_client_protocol::Error),
+}
+
+/// The bookkeeping every ended turn gets, whichever protocol version ran it:
+/// the open run closed and saved, `done` or `error` to the frontend, the
+/// rate-limit banner, the waiting sub-agent call (`done_tx`), the board and
+/// notifications.
+pub(super) fn end_turn(
+    app: &AppHandle,
+    session_id: &str,
+    current_segment: &CurrentSegment,
+    end: TurnEnd,
+    done_tx: Option<oneshot::Sender<Result<(), String>>>,
+) {
+    set_prompt_cancel(app, session_id, None);
+    cancel_pending_elicitations(app, session_id);
+    crate::chat::set_generating(app, session_id, false, false);
+    let outcome = match end {
+        TurnEnd::Completed | TurnEnd::Cancelled => {
+            // Whatever run was still open (reply or thinking) is done now
+            // that the turn has ended — close it out so its bookkeeping (see
+            // `close_segment`) isn't lost.
+            close_segment(app, session_id, current_segment);
+            super::rate_limit::on_turn_completed(app, session_id);
+            let _ = app.emit(&format!("chat://{session_id}/done"), ());
+            if let Some(tx) = done_tx {
+                let _ = tx.send(Ok(()));
+            }
+            if matches!(end, TurnEnd::Cancelled) {
+                TurnOutcome::Cancelled
+            } else {
+                TurnOutcome::Completed
+            }
+        }
+        TurnEnd::Failed(e) => {
+            close_segment(app, session_id, current_segment);
+            let message = format_acp_error(&e);
+            super::rate_limit::on_prompt_error(app, session_id, &e);
+            emit_acp_debug(
+                app,
+                session_id,
+                "received",
+                "session/prompt/error",
+                json!({ "message": message }),
+            );
+            let _ = app.emit(&format!("chat://{session_id}/error"), message.clone());
+            let rate_limited =
+                crate::db::get_pending_rate_limit(&app.state::<AppState>().db, session_id)
+                    .is_some();
+            if let Some(tx) = done_tx {
+                let _ = tx.send(Err(message));
+            }
+            if rate_limited {
+                TurnOutcome::RateLimited
+            } else {
+                TurnOutcome::Failed
+            }
+        }
+    };
+    // After `close_segment` has saved the reply, which the board's
+    // turn-ended update quotes.
+    let continues = crate::board::messaging::on_turn_end(app, session_id);
+    crate::notifications::on_turn_end(app, session_id, outcome, continues);
+}
+
+/// One `session/set_config_option` round trip, as each protocol version's
+/// connection sends it: the config id and value in, the response (for the
+/// ACP Events tab) and the agent's complete new option list out.
+pub(super) type SetConfigResult =
+    Result<(serde_json::Value, Vec<ConfigOption>), agent_client_protocol::Error>;
+
+/// Sets config options one by one: `(kind, value, report_missing)`, the
+/// option found by kind in the connection's cached snapshot. With
+/// `report_missing` (the user picked it just now) a kind the agent doesn't
+/// expose is an error; without (remembered picks), a kind it doesn't expose,
+/// a value it no longer offers or one already current is skipped quietly.
+/// Each response's option list replaces the cached one.
+pub(super) async fn apply_configs<F, Fut>(
+    app: &AppHandle,
+    session_id: &str,
+    configs: Vec<(ConfigKind, String, bool)>,
+    mut send: F,
+) where
+    F: FnMut(String, String) -> Fut,
+    Fut: std::future::Future<Output = SetConfigResult>,
+{
+    for (kind, value, report_missing) in configs {
+        let cached = cached_option(app, session_id, kind);
+        if !report_missing {
+            match &cached {
+                Some(option) if option.offers(&value) && option.current_value != value => {}
+                _ => continue,
+            }
+        }
+        emit_acp_debug(
+            app,
+            session_id,
+            "sent",
+            kind.debug_method(),
+            json!({ "value": value }),
+        );
+        let Some(option) = cached else {
+            let _ = app.emit(
+                &format!("chat://{session_id}/error"),
+                format!(
+                    "This ACP agent doesn't expose a {} to select.",
+                    kind.label()
+                ),
+            );
+            continue;
+        };
+        match send(option.id, value).await {
+            Ok((debug, options)) => {
+                emit_acp_debug(
+                    app,
+                    session_id,
+                    "received",
+                    &format!("{}/response", kind.debug_method()),
+                    debug,
+                );
+                // The full option list: a changed model can change what
+                // effort levels are offered too.
+                cache_acp_config(app, session_id, |s| apply_config_options(s, &options));
+            }
+            Err(e) => {
+                emit_acp_debug(
+                    app,
+                    session_id,
+                    "received",
+                    &format!("{}/error", kind.debug_method()),
+                    json!({ "message": format_acp_error(&e) }),
+                );
+                let _ = app.emit(
+                    &format!("chat://{session_id}/error"),
+                    format!("Failed to set {}: {}", kind.label(), format_acp_error(&e)),
+                );
+            }
+        }
+    }
+}
+
+/// `kind`'s option in the connection's cached snapshot, read back from its
+/// picker payload (`model_options_payload`).
+fn cached_option(app: &AppHandle, session_id: &str, kind: ConfigKind) -> Option<ConfigOption> {
+    let state = app.state::<AppState>();
+    let sessions = state.acp_sessions.lock().unwrap();
+    let session = sessions.get(session_id)?;
+    let payload = match kind {
+        ConfigKind::Model => session.model_options.as_ref(),
+        ConfigKind::Effort => session.effort_options.as_ref(),
+        ConfigKind::Mode => session.mode_options.as_ref(),
+    }?;
+    Some(ConfigOption {
+        id: payload["id"].as_str()?.to_string(),
+        name: payload["name"].as_str().unwrap_or_default().to_string(),
+        category: kind.category(),
+        current_value: payload["currentValue"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
+        choices: payload["options"]
+            .as_array()
+            .map(|opts| {
+                opts.iter()
+                    .filter_map(|o| {
+                        Some((
+                            o["value"].as_str()?.to_string(),
+                            o["name"].as_str().unwrap_or_default().to_string(),
+                            o["description"].as_str().map(str::to_string),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
+/// What `run_acp_session` hands each protocol version's driver.
+pub(super) struct Connection {
+    pub app: AppHandle,
+    pub session_id: String,
+    pub launch_command: String,
+    pub cwd: std::path::PathBuf,
+    pub had_history: bool,
+}
+
+/// Emits the end of session setup that both versions share: the history
+/// banner and the first `ready` snapshot with the agent's options.
+pub(super) fn publish_ready(
+    conn: &Connection,
+    history_truncated: bool,
+    options: &[ConfigOption],
+    commands: Option<serde_json::Value>,
+    images: bool,
+) {
+    let (app, session_id) = (&conn.app, conn.session_id.as_str());
+    // Emitted on every connect, true or false, so switching back to an agent
+    // that *can* resume natively clears a stale banner left over from an
+    // earlier switch to one that couldn't.
+    let _ = app.emit(
+        &format!("chat://{session_id}/acp_history_truncated"),
+        history_truncated,
+    );
+    // The model, effort levels and modes this agent offers, if it exposes
+    // them as config options (many don't — the chat bar then shows nothing
+    // to pick, or Ask/Bypass for the mode). Published together with `ready`
+    // so the frontend sees the connection come up in one snapshot.
+    cache_acp_config(app, session_id, |s| {
+        apply_config_options(s, options);
+        if let Some(commands) = commands {
+            s.available_commands = Some(commands);
+        }
+        s.images = images;
+        s.ready = true;
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat_context::ChatKind;
+    use crate::chat_context::{AgentBackend, ChatKind};
 
     fn task_chat() -> ChatContext {
         ChatContext {

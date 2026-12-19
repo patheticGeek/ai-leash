@@ -31,12 +31,16 @@
 //! leaving only the short echo after it ("Done.") on show. The call is
 //! dropped, so the text on either side of it reads as one reply.
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent, SessionUpdate, ToolCall,
     ToolCallContent, ToolCallStatus, ToolCallUpdate, ToolKind,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+
+mod v2;
+
+pub(super) use v2::same_shape;
 
 /// Which kind of streamed run a chunk belongs to — the agent's reply or its
 /// reasoning.
@@ -108,6 +112,8 @@ pub(super) struct TurnMapper {
     /// Turn-end marker calls being dropped (`is_turn_end_marker`), so their
     /// updates are dropped too.
     hidden: HashSet<String>,
+    /// ACP v2's state (see `v2.rs`).
+    v2: v2::V2State,
 }
 
 /// GitHub Copilot autopilot's `task_complete` call, which arrives over ACP
@@ -124,6 +130,7 @@ impl TurnMapper {
         self.in_flight.clear();
         self.open_run = None;
         self.hidden.clear();
+        self.v2.start_turn();
     }
 
     /// `map_with` without terminal output, for the tests.
@@ -193,7 +200,11 @@ impl TurnMapper {
     /// Records the chunk's run; true if it starts a new message within a
     /// run of the same role (its `messageId` changed).
     fn note_run(&mut self, role: SegmentRole, chunk: &ContentChunk) -> bool {
-        let id = chunk.message_id.as_ref().map(|id| id.to_string());
+        self.note_run_id(role, chunk.message_id.as_ref().map(|id| id.to_string()))
+    }
+
+    /// `note_run` by the message id itself.
+    fn note_run_id(&mut self, role: SegmentRole, id: Option<String>) -> bool {
         let new_message = matches!(&self.open_run, Some((r, prev)) if *r == role && *prev != id);
         self.open_run = Some((role, id));
         new_message
@@ -347,6 +358,14 @@ fn raw_output_text(raw: &Value) -> Option<String> {
 
 /// An embedded terminal's output by terminal id, if known (`map_with`).
 pub(super) type TerminalText<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// v2 tool call content as text, for a permission request (no terminal
+/// output: the call hasn't run yet).
+pub(super) fn summarize_v2(
+    content: &[agent_client_protocol::v2::schema::ToolCallContent],
+) -> String {
+    v2::summarize(content, &HashMap::new())
+}
 
 pub(super) fn summarize_tool_call_content(content: &[ToolCallContent]) -> String {
     summarize_tool_call_content_with(content, &|_| None)
@@ -594,8 +613,8 @@ mod tests {
     #[test]
     fn an_embedded_terminal_shows_its_output_when_known() {
         let content = vec![ToolCallContent::Terminal(
-            agent_client_protocol::schema::v1::Terminal::new(
-                agent_client_protocol::schema::v1::TerminalId::new("t1"),
+            agent_client_protocol::v1::schema::Terminal::new(
+                agent_client_protocol::v1::schema::TerminalId::new("t1"),
             ),
         )];
         assert_eq!(
@@ -611,7 +630,7 @@ mod tests {
     #[test]
     fn summarizes_mixed_tool_call_content() {
         let content = vec![ToolCallContent::Content(
-            agent_client_protocol::schema::v1::Content::new(ContentBlock::from(
+            agent_client_protocol::v1::schema::Content::new(ContentBlock::from(
                 "hello".to_string(),
             )),
         )];

@@ -1,10 +1,14 @@
-use super::discovery::{apply_config_options, apply_current_mode, available_commands_payload};
+use super::discovery::{
+    apply_config_options, apply_current_mode, available_commands_payload,
+    available_commands_payload_v2, ConfigOption,
+};
 use super::mapping::{Effect, SegmentRole, TurnMapper};
 use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
 use crate::tools;
-use agent_client_protocol::schema::v1::SessionUpdate;
+use agent_client_protocol::v1::schema::SessionUpdate;
+use agent_client_protocol::v2::schema as v2;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -209,7 +213,7 @@ fn push_segment_image(
     app: &AppHandle,
     session_id: &str,
     current: &CurrentSegment,
-    image: &agent_client_protocol::schema::v1::ImageContent,
+    image: &agent_client_protocol::v1::schema::ImageContent,
 ) {
     let Some(attachment) = super::attachments::stage_agent_image(image) else {
         return;
@@ -226,13 +230,15 @@ fn push_segment_image(
     let _ = app.emit(&format!("chat://{session_id}/attachment"), &attachment);
 }
 
-/// Set for the duration of a `session/load` call — the agent replays a
+/// Set for the duration of a v1 `session/load` call — the agent replays a
 /// resumed session's whole history back as ordinary notifications before
 /// that request resolves, and our SQLite transcript already has that
 /// history (that's the entire premise of resuming), so replaying it through
 /// `handle_session_notification` would just duplicate every past message on
-/// each reconnect. See `process.rs`'s use of this around its
-/// `LoadSessionRequest` call.
+/// each reconnect. See `connection_v1.rs`'s use of this around its
+/// `LoadSessionRequest` call. v2's `session/resume` is sent without
+/// `replayFrom`, so nothing should be replayed; it's set around that call
+/// too, and cleared early by a `replay_complete`.
 pub(super) type SuppressReplay = Arc<AtomicBool>;
 
 pub(super) fn handle_session_notification(
@@ -287,16 +293,11 @@ pub(super) fn handle_session_notification(
         // conversation's choice (only from here: these are the agent's own
         // changes, never an echo of one the user just picked and the
         // frontend already knows about).
-        SessionUpdate::ConfigOptionUpdate(update) => {
-            let mut mode = None;
-            super::process::cache_acp_config(app, session_id, |s| {
-                apply_config_options(s, &update.config_options);
-                mode = s.mode_options.as_ref().map(|m| m["currentValue"].clone());
-            });
-            if let Some(mode) = mode {
-                let _ = app.emit(&format!("chat://{session_id}/agent_mode"), mode);
-            }
-        }
+        SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
+            app,
+            session_id,
+            &ConfigOption::from_v1(&update.config_options),
+        ),
         SessionUpdate::CurrentModeUpdate(update) => {
             let mode_id = update.current_mode_id.to_string();
             let mut known = false;
@@ -308,34 +309,139 @@ pub(super) fn handle_session_notification(
             }
         }
         SessionUpdate::UsageUpdate(update) => {
-            crate::chat::usage::record(
-                app,
-                &app.state::<AppState>(),
-                session_id,
-                crate::chat::usage::ContextUsage {
-                    // ACP reports the total currently-used context rather
-                    // than separate prompt/completion counts.
-                    prompt_tokens: update.used,
-                    completion_tokens: 0,
-                    context_length: Some(update.size),
-                },
-            );
+            record_usage(app, session_id, Some(update.used), Some(update.size), None)
         }
         SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
-            let title = update.title.value().and_then(|t| strip_context_block(t));
-            let state = app.state::<AppState>();
-            // A task's chat keeps the task's title (set by `start_task`);
-            // the sidebar already prefixes it with the task's `#N`.
-            if db::get_conversation(&state.db, session_id).is_some_and(|c| c.task_id.is_some()) {
-                return;
-            }
-            db::set_conversation_title(&state.db, session_id, title.as_deref());
-            let _ = app.emit(&format!("chat://{session_id}/title"), title);
+            set_agent_title(app, session_id, update.title.value())
         }
         // UserMessageChunk is just an echo of what we already persisted
-        // before sending the prompt; Plan/anything else are out of scope for
-        // this phase.
+        // before sending the prompt. v1's `plan` isn't shown (v2's
+        // `plan_update` is, see `mapping/v2.rs`).
         _ => {}
+    }
+}
+
+/// The agent changed an option itself — most visibly its mode (e.g.
+/// leaving plan mode once a plan is approved). Kept in the cached options
+/// so the chat bar follows it, and a mode change is announced on
+/// `chat://{id}/agent_mode` so the frontend can remember it as the
+/// conversation's choice (only from here: these are the agent's own
+/// changes, never an echo of one the user just picked and the frontend
+/// already knows about). The list is the complete set, so it replaces the
+/// cached one.
+fn agent_changed_options(app: &AppHandle, session_id: &str, options: &[ConfigOption]) {
+    let mut mode = None;
+    super::process::cache_acp_config(app, session_id, |s| {
+        apply_config_options(s, options);
+        mode = s.mode_options.as_ref().map(|m| m["currentValue"].clone());
+    });
+    if let Some(mode) = mode {
+        let _ = app.emit(&format!("chat://{session_id}/agent_mode"), mode);
+    }
+}
+
+/// `usage_update`: ACP reports the total currently-used context rather than
+/// separate prompt/completion counts. v2 may leave `used` or `size` out
+/// (unchanged), so those fall back to the last figure; `cost` (v2) is the
+/// session's cumulative cost and also carries over when left out.
+fn record_usage(
+    app: &AppHandle,
+    session_id: &str,
+    used: Option<u64>,
+    size: Option<u64>,
+    cost: Option<crate::chat::usage::UsageCost>,
+) {
+    let state = app.state::<AppState>();
+    let last = state.context_usage.lock().unwrap().get(session_id).cloned();
+    let Some(prompt_tokens) = used.or(last.as_ref().map(|l| l.prompt_tokens)) else {
+        return;
+    };
+    crate::chat::usage::record(
+        app,
+        &state,
+        session_id,
+        crate::chat::usage::ContextUsage {
+            prompt_tokens,
+            completion_tokens: 0,
+            context_length: size.or(last.as_ref().and_then(|l| l.context_length)),
+            cost: cost.or(last.and_then(|l| l.cost)),
+        },
+    );
+}
+
+/// `session_info_update`'s title, unless the chat is a task's: a task's chat
+/// keeps the task's title (set by `start_task`); the sidebar already
+/// prefixes it with the task's `#N`.
+fn set_agent_title(app: &AppHandle, session_id: &str, title: Option<&String>) {
+    let title = title.and_then(|t| strip_context_block(t));
+    let state = app.state::<AppState>();
+    if db::get_conversation(&state.db, session_id).is_some_and(|c| c.task_id.is_some()) {
+        return;
+    }
+    db::set_conversation_title(&state.db, session_id, title.as_deref());
+    let _ = app.emit(&format!("chat://{session_id}/title"), title);
+}
+
+/// One ACP v2 `session/update` (the connection routes `state_update`s to
+/// its prompt loop itself, see `connection_v2.rs`). While a
+/// `session/resume` replays history (`SuppressReplay`, cleared by
+/// `replay_complete`), the transcript updates are dropped — our transcript
+/// already has them — but the session's current state (commands, config
+/// options, title, usage) still applies.
+pub(super) fn handle_session_update_v2(
+    app: &AppHandle,
+    session_id: &str,
+    current_segment: &CurrentSegment,
+    mapper: &SharedMapper,
+    suppress_replay: &SuppressReplay,
+    update: v2::SessionUpdate,
+) {
+    if debug_capture_enabled() {
+        emit_acp_debug(
+            app,
+            session_id,
+            "received",
+            "session/update",
+            debug_json(&update),
+        );
+    }
+    match update {
+        v2::SessionUpdate::AvailableCommandsUpdate(update) => {
+            let payload = available_commands_payload_v2(&update.available_commands);
+            super::process::cache_acp_config(app, session_id, |s| {
+                s.available_commands = Some(payload)
+            });
+        }
+        v2::SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
+            app,
+            session_id,
+            &ConfigOption::from_v2(&update.config_options),
+        ),
+        v2::SessionUpdate::UsageUpdate(update) => record_usage(
+            app,
+            session_id,
+            update.used.value().copied(),
+            update.size.value().copied(),
+            update.cost.value().map(|c| crate::chat::usage::UsageCost {
+                amount: c.amount,
+                currency: c.currency.clone(),
+            }),
+        ),
+        v2::SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
+            set_agent_title(app, session_id, update.title.value())
+        }
+        v2::SessionUpdate::ReplayComplete(_) => {
+            suppress_replay.store(false, Ordering::Release);
+        }
+        update => {
+            if suppress_replay.load(Ordering::Acquire) {
+                return;
+            }
+            let effects = mapper.lock().unwrap().map_v2(&update);
+            for effect in effects {
+                apply_effect(app, session_id, current_segment, effect);
+            }
+        }
     }
 }
 

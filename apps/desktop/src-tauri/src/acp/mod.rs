@@ -1,8 +1,12 @@
 mod attachments;
 mod backend;
+mod connection_v1;
+mod connection_v2;
 mod discovery;
 pub mod elicitation;
 mod events;
+#[cfg(test)]
+mod fixture;
 mod mapping;
 mod permissions;
 mod process;
@@ -13,12 +17,13 @@ use crate::backend::registry::BackendKind;
 use crate::commands;
 use crate::paths;
 use crate::state::{AcpAgentCatalogEntry, AppState};
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::schema::{
     ClientCapabilities, InitializeRequest, NewSessionRequest, RequestPermissionOutcome,
     RequestPermissionRequest, RequestPermissionResponse, SessionNotification,
 };
-use agent_client_protocol::schema::ProtocolVersion;
-use agent_client_protocol::{AcpAgent, Agent, Client, ConnectionTo};
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::{AcpAgent, Agent, Client};
 use std::path::PathBuf;
 use std::str::FromStr;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -32,10 +37,10 @@ pub(crate) use backend::AcpBackend;
 pub(crate) use process::AcpCommand;
 use process::AcpSessionOptions;
 
-use discovery::{format_acp_error, model_options_payload, ConfigKind};
+use discovery::{format_acp_error, model_options_payload, ConfigKind, ConfigOption};
 
-/// The ACP half of `backend::cancel`: wakes `drive_acp_connection`'s
-/// `tokio::select!` (`process.rs`) immediately even while a `Prompt` is in
+/// The ACP half of `backend::cancel`: wakes the connection's
+/// `tokio::select!` (`connection_v1.rs`/`connection_v2.rs`) immediately even while a `Prompt` is in
 /// flight — the command channel is only drained between commands, and a
 /// `Prompt` typically occupies it for the agent's entire turn — then queues
 /// a `Cancel` too. `current_prompt_cancel` is `None` whenever nothing's
@@ -127,21 +132,128 @@ pub struct AcpDiscoveredOptions {
 }
 
 /// Spawns a throwaway ACP subprocess purely to ask "what models/effort
-/// levels do you offer" (via the same Model/ThoughtLevel config options
-/// `drive_acp_connection` checks for), then lets the connection close
-/// immediately without ever sending a prompt — `connect_with`'s
-/// `ChildGuard` kills the subprocess once this closure returns, so there's
-/// no separate teardown step: the "fake session" cleans itself up. Not
+/// levels/modes do you offer", then lets the connection close without ever
+/// sending a prompt — `connect_with`'s `ChildGuard` kills the subprocess
+/// once its closure returns, so there's no separate teardown step. Not
 /// registered in `AppState.acp_sessions`, since it's not a real session
 /// anything else should be able to find.
+///
+/// ACP v2 first, like a real connection (`process::run_acp_session`): an
+/// agent that advertises `session.options` (unstable) answers
+/// `session/options`, which creates no session at all; one that doesn't gets
+/// a `session/new` that is deleted again when it advertises `session.delete`
+/// (closed otherwise). An agent that answers v1 is asked again over v1 with
+/// `session/new`, and remembered as v1 (`process::remember_v1`).
 async fn discover_acp_options(
+    root: PathBuf,
+    launch_command: &str,
+) -> Result<AcpDiscoveredOptions, String> {
+    if !process::known_v1(launch_command) {
+        match discover_acp_options_v2(root.clone(), launch_command).await? {
+            Some(options) => return Ok(options),
+            None => process::remember_v1(launch_command),
+        }
+    }
+    discover_acp_options_v1(root, launch_command).await
+}
+
+fn discovered(options: &[ConfigOption]) -> AcpDiscoveredOptions {
+    let payload = |kind: ConfigKind| kind.find(options).map(model_options_payload);
+    AcpDiscoveredOptions {
+        model: payload(ConfigKind::Model),
+        effort: payload(ConfigKind::Effort),
+        mode: payload(ConfigKind::Mode),
+    }
+}
+
+/// `discover_acp_options` over v2; `None` when the agent answered v1.
+async fn discover_acp_options_v2(
+    root: PathBuf,
+    launch_command: &str,
+) -> Result<Option<AcpDiscoveredOptions>, String> {
+    use agent_client_protocol::v2::schema as v2;
+    use agent_client_protocol::v2::InitializeOutcome;
+
+    let agent = AcpAgent::from_str(launch_command).map_err(|e| format_acp_error(&e))?;
+    Client
+        .v2()
+        .on_receive_notification(
+            async move |_notification: v2::UpdateSessionNotification, _cx| Ok(()),
+            agent_client_protocol::on_receive_notification!(),
+        )
+        .on_receive_request(
+            // Discovery never prompts: nothing to approve (see the v1 one).
+            async move |_request: v2::RequestPermissionRequest, responder, _cx| {
+                responder.respond(v2::RequestPermissionResponse::new(
+                    v2::CancelledPermissionOutcome::new().into(),
+                ))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .connect_with(
+            agent,
+            async move |connection: agent_client_protocol::v2::ConnectionTo<Agent>| {
+                let request = v2::InitializeRequest::new(
+                    ProtocolVersion::V2,
+                    v2::Implementation::new("ai-leash", env!("CARGO_PKG_VERSION")),
+                );
+                let init = match connection.send_initialize(request).block_task().await {
+                    Ok(InitializeOutcome::Initialized(init)) => init,
+                    Ok(InitializeOutcome::LowerVersion(_)) => return Ok(None),
+                    Err(e) if process::retry_as_v1(&e) => return Ok(None),
+                    Ok(other) => {
+                        return Err(agent_client_protocol::Error::internal_error()
+                            .data(format!("unexpected initialize outcome: {other:?}")))
+                    }
+                    Err(e) => return Err(e),
+                };
+                let caps = init.capabilities.session.clone().unwrap_or_default();
+                if caps.options.is_some() {
+                    let response = connection
+                        .send_request(v2::SessionOptionsRequest::new(root))
+                        .block_task()
+                        .await?;
+                    return Ok(Some(discovered(&ConfigOption::from_v2(
+                        &response.config_options,
+                    ))));
+                }
+                let response = connection
+                    .send_request(v2::NewSessionRequest::new(root))
+                    .block_task()
+                    .await?;
+                // Not a session anyone asked for: out of the agent's list
+                // again when it can, and closed either way.
+                let id = response.session_id.clone();
+                let _ = if caps.delete.is_some() {
+                    connection
+                        .send_request(v2::DeleteSessionRequest::new(id))
+                        .block_task()
+                        .await
+                        .map(drop)
+                } else {
+                    connection
+                        .send_request(v2::CloseSessionRequest::new(id))
+                        .block_task()
+                        .await
+                        .map(drop)
+                };
+                Ok(Some(discovered(&ConfigOption::from_v2(
+                    &response.config_options,
+                ))))
+            },
+        )
+        .await
+        .map_err(|e| format_acp_error(&e))
+}
+
+async fn discover_acp_options_v1(
     root: PathBuf,
     launch_command: &str,
 ) -> Result<AcpDiscoveredOptions, String> {
     let agent = AcpAgent::from_str(launch_command).map_err(|e| format_acp_error(&e))?;
 
     Client
-        .builder()
+        .v1()
         .on_receive_notification(
             async move |_notification: SessionNotification, _cx| Ok(()),
             agent_client_protocol::on_receive_notification!(),
@@ -170,13 +282,9 @@ async fn discover_acp_options(
                 .send_request(NewSessionRequest::new(root))
                 .block_task()
                 .await?;
-            let options = new_session.config_options.unwrap_or_default();
-            let payload = |kind: ConfigKind| kind.find(&options).map(model_options_payload);
-            Ok(AcpDiscoveredOptions {
-                model: payload(ConfigKind::Model),
-                effort: payload(ConfigKind::Effort),
-                mode: payload(ConfigKind::Mode),
-            })
+            Ok(discovered(&ConfigOption::from_v1(
+                &new_session.config_options.unwrap_or_default(),
+            )))
         })
         .await
         .map_err(|e| format_acp_error(&e))

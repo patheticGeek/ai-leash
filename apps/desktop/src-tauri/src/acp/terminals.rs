@@ -9,12 +9,12 @@
 //!
 //! A terminal answers only the connection's own session, and only until
 //! it's released; the connection ending releases (and kills) the rest
-//! (`bg_terminals::release_acp`, from `process::drive_acp_connection`).
+//! (`bg_terminals::release_acp`, from `connection_v1::drive`).
 
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
 use crate::state::AppState;
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     CreateTerminalRequest, CreateTerminalResponse, KillTerminalRequest, KillTerminalResponse,
     ReleaseTerminalRequest, ReleaseTerminalResponse, TerminalExitStatus, TerminalId,
     TerminalOutputRequest, TerminalOutputResponse,

@@ -11,7 +11,7 @@
 //! tools use it at once, and drops its ACP connection once the current turn
 //! ends (`AppState::reconnect_after_turn`), so the next turn starts the agent
 //! in the project folder with fresh project context — a plain
-//! `session/load` with the new `cwd`, nothing agent-specific. The native
+//! `session/load`/`session/resume` with the new `cwd`, nothing agent-specific. The native
 //! loop rebuilds its system prompt every turn, so it needs nothing more. The
 //! frontend hears `conversation://attached` and moves the chat in the
 //! sidebar.

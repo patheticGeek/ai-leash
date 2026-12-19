@@ -18,7 +18,7 @@ enum RpcOutcome {
 
 /// Entry point for the `--mcp-bridge` subcommand (see `main.rs`) — spawned
 /// by an ACP agent as a stdio MCP server (`McpServer::Stdio` in
-/// `acp.rs::drive_acp_connection`), giving it access to a handful of AI
+/// `acp::connection_v1`/`connection_v2`), giving it access to a handful of AI
 /// Leash's own tools it otherwise has no way to reach. Fully synchronous:
 /// MCP stdio here is strictly one request in, one response out, so there's
 /// no need for a tokio runtime in this short-lived helper process.

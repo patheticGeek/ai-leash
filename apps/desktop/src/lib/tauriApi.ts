@@ -29,10 +29,13 @@ export type AttachmentKind = "image" | "text" | "binary";
 // A conversation's latest context usage — `chat://{id}/usage` and
 // `get_context_usage` (Rust `chat::usage::ContextUsage`). `contextLength` is
 // absent when the backend doesn't report the window (the native loop).
+// `cost` is an ACP agent's cumulative session cost (`usage_update.cost`),
+// when it reports one; not shown anywhere yet.
 export interface ContextUsagePayload {
   promptTokens: number;
   completionTokens: number;
   contextLength?: number;
+  cost?: { amount: number; currency: string };
 }
 
 export interface QueuedMessage {

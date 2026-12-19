@@ -155,7 +155,7 @@ For an external agent the working folder changes from the next turn too:
 AI Leash drops the agent's connection once the current turn ends (dropping
 it mid-turn would cut the turn short) and the next message reconnects in
 the project folder, resuming the agent's session with a plain ACP
-`session/load` that carries the new `cwd` and a fresh tool server for the
+`session/load` (v1) or `session/resume` (v2) that carries the new `cwd` and a fresh tool server for the
 new context. If an agent can't resume a session in a different folder, it
 says the earlier session couldn't be restored, as it does after a worktree
 switch, and the next message starts a fresh one.
