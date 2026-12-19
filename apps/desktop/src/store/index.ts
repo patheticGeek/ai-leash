@@ -51,6 +51,7 @@ export type {
 export { tabTitle } from "./panelSlice";
 export type { PermissionMode } from "./permissionSlice";
 export {
+  isPermissionMode,
   permissionForSession,
   permissionsForSession,
   planRequestFor,

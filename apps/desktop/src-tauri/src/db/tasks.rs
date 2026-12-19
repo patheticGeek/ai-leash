@@ -44,7 +44,7 @@ pub struct AgentDefaults {
     pub model: Option<String>,
     /// Reasoning effort.
     pub thinking: Option<String>,
-    /// AI Leash's own Ask/Bypass: `"ask"` or `"bypass"`.
+    /// AI Leash's own permission level (`tools::PermissionLevel`'s ids).
     pub permission_mode: Option<String>,
     /// An ACP agent's own mode, for agents that offer modes.
     pub agent_mode: Option<String>,
@@ -63,7 +63,11 @@ impl AgentDefaults {
             agent_mode: keep(self.agent_mode),
         };
         if let Some(mode) = cleaned.permission_mode.as_deref() {
-            check(mode, &["ask", "bypass"], "permission mode")?;
+            check(
+                mode,
+                &["ask-first", "auto-review", "full-access"],
+                "permission mode",
+            )?;
         }
         Ok(cleaned)
     }
@@ -1160,7 +1164,7 @@ mod tests {
             model_backend_id: Some("provider".into()),
             model: Some(" ".into()),
             thinking: Some("high".into()),
-            permission_mode: Some("bypass".into()),
+            permission_mode: Some("full-access".into()),
             agent_mode: None,
         };
         let a = create_task(

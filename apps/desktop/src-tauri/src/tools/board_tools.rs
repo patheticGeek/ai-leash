@@ -69,7 +69,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
                                 "effort": { "type": "string", "enum": db::TASK_EFFORTS, "description": "T-shirt size of the work" },
                                 "model": { "type": "string", "description": "A model id offered by the task chat agent from Settings" },
                                 "thinking": { "type": "string", "description": "A reasoning effort offered by the task chat agent from Settings" },
-                                "permission": { "type": "string", "enum": ["ask", "bypass"], "description": "Whether its tools ask before running (ask) or not (bypass)" },
+                                "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"], "description": "AI Leash's own tools' permission level: ask-first asks before every action, auto-review runs file edits in the project and asks about the rest, full-access never asks" },
                                 "agent_mode": { "type": "string", "description": "For agents with their own modes: one of those modes" },
                                 "epic": { "type": "string", "description": "Epic title to group it under; created if it doesn't exist yet" }
                             },
@@ -95,7 +95,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
                     "epic": { "type": ["string", "null"], "description": "Epic title (created if new); null removes it from its epic" },
                     "model": { "type": "string", "description": "Model override for the task chat agent from Settings" },
                     "thinking": { "type": "string", "description": "Reasoning effort override" },
-                    "permission": { "type": "string", "enum": ["ask", "bypass"] },
+                    "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"] },
                     "agent_mode": { "type": "string" }
                 },
                 "required": []
@@ -111,7 +111,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
                     "agent": { "type": "string", "description": "Which agent runs it: a backend's id or label from list_agent_options" },
                     "model": { "type": "string", "description": "A model id that agent offers" },
                     "effort": { "type": "string", "description": "A reasoning effort that agent offers" },
-                    "permission": { "type": "string", "enum": ["ask", "bypass"], "description": "Whether tools ask before running (ask) or not (bypass)" },
+                    "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"], "description": "AI Leash's own tools' permission level: ask-first asks before every action, auto-review runs file edits in the project and asks about the rest, full-access never asks" },
                     "agent_mode": { "type": "string", "description": "A mode offered by the selected agent" }
                 },
                 "required": ["task"]
@@ -424,20 +424,20 @@ fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
     }))
 }
 
-fn bypass_permissions_arg(args: &Value) -> Result<Option<bool>, String> {
+fn permission_arg(args: &Value) -> Result<Option<String>, String> {
     let Some(value) = args.get("permission") else {
         return Ok(None);
     };
     let value = value
         .as_str()
-        .ok_or("`permission` must be `ask` or `bypass`.")?;
-    match value {
-        "ask" => Ok(Some(false)),
-        "bypass" => Ok(Some(true)),
-        value => Err(format!(
-            "Unknown permission `{value}`; use `ask` or `bypass`."
-        )),
-    }
+        .ok_or("`permission` must be `ask-first`, `auto-review` or `full-access`.")?;
+    crate::tools::PermissionLevel::parse(value)
+        .map(|level| Some(level.id().to_string()))
+        .ok_or_else(|| {
+            format!(
+                "Unknown permission `{value}`; use `ask-first`, `auto-review` or `full-access`."
+            )
+        })
 }
 
 fn create_tasks(
@@ -557,7 +557,7 @@ fn start_task(
     let backend_id = str_arg(args, "agent")
         .map(|a| backend_named(state, a))
         .transpose()?;
-    let bypass_permissions = bypass_permissions_arg(args)?;
+    let permission_level = permission_arg(args)?;
     let caller = commands::top_level_session_id(state, session_id);
     let from_project_chat = db::list_all_conversations(&state.db)
         .iter()
@@ -570,7 +570,7 @@ fn start_task(
             model: str_arg(args, "model").map(str::to_string),
             effort: str_arg(args, "effort").map(str::to_string),
             agent_mode: str_arg(args, "agent_mode").map(str::to_string),
-            bypass_permissions,
+            permission_level,
             engaged_with_project: from_project_chat,
             by_project_chat: from_project_chat,
         },
@@ -675,7 +675,7 @@ mod tests {
         let saved = agent_args(&json!({
             "model": "model-x",
             "thinking": "high",
-            "permission": "bypass"
+            "permission": "full-access"
         }))
         .unwrap()
         .unwrap();
@@ -687,15 +687,19 @@ mod tests {
         );
 
         assert_eq!(
-            bypass_permissions_arg(&json!({"permission": "ask"})).unwrap(),
-            Some(false)
+            permission_arg(&json!({"permission": "ask-first"}))
+                .unwrap()
+                .as_deref(),
+            Some("ask-first")
         );
         assert_eq!(
-            bypass_permissions_arg(&json!({"permission": "bypass"})).unwrap(),
-            Some(true)
+            permission_arg(&json!({"permission": "full-access"}))
+                .unwrap()
+                .as_deref(),
+            Some("full-access")
         );
-        assert!(bypass_permissions_arg(&json!({"permission": "unknown"})).is_err());
-        assert!(bypass_permissions_arg(&json!({"permission": 1})).is_err());
+        assert!(permission_arg(&json!({"permission": "bypass"})).is_err());
+        assert!(permission_arg(&json!({"permission": 1})).is_err());
 
         let definitions = board_defs();
         let start = definitions

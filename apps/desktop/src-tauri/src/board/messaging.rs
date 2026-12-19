@@ -251,26 +251,19 @@ pub(crate) fn wake(
         "task"
     };
     let row_backend = backend_id(&state, &row);
-    let (configured_applies, configured_model, configured_effort, configured_mode, bypass_default) = {
+    let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
         let prefs = state.preferences.lock().unwrap();
         (
             prefs.default_applies_to(role, &row_backend),
             prefs.default_model(role).trim().to_string(),
             prefs.default_effort(role).trim().to_string(),
             prefs.default_agent_mode(role).trim().to_string(),
-            prefs.default_permission(role) == "bypass",
+            crate::tools::PermissionLevel::parse(prefs.default_permission(role))
+                .unwrap_or_default(),
         )
     };
     if row.permission_mode.is_none() {
-        if bypass_default {
-            state
-                .permission_bypass
-                .lock()
-                .unwrap()
-                .insert(to.to_string());
-        } else {
-            state.permission_bypass.lock().unwrap().remove(to);
-        }
+        crate::tools::set_level(&state, to, level_default);
     }
     let model = row
         .model

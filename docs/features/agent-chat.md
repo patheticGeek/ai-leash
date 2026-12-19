@@ -11,18 +11,20 @@ an external agent such as Claude Code or GitHub Copilot in a third without
 changing the other conversations.
 
 Settings > Chat also has global defaults for the model, thinking effort, and
-permission mode of side chats, project chats, sub-agents, and task/normal
-chats. They apply when that kind of chat has no explicit choice; an explicit
-conversation, task, or `spawn_sub_agent` choice always wins. These are global
+permission level of side chats, project chats, and task/normal chats. They
+apply when that kind of chat has no explicit choice; an explicit
+conversation or task choice always wins. Sub-agents have no defaults of
+their own: the chat that starts them picks their agent, model and effort,
+and they run at its permission level (see [Sub-agents](#sub-agents)). These are global
 app preferences, not board or project settings. Each role picks an agent and
 model with the same pickers as the chat footer; the thinking and permission
 pickers follow that agent, showing its own levels and modes from the catalog
-AI Leash caches (no session is started), and Ask/Bypass for a native provider.
+AI Leash caches (no session is started), and AI Leash's own three
+permission levels for a native provider.
 "<Agent>'s default" (the empty value, named after the default agent) leaves the agent, model, thinking and mode
 to whichever backend answers; a configured model, thinking level or mode only
-applies to its own agent. Permission defaults to Ask. A side chat with its own
-default agent no longer inherits its main chat's agent. A sub-agent default
-that names an ACP agent spawns that agent unless the call names another.
+applies to its own agent. Permission defaults to Ask first. A side chat with its own
+default agent no longer inherits its main chat's agent.
 
 ## Start a conversation
 
@@ -105,7 +107,7 @@ list; adding one from there closes the form.
 
 **Hints.** Each time the screen opens it shows one random calm hint under
 the heading, with a link: a different agent per chat type, `/compact` summaries,
-collapsing finished turns, Actions, and Ask/Bypass per chat type, plus easy-to-miss
+collapsing finished turns, Actions, and permission levels per chat type, plus easy-to-miss
 settings: handback summaries, side chats, Compose mode, the external editor, fonts and Debug mode. The Actions hint
 link fills the message box with a request to find actions worth adding;
 the others open the relevant Settings panel, scrolled to that setting (Settings search results do the same). A plain open of Settings (sidebar button, shortcut) always starts on Agents. **Settings → Chat → New
@@ -318,10 +320,9 @@ change conversations that already have their own selection. A new
 conversation starts with the current default, then keeps its own choice after
 you use it. Each Ollama connection and OpenAI-compatible provider remembers
 the model last used on it, so a new conversation on it starts with that model.
-Sub-agents started from an ACP agent's conversation run on the default
-built-in provider (or the first enabled one, if the default is an ACP agent)
-with the configured sub-agent default model, or its last-used model when that
-setting is empty, unless the agent asks for another.
+Sub-agents run on the agent of the conversation that starts them (a
+built-in provider's conversation: that provider and model), on that
+agent's default model and effort unless the call picks others.
 
 The picker also shows an ACP agent's model choices when that agent advertises
 them. If an agent has not advertised model choices, it still appears as an
@@ -432,7 +433,7 @@ An external agent may expose additional controls:
   **Ask first**, **Auto-review** and **Full access**; the community Claude
   Code adapter offers Claude Code's own (**Default**, **Accept Edits**,
   **Plan Mode**, …). When an agent offers modes, the permission picker
-  shows them instead of Ask/Bypass (see
+  shows them instead of AI Leash's own levels (see
   [Work with tools safely](#work-with-tools-safely)).
 
 These controls are next to the main model/agent picker. Changing one affects
@@ -880,7 +881,7 @@ shows a "couldn't restore its previous session" error.
 ## Work with tools safely
 
 Agents can use project tools to inspect and modify files or run shell
-commands. In **Ask** permission mode, the chat input is replaced temporarily
+commands. At the **Ask first** permission level, the chat input is replaced temporarily
 by a permission request when approval is needed: one compact card,
 marked by an amber icon and label. A single small header line says what the agent wants
 ("Wants to run a command", "Wants to edit a file") and how long it has been
@@ -890,17 +891,20 @@ small buttons, **Allow once** first, then **Deny**, each showing its key.
 See [Tools and permissions](./tools.md#your-choices) for the keys.
 
 The permission mode picker in the chat bar offers the external agent's own
-modes when it has any (see above). Otherwise it has two choices:
+modes when it has any (see above). Otherwise it offers AI Leash's own three
+levels, the same as our adapters':
 
-- **Ask**: request approval for edits, shell commands, and other actions that
-  need permission.
-- **Bypass**: automatically approve permission requests for this
+- **Ask first**: request approval for edits, shell commands, and other
+  actions that need permission.
+- **Auto-review**: edit files inside the project without asking; shell
+  commands, memory updates and new Actions still ask.
+- **Full access**: automatically approve every permission request for this
   conversation. Use this only when you understand and trust the work the
   agent is performing.
 
-While an agent's own modes are shown, Ask/Bypass is not in effect: the agent
-decides from its mode when to ask, and every request it does send waits for
-your answer. A conversation's Ask/Bypass choice is kept, and applies again if
+While an agent's own modes are shown, AI Leash's level is not in effect: the
+agent decides from its mode when to ask, and every request it does send
+waits for your answer. A conversation's level is kept, and applies again if
 you switch it to an agent or model without modes.
 
 An external agent uses the same approval prompt when it asks AI Leash for
@@ -998,7 +1002,7 @@ In a text box, numbers and letters type as usual; only `Enter`, `Esc` and
 one at a time, oldest first; stepping to another one drops what you typed into
 the one you left.
 
-Bypass permission mode doesn't apply here — the agent is asking you, not
+Full access doesn't apply here — the agent is asking you, not
 requesting approval, so a form always waits for you.
 
 To run a command yourself rather than asking the agent to use a tool, use
@@ -1023,6 +1027,19 @@ Sub-agents:
   last message is the result (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
   An ACP sub-agent isn't offered AI Leash's sub-agent tools either.
+- Run on the parent chat's agent unless the call names another, with the
+  model and effort the call picks (the tool tells the agent to pick them
+  for the work: a stronger model and more effort for hard work, a cheaper
+  one for simple lookups), else that agent's defaults.
+- Run at the parent chat's permission level, since a sub-agent has no
+  message box of its own to answer a request in. Levels map by position,
+  least access first: the parent's level is placed on the sub-agent's
+  agent's list of levels (its mode option, or AI Leash's own three),
+  first to first and last to last, rounding down in between so a
+  sub-agent never gets more access than its parent. Full access stays
+  Full access on any agent; Auto-review on an agent with five modes is its
+  third. An agent whose modes aren't ordered by access (a community
+  adapter that lists Plan between others) still gets the right ends.
 - Return their final result to the main agent, which can then react to it
   automatically.
 
@@ -1086,10 +1103,10 @@ line at the top of its transcript says which chat it belongs to (its
   sections, latest turns first, and `read_main_chat_turn` for one turn's
   tool calls and intermediate text when the question is about how that
   work was done. Tool outputs are never included.
-- **Same checkout, starts in Ask.** It works in the main chat's checkout
-  (its worktree, if it has one). It always starts in **Ask**, whatever the
+- **Same checkout, starts in Ask first.** It works in the main chat's checkout
+  (its worktree, if it has one). It always starts in **Ask first**, whatever the
   main chat uses, so nothing is edited or run without your approval;
-  switch it to Bypass from its own message box. An external agent starts
+  switch its level from its own message box. An external agent starts
   in its default mode, not the main chat's.
 - **Same agent to start.** It starts on the main chat's agent. Its model is
   the global side-chat default when one names an agent (it then replaces the main chat's agent), otherwise the backend default; an
@@ -1117,7 +1134,7 @@ copying its project and worktree (`db/side_chats.rs`). The frontend mints
 its id when the tab opens (`openPanelTab("sidechat")` in `panelSlice.ts`,
 a `sidechat` tab with `sessionId` = the main chat and `sideSessionId`);
 `SideChatTab.tsx` calls `open_side_chat` on every mount, which writes the
-row the first time (in Ask) and registers its checkout for this run, then
+row the first time (at Ask first) and registers its checkout for this run, then
 seeds its agent pick (its own saved one, else the main chat's without its
 agent mode) and renders an ordinary compact `ChatPanel` for it, without a
 checkout bar. Its agent and permission picks are saved like a listed

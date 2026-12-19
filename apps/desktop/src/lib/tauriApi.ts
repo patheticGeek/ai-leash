@@ -9,6 +9,10 @@ import type {
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
 // Staged (copied into the app's attachments folder) as soon as it's added in
 // the composer; the message is sent with the ids.
+// AI Leash's own permission levels, least access first: the same ids as
+// our ACP adapters' (Rust's `tools::PermissionLevel`).
+export type PermissionLevel = "ask-first" | "auto-review" | "full-access";
+
 export interface PtySpawned {
   id: string;
   /** The tab's saved output (an xterm snapshot, base64). */
@@ -172,22 +176,17 @@ export interface Preferences {
   sideChatDefaultModel: string;
   sideChatDefaultAgentMode: string;
   sideChatDefaultEffort: string;
-  sideChatDefaultPermission: "ask" | "bypass";
+  sideChatDefaultPermission: PermissionLevel;
   projectChatDefaultBackend: string;
   projectChatDefaultModel: string;
   projectChatDefaultAgentMode: string;
   projectChatDefaultEffort: string;
-  projectChatDefaultPermission: "ask" | "bypass";
-  subAgentDefaultBackend: string;
-  subAgentDefaultModel: string;
-  subAgentDefaultAgentMode: string;
-  subAgentDefaultEffort: string;
-  subAgentDefaultPermission: "ask" | "bypass";
+  projectChatDefaultPermission: PermissionLevel;
   taskChatDefaultBackend: string;
   taskChatDefaultModel: string;
   taskChatDefaultAgentMode: string;
   taskChatDefaultEffort: string;
-  taskChatDefaultPermission: "ask" | "bypass";
+  taskChatDefaultPermission: PermissionLevel;
   // Whether a handed-back task chat summarises its work for the project
   // chat. Global, on by default.
   handbackSummaries: boolean;
@@ -319,7 +318,7 @@ export interface AcpEffortOptions {
 
 // An ACP agent's own modes (its "mode" session config option — e.g.
 // Default/Accept Edits/Plan Mode), shown in the permission picker in
-// place of Ask/Bypass when the agent advertises them.
+// place of AI Leash's own permission levels when the agent advertises them.
 export interface AcpModeOptions {
   id: string;
   name: string;
@@ -500,7 +499,7 @@ export interface ConversationSummary {
   // frontend always reads it live (see `watchGitBranch`) instead of trusting
   // a stored value.
   worktreePath: string | null;
-  // Persisted backend choice and Ask/Bypass mode — see
+  // Persisted backend choice and permission level — see
   // `store/selectionSlice.ts` and `store/permissionSlice.ts`. `backend` is
   // a backend id (`BackendConfig.id`); `model`/`effort`/`agentMode` are
   // meaningless without it.
@@ -594,8 +593,8 @@ export interface TaskAgentSettings {
   model?: string | null;
   // Reasoning effort.
   thinking?: string | null;
-  // AI Leash's own Ask/Bypass.
-  permissionMode?: "ask" | "bypass" | null;
+  // AI Leash's own permission level.
+  permissionMode?: PermissionLevel | null;
   // An ACP agent's own mode, for agents that have modes.
   agentMode?: string | null;
 }
@@ -693,7 +692,7 @@ export interface StartTaskOptions {
   model?: string;
   effort?: string | null;
   agentMode?: string | null;
-  bypassPermissions?: boolean;
+  permissionLevel?: PermissionLevel | null;
   engagedWithProject?: boolean;
 }
 
@@ -1081,13 +1080,13 @@ export const api = {
   setPermissionMode: (
     sessionId: string,
     projectRoot: string | null,
-    bypass: boolean,
+    level: PermissionLevel,
     persist: boolean,
   ) =>
     invoke<void>("set_permission_mode", {
       sessionId,
       projectRoot: projectRoot ?? "",
-      bypass,
+      level,
       persist,
     }),
   respondElicitation: (id: string, answer: ElicitationAnswer) =>

@@ -45,7 +45,7 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   },
   {
     id: "permissions",
-    text: "Set Ask or Bypass per chat type: let trusted sub-agents run uninterrupted while your main chats still check with you.",
+    text: "Set a permission level per chat type in Settings > Chat: Ask first, Auto-review or Full access. Sub-agents run at their chat's level.",
     panel: "agents",
     linkLabel: "Agent defaults",
     setting: "Default model, effort and permission",

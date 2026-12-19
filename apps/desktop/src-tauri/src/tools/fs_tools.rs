@@ -178,6 +178,7 @@ pub(super) async fn edit_file(
         caller,
         session_id,
         super::PermissionKind::Edit,
+        true,
         format!("Edit {path}"),
         detail,
     )
@@ -219,6 +220,7 @@ pub(super) async fn write_file(
         caller,
         session_id,
         super::PermissionKind::Edit,
+        true,
         format!("Write {path}"),
         detail,
     )

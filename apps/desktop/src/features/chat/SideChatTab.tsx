@@ -10,7 +10,7 @@ import { useConversation } from "../../data/conversations";
 import { getPreferences } from "../../data/preferences";
 import { taskLabel } from "../../lib/taskLabel";
 import { api, type ConversationSummary } from "../../lib/tauriApi";
-import { useAppStore, type WorkspaceTab } from "../../store";
+import { isPermissionMode, useAppStore, type WorkspaceTab } from "../../store";
 import ChatPanel from "./ChatPanel";
 import TranscriptState from "./components/messages/TranscriptState";
 
@@ -47,8 +47,12 @@ function seedSelection(row: ConversationSummary, main: string) {
       }
     }
   }
-  if (!s.permissionMode[side] && row.permissionMode === "bypass") {
-    s.setPermissionMode(side, "bypass");
+  if (
+    !s.permissionMode[side] &&
+    isPermissionMode(row.permissionMode) &&
+    row.permissionMode !== "ask-first"
+  ) {
+    s.setPermissionMode(side, row.permissionMode);
   }
 }
 

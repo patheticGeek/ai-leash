@@ -8,11 +8,11 @@ import { ShieldCheck, ShieldOff } from "lucide-react";
 import type { PermissionModeOption } from "./permissionModes";
 
 interface PermissionModePopoverProps {
-  // Ask/Bypass, or an ACP agent's own modes (its "mode" config option).
+  // AI Leash's own permission levels, or an ACP agent's own modes (its "mode" config option).
   options: PermissionModeOption[];
   value: string;
   onSelect: (value: string) => void;
-  // Shows the trigger in the warning style — AI Leash's own Bypass. An
+  // Shows the trigger in the warning style — AI Leash's own Full access. An
   // agent's modes carry no such flag in ACP, so theirs never warn.
   warn: boolean;
   open: boolean;

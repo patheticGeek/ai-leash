@@ -68,31 +68,106 @@ pub(crate) struct PermissionRequest {
     reason: Option<String>,
 }
 
+/// AI Leash's own agent's permission levels, least access first. The same
+/// three, with the same ids, as our ACP adapters' `permission-level` option
+/// (`packages/acp-core/src/permission-levels.ts`), so a chat's level reads
+/// the same whichever agent runs it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PermissionLevel {
+    /// Asks before every action that needs approval.
+    #[default]
+    AskFirst,
+    /// File edits inside the project run without asking; shell commands,
+    /// memory and Actions still ask.
+    AutoReview,
+    /// Runs everything without asking.
+    FullAccess,
+}
+
+impl PermissionLevel {
+    pub const ALL: [Self; 3] = [Self::AskFirst, Self::AutoReview, Self::FullAccess];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::AskFirst => "ask-first",
+            Self::AutoReview => "auto-review",
+            Self::FullAccess => "full-access",
+        }
+    }
+
+    pub fn parse(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.id() == id)
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|l| *l == self).unwrap_or(0)
+    }
+}
+
+/// Maps position `index` in a list of `from` levels (least access first) to
+/// a position in a list of `to`, rounding down so the result never gives
+/// more access than the original. The first and last always map to the
+/// first and last.
+pub(crate) fn map_level(index: usize, from: usize, to: usize) -> usize {
+    if from <= 1 || to == 0 {
+        return 0;
+    }
+    (index.min(from - 1) * (to - 1)) / (from - 1)
+}
+
+/// A session's level; one never set is Ask first.
+pub(crate) fn level_of(state: &AppState, session_id: &str) -> PermissionLevel {
+    state
+        .permission_levels
+        .lock()
+        .unwrap()
+        .get(session_id)
+        .copied()
+        .unwrap_or_default()
+}
+
+pub(crate) fn set_level(state: &AppState, session_id: &str, level: PermissionLevel) {
+    state
+        .permission_levels
+        .lock()
+        .unwrap()
+        .insert(session_id.to_string(), level);
+}
+
 /// Whether a tool call from `caller` waits on the user's answer. Only our
 /// own native loop asks: an ACP agent calls AI Leash's tools through the MCP
-/// bridge, and its own permission mode (or its own prompt) already gated that
-/// call, so asking again would ask twice, or ask after the user set the agent
-/// to bypass. `bypassed` is the native session's Ask/Bypass choice.
-pub(crate) fn needs_prompt(caller: AgentBackend, bypassed: bool) -> bool {
+/// bridge, and its own permission level (or its own prompt) already gated
+/// that call, so asking again would ask twice. `project_edit`: the call only
+/// changes a file inside the project, which Auto-review runs.
+pub(crate) fn needs_prompt(
+    caller: AgentBackend,
+    level: PermissionLevel,
+    project_edit: bool,
+) -> bool {
     match caller {
         AgentBackend::Acp => false,
-        AgentBackend::Native => !bypassed,
+        AgentBackend::Native => match level {
+            PermissionLevel::AskFirst => true,
+            PermissionLevel::AutoReview => !project_edit,
+            PermissionLevel::FullAccess => false,
+        },
     }
 }
 
 /// Asks the user to approve one of AI Leash's own tool calls; see
 /// `needs_prompt` for when it approves without asking.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn request_permission(
     app: &AppHandle,
     state: &State<'_, AppState>,
     caller: AgentBackend,
     session_id: &str,
     kind: PermissionKind,
+    project_edit: bool,
     title: String,
     detail: String,
 ) -> bool {
-    let bypassed = state.permission_bypass.lock().unwrap().contains(session_id);
-    if !needs_prompt(caller, bypassed) {
+    if !needs_prompt(caller, level_of(state, session_id), project_edit) {
         return true;
     }
     prompt(app, state, session_id, kind, title, detail, None)
@@ -102,7 +177,8 @@ pub(crate) async fn request_permission(
 
 /// An ACP agent's own `session/request_permission` (`acp::permissions`),
 /// with the agent's reason for it. Unlike `request_permission`, this is the
-/// agent asking the user, so it always prompts, bar the session's Bypass.
+/// agent asking the user, so it always prompts, bar a session at Full access
+/// (a sub-agent given it by `spawn_sub_agent`).
 pub(crate) async fn request_permission_with_reason(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -112,7 +188,7 @@ pub(crate) async fn request_permission_with_reason(
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
-    if state.permission_bypass.lock().unwrap().contains(session_id) {
+    if level_of(state, session_id) == PermissionLevel::FullAccess {
         return PermissionAnswer::approved();
     }
     prompt(app, state, session_id, kind, title, detail, reason).await
@@ -186,42 +262,33 @@ pub fn respond_permission(
     }
 }
 
-/// Flips a session between "ask" (the default — every edit/shell/ACP
-/// permission request goes through `request_permission`'s popover) and
-/// "bypass" (auto-approved, no prompt at all) — see the Ask/Bypass selector
-/// in `ChatPanel.tsx`, next to the model picker. The bypass flag itself is
-/// in-memory only (enforcement has to be instant, so it can't round-trip
-/// through SQLite) and always flips, regardless of `persist`.
+/// Sets a session's permission level (`PermissionLevel`), from the level
+/// picker next to the model picker (`ChatToolbar.tsx`). The level itself is
+/// in memory (`AppState::permission_levels`: enforcement has to be instant,
+/// so it can't round-trip through SQLite) and always changes, regardless of
+/// `persist`.
 ///
 /// The choice is also persisted to `conversations.permission_mode`, but only
 /// when `persist` is true — the frontend passes `false` when it's only
-/// forcing the flag off without touching the saved choice (the agent's own
-/// modes are in charge — see `useSessionPermissions.ts`). A still-unsent new
-/// thread never calls this at all: it has no session id until its first
-/// message, when `conversationSlice.promoteDraft` flushes its pick.
+/// forcing the level back to Ask first without touching the saved choice
+/// (the agent's own levels are in charge — see `useSessionPermissions.ts`).
+/// A still-unsent new thread never calls this at all: it has no session id
+/// until its first message, when `conversationSlice.promoteDraft` flushes
+/// its pick.
 #[tauri::command]
 pub fn set_permission_mode(
     app: AppHandle,
     state: State<AppState>,
     session_id: String,
     project_root: String,
-    bypass: bool,
+    level: String,
     persist: bool,
 ) -> Result<(), String> {
-    let mut bypass_set = state.permission_bypass.lock().unwrap();
-    if bypass {
-        bypass_set.insert(session_id.clone());
-    } else {
-        bypass_set.remove(&session_id);
-    }
-    drop(bypass_set);
+    let level = PermissionLevel::parse(&level)
+        .ok_or_else(|| format!("unknown permission level {level:?}"))?;
+    set_level(&state, &session_id, level);
     if persist {
-        db::set_conversation_permission_mode(
-            &state.db,
-            &session_id,
-            &project_root,
-            if bypass { "bypass" } else { "ask" },
-        );
+        db::set_conversation_permission_mode(&state.db, &session_id, &project_root, level.id());
         // See `chat::history::emit_conversation_changed`'s doc comment — same
         // event, inlined rather than shared across the module boundary for
         // one call site.
@@ -235,18 +302,48 @@ pub fn set_permission_mode(
 
 #[cfg(test)]
 mod tests {
-    use super::needs_prompt;
+    use super::{map_level, needs_prompt, PermissionLevel};
     use crate::chat_context::AgentBackend;
 
     #[test]
-    fn native_caller_is_prompted_unless_bypassed() {
-        assert!(needs_prompt(AgentBackend::Native, false));
-        assert!(!needs_prompt(AgentBackend::Native, true));
+    fn native_caller_is_prompted_by_level() {
+        use PermissionLevel::*;
+        assert!(needs_prompt(AgentBackend::Native, AskFirst, true));
+        assert!(needs_prompt(AgentBackend::Native, AskFirst, false));
+        assert!(!needs_prompt(AgentBackend::Native, AutoReview, true));
+        assert!(needs_prompt(AgentBackend::Native, AutoReview, false));
+        assert!(!needs_prompt(AgentBackend::Native, FullAccess, false));
     }
 
     #[test]
     fn acp_caller_is_never_prompted() {
-        assert!(!needs_prompt(AgentBackend::Acp, false));
-        assert!(!needs_prompt(AgentBackend::Acp, true));
+        for level in PermissionLevel::ALL {
+            assert!(!needs_prompt(AgentBackend::Acp, level, false));
+        }
+    }
+
+    #[test]
+    fn levels_round_trip_by_id() {
+        for level in PermissionLevel::ALL {
+            assert_eq!(PermissionLevel::parse(level.id()), Some(level));
+        }
+        assert_eq!(PermissionLevel::parse("bypass"), None);
+    }
+
+    #[test]
+    fn levels_map_by_position_rounding_down() {
+        // Three onto five: the ends stay the ends, the middle rounds down.
+        assert_eq!(map_level(0, 3, 5), 0);
+        assert_eq!(map_level(1, 3, 5), 2);
+        assert_eq!(map_level(2, 3, 5), 4);
+        // Five onto three: never more access than the original.
+        assert_eq!(map_level(1, 5, 3), 0);
+        assert_eq!(map_level(3, 5, 3), 1);
+        assert_eq!(map_level(4, 5, 3), 2);
+        // Four onto three, and degenerate lists.
+        assert_eq!(map_level(2, 4, 3), 1);
+        assert_eq!(map_level(0, 1, 3), 0);
+        assert_eq!(map_level(2, 3, 1), 0);
+        assert_eq!(map_level(2, 3, 0), 0);
     }
 }

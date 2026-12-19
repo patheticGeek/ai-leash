@@ -28,6 +28,7 @@ pub(super) async fn create_action(
         caller,
         session_id,
         super::PermissionKind::Edit,
+        false,
         format!("Add action `{action_name}`"),
         command.into(),
     )

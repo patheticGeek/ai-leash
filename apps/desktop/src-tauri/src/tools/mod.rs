@@ -30,7 +30,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 
 pub(crate) use permissions::{
-    request_permission, request_permission_with_reason, PermissionAnswer, PermissionKind,
+    level_of, map_level, request_permission, request_permission_with_reason, set_level,
+    PermissionAnswer, PermissionKind, PermissionLevel,
 };
 pub use schema::tool_definitions;
 

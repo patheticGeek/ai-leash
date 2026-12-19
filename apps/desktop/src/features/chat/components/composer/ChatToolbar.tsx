@@ -7,7 +7,7 @@ import ModelPickerPopover, {
   type PickerOption,
 } from "../popovers/ModelPickerPopover";
 import PermissionModePopover from "../popovers/PermissionModePopover";
-import { ASK_BYPASS_OPTIONS } from "../popovers/permissionModes";
+import { PERMISSION_LEVEL_OPTIONS } from "../popovers/permissionModes";
 
 interface ChatToolbarProps {
   // Model/agent picker. `open` is owned by the caller so "/model" can pop it
@@ -34,7 +34,7 @@ interface ChatToolbarProps {
   permissionMode: PermissionMode;
   onSelectPermissionMode: (mode: PermissionMode) => void;
   // The agent's own modes; when set, the permission picker offers these
-  // instead of Ask/Bypass.
+  // instead of AI Leash's own permission levels.
   modeOptions: AcpModeOptions | null;
   modeChoice: string | null;
   onSelectMode: (value: string) => void;
@@ -46,7 +46,7 @@ interface ChatToolbarProps {
 
 // The pickers in the composer's footer: which model/agent answers, its
 // effort level, and the permission mode (the agent's own modes, else
-// Ask/Bypass) — ghost buttons opening menus above them, composed here so
+// permission level) — ghost buttons opening menus above them, composed here so
 // `ChatComposer` stays about the message itself, not who answers it.
 export default function ChatToolbar({
   backendOptions,
@@ -105,10 +105,10 @@ export default function ChatToolbar({
         />
       ) : (
         <PermissionModePopover
-          options={ASK_BYPASS_OPTIONS}
+          options={PERMISSION_LEVEL_OPTIONS}
           value={permissionMode}
           onSelect={(value) => onSelectPermissionMode(value as PermissionMode)}
-          warn={permissionMode === "bypass"}
+          warn={permissionMode === "full-access"}
           open={permissionModePickerOpen}
           onOpenChange={setPermissionModePickerOpen}
         />

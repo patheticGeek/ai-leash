@@ -4,6 +4,7 @@ use crate::backend::{Backend, BackgroundResult, NativeBackend};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
 use crate::state::{AcpAgentCatalogEntry, AppState};
+use crate::tools::{level_of, map_level, set_level, PermissionLevel};
 use serde_json::{json, Value};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use uuid::Uuid;
 pub(crate) fn spawn_sub_agent_def() -> Value {
     json!({
         "name": "spawn_sub_agent",
-        "description": "Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting.",
+        "description": "Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting. Pick the agent, model and effort for the work rather than leaving them to defaults: call list_agent_options first, then choose a stronger model and higher effort for hard work (design, tricky bugs, reviews) and a faster, cheaper one for simple lookups or mechanical edits; split tasks that need different choices into separate calls. Sub-agents run on your own agent unless `agent` names another, and with your permission level (mapped onto that agent's levels, never more access than you have).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -29,9 +30,9 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
                         "required": ["description", "prompt"]
                     }
                 },
-                "agent": { "type": "string", "description": "Optional: WHICH BACKEND to run all subtasks through — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first to see exactly what's configured; do not guess. Omit entirely to use AI Leash's own native provider instead of any ACP agent." },
-                "model": { "type": "string", "description": "Optional: a real, concrete model id for all subtasks — call list_agent_options first and copy one of the exact names/ids it lists; do not guess. Without `agent`: one of the native provider's actual model ids (e.g. an Ollama tag like `llama3.1:8b`, or a real OpenAI-compatible model id) — NOT the provider's own name (never pass `\"ollama\"` here, that names the backend, not a model). With `agent` set: one of that specific agent's own listed models (e.g. `sonnet`, `opus`, `claude-opus-4-1`) — NOT the agent's own label (never pass `\"Claude Code\"` here, that goes in `agent`). Omit to reuse the current model." },
-                "effort": { "type": "string", "description": "Optional reasoning effort for all subtasks — call list_agent_options first to see valid values, do not guess. Without `agent`: exactly one of low/medium/high, forwarded as the native provider's reasoning effort. With `agent`: one of that agent's own listed effort/thought-level values instead. Omit for the default." }
+                "agent": { "type": "string", "description": "Optional: WHICH BACKEND to run all subtasks through — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first to see exactly what's configured; do not guess. Omit to run on your own agent (or, when you're AI Leash's own native agent, on your own provider)." },
+                "model": { "type": "string", "description": "Optional: a real, concrete model id for all subtasks — call list_agent_options first and copy one of the exact names/ids it lists; do not guess. Without `agent`: one of the native provider's actual model ids (e.g. an Ollama tag like `llama3.1:8b`, or a real OpenAI-compatible model id) — NOT the provider's own name (never pass `\"ollama\"` here, that names the backend, not a model). With `agent` set: one of that specific agent's own listed models (e.g. `sonnet`, `opus`, `claude-opus-4-1`) — NOT the agent's own label (never pass `\"Claude Code\"` here, that goes in `agent`). Omit to reuse your current model (native), or the agent's default model." },
+                "effort": { "type": "string", "description": "Optional reasoning effort for all subtasks — call list_agent_options first to see valid values, do not guess. Without `agent`: exactly one of low/medium/high, forwarded as the native provider's reasoning effort. With `agent`: one of that agent's own listed effort/thought-level values instead. Omit for your current effort (native) or the agent's default." }
             },
             "required": ["tasks"]
         }
@@ -94,6 +95,8 @@ fn requested_effort(args: &Value) -> Result<Option<String>, String> {
 #[derive(Clone, Debug, PartialEq)]
 struct AcpSubAgentTarget {
     label: String,
+    /// Its cached mode option, which the parent's level is mapped onto.
+    mode_options: Option<Value>,
     launch_command: String,
     model_value: Option<String>,
     effort_value: Option<String>,
@@ -171,59 +174,40 @@ fn resolve_acp_target(
 
     Ok(Some(AcpSubAgentTarget {
         label: entry.label,
+        mode_options: entry.mode_options,
         launch_command: entry.launch_command,
         model_value,
         effort_value,
     }))
 }
 
-/// `args` with the sub-agent defaults from Settings filled in where the call
-/// named nothing: when the configured backend is an ACP agent, `agent` is
-/// that agent, and the configured model/effort go along as long as its
-/// cached options still offer them. A native or unset backend changes
-/// nothing here (the native path reads the defaults itself).
-fn with_acp_defaults(
+/// `args` with the parent chat's own agent filled in when the call names
+/// none: a chat on an ACP agent (`parent_launch`, its connection's launch
+/// command) spawns sub-agents on that same agent, on its default model and
+/// effort unless the call picks them. A native parent changes nothing (its
+/// sub-agents run on its own provider and model).
+fn with_parent_agent(
     args: &Value,
     catalog: &[AcpAgentCatalogEntry],
-    backend_id: &str,
-    model: &str,
-    effort: &str,
+    parent_launch: Option<&str>,
 ) -> Value {
     let mut args = args.clone();
-    let Some(entry) = catalog.iter().find(|e| e.id == backend_id) else {
-        return args;
-    };
-    let Some(map) = args.as_object_mut() else {
-        return args;
-    };
-    match map.get("agent").and_then(Value::as_str) {
-        None => {
+    let entry = parent_launch.and_then(|launch| {
+        catalog
+            .iter()
+            .find(|e| e.launch_command.trim() == launch.trim())
+    });
+    if let (Some(entry), Some(map)) = (entry, args.as_object_mut()) {
+        if !map.contains_key("agent") {
             map.insert("agent".into(), Value::String(entry.id.clone()));
-        }
-        Some(given)
-            if !(entry.id.eq_ignore_ascii_case(given)
-                || entry.label.eq_ignore_ascii_case(given)) =>
-        {
-            return args;
-        }
-        Some(_) => {}
-    }
-    for (key, wanted, options) in [
-        ("model", model, entry.model_options.as_ref()),
-        ("effort", effort, entry.effort_options.as_ref()),
-    ] {
-        if wanted.is_empty() || map.contains_key(key) {
-            continue;
-        }
-        if resolve_acp_option_value(options, wanted).is_some() {
-            map.insert(key.into(), Value::String(wanted.to_string()));
         }
     }
     args
 }
 
-/// `parent` is the conversation's own backend: its sub-agents run on its
-/// native provider unless `agent` names an ACP agent, and each one's result
+/// `parent` is the conversation's own backend: its sub-agents run on the
+/// parent's own agent (`with_parent_agent`; its native provider for a native
+/// chat) unless `agent` names another, and each one's result
 /// goes back through it (`Backend::deliver_background_result`).
 pub(super) fn spawn_sub_agent(
     app: &AppHandle,
@@ -246,46 +230,28 @@ pub(super) fn spawn_sub_agent(
     // validated inside `resolve_acp_target`), so the native-only enum
     // check below only applies when no `agent` was given.
     let acp_catalog_snapshot = state.acp_agent_catalog.lock().unwrap().clone();
-    let (configured_backend, configured_model, configured_effort) = {
-        let prefs = state.preferences.lock().unwrap();
-        (
-            prefs.default_backend("sub-agent").trim().to_string(),
-            prefs.default_model("sub-agent").trim().to_string(),
-            prefs.default_effort("sub-agent").trim().to_string(),
-        )
-    };
-    let args = &with_acp_defaults(
-        args,
-        &acp_catalog_snapshot,
-        &configured_backend,
-        &configured_model,
-        &configured_effort,
-    );
+    let parent_launch = state
+        .acp_sessions
+        .lock()
+        .unwrap()
+        .get(session_id)
+        .map(|s| s.launch_command.clone());
+    let args = &with_parent_agent(args, &acp_catalog_snapshot, parent_launch.as_deref());
     let acp_target = resolve_acp_target(&acp_catalog_snapshot, args)?;
-    // The configured model/effort belong to the configured backend, so the
-    // native path only takes them when that backend is native (or unset).
-    let native_defaults = configured_backend.is_empty()
-        || state
-            .backends
-            .lock()
-            .unwrap()
-            .is_native(&configured_backend);
     let requested_model = args
         .get("model")
         .and_then(Value::as_str)
         .filter(|model| !model.trim().is_empty())
         .map(str::to_string)
-        .or_else(|| {
-            (native_defaults && !configured_model.is_empty()).then(|| configured_model.clone())
-        })
         .unwrap_or_else(|| parent.native().model.clone());
     let requested_effort = if acp_target.is_some() {
         None
     } else {
-        requested_effort(args)?.or_else(|| {
-            (native_defaults && !configured_effort.is_empty()).then(|| configured_effort.clone())
-        })
+        requested_effort(args)?.or_else(|| parent.native().effort.clone())
     };
+    // The parent's permission level, as a position in its own list of
+    // levels, which each sub-agent maps onto its agent's (`map_level`).
+    let parent_level = parent_level(state, session_id);
     // What gets persisted/shown in the Sub Agents tab — distinct from
     // `requested_model`/`requested_effort` above (which drive the native
     // path only): an ACP-backed batch shows the agent's label (plus its
@@ -310,7 +276,10 @@ pub(super) fn spawn_sub_agent(
             launch_command: target.launch_command,
             model_value: target.model_value,
             effort_value: target.effort_value,
-            mode_value: None,
+            mode_value: target
+                .mode_options
+                .as_ref()
+                .and_then(|options| mapped_option(options, parent_level)),
             native: parent.native().clone(),
         }),
         None => Arc::new(NativeBackend {
@@ -357,23 +326,14 @@ pub(super) fn spawn_sub_agent(
             }
         });
         let sub_session_id = Uuid::new_v4().to_string();
-        // Inherit the parent's bypass setting — same reasoning as
-        // sharing its cancellation flag (see `run_sub_agent`'s doc
-        // comment in chat.rs): a sub-agent has no textarea of its
-        // own to show a permission popover above anyway.
+        // AI Leash's own level for it (its native tools, and an ACP
+        // agent's own permission requests at Full access): the parent's,
+        // mapped onto the three levels. It has no chat box of its own to
+        // answer a request in, so it runs as freely as its parent, never more.
         {
-            let mut bypass_set = state.permission_bypass.lock().unwrap();
-            if bypass_set.contains(session_id)
-                || (!bypass_set.contains(session_id)
-                    && state
-                        .preferences
-                        .lock()
-                        .unwrap()
-                        .default_permission("sub-agent")
-                        == "bypass")
-            {
-                bypass_set.insert(sub_session_id.clone());
-            }
+            let (index, count) = parent_level;
+            let level = PermissionLevel::ALL[map_level(index, count, PermissionLevel::ALL.len())];
+            set_level(state, &sub_session_id, level);
         }
 
         // Registered before anything else can look this id up (its first
@@ -634,6 +594,43 @@ pub(super) fn read_sub_agent(
     )))
 }
 
+/// The parent chat's permission level as `(position, count)` in its own
+/// list, least access first: an ACP chat's mode option (our adapters'
+/// permission levels, or a third-party agent's modes, taken in the order it
+/// lists them), else AI Leash's own three levels.
+fn parent_level(state: &AppState, session_id: &str) -> (usize, usize) {
+    let acp = state
+        .acp_sessions
+        .lock()
+        .unwrap()
+        .get(session_id)
+        .and_then(|s| s.mode_options.as_ref().and_then(selected_position));
+    acp.unwrap_or_else(|| {
+        (
+            level_of(state, session_id).index(),
+            PermissionLevel::ALL.len(),
+        )
+    })
+}
+
+/// A picker payload's (`model_options_payload`) selected option as
+/// `(position, count)`.
+fn selected_position(payload: &Value) -> Option<(usize, usize)> {
+    let options = payload["options"].as_array()?;
+    let current = payload["currentValue"].as_str()?;
+    let index = options.iter().position(|o| o["value"] == current)?;
+    Some((index, options.len()))
+}
+
+/// The value in a picker payload's options at the position `level` maps to
+/// (`map_level`: by position, rounding down, first to first and last to
+/// last).
+fn mapped_option(payload: &Value, (index, count): (usize, usize)) -> Option<String> {
+    let options = payload["options"].as_array()?;
+    let at = map_level(index, count, options.len());
+    options.get(at)?["value"].as_str().map(str::to_string)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -687,35 +684,65 @@ mod tests {
         }
     }
 
+    fn levels(values: &[&str], current: &str) -> Value {
+        json!({
+            "id": "mode",
+            "currentValue": current,
+            "options": values.iter().map(|v| json!({ "value": v })).collect::<Vec<_>>(),
+        })
+    }
+
     #[test]
-    fn a_configured_acp_backend_fills_in_agent_model_and_effort() {
-        let catalog = [test_agent("claude-code", "Claude Code")];
-        let args = with_acp_defaults(&json!({}), &catalog, "claude-code", "opus", "high");
+    fn a_sub_agent_maps_the_parents_level_by_position() {
+        let ours = ["ask-first", "auto-review", "full-access"];
+        let five = ["a", "b", "c", "d", "e"];
+        let parent = selected_position(&levels(&ours, "full-access")).unwrap();
+        assert_eq!(parent, (2, 3));
         assert_eq!(
-            args,
-            json!({ "agent": "claude-code", "model": "opus", "effort": "high" })
+            mapped_option(&levels(&five, "a"), parent).as_deref(),
+            Some("e")
         );
-        // What the call names wins, and an option the agent no longer offers is dropped.
-        let args = with_acp_defaults(
-            &json!({ "model": "sonnet" }),
-            &catalog,
-            "claude-code",
-            "opus",
-            "xhigh",
-        );
-        assert_eq!(args, json!({ "agent": "claude-code", "model": "sonnet" }));
-        // Another agent named by the call keeps the defaults out.
-        let args = with_acp_defaults(
-            &json!({ "agent": "other" }),
-            &catalog,
-            "claude-code",
-            "opus",
-            "high",
-        );
-        assert_eq!(args, json!({ "agent": "other" }));
-        // A native or unset backend isn't in the catalog: nothing changes.
+        // The middle rounds down onto a longer or shorter list.
+        let parent = selected_position(&levels(&ours, "auto-review")).unwrap();
         assert_eq!(
-            with_acp_defaults(&json!({}), &catalog, "", "opus", "high"),
+            mapped_option(&levels(&five, "a"), parent).as_deref(),
+            Some("c")
+        );
+        let parent = selected_position(&levels(&five, "d")).unwrap();
+        assert_eq!(
+            mapped_option(&levels(&ours, "ask-first"), parent).as_deref(),
+            Some("auto-review")
+        );
+        // Same list: the same level.
+        let parent = selected_position(&levels(&ours, "ask-first")).unwrap();
+        assert_eq!(
+            mapped_option(&levels(&ours, "full-access"), parent).as_deref(),
+            Some("ask-first")
+        );
+        assert_eq!(selected_position(&levels(&ours, "gone")), None);
+    }
+
+    #[test]
+    fn a_sub_agent_runs_on_its_parents_agent_unless_the_call_names_one() {
+        let mut agent = test_agent("claude-code", "Claude Code");
+        agent.launch_command = "ai-leash:acp-claude".into();
+        let catalog = [agent];
+        assert_eq!(
+            with_parent_agent(&json!({}), &catalog, Some("ai-leash:acp-claude")),
+            json!({ "agent": "claude-code" })
+        );
+        assert_eq!(
+            with_parent_agent(
+                &json!({ "agent": "other" }),
+                &catalog,
+                Some("ai-leash:acp-claude")
+            ),
+            json!({ "agent": "other" })
+        );
+        // A native parent, or an agent not in the catalog: nothing changes.
+        assert_eq!(with_parent_agent(&json!({}), &catalog, None), json!({}));
+        assert_eq!(
+            with_parent_agent(&json!({}), &catalog, Some("gemini")),
             json!({})
         );
     }

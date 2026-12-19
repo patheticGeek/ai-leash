@@ -16,6 +16,7 @@ use crate::chat::history::emit_conversation_changed;
 use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
 use crate::state::{AppState, ConversationRoot};
+use crate::tools::{set_level, PermissionLevel};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager};
@@ -31,8 +32,9 @@ pub struct StartOptions {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub agent_mode: Option<String>,
-    /// Run its tools without asking (AI Leash's own Bypass mode).
-    pub bypass_permissions: Option<bool>,
+    /// AI Leash's own tools' permission level (`tools::PermissionLevel`'s
+    /// ids).
+    pub permission_level: Option<String>,
     /// Started by the project chat, so the task reports back to it — see
     /// `Task::engaged_with_project`.
     #[serde(default)]
@@ -177,9 +179,7 @@ pub(crate) fn start(
         model: options.model.clone(),
         thinking: options.effort.clone(),
         agent_mode: options.agent_mode.clone(),
-        permission_mode: options
-            .bypass_permissions
-            .map(|bypass| if bypass { "bypass" } else { "ask" }.to_string()),
+        permission_mode: options.permission_level.clone(),
     };
     let agent = resolve_agent(&explicit, &task.agent);
     let (
@@ -239,10 +239,12 @@ pub(crate) fn start(
         .agent_mode
         .clone()
         .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let bypass_permissions = agent
+    let permission_level = agent
         .permission_mode
         .as_deref()
-        .map_or(configured_permission == "bypass", |mode| mode == "bypass");
+        .and_then(PermissionLevel::parse)
+        .or_else(|| PermissionLevel::parse(&configured_permission))
+        .unwrap_or_default();
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
         &state,
@@ -287,13 +289,14 @@ pub(crate) fn start(
         effort.as_deref(),
         agent_mode.as_deref(),
     );
-    if bypass_permissions {
-        state
-            .permission_bypass
-            .lock()
-            .unwrap()
-            .insert(conversation_id.clone());
-        db::set_conversation_permission_mode(&state.db, &conversation_id, &project_root, "bypass");
+    if permission_level != PermissionLevel::default() {
+        set_level(&state, &conversation_id, permission_level);
+        db::set_conversation_permission_mode(
+            &state.db,
+            &conversation_id,
+            &project_root,
+            permission_level.id(),
+        );
     }
     state.conversation_roots.lock().unwrap().insert(
         conversation_id.clone(),
@@ -478,18 +481,22 @@ mod tests {
 
     #[test]
     fn start_choices_override_task_settings_and_ignore_legacy_backend() {
-        let task = agent(Some("legacy-backend"), Some("saved-model"), Some("bypass"));
-        let explicit = agent(None, Some("start-model"), Some("ask"));
+        let task = agent(
+            Some("legacy-backend"),
+            Some("saved-model"),
+            Some("full-access"),
+        );
+        let explicit = agent(None, Some("start-model"), Some("ask-first"));
 
         let got = resolve_agent(&explicit, &task);
         assert_eq!(got.backend_id, None);
         assert_eq!(got.model.as_deref(), Some("start-model"));
-        assert_eq!(got.permission_mode.as_deref(), Some("ask"));
+        assert_eq!(got.permission_mode.as_deref(), Some("ask-first"));
 
         let got = resolve_agent(&AgentDefaults::default(), &task);
         assert_eq!(got.backend_id, None, "legacy task backend is ignored");
         assert_eq!(got.model.as_deref(), Some("saved-model"));
-        assert_eq!(got.permission_mode.as_deref(), Some("bypass"));
+        assert_eq!(got.permission_mode.as_deref(), Some("full-access"));
     }
 
     #[test]

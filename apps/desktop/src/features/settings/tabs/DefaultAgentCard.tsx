@@ -56,11 +56,6 @@ export function ChatDefaultsCards() {
           kind="projectChat"
         />
         <ChatDefaultsCard
-          title="Sub-agent"
-          description="Used when a sub-agent has no explicit choice."
-          kind="subAgent"
-        />
-        <ChatDefaultsCard
           title="Task and normal chat"
           description="Used when a task or regular chat has no explicit choice."
           kind="taskChat"
