@@ -10,9 +10,17 @@ import {
 import { ClaudeEngine, type ClaudeSdk } from "./engine.js";
 import { parseSettings } from "./settings.js";
 
-const { version } = createRequire(import.meta.url)("../package.json") as {
-  version: string;
-};
+// The bundle AI Leash ships (`apps/desktop/scripts/bundle-adapters.mjs`)
+// has no package.json beside it, so the version is written into it.
+declare const LEASH_ADAPTER_VERSION: string | undefined;
+const version =
+  typeof LEASH_ADAPTER_VERSION === "string"
+    ? LEASH_ADAPTER_VERSION
+    : (
+        createRequire(import.meta.url)("../package.json") as {
+          version: string;
+        }
+      ).version;
 
 // Launch settings (`--claude-executable=bundled`, …): each default and its
 // source is in `settings.ts`. Bad flags stop the adapter before it speaks ACP.

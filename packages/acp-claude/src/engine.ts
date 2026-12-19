@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { accessSync, constants, readFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   type ConfigSelect,
   type Engine,
   type EngineSession,
+  findOnPath,
   InvalidParamsError,
+  isExecutable,
   type LeashEvent,
   type McpServerSpec,
   type PermissionLevel,
@@ -174,28 +176,6 @@ export function offeredCommands(
   return out;
 }
 
-/** A command on `PATH`, like `which` (with `PATHEXT` on Windows). */
-export function findOnPath(
-  name: string,
-  env: Record<string, string | undefined>,
-): string | undefined {
-  const exts =
-    process.platform === "win32"
-      ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";")
-      : [""];
-  for (const dir of (env.PATH ?? "").split(delimiter)) {
-    if (!dir) continue;
-    for (const ext of exts) {
-      const p = join(dir, name + ext);
-      try {
-        accessSync(p, constants.X_OK);
-        return p;
-      } catch {}
-    }
-  }
-  return undefined;
-}
-
 function defaultRead(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");
@@ -266,9 +246,7 @@ export class ClaudeEngine implements Engine {
         );
       return found;
     }
-    try {
-      accessSync(choice, constants.X_OK);
-    } catch {
+    if (!isExecutable(choice)) {
       throw new Error(
         `Claude Code isn't at ${choice} (--claude-executable): no executable there.`,
       );
