@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "dev.patheticgeek.aileash",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm build:adapters && pnpm dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm build && pnpm bundle:adapters",
     "frontendDist": "../dist"

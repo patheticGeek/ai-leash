@@ -11,6 +11,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "bundle:adapters": "node scripts/bundle-adapters.mjs",
+    "build:adapters": "pnpm --filter \"@ai-leash/acp-*\" build",
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",

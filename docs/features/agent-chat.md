@@ -503,9 +503,10 @@ taking the adapter from, in order:
 1. `$AI_LEASH_ADAPTER_DIR/acp-claude.js` / `acp-copilot.js`, when
    `AI_LEASH_ADAPTER_DIR` is set (a folder of bundles, e.g. to try release
    bundles in a debug build);
-2. in a debug build, the workspace's `packages/acp-*/dist/bin.js` (built by
-   `pnpm --filter "@ai-leash/acp-*" build`, or kept fresh by the **adapters
-   watch** Action, `tsc --watch` on all three packages);
+2. in a debug build, the workspace's `packages/acp-*/dist/bin.js`, which
+   `tauri dev` builds before it starts (`beforeDevCommand` runs
+   `pnpm build:adapters`, `tsc` on all three packages); the **adapters
+   watch** Action (`tsc --watch`) keeps them fresh while you edit one;
 3. otherwise the bundle in the app's resources, `adapters/acp-*.js`.
 
 **Bundling.** `apps/desktop/scripts/bundle-adapters.mjs`
