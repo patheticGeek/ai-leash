@@ -35,6 +35,11 @@ pub fn guidance(ctx: &ChatContext) -> String {
 const WRAP_UP: &str =
     "- **Wrap up.** End a turn that did work with a short summary: what you did and what's left.";
 
+/// Markdown tables and long runs of numbers read badly in the chat, so
+/// every chat the user reads is nudged to put just that part of a reply in
+/// a ```ui block. Not the whole reply: the rest stays Markdown.
+const RICH_REPLIES: &str = "- **Rich replies.** Where part of a reply is data (a table, figures to compare, a status overview), show just that part as a ```ui block (`rich-replies` guide) instead of a Markdown table. The rest stays Markdown; never the whole reply.";
+
 /// Opens `first_prompt_block`, so a title built from the prompt can be cut there.
 pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
 
@@ -216,6 +221,10 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
             "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
         );
     }
+    // A sub-agent's reply goes to its parent's agent, not on screen.
+    if !matches!(ctx.kind, ChatKind::SubAgent { .. }) {
+        rules.push(RICH_REPLIES);
+    }
     rules.push("- **Show documents.** After writing a doc the user should review (spec, plan, README), `open_file` it: it opens in their side panel.");
     rules.push("- **Live facts.** `chat_info` re-checks this chat's facts and task status.");
     rules.push(WRAP_UP);
@@ -298,6 +307,16 @@ mod tests {
             ChatKind::Side { .. } => "This is a side chat",
             ChatKind::Projectless => "This chat belongs to no project",
         }
+    }
+
+    #[test]
+    fn every_chat_but_a_sub_agent_is_nudged_to_rich_replies() {
+        for c in every_context() {
+            let text = guidance(&c);
+            let sub = matches!(c.kind, ChatKind::SubAgent { .. });
+            assert_eq!(text.contains("**Rich replies.**"), !sub, "{:?}", c.kind);
+        }
+        assert!(RICH_REPLIES.contains("never the whole reply"));
     }
 
     #[test]

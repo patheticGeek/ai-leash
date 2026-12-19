@@ -1166,8 +1166,11 @@ When data reads better as a table, chart or a row of figures than as prose,
 the agent can show it that way: a sortable table, a bar or line chart, stat
 tiles, key/value details, lists, progress bars, status badges, callouts,
 cards, tabs, code, and buttons to pick from. Ask for it ("compare these five
-models in a table and a chart") or let the agent decide; it's told the
-feature exists in its standing guidance (see [Tools](./tools.md)).
+models in a table and a chart") or let the agent decide. Its standing
+guidance (every chat but a sub-agent, whose replies go to its parent, not
+on screen) tells it to use one where part of a reply is data, instead of a
+Markdown table, and only for that part: the rest of the reply stays
+Markdown (see [Tools](./tools.md)).
 
 It's part of the reply text, so it works the same for the built-in agent and
 for external ACP agents such as Claude Code or Copilot: the agent writes a

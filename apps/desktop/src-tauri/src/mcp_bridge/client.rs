@@ -221,7 +221,7 @@ fn project_scope<'a>(root: &'a Path, chat: &ChatContext) -> Option<&'a Path> {
 
 /// Well under where Claude Code truncates (about 4,096 characters).
 #[cfg(test)]
-const INSTRUCTIONS_BUDGET: usize = 3_000;
+const INSTRUCTIONS_BUDGET: usize = 3_300;
 
 fn instructions_for(chat: &ChatContext, actions: usize, skills: usize) -> String {
     let mut out = guidance::guidance(chat);
