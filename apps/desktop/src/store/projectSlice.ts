@@ -2,10 +2,15 @@ import type { StateCreator } from "zustand";
 import { getConversations } from "../data/conversations";
 import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
 import { LS_KEYS } from "../lib/localStorageKeys";
+import { baseName, isSameOrUnder, rebasePath } from "../lib/rebasePath";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
-import { PRIMARY_CHAT_TAB } from "./panelSlice";
+import {
+  PRIMARY_CHAT_TAB,
+  panelTabIdFor,
+  type WorkspaceTab,
+} from "./panelSlice";
 
 // What a file tab holds: text for the editor, or a file it shows another
 // way — an image or PDF in a viewer (`MediaFileTab`, which reads the bytes
@@ -22,6 +27,8 @@ interface OpenFile {
   // Bumped when the file changes on disk, for a viewer that reads the file
   // itself to read it again.
   version: number;
+  // Deleted from disk while it had unsaved edits: the tab stays, marked.
+  deleted?: boolean;
 }
 
 /** Reads a file for a tab: its text, or what kind of non-text file it is.
@@ -126,6 +133,12 @@ export interface ProjectSlice {
     mode: FileViewMode,
     isUserChoice?: boolean,
   ) => void;
+  // `from` (a file or folder) was renamed or moved to `to`: open files and
+  // their tabs under it follow.
+  followMovedPath: (from: string, to: string) => void;
+  // `path` went to the trash: tabs of files under it close, except those
+  // with unsaved edits, which stay marked deleted.
+  handleDeletedPath: (path: string) => void;
   setActive: (path: string) => void;
   updateContent: (path: string, content: string) => void;
   saveFile: (path: string) => Promise<void>;
@@ -221,6 +234,60 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     get().openPanelTab("file", { path, label: name });
   },
 
+  followMovedPath: (from, to) => {
+    set((s) => {
+      const move = (p: string | undefined) =>
+        p === undefined ? null : rebasePath(p, from, to);
+      const tab = (t: WorkspaceTab): WorkspaceTab => {
+        const path = t.kind === "file" ? move(t.path) : null;
+        if (!path) return t;
+        return {
+          ...t,
+          id: panelTabIdFor("file", path),
+          path,
+          label: baseName(path),
+        };
+      };
+      const panelTabs = s.panelTabs.map(tab);
+      const chatTabs = s.chatTabs.map(tab);
+      return {
+        panelTabs,
+        chatTabs,
+        activePanelTabId: s.panelTabs.some((t) => t.id === s.activePanelTabId)
+          ? (panelTabs[
+              s.panelTabs.findIndex((t) => t.id === s.activePanelTabId)
+            ]?.id ?? s.activePanelTabId)
+          : s.activePanelTabId,
+        activeChatTabId:
+          chatTabs[s.chatTabs.findIndex((t) => t.id === s.activeChatTabId)]
+            ?.id ?? s.activeChatTabId,
+        openFiles: s.openFiles.map((f) => {
+          const path = move(f.path);
+          return path ? { ...f, path, name: baseName(path) } : f;
+        }),
+        activePath: s.activePath ? (move(s.activePath) ?? s.activePath) : null,
+        fileViewModes: Object.fromEntries(
+          Object.entries(s.fileViewModes).map(([p, m]) => [move(p) ?? p, m]),
+        ),
+      };
+    });
+    get().persistActiveSessionTabState();
+  },
+
+  handleDeletedPath: (path) => {
+    const gone = get().openFiles.filter((f) => isSameOrUnder(f.path, path));
+    if (gone.length === 0) return;
+    const kept = new Set(gone.filter((f) => f.dirty).map((f) => f.path));
+    set((s) => ({
+      openFiles: s.openFiles.map((f) =>
+        kept.has(f.path) ? { ...f, deleted: true } : f,
+      ),
+    }));
+    for (const f of gone) {
+      if (!kept.has(f.path)) get().closeTab(panelTabIdFor("file", f.path));
+    }
+  },
+
   setActive: (path) => set({ activePath: path }),
 
   updateContent: (path, content) =>
@@ -237,7 +304,7 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     await api.writeFileText(activeSessionId, file.path, file.content);
     set((s) => ({
       openFiles: s.openFiles.map((f) =>
-        f.path === file.path ? { ...f, dirty: false } : f,
+        f.path === file.path ? { ...f, dirty: false, deleted: false } : f,
       ),
     }));
   },

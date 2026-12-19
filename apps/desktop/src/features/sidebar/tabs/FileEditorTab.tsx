@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -412,6 +413,14 @@ export default function FileEditorTab({ path }: { path: string }) {
 
   return (
     <VStack onKeyDown={onKeyDown} xstyle={styles.host}>
+      {activeFile?.deleted && (
+        <Banner
+          status="warning"
+          container="section"
+          title="Deleted from disk"
+          description="This file was moved to the trash with unsaved edits. Saving writes it back."
+        />
+      )}
       <VStack
         ref={containerRef}
         xstyle={[styles.pane, mode === "preview" && styles.hidden]}
