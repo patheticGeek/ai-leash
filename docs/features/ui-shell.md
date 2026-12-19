@@ -535,7 +535,8 @@ The **Sub agents** tab lists the sub-agent tasks created for the current
 conversation, newest first. Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed; point at it for the word), then
 the task's description, its model and when it started, and on the right how
-long it has run. Select a row to open its conversation in the center area.
+long it has run. The list scrolls when it exceeds the tab's height. Select a
+row to open its conversation in the center area.
 
 A running sub-agent has a stop button on its row. A finished one has a **⋯**
 menu with **Open its conversation** and **Delete**, which removes it from
