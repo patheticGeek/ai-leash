@@ -51,6 +51,8 @@ pub(super) type SharedTally = Arc<StdMutex<Tally>>;
 pub(super) struct Tally {
     /// The agent's name (`initialize`'s `info`), for the rows.
     pub engine: Option<String>,
+    /// The agent's registry id (`acp::quota::agent_for`), for the rows.
+    pub backend_id: Option<String>,
     /// The session's cumulative cost as last reported on this connection.
     last_cost: Option<UsageAmount>,
     /// `last_cost` when the turn began.
@@ -86,6 +88,7 @@ impl Tally {
             scope: "session".into(),
             source: "acp:usage_update.cost".into(),
             engine: self.engine.clone(),
+            backend_id: self.backend_id.clone(),
             cost: Some(cost?),
             ..Default::default()
         })
@@ -151,10 +154,22 @@ impl Tally {
         {
             return None;
         }
+        // The model the agent's records name for its own calls (a
+        // sub-agent's may differ), else any record's: Settings > Usage
+        // breaks spend down by it. A turn whose agent sent no records has
+        // none.
+        let model = self
+            .records
+            .iter()
+            .filter(|r| r.sub_agent.is_none())
+            .chain(self.records.iter())
+            .find_map(|r| r.model.clone());
         Some(LedgerRow {
             scope: "turn_total".into(),
             source: "ai-leash".into(),
             engine: self.engine.clone(),
+            backend_id: self.backend_id.clone(),
+            model,
             tokens,
             cost,
             premium_requests,
@@ -315,7 +330,8 @@ pub(super) fn on_record(
     );
     let row = {
         let mut t = tally.lock().unwrap();
-        let row = record_row(&n.record, t.engine.clone());
+        let mut row = record_row(&n.record, t.engine.clone());
+        row.backend_id = t.backend_id.clone();
         t.records.push(row.clone());
         row
     };
@@ -333,9 +349,13 @@ pub(super) fn end_turn(
 ) {
     let usage = idle.and_then(|i| i.usage.as_deref());
     let meta = idle.and_then(|i| i.meta.as_ref());
-    let (total, engine) = {
+    let (total, engine, backend_id) = {
         let t = tally.lock().unwrap();
-        (t.turn_total(usage, meta), t.engine.clone())
+        (
+            t.turn_total(usage, meta),
+            t.engine.clone(),
+            t.backend_id.clone(),
+        )
     };
     let state = app.state::<AppState>();
     if let Some(u) = usage {
@@ -343,6 +363,7 @@ pub(super) fn end_turn(
             scope: "turn".into(),
             source: "acp:state_update.usage".into(),
             engine,
+            backend_id,
             tokens: standard_tokens(u),
             ..Default::default()
         };

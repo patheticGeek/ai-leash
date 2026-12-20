@@ -13,7 +13,7 @@
 //! `chat://{id}/usage_totals`).
 
 use crate::state::AppState;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 /// `chat://{id}/usage` (and `get_context_usage`).
@@ -128,6 +128,20 @@ pub async fn get_usage_totals(
     .await
 }
 
+/// Settings > Usage: every turn total recorded in `[from, to)` (Unix
+/// seconds), whether or not its chat still exists (`db::usage_report`).
+#[tauri::command]
+pub async fn get_usage_report(
+    app: AppHandle,
+    from: i64,
+    to: i64,
+) -> Result<Vec<crate::db::SpendRow>, String> {
+    crate::state::off_main(&app, move |_, state| {
+        Ok(crate::db::usage_report(&state.db, from, to))
+    })
+    .await
+}
+
 fn emit(app: &AppHandle, session_id: &str, usage: Option<&ContextUsage>) {
     let _ = app.emit(&format!("chat://{session_id}/usage"), usage);
 }
@@ -154,7 +168,8 @@ pub fn forget(app: &AppHandle, state: &AppState, session_id: &str) {
     {
         emit(app, session_id, None);
     }
-    // The ledger rows go with the transcript (`db::clear_conversation`).
+    // Its ledger rows no longer count as the chat's
+    // (`db::clear_conversation`).
     emit_totals(app, session_id, None);
 }
 
@@ -184,4 +199,91 @@ pub fn get_context_usage(state: State<AppState>, session_id: String) -> Option<C
         .unwrap()
         .get(&session_id)
         .cloned()
+}
+
+/// An agent's account quota as it last reported it (ACP's unstable
+/// `quota/status` and `quota/status_update`, `acp::quota`), kept per agent
+/// with when it came in (`db::quota`), so it shows after a restart before
+/// any session runs. `usage://quota` sends each new one; `get_quota_snapshots`
+/// returns them all.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaSnapshot {
+    /// The agent's registry id (`backend::registry`).
+    pub agent_id: String,
+    /// Its name in Settings > Agents when the snapshot came in.
+    pub agent_label: String,
+    /// When it came in, ms since the epoch.
+    pub received_at: i64,
+    /// The agent's pools, in its display order. Never empty: an empty
+    /// snapshot ("no quota data") keeps the last one.
+    pub pools: Vec<QuotaPoolView>,
+}
+
+/// One ACP `QuotaPool`: a limit the account shares.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaPoolView {
+    pub pool_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub url: Option<String>,
+    /// `available`, `exhausted`, `unavailable` or an agent's own value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub state: Option<String>,
+    pub meters: Vec<QuotaMeterView>,
+}
+
+/// One ACP `QuotaMeter`: a window or balance of a pool. Only what the agent
+/// reported; nothing is filled in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaMeterView {
+    pub meter_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub label: Option<String>,
+    /// 0–100, above 100 when over the limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub used_percent: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub used: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub limit: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub remaining: Option<f64>,
+    /// An ISO 4217 code, or a lowercase unit (`requests`, `credits`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub unit: Option<String>,
+    /// ISO 8601 duration (`PT5H`, `P7D`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub window: Option<String>,
+    /// RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub resets_at: Option<String>,
+    /// `ok`, `warning`, `exceeded` or an agent's own value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub status: Option<String>,
+    /// One of the meters that sum the account up at a glance (our
+    /// extension's `primary`, `acp::quota`): the sidebar's bars.
+    #[serde(default)]
+    pub primary: bool,
 }

@@ -19,10 +19,21 @@
 //! premium requests and AI credits are separate columns and never added
 //! together. `details` holds what else a record said (the vendor's
 //! multiplier, the initiator, an estimate's pricing basis) as JSON.
+//!
+//! Rows outlive their chat. Each keeps its links as they were when it was
+//! recorded — the project, the board task (the chat's, or the task chat
+//! that owns it, for a sub-agent or side chat), the conversation that owns
+//! it (a sub-agent's parent) and the agent (`backend_id`, the registry id) —
+//! so the spend of a period or a project stays whole after its chats are
+//! cleared or deleted (Settings > Usage, `usage_report`). Clearing or
+//! deleting a chat only marks its rows `detached_at`: a chat's own figures
+//! (`turn_reports`, `usage_totals`) count only its rows that aren't
+//! detached, so a cleared chat starts again from nothing.
 
 use super::{now, Db};
 use crate::chat::usage::{TokenCounts, TurnReport, UsageAmount, UsageTotals};
 use rusqlite::{params, Connection, OptionalExtension, Row};
+use serde::Serialize;
 use std::collections::HashMap;
 
 pub(super) const SCHEMA: &str = "
@@ -49,11 +60,28 @@ pub(super) const SCHEMA: &str = "
         permission_denials INTEGER,
         compactions INTEGER,
         details TEXT,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        project_id TEXT,
+        task_id TEXT,
+        owner_conversation_id TEXT,
+        backend_id TEXT,
+        detached_at INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_usage_ledger_conversation
         ON usage_ledger(conversation_id, turn_id);
+    CREATE INDEX IF NOT EXISTS idx_usage_ledger_time
+        ON usage_ledger(scope, created_at);
 ";
+
+/// The link columns added after the table first shipped (v17), for
+/// `migrations::v17_ledger_links`.
+pub(super) const LINK_COLUMNS: [&str; 5] = [
+    "project_id TEXT",
+    "task_id TEXT",
+    "owner_conversation_id TEXT",
+    "backend_id TEXT",
+    "detached_at INTEGER",
+];
 
 /// The premium-request and AI-credit units in `UsageAmount`s.
 pub const PREMIUM_REQUESTS: &str = "premium_requests";
@@ -67,6 +95,9 @@ pub struct LedgerRow {
     pub engine: Option<String>,
     pub model: Option<String>,
     pub sub_agent: Option<String>,
+    /// The agent's registry id (`backend::registry`), when the connection
+    /// knows it.
+    pub backend_id: Option<String>,
     pub tokens: TokenCounts,
     /// Money, or another unit an agent's cost names.
     pub cost: Option<UsageAmount>,
@@ -79,17 +110,77 @@ pub struct LedgerRow {
     pub details: Option<serde_json::Value>,
 }
 
+/// What a conversation's rows link to (see the module doc).
+#[derive(Debug, Default, PartialEq)]
+struct Links {
+    project_id: Option<String>,
+    task_id: Option<String>,
+    owner_conversation_id: Option<String>,
+}
+
+/// `conversation_id`'s links now: its project and task, or the nearest
+/// owner's (a sub-agent or side chat has the task of the chat that owns
+/// it), and its owner.
+fn links(conn: &Connection, conversation_id: &str) -> Links {
+    conn.query_row(
+        "WITH RECURSIVE up(id, depth) AS (
+             SELECT ?1, 0
+             UNION ALL
+             SELECT c.owner_conversation_id, up.depth + 1
+             FROM up JOIN conversations c ON c.id = up.id
+             WHERE c.owner_conversation_id IS NOT NULL AND up.depth < 32
+         )
+         SELECT
+             (SELECT c.project_id FROM up JOIN conversations c ON c.id = up.id
+              WHERE c.project_id IS NOT NULL ORDER BY up.depth LIMIT 1),
+             (SELECT t.id FROM up JOIN tasks t ON t.conversation_id = up.id
+              ORDER BY up.depth LIMIT 1),
+             (SELECT owner_conversation_id FROM conversations WHERE id = ?1)",
+        params![conversation_id],
+        |r| {
+            Ok(Links {
+                project_id: r.get(0)?,
+                task_id: r.get(1)?,
+                owner_conversation_id: r.get(2)?,
+            })
+        },
+    )
+    .unwrap_or_default()
+}
+
+/// Fills in the links of rows recorded before they were kept (v17): each
+/// conversation's links as they are now.
+pub(super) fn backfill_links(conn: &Connection) {
+    let ids: Vec<String> = conn
+        .prepare("SELECT DISTINCT conversation_id FROM usage_ledger WHERE project_id IS NULL")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap_or_default();
+    for id in ids {
+        let l = links(conn, &id);
+        let _ = conn.execute(
+            "UPDATE usage_ledger SET project_id = ?2, task_id = ?3, owner_conversation_id = ?4
+             WHERE conversation_id = ?1 AND project_id IS NULL",
+            params![id, l.project_id, l.task_id, l.owner_conversation_id],
+        );
+    }
+}
+
 fn insert(conn: &Connection, conversation_id: &str, turn_id: Option<i64>, row: &LedgerRow) {
     let t = &row.tokens;
+    let l = links(conn, conversation_id);
     let _ = conn.execute(
         "INSERT INTO usage_ledger (
             conversation_id, turn_id, scope, source, engine, model, sub_agent,
             input_tokens, output_tokens, reasoning_tokens, cache_read_tokens,
             cache_write_tokens, cost_amount, cost_unit, premium_requests,
             ai_credits, duration_ms, ttft_ms, permission_denials, compactions,
-            details, created_at
+            details, created_at, project_id, task_id, owner_conversation_id,
+            backend_id
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                   ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
+                   ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
         params![
             conversation_id,
             turn_id,
@@ -113,6 +204,10 @@ fn insert(conn: &Connection, conversation_id: &str, turn_id: Option<i64>, row: &
             row.compactions.map(|n| n as i64),
             row.details.as_ref().map(|d| d.to_string()),
             now(),
+            l.project_id,
+            l.task_id,
+            l.owner_conversation_id,
+            row.backend_id,
         ],
     );
 }
@@ -145,7 +240,8 @@ pub fn close_ledger_turn(db: &Db, conversation_id: &str, total: Option<&LedgerRo
     }
     if turn_id.is_some() {
         let _ = conn.execute(
-            "UPDATE usage_ledger SET turn_id = ?1 WHERE conversation_id = ?2 AND turn_id IS NULL",
+            "UPDATE usage_ledger SET turn_id = ?1
+             WHERE conversation_id = ?2 AND turn_id IS NULL AND detached_at IS NULL",
             params![turn_id, conversation_id],
         );
     }
@@ -193,6 +289,7 @@ pub(super) fn turn_reports(conn: &Connection, conversation_id: &str) -> HashMap<
                 premium_requests, ai_credits, permission_denials, compactions
          FROM usage_ledger
          WHERE conversation_id = ?1 AND scope = 'turn_total' AND turn_id IS NOT NULL
+               AND detached_at IS NULL
          ORDER BY id",
     ) else {
         return HashMap::new();
@@ -228,7 +325,8 @@ pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
             "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens),
                     SUM(reasoning_tokens), SUM(cache_read_tokens),
                     SUM(cache_write_tokens), SUM(premium_requests), SUM(ai_credits)
-             FROM usage_ledger WHERE conversation_id = ?1 AND scope = 'turn_total'",
+             FROM usage_ledger
+             WHERE conversation_id = ?1 AND scope = 'turn_total' AND detached_at IS NULL",
             params![conversation_id],
             |row| {
                 Ok((
@@ -247,6 +345,7 @@ pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
         .prepare(
             "SELECT cost_unit, SUM(cost_amount) FROM usage_ledger
              WHERE conversation_id = ?1 AND scope = 'turn_total' AND cost_unit IS NOT NULL
+                   AND detached_at IS NULL
              GROUP BY cost_unit ORDER BY MIN(id)",
         )
         .and_then(|mut stmt| {
@@ -268,12 +367,83 @@ pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
     })
 }
 
-/// Drops a conversation's rows (it was cleared or deleted).
-pub(super) fn delete_conversation_ledger(conn: &Connection, conversation_id: &str) {
+/// The conversation was cleared or deleted: its rows stay for the period
+/// and project totals, but no longer count as the chat's.
+pub(super) fn detach_conversation_ledger(conn: &Connection, conversation_id: &str) {
     let _ = conn.execute(
-        "DELETE FROM usage_ledger WHERE conversation_id = ?1",
-        params![conversation_id],
+        "UPDATE usage_ledger SET detached_at = ?2
+         WHERE conversation_id = ?1 AND detached_at IS NULL",
+        params![conversation_id, now()],
     );
+}
+
+/// One turn's total for Settings > Usage (`usage_report`), with its links.
+/// Every amount in its own unit; a unit nobody reported is absent.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SpendRow {
+    /// When the turn ended, Unix seconds.
+    pub at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub project_id: Option<String>,
+    /// The project's name, when it still has a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub project_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub task_id: Option<String>,
+    /// The agent's registry id, when the connection knew it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub backend_id: Option<String>,
+    /// The agent's own name (ACP `initialize`'s `info.name`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub model: Option<String>,
+    pub costs: Vec<UsageAmount>,
+}
+
+/// Every turn total recorded in `[from, to)` (Unix seconds), oldest first,
+/// whether or not its chat still exists.
+pub fn usage_report(db: &Db, from: i64, to: i64) -> Vec<SpendRow> {
+    let conn = db.reader();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT l.created_at, l.project_id, p.name, l.task_id, l.backend_id,
+                l.engine, l.model, l.cost_amount, l.cost_unit,
+                l.premium_requests, l.ai_credits
+         FROM usage_ledger l LEFT JOIN projects p ON p.id = l.project_id
+         WHERE l.scope = 'turn_total' AND l.created_at >= ?1 AND l.created_at < ?2
+         ORDER BY l.created_at, l.id",
+    ) else {
+        return Vec::new();
+    };
+    let rows = stmt.query_map(params![from, to], |row| {
+        let cost = match (
+            row.get::<_, Option<f64>>(7)?,
+            row.get::<_, Option<String>>(8)?,
+        ) {
+            (Some(amount), Some(unit)) => Some(UsageAmount { amount, unit }),
+            _ => None,
+        };
+        Ok(SpendRow {
+            at: row.get(0)?,
+            project_id: row.get(1)?,
+            project_name: row.get(2)?,
+            task_id: row.get(3)?,
+            backend_id: row.get(4)?,
+            engine: row.get(5)?,
+            model: row.get(6)?,
+            costs: amounts(cost, row.get(9)?, row.get(10)?),
+        })
+    });
+    rows.map(|r| r.filter_map(Result::ok).collect())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -347,6 +517,48 @@ mod tests {
                 unit: "USD".into()
             }]
         );
+    }
+
+    #[test]
+    fn cleared_and_deleted_chats_keep_their_rows_for_the_report() {
+        let db = temp_db();
+        say(&db, "user");
+        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        // a turn in flight when the chat is cleared
+        insert_ledger_row(
+            &db,
+            "c",
+            &LedgerRow {
+                scope: "call".into(),
+                source: "x".into(),
+                ..Default::default()
+            },
+        );
+        crate::db::clear_conversation(&db, "c");
+        assert_eq!(usage_totals(&db, "c"), None);
+        say(&db, "user");
+        let turn = close_ledger_turn(&db, "c", Some(&total(5, Some((0.25, "USD")), None)));
+        let totals = usage_totals(&db, "c").unwrap();
+        assert_eq!((totals.turns, totals.tokens.input), (1, Some(5)));
+        {
+            let conn = db.0.lock().unwrap();
+            // the cleared chat's row in flight isn't the new turn's
+            let linked: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM usage_ledger WHERE turn_id = ?1",
+                    params![turn],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(linked, 1);
+            assert_eq!(turn_reports(&conn, "c").len(), 1);
+        }
+        crate::db::delete_conversation(&db, "c");
+        assert_eq!(usage_totals(&db, "c"), None);
+        let report = usage_report(&db, 0, i64::MAX);
+        let usd: Vec<f64> = report.iter().map(|r| r.costs[0].amount).collect();
+        assert_eq!(usd, vec![0.5, 0.25]);
+        assert!(report.iter().all(|r| r.project_id.is_some()));
     }
 
     #[test]

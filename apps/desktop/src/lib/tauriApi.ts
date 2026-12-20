@@ -3,7 +3,9 @@ import type {
   ContextUsage,
   ElicitationRequest,
   PermissionRequest,
+  QuotaSnapshot,
   RateLimitResume,
+  SpendRow,
   TurnReport,
   UsageTotals,
 } from "./generated/chatEvents";
@@ -192,6 +194,9 @@ export interface Preferences {
   // Arms a chat's auto-resume as soon as it hits a usage limit, instead of
   // asking in the banner. On by default.
   autoResumeOnLimit: boolean;
+  // Settings > Usage: the agents' quota bars at the foot of the sidebar.
+  // On by default.
+  showUsageInSidebar: boolean;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
   // Desktop notifications (Settings > Chat > Notifications): the master
@@ -945,6 +950,12 @@ export const api = {
   // an agent reported a turn's usage.
   getUsageTotals: (sessionId: string) =>
     invoke<UsageTotals | null>("get_usage_totals", { sessionId }),
+  // Every turn total recorded in [from, to) (Unix seconds), deleted and
+  // cleared chats' too (`db::usage_report`), for Settings > Usage.
+  getUsageReport: (from: number, to: number) =>
+    invoke<SpendRow[]>("get_usage_report", { from, to }),
+  // Each agent's last account-quota snapshot (`acp::quota`).
+  getQuotaSnapshots: () => invoke<QuotaSnapshot[]>("get_quota_snapshots"),
   clearConversation: (sessionId: string) =>
     invoke<void>("clear_conversation", { sessionId }),
   // Every chat operation names the backend by id; Rust resolves it.

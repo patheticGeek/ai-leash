@@ -121,6 +121,94 @@ export type UsageTotals = { tokens: TokenCounts, costs: Array<UsageAmount>,
 turns: number, };
 
 /**
+ * One turn's total for Settings > Usage (`usage_report`), with its links.
+ * Every amount in its own unit; a unit nobody reported is absent.
+ */
+export type SpendRow = { 
+/**
+ * When the turn ended, Unix seconds.
+ */
+at: number, projectId?: string, 
+/**
+ * The project's name, when it still has a row.
+ */
+projectName?: string, taskId?: string, 
+/**
+ * The agent's registry id, when the connection knew it.
+ */
+backendId?: string, 
+/**
+ * The agent's own name (ACP `initialize`'s `info.name`).
+ */
+engine?: string, model?: string, costs: Array<UsageAmount>, };
+
+/**
+ * An agent's account quota as it last reported it (ACP's unstable
+ * `quota/status` and `quota/status_update`, `acp::quota`), kept per agent
+ * with when it came in (`db::quota`), so it shows after a restart before
+ * any session runs. `usage://quota` sends each new one; `get_quota_snapshots`
+ * returns them all.
+ */
+export type QuotaSnapshot = { 
+/**
+ * The agent's registry id (`backend::registry`).
+ */
+agentId: string, 
+/**
+ * Its name in Settings > Agents when the snapshot came in.
+ */
+agentLabel: string, 
+/**
+ * When it came in, ms since the epoch.
+ */
+receivedAt: number, 
+/**
+ * The agent's pools, in its display order. Never empty: an empty
+ * snapshot ("no quota data") keeps the last one.
+ */
+pools: Array<QuotaPoolView>, };
+
+/**
+ * One ACP `QuotaPool`: a limit the account shares.
+ */
+export type QuotaPoolView = { poolId: string, label?: string, description?: string, url?: string, 
+/**
+ * `available`, `exhausted`, `unavailable` or an agent's own value.
+ */
+state?: string, meters: Array<QuotaMeterView>, };
+
+/**
+ * One ACP `QuotaMeter`: a window or balance of a pool. Only what the agent
+ * reported; nothing is filled in.
+ */
+export type QuotaMeterView = { meterId: string, label?: string, 
+/**
+ * 0–100, above 100 when over the limit.
+ */
+usedPercent?: number, used?: number, limit?: number, remaining?: number, 
+/**
+ * An ISO 4217 code, or a lowercase unit (`requests`, `credits`).
+ */
+unit?: string, 
+/**
+ * ISO 8601 duration (`PT5H`, `P7D`).
+ */
+window?: string, 
+/**
+ * RFC 3339.
+ */
+resetsAt?: string, 
+/**
+ * `ok`, `warning`, `exceeded` or an agent's own value.
+ */
+status?: string, 
+/**
+ * One of the meters that sum the account up at a glance (our
+ * extension's `primary`, `acp::quota`): the sidebar's bars.
+ */
+primary: boolean, };
+
+/**
  * `chat://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
  * usage limit, whichever agent it is. `message` is the agent's own words
  * for it (they name the limit), `reset_at` epoch millis.

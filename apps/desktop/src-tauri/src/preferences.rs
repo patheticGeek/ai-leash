@@ -78,6 +78,9 @@ pub struct Preferences {
     /// Arms a chat's auto-resume as soon as it hits an agent's usage limit,
     /// instead of asking in the banner first (`acp/rate_limit.rs`).
     pub auto_resume_on_limit: bool,
+    /// Settings > Usage: the agents' quota bars at the foot of the sidebar,
+    /// above Settings.
+    pub show_usage_in_sidebar: bool,
     /// Settings > Files: glob patterns the file-tree watcher ignores (see
     /// `commands::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
@@ -144,6 +147,7 @@ impl Default for Preferences {
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask-first".to_string(),
             auto_resume_on_limit: true,
+            show_usage_in_sidebar: true,
             watcher_exclude: DEFAULT_WATCHER_EXCLUDE
                 .iter()
                 .map(|p| p.to_string())

@@ -220,6 +220,19 @@ mod tests {
                 crate::chat::usage::UsageTotals::decl(&cfg),
                 crate::chat::usage::UsageTotals::docs(),
             ),
+            decl(crate::db::SpendRow::decl(&cfg), crate::db::SpendRow::docs()),
+            decl(
+                crate::chat::usage::QuotaSnapshot::decl(&cfg),
+                crate::chat::usage::QuotaSnapshot::docs(),
+            ),
+            decl(
+                crate::chat::usage::QuotaPoolView::decl(&cfg),
+                crate::chat::usage::QuotaPoolView::docs(),
+            ),
+            decl(
+                crate::chat::usage::QuotaMeterView::decl(&cfg),
+                crate::chat::usage::QuotaMeterView::docs(),
+            ),
             decl(
                 crate::acp::rate_limit::RateLimitResume::decl(&cfg),
                 crate::acp::rate_limit::RateLimitResume::docs(),

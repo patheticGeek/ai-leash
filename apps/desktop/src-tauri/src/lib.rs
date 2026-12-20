@@ -215,6 +215,8 @@ pub fn run() {
             chat::clear_conversation,
             chat::usage::get_context_usage,
             chat::usage::get_usage_totals,
+            chat::usage::get_usage_report,
+            acp::quota::get_quota_snapshots,
             chat::history::list_sub_agents,
             chat::history::list_running_under_chats,
             chat::history::delete_sub_agent,
