@@ -495,6 +495,8 @@ export async function openV2(
     level?: string;
     systemPrompt?: string;
     ledger?: boolean;
+    subAgents?: boolean;
+    messaging?: boolean;
   } = {},
 ): Promise<string> {
   await h.agent.request("initialize", {
@@ -509,6 +511,18 @@ export async function openV2(
   });
   const { sessionId } = await h.agent.request("session/new", {
     cwd: "/workspace",
+    ...(setup.subAgents || setup.messaging
+      ? {
+          _meta: {
+            "sh.pgd.ai-leash": {
+              clientProvides: [
+                ...(setup.subAgents ? ["subAgents"] : []),
+                ...(setup.messaging ? ["messaging"] : []),
+              ],
+            },
+          },
+        }
+      : {}),
     ...(setup.systemPrompt
       ? {
           systemPrompt: {

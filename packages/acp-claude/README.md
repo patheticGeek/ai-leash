@@ -55,6 +55,9 @@ work there.
   Code's `TodoWrite` maps the same way. Neither these calls nor the
   `ToolSearch` that loads them show as tool calls (a sub-agent's do).
 - Sub-agents (the `Agent` tool) as child sessions (`subagent_update`).
+  A client that gives Claude its own (`clientProvides: ["subAgents"]` in
+  our setup `_meta`) gets `Agent` turned off, and with `"messaging"`,
+  `SendMessage` and `ListAgents`.
   Background shells show as notices.
 - Estimated cost (`total_cost_usd`) as `usage_update.cost`, per-model token
   usage (`modelUsage`) in AI Leash's ledger, the context gauge, and Claude

@@ -523,7 +523,11 @@ describe("experimental history", () => {
       "_sh.pgd.ai-leash/history/boundaries",
       "_sh.pgd.ai-leash/history/fork",
     ]);
-    expect(ad.sessionSetup).toEqual(["systemPromptIncludes", "seedHistory"]);
+    expect(ad.sessionSetup).toEqual([
+      "systemPromptIncludes",
+      "clientProvides",
+      "seedHistory",
+    ]);
     const b = (await c.agent.request(
       "_sh.pgd.ai-leash/history/boundaries" as never,
       { sessionId: "s" } as never,
@@ -541,6 +545,7 @@ describe("experimental history", () => {
       _meta: {
         "sh.pgd.ai-leash": {
           systemPromptIncludes: ["projectInstructions"],
+          clientProvides: ["subAgents", "messaging"],
           seedHistory: [
             { role: "user", text: "hi" },
             {
@@ -561,6 +566,8 @@ describe("experimental history", () => {
     });
     expect(engine.setups[0]).toMatchObject({
       projectInstructionsInPrompt: true,
+      clientSubAgents: true,
+      clientMessaging: true,
       seedHistory: [
         { role: "user", text: "hi" },
         { role: "assistant", text: "done" },

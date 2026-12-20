@@ -213,6 +213,51 @@ export function showsInfo(infoType: string, ephemeral: boolean): boolean {
 }
 
 /**
+ * Copilot's built-in tools that the client's own replace (SDK 2.0.15
+ * `getBuiltinDescriptors`): turned off when the client provides them.
+ * Sub-agents: `task` and the tools that manage what it starts (`ToolSet`
+ * "Isolated" group), and the dynamic workflows, which can start agents
+ * too. Messaging: its inbox between agents.
+ */
+const COPILOT_SUB_AGENT_TOOLS = [
+  "builtin:task",
+  "builtin:read_agent",
+  "builtin:write_agent",
+  "builtin:list_agents",
+  "builtin:dynamic_workflows_manage",
+  "builtin:run_dynamic_workflow",
+];
+const COPILOT_MESSAGING_TOOLS = ["builtin:send_inbox", "builtin:read_inbox"];
+
+/** The built-in tools `setup` turns off. */
+function excludedFor(setup: SessionSetup): string[] {
+  return [
+    ...(setup.clientSubAgents ? COPILOT_SUB_AGENT_TOOLS : []),
+    ...(setup.clientMessaging ? COPILOT_MESSAGING_TOOLS : []),
+  ];
+}
+
+/**
+ * Copilot echoes `excludedTools` back at the first turn as a `configuration`
+ * info, e.g. "Disabled tools: list_agents, read_agent, task, write_agent"
+ * (probed, copilot 2.0.15): our own setting, nothing for the user. It lists
+ * only the tools the session had (`send_inbox` and `read_inbox` were
+ * missing when not offered), so true when every tool `message` lists is
+ * one in `excluded`.
+ */
+export function echoesExcludedTools(
+  message: string,
+  excluded: readonly string[],
+): boolean {
+  const m = /^Disabled tools: (.*)$/.exec(message);
+  if (!m) return false;
+  if (excluded.length === 0) return false;
+  const listed = new Set(m[1].split(",").map((t) => t.trim()));
+  const ours = new Set(excluded.map((t) => t.replace(/^builtin:/, "")));
+  return [...listed].every((t) => ours.has(t));
+}
+
+/**
  * GitHub Copilot as an acp-core engine, on `@microsoft/copilot-sdk`.
  * All Copilot knowledge (event names, permission kinds, tool names, modes)
  * stays in this package; acp-core only sees `LeashEvent`s.
@@ -452,6 +497,7 @@ export class CopilotEngineSession implements EngineSession {
     effort?: string;
   }): CreateSessionOptions & ResumeSessionOptions {
     const servers = mcpServers(this.setup.mcpServers);
+    const excluded = excludedFor(this.setup);
     const s = this.settings;
     return {
       workingDirectory: this.setup.cwd,
@@ -500,6 +546,9 @@ export class CopilotEngineSession implements EngineSession {
           : { enabled: false },
       },
       ...(servers ? { mcp: { servers } } : {}),
+      // The client's tools replace Copilot's own, so the model can't pick
+      // them instead.
+      ...(excluded.length ? { tools: { excludedTools: excluded } } : {}),
     };
   }
 
@@ -1226,6 +1275,11 @@ export class CopilotEngineSession implements EngineSession {
         break;
       case "session.info":
         if (agent || !showsInfo(e.data.infoType, e.ephemeral === true)) break;
+        if (
+          e.data.infoType === "configuration" &&
+          echoesExcludedTools(e.data.message, excludedFor(this.setup))
+        )
+          break;
         // What `copilot --acp` sends as untagged "Info: …" reply text.
         this.emit({
           type: "notice",

@@ -304,7 +304,7 @@ describe("session/fork", () => {
     const ad = init.capabilities?._meta?.["sh.pgd.ai-leash"] as {
       sessionSetup: string[];
     };
-    expect(ad.sessionSetup).toEqual(["systemPromptIncludes"]);
+    expect(ad.sessionSetup).toEqual(["systemPromptIncludes", "clientProvides"]);
     const res = await c.agent.request("session/fork", {
       sessionId: "src",
       cursorId: "cl:abc",

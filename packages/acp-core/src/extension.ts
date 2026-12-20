@@ -63,12 +63,17 @@ export const PERMISSION_FEEDBACK_FIELD = "feedback";
  * - `systemPromptIncludes: ["projectInstructions"]`: the `systemPrompt` it
  *   sends already carries the project's instruction files, so the agent
  *   shouldn't load its own copy.
+ * - `clientProvides`: tools the client gives the agent that replace the
+ *   vendor's own, which the agent then turns off so the model can't pick
+ *   them instead: `"subAgents"` (AI Leash's `spawn_sub_agent` and co.),
+ *   `"messaging"` (its `send_message` / `list_chats`).
  * - `seedHistory: HistoryEntry[]` (experimental, `session/new` only):
  *   history to import before the first prompt. Tool calls in it are never
  *   re-run.
  */
 export interface SessionSetupMeta {
   systemPromptIncludes?: string[];
+  clientProvides?: string[];
   seedHistory?: unknown[];
 }
 
@@ -102,6 +107,7 @@ export function extensionAdvertisement(
     ],
     sessionSetup: [
       "systemPromptIncludes",
+      "clientProvides",
       ...((features.seeds ?? features.history) ? ["seedHistory"] : []),
     ],
   };
@@ -119,6 +125,13 @@ export function setupMeta(
     ...(Array.isArray(o.systemPromptIncludes)
       ? {
           systemPromptIncludes: o.systemPromptIncludes.filter(
+            (x): x is string => typeof x === "string",
+          ),
+        }
+      : {}),
+    ...(Array.isArray(o.clientProvides)
+      ? {
+          clientProvides: o.clientProvides.filter(
             (x): x is string => typeof x === "string",
           ),
         }

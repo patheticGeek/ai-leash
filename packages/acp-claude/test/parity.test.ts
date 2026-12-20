@@ -168,6 +168,30 @@ describe("launch settings", () => {
     h.close();
   });
 
+  it("turns off Claude's own sub-agents and messaging when the client provides them", async () => {
+    const h = harness(quiet, { settings: { askUser: "off" } });
+    await openV2(h, { subAgents: true });
+    expect(h.sdk.sessions[0]?.options.disallowedTools).toEqual([
+      "AskUserQuestion",
+      "Agent",
+    ]);
+    h.close();
+    const both = harness(quiet);
+    await openV2(both, { subAgents: true, messaging: true });
+    expect(both.sdk.sessions[0]?.options.disallowedTools).toEqual([
+      "Agent",
+      "SendMessage",
+      "ListAgents",
+    ]);
+    both.close();
+    const plain = harness(quiet);
+    await openV2(plain);
+    expect(plain.sdk.sessions[0]?.options).not.toHaveProperty(
+      "disallowedTools",
+    );
+    plain.close();
+  });
+
   it("fails clearly without Claude Code", () => {
     const engine = new ClaudeEngine({
       sdk: new ReplaySdk([]),
