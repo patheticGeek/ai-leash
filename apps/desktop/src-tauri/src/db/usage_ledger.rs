@@ -316,18 +316,20 @@ pub(super) fn turn_reports(conn: &Connection, conversation_id: &str) -> HashMap<
         .unwrap_or_default()
 }
 
-/// `conversation_id`'s turns added up (`None` until one reported anything):
-/// each token dimension and each unit on its own.
-pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
-    let conn = db.reader();
+/// The turn totals that `filter` (a condition on `usage_ledger`, with
+/// `?1`) picks, added up (`None` until one reported anything): each token
+/// dimension and each unit on its own. Detached rows never count.
+fn totals_where(conn: &Connection, filter: &str, param: &str) -> Option<UsageTotals> {
     let (turns, tokens, premium, credits) = conn
         .query_row(
-            "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens),
-                    SUM(reasoning_tokens), SUM(cache_read_tokens),
-                    SUM(cache_write_tokens), SUM(premium_requests), SUM(ai_credits)
-             FROM usage_ledger
-             WHERE conversation_id = ?1 AND scope = 'turn_total' AND detached_at IS NULL",
-            params![conversation_id],
+            &format!(
+                "SELECT COUNT(*), SUM(input_tokens), SUM(output_tokens),
+                        SUM(reasoning_tokens), SUM(cache_read_tokens),
+                        SUM(cache_write_tokens), SUM(premium_requests), SUM(ai_credits)
+                 FROM usage_ledger
+                 WHERE {filter} AND scope = 'turn_total' AND detached_at IS NULL"
+            ),
+            params![param],
             |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
@@ -342,14 +344,14 @@ pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
         return None;
     }
     let money: Vec<UsageAmount> = conn
-        .prepare(
+        .prepare(&format!(
             "SELECT cost_unit, SUM(cost_amount) FROM usage_ledger
-             WHERE conversation_id = ?1 AND scope = 'turn_total' AND cost_unit IS NOT NULL
+             WHERE {filter} AND scope = 'turn_total' AND cost_unit IS NOT NULL
                    AND detached_at IS NULL
-             GROUP BY cost_unit ORDER BY MIN(id)",
-        )
+             GROUP BY cost_unit ORDER BY MIN(id)"
+        ))
         .and_then(|mut stmt| {
-            stmt.query_map(params![conversation_id], |row| {
+            stmt.query_map(params![param], |row| {
                 Ok(UsageAmount {
                     unit: row.get(0)?,
                     amount: row.get(1)?,
@@ -365,6 +367,59 @@ pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
         costs,
         turns: turns as u64,
     })
+}
+
+/// `conversation_id`'s turns added up (`None` until one reported anything):
+/// each token dimension and each unit on its own.
+pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
+    totals_where(&db.reader(), "conversation_id = ?1", conversation_id)
+}
+
+/// The rows of `owner_id`'s sub-agents: recorded with it as their owner, by
+/// a conversation that is a sub-agent (not a side chat).
+const SUB_AGENT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_id IN
+    (SELECT id FROM conversations WHERE role = 'sub-agent')";
+
+/// A chat's usage with its sub-agents' (`get_owner_usage`): its own totals,
+/// each sub-agent's, and theirs added up, per unit. Only rows that aren't
+/// detached, as for the chat's own figures.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerUsage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub own: Option<UsageTotals>,
+    /// By the sub-agent's conversation id; only those that reported usage.
+    pub sub_agents: HashMap<String, UsageTotals>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub sub_agent_total: Option<UsageTotals>,
+}
+
+pub fn owner_usage(db: &Db, owner_id: &str) -> OwnerUsage {
+    let conn = db.reader();
+    let ids: Vec<String> = conn
+        .prepare(&format!(
+            "SELECT DISTINCT conversation_id FROM usage_ledger
+             WHERE {SUB_AGENT_ROWS} AND scope = 'turn_total' AND detached_at IS NULL"
+        ))
+        .and_then(|mut stmt| {
+            stmt.query_map(params![owner_id], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap_or_default();
+    OwnerUsage {
+        own: totals_where(&conn, "conversation_id = ?1", owner_id),
+        sub_agents: ids
+            .into_iter()
+            .filter_map(|id| {
+                let totals = totals_where(&conn, "conversation_id = ?1", &id)?;
+                Some((id, totals))
+            })
+            .collect(),
+        sub_agent_total: totals_where(&conn, SUB_AGENT_ROWS, owner_id),
+    }
 }
 
 /// The conversation was cleared or deleted: its rows stay for the period
@@ -559,6 +614,55 @@ mod tests {
         let usd: Vec<f64> = report.iter().map(|r| r.costs[0].amount).collect();
         assert_eq!(usd, vec![0.5, 0.25]);
         assert!(report.iter().all(|r| r.project_id.is_some()));
+    }
+
+    #[test]
+    fn an_owner_sees_each_sub_agents_spend_and_their_total() {
+        let db = temp_db();
+        say(&db, "user");
+        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        let conn_add = |id: &str, role: &str| {
+            db.0.lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO conversations
+                     (id, project_root, created_at, updated_at, owner_conversation_id, role)
+                     VALUES (?1, '/proj', 0, 0, 'c', ?2)",
+                    params![id, role],
+                )
+                .unwrap();
+        };
+        conn_add("s1", "sub-agent");
+        conn_add("s2", "sub-agent");
+        conn_add("side", "side");
+        for (id, cost, premium) in [
+            ("s1", Some((0.25, "USD")), None),
+            ("s2", None, Some(2.0)),
+            ("side", Some((9.0, "USD")), None),
+        ] {
+            close_ledger_turn(&db, id, Some(&total(1, cost, premium)));
+        }
+        let usage = owner_usage(&db, "c");
+        assert_eq!(usage.own.as_ref().unwrap().turns, 1);
+        assert_eq!(usage.sub_agents.len(), 2);
+        assert_eq!(
+            usage.sub_agent_total.unwrap().costs,
+            vec![
+                UsageAmount {
+                    amount: 0.25,
+                    unit: "USD".into()
+                },
+                UsageAmount {
+                    amount: 2.0,
+                    unit: PREMIUM_REQUESTS.into()
+                },
+            ]
+        );
+        // a deleted sub-agent's rows are detached: they stop counting here
+        crate::db::delete_sub_agent(&db, "s1");
+        let usage = owner_usage(&db, "c");
+        assert!(!usage.sub_agents.contains_key("s1"));
+        assert_eq!(usage.sub_agent_total.unwrap().turns, 1);
     }
 
     #[test]

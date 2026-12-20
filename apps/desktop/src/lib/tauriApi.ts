@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ContextUsage,
   ElicitationRequest,
+  OwnerUsage,
   PermissionRequest,
   QuotaSnapshot,
   RateLimitResume,
@@ -956,6 +957,10 @@ export const api = {
     invoke<SpendRow[]>("get_usage_report", { from, to }),
   // Each agent's last account-quota snapshot (`acp::quota`).
   getQuotaSnapshots: () => invoke<QuotaSnapshot[]>("get_quota_snapshots"),
+  // A chat's own totals, each sub-agent's and theirs added up, from rows
+  // that aren't detached (`db::owner_usage`).
+  getOwnerUsage: (sessionId: string) =>
+    invoke<OwnerUsage>("get_owner_usage", { sessionId }),
   clearConversation: (sessionId: string) =>
     invoke<void>("clear_conversation", { sessionId }),
   // Every chat operation names the backend by id; Rust resolves it.

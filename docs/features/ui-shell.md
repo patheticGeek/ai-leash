@@ -216,7 +216,13 @@ conversation's latest assistant message (`lastReplyAt`, computed by
 `db::conversations::query_conversations`; `updatedAt` also moves on your own
 messages), is refetched when a turn ends, and every row's label ticks on one
 shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
-exact time as **Last reply** in its hover card. An
+exact time as **Last reply** in its hover card. The card also shows what the
+chat has spent as **Cost**, and what its sub-agents have spent, added up, as
+**Sub-agents** on a line of its own: each unit the agents reported on its
+own, in the turn footers' short form (`$1.24 · 3 premium requests`), never
+added together, and only the chat's current rows (not those of before it was
+cleared, nor of sub-agents deleted since). A line with nothing reported is
+left out. It's read when the card opens (`get_owner_usage`). An
 amber icon at the start of the row means that conversation is waiting for
 you: a shield to approve a requested action, or a question mark when the
 agent has asked you a question. When chats are grouped by project it sits in the
@@ -543,8 +549,12 @@ bottom terminal drawer. See [Terminal](./terminal.md).
 The **Sub agents** tab lists the sub-agent tasks created for the current
 conversation, newest first. Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed; point at it for the word), then
-the task's description, its model and when it started, and on the right how
-long it has run. The list scrolls when it exceeds the tab's height. Select a
+the task's description, its model and when it started, and on the right what
+it has spent and how long it has run. The spend is the sub-agent's own (its
+conversation's usage ledger rows), each reported unit on its own in the turn
+footers' short form, and is left out until it reports any; the tab shows no
+total (the chat's hover card in the sidebar has it). It updates when a turn
+ends. The list scrolls when it exceeds the tab's height. Select a
 row to open its conversation in the center area.
 
 A running sub-agent has a stop button on its row. A finished one has a **⋯**

@@ -9,6 +9,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { Bot, ExternalLink, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type SubAgentTask, useSubAgentsQuery } from "@/data/subAgents";
+import { useOwnerUsage } from "@/data/usage";
+import { spendFigures } from "@/features/chat/usageFigures";
 import { formatDuration, formatTime } from "@/lib/format";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
@@ -42,6 +44,8 @@ function SubAgentsContent() {
     useSubAgentsQuery(activeSessionId);
   const openChatTab = useAppStore((s) => s.openChatTab);
   const deleteSubAgentTask = useAppStore((s) => s.deleteSubAgentTask);
+  // Each sub-agent's own spend, from its own ledger rows.
+  const usage = useOwnerUsage(activeSessionId);
 
   // Ticks once a second so a running task's "running for" duration keeps
   // advancing — only while something is actually running, since otherwise
@@ -85,6 +89,10 @@ function SubAgentsContent() {
           ((running ? now : (task.endedAt ?? now)) - task.startedAt) / 1000,
         );
         const open = () => openChatTab(task.subSessionId, task.description);
+        // Each reported unit on its own, as in the turn footers; no total.
+        const spend = spendFigures(
+          usage?.subAgents[task.subSessionId] ?? null,
+        ).join(" · ");
         return (
           <ListItem
             key={task.subSessionId}
@@ -94,6 +102,11 @@ function SubAgentsContent() {
             description={`${task.model}${task.effort ? ` (${task.effort})` : ""} · started ${formatTime(task.startedAt)}`}
             endContent={
               <HStack gap={1} vAlign="center">
+                {spend && (
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {spend}
+                  </Text>
+                )}
                 <Text type="supporting" color="secondary" hasTabularNumbers>
                   {duration}
                 </Text>

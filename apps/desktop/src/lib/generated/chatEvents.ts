@@ -121,6 +121,17 @@ export type UsageTotals = { tokens: TokenCounts, costs: Array<UsageAmount>,
 turns: number, };
 
 /**
+ * A chat's usage with its sub-agents' (`get_owner_usage`): its own totals,
+ * each sub-agent's, and theirs added up, per unit. Only rows that aren't
+ * detached, as for the chat's own figures.
+ */
+export type OwnerUsage = { own?: UsageTotals, 
+/**
+ * By the sub-agent's conversation id; only those that reported usage.
+ */
+subAgents: { [key in string]: UsageTotals }, subAgentTotal?: UsageTotals, };
+
+/**
  * One turn's total for Settings > Usage (`usage_report`), with its links.
  * Every amount in its own unit; a unit nobody reported is absent.
  */

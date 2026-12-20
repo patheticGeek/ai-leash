@@ -1,5 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { QuotaSnapshot, SpendRow } from "@/lib/generated/chatEvents";
+import type {
+  OwnerUsage,
+  QuotaSnapshot,
+  SpendRow,
+} from "@/lib/generated/chatEvents";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
@@ -25,11 +29,35 @@ export function useQuotaSnapshots(): QuotaSnapshot[] {
   return query.data ?? NO_SNAPSHOTS;
 }
 
+// Refetches what adds up more than one chat whenever a chat's totals change
+// (`usage://changed`: a turn ended, a chat or sub-agent was cleared or
+// deleted).
+function useRefetchOnUsageChange() {
+  const queryClient = useQueryClient();
+  useTauriEvent<string>("usage://changed", () => {
+    void queryClient.invalidateQueries({ queryKey: ["usage", "owner"] });
+    void queryClient.invalidateQueries({ queryKey: ["usage", "report"] });
+  });
+}
+
+// A chat's own spend, each of its sub-agents' and theirs added up
+// (`db::owner_usage`); null until read, or with no chat.
+export function useOwnerUsage(ownerId: string | null): OwnerUsage | null {
+  useRefetchOnUsageChange();
+  const query = useQuery({
+    queryKey: qk.ownerUsage(ownerId ?? ""),
+    queryFn: () => api.getOwnerUsage(ownerId ?? ""),
+    enabled: !!ownerId,
+  });
+  return query.data ?? null;
+}
+
 // The turn totals in [from, to), Unix seconds (`db::usage_report`).
 export function useUsageReport(
   from: number,
   to: number,
 ): { rows: SpendRow[]; isLoading: boolean; error: unknown } {
+  useRefetchOnUsageChange();
   const query = useQuery({
     queryKey: qk.usageReport(from, to),
     queryFn: () => api.getUsageReport(from, to),

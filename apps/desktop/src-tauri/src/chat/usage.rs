@@ -114,6 +114,9 @@ pub struct UsageTotals {
 /// Tells `session_id`'s chat its totals changed (`None`: it has none now).
 pub fn emit_totals(app: &AppHandle, session_id: &str, totals: Option<&UsageTotals>) {
     let _ = app.emit(&format!("chat://{session_id}/usage_totals"), totals);
+    // For views that add up more than one chat (a chat's sub-agents,
+    // Settings > Usage): something they count may have changed.
+    let _ = app.emit("usage://changed", session_id);
 }
 
 /// `session_id`'s totals, if any turn reported usage.
@@ -124,6 +127,20 @@ pub async fn get_usage_totals(
 ) -> Result<Option<UsageTotals>, String> {
     crate::state::off_main(&app, move |_, state| {
         Ok(crate::db::usage_totals(&state.db, &session_id))
+    })
+    .await
+}
+
+/// A chat's own totals, each of its sub-agents' and theirs added up (the
+/// Sub agents tab, the sidebar's hover card), from rows that aren't
+/// detached (`db::owner_usage`).
+#[tauri::command]
+pub async fn get_owner_usage(
+    app: AppHandle,
+    session_id: String,
+) -> Result<crate::db::OwnerUsage, String> {
+    crate::state::off_main(&app, move |_, state| {
+        Ok(crate::db::owner_usage(&state.db, &session_id))
     })
     .await
 }

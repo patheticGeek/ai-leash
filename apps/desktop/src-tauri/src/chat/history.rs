@@ -430,8 +430,10 @@ pub async fn list_running_under_chats(
 /// writing to this id's transcript.
 #[tauri::command]
 pub async fn delete_sub_agent(app: AppHandle, sub_session_id: String) -> Result<(), String> {
-    off_main(&app, move |_, state| {
+    off_main(&app, move |app, state| {
         db::delete_sub_agent(&state.db, &sub_session_id);
+        // Its ledger rows no longer count as its owner's sub-agents'.
+        let _ = app.emit("usage://changed", &sub_session_id);
         Ok(())
     })
     .await

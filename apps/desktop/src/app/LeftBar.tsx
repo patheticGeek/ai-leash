@@ -71,6 +71,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOwnerUsage } from "@/data/usage";
+import { spendFigures } from "@/features/chat/usageFigures";
 import UsageSidebarCards from "@/features/usage/UsageSidebarCards";
 import { STATUS_LABELS, useBoard } from "../data/board";
 import {
@@ -555,6 +557,11 @@ function ConversationHoverCard({
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
   const runningUnder = useRunningUnder(conversation.id);
+  // Read while the card is open: the chat's own spend, and its sub-agents'
+  // on a line of their own, each unit apart; nothing until reported.
+  const usage = useOwnerUsage(conversation.id);
+  const ownSpend = spendFigures(usage?.own ?? null).join(" · ");
+  const subAgentSpend = spendFigures(usage?.subAgentTotal ?? null).join(" · ");
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
@@ -597,6 +604,16 @@ function ConversationHoverCard({
         {conversation.lastReplyAt != null && (
           <MetadataListItem label="Last reply">
             <Text>{formatDateTime(conversation.lastReplyAt * 1000)}</Text>
+          </MetadataListItem>
+        )}
+        {ownSpend && (
+          <MetadataListItem label="Cost">
+            <Text hasTabularNumbers>{ownSpend}</Text>
+          </MetadataListItem>
+        )}
+        {subAgentSpend && (
+          <MetadataListItem label="Sub-agents">
+            <Text hasTabularNumbers>{subAgentSpend}</Text>
           </MetadataListItem>
         )}
       </MetadataList>

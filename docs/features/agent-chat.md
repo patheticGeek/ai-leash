@@ -1893,6 +1893,16 @@ its chats go. A turn total also names the model the agent's records gave
 for its own calls (a sub-agent's model counts toward it), which the
 breakdown groups by; an agent without our ledger records leaves it empty.
 
+`get_owner_usage` adds up a chat with its sub-agents (`db::owner_usage`):
+the chat's own totals, each sub-agent's by its conversation id, and the
+sub-agents' added up — rows recorded with the chat as their owner by a
+sub-agent conversation (not a side chat). Like the chat's own figures it
+counts only rows that aren't detached. The Sub agents tab shows each
+sub-agent's, the sidebar's chat hover card the chat's own and its
+sub-agents' total ([ui-shell.md](ui-shell.md)). Every change to a chat's
+totals also sends `usage://changed`, as does deleting a sub-agent, so
+those views (and Settings > Usage) read again.
+
 ## Account quota
 
 An ACP agent that advertises the unstable `quota` capability reports its

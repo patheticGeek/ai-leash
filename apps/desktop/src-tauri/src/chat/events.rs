@@ -220,6 +220,10 @@ mod tests {
                 crate::chat::usage::UsageTotals::decl(&cfg),
                 crate::chat::usage::UsageTotals::docs(),
             ),
+            decl(
+                crate::db::OwnerUsage::decl(&cfg),
+                crate::db::OwnerUsage::docs(),
+            ),
             decl(crate::db::SpendRow::decl(&cfg), crate::db::SpendRow::docs()),
             decl(
                 crate::chat::usage::QuotaSnapshot::decl(&cfg),
