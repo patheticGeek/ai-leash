@@ -1,11 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import type * as stylex from "@stylexjs/stylex";
 import { Hourglass } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  type AnimationEvent,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 import { bgTerminalName, useBgTerminals } from "../../../../data/bgTerminals";
 import { useSubAgents } from "../../../../data/subAgents";
-import { usePresence } from "../../../../hooks/usePresence";
+import { type Presence, usePresence } from "../../../../hooks/usePresence";
 import { api, type BgTerminalSummary } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import RunningTree from "../../../running/RunningTree";
@@ -23,7 +29,7 @@ import {
 // sub-agents' own), that expands to a `RunningTree` of them. Sub-agents
 // first, each with the commands it started nested beneath it, then the
 // chat's own commands. Selecting a sub-agent opens its transcript, a command
-// its output in the side panel; each has a stop icon. Starts collapsed; the
+// its output in the side panel; each has a stop icon. Starts collapsed each time it appears; the
 // banner, its content and its rows arrive and leave with `usePresence`'s
 // motion. Reads the lifecycle-driven `useSubAgents` and `useBgTerminals`, so
 // nothing polls; the 1s tick only advances the times.
@@ -36,7 +42,6 @@ export default function RunningBanner({
   const terminals = useBgTerminals(sessionId);
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   const openChatTab = useAppStore((s) => s.openChatTab);
-  const [isOpen, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const items = groupRunning(sessionId, subAgents, terminals);
@@ -49,10 +54,8 @@ export default function RunningBanner({
     return () => clearInterval(id);
   }, [isRunning]);
 
-  // The banner leaves showing its last line; its content leaves before the
-  // banner closes it.
+  // The banner leaves showing its last line.
   const banner = usePresence(summary || null);
-  const content = usePresence(isOpen || null, "above");
   if (!banner.value) return null;
 
   const command = (t: BgTerminalSummary): RunningNode => ({
@@ -86,31 +89,66 @@ export default function RunningBanner({
   const nodes = [...items.agents.map(subAgent), ...items.own.map(command)];
 
   return (
+    <RunningBannerFrame
+      // A new chat's banner, or one back after nothing ran, starts
+      // collapsed: the frame (and its open state) is remounted.
+      key={sessionId ?? ""}
+      title={banner.value}
+      isWorking={items.counts.subAgents + items.counts.commands > 0}
+      xstyle={banner.xstyle}
+      onAnimationEnd={banner.onAnimationEnd}
+    >
+      {(content) => (
+        <RunningTree
+          nodes={nodes}
+          now={now}
+          label="Running sub-agents and background commands"
+          xstyle={content.xstyle}
+          onAnimationEnd={content.onAnimationEnd}
+        />
+      )}
+    </RunningBannerFrame>
+  );
+}
+
+// The banner itself and whether it is expanded, collapsed at first; its
+// content leaves before the banner closes it.
+function RunningBannerFrame({
+  title,
+  isWorking,
+  xstyle,
+  onAnimationEnd,
+  children,
+}: {
+  title: string;
+  // False with only sub-agents waiting out a usage limit: an hourglass
+  // instead of the spinner, as nothing is working.
+  isWorking: boolean;
+  xstyle: stylex.StyleXStyles;
+  onAnimationEnd: (e: AnimationEvent<HTMLElement>) => void;
+  children: (content: Presence<true>) => ReactNode;
+}) {
+  const [isOpen, setOpen] = useState(false);
+  const content = usePresence(isOpen || null, "above");
+  return (
     <Banner
       status="info"
       icon={
-        // Only sub-agents waiting out a usage limit: nothing is working.
-        items.counts.subAgents + items.counts.commands > 0 ? (
+        isWorking ? (
           <Spinner size="sm" aria-label="Running" />
         ) : (
           <Icon icon={Hourglass} size="sm" color="secondary" />
         )
       }
-      title={banner.value}
+      title={title}
       collapsible={{
         isOpen: content.value !== null,
         onOpenChange: setOpen,
       }}
-      xstyle={banner.xstyle}
-      onAnimationEnd={banner.onAnimationEnd}
+      xstyle={xstyle}
+      onAnimationEnd={onAnimationEnd}
     >
-      <RunningTree
-        nodes={nodes}
-        now={now}
-        label="Running sub-agents and background commands"
-        xstyle={content.xstyle}
-        onAnimationEnd={content.onAnimationEnd}
-      />
+      {children(content)}
     </Banner>
   );
 }

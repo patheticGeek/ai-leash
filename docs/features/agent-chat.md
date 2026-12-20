@@ -1086,7 +1086,7 @@ While any sub-agent or background command of the conversation is running,
 one banner sits just above the message box, as the last row of the banner
 stack: a spinner and one line, "2 sub-agents and 1 background command
 running" (naming only what runs; the command count includes commands the
-sub-agents started). Its expand button opens a tree of them. Sub-agents
+sub-agents started). It starts collapsed each time it appears (and in each chat); its expand button opens a tree of them. Sub-agents
 come first, each with its title cut to one line (the full text on hover)
 and how long it has run. A sub-agent that stopped on a usage limit stays
 listed until it is continued, as "Rate limited · resets 3:05 PM" (its
