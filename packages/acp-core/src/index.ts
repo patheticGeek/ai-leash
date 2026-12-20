@@ -36,6 +36,7 @@ export type {
   ToolKind,
   ToolOutput,
   TurnEnd,
+  TurnReport,
 } from "./engine.js";
 export { InvalidParamsError, TODO_PRIORITY } from "./engine.js";
 export { findOnPath, isExecutable } from "./executable.js";

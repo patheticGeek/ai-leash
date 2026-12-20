@@ -230,6 +230,7 @@ describe("v2 connection", () => {
     await until(() => c.seen.ledger.length === 2);
     expect(c.seen.ledger[0]).toEqual({
       sessionId,
+      scope: "call",
       model: "m",
       inputTokens: 100,
       outputTokens: 10,

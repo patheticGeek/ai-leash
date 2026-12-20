@@ -129,7 +129,30 @@ export interface CopilotSessionLike {
       list(): Promise<{ commands: CommandInfo[] }>;
       invoke(params: { name: string; input?: string }): Promise<CommandResult>;
     };
+    /** The session's accumulated usage (experimental; read per turn). */
+    usage?: { getMetrics(): Promise<UsageMetrics> };
+    /** The account's quota, as the session last saw it (experimental). */
+    quota?: {
+      get(): Promise<{ snapshots: Record<string, QuotaSnapshot | undefined> }>;
+    };
   };
+}
+
+/** The parts of `usage.getMetrics()` a turn's charge is read from. */
+export interface UsageMetrics {
+  /** User-initiated premium requests so far (fractional with multipliers). */
+  totalPremiumRequestCost: number;
+  /** Nano AI units so far; 1e9 make one AI credit. */
+  totalNanoAiu?: number;
+  aiCreditsStatus?: "complete" | "partial" | "unavailable";
+}
+
+/** The parts of a `quota.get()` snapshot a limit's reset is read from. */
+export interface QuotaSnapshot {
+  isUnlimitedEntitlement: boolean;
+  remainingPercentage: number;
+  hasQuota?: boolean;
+  resetDateEpochMs?: number;
 }
 
 /** The parts of `CopilotClient` the engine uses. */
@@ -426,6 +449,8 @@ interface Turn {
   error?: string;
   /** JSON-RPC error data for the turn's error (a usage limit's). */
   errorData?: Record<string, unknown>;
+  /** A quota error's reset being read (`quota.get()`), before the turn ends. */
+  limitRead?: Promise<void>;
   /** Message/reasoning ids that streamed deltas, and what they streamed. */
   streamed: Map<string, string>;
   finish(end: TurnEnd): void;
@@ -469,6 +494,8 @@ export class CopilotEngineSession implements EngineSession {
   private readonly agents = new Map<string, string>();
   private readonly unbound: string[] = [];
   private model = "";
+  /** The session metrics at the last turn's end (`charge`). */
+  private metrics?: ChargeTotals;
   private effort?: string;
   private agentMode: AgentMode = "interactive";
   /** The slash commands offered (`commands.ts`). */
@@ -566,6 +593,66 @@ export class CopilotEngineSession implements EngineSession {
     const mode = await session.rpc.mode.get();
     if (isAgentMode(mode, true)) this.agentMode = mode;
     await this.loadCommands();
+    // A resumed session's metrics already hold its earlier turns: the
+    // first turn's charge is what it adds to them.
+    this.metrics = await this.readMetrics();
+  }
+
+  /** The session's premium requests and AI credits so far, if readable. */
+  private async readMetrics(): Promise<ChargeTotals | undefined> {
+    const m = await this.session.rpc.usage?.getMetrics().catch((err) => {
+      this.log(`acp-copilot: usage metrics unavailable: ${String(err)}`);
+      return undefined;
+    });
+    if (!m) return undefined;
+    return {
+      premiumRequests: m.totalPremiumRequestCost,
+      ...(m.totalNanoAiu !== undefined && m.aiCreditsStatus !== "unavailable"
+        ? { nanoAiu: m.totalNanoAiu }
+        : {}),
+    };
+  }
+
+  /**
+   * What the turn was charged: the session metrics' growth since the last
+   * turn (Copilot reports premium requests per session, not per call: a
+   * call's `cost` is only its model's multiplier).
+   */
+  private async charge(): Promise<void> {
+    const now = await this.readMetrics();
+    const before = this.metrics;
+    if (now) this.metrics = now;
+    if (!now || !before) return;
+    const premium = growth(now.premiumRequests, before.premiumRequests);
+    const credits =
+      now.nanoAiu !== undefined && before.nanoAiu !== undefined
+        ? growth(now.nanoAiu, before.nanoAiu) / 1e9
+        : undefined;
+    this.emit({
+      type: "charge",
+      premiumRequests: premium,
+      ...(credits !== undefined ? { aiCredits: credits } : {}),
+      source: "copilot:usage.getMetrics",
+    });
+  }
+
+  /**
+   * When a quota limit lifts: the latest reset among the exhausted quotas
+   * the session knows (`quota.get()`), in Unix seconds.
+   */
+  private async quotaResetsAt(): Promise<number | undefined> {
+    const q = await this.session.rpc.quota?.get().catch(() => undefined);
+    const resets = Object.values(q?.snapshots ?? {})
+      .filter(
+        (s): s is QuotaSnapshot =>
+          !!s &&
+          !s.isUnlimitedEntitlement &&
+          (s.hasQuota === false || s.remainingPercentage <= 0),
+      )
+      .flatMap((s) =>
+        s.resetDateEpochMs !== undefined ? [s.resetDateEpochMs] : [],
+      );
+    return resets.length ? Math.ceil(Math.max(...resets) / 1000) : undefined;
   }
 
   /** Reads Copilot's commands; true when the offered list changed. */
@@ -1163,10 +1250,18 @@ export class CopilotEngineSession implements EngineSession {
       case "assistant.usage": {
         // A sub-agent's model calls belong to this turn too: they count.
         const d = e.data;
+        const nanoAiu =
+          d.aiCreditsStatus === "unavailable"
+            ? undefined
+            : d.copilotUsage?.totalNanoAiu;
         this.emit({
           type: "usage",
           usage: {
             model: d.model,
+            ...(agent ? { subagentId: agent } : {}),
+            ...(d.initiator ? { initiator: d.initiator } : {}),
+            // The server's charge for the call; 1e9 nano AI units a credit.
+            ...(nanoAiu !== undefined ? { aiCredits: nanoAiu / 1e9 } : {}),
             inputTokens: d.inputTokens ?? 0,
             outputTokens: d.outputTokens ?? 0,
             ...(d.cacheReadTokens !== undefined
@@ -1298,12 +1393,20 @@ export class CopilotEngineSession implements EngineSession {
           meta: { warningType: e.data.warningType },
         });
         break;
-      case "session.error":
+      case "session.error": {
         if (agent) break;
         turn.error = e.data.message;
         turn.errorData = limitData(e.data);
+        // A quota error says nothing of when it lifts; the session's quota
+        // snapshot does.
+        const d = e.data;
+        if (d.errorType === "quota")
+          turn.limitRead = this.quotaResetsAt().then((resetsAt) => {
+            turn.errorData = limitData(d, Date.now(), resetsAt);
+          });
         this.emit({ type: "notice", severity: "error", title: e.data.message });
         break;
+      }
       case "abort":
         if (!agent) turn.aborted = true;
         break;
@@ -1333,7 +1436,7 @@ export class CopilotEngineSession implements EngineSession {
     if (turn.ended) return false;
     turn.ended = true;
     this.closeRejected();
-    const end: TurnEnd =
+    const end = (): TurnEnd =>
       turn.aborted || aborted
         ? { stopReason: "cancelled" }
         : turn.error
@@ -1343,8 +1446,11 @@ export class CopilotEngineSession implements EngineSession {
               ...(turn.errorData ? { data: turn.errorData } : {}),
             }
           : { stopReason: "end_turn" };
-    // A to-do list read still in flight goes out before the turn ends.
-    void this.todoRead.then(() => turn.finish(end));
+    // A to-do list read still in flight, a quota error's reset and the
+    // turn's charge go out before the turn ends.
+    void Promise.all([this.todoRead, turn.limitRead])
+      .then(() => this.charge())
+      .then(() => turn.finish(end()));
     return true;
   }
 
@@ -1410,20 +1516,27 @@ export class CopilotEngineSession implements EngineSession {
 /**
  * A usage limit as the error data ACP clients read (`errorKind:
  * "rate_limit"`): Copilot's `errorType: "rate_limit"` ("CAPI rate limits",
- * `ErrorData` in `session-events.d.ts`), its `errorCode` as the limit's type
- * and, when the provider suggested a wait (`retryAfterSeconds`), when it
- * resets. Other errors (quota, capacity, …) carry no data.
+ * `ErrorData` in `session-events.d.ts`) or `"quota"` (an exhausted quota,
+ * HTTP 402), its `errorCode` as the limit's type and when it resets: after
+ * the wait the provider suggested (`retryAfterSeconds`), or for a quota
+ * `quotaResetsAt` (Unix seconds, from the quota snapshot). Other errors
+ * (capacity, policy, …) carry no data.
  */
 export function limitData(
   d: Extract<SessionEvent, { type: "session.error" }>["data"],
   nowMs = Date.now(),
+  quotaResetsAt?: number,
 ): Record<string, unknown> | undefined {
-  if (d.errorType !== "rate_limit") return undefined;
+  if (d.errorType !== "rate_limit" && d.errorType !== "quota") return undefined;
+  const resetsAt =
+    d.retryAfterSeconds !== undefined
+      ? Math.ceil(nowMs / 1000 + d.retryAfterSeconds)
+      : d.errorType === "quota"
+        ? quotaResetsAt
+        : undefined;
   const rateLimit = {
     ...(d.errorCode ? { rateLimitType: d.errorCode } : {}),
-    ...(d.retryAfterSeconds !== undefined
-      ? { resetsAt: Math.ceil(nowMs / 1000 + d.retryAfterSeconds) }
-      : {}),
+    ...(resetsAt !== undefined ? { resetsAt } : {}),
   };
   return {
     errorKind: "rate_limit",
@@ -1528,4 +1641,15 @@ function mcpServers(
           }
         : { type: "http", url: s.url, headers: s.headers, tools: ["*"] };
   return out;
+}
+
+/** The session's running charge totals (`usage.getMetrics`). */
+interface ChargeTotals {
+  premiumRequests: number;
+  nanoAiu?: number;
+}
+
+/** How much a running total grew; a total that went down started over. */
+function growth(now: number, before: number): number {
+  return now >= before ? now - before : now;
 }

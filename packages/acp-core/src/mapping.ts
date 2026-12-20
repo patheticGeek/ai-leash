@@ -27,11 +27,12 @@ interface ToolState {
  */
 export class SessionMapper {
   private readonly tools = new Map<string, ToolState>();
-  private turnUsage: v2.Usage | undefined;
+  /** The turn's token totals, kept apart by what the records covered. */
+  private turnUsage: { call?: v2.Usage; turn?: v2.Usage } = {};
 
   /** A new turn: forget the last turn's totals. */
   startTurn(): void {
-    this.turnUsage = undefined;
+    this.turnUsage = {};
   }
 
   /**
@@ -46,9 +47,15 @@ export class SessionMapper {
     return out;
   }
 
-  /** Adds one model call to the turn's totals (ACP end-turn `usage`). */
+  /**
+   * Adds one usage record to the turn's totals (ACP end-turn `usage`).
+   * Per-call and per-turn records add up apart: an engine that reports
+   * both (Claude: each API call, and the result's per-model totals) would
+   * otherwise count the same tokens twice.
+   */
   addUsage(u: ModelCallUsage): void {
-    const t = this.turnUsage ?? {
+    const scope = u.scope ?? "call";
+    const t = this.turnUsage[scope] ?? {
       totalTokens: 0,
       inputTokens: 0,
       outputTokens: 0,
@@ -62,11 +69,12 @@ export class SessionMapper {
       t.cachedReadTokens = (t.cachedReadTokens ?? 0) + u.cacheReadTokens;
     if (u.cacheWriteTokens !== undefined)
       t.cachedWriteTokens = (t.cachedWriteTokens ?? 0) + u.cacheWriteTokens;
-    this.turnUsage = t;
+    this.turnUsage[scope] = t;
   }
 
+  /** The turn's tokens: its per-turn records' if it had any, else its calls'. */
   turnTotals(): v2.Usage | undefined {
-    return this.turnUsage;
+    return this.turnUsage.turn ?? this.turnUsage.call;
   }
 
   /** ACP v2 updates for one event. */
@@ -222,8 +230,10 @@ export class SessionMapper {
         // acp-core owns child sessions (it mints their ids).
         return [];
       case "usage":
-        // Turn totals go on the idle `state_update`; per-call records go
-        // through the ledger extension. Never `usage_update.cost`.
+      case "charge":
+        // Turn totals go on the idle `state_update`; per-call records and
+        // per-turn charges go through the ledger extension. Never
+        // `usage_update.cost`.
         return [];
     }
   }
@@ -351,6 +361,7 @@ export class SessionMapper {
         return opts.compaction ? [compactionUpdate(e)] : [];
       case "notice":
       case "usage":
+      case "charge":
       case "user_message":
       case "own_turn":
       // v1's `usage_update` needs `used` and `size`, so a cost alone has no

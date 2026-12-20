@@ -94,6 +94,8 @@ describe("text streaming", () => {
         {
           inputTokens: number;
           outputTokens: number;
+          cacheReadInputTokens?: number;
+          cacheCreationInputTokens?: number;
           costUSD: number;
           contextWindow: number;
         }
@@ -111,13 +113,26 @@ describe("text streaming", () => {
       (x) => x.sessionUpdate === "usage_update" && "size" in x,
     );
     expect(ctx).toMatchObject({ size: u?.contextWindow });
-    await until(() => h.ledger.length === 1);
-    expect(h.ledger[0]).toMatchObject({
+    // the API calls as they streamed, then the result's per-model totals
+    await until(() => h.ledger.some((r) => r.scope === "turn"));
+    const turnRecord = h.ledger.find((r) => r.scope === "turn");
+    const cached =
+      (u?.cacheReadInputTokens ?? 0) + (u?.cacheCreationInputTokens ?? 0);
+    expect(turnRecord).toMatchObject({
       model,
-      inputTokens: u?.inputTokens,
+      inputTokens: (u?.inputTokens ?? 0) + cached,
       outputTokens: u?.outputTokens,
       billing: { kind: "estimated_usd", value: u?.costUSD, basis: "list" },
-      scope: "turn",
+    });
+    const calls = h.ledger.filter((r) => r.scope === "call");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls[0]).toMatchObject({ source: "claude:stream_event" });
+    expect(calls[0]).not.toHaveProperty("billing");
+    // the idle state counts the turn's totals, not the calls on top
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      usage: { outputTokens: u?.outputTokens },
+      _meta: { "sh.pgd.ai-leash": { permissionDenials: 0 } },
     });
     h.close();
   });
@@ -228,9 +243,11 @@ describe("permissions", () => {
       behavior: "deny",
       message: "The user rejected this action.",
     });
+    // the result's denial is the turn's, for the client to show
     expect(turn.at(-1)).toMatchObject({
       state: "idle",
       stopReason: "end_turn",
+      _meta: { "sh.pgd.ai-leash": { permissionDenials: 1 } },
     });
     h.close();
   });
