@@ -224,7 +224,8 @@ export class SessionMapper {
           },
         ];
       case "user_message":
-        // acp-core sends the v2 `user_message` itself (it has the prompt).
+      case "own_turn":
+        // acp-core sends the v2 `user_message` and states itself.
         return [];
       case "subagent":
       case "subagent_event":
@@ -357,6 +358,7 @@ export class SessionMapper {
       case "notice":
       case "usage":
       case "user_message":
+      case "own_turn":
       case "compaction":
       // v1's `usage_update` needs `used` and `size`, so a cost alone has no
       // v1 shape; quota has no v1 counterpart.

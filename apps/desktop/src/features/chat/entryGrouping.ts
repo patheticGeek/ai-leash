@@ -161,11 +161,15 @@ export function firstIndex(item: RenderItem): number {
 // (cancelled, failed mid-tool). With `collapse` off (the "Collapse finished
 // turns" preference) this is just `groupActivity`.
 //
+// What the agent sends elsewhere (`isOutgoing`: a `send_message`, a
+// `spawn_sub_agent`) stays on show in a finished turn, but doesn't split it:
+// the turn's work still folds into one `work` item, and the outgoing lines
+// follow it as `single` items, before the reply. A turn that ends on one
+// (a task chat reporting back, say) counts as finished, reply or not.
+//
 // A sub-agent result is a boundary, like a user message or a note: it is a
 // `single` item of its own and never inside a fold, and the stretch before
-// it is a segment of its own. So is what the agent sends elsewhere
-// (`isOutgoing`: a `send_message`, a `spawn_sub_agent`), so it stays on
-// show in a finished turn. A segment that ends on reply text folds as
+// it is a segment of its own. A segment that ends on reply text folds as
 // above (the result usually starts the agent's next turn). One the result
 // cut into mid-work (no reply yet) folds too, with `replyIndex` null, once
 // the turn is no longer running — i.e. unless it is part of the in-flight
@@ -180,8 +184,7 @@ export function groupEntries(
   // A note arrives between turns, so it ends one like a user message does.
   const isUserText = (e: PanelEntry) =>
     (e.kind === "text" && e.role === "user") || e.kind === "note";
-  const isBoundary = (e: PanelEntry) =>
-    isUserText(e) || isSubAgentResult(e) || isOutgoing(e);
+  const isBoundary = (e: PanelEntry) => isUserText(e) || isSubAgentResult(e);
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
   let lastUser = -1;
@@ -197,28 +200,40 @@ export function groupEntries(
     }
     let end = start;
     while (end < entries.length && !isBoundary(entries[end])) end++;
+    // The tail that stays on show: the closing reply text, with any
+    // outgoing lines among it or just before it.
     let replyStart = end;
-    while (replyStart > start && isReplyText(entries[replyStart - 1])) {
+    while (
+      replyStart > start &&
+      (isReplyText(entries[replyStart - 1]) ||
+        isOutgoing(entries[replyStart - 1]))
+    ) {
       replyStart--;
     }
     const turn = Array.from({ length: end - start }, (_, k) => start + k);
-    const work = turn.slice(0, replyStart - start);
+    const tail = turn.slice(replyStart - start);
+    const before = turn.slice(0, replyStart - start);
+    const work = before.filter((i) => !isOutgoing(entries[i]));
+    const sent = before.filter((i) => isOutgoing(entries[i]));
     const hasWork = work.some(
       (i) => entries[i].kind === "thinking" || entries[i].kind === "tool",
     );
-    const hasReply = replyStart < end;
+    const replies = tail.filter((i) => isReplyText(entries[i]));
+    const hasReply = replies.length > 0;
+    const endsOnOutgoing = tail.length > 0 && !hasReply;
     const cutByResult = end < entries.length;
     const inFlight = sending && (end === entries.length || start > lastUser);
     const fold = hasReply
       ? hasWork && !(sending && end === entries.length)
-      : hasWork && cutByResult && !inFlight;
+      : hasWork && (cutByResult || endsOnOutgoing) && !inFlight;
     if (fold) {
       items.push({
         kind: "work",
         indices: work,
-        replyIndex: hasReply ? end - 1 : null,
+        replyIndex: hasReply ? replies[replies.length - 1] : null,
       });
-      items.push(...groupActivity(entries, turn.slice(replyStart - start)));
+      for (const i of sent) items.push({ kind: "single", index: i });
+      items.push(...groupActivity(entries, tail));
     } else {
       items.push(...groupActivity(entries, turn));
     }

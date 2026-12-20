@@ -509,7 +509,49 @@ pub(super) async fn drive(
                 FirstPromptContext::new(&chat)
             };
 
-            while let Some(cmd) = commands.next().await {
+            loop {
+                // Between prompts, the agent can start working on its own
+                // (Claude Code picking up a background task it was waiting
+                // on): a turn of its own, shown and ended like a prompt's.
+                // A command that's already queued goes first: a prompt's
+                // turn takes that work over.
+                let cmd = tokio::select! {
+                    biased;
+                    cmd = commands.next() => match cmd {
+                        Some(cmd) => cmd,
+                        None => break,
+                    },
+                    signal = state_rx.recv() => match signal {
+                        Some(StateSignal::Active) => {
+                            begin_turn(&app, &session_id, &current_segment, &mapper);
+                            let cancel_notify = Arc::new(Notify::new());
+                            set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));
+                            let result =
+                                wait_for_own_turn(&mut state_rx, &cancel_notify, || {
+                                    cancel_pending_elicitations(&app, &session_id);
+                                    emit_acp_debug(
+                                        &app,
+                                        &session_id,
+                                        "sent",
+                                        "session/cancel",
+                                        json!({}),
+                                    );
+                                    let _ = connection.send_notification(
+                                        v2::CancelSessionNotification::new(acp_session_id.clone()),
+                                    );
+                                })
+                                .await;
+                            let end = match result {
+                                Ok(idle) => turn_end(&idle),
+                                Err(e) => TurnEnd::Failed(e),
+                            };
+                            end_turn(&app, &session_id, &current_segment, end, None);
+                            continue;
+                        }
+                        Some(StateSignal::Idle(_)) => continue,
+                        None => break,
+                    },
+                };
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
                     AcpCommand::Prompt(text, files, attachments, done_tx) => {
                         let context = first_prompt_context.take();
@@ -703,6 +745,30 @@ where
                     ended = Some(idle);
                 }
                 Some(StateSignal::Idle(_)) => {}
+                None => {
+                    return Err(agent_client_protocol::Error::internal_error()
+                        .data(json!("The agent closed the connection mid-turn.")))
+                }
+            },
+            _ = cancel.notified() => on_cancel(),
+        }
+    }
+}
+
+/// Waits out a turn the agent started on its own (it went `running` with no
+/// prompt open): it ends on the next idle, whatever its stop reason. Stop
+/// (`cancel`) sends `session/cancel` (`on_cancel`) and still waits for that
+/// idle, as a prompt's turn does.
+async fn wait_for_own_turn(
+    states: &mut mpsc::UnboundedReceiver<StateSignal>,
+    cancel: &Notify,
+    mut on_cancel: impl FnMut(),
+) -> Result<Box<v2::IdleStateUpdate>, agent_client_protocol::Error> {
+    loop {
+        tokio::select! {
+            signal = states.recv() => match signal {
+                Some(StateSignal::Idle(idle)) => return Ok(idle),
+                Some(StateSignal::Active) => {}
                 None => {
                     return Err(agent_client_protocol::Error::internal_error()
                         .data(json!("The agent closed the connection mid-turn.")))
@@ -989,6 +1055,42 @@ mod tests {
         .await;
         let error = turn.idle.expect_err("the prompt failed");
         assert_eq!(i32::from(error.code), -32002);
+    }
+
+    /// A turn the agent starts on its own ends on its next idle, bare or
+    /// not; Stop sends a cancel and still waits for that idle.
+    #[tokio::test]
+    async fn an_agent_started_turn_ends_on_its_idle() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let cancel = Notify::new();
+        tx.send(StateSignal::Active).unwrap();
+        tx.send(StateSignal::Idle(Box::new(idle(
+            json!({ "state": "idle" }),
+        ))))
+        .unwrap();
+        let mut cancels = 0;
+        let ended = wait_for_own_turn(&mut rx, &cancel, || cancels += 1)
+            .await
+            .expect("ended");
+        assert!(matches!(turn_end(&ended), TurnEnd::Completed));
+        assert_eq!(cancels, 0);
+
+        cancel.notify_one();
+        let later = tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            tx.send(StateSignal::Idle(Box::new(idle(
+                json!({ "state": "idle", "stopReason": "cancelled" }),
+            ))))
+            .unwrap();
+            tx
+        });
+        let ended = wait_for_own_turn(&mut rx, &cancel, || cancels += 1)
+            .await
+            .expect("ended");
+        assert!(matches!(turn_end(&ended), TurnEnd::Cancelled));
+        assert_eq!(cancels, 1);
+        drop(later.await.unwrap());
+        assert!(wait_for_own_turn(&mut rx, &cancel, || {}).await.is_err());
     }
 
     fn idle(json: serde_json::Value) -> v2::IdleStateUpdate {

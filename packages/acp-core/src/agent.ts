@@ -245,6 +245,25 @@ class LiveSession {
       this.accepted = undefined;
       return;
     }
+    if (event.type === "own_turn") {
+      if (this.proto !== 2) return;
+      if (event.state === "running") {
+        this.mapper.startTurn();
+        await this.update({ sessionUpdate: "state_update", state: "running" });
+        return;
+      }
+      // As a prompt's turn ends (`prompt`): calls still open are closed.
+      for (const e of this.mapper.closeOpenTools("failed"))
+        await this.deliver(e);
+      const usage = this.mapper.turnTotals();
+      await this.update({
+        sessionUpdate: "state_update",
+        state: "idle",
+        stopReason: "end_turn",
+        ...(usage ? { usage } : {}),
+      } as acp2.SessionUpdate);
+      return;
+    }
     if (event.type === "quota") {
       await this.onQuota(event.pools);
       return;

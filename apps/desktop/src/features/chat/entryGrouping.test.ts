@@ -5,6 +5,7 @@ import {
   groupActivity,
   groupEntries,
   hiddenSteps,
+  isOutgoing,
   isOutgoingMessage,
   isSubAgentEntry,
   isSubAgentResult,
@@ -158,7 +159,7 @@ describe("outgoing messages", () => {
     ]);
   });
 
-  it("stay on show in a finished turn, between its folds", () => {
+  it("follow a finished turn's one fold, before its reply", () => {
     const entries = [
       user(),
       tool(),
@@ -169,12 +170,58 @@ describe("outgoing messages", () => {
     ];
     expect(groupEntries(entries, false, true)).toEqual([
       { kind: "single", index: 0 },
-      { kind: "work", indices: [1], replyIndex: null },
+      { kind: "work", indices: [1, 4], replyIndex: 5 },
       { kind: "single", index: 2 },
       { kind: "single", index: 3 },
-      { kind: "work", indices: [4], replyIndex: 5 },
       { kind: "single", index: 5 },
     ]);
+  });
+
+  it("don't fold the turn still running", () => {
+    const entries = [user(), tool(), reply("looking"), tool("send_message")];
+    expect(groupEntries(entries, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "activitygroup", indices: [1] },
+      { kind: "single", index: 2 },
+      { kind: "single", index: 3 },
+    ]);
+  });
+
+  it("end a finished turn that sends one last", () => {
+    const entries = [user(), tool(), reply("sending"), tool("send_message")];
+    expect(groupEntries(entries, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: 2 },
+      { kind: "single", index: 2 },
+      { kind: "single", index: 3 },
+    ]);
+    const silent = [user(), tool(), tool("ai-leash: send_message")];
+    expect(groupEntries(silent, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: null },
+      { kind: "single", index: 2 },
+    ]);
+  });
+
+  it("are only our tools, not a command or search that names them", () => {
+    for (const name of [
+      "send_message",
+      "mcp__ai-leash__send_message",
+      "ai-leash: send_message",
+      "ai-leash-send_message",
+      "send_message (MCP)",
+    ]) {
+      expect(isOutgoingMessage(tool(name))).toBe(true);
+    }
+    for (const name of [
+      '`grep -n "fn send_message" board/messaging.rs`',
+      "Searching for 'spawn_sub_agent'",
+      "Load mcp__ai-leash__spawn_sub_agent",
+      "Read src-tauri/src/tools/sub_agent_tools.rs",
+    ]) {
+      expect(isOutgoing(tool(name))).toBe(false);
+      expect(isSubAgentEntry(tool(name))).toBe(false);
+    }
   });
 });
 

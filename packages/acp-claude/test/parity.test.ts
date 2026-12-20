@@ -415,6 +415,55 @@ describe("slash commands", () => {
   });
 });
 
+describe("turn end", () => {
+  // synthetic, `SDKSessionStateChangedMessage` (`sdk.d.ts`)
+  const state = (s: string) => ({
+    type: "system",
+    subtype: "session_state_changed",
+    state: s,
+    uuid: `st-${s}`,
+    session_id: "s",
+  });
+  const said = (uuid: string, content: string) => ({
+    type: "system",
+    subtype: "local_command_output",
+    content,
+    uuid,
+    session_id: "s",
+  });
+
+  it("waits for Claude Code's idle, not a result it carries on after", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    queue(
+      h,
+      state("running"),
+      said("l1", "first"),
+      result(),
+      { "@wait": 30 },
+      said("l2", "still going"),
+      result({ uuid: "r2" }),
+      state("idle"),
+    );
+    const { turn } = await promptV2(h, sessionId);
+    const idle = turn.findIndex((u) => u.state === "idle");
+    const late = turn.findIndex((u) => u.messageId === "l2");
+    expect(late).toBeGreaterThan(-1);
+    expect(idle).toBeGreaterThan(late);
+    expect(turn.filter((u) => u.state === "idle")).toHaveLength(1);
+    h.close();
+  });
+
+  it("ends on the result when Claude Code sends no states", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    queue(h, said("l1", "done"), result());
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn.filter((u) => u.state === "idle")).toHaveLength(1);
+    h.close();
+  });
+});
+
 describe("usage limits", () => {
   it("ends a refused turn with the rate_limit error data the desktop reads", async () => {
     const h = harness(quiet);
