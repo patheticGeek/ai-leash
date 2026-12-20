@@ -15,6 +15,7 @@ mod db;
 mod env;
 mod file_context;
 mod fonts;
+mod frontmatter;
 mod git;
 mod git_diff;
 mod git_status;

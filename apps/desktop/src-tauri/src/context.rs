@@ -11,12 +11,24 @@ pub struct SkillInfo {
     pub path: PathBuf,
 }
 
-/// Global (not per-project) directory for `sub` — `memory` or `skills` —
-/// suffixed for dev builds via `paths::versioned_dir` so a `cargo tauri dev`
-/// build never reads or writes an installed release build's global memory/
-/// skills, and vice versa.
+/// Global (not per-project) directory for `sub` (`memory`), suffixed for
+/// dev builds via `paths::versioned_dir` so a `cargo tauri dev` build never
+/// reads or writes an installed release build's global memory, and vice
+/// versa. Skills aren't here: they live in `~/.agents/skills`
+/// (`user_skills_dir`), shared with other agents.
 fn global_dir(sub: &str) -> PathBuf {
     crate::paths::versioned_dir(sub)
+}
+
+/// The user's own skills, `~/.agents/skills` (agentskills.io's user-level
+/// location, shared with other agents).
+fn user_skills_dir() -> Option<PathBuf> {
+    crate::paths::user_agents_dir().map(|d| d.join("skills"))
+}
+
+/// A folder's skills folder, `<dir>/.agents/skills`.
+fn skills_dir(dir: &Path) -> PathBuf {
+    dir.join(crate::paths::AGENTS_DIR).join("skills")
 }
 
 /// A global AGENTS.md ships default instructions/persona that apply across
@@ -128,32 +140,38 @@ fn strip_wrapping_code_fence(content: &str) -> String {
     lines.join("\n")
 }
 
-/// Skill files are markdown with a `---`-delimited frontmatter containing
-/// `name:` and `description:` lines, matching Claude Code's own skill format.
-fn parse_frontmatter(content: &str) -> (Option<(String, String)>, &str) {
-    let Some(rest) = content.strip_prefix("---\n") else {
-        return (None, content);
-    };
-    let Some(end) = rest.find("\n---") else {
-        return (None, content);
-    };
-    let frontmatter = &rest[..end];
-    let body = rest[end + 4..].trim_start_matches('\n');
+/// A skill's frontmatter (agentskills.io): `name` and `description`; the
+/// spec's other fields (`license`, `allowed-tools`, `metadata`, …) aren't
+/// used here.
+#[derive(serde::Deserialize)]
+struct SkillFrontmatter {
+    name: Option<String>,
+    description: Option<String>,
+}
 
-    let mut name = None;
-    let mut description = None;
-    for line in frontmatter.lines() {
-        if let Some(v) = line.strip_prefix("name:") {
-            name = Some(v.trim().to_string());
-        }
-        if let Some(v) = line.strip_prefix("description:") {
-            description = Some(v.trim().to_string());
-        }
+/// A skill's name and description, from its `SKILL.md`. Lenient, as the
+/// agentskills.io client guide asks: a missing name falls back to the
+/// skill's folder name; a skill without a description is skipped, since the
+/// agent couldn't tell when to load it.
+fn read_skill(dir: &Path) -> Option<SkillInfo> {
+    let path = dir.join("SKILL.md");
+    let content = std::fs::read_to_string(&path).ok()?;
+    let content = strip_wrapping_code_fence(&content);
+    let (fm, _) = crate::frontmatter::parse::<SkillFrontmatter>(&content)?;
+    let description = fm.description.map(|d| d.trim().to_string())?;
+    if description.is_empty() {
+        return None;
     }
-    match (name, description) {
-        (Some(n), Some(d)) => (Some((n, d)), body),
-        _ => (None, body),
-    }
+    let name = fm
+        .name
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))?;
+    Some(SkillInfo {
+        name,
+        description,
+        path,
+    })
 }
 
 /// Every directory from `dir` up to (but excluding) `root`, closest-first.
@@ -208,13 +226,15 @@ fn collect_agents_md(root: &Path, touched_dirs: &[PathBuf]) -> Vec<(String, Stri
     out
 }
 
-/// Skills from the root and global directories, plus any `.skills/` folder in
-/// a directory the agent has touched this session (and its ancestors up to
-/// root). Scanned deepest-touched-directory first, so a more specific scoped
-/// skill wins over a same-named root/global one (first match wins on name).
+/// Skills (agentskills.io: `<name>/SKILL.md` folders) from the project's
+/// `.agents/skills/`, the user's `~/.agents/skills/`, and the
+/// `.agents/skills/` folder of any directory the agent has touched this
+/// session (and its ancestors up to root). Scanned deepest-touched-directory
+/// first, then the project, then the user's, so a more specific skill wins
+/// over a same-named one further out (first match wins on name).
 ///
 /// `root` is `None` in a projectless chat (`ChatContext::has_project`), which
-/// gets only the global skills.
+/// gets only the user's skills.
 pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillInfo> {
     let mut dirs_to_scan: Vec<PathBuf> = vec![];
     if let Some(root) = root {
@@ -225,33 +245,30 @@ pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillIn
         scoped.sort();
         scoped.dedup();
         scoped.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
-        dirs_to_scan.extend(scoped.into_iter().map(|d| d.join(".skills")));
-        dirs_to_scan.push(root.join(".skills"));
+        dirs_to_scan.extend(scoped.iter().map(|d| skills_dir(d)));
+        dirs_to_scan.push(skills_dir(root));
     }
-    dirs_to_scan.push(global_dir("skills"));
+    dirs_to_scan.extend(user_skills_dir());
+    scan_skills(&dirs_to_scan)
+}
 
+fn scan_skills(dirs: &[PathBuf]) -> Vec<SkillInfo> {
     let mut seen_names = HashSet::new();
     let mut skills = vec![];
-    for dir in dirs_to_scan {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("md") {
-                continue;
-            }
-            let Ok(content) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let content = strip_wrapping_code_fence(&content);
-            if let (Some((name, description)), _) = parse_frontmatter(&content) {
-                if seen_names.insert(name.clone()) {
-                    skills.push(SkillInfo {
-                        name,
-                        description,
-                        path,
-                    });
+        let mut folders: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        folders.sort();
+        for folder in folders {
+            if let Some(skill) = read_skill(&folder) {
+                if seen_names.insert(skill.name.clone()) {
+                    skills.push(skill);
                 }
             }
         }
@@ -259,6 +276,9 @@ pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillIn
     skills
 }
 
+/// A skill's instructions (its `SKILL.md` body), headed by the folder it
+/// lives in: a skill's other files (`scripts/`, `references/`, …) are
+/// relative to it.
 pub fn load_skill_body(
     root: Option<&Path>,
     touched_dirs: &[PathBuf],
@@ -267,10 +287,18 @@ pub fn load_skill_body(
     let skill = list_skills(root, touched_dirs)
         .into_iter()
         .find(|s| s.name == name)?;
+    skill_body(&skill)
+}
+
+fn skill_body(skill: &SkillInfo) -> Option<String> {
     let content = std::fs::read_to_string(&skill.path).ok()?;
     let content = strip_wrapping_code_fence(&content);
-    let (_, body) = parse_frontmatter(&content);
-    Some(body.to_string())
+    let (_, body) = crate::frontmatter::split(&content)?;
+    let folder = skill.path.parent().unwrap_or(&skill.path);
+    Some(format!(
+        "Skill folder: `{}` (the skill's other files are relative to it)\n\n{body}",
+        folder.display()
+    ))
 }
 
 /// The project's defined Actions, by name, so the agent knows what already
@@ -515,6 +543,68 @@ mod tests {
             actions_section(&[action("dev", "npm run dev"), action("multi", "a\nb")]).unwrap();
         assert!(section.contains("- **dev**: `npm run dev`"));
         assert!(section.contains("- **multi**: `a…`"));
+    }
+
+    fn write_skill(dir: &Path, folder: &str, frontmatter: &str, body: &str) {
+        let skill = skills_dir(dir).join(folder);
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            format!("---\n{frontmatter}\n---\n{body}"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn skills_come_from_agents_skills_folders_deepest_first() {
+        let root = temp_dir();
+        let sub = root.join("web");
+        write_skill(
+            &root,
+            "deploy",
+            "name: deploy\ndescription: Root deploy",
+            "root",
+        );
+        write_skill(
+            &sub,
+            "deploy",
+            "name: deploy\ndescription: Web deploy",
+            "web",
+        );
+        write_skill(
+            &root,
+            "lint",
+            "description: >\n  Lint\n  things",
+            "lint body",
+        );
+        // Skipped: no description; a flat file; the old `.skills/` folder.
+        write_skill(&root, "bare", "name: bare", "");
+        std::fs::write(
+            skills_dir(&root).join("flat.md"),
+            "---\nname: f\ndescription: d\n---\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join(".skills")).unwrap();
+        std::fs::write(
+            root.join(".skills/old.md"),
+            "---\nname: old\ndescription: d\n---\n",
+        )
+        .unwrap();
+
+        let dirs = [skills_dir(&sub), skills_dir(&root)];
+        let skills = scan_skills(&dirs);
+        let names: Vec<(&str, &str)> = skills
+            .iter()
+            .map(|s| (s.name.as_str(), s.description.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            vec![("deploy", "Web deploy"), ("lint", "Lint things")]
+        );
+
+        let body = skill_body(&skills[1]).unwrap();
+        assert!(body.ends_with("lint body"), "{body}");
+        assert!(body.contains(&skills_dir(&root).join("lint").display().to_string()));
     }
 
     #[test]
