@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { limitData } from "../src/engine.js";
+import { quotaPools } from "../src/quota.js";
 import { DEFAULT_SETTINGS, parseSettings } from "../src/settings.js";
 import {
   type Fixture,
@@ -1257,6 +1258,100 @@ describe("rate limits", () => {
         },
       },
     });
+    h.close();
+  });
+});
+
+describe("quota", () => {
+  it("maps the snapshots, premium requests first and primary", () => {
+    const pools = quotaPools({
+      chat: {
+        isUnlimitedEntitlement: true,
+        entitlementRequests: -1,
+        usedRequests: 12,
+        remainingPercentage: 100,
+      },
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 300,
+        usedRequests: 300,
+        remainingPercentage: 0,
+        usageAllowedWithExhaustedQuota: false,
+        resetDateEpochMs: 1_800_000_000_000,
+      },
+      broken: { remainingPercentage: "x" },
+    });
+    expect(pools).toEqual([
+      {
+        poolId: "premium_interactions",
+        label: "Premium requests",
+        state: "exhausted",
+        meters: [
+          {
+            meterId: "allowance",
+            label: "Premium requests",
+            usedPercent: 100,
+            used: 300,
+            limit: 300,
+            unit: "requests",
+            resetsAt: "2027-01-15T08:00:00.000Z",
+            status: "exceeded",
+            meta: { primary: true },
+          },
+        ],
+      },
+      {
+        poolId: "chat",
+        label: "Chat",
+        description: "Unlimited",
+        state: "available",
+        meters: [
+          { meterId: "allowance", label: "Chat", used: 12, unit: "requests" },
+        ],
+      },
+    ]);
+  });
+
+  it("is pushed after setup and answered afresh by quota/status", async () => {
+    const h = harness(fixture([]));
+    h.client.quota = {
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 300,
+        usedRequests: 30,
+        remainingPercentage: 90,
+      },
+    };
+    await openV2(h);
+    await until(() => h.quota.length === 1);
+    expect(h.quota[0]).toMatchObject({
+      pools: [
+        {
+          poolId: "premium_interactions",
+          meters: [
+            {
+              usedPercent: 10,
+              _meta: { "sh.pgd.ai-leash": { primary: true } },
+            },
+          ],
+        },
+      ],
+    });
+    h.client.accountQuota = {
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 300,
+        usedRequests: 60,
+        remainingPercentage: 80,
+      },
+    };
+    const fresh = (await h.agent.request("quota/status", {} as never)) as {
+      pools: { meters: { usedPercent?: number }[] }[];
+    };
+    expect(fresh.pools[0]?.meters[0]?.usedPercent).toBe(20);
+    // a failed read answers the last snapshot
+    h.client.accountQuota = undefined;
+    expect(await h.agent.request("quota/status", {} as never)).toEqual(fresh);
     h.close();
   });
 });

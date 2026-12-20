@@ -24,6 +24,7 @@ export type {
   PlanApproval,
   PlanEntry,
   PromptPart,
+  QuotaMeter,
   QuotaPool,
   SessionHost,
   SessionSetup,
@@ -52,6 +53,7 @@ export {
   LEDGER_NOTIFICATION,
   PERMISSION_FEEDBACK_FIELD,
   PLAN_APPROVAL_FIELD,
+  QUOTA_PRIMARY_FIELD,
   type SessionSetupMeta,
   setupMeta,
 } from "./extension.js";

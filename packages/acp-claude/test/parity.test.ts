@@ -3,7 +3,7 @@ import type {
   SDKResultMessage,
   SessionMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ClaudeEngine,
   isLoginText,
@@ -11,7 +11,7 @@ import {
   resultEnd,
   toContent,
 } from "../src/engine.js";
-import { quotaPools, rateWindows } from "../src/quota.js";
+import { ClaudeQuota } from "../src/quota.js";
 import { DEFAULT_SETTINGS, parseSettings } from "../src/settings.js";
 import {
   type Fixture,
@@ -560,6 +560,11 @@ describe("turn end", () => {
 
 describe("usage limits", () => {
   it("ends a refused turn with the rate_limit error data the desktop reads", async () => {
+    // Before the window resets (a window that reset is dropped).
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-18T06:00:00Z"),
+    });
     const h = harness(quiet);
     const sessionId = await openV2(h);
     // synthetic: a rejected window (`SDKRateLimitInfo`), then the error result
@@ -613,6 +618,7 @@ describe("usage limits", () => {
       ],
     });
     h.close();
+    vi.useRealTimers();
   });
 
   it("maps results the way claude-agent-acp does", () => {
@@ -655,28 +661,122 @@ describe("usage limits", () => {
     });
   });
 
-  it("keeps each window's latest status and drops reset windows", () => {
-    let w = rateWindows(
-      new Map(),
-      {
-        status: "allowed_warning",
-        rateLimitType: "seven_day",
-        utilization: 0.81,
-        resetsAt: 2000,
-      },
-      1000,
+  it("keeps each window's latest status and drops reset windows", async () => {
+    let now = 1_000_000;
+    const q = new ClaudeQuota(
+      () => undefined,
+      () => {},
+      () => now,
     );
-    w = rateWindows(
-      w,
-      { status: "allowed", rateLimitType: "seven_day", resetsAt: 2000 },
-      1000,
-    );
-    expect(quotaPools(w)[0]?.meters[0]).toMatchObject({
+    await q.noteRateLimit({
+      status: "allowed_warning",
+      rateLimitType: "seven_day",
+      utilization: 0.81,
+      resetsAt: 2000,
+    });
+    await q.noteRateLimit({
+      status: "allowed",
+      rateLimitType: "seven_day",
+      resetsAt: 2000,
+    });
+    expect(q.snapshot()[0]?.meters[0]).toMatchObject({
       meterId: "seven_day",
       usedPercent: 81,
       status: "ok",
+      meta: { primary: true },
     });
-    expect(quotaPools(rateWindows(w, { status: "allowed" }, 3000))).toEqual([]);
+    now = 3_000_000;
+    expect(q.snapshot()).toEqual([]);
+  });
+
+  it("takes every window from unifiedWindows", async () => {
+    const q = new ClaudeQuota(
+      () => undefined,
+      () => {},
+      () => 0,
+    );
+    await q.noteRateLimit({
+      status: "allowed",
+      rateLimitType: "five_hour",
+      resetsAt: 5000,
+      unifiedWindows: {
+        five_hour: { utilization: 0.4, resetsAt: 5000, status: "allowed" },
+        seven_day: { utilization: 0.17, resetsAt: 9000 },
+        bogus: { utilization: 1 },
+      },
+    } as never);
+    const [plan] = q.snapshot();
+    expect(
+      plan?.meters.map((m) => [m.meterId, m.usedPercent, m.status]),
+    ).toEqual([
+      ["five_hour", 40, "ok"],
+      ["seven_day", 17, undefined],
+    ]);
+  });
+
+  it("reads the usage after an event and keeps the last good read", async () => {
+    let answer: unknown = {
+      rate_limits: {
+        five_hour: {
+          utilization: 12,
+          utilization_precise: 12.3,
+          resets_at: "1970-01-01T05:00:00.000Z",
+        },
+        seven_day: { utilization: 50, resets_at: null },
+        model_scoped: [
+          { display_name: "Fable", utilization: 7, resets_at: null },
+        ],
+        extra_usage: {
+          is_enabled: true,
+          monthly_limit: 5000,
+          used_credits: 1240,
+          utilization: 24.8,
+          currency: "usd",
+        },
+      },
+    };
+    const pushed: unknown[] = [];
+    const logs: string[] = [];
+    const q = new ClaudeQuota(
+      () => ({
+        usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () =>
+          answer,
+      }),
+      (l) => logs.push(l),
+      () => 0,
+    );
+    q.watch((p) => pushed.push(p));
+    await q.noteRateLimit({
+      status: "allowed",
+      rateLimitType: "five_hour",
+      resetsAt: 18000,
+    });
+    const pools = q.snapshot();
+    expect(pools.map((p) => p.poolId)).toEqual([
+      "plan",
+      "seven_day_fable",
+      "extra_usage",
+    ]);
+    expect(pools[0]?.meters).toMatchObject([
+      {
+        meterId: "five_hour",
+        usedPercent: 12.3,
+        status: "ok",
+        resetsAt: "1970-01-01T05:00:00.000Z",
+      },
+      { meterId: "seven_day", usedPercent: 50 },
+    ]);
+    expect(pools[2]?.meters[0]).toMatchObject({
+      used: 12.4,
+      limit: 50,
+      unit: "USD",
+      usedPercent: 24.8,
+    });
+    // the event's snapshot, then the read's
+    expect(pushed).toHaveLength(2);
+    answer = { rate_limits: { five_hour: "nope" } };
+    expect(await q.status()).toEqual(pools);
+    expect(logs[0]).toContain("keeping the last read");
   });
 });
 

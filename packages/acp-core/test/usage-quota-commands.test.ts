@@ -259,6 +259,67 @@ describe("quota", () => {
     c.close();
   });
 
+  it("takes the engine's own pushes and fresh reads, with meta under our namespace", async () => {
+    const engine = new FakeEngine([quiet]);
+    let push: ((p: typeof pools) => void) | undefined;
+    const fresh = [
+      {
+        poolId: "plan",
+        meta: { tier: "max" },
+        meters: [
+          {
+            meterId: "five_hour",
+            usedPercent: 12.5,
+            used: 3,
+            limit: 24,
+            unit: "requests",
+            meta: { primary: true },
+          },
+        ],
+      },
+    ];
+    Object.assign(engine, {
+      quota: true,
+      watchQuota: (l: (p: typeof pools) => void) => {
+        push = l;
+      },
+      quotaStatus: async () => fresh,
+    });
+    const c = connectV2(engine);
+    await c.init();
+    await c.agent.request("session/new", { cwd: CWD });
+    push?.(pools);
+    await until(() => c.seen.quota.length > 0);
+    expect(c.seen.quota).toEqual([{ pools }]);
+    const status = await c.agent.request("quota/status", {} as never);
+    expect(status).toEqual({
+      pools: [
+        {
+          poolId: "plan",
+          _meta: { "sh.pgd.ai-leash": { tier: "max" } },
+          meters: [
+            {
+              meterId: "five_hour",
+              usedPercent: 12.5,
+              used: 3,
+              limit: 24,
+              unit: "requests",
+              _meta: { "sh.pgd.ai-leash": { primary: true } },
+            },
+          ],
+        },
+      ],
+    });
+    // a failed read answers the last snapshot
+    Object.assign(engine, {
+      quotaStatus: async () => {
+        throw new Error("offline");
+      },
+    });
+    expect(await c.agent.request("quota/status", {} as never)).toEqual(status);
+    c.close();
+  });
+
   it("is not advertised by engines without it", async () => {
     const c = connectV2(new FakeEngine([quiet]));
     const init = await c.init();

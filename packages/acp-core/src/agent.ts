@@ -17,6 +17,7 @@ import {
   type PermissionAsk,
   type PermissionDecision,
   type PromptPart,
+  type QuotaMeter,
   type QuotaPool,
   type SessionHost,
   type SessionSetup,
@@ -615,6 +616,24 @@ function reportMeta(report: TurnReport | undefined): {
   return { _meta: { [EXT_NAMESPACE]: report } };
 }
 
+/** An engine-side `meta` as the wire's `_meta`, under our namespace. */
+function withMeta<T extends { meta?: Record<string, unknown> }>(
+  value: T,
+): Omit<T, "meta"> & { _meta?: Record<string, unknown> } {
+  const { meta, ...rest } = value;
+  return meta && Object.keys(meta).length
+    ? { ...rest, _meta: { [EXT_NAMESPACE]: meta } }
+    : rest;
+}
+
+/** Quota pools as ACP's `QuotaPool`s: each `meta` under our namespace. */
+export function quotaPoolsWire(pools: QuotaPool[]): Record<string, unknown>[] {
+  return pools.map((pool) => ({
+    ...withMeta(pool),
+    meters: pool.meters.map((m: QuotaMeter) => withMeta(m)),
+  }));
+}
+
 /** ACP v2's quota-exceeded error code (unstable `quota`). */
 export const QUOTA_EXCEEDED = -32003;
 
@@ -748,7 +767,7 @@ class Connection {
   canElicit = false;
   /** v1 only: the client takes `compaction_update`s (`session.compaction`). */
   v1Compaction = false;
-  /** The latest quota snapshot any session reported (`quota/status`). */
+  /** The latest quota snapshot the engine reported (`quota/status`). */
   quota: QuotaPool[] = [];
   private quotaSent = "";
   private peer?: Peer;
@@ -756,7 +775,9 @@ class Connection {
   constructor(
     readonly engine: Engine,
     readonly proto: Proto,
-  ) {}
+  ) {
+    engine.watchQuota?.((pools) => void this.reportQuota(pools));
+  }
 
   get(sessionId: string): LiveSession {
     const s = this.sessions.get(sessionId);
@@ -801,10 +822,24 @@ class Connection {
    */
   async reportQuota(pools: QuotaPool[]): Promise<void> {
     this.quota = pools;
-    const json = JSON.stringify(pools);
+    const wire = quotaPoolsWire(pools);
+    const json = JSON.stringify(wire);
     if (this.proto !== 2 || json === this.quotaSent || !this.peer) return;
     this.quotaSent = json;
-    await this.peer.notify("quota/status_update", { pools });
+    await this.peer.notify("quota/status_update", { pools: wire });
+  }
+
+  /**
+   * `quota/status`: the engine's fresh read when it has one (a read that
+   * fails keeps the last snapshot), else the last snapshot reported. The
+   * answer replaces the client's snapshot, so it counts as sent.
+   */
+  async quotaStatus(): Promise<{ pools: Record<string, unknown>[] }> {
+    const fresh = await this.engine.quotaStatus?.().catch(() => undefined);
+    if (fresh) this.quota = fresh;
+    const wire = quotaPoolsWire(this.quota);
+    this.quotaSent = JSON.stringify(wire);
+    return { pools: wire };
   }
 
   async setConfig(sessionId: string, configId: string, value: unknown) {
@@ -1010,7 +1045,7 @@ function v2App(engine: Engine) {
     })
     .onRequest("quota/status", async () => {
       if (!engine.quota) throw acp2.RequestError.methodNotFound("quota/status");
-      return { pools: conn.quota };
+      return (await conn.quotaStatus()) as never;
     })
     .onRequest("session/resume", async ({ params, client }) => {
       checkCwd(params.cwd);
