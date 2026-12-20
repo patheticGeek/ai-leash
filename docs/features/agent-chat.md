@@ -1090,6 +1090,17 @@ Sub-agents:
   an ACP one reconnects and resumes its agent's own session. Which agent a
   sub-agent runs on is kept in memory, so after the app restarts its
   transcript is still readable but it can't be continued.
+- Hear when their background commands end. A sub-agent that starts a
+  command with `shell` and `background: true` can finish its turn without
+  waiting for it: when the command ends, the sub-agent gets the exit
+  notice as a new turn, with its earlier context, and its reply goes to the
+  main agent as another result, headed "followed up after its background
+  command ended". A notice that arrives while the sub-agent is still
+  working waits for that turn to end, and several are handed over together.
+  One a usage limit stopped holds its notices until the main agent resumes
+  it with `message_sub_agent`, which passes them on ahead of the message.
+  If you stop the sub-agent, its notices are dropped and its commands still
+  running end without telling it.
 
 When a sub-agent is started, the `spawn_sub_agent` row says how many it
 started. Open the row to see one line per sub-agent: whether it is running,

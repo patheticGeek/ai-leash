@@ -119,9 +119,14 @@ async fn shell(
             output_byte_limit: None,
         },
     )?;
-    watch_exit(app, state, backend, &term);
+    watch_exit(app, backend, &term);
+    let when_it_ends = if term.owner_id != term.session_id {
+        "When it ends you'll get a message with its exit status and last output, even if you've finished by then, and your reply to it goes to the chat that spawned you too. So don't poll, sleep or wait for it: carry on, or finish now and say in your reply what you're waiting for."
+    } else {
+        "When it ends you'll get a message with its exit status and last output, so don't poll or wait for it: carry on, or end your turn."
+    };
     Ok(format!(
-        "Started background terminal `{id}` running `{command}`. It keeps running after this call; the user sees it above their message box and can stop it. When it ends you'll get a message with its exit status and last output, so don't poll or wait for it: carry on, or end your turn. read_terminal (id \"{id}\") shows its output so far, write_terminal sends it input, stop_terminal ends it.",
+        "Started background terminal `{id}` running `{command}`. It keeps running after this call; the user sees it above their message box and can stop it. {when_it_ends} read_terminal (id \"{id}\") shows its output so far, write_terminal sends it input, stop_terminal ends it.",
         id = term.id
     ))
 }
@@ -129,30 +134,28 @@ async fn shell(
 /// Once `term` ends, hands its exit status and last output to the chat
 /// that started it as a new turn (`Backend::deliver_background_result`),
 /// unless that chat stopped it itself or was closed (`BgTerminal::silence`).
-/// A sub-agent is a one-shot job that may have finished by then, so its
-/// terminals end quietly; it reads them with `read_terminal`.
-fn watch_exit(
-    app: &AppHandle,
-    state: &State<'_, AppState>,
-    backend: &Arc<dyn Backend>,
-    term: &Arc<BgTerminal>,
-) {
-    if state
-        .sub_agent_parents
-        .lock()
-        .unwrap()
-        .contains_key(&term.session_id)
-    {
-        return;
-    }
+/// A sub-agent's turn may have ended by then: it's woken with the notice
+/// (`sub_agent_tools::notify_sub_agent`), and its reply goes to its parent.
+fn watch_exit(app: &AppHandle, backend: &Arc<dyn Backend>, term: &Arc<BgTerminal>) {
     let (app, backend, term) = (app.clone(), backend.clone(), term.clone());
     tauri::async_runtime::spawn(async move {
         term.wait_exit(None).await;
         if term.is_quiet() {
             return;
         }
+        let notice = exit_notice(&term);
+        // A sub-agent's terminal is owned by its parent (`bg_terminals::start`).
+        if term.owner_id != term.session_id {
+            super::sub_agent_tools::notify_sub_agent(
+                &app,
+                &term.owner_id,
+                &term.session_id,
+                format!("{}\n\n{}", notice.header, notice.result),
+            );
+            return;
+        }
         backend
-            .deliver_background_result(&app, &term.session_id, exit_notice(&term))
+            .deliver_background_result(&app, &term.session_id, notice)
             .await;
     });
 }

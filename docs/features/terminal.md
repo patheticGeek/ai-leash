@@ -170,8 +170,9 @@ new turn, as when a sub-agent finishes: the transcript gets a
 `terminal_exited` entry with the command's status and the last part of its
 output, and the agent reacts to it. It doesn't need to poll. If the agent
 stopped the command itself, or the chat was cleared or deleted, nothing is
-sent; a sub-agent's commands end quietly too, since a sub-agent is a
-one-shot job. The agent can also read the output at any time with
+sent. A sub-agent is told even after its turn has ended: it's woken with
+the notice, and its reply goes to its parent chat too (see
+[sub-agents](./agent-chat.md)). The agent can also read the output at any time with
 `read_terminal` (as plain text, without colours or redrawn progress lines),
 type into the command or stop it.
 
@@ -301,8 +302,14 @@ another one.
   results use too). The native backend waits for any turn in flight
   (`chat::await_idle`), records a `terminal_exited` tool entry and runs a
   turn nobody typed; the ACP backend records the same entry and sends the
-  agent a prompt. `stop_terminal`, `backend::close` and app exit
-  `silence()` a terminal first, so it ends without a notice. The frontend
+  agent a prompt. A sub-agent's terminal (its `owner_id` is its parent)
+  goes to `sub_agent_tools::notify_sub_agent` instead: an idle sub-agent
+  runs another turn on the notice, as `message_sub_agent` does, and its
+  reply reaches the parent as a `sub_agent_result`; a running one, or one
+  a usage limit stopped, keeps it pending in `AppState::sub_agent_turns`
+  until its turn ends or its parent resumes it. `stop_terminal`,
+  `backend::close`, app exit and stopping a sub-agent `silence()` a
+  terminal first, so it ends without a notice. The frontend
   banner is `chat/components/banners/BackgroundCommandsBanner.tsx`.
 - The agent-facing tools are in `tools/terminal_tools.rs`, shared by the
   native agent and the MCP bridge. `read_terminal`'s text is

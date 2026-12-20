@@ -163,6 +163,11 @@ pub struct AppState {
     /// it with the same agent and model. In memory only: after a restart a
     /// sub-agent's transcript is still readable, but it can't be continued.
     pub sub_agent_backends: Mutex<HashMap<String, crate::tools::sub_agent_tools::SubAgentRuntime>>,
+    /// Each sub-agent's turn in flight and the background-command exit
+    /// notices waiting for it to end (`sub_agent_tools::notify_sub_agent`),
+    /// so a notice wakes an idle sub-agent but never starts a second turn
+    /// beside a running one.
+    pub sub_agent_turns: Mutex<HashMap<String, crate::tools::sub_agent_tools::SubAgentTurn>>,
     /// Window focus, the chats on screen and recent notifications — see
     /// `notifications.rs`.
     pub notifications: crate::notifications::NotificationState,

@@ -319,6 +319,7 @@ pub(crate) mod tests {
             notifications: Default::default(),
             sub_agent_parents: Mutex::new(HashMap::new()),
             sub_agent_backends: Mutex::new(HashMap::new()),
+            sub_agent_turns: Mutex::new(HashMap::new()),
             ptys: Mutex::new(HashMap::new()),
             terminals: Default::default(),
             chat_sessions: Mutex::new(HashMap::new()),

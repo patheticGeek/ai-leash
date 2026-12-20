@@ -393,6 +393,13 @@ pub(super) fn spawn_sub_agent(
             .lock()
             .unwrap()
             .insert(sub_session_id.clone(), runtime.clone());
+        state
+            .sub_agent_turns
+            .lock()
+            .unwrap()
+            .entry(sub_session_id.clone())
+            .or_default()
+            .running = true;
         run_in_background(
             app,
             session_id,
@@ -401,6 +408,7 @@ pub(super) fn spawn_sub_agent(
             prompt,
             runtime,
             link,
+            false,
         );
     }
 
@@ -425,7 +433,11 @@ pub(crate) struct SubAgentRuntime {
 /// `Backend::deliver_background_result`). It gets its own fresh cancel
 /// flag rather than sharing the parent's, so the Sub Agents tab's Stop
 /// (`cancel_prompt`) can target it alone. `link` ties it to its parent
-/// until the turn ends.
+/// until the turn ends. The caller has marked the turn running in
+/// `AppState::sub_agent_turns`; when it ends, exit notices that came in
+/// meanwhile start the next one (`end_turn`). `follow_up`: the turn reacts
+/// to such a notice, which the parent's header says.
+#[allow(clippy::too_many_arguments)]
 fn run_in_background(
     app: &AppHandle,
     parent_session_id: &str,
@@ -434,6 +446,7 @@ fn run_in_background(
     prompt: String,
     runtime: SubAgentRuntime,
     link: crate::commands::SubAgentLink,
+    follow_up: bool,
 ) {
     let app = app.clone();
     let session_id = parent_session_id.to_string();
@@ -469,7 +482,27 @@ fn run_in_background(
         // Nothing below resolves this sub-agent's root anymore — only the
         // parent's, which is handed the result next.
         drop(link);
+        // Settled before the parent hears: handing it the result waits for
+        // the parent's whole turn, in which it may message this sub-agent.
+        let stopped = cancel_flag.load(std::sync::atomic::Ordering::SeqCst);
+        end_turn(
+            &app,
+            &session_id,
+            &sub_session_id,
+            description.clone(),
+            runtime.clone(),
+            stopped,
+        );
 
+        let header = if follow_up {
+            format!(
+                "[Sub-agent \"{description}\" followed up after its background command ended (id {sub_session_id}; message_sub_agent continues it)]"
+            )
+        } else {
+            format!(
+                "[Sub-agent \"{description}\" finished (id {sub_session_id}; message_sub_agent continues it)]"
+            )
+        };
         runtime
             .parent
             .deliver_background_result(
@@ -478,14 +511,179 @@ fn run_in_background(
                 BackgroundResult {
                     tool: "sub_agent_result",
                     arguments: json!({ "sub_session_id": sub_session_id, "description": description }),
-                    header: format!(
-                        "[Sub-agent \"{description}\" finished (id {sub_session_id}; message_sub_agent continues it)]"
-                    ),
+                    header,
                     result,
                 },
             )
             .await;
     });
+}
+
+/// A sub-agent's turn in flight, and the exit notices of its background
+/// commands that came in while it ran or while it can't run (a usage limit
+/// stopped it), oldest first.
+#[derive(Default)]
+pub(crate) struct SubAgentTurn {
+    running: bool,
+    pending: Vec<String>,
+}
+
+impl SubAgentTurn {
+    /// A notice came in: returns the prompt to start a turn with now, or
+    /// keeps it for later when a turn is running or it's `limited`.
+    fn notice(&mut self, notice: String, limited: bool) -> Option<String> {
+        if self.running || limited {
+            self.pending.push(notice);
+            return None;
+        }
+        self.running = true;
+        Some(notice)
+    }
+
+    /// The turn ended: returns the prompt for the next one, from the
+    /// notices that came in meanwhile, unless there are none or it's
+    /// `limited`. `stopped` (the user's Stop) drops them.
+    fn finish(&mut self, stopped: bool, limited: bool) -> Option<String> {
+        if stopped {
+            self.pending.clear();
+        }
+        if self.pending.is_empty() || limited {
+            self.running = false;
+            return None;
+        }
+        Some(std::mem::take(&mut self.pending).join("\n\n"))
+    }
+
+    /// The parent continues it with `message`: the prompt, with the notices
+    /// it was holding first, or `None` while a turn is running.
+    fn message(&mut self, message: &str) -> Option<String> {
+        if self.running {
+            return None;
+        }
+        self.running = true;
+        let mut parts = std::mem::take(&mut self.pending);
+        parts.push(message.to_string());
+        Some(parts.join("\n\n"))
+    }
+}
+
+/// It can't take a turn on its own: a usage limit stopped it, and its
+/// parent resumes it (`message_sub_agent`), which hands it what's pending.
+fn is_limited(state: &AppState, sub_session_id: &str) -> bool {
+    db::get_pending_rate_limit(&state.db, sub_session_id).is_some()
+}
+
+/// The turn just ended, its reply about to go back. Notices that came in meanwhile start
+/// the next turn now, unless the user stopped it: then they're dropped, and
+/// its commands still running end quietly — Stop means don't keep going.
+fn end_turn(
+    app: &AppHandle,
+    parent_session_id: &str,
+    sub_session_id: &str,
+    description: String,
+    runtime: SubAgentRuntime,
+    stopped: bool,
+) {
+    let state = app.state::<AppState>();
+    if stopped {
+        for term in state.bg_terminals.for_session(sub_session_id) {
+            term.silence();
+        }
+    }
+    let limited = is_limited(&state, sub_session_id);
+    let next = state
+        .sub_agent_turns
+        .lock()
+        .unwrap()
+        .entry(sub_session_id.to_string())
+        .or_default()
+        .finish(stopped, limited);
+    if let Some(prompt) = next {
+        start_turn(
+            app,
+            parent_session_id,
+            sub_session_id,
+            description,
+            prompt,
+            runtime,
+            true,
+        );
+    }
+}
+
+/// Runs another turn of a finished sub-agent, already marked running in
+/// `AppState::sub_agent_turns`.
+fn start_turn(
+    app: &AppHandle,
+    parent_session_id: &str,
+    sub_session_id: &str,
+    description: String,
+    prompt: String,
+    runtime: SubAgentRuntime,
+    follow_up: bool,
+) {
+    let state = app.state::<AppState>();
+    let link = crate::commands::SubAgentLink::new(app, parent_session_id, sub_session_id);
+    db::record_sub_agent_resumed(&state.db, sub_session_id);
+    emit_agent_lifecycle(app, sub_session_id, parent_session_id, "running");
+    run_in_background(
+        app,
+        parent_session_id,
+        sub_session_id,
+        description,
+        prompt,
+        runtime,
+        link,
+        follow_up,
+    );
+}
+
+/// A background command sub-agent `sub_session_id` started has ended
+/// (`terminal_tools::watch_exit`), and `notice` says how. An idle sub-agent
+/// takes a turn on it now, and its reply goes to `parent_session_id` like
+/// its first result did; a running one gets it when its turn ends; one a
+/// usage limit stopped gets it when its parent resumes it. A sub-agent that
+/// was deleted, or spawned before the app restarted, isn't told.
+pub(crate) fn notify_sub_agent(
+    app: &AppHandle,
+    parent_session_id: &str,
+    sub_session_id: &str,
+    notice: String,
+) {
+    let state = app.state::<AppState>();
+    let Some(description) = db::get_conversation(&state.db, sub_session_id)
+        .map(|c| c.title.unwrap_or_else(|| "Sub-agent".into()))
+    else {
+        return;
+    };
+    let Some(runtime) = state
+        .sub_agent_backends
+        .lock()
+        .unwrap()
+        .get(sub_session_id)
+        .cloned()
+    else {
+        return;
+    };
+    let limited = is_limited(&state, sub_session_id);
+    let prompt = state
+        .sub_agent_turns
+        .lock()
+        .unwrap()
+        .entry(sub_session_id.to_string())
+        .or_default()
+        .notice(notice, limited);
+    if let Some(prompt) = prompt {
+        start_turn(
+            app,
+            parent_session_id,
+            sub_session_id,
+            description,
+            prompt,
+            runtime,
+            true,
+        );
+    }
 }
 
 /// The `message_sub_agent` tool: continues a finished sub-agent of
@@ -533,17 +731,26 @@ pub(super) fn message_sub_agent(
         .and_then(|c| c.title)
         .unwrap_or_else(|| "Sub-agent".into());
 
-    let link = crate::commands::SubAgentLink::new(app, session_id, given);
-    db::record_sub_agent_resumed(&state.db, given);
-    emit_agent_lifecycle(app, given, session_id, "running");
-    run_in_background(
+    // Exit notices it was holding (a usage limit stopped it) go ahead of
+    // the message, so it reads them first.
+    let prompt = state
+        .sub_agent_turns
+        .lock()
+        .unwrap()
+        .entry(given.to_string())
+        .or_default()
+        .message(message)
+        .ok_or_else(|| {
+            format!("Sub-agent {given} is still running. Wait for its result, then message it.")
+        })?;
+    start_turn(
         app,
         session_id,
         given,
         description.clone(),
-        message.to_string(),
+        prompt,
         runtime,
-        link,
+        false,
     );
     Ok(format!(
         "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this chat on its own when it finishes."
@@ -752,6 +959,62 @@ fn mapped_option(payload: &Value, (index, count): (usize, usize)) -> Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_idle_sub_agent_is_woken_by_an_exit_notice() {
+        let mut turn = SubAgentTurn::default();
+        assert_eq!(turn.notice("ended".into(), false), Some("ended".into()));
+        assert!(turn.running);
+        // Its reply went back and nothing else came in: idle again.
+        assert_eq!(turn.finish(false, false), None);
+        assert!(!turn.running);
+    }
+
+    #[test]
+    fn notices_during_a_turn_start_the_next_one_together() {
+        let mut turn = SubAgentTurn {
+            running: true,
+            ..Default::default()
+        };
+        assert_eq!(turn.notice("a ended".into(), false), None);
+        assert_eq!(turn.notice("b ended".into(), false), None);
+        assert_eq!(turn.finish(false, false), Some("a ended\n\nb ended".into()));
+        assert!(turn.running);
+        assert_eq!(turn.finish(false, false), None);
+    }
+
+    #[test]
+    fn stopping_a_sub_agent_drops_its_notices() {
+        let mut turn = SubAgentTurn {
+            running: true,
+            ..Default::default()
+        };
+        turn.notice("ended".into(), false);
+        assert_eq!(turn.finish(true, false), None);
+        assert!(!turn.running && turn.pending.is_empty());
+    }
+
+    #[test]
+    fn a_limited_sub_agent_holds_notices_until_its_parent_resumes_it() {
+        let mut turn = SubAgentTurn::default();
+        assert_eq!(turn.notice("ended".into(), true), None);
+        assert!(!turn.running);
+        assert_eq!(turn.message("carry on"), Some("ended\n\ncarry on".into()));
+        assert!(turn.pending.is_empty());
+        // And a turn that ends on a limit keeps what came in meanwhile.
+        turn.notice("later".into(), false);
+        assert_eq!(turn.finish(false, true), None);
+        assert_eq!(turn.pending, vec!["later".to_string()]);
+    }
+
+    #[test]
+    fn a_running_sub_agent_cant_be_messaged() {
+        let mut turn = SubAgentTurn {
+            running: true,
+            ..Default::default()
+        };
+        assert_eq!(turn.message("hi"), None);
+    }
 
     #[test]
     fn accepts_supported_effort_levels() {
