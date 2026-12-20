@@ -1087,9 +1087,8 @@ one banner sits just above the message box, as the last row of the banner
 stack: a spinner and one line, "2 sub-agents and 1 background command
 running" (naming only what runs; the command count includes commands the
 sub-agents started). Its expand button opens a tree of them. Sub-agents
-come first, each with its title cut to one line (the full text on hover),
-its status ("Paused · resumes 3:05 PM" for a paused one) and how long it
-has run. Selecting one opens its transcript in a tab, and its stop icon
+come first, each with its title cut to one line (the full text on hover)
+and how long it has run. Selecting one opens its transcript in a tab, and its stop icon
 stops it (`cancel_prompt` on its session, as the Sub Agents view does). A
 sub-agent that has background commands of its own has a chevron and shows
 them nested beneath it, expanded at first. A finished sub-agent whose

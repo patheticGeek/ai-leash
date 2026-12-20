@@ -7,7 +7,7 @@ import type * as stylex from "@stylexjs/stylex";
 import { Bot, Square, SquareTerminal } from "lucide-react";
 import type { AnimationEvent } from "react";
 import { presenceXstyle } from "../../hooks/usePresence";
-import { formatClockTime, formatDuration } from "../../lib/format";
+import { formatDuration } from "../../lib/format";
 import { type PresentNode, useRowPresence } from "./rowPresence";
 import type { RunningNode } from "./runningItems";
 
@@ -15,7 +15,7 @@ import type { RunningNode } from "./runningItems";
 // per running thing, what started something nested under it, as an Astryx
 // `TreeList` with no guide lines, so indentation and the chevron carry the
 // hierarchy. A row: its kind's icon, its name on one line (the full text on
-// hover), a paused row's resume time, how long it has run and a stop icon;
+// hover), how long it has run ("Finished" once done) and a stop icon;
 // selecting it opens it. A row with children starts expanded. Rows arrive
 // and leave with `usePresence`'s motion. `now` (epoch ms) is the caller's
 // 1s tick, so the times advance without anything here polling.
@@ -85,13 +85,6 @@ function isLeaving(nodes: PresentNode[], id: string): boolean {
 function RowEnd({ node, now }: { node: PresentNode; now: number }) {
   return (
     <HStack gap={1} vAlign="center">
-      {node.status === "paused" && (
-        <Text type="supporting" color="secondary" maxLines={1}>
-          {node.resumesAt
-            ? `Paused · resumes ${formatClockTime(node.resumesAt)}`
-            : "Paused"}
-        </Text>
-      )}
       {node.status === "done" ? (
         <Text type="supporting" color="secondary">
           Finished

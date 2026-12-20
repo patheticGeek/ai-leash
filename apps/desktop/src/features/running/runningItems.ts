@@ -6,18 +6,16 @@ import type { BgTerminalSummary } from "../../lib/tauriApi";
 // Pure, so the wording and the grouping are tested on their own
 // (`runningItems.test.ts`); `RunningTree` draws it.
 
-// One row of a running-items tree (`RunningTree`). `startedAt`/`resumesAt`
-// are epoch milliseconds.
+// One row of a running-items tree (`RunningTree`). `startedAt` is epoch
+// milliseconds.
 export interface RunningNode {
   id: string;
   kind: "sub-agent" | "command";
   label: string;
   // "done": no longer running itself, shown only because something it
   // started still is (a finished sub-agent's command).
-  status: "running" | "paused" | "done";
+  status: "running" | "done";
   startedAt: number;
-  // A paused row's resume time ("Paused · resumes 3:05 PM").
-  resumesAt?: number;
   onOpen: () => void;
   // Omitted when it can't be stopped.
   onStop?: () => void;

@@ -410,8 +410,8 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   something is a row with its children nested beneath it, expanded at
   first; a row without children has no chevron. A row is its kind's muted
   icon (`Bot` for a sub-agent, `SquareTerminal` for a command), its name
-  on one line (`Text maxLines={1}`, the full text on hover), "Paused ·
-  resumes 3:05 PM" for a paused one, its time in tabular numbers and a
+  on one line (`Text maxLines={1}`, the full text on hover), its time in
+  tabular numbers ("Finished" for one listed only for what it started) and a
   ghost stop icon; selecting it opens it (a transcript tab, an output
   tab). Rows arrive and leave with `usePresence`'s motion
   (`presenceXstyle`, the leaving rows kept by `rowPresence.ts`). Feed it
