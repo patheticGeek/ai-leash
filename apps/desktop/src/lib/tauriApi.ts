@@ -564,6 +564,13 @@ export interface BgTerminalSummary {
   ptyId: string | null;
 }
 
+// What runs under one chat (`list_running_under_chats`): its running
+// sub-agents and the background commands it or they started.
+export interface RunningUnder {
+  subAgents: number;
+  commands: number;
+}
+
 export interface ActionSummary {
   id: string;
   name: string;
@@ -1115,4 +1122,7 @@ export const api = {
   listBgTerminals: (ownerId: string) =>
     invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
   stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
+  // Keyed by chat id; only chats with something running.
+  listRunningUnderChats: () =>
+    invoke<Record<string, RunningUnder>>("list_running_under_chats"),
 };

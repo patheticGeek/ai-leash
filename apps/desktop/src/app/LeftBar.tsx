@@ -84,6 +84,7 @@ import {
 } from "../data/conversations";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectLastOpened } from "../data/projects";
+import { useRunningUnder } from "../data/runningUnder";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
@@ -434,13 +435,17 @@ function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
   );
 }
 
-// A chat row's end status: the working timer while a turn runs, otherwise
-// the last reply's age, or nothing before the first reply.
+// A chat row's end status: the working timer while a turn runs; else a
+// spinner while its sub-agents or background commands still run (its own
+// turn is over, but it isn't finished); otherwise the last reply's age, or
+// nothing before the first reply.
 function RowStatus({ conversation }: { conversation: ConversationSummary }) {
   const { active, startedAtMs } = useGenerating(conversation.id);
+  const runningUnder = useRunningUnder(conversation.id);
   if (active && startedAtMs != null) {
     return <ElapsedTime conversationId={conversation.id} />;
   }
+  if (runningUnder) return <Spinner size="sm" aria-label={runningUnder} />;
   if (conversation.lastReplyAt == null) return null;
   return <ReplyAge lastReplyAt={conversation.lastReplyAt} />;
 }
@@ -535,11 +540,18 @@ function ConversationHoverCard({
   const awaitingAnswer = useAppStore(
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
+  const runningUnder = useRunningUnder(conversation.id);
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
         {conversationLabel(conversation)}
       </Text>
+      {runningUnder && (
+        <HStack gap={1.5} vAlign="center">
+          <Spinner size="sm" aria-label="Running" />
+          <Text type="supporting">{runningUnder}</Text>
+        </HStack>
+      )}
       {(awaitingApproval || awaitingAnswer) && (
         <HStack gap={1.5} vAlign="center">
           <Icon
@@ -696,6 +708,7 @@ const ConversationRow = memo(function ConversationRow({
   const checkoutPath = conversation.worktreePath ?? conversation.projectRoot;
   const branchName = useCurrentGitBranch(checkoutPath);
   const { active, startedAtMs } = useGenerating(conversation.id);
+  const runningUnder = useRunningUnder(conversation.id);
   const workspace = conversation.worktreePath
     ? (conversation.worktreePath.split(/[\\/]/).filter(Boolean).pop() ??
       conversation.worktreePath)
@@ -705,7 +718,9 @@ const ConversationRow = memo(function ConversationRow({
   // Only while there's something to show: an empty end slot still adds a
   // row gap.
   const hasStatus =
-    (active && startedAtMs != null) || conversation.lastReplyAt != null;
+    (active && startedAtMs != null) ||
+    runningUnder !== "" ||
+    conversation.lastReplyAt != null;
   return (
     <RevealRow
       menuLabel="Conversation options"
@@ -847,6 +862,8 @@ function BoardRow({
   actions?: ReactNode;
 }) {
   const { active: generating } = useGenerating(chatId ?? "");
+  // Its sub-agents or background commands still running count as working.
+  const runningUnder = useRunningUnder(chatId);
   return (
     <SideNavItem
       label={label}
@@ -855,7 +872,9 @@ function BoardRow({
       onClick={onClick}
       actions={actions}
       endContent={
-        generating ? <Spinner size="sm" aria-label="Working" /> : undefined
+        generating || runningUnder ? (
+          <Spinner size="sm" aria-label={runningUnder || "Working"} />
+        ) : undefined
       }
     />
   );

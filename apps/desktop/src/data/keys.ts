@@ -24,6 +24,9 @@ export const qk = {
   // The agents' background terminals listed under a chat (`bg_terminals.rs`).
   bgTerminals: (ownerId: string) =>
     ["conversation", ownerId, "bg-terminals"] as const,
+  // How many sub-agents and background commands run under each chat
+  // (`data/runningUnder.ts`), for the sidebar.
+  runningUnderChats: ["running-under-chats"] as const,
   // What the conversation's live ACP connection offers — see
   // `src/data/acpSessionOptions.ts`.
   acpSessionOptions: (sessionId: string) =>

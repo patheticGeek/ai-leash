@@ -1097,8 +1097,9 @@ of the spinner. Recording or clearing a sub-agent's limit refetches the
 list (`rate_limit::publish` emits `agent://lifecycle` for its parent). Selecting one opens its transcript in a tab, and its stop icon
 stops it (`cancel_prompt` on its session, as the Sub Agents view does). A
 sub-agent that has background commands of its own has a chevron and shows
-them nested beneath it, expanded at first. A finished sub-agent whose
-command still runs stays listed, as "Finished", until the command ends.
+them nested beneath it, expanded at first. A sub-agent whose own turn is
+over but whose command still runs stays listed as "Waiting" (it isn't
+finished while what it started runs), until the command ends.
 Then the chat's own background commands, as in [the terminal
 guide](./terminal.md). Rows arrive and leave with a short motion, and so do
 the expanded list and the banner itself; the banner is gone as soon as

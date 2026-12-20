@@ -13,10 +13,10 @@ export interface RunningNode {
   kind: "sub-agent" | "command";
   label: string;
   // "limited": stopped on a usage limit that resets at `resetsAt` (epoch
-  // ms), until it is continued. "done": no longer running itself, shown
-  // only because something it started still is (a finished sub-agent's
-  // command).
-  status: "running" | "limited" | "done";
+  // ms), until it is continued. "waiting": its own turn is over but
+  // something it started still runs (a finished sub-agent's command), so
+  // it isn't finished yet.
+  status: "running" | "limited" | "waiting";
   startedAt: number;
   resetsAt?: number;
   onOpen: () => void;
@@ -27,7 +27,7 @@ export interface RunningNode {
 
 export interface RunningGroup {
   agent: SubAgentTask;
-  // "done" when it is listed only for a command of its that still runs.
+  // "waiting" when it is listed only for a command of its that still runs.
   status: RunningNode["status"];
   commands: BgTerminalSummary[];
 }
@@ -49,7 +49,7 @@ export interface RunningCounts {
 
 function agentStatus(a: SubAgentTask): RunningNode["status"] {
   if (a.status === "running") return "running";
-  return a.rateLimitResetAt != null ? "limited" : "done";
+  return a.rateLimitResetAt != null ? "limited" : "waiting";
 }
 
 // Groups `sessionId`'s running (or rate-limited) sub-agents and running
@@ -66,7 +66,7 @@ export function groupRunning(
   const groups = new Map<string, RunningGroup>();
   for (const agent of subAgents) {
     const status = agentStatus(agent);
-    if (status !== "done") {
+    if (status !== "waiting") {
       groups.set(agent.subSessionId, { agent, status, commands: [] });
     }
   }
@@ -82,7 +82,7 @@ export function groupRunning(
     }
     let group = groups.get(agent.subSessionId);
     if (!group) {
-      group = { agent, status: "done", commands: [] };
+      group = { agent, status: "waiting", commands: [] };
       groups.set(agent.subSessionId, group);
     }
     group.commands.push(t);

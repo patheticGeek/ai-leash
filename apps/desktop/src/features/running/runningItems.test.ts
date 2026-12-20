@@ -105,7 +105,7 @@ describe("groupRunning", () => {
       [term("t1", "a", 1)],
     );
     expect(r.agents).toHaveLength(1);
-    expect(r.agents[0].status).toBe("done");
+    expect(r.agents[0].status).toBe("waiting");
     expect(r.agents[0].commands.map((t) => t.id)).toEqual(["t1"]);
     expect(r.counts).toEqual({ subAgents: 0, limited: 0, commands: 1 });
   });

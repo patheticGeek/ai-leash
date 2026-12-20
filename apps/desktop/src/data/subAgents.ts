@@ -90,6 +90,7 @@ export function useSubAgentsListener() {
       void queryClient.invalidateQueries({
         queryKey: qk.subAgents(payload.ownerId),
       });
+      void queryClient.invalidateQueries({ queryKey: qk.runningUnderChats });
     },
   );
   useTauriEvent<{ conversationId: string; reason: string }>(

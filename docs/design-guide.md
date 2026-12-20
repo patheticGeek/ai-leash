@@ -174,7 +174,9 @@ Ordered: when two conflict, the earlier one wins.
   the row's wrapper and the theme colours the button inside it. Don't add
   more per-row colours; a change to every row goes through the theme.
 - A chat row's end shows its status, one at a time: the blue working timer
-  while a turn runs, otherwise how long ago the agent last replied (`5m`,
+  while a turn runs; a small `Spinner` while only its sub-agents or
+  background commands still run (its hover card names them); otherwise how
+  long ago the agent last replied (`5m`,
   `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in the
   muted tone. It always sits at the row's right edge: in the flat layout
   the title takes the line's spare width, so a short title doesn't pull it
@@ -412,7 +414,7 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   icon (`Bot` for a sub-agent, `SquareTerminal` for a command), its name
   on one line (`Text maxLines={1}`, the full text on hover), its time in
   tabular numbers ("Rate limited · resets 3:05 PM" for one stopped on a
-  usage limit, "Finished" for one listed only for what it started) and a
+  usage limit, "Waiting" for one whose own turn is over while what it started runs) and a
   ghost stop icon; selecting it opens it (a transcript tab, an output
   tab). Rows arrive and leave with `usePresence`'s motion
   (`presenceXstyle`, the leaving rows kept by `rowPresence.ts`). Feed it

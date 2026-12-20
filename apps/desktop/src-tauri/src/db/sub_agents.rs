@@ -179,6 +179,22 @@ pub fn list_sub_agents_for_parent(
     items
 }
 
+/// How many sub-agents are running under each conversation that has any,
+/// for the sidebar's "still working" status (`list_running_under_chats`).
+pub fn running_sub_agent_counts(db: &Db) -> Vec<(String, usize)> {
+    let conn = db.reader();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT owner_conversation_id, COUNT(*) FROM conversations \
+         WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_conversation_id IS NOT NULL \
+         GROUP BY owner_conversation_id",
+    ) else {
+        return vec![];
+    };
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as usize)))
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+}
+
 /// The conversation that spawned sub-agent `id` — `None` if `id` isn't a
 /// sub-agent.
 pub fn sub_agent_parent(db: &Db, id: &str) -> Option<String> {
@@ -367,6 +383,19 @@ mod tests {
 
         assert_eq!(list_sub_agents_for_parent(&db, "/proj-a", 50).len(), 1);
         assert_eq!(list_sub_agents_for_parent(&db, "/proj-b", 50).len(), 1);
+    }
+
+    #[test]
+    fn running_sub_agents_are_counted_per_owner() {
+        let db = temp_db();
+        record_sub_agent_started(&db, "a1", "chat-a", "t", "m", None);
+        record_sub_agent_started(&db, "a2", "chat-a", "t", "m", None);
+        record_sub_agent_started(&db, "b1", "chat-b", "t", "m", None);
+        record_sub_agent_finished(&db, "b1", "done");
+        assert_eq!(
+            running_sub_agent_counts(&db),
+            vec![("chat-a".to_string(), 2)]
+        );
     }
 
     #[test]

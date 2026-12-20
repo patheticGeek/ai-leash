@@ -215,6 +215,7 @@ pub fn run() {
             chat::clear_conversation,
             chat::usage::get_context_usage,
             chat::history::list_sub_agents,
+            chat::history::list_running_under_chats,
             chat::history::delete_sub_agent,
             chat::history::list_conversations,
             chat::history::list_projects,

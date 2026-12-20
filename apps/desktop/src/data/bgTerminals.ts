@@ -44,6 +44,7 @@ export function useBgTerminalsListener() {
       void queryClient.invalidateQueries({
         queryKey: qk.bgTerminals(payload.ownerId),
       });
+      void queryClient.invalidateQueries({ queryKey: qk.runningUnderChats });
     },
   );
   useTauriEvent<{ conversationId: string; reason: string }>(

@@ -16,7 +16,8 @@ import type { RunningNode } from "./runningItems";
 // `TreeList` with no guide lines, so indentation and the chevron carry the
 // hierarchy. A row: its kind's icon, its name on one line (the full text on
 // hover), how long it has run ("Rate limited · resets 3:05 PM" for one
-// stopped on a usage limit, "Finished" once done) and a stop icon;
+// stopped on a usage limit, "Waiting" when only what it started still runs)
+// and a stop icon;
 // selecting it opens it. A row with children starts expanded. Rows arrive
 // and leave with `usePresence`'s motion. `now` (epoch ms) is the caller's
 // 1s tick, so the times advance without anything here polling.
@@ -93,9 +94,9 @@ function RowEnd({ node, now }: { node: PresentNode; now: number }) {
             : "Rate limited"}
         </Text>
       )}
-      {node.status === "done" && (
+      {node.status === "waiting" && (
         <Text type="supporting" color="secondary">
-          Finished
+          Waiting
         </Text>
       )}
       {node.status === "running" && (
