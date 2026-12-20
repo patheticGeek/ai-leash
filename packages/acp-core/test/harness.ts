@@ -37,6 +37,8 @@ export interface ClientOptions {
   ) => PermissionAnswer | Promise<PermissionAnswer>;
   /** Advertise form elicitation and answer each form with this. */
   elicit?: (req: Record<string, unknown>) => Record<string, unknown>;
+  /** v1: advertise `session.compaction`. */
+  compaction?: boolean;
 }
 
 const LEDGER = "_sh.pgd.ai-leash/ledger";
@@ -127,7 +129,9 @@ export function connectV1(engine: Engine, opts: ClientOptions = {}) {
   const init = () =>
     conn.agent.request("initialize", {
       protocolVersion: 1,
-      clientCapabilities: {},
+      clientCapabilities: opts.compaction
+        ? { session: { compaction: {} } }
+        : {},
       clientInfo: { name: "test-client", version: "0.0.0" },
     });
   return { agent: conn.agent, seen, init, close: () => conn.close() };
