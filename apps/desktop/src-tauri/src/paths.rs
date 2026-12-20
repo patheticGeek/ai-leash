@@ -2,8 +2,12 @@
 //! `context.rs` each used to hand-roll `dirs::config_dir().join("ai-leash")`
 //! plus their own dev/release filename split — one of the three (`context.rs`)
 //! quietly missed the split, so a `cargo tauri dev` build and an installed
-//! release build shared the same global memory/skills files. Route any new
-//! global (not per-project) persistence through here instead.
+//! release build shared the same global memory files. Route any new global
+//! (not per-project) persistence through here instead.
+//!
+//! Skills and agent profiles are the exception: they follow the shared
+//! `.agents/` convention other agents read too (`AGENTS_DIR`), so they live
+//! in the project and in `~/.agents/`, never dev/release split.
 
 use std::path::{Path, PathBuf};
 
@@ -74,6 +78,17 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325, |hash, b| {
         (hash ^ u64::from(*b)).wrapping_mul(0x100000001b3)
     })
+}
+
+/// The folder skills (`skills/<name>/SKILL.md`, agentskills.io) and agent
+/// profiles (`agents/<name>.md`) live in: `<project>/.agents/` for a
+/// project's, `~/.agents/` (`user_agents_dir`) for the user's own.
+pub const AGENTS_DIR: &str = ".agents";
+
+/// `~/.agents`, the user-level counterpart of a project's `.agents/`.
+/// `None` if the home folder can't be resolved.
+pub fn user_agents_dir() -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join(AGENTS_DIR))
 }
 
 /// The OS keychain service secrets are stored under — `ai-leash.dev` in

@@ -61,8 +61,11 @@ describe("models and effort", () => {
     expect(ad.methods).toContain("_sh.pgd.ai-leash/config/preview");
 
     const res = await h.agent.request("session/options", { cwd: CWD });
-    const [level, model, ...rest] = opts(res);
+    const [level, agent, model, ...rest] = opts(res);
     expect(level?.configId).toBe("permission-level");
+    // the agent profiles' option: Default and Planner without any
+    expect(agent?.configId).toBe("agent");
+    expect(agent?.options.map((o) => o.value)).toEqual(["default", "planner"]);
     expect(model?.configId).toBe("model");
     expect(model?.category).toBe("model");
     // `auto` is what the runtime starts on when no model is given (recorded)
@@ -77,9 +80,9 @@ describe("models and effort", () => {
       effort: "available",
       efforts: ["low", "high", "max"],
     });
-    // auto's effort is unknown: no effort picker rather than a guess; the
-    // agent mode follows
-    expect(rest.map((o) => o.configId)).toEqual(["agent-mode"]);
+    // auto's effort is unknown: no effort picker rather than a guess; no
+    // agent mode without Autopilot (Planner is plan mode)
+    expect(rest.map((o) => o.configId)).toEqual([]);
     // no session was made to answer it
     expect(h.client.created).toHaveLength(0);
     h.close();
@@ -188,9 +191,9 @@ describe("models and effort", () => {
     // the SDK resets effort to the model's default on a switch (probed)
     expect(opts(a).map((o) => [o.configId, o.currentValue])).toEqual([
       ["permission-level", "ask-first"],
+      ["agent", "default"],
       ["model", "kimi-k3.1-pro"],
       ["effort", "high"],
-      ["agent-mode", "interactive"],
     ]);
     const effortOf = (r: { configOptions?: unknown }) =>
       opts(r).find((o) => o.configId === "effort")?.currentValue;
@@ -203,8 +206,8 @@ describe("models and effort", () => {
     const d = await set("model", "claude-haiku-4.5");
     expect(opts(d).map((o) => o.configId)).toEqual([
       "permission-level",
+      "agent",
       "model",
-      "agent-mode",
     ]);
     expect(s?.modelCalls).toEqual([
       { model: "kimi-k3.1-pro" },
@@ -1342,7 +1345,7 @@ describe("to-do list in the session database", () => {
 });
 
 describe("agent modes", () => {
-  it("offers Agent and Plan, sets them with rpc.mode.set, and follows Copilot's own switch", async () => {
+  it("plans as Planner with rpc.mode.set, and follows Copilot's own switch", async () => {
     const h = harness(
       fixture([
         [
@@ -1367,19 +1370,16 @@ describe("agent modes", () => {
         h.agent.request("session/new", {
           cwd: CWD,
           configOptions: [
-            { configId: "agent-mode", type: "id", value: "plan" },
+            { configId: "agent", type: "id", value: "planner" },
           ] as never,
         }),
       )
       .then((r) => {
-        const mode = opts(r).find((o) => o.configId === "agent-mode");
-        expect(mode?.category).toBe("mode");
-        // autopilot only with --autopilot=on
-        expect(mode?.options.map((o) => o.value)).toEqual([
-          "interactive",
-          "plan",
-        ]);
-        expect(mode?.currentValue).toBe("plan");
+        // autopilot only with --autopilot=on: no agent-mode option
+        expect(opts(r).some((o) => o.configId === "agent-mode")).toBe(false);
+        expect(opts(r).find((o) => o.configId === "agent")?.currentValue).toBe(
+          "planner",
+        );
         return r.sessionId;
       });
     expect(h.client.sessions[0]?.agentModes).toEqual(["plan"]);
@@ -1387,9 +1387,9 @@ describe("agent modes", () => {
     const update = turn.find((u) => u.sessionUpdate === "config_option_update");
     expect(
       opts((update ?? {}) as { configOptions?: unknown }).find(
-        (o) => o.configId === "agent-mode",
+        (o) => o.configId === "agent",
       )?.currentValue,
-    ).toBe("interactive");
+    ).toBe("default");
     await expect(
       h.agent.request("session/set_config_option", {
         sessionId,
@@ -1397,7 +1397,7 @@ describe("agent modes", () => {
         type: "id",
         value: "autopilot",
       } as never),
-    ).rejects.toThrow(/No agent mode autopilot/);
+    ).rejects.toThrow(/Unknown config option/);
     h.close();
   });
 });

@@ -357,9 +357,20 @@ pub(super) async fn drive(
             } else {
                 Vec::new()
             };
+            // The agent profiles, for an agent that offers them (our
+            // `profiles` setup field). Read at every connect, so an edited
+            // profile applies from the next one.
+            let profiles =
+                if extension::reads_setup_field(init.capabilities.meta.as_ref(), "profiles") {
+                    crate::profiles::list_profiles(chat.has_project().then_some(cwd.as_path()))
+                } else {
+                    Vec::new()
+                };
+            let profile_names: Vec<&str> = profiles.iter().map(|p| p.name.as_str()).collect();
             let setup_meta = extension::setup_meta(
                 system_prompt.as_ref().is_some_and(|p| p.with_instructions),
                 &provides,
+                &profiles,
             );
             let mcp_debug = mcp_servers_debug(&mcp_servers);
             let mcp_servers = mcp_servers_v2(&mcp_servers);
@@ -395,6 +406,7 @@ pub(super) async fn drive(
                         "mcpServers": mcp_debug,
                         "systemPrompt": system_prompt.as_ref().map(SetupPrompt::debug),
                         "clientProvides": provides,
+                        "profiles": profile_names,
                     }),
                 );
                 *our_session.lock().unwrap() = Some(stored_id.as_str().to_string());
@@ -439,7 +451,15 @@ pub(super) async fn drive(
                 }
             } else {
                 let initial = if session_caps.options.is_some() {
-                    pre_session_picks(&app, &session_id, &connection, &cwd, &picks).await
+                    pre_session_picks(
+                        &app,
+                        &session_id,
+                        &connection,
+                        &cwd,
+                        setup_meta.clone(),
+                        &picks,
+                    )
+                    .await
                 } else {
                     Vec::new()
                 };
@@ -467,6 +487,7 @@ pub(super) async fn drive(
                         "configOptions": initial,
                         "systemPrompt": system_prompt.as_ref().map(SetupPrompt::debug),
                         "clientProvides": provides,
+                        "profiles": profile_names,
                     }),
                 );
                 let response = match connection
@@ -802,16 +823,19 @@ async fn wait_for_own_turn(
 /// offer, without creating one. Published to the chat bar right away, and
 /// the remembered picks it can take as they are become the new session's
 /// initial `configOptions`. A failure here just means no initial options.
+/// `meta` is the setup `_meta` the session will get, so options that depend
+/// on it (the agent profiles) are listed as the session will have them.
 async fn pre_session_picks(
     app: &tauri::AppHandle,
     session_id: &str,
     connection: &ConnectionTo<Agent>,
     cwd: &std::path::Path,
+    meta: Option<v2::Meta>,
     picks: &[(ConfigKind, String)],
 ) -> Vec<(String, String)> {
     emit_acp_debug(app, session_id, "sent", "session/options", json!({}));
     match connection
-        .send_request(v2::SessionOptionsRequest::new(cwd.to_path_buf()))
+        .send_request(v2::SessionOptionsRequest::new(cwd.to_path_buf()).meta(meta))
         .block_task()
         .await
     {
@@ -1130,6 +1154,7 @@ mod tests {
             .meta(extension::setup_meta(
                 with.with_instructions,
                 &["subAgents"],
+                &[],
             ));
         let value = serde_json::to_value(&request).unwrap();
         assert_eq!(

@@ -581,8 +581,11 @@ noted; the full comparison is in
   session runs, rather than a guess.
 - **Permission levels** as the `mode` picker: Ask first, Auto-review (a
   safety check approves what it judges low-risk and asks you about the
-  rest) and Full access. Copilot's own Agent and Plan modes are a second
-  option (`agent-mode`), which the chat bar doesn't show yet.
+  rest) and Full access. Copilot's Plan mode is the built-in **Planner**
+  of the `agent` option (see [Agent
+  profiles](./context-and-memory.md#agent-profiles-who-the-agent-is)),
+  and with `--autopilot=on` Agent and Autopilot are a second option
+  (`agent-mode`). The chat bar shows neither yet.
 - **Questions** as form questions (`elicitation/create`), **plans** as
   `plan_update` plus an approval (a rejection sends your feedback as
   `ExitPlanModeResult.feedback`), **compaction**, **sub-agents** as
@@ -654,15 +657,18 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 `claude-agent-acp` is in `docs/research/claude-adapter-parity.md`):
 
 - **Options before the session**: model, effort, permission level and
-  agent mode answer `session/options`, from a Claude Code query that never
+  agent profile answer `session/options`, from a Claude Code query that never
   sends a message (no session, transcript or hooks). A model without auto
   mode can't take Auto-review: switching to one moves the chat to Ask
   first, with a notice.
 - **Permission levels** as the `mode` picker: Ask first (Claude Code's
   `default`), Auto-review (`auto`, Claude Code's classifier) and Full
-  access (`bypassPermissions`, only ever launched when you pick it). Plan
-  is the second option (`agent-mode`), which the chat bar doesn't show
-  yet; after a plan is approved, the chosen level applies again.
+  access (`bypassPermissions`, only ever launched when you pick it).
+  Claude Code's `plan` mode is the built-in **Planner** of the `agent`
+  option (see [Agent
+  profiles](./context-and-memory.md#agent-profiles-who-the-agent-is)),
+  which the chat bar doesn't show yet; after a plan is approved, the
+  chosen level and the profile from before Planner apply again.
 - **Permission questions** with real titles and diffs; "always allow"
   is remembered for the chat only, never written to Claude Code's
   settings files.

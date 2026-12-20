@@ -67,11 +67,25 @@ work there.
 - `session/list`, resume, the standard `session/fork`, and AI Leash's
   history extension (fork points by message).
 - Model, effort, permission level (Ask first / Auto-review / Full access)
-  and agent mode (Agent / Plan) as config options, available before the
+  and agent profile (`agent`: Default / Planner / the client's profiles)
+  as config options, available before the
   first session through `session/options`. Discovery runs a query that
   never sends a message: no session or transcript is created, and no
   settings files (so no hooks) are loaded.
 - Claude Code's slash commands, minus the ones that don't work over ACP.
+- Agent profiles, the client's (our `profiles` setup field, read from
+  `.agents/agents/*.md` by AI Leash), as acp-core's `agent` option. The
+  selected profile's instructions join the system prompt's append, its
+  `tools` become Claude Code's built-in tool set (`tools`; MCP tools stay)
+  and its disallowed tools join `disallowedTools`; its model (when Claude
+  Code's list has it) and effort apply too. Planner is Claude Code's
+  `plan` permission mode, on top of the profile it was picked from (or a
+  client profile named `planner`). Plan mode, model and effort switch
+  live; a new profile restarts the query on the same session (Claude
+  re-reads the append, keeping the history), after the turn when one is
+  running. Profiles with a description are also Claude's own sub-agents
+  (`agents`), unless the client's sub-agents replace its `Agent` tool.
+  Claude Code's own agent files never load (`settingSources: []`).
 
 The system prompt is Claude Code's own (`claude_code` preset) plus the
 client's append, rendered fresh on every start (`snapshot: false`), so a

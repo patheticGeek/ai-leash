@@ -1,4 +1,5 @@
 import type { PermissionLevel } from "./permission-levels.js";
+import type { AgentProfile, ProfileSelection } from "./profiles.js";
 
 /**
  * Thrown by an engine when the client asked for something it can't do (an
@@ -68,6 +69,14 @@ export interface Engine {
    * as `quota/status_update` to v2 clients.
    */
   readonly quota?: boolean;
+  /**
+   * Whether the engine applies agent profiles (`profiles.ts`): acp-core then
+   * advertises our `profiles` setup field and offers the `agent` config
+   * option (Default, the built-in Planner on the vendor's plan mode, and
+   * the client's profiles), and the engine gets `SessionSetup.profiles`
+   * and `profile` and implements `EngineSession.setProfile`.
+   */
+  readonly profiles?: boolean;
   /** Release the SDK (called when the process shuts down). */
   dispose?(): Promise<void>;
 }
@@ -203,6 +212,17 @@ export interface SessionSetup {
    * before its first prompt. Never re-run.
    */
   seedHistory?: HistoryEntry[];
+  /**
+   * The client's agent profiles (our extension's `profiles`), for engines
+   * with `Engine.profiles`. Engines may offer them to the vendor as
+   * sub-agents too, but never load the vendor's own agent files.
+   */
+  profiles?: AgentProfile[];
+  /**
+   * The profile the session starts with (engines with `Engine.profiles`).
+   * Omitted: Default.
+   */
+  profile?: ProfileSelection;
 }
 
 export type McpServerSpec =
@@ -246,6 +266,13 @@ export interface SessionHost {
    * `config_option_update` snapshot.
    */
   permissionLevelChanged(level: PermissionLevel): void;
+  /**
+   * The vendor entered or left plan mode on its own (the model asked to
+   * plan, a slash command, an approved plan): the `agent` option follows,
+   * showing Planner while it plans. Leaving goes back to the profile the
+   * session had before, which acp-core then applies with `setProfile`.
+   */
+  planModeChanged(planning: boolean): void;
 }
 
 /**
@@ -297,6 +324,12 @@ export interface EngineSession {
    * or value; the client then gets an invalid-params error.
    */
   setConfigOption?(id: string, value: string): Promise<void>;
+  /**
+   * Switch to another profile mid-session (engines with `Engine.profiles`).
+   * Applying an unchanged selection is a no-op. Throws when the vendor
+   * can't switch now; the client then gets the error.
+   */
+  setProfile?(selection: ProfileSelection): Promise<void>;
   close(): Promise<void>;
 }
 

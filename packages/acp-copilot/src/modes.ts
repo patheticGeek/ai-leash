@@ -2,14 +2,18 @@ import type { ConfigSelect } from "@ai-leash/acp-core";
 
 /**
  * Copilot's agent modes (`SessionMode`: `interactive | plan | autopilot`,
- * set with `rpc.mode.set`, probed in `copilot-config.md`) as a config
- * option, next to the permission level. The same three choices
- * `copilot --acp` offers as its modes (Agent, Plan, Autopilot). Autopilot
- * is only offered when the `--autopilot` setting is on.
+ * set with `rpc.mode.set`, probed in `copilot-config.md`). `plan` is
+ * acp-core's built-in Planner (the `agent` option), not a mode of its own
+ * here. Autopilot is offered as its own option only when the `--autopilot`
+ * setting is on (or Copilot put the session in it).
  */
 export const AGENT_MODE_CONFIG_ID = "agent-mode";
 
-export type AgentMode = "interactive" | "plan" | "autopilot";
+/** What `rpc.mode.get`/`set` and `session.mode_changed` speak. */
+export type CopilotMode = "interactive" | "plan" | "autopilot";
+
+/** The modes outside plan mode, which this option picks between. */
+export type AgentMode = "interactive" | "autopilot";
 
 const MODES: { value: AgentMode; name: string; description: string }[] = [
   {
@@ -19,45 +23,31 @@ const MODES: { value: AgentMode; name: string; description: string }[] = [
       "Works on your request, asking before actions that need approval",
   },
   {
-    value: "plan",
-    name: "Plan",
-    description: "Writes a plan for you to approve before changing anything",
-  },
-  {
     value: "autopilot",
     name: "Autopilot",
     description: "Keeps going until the task is done",
   },
 ];
 
-export function agentModes(autopilot: boolean): AgentMode[] {
-  return MODES.map((m) => m.value).filter(
-    (m) => autopilot || m !== "autopilot",
-  );
-}
-
 export function isAgentMode(
   value: string,
   autopilot: boolean,
 ): value is AgentMode {
-  return (agentModes(autopilot) as string[]).includes(value);
+  return value === "interactive" || (autopilot && value === "autopilot");
 }
 
+/** The option, or none when there is nothing to pick (Autopilot off). */
 export function agentModeOption(
   current: AgentMode,
   autopilot: boolean,
-): ConfigSelect {
-  const offered = agentModes(autopilot);
+): ConfigSelect | undefined {
+  if (!autopilot) return undefined;
   return {
     id: AGENT_MODE_CONFIG_ID,
     name: "Agent mode",
     description: "How Copilot works through a request",
     category: "mode",
     currentValue: current,
-    options: MODES.filter((m) => offered.includes(m.value)).map((m) => ({
-      value: m.value,
-      name: m.name,
-      description: m.description,
-    })),
+    options: MODES.map((m) => ({ ...m })),
   };
 }

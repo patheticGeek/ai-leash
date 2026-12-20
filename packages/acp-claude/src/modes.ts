@@ -1,4 +1,4 @@
-import type { ConfigSelect, PermissionLevel } from "@ai-leash/acp-core";
+import type { PermissionLevel } from "@ai-leash/acp-core";
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 
 /**
@@ -15,47 +15,13 @@ export const CLAUDE_MODE = {
 } as const satisfies Record<PermissionLevel, PermissionMode>;
 
 /**
- * The agent mode next to the permission level: Claude Code's `plan`
- * permission mode, as Copilot's adapter offers its own Plan mode
- * (`agent-mode`, the same ids). Claude has no autopilot.
+ * The permission mode a session runs in, for its level and whether it plans
+ * first: Claude Code's `plan` mode is acp-core's built-in Planner (the
+ * `agent` option), not an option of its own.
  */
-export const AGENT_MODE_CONFIG_ID = "agent-mode";
-
-export type AgentMode = "agent" | "plan";
-
-const MODES: { value: AgentMode; name: string; description: string }[] = [
-  {
-    value: "agent",
-    name: "Agent",
-    description:
-      "Works on your request, asking before actions that need approval",
-  },
-  {
-    value: "plan",
-    name: "Plan",
-    description: "Writes a plan for you to approve before changing anything",
-  },
-];
-
-export function isAgentMode(value: string): value is AgentMode {
-  return MODES.some((m) => m.value === value);
-}
-
-export function agentModeOption(current: AgentMode): ConfigSelect {
-  return {
-    id: AGENT_MODE_CONFIG_ID,
-    name: "Agent mode",
-    description: "How Claude works through a request",
-    category: "mode",
-    currentValue: current,
-    options: MODES.map((m) => ({ ...m })),
-  };
-}
-
-/** The permission mode a session runs in, for its level and agent mode. */
 export function permissionMode(
   level: PermissionLevel,
-  mode: AgentMode,
+  planning: boolean,
 ): PermissionMode {
-  return mode === "plan" ? "plan" : CLAUDE_MODE[level];
+  return planning ? "plan" : CLAUDE_MODE[level];
 }

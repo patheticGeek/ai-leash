@@ -70,11 +70,17 @@ export const PERMISSION_FEEDBACK_FIELD = "feedback";
  * - `seedHistory: HistoryEntry[]` (experimental, `session/new` only):
  *   history to import before the first prompt. Tool calls in it are never
  *   re-run.
+ * - `profiles: AgentProfile[]`: the client's agent profiles (`profiles.ts`),
+ *   offered as the `agent` config option. Sent on `session/new`,
+ *   `session/resume` and `session/fork` alike; also read on
+ *   `session/options` and `config/preview`, so their `agent` option lists
+ *   them.
  */
 export interface SessionSetupMeta {
   systemPromptIncludes?: string[];
   clientProvides?: string[];
   seedHistory?: unknown[];
+  profiles?: unknown[];
 }
 
 /** What an agent built on acp-core advertises under `capabilities._meta`. */
@@ -94,6 +100,8 @@ export function extensionAdvertisement(
     history?: boolean;
     /** The engine takes `seedHistory` (defaults to `history`). */
     seeds?: boolean;
+    /** The engine applies agent profiles (`Engine.profiles`). */
+    profiles?: boolean;
   } = {},
 ): Record<string, unknown> {
   const ad: ExtensionAdvertisement = {
@@ -109,6 +117,7 @@ export function extensionAdvertisement(
       "systemPromptIncludes",
       "clientProvides",
       ...((features.seeds ?? features.history) ? ["seedHistory"] : []),
+      ...(features.profiles ? ["profiles"] : []),
     ],
   };
   return { [EXT_NAMESPACE]: ad };
@@ -137,6 +146,7 @@ export function setupMeta(
         }
       : {}),
     ...(Array.isArray(o.seedHistory) ? { seedHistory: o.seedHistory } : {}),
+    ...(Array.isArray(o.profiles) ? { profiles: o.profiles } : {}),
   };
 }
 

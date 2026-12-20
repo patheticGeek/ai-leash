@@ -444,6 +444,8 @@ export async function openV2(
     messaging?: boolean;
     picks?: Record<string, string>;
     mcpServers?: unknown[];
+    /** The client's agent profiles (our `profiles` setup field). */
+    profiles?: unknown[];
   } = {},
 ): Promise<string> {
   await h.agent.request("initialize", {
@@ -470,10 +472,11 @@ export async function openV2(
           },
         }
       : {}),
-    ...(setup.includes || setup.subAgents || setup.messaging
+    ...(setup.includes || setup.subAgents || setup.messaging || setup.profiles
       ? {
           _meta: {
             "sh.pgd.ai-leash": {
+              ...(setup.profiles ? { profiles: setup.profiles } : {}),
               ...(setup.includes
                 ? { systemPromptIncludes: ["projectInstructions"] }
                 : {}),

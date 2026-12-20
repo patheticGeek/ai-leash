@@ -1,8 +1,9 @@
-# Instructions, memory, and skills
+# Instructions, memory, skills, and agent profiles
 
 AI Leash can give the agent useful context beyond the conversation itself. You
 can provide standing instructions for a project, let the agent remember
-important details, and give it reusable skills for specialized kinds of work.
+important details, give it reusable skills for specialized kinds of work, and
+describe the roles it can take on as agent profiles.
 Together, these features help the agent behave consistently and spend less
 time rediscovering how you work.
 
@@ -90,10 +91,10 @@ and says nothing about the others:
   worktree of its own or the main checkout, and that it has no role on the
   board.
 
-A chat without a project gets your global `AGENTS.md`, global memory and
-global skills, and nothing from the folder it runs in: the home folder
-isn't a project, so no `AGENTS.md`, project memory or `.skills` there is
-read, and its Actions and board tools are left out (asked for anyway, they
+A chat without a project gets your global `AGENTS.md`, global memory,
+global skills and global agent profiles, and nothing from the folder it runs in: the home folder
+isn't a project, so no `AGENTS.md`, project memory, `.agents/skills` or
+`.agents/agents` there is read, and its Actions and board tools are left out (asked for anyway, they
 say the chat has no project). The memory tools take only the `global`
 scope. The new-thread screen's **The agent starts with** row lists the
 same. In code, `ChatContext::has_project` (false when the row's
@@ -142,6 +143,14 @@ adapters then turn off:
   the dynamic workflows (sub-agents); `send_inbox` and `read_inbox`
   (messaging). Copilot echoes the change back as a "Disabled tools: …"
   info, which the adapter drops.
+
+It also carries `profiles`, the [agent
+profiles](#agent-profiles-who-the-agent-is), when the agent lists that
+setup field, on `session/new`, `session/resume` and `session/options`
+alike (so the agent's `agent` option lists them before the session
+exists). They're read from disk at every connect, so an edited profile
+applies from the next one. The ACP Events tab shows their names, not their
+text.
 
 How it's built: `apps/desktop/src-tauri/src/chat_context.rs` reads a `ChatContext`
 (kind, backend, project name and root, and whether it has its own
@@ -290,3 +299,109 @@ Skills complement the agent's normal tools. They provide the instructions for
 how to approach a task, while the agent still asks for permission before
 operations that can edit files or run commands. See [Default tools &
 permissions](./tools.md) for more about those permissions.
+
+### Where skills are kept
+
+Skills follow the [Agent Skills](https://agentskills.io) format, which other
+agents read too: one folder per skill, holding a `SKILL.md` (YAML
+frontmatter with `name` and `description`, then the instructions) and any
+files the skill refers to (`scripts/`, `references/`, …).
+
+- Project skills: `.agents/skills/<name>/SKILL.md` in the project, and in
+  any subfolder the agent has worked in, where the deepest one wins over a
+  same-named skill further up.
+- Your own skills, for every project: `~/.agents/skills/<name>/SKILL.md`.
+  A project skill wins over one of yours with the same name.
+
+A skill without a description is skipped, since the agent couldn't tell
+when to load it; one without a name takes its folder's. Loading a skill
+gives the agent its instructions headed by the skill's folder, so it can
+find the skill's other files. Older versions read `.skills/*.md` in the
+project and a `skills` folder in AI Leash's settings folder; neither is
+read any more, so move those skills into `.agents/skills/<name>/SKILL.md`.
+
+In code: `context::list_skills` and `context::load_skill_body`, with
+`frontmatter.rs` parsing the YAML.
+
+## Agent profiles: who the agent is
+
+An agent profile describes a role the agent can take on in a chat: a
+tester, a frontend developer, a reviewer. It is one Markdown file: YAML
+frontmatter on top, and the instructions for that role as the body.
+
+```markdown
+---
+name: tester
+description: Writes and runs the tests for a change
+tools: [Read, Grep, Glob, Bash]
+model: sonnet
+ai-leash:
+  effort: high
+  disallowed-tools: [WebFetch]
+---
+
+You write tests before you change code, and you run the whole suite
+before you say you're done.
+```
+
+- Project profiles: `.agents/agents/<name>.md` in the project.
+- Your own profiles, for every project: `~/.agents/agents/<name>.md`. A
+  project profile wins over one of yours with the same name.
+
+The frontmatter keeps to the fields every agent's own format shares:
+`name` (the file's name when left out), `description`, `tools` (the tools
+the role may use, as a list or a comma-separated string) and `model`
+(`inherit`, as Claude Code's agent files write it, means the chat's own
+model). There is no ratified standard for agent files yet (checked
+2026-12-20): Claude Code, GitHub Copilot and Gemini each keep the same shape
+in a folder of their own, and `.agents/` is the shared root the Agent
+Skills guide recommends. What only AI Leash reads sits under one
+`ai-leash` key: `effort` (the reasoning effort) and `disallowed-tools`
+(tools taken away). Any other key is ignored, so a file written for
+another agent still loads. Tool and model names are the agent's own:
+`Read` and `sonnet` mean something to Claude Code, not to Copilot.
+
+AI Leash doesn't read the agents' own folders (`.claude/agents`,
+`.github/agents`, …), and AI Leash's adapters keep the agents from loading
+them: profiles come only from `.agents/agents`.
+
+### Picking a profile
+
+Agents that support profiles offer them as one config option, `agent`:
+**Default** (no profile, the agent as it comes), **Planner**, then your
+profiles. It can be changed mid-chat. AI Leash's Claude Code and GitHub
+Copilot adapters support it; an agent without AI Leash's ACP extension
+doesn't get the option. The chat bar doesn't show it yet.
+
+**Planner** is the agent's own plan mode: it writes a plan for you to
+approve before it changes anything. It applies on top of the profile you
+picked it from, and after the plan is approved the chat goes back to that
+profile. When the agent switches into plan mode itself, the option shows
+Planner too. A profile of your own named `planner` customizes it: its
+instructions, tools and model apply instead of the profile it was picked
+from.
+
+What a profile does on each agent:
+
+- **Claude Code**: the profile's instructions join the system prompt
+  after AI Leash's guidance and `AGENTS.md`; `tools` becomes Claude Code's
+  set of built-in tools (AI Leash's tools stay); `disallowed-tools` are
+  turned off; the model applies when it is in Claude Code's model list
+  (otherwise a notice says it was kept), and the effort when that model
+  has it. Plan mode, model and effort change on the spot; another
+  profile's instructions and tools need Claude Code to start again on the
+  same session, which keeps the history and happens after the current
+  turn if one is running. Profiles with a description are also Claude's
+  own sub-agents, except in chats where AI Leash's sub-agents replace
+  them.
+- **GitHub Copilot**: each profile is a Copilot custom agent, and the
+  selected one is active for the turns that follow. `disallowed-tools`
+  don't apply (Copilot's custom agents have no deny list). A custom agent
+  can bring its own model, which the model picker then shows.
+
+How it's built: `profiles.rs` reads the files (with `frontmatter.rs`),
+and `acp/connection_v2.rs` sends them in our `profiles` setup field to an
+agent that lists it (`acp/extension.rs`), never by agent. The `agent`
+option, Default and Planner live in `packages/acp-core/src/profiles.ts`;
+each adapter maps a selection onto its SDK (`packages/acp-claude/src/
+profiles.ts`, `packages/acp-copilot/src/profiles.ts`).

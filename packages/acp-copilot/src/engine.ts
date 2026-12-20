@@ -8,6 +8,7 @@ import {
   type LeashEvent,
   type McpServerSpec,
   type PermissionLevel,
+  type ProfileSelection,
   type PromptPart,
   type SessionHost,
   type SessionSetup,
@@ -66,6 +67,7 @@ import {
   AGENT_MODE_CONFIG_ID,
   type AgentMode,
   agentModeOption,
+  type CopilotMode,
   isAgentMode,
 } from "./modes.js";
 import {
@@ -74,6 +76,7 @@ import {
   judgeApproves,
   toAsk,
 } from "./permissions.js";
+import { customAgents } from "./profiles.js";
 import { protocolMismatchMessage } from "./runtime.js";
 import { type CopilotSettings, DEFAULT_SETTINGS } from "./settings.js";
 import {
@@ -119,10 +122,15 @@ export interface CopilotSessionLike {
       readSqlTodos(): Promise<{ rows: SqlTodo[] }>;
     };
     mode: {
-      get(): Promise<AgentMode>;
+      get(): Promise<CopilotMode>;
       set(params: {
-        mode: AgentMode;
+        mode: CopilotMode;
       }): Promise<{ modelChanged: boolean; modeApplied?: boolean }>;
+    };
+    /** Custom agents: the client's profiles (`profiles.ts`). */
+    agent: {
+      select(params: { name: string }): Promise<unknown>;
+      deselect(): Promise<void>;
     };
     /** Slash commands (`commands.ts`). */
     commands: {
@@ -267,6 +275,8 @@ export class CopilotEngine implements Engine {
   readonly history;
   /** Images go to the SDK as `blob` attachments (`MessageOptions.attachments`). */
   readonly images = true;
+  /** Agent profiles: the `agent` option, as custom agents (`profiles.ts`). */
+  readonly profiles = true;
   readonly settings: CopilotSettings;
   private client?: Promise<CopilotClientLike>;
 
@@ -339,7 +349,7 @@ export class CopilotEngine implements Engine {
     await session.attach(
       await client.createSession(session.sessionOptions(picks)),
     );
-    if (mode) await session.setConfigOption(AGENT_MODE_CONFIG_ID, mode);
+    await session.startMode(mode);
     if (setup.seedHistory?.length) await session.seed(setup.seedHistory);
     return session;
   }
@@ -356,7 +366,7 @@ export class CopilotEngine implements Engine {
       await client.resumeSession(sessionId, session.sessionOptions({})),
     );
     if (picks.model || picks.effort) await session.applyPicks(picks);
-    if (mode) await session.setConfigOption(AGENT_MODE_CONFIG_ID, mode);
+    await session.startMode(mode);
     return session;
   }
 
@@ -394,11 +404,12 @@ export class CopilotEngine implements Engine {
     // A new session starts interactive (`rpc.mode.get()`, probed).
     const current: AgentMode =
       ok && mode !== undefined ? (mode as AgentMode) : "interactive";
+    const option = agentModeOption(current, autopilot);
     return {
-      options: [...p.options, agentModeOption(current, autopilot)],
+      options: [...p.options, ...(option ? [option] : [])],
       availability: {
         ...p.availability,
-        [AGENT_MODE_CONFIG_ID]: "available" as const,
+        ...(option ? { [AGENT_MODE_CONFIG_ID]: "available" as const } : {}),
       },
       rejected: ok
         ? p.rejected
@@ -470,7 +481,12 @@ export class CopilotEngineSession implements EngineSession {
   private readonly unbound: string[] = [];
   private model = "";
   private effort?: string;
+  /** The mode outside plan mode (Planner is `selection.planner`). */
   private agentMode: AgentMode = "interactive";
+  /** Copilot's mode as last read or set. */
+  private copilotMode: CopilotMode = "interactive";
+  /** The profile applied, and whether the session plans first (Planner). */
+  private selection: ProfileSelection;
   /** The slash commands offered (`commands.ts`). */
   private commands: CommandInfo[] = [];
 
@@ -482,10 +498,83 @@ export class CopilotEngineSession implements EngineSession {
     private readonly log: (line: string) => void,
   ) {
     this.level = setup.permissionLevel;
+    this.selection = setup.profile ?? { planner: false };
   }
 
   get sessionId(): string {
     return this.session.sessionId;
+  }
+
+  /** The Copilot mode the session should be in. */
+  private wantedMode(): CopilotMode {
+    return this.selection.planner ? "plan" : this.agentMode;
+  }
+
+  /** `rpc.mode.set`, checked; a mode can bring its own model. */
+  private async setMode(mode: CopilotMode): Promise<boolean> {
+    const r = await this.session.rpc.mode.set({ mode });
+    if (r.modeApplied === false)
+      throw new Error(`Copilot didn't switch to ${mode} mode`);
+    this.copilotMode = mode;
+    return r.modelChanged;
+  }
+
+  /**
+   * After create or resume: the mode the client picked (Planner, an agent
+   * mode), whatever mode a resumed session was left in.
+   */
+  async startMode(pick: AgentMode | undefined): Promise<void> {
+    if (pick) this.agentMode = pick;
+    if (this.copilotMode !== this.wantedMode())
+      if (await this.setMode(this.wantedMode())) await this.readModel();
+  }
+
+  /** The model and effort as Copilot has them now. */
+  private async readModel(): Promise<void> {
+    const current = await this.session.rpc.model.getCurrent();
+    if (current.modelId) this.model = current.modelId;
+    this.effort = current.reasoningEffort;
+  }
+
+  /**
+   * Copilot changed mode itself (the model asked to plan, a slash command,
+   * an approved plan): Planner follows plan mode, through acp-core, and
+   * the agent-mode option follows the rest.
+   */
+  private noteMode(mode: string): void {
+    if (mode !== "plan" && mode !== "interactive" && mode !== "autopilot")
+      return;
+    this.copilotMode = mode;
+    if (mode === "plan") {
+      if (this.selection.planner) return;
+      this.selection = { ...this.selection, planner: true };
+      this.host.planModeChanged(true);
+      return;
+    }
+    const moved = this.agentMode !== mode;
+    this.agentMode = mode;
+    if (this.selection.planner) {
+      this.selection = { ...this.selection, planner: false };
+      this.host.planModeChanged(false);
+    } else if (moved) this.host.configChanged();
+  }
+
+  /**
+   * Another profile (a custom agent, `rpc.agent.select`, for the turns
+   * that follow), or Planner on or off (plan mode). A custom agent or plan
+   * mode can bring its own model: the options show what's current.
+   */
+  async setProfile(next: ProfileSelection): Promise<void> {
+    const prev = this.selection;
+    if (prev.profile?.name !== next.profile?.name) {
+      if (next.profile)
+        await this.session.rpc.agent.select({ name: next.profile.name });
+      else await this.session.rpc.agent.deselect();
+    }
+    this.selection = next;
+    if (this.copilotMode !== this.wantedMode())
+      await this.setMode(this.wantedMode());
+    await this.readModel();
   }
 
   /**
@@ -549,6 +638,18 @@ export class CopilotEngineSession implements EngineSession {
       // The client's tools replace Copilot's own, so the model can't pick
       // them instead.
       ...(excluded.length ? { tools: { excludedTools: excluded } } : {}),
+      // The client's profiles as custom agents, the selected one active.
+      // Never discovered: no `directories`, no config discovery.
+      ...(this.setup.profiles?.length
+        ? {
+            agents: {
+              definitions: customAgents(this.setup.profiles),
+              ...(this.selection.profile
+                ? { selected: this.selection.profile.name }
+                : {}),
+            },
+          }
+        : {}),
     };
   }
 
@@ -562,9 +663,10 @@ export class CopilotEngineSession implements EngineSession {
     const current = await session.rpc.model.getCurrent();
     this.model = current.modelId ?? assumedDefault(this.catalog) ?? "";
     this.effort = current.reasoningEffort;
-    // A resumed session may still be in plan mode.
-    const mode = await session.rpc.mode.get();
-    if (isAgentMode(mode, true)) this.agentMode = mode;
+    // A resumed session may still be in plan mode (`startMode` follows the
+    // client's pick).
+    this.copilotMode = await session.rpc.mode.get();
+    if (this.copilotMode !== "plan") this.agentMode = this.copilotMode;
     await this.loadCommands();
   }
 
@@ -602,17 +704,18 @@ export class CopilotEngineSession implements EngineSession {
   configOptions(): ConfigSelect[] {
     // Autopilot shows while the session is in it, even with the setting off
     // (Copilot can leave plan mode into it); it is never offered otherwise.
-    const mode = agentModeOption(
+    const option = agentModeOption(
       this.agentMode,
       this.settings.autopilot || this.agentMode === "autopilot",
     );
-    if (!this.model) return [mode];
+    const mode = option ? [option] : [];
+    if (!this.model) return mode;
     const model = this.catalog.find((m) => m.id === this.model);
     const effort = effortOption(model, this.effort);
     return [
       modelOption(this.catalog, this.model),
       ...(effort ? [effort] : []),
-      mode,
+      ...mode,
     ];
   }
 
@@ -645,15 +748,12 @@ export class CopilotEngineSession implements EngineSession {
     if (id === AGENT_MODE_CONFIG_ID) {
       if (!isAgentMode(value, this.settings.autopilot))
         throw new InvalidParamsError(`No agent mode ${value}`);
-      const r = await this.session.rpc.mode.set({ mode: value });
-      if (r.modeApplied === false)
-        throw new Error(`Copilot didn't switch to ${value} mode`);
       this.agentMode = value;
-      // Plan mode can bring its own model: show what's current now.
-      if (r.modelChanged) {
-        const current = await this.session.rpc.model.getCurrent();
-        if (current.modelId) this.model = current.modelId;
-        this.effort = current.reasoningEffort;
+      // While planning, it is the mode the session goes on in afterwards.
+      if (this.copilotMode === this.wantedMode()) return;
+      // A mode can bring its own model: show what's current now.
+      if (await this.setMode(value)) {
+        await this.readModel();
         this.host.configChanged();
       }
       return;
@@ -766,7 +866,13 @@ export class CopilotEngineSession implements EngineSession {
    * settings don't allow (autopilot while it's off) is left out, saying so.
    */
   private async applyMode(mode: string): Promise<LeashEvent[]> {
-    if (mode === this.agentMode) return [];
+    if (mode === this.copilotMode) return [];
+    if (mode === "plan") {
+      // Planner, on top of the profile.
+      await this.setMode("plan");
+      this.noteMode("plan");
+      return [];
+    }
     if (!isAgentMode(mode, this.settings.autopilot))
       return [
         {
@@ -783,11 +889,8 @@ export class CopilotEngineSession implements EngineSession {
   /** A command changed Copilot's settings: show the model, effort and mode as they are now. */
   private async refreshOptions(): Promise<void> {
     try {
-      const current = await this.session.rpc.model.getCurrent();
-      if (current.modelId) this.model = current.modelId;
-      this.effort = current.reasoningEffort;
-      const mode = await this.session.rpc.mode.get();
-      if (isAgentMode(mode, true)) this.agentMode = mode;
+      await this.readModel();
+      this.noteMode(await this.session.rpc.mode.get());
       this.host.configChanged();
     } catch (err) {
       this.log(`acp-copilot: couldn't read the options: ${String(err)}`);
@@ -1242,10 +1345,9 @@ export class CopilotEngineSession implements EngineSession {
         break;
       case "session.mode_changed":
         // Copilot changes mode itself too (leaving plan mode once the plan
-        // is approved): the client's picker follows.
-        if (agent || e.data.newMode === this.agentMode) break;
-        this.agentMode = e.data.newMode as AgentMode;
-        this.host.configChanged();
+        // is approved): the client's pickers follow.
+        if (agent) break;
+        this.noteMode(e.data.newMode);
         break;
       case "session.compaction_start":
         if (agent) break;

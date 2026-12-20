@@ -46,6 +46,17 @@ import {
   PERMISSION_LEVEL_CONFIG_ID,
   type PermissionLevel,
 } from "./permission-levels.js";
+import {
+  type AgentProfile,
+  DEFAULT_PROFILE,
+  offersProfile,
+  PLANNER_PROFILE,
+  PROFILE_CONFIG_ID,
+  type ProfileSelection,
+  parseProfiles,
+  profileOption,
+  selectionFor,
+} from "./profiles.js";
 
 type Proto = 1 | 2;
 
@@ -70,6 +81,10 @@ const OPTION = {
 class LiveSession {
   readonly mapper = new SessionMapper();
   level: PermissionLevel;
+  /** The `agent` option's value (engines with profiles). */
+  profile = DEFAULT_PROFILE;
+  /** The profile to go back to when plan mode ends. */
+  private beforePlanner?: string;
   engineSession!: EngineSession;
   /** Prompts wait here while the previous turn runs (v2 holds, not rejects). */
   private turnQueue: Promise<void> = Promise.resolve();
@@ -94,6 +109,8 @@ class LiveSession {
     level: PermissionLevel,
     /** Where `quota` events go (connection-wide, not per session). */
     private readonly onQuota: (pools: QuotaPool[]) => Promise<void>,
+    /** The client's profiles, when the engine applies them; else undefined. */
+    readonly profiles: AgentProfile[] | undefined,
   ) {
     this.level = level;
     // Nothing goes out before the session id is known.
@@ -130,7 +147,49 @@ class LiveSession {
       this.level = level;
       this.sendOptions();
     },
+    planModeChanged: (planning) => this.planModeChanged(planning),
   };
+
+  /** What selecting `value` from the current profile applies. */
+  selectionFor(value: string): ProfileSelection {
+    const from =
+      this.profile === PLANNER_PROFILE ? this.beforePlanner : this.profile;
+    return selectionFor(value, this.profiles ?? [], from);
+  }
+
+  /** Selects `value` (already applied by the engine). */
+  selectProfile(value: string): void {
+    if (value === PLANNER_PROFILE) {
+      if (this.profile !== PLANNER_PROFILE) this.beforePlanner = this.profile;
+    } else this.beforePlanner = undefined;
+    this.profile = value;
+  }
+
+  /**
+   * The vendor entered plan mode (Planner shows, the profile stays applied)
+   * or left it (back to the profile from before, applied again: the user
+   * may have picked Planner from it).
+   */
+  private planModeChanged(planning: boolean): void {
+    if (!this.profiles) return;
+    if (planning) {
+      if (this.profile === PLANNER_PROFILE) return;
+      this.selectProfile(PLANNER_PROFILE);
+      this.sendOptions();
+      return;
+    }
+    if (this.profile !== PLANNER_PROFILE) return;
+    const back = this.beforePlanner ?? DEFAULT_PROFILE;
+    const selection = this.selectionFor(back);
+    this.selectProfile(back);
+    this.sendOptions();
+    const set = this.engineSession?.setProfile?.bind(this.engineSession);
+    set?.(selection).catch((err: unknown) => {
+      process.emitWarning(
+        `acp-core: couldn't apply the ${back} profile after plan mode: ${String(err)}`,
+      );
+    });
+  }
 
   private sendOptions(): void {
     this.enqueue(() =>
@@ -144,10 +203,14 @@ class LiveSession {
     );
   }
 
-  /** Every option the session has: the permission level, then the engine's. */
+  /**
+   * Every option the session has: the permission level, the profile (when
+   * the engine applies them), then the engine's.
+   */
   configOptions(): ConfigSelect[] {
     return [
       permissionLevelOption(this.level),
+      ...(this.profiles ? [profileOption(this.profiles, this.profile)] : []),
       ...(this.engineSession.configOptions?.() ?? []),
     ];
   }
@@ -573,12 +636,19 @@ function checkCwd(cwd: string): void {
 
 /**
  * Initial config picks from `session/new` (v2 `configOptions`): the
- * permission level, and everything else for the engine.
+ * permission level, the profile (`agent`, when the engine applies them),
+ * and everything else for the engine.
  */
 function initialPicks(
   options: readonly { configId: string; value?: unknown }[] | undefined,
-): { level: PermissionLevel; picks: Record<string, string> } {
+  profiles?: readonly AgentProfile[],
+): {
+  level: PermissionLevel;
+  profile: string;
+  picks: Record<string, string>;
+} {
   let level: PermissionLevel = DEFAULT_PERMISSION_LEVEL;
+  let profile = DEFAULT_PROFILE;
   const picks: Record<string, string> = {};
   for (const o of options ?? []) {
     if (o.configId === PERMISSION_LEVEL_CONFIG_ID) {
@@ -586,6 +656,10 @@ function initialPicks(
       // another agent) is ignored, leaving the default, Ask first: an
       // initial pick is a preference, and the session starts without it.
       if (isPermissionLevel(o.value)) level = o.value;
+    } else if (profiles && o.configId === PROFILE_CONFIG_ID) {
+      // Likewise a profile that is gone (deleted, renamed): Default.
+      if (typeof o.value === "string" && offersProfile(o.value, profiles))
+        profile = o.value;
     } else if (typeof o.value === "string") picks[o.configId] = o.value;
     else
       throw acp2.RequestError.invalidParams(
@@ -593,7 +667,7 @@ function initialPicks(
         "Config values must be ids",
       );
   }
-  return { level, picks };
+  return { level, profile, picks };
 }
 
 /** Our `session/new` `_meta` fields as `SessionSetup` fields. */
@@ -607,6 +681,7 @@ function setupFromMeta(
   | "clientSubAgents"
   | "clientMessaging"
   | "seedHistory"
+  | "profiles"
 > {
   const m = setupMeta(meta);
   const seed = m.seedHistory?.length ? m.seedHistory : undefined;
@@ -626,7 +701,16 @@ function setupFromMeta(
       ? { clientMessaging: true }
       : {}),
     ...(seed ? { seedHistory: seed.map(historyEntry) } : {}),
+    ...(engine.profiles ? { profiles: parseProfiles(m.profiles) } : {}),
   };
+}
+
+/** The client's profiles from a request's `_meta`, when the engine applies them. */
+function profilesFromMeta(
+  meta: Record<string, unknown> | null | undefined,
+  engine: Engine,
+): AgentProfile[] | undefined {
+  return engine.profiles ? parseProfiles(setupMeta(meta).profiles) : undefined;
 }
 
 function historyEntry(raw: unknown): HistoryEntry {
@@ -717,11 +801,13 @@ class Connection {
 
   async open(
     peer: Peer,
-    setup: Omit<SessionSetup, "permissionLevel">,
+    setup: Omit<SessionSetup, "permissionLevel" | "profile">,
     level: PermissionLevel,
     resumeId?: string,
+    profile: string = DEFAULT_PROFILE,
   ): Promise<LiveSession> {
     this.peer = peer;
+    const profiles = this.engine.profiles ? (setup.profiles ?? []) : undefined;
     const live = new LiveSession(
       this.proto,
       peer,
@@ -729,8 +815,16 @@ class Connection {
       this.canElicit,
       level,
       (pools) => this.reportQuota(pools),
+      profiles,
     );
-    const full = { ...setup, permissionLevel: level };
+    if (profiles) live.selectProfile(profile);
+    const full: SessionSetup = {
+      ...setup,
+      permissionLevel: level,
+      ...(profiles && profile !== DEFAULT_PROFILE
+        ? { profile: selectionFor(profile, profiles) }
+        : {}),
+    };
     let session: EngineSession;
     const engine = this.engine;
     if (resumeId) {
@@ -769,6 +863,20 @@ class Connection {
       live.level = value;
       return live;
     }
+    if (configId === PROFILE_CONFIG_ID && live.profiles) {
+      const profiles = live.profiles;
+      if (typeof value !== "string" || !offersProfile(value, profiles))
+        throw acp2.RequestError.invalidParams({ value }, "Unknown profile");
+      const set = live.engineSession.setProfile?.bind(live.engineSession);
+      if (!set)
+        throw acp2.RequestError.invalidParams(
+          { configId },
+          "Unknown config option",
+        );
+      await engineCall(() => set(live.selectionFor(value)));
+      live.selectProfile(value);
+      return live;
+    }
     const own = live.engineSession.configOptions?.() ?? [];
     if (
       !live.engineSession.setConfigOption ||
@@ -789,9 +897,14 @@ class Connection {
   }
 
   /** `session/options`: what a new session would start with. */
-  async newSessionOptions(cwd: string): Promise<ConfigSelect[]> {
+  async newSessionOptions(
+    cwd: string,
+    meta?: Record<string, unknown> | null,
+  ): Promise<ConfigSelect[]> {
+    const profiles = profilesFromMeta(meta, this.engine);
     return [
       permissionLevelOption(DEFAULT_PERMISSION_LEVEL),
+      ...(profiles ? [profileOption(profiles, DEFAULT_PROFILE)] : []),
       ...((await this.engine.sessionOptions?.(cwd)) ?? []),
     ];
   }
@@ -800,6 +913,7 @@ class Connection {
     const p = (params ?? {}) as {
       cwd?: unknown;
       configOptions?: { configId?: unknown; value?: unknown }[];
+      _meta?: Record<string, unknown> | null;
     };
     if (typeof p.cwd !== "string")
       throw acp2.RequestError.invalidParams({ cwd: p.cwd }, "cwd is required");
@@ -807,11 +921,13 @@ class Connection {
     const engine = this.engine;
     if (!engine.previewConfig)
       throw acp2.RequestError.methodNotFound(CONFIG_PREVIEW_METHOD);
-    const { level, picks } = initialPicks(
+    const profiles = profilesFromMeta(p._meta, engine);
+    const { level, profile, picks } = initialPicks(
       (p.configOptions ?? []).map((o) => ({
         configId: String(o.configId),
         value: o.value,
       })),
+      profiles,
     );
     const cwd = p.cwd;
     const r = await asInvalidParams(() =>
@@ -820,12 +936,17 @@ class Connection {
         picks,
       ),
     );
-    const options = [permissionLevelOption(level), ...r.options];
+    const options = [
+      permissionLevelOption(level),
+      ...(profiles ? [profileOption(profiles, profile)] : []),
+      ...r.options,
+    ];
     return {
       configOptions:
         this.proto === 2 ? toV2Options(options) : toV1Options(options),
       availability: {
         [PERMISSION_LEVEL_CONFIG_ID]: "available",
+        ...(profiles ? { [PROFILE_CONFIG_ID]: "available" } : {}),
         ...r.availability,
       },
       rejected: r.rejected,
@@ -880,6 +1001,7 @@ function v2App(engine: Engine) {
     configPreview: Boolean(engine.previewConfig),
     history: Boolean(engine.history),
     seeds: Boolean(engine.history && engine.history.seeds !== false),
+    profiles: Boolean(engine.profiles),
   };
   const commands = (live: LiveSession) => {
     const list = live.engineSession.availableCommands?.();
@@ -910,7 +1032,11 @@ function v2App(engine: Engine) {
     })
     .onRequest("session/new", async ({ params, client }) => {
       checkCwd(params.cwd);
-      const { level, picks } = initialPicks(params.configOptions);
+      const setup = setupFromMeta(params._meta, engine, true);
+      const { level, profile, picks } = initialPicks(
+        params.configOptions,
+        setup.profiles,
+      );
       const live = await conn.open(
         client,
         {
@@ -918,9 +1044,11 @@ function v2App(engine: Engine) {
           systemPrompt: systemPromptText(params.systemPrompt),
           mcpServers: mcpSpecs(params.mcpServers),
           configPicks: picks,
-          ...setupFromMeta(params._meta, engine, true),
+          ...setup,
         },
         level,
+        undefined,
+        profile,
       );
       return {
         sessionId: live.engineSession.sessionId,
@@ -936,7 +1064,11 @@ function v2App(engine: Engine) {
       checkCwd(params.cwd);
       const h = engine.history;
       if (!h) throw acp2.RequestError.methodNotFound("session/fork");
-      const { level, picks } = initialPicks(params.configOptions);
+      const setup = setupFromMeta(params._meta, engine, false);
+      const { level, profile, picks } = initialPicks(
+        params.configOptions,
+        setup.profiles,
+      );
       const forked = await asInvalidParams(() =>
         h.fork(params.sessionId, params.cursorId ?? undefined),
       );
@@ -947,10 +1079,11 @@ function v2App(engine: Engine) {
           systemPrompt: systemPromptText(params.systemPrompt),
           mcpServers: mcpSpecs(params.mcpServers),
           configPicks: picks,
-          ...setupFromMeta(params._meta, engine, false),
+          ...setup,
         },
         level,
         forked.sessionId,
+        profile,
       );
       return {
         sessionId: live.engineSession.sessionId,
@@ -965,7 +1098,11 @@ function v2App(engine: Engine) {
     .onRequest("session/resume", async ({ params, client }) => {
       checkCwd(params.cwd);
       await conn.close(params.sessionId);
-      const { level, picks } = initialPicks(params.configOptions);
+      const setup = setupFromMeta(params._meta, engine, false);
+      const { level, profile, picks } = initialPicks(
+        params.configOptions,
+        setup.profiles,
+      );
       const live = await conn.open(
         client,
         {
@@ -973,10 +1110,11 @@ function v2App(engine: Engine) {
           systemPrompt: systemPromptText(params.systemPrompt),
           mcpServers: mcpSpecs(params.mcpServers),
           configPicks: picks,
-          ...setupFromMeta(params._meta, engine, false),
+          ...setup,
         },
         level,
         params.sessionId,
+        profile,
       );
       // The client owns the history (adapters are stateless), so there is
       // nothing to replay: say so straight away.
@@ -1006,7 +1144,7 @@ function v2App(engine: Engine) {
         : undefined;
       const options = live
         ? live.configOptions()
-        : await conn.newSessionOptions(params.cwd);
+        : await conn.newSessionOptions(params.cwd, params._meta);
       return { configOptions: toV2Options(options) };
     })
     .onRequest("session/prompt", async ({ params }) => {

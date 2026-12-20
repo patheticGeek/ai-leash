@@ -11,6 +11,7 @@ import type {
   TurnEnd,
 } from "../src/engine.js";
 import type { PermissionLevel } from "../src/permission-levels.js";
+import type { ProfileSelection } from "../src/profiles.js";
 
 /** A turn script: emits through `host`, returns how the turn ended. */
 export type Script = (
@@ -33,6 +34,12 @@ export class FakeEngine implements Engine {
   /** The model option's current value, per session (only with `models`). */
   model = "m1";
   listed: SessionSummary[] = [];
+  /** Set before connecting: the engine applies agent profiles. */
+  profiles?: boolean;
+  /** Each `setProfile` call, in order. */
+  readonly selections: ProfileSelection[] = [];
+  /** The live sessions' `planModeChanged`, to trigger it from a test. */
+  readonly planning: ((planning: boolean) => void)[] = [];
 
   constructor(
     private readonly scripts: Script[],
@@ -99,8 +106,10 @@ export class FakeEngine implements Engine {
       },
       configChanged: () => host.configChanged(),
       permissionLevelChanged: (level) => host.permissionLevelChanged(level),
+      planModeChanged: (planning) => host.planModeChanged(planning),
     };
     this.changed.push(() => host.configChanged());
+    this.planning.push((p) => host.planModeChanged(p));
     return {
       sessionId,
       async prompt(parts) {
@@ -119,6 +128,13 @@ export class FakeEngine implements Engine {
       async setPermissionLevel(level) {
         engine.levels.push(level);
       },
+      ...(engine.profiles
+        ? {
+            async setProfile(selection: ProfileSelection) {
+              engine.selections.push(selection);
+            },
+          }
+        : {}),
       ...(engine.models
         ? {
             configOptions: () => engine.modelOption(engine.model),

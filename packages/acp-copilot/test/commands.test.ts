@@ -221,9 +221,7 @@ describe("running a command", () => {
           u.sessionUpdate === "config_option_update" &&
           (
             u.configOptions as { configId: string; currentValue: string }[]
-          ).some(
-            (o) => o.configId === "agent-mode" && o.currentValue === "plan",
-          ),
+          ).some((o) => o.configId === "agent" && o.currentValue === "planner"),
       ),
     ).toBe(true);
     expect(turn.at(-1)).toMatchObject({ state: "idle" });

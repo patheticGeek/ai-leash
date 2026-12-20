@@ -354,7 +354,7 @@ describe("plan mode", () => {
   it("shows the plan, asks to approve it and re-asserts the level", async () => {
     const f = loadFixture("plan-approve");
     const h = harness(f);
-    const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
+    const sessionId = await openV2(h, { picks: { agent: "planner" } });
     expect(h.sdk.sessions[0]?.options.permissionMode).toBe("plan");
     const { turn } = await promptV2(h, sessionId);
     const approvals = turn
@@ -378,7 +378,7 @@ describe("plan mode", () => {
     const h = harness(f, {
       answer: () => ({ outcome: "selected", optionId: "reject-once" }),
     });
-    const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
+    const sessionId = await openV2(h, { picks: { agent: "planner" } });
     const { turn } = await promptV2(h, sessionId);
     expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({ behavior: "deny" });
     expect(h.sdk.sessions[0]?.decisions[0]).not.toHaveProperty("interrupt");
@@ -395,7 +395,7 @@ describe("plan mode", () => {
         _meta: { "sh.pgd.ai-leash": { feedback: "Split it in two" } },
       }),
     });
-    const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
+    const sessionId = await openV2(h, { picks: { agent: "planner" } });
     await promptV2(h, sessionId);
     expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({
       behavior: "deny",
@@ -408,7 +408,7 @@ describe("plan mode", () => {
   it("ends the turn as cancelled when the user dismisses the plan", async () => {
     const f = loadFixture("plan-reject");
     const h = harness(f, { answer: () => ({ outcome: "cancelled" }) });
-    const sessionId = await openV2(h, { picks: { "agent-mode": "plan" } });
+    const sessionId = await openV2(h, { picks: { agent: "planner" } });
     const { turn } = await promptV2(h, sessionId);
     expect(h.sdk.sessions[0]?.decisions[0]).toMatchObject({
       behavior: "deny",

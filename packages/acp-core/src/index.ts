@@ -62,4 +62,16 @@ export {
   PERMISSION_LEVELS,
   type PermissionLevel,
 } from "./permission-levels.js";
+export {
+  type AgentProfile,
+  DEFAULT_PROFILE,
+  offersProfile,
+  PLANNER_PROFILE,
+  PROFILE_CONFIG_ID,
+  type ProfileSelection,
+  parseProfiles,
+  profileOption,
+  profilePromptSection,
+  selectionFor,
+} from "./profiles.js";
 export { runStdio } from "./stdio.js";

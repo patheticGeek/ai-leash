@@ -35,6 +35,18 @@ a rejection passes on the client's feedback (`_meta["sh.pgd.ai-leash"]
 Neither shows as a tool call (a sub-agent's do). A file change's result
 is its diff alone.
 
+The client's agent profiles (our `profiles` setup field, read from
+`.agents/agents/*.md` by AI Leash) are acp-core's `agent` option, and
+Copilot custom agents (`agents.definitions`, re-sent on every create and
+resume): the selected one is `agents.selected` at setup and
+`rpc.agent.select` / `rpc.agent.deselect` after. A profile's disallowed
+tools don't apply (a custom agent has no deny list). Planner is Copilot's
+Plan mode (`rpc.mode.set`), on top of the selected profile; Copilot
+entering or leaving plan mode itself moves the option along. Copilot
+discovers no agent files: config discovery stays off and
+`agents.directories` is never set. With `--autopilot=on`, Agent and
+Autopilot are a second option (`agent-mode`).
+
 A client that gives Copilot its own sub-agents or messaging
 (`clientProvides: ["subAgents"]` / `["messaging"]` in our setup `_meta`)
 gets Copilot's turned off through `tools.excludedTools`: `task`,
