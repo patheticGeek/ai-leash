@@ -6,6 +6,7 @@ import type {
   ToolCallUpdateEvent,
   ToolOutputEvent,
   ToolResultEvent,
+  TurnReport,
 } from "./generated/chatEvents";
 import { splitMentions } from "./mentions";
 import type { Attachment, FollowNotice, PersistedMessage } from "./tauriApi";
@@ -32,6 +33,10 @@ export interface TextEntry {
   // `messageId`, `chat://{id}/message_break`), so the next chunk doesn't
   // extend it. Live only: on reload each message is its own row anyway.
   isClosed?: boolean;
+  // On a message that opened a turn (user role): what the agent reported
+  // the turn added up to (`chat://{id}/turn_report`, or the saved
+  // `turnReport`). Shown at the turn's end, not here (`turnReportPlaces`).
+  report?: TurnReport;
 }
 
 // A note another conversation left without waking this one — a task's
@@ -90,6 +95,8 @@ export interface PlanEntry {
 export interface TurnStartEntry {
   kind: "turn_start";
   time: number;
+  // What that turn added up to, as on a user message (`TextEntry.report`).
+  report?: TurnReport;
 }
 
 // The context was compacted (`chat://{id}/compaction`): the agent's own
@@ -175,6 +182,21 @@ export function appendCompaction(
       time,
     },
   ];
+}
+
+// The turn that just ended reported its figures: they go on the entry that
+// opened it, the latest user message or `turn_start` (the backend links
+// them to the same row, `db::close_ledger_turn`).
+export function attachTurnReport(prev: Entry[], report: TurnReport): Entry[] {
+  for (let i = prev.length - 1; i >= 0; i--) {
+    const e = prev[i];
+    if ((e.kind === "text" && e.role === "user") || e.kind === "turn_start") {
+      const next = prev.slice();
+      next[i] = { ...e, report };
+      return next;
+    }
+  }
+  return prev;
 }
 
 export function appendStatus(prev: Entry[], payload: string): Entry[] {
@@ -395,6 +417,7 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         ...(message.fromConversationId
           ? { from: message.fromConversationId }
           : {}),
+        ...(message.turnReport ? { report: message.turnReport } : {}),
       });
     } else if (message.role === "event") {
       entries.push({
@@ -407,7 +430,11 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
     } else if (message.role === "status") {
       entries.push({ kind: "status", content: message.content });
     } else if (message.role === "turn_start") {
-      entries.push({ kind: "turn_start", time: message.createdAt * 1000 });
+      entries.push({
+        kind: "turn_start",
+        time: message.createdAt * 1000,
+        ...(message.turnReport ? { report: message.turnReport } : {}),
+      });
     } else if (message.role === "compaction") {
       entries.push({
         kind: "compaction",

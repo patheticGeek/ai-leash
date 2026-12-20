@@ -10,6 +10,7 @@ import {
   isSubAgentEntry,
   isSubAgentResult,
   toRows,
+  turnReportPlacement,
   visibleFinalChunks,
 } from "./entryGrouping";
 
@@ -328,5 +329,49 @@ describe("compactions", () => {
       { kind: "single", index: 2 },
       { kind: "activitygroup", indices: [3] },
     ]);
+  });
+});
+
+describe("turnReportPlacement", () => {
+  const report = {
+    tokens: {},
+    costs: [{ amount: 0.5, unit: "USD" }],
+    compactions: 0,
+  };
+  const place = (entries: PanelEntry[]) => {
+    const items = groupEntries(entries, false, true);
+    return turnReportPlacement(
+      entries,
+      visibleFinalChunks(entries, false),
+      items,
+    );
+  };
+
+  it("puts a turn's figures in its closing reply's footer", () => {
+    const entries: PanelEntry[] = [
+      { ...user(), report } as PanelEntry,
+      tool(),
+      reply("first"),
+      tool("edit"),
+      reply("last"),
+      user("next"),
+      reply("unreported"),
+    ];
+    const { footers, works } = place(entries);
+    expect([...footers.entries()]).toEqual([[4, report]]);
+    expect(works.size).toBe(0);
+  });
+
+  it("falls back to the Worked row when the turn has no reply", () => {
+    const entries: PanelEntry[] = [
+      reply("before"),
+      { kind: "turn_start", time: 0, report } as PanelEntry,
+      thinking(),
+      tool(),
+      user("next"),
+    ];
+    const { footers, works } = place(entries);
+    expect(footers.size).toBe(0);
+    expect([...works.entries()]).toEqual([[2, report]]);
   });
 });

@@ -1,3 +1,4 @@
+import type { TurnReport } from "@/lib/generated/chatEvents";
 import type { PanelEntry } from "./chatStreams";
 
 // The assistant text entries that are the last chunk of their reply group,
@@ -34,6 +35,52 @@ export function visibleFinalChunks(
     }
   }
   return finals;
+}
+
+// Where each finished turn's figures (`TurnReport`: cost, permission
+// denials, compactions) show: kept on the entry that opened the turn (a user
+// message or an agent-started `turn_start`), shown in the footer of the
+// turn's last text chunk (`finalChunks`), keyed by its index in `footers`.
+// A turn with no closing text shows them on its "Worked for" row instead,
+// in `works`, keyed by that row's first index; a turn with neither shows
+// none.
+export function turnReportPlacement(
+  entries: PanelEntry[],
+  finalChunks: Set<number>,
+  items: RenderItem[],
+): { footers: Map<number, TurnReport>; works: Map<number, TurnReport> } {
+  const footers = new Map<number, TurnReport>();
+  const works = new Map<number, TurnReport>();
+  const openers: number[] = [];
+  entries.forEach((e, i) => {
+    if (e.kind === "turn_start" || (e.kind === "text" && e.role === "user"))
+      openers.push(i);
+  });
+  openers.forEach((start, n) => {
+    const opener = entries[start];
+    const report =
+      opener.kind === "turn_start" || opener.kind === "text"
+        ? opener.report
+        : undefined;
+    if (!report) return;
+    const end = openers[n + 1] ?? entries.length;
+    for (let i = end - 1; i > start; i--) {
+      if (finalChunks.has(i)) {
+        footers.set(i, report);
+        return;
+      }
+    }
+    for (let k = items.length - 1; k >= 0; k--) {
+      const item = items[k];
+      if (item.kind !== "work") continue;
+      const first = item.indices[0];
+      if (first > start && first < end) {
+        works.set(first, report);
+        return;
+      }
+    }
+  });
+  return { footers, works };
 }
 
 export type ActivityItem =

@@ -8,6 +8,7 @@ import {
   applyPlan,
   applyToolOutput,
   applyToolResult,
+  attachTurnReport,
   breakMessage,
   type Entry,
   messagesToEntries,
@@ -27,6 +28,7 @@ function event(notice: PersistedMessage["notice"]): PersistedMessage {
     fromConversationId: "task-chat",
     attachments: [],
     notice,
+    turnReport: null,
   };
 }
 
@@ -254,5 +256,29 @@ describe("compactions", () => {
       12,
     );
     expect(entries).toHaveLength(4);
+  });
+});
+
+describe("turn reports", () => {
+  const report = { tokens: { input: 5 }, costs: [], compactions: 1 };
+
+  it("goes on the entry that opened the turn", () => {
+    const entries: Entry[] = [
+      { kind: "text", role: "user", content: "hi", time: 0 },
+      { kind: "text", role: "assistant", content: "hello", time: 1 },
+      { kind: "turn_start", time: 2 },
+      { kind: "text", role: "assistant", content: "more", time: 3 },
+    ];
+    const next = attachTurnReport(entries, report);
+    expect(next[2]).toEqual({ kind: "turn_start", time: 2, report });
+    expect(next[0]).toBe(entries[0]);
+    expect(attachTurnReport([], report)).toEqual([]);
+  });
+
+  it("comes back with the saved transcript", () => {
+    const [entry] = messagesToEntries([
+      { ...event(null), role: "user", content: "hi", turnReport: report },
+    ]);
+    expect(entry).toMatchObject({ kind: "text", role: "user", report });
   });
 });

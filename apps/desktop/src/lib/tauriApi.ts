@@ -4,6 +4,8 @@ import type {
   ElicitationRequest,
   PermissionRequest,
   RateLimitResume,
+  TurnReport,
+  UsageTotals,
 } from "./generated/chatEvents";
 
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
@@ -291,6 +293,9 @@ export interface PersistedMessage {
   // Which follow event an older project chat note recorded (#85), shown as
   // a compact row instead of its text — see `FollowNotice`.
   notice: FollowNotice | null;
+  // On a message that opened a turn: what the turn added up to, when the
+  // agent reported it (`db::usage_ledger`).
+  turnReport: TurnReport | null;
 }
 
 // The user started, took over or handed back a task the project chat
@@ -936,6 +941,10 @@ export const api = {
   // app's lifetime (`chat::usage`); null until a turn has reported one.
   getContextUsage: (sessionId: string) =>
     invoke<ContextUsagePayload | null>("get_context_usage", { sessionId }),
+  // The chat's usage totals from the ledger (`db::usage_ledger`); null until
+  // an agent reported a turn's usage.
+  getUsageTotals: (sessionId: string) =>
+    invoke<UsageTotals | null>("get_usage_totals", { sessionId }),
   clearConversation: (sessionId: string) =>
     invoke<void>("clear_conversation", { sessionId }),
   // Every chat operation names the backend by id; Rust resolves it.

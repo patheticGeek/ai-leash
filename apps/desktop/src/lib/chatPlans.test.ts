@@ -36,6 +36,7 @@ function row(event: PlanEvent, id: number): PersistedMessage {
     attachments: [],
     fromConversationId: null,
     notice: null,
+    turnReport: null,
   } as PersistedMessage;
 }
 

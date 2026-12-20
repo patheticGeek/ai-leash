@@ -31,8 +31,10 @@ import {
   type RenderItem,
   type Row,
   toRows,
+  turnReportPlacement,
   visibleFinalChunks,
 } from "../../entryGrouping";
+import { turnFigures } from "../../usageFigures";
 import ActivityGroup from "./ActivityGroup";
 import ChatEntryRenderer from "./ChatEntryRenderer";
 import SystemPromptRow from "./SystemPromptRow";
@@ -342,6 +344,12 @@ export default function ChatEntryList({
     () => visibleFinalChunks(entries, sending),
     [entries, sending],
   );
+  // Each finished turn's figures: in its closing reply's footer, else on
+  // its "Worked for" row.
+  const reports = useMemo(
+    () => turnReportPlacement(entries, finalChunks, items),
+    [entries, finalChunks, items],
+  );
   // Replies whose turn time is already shown on their `WorkSummary` row, so
   // the footer doesn't repeat it.
   const summarizedReplies = new Set(
@@ -365,6 +373,7 @@ export default function ChatEntryList({
         onCopy={copyEntry}
         onRetry={retry}
         turnDuration={summarizedReplies.has(i) ? undefined : turnDurations[i]}
+        report={reports.footers.get(i)}
         showFooter={showFooter}
         allowRetry={allowRetry}
       />
@@ -396,6 +405,7 @@ export default function ChatEntryList({
         turnDuration={
           item.replyIndex === null ? undefined : turnDurations[item.replyIndex]
         }
+        figures={turnFigures(reports.works.get(item.indices[0]))}
       >
         {groupActivity(entries, item.indices).map(renderActivity)}
       </WorkSummary>
