@@ -257,8 +257,14 @@ fn resolve_task(
     args: &Value,
 ) -> Result<Task, String> {
     match str_arg(args, "task") {
-        Some(reference) => db::find_task(&state.db, root, reference)
-            .ok_or_else(|| format!("No task `{reference}` on this board; list_tasks shows them.")),
+        Some(reference) => db::find_task(&state.db, root, reference).ok_or_else(|| {
+            match bare_number(reference) {
+                Some(n) => format!(
+                    "Write a task as \"Task {n}\", not `{reference}`: a bare or `#` number could be anything, or a PR."
+                ),
+                None => format!("No task `{reference}` on this board; list_tasks shows them."),
+            }
+        }),
         None => {
             let own = commands::top_level_session_id(state, session_id);
             db::task_for_conversation(&state.db, &own).ok_or_else(|| {
@@ -267,6 +273,14 @@ fn resolve_task(
             })
         }
     }
+}
+
+/// The number in `12` or `#12`, which `db::parse_task_number` refuses, for
+/// an error that says to write `Task 12`.
+pub(crate) fn bare_number(reference: &str) -> Option<&str> {
+    let r = reference.trim();
+    let digits = r.strip_prefix('#').unwrap_or(r);
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(digits)
 }
 
 /// An epic by title, created when it doesn't exist yet.

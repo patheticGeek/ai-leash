@@ -84,9 +84,9 @@ Each task also gets a short number, such as **Task 12**, that stays with it.
 Numbers aren't reused, even after a task is deleted. Writing them as plain
 words keeps task numbers apart from GitHub PR and issue numbers (`#198`) when
 both turn up in one sentence, such as "PR #198 for Task 114". Tool inputs
-and the command palette also take `task 12` or `task12` in any case, and the
-older `#12` or a bare `12` that earlier chats wrote; all resolve to the same
-task.
+and the command palette also take `task 12`, `task-12` or `task12` in any
+case. They don't take `#12` (that's a PR or issue) or a bare `12`, which
+could be any number: an agent that writes one is told to write `Task 12`.
 
 A card shows its number and effort (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
@@ -216,7 +216,8 @@ to, so the receiver knows to reply that way.
 `send_message` takes `to`:
 
 - `"project"`: the project chat.
-- A task's number (`"Task 12"`, `"12"` or `"#12"`): a started task's chat.
+- A task's number (`"Task 12"`, or `"task-12"`): a started task's chat. A
+  bare `12` or `#12` is refused, since it could be any number or a PR.
 - `"parent"`: from a side chat, the chat it was opened from.
 - A chat's handle (the start of its id) or its exact title, from
   `list_chats`. A title more than one chat has is refused, with each one's

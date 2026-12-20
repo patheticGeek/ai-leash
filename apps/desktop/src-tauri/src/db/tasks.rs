@@ -9,8 +9,9 @@
 //! transcript can't silently start meaning a different task.
 //!
 //! Plain words (not `#12`) keep task numbers apart from GitHub PR and issue
-//! numbers in the same sentence ("PR #198 for Task 114"). Older chats and
-//! agents wrote `#12`, so `parse_task_number` still takes that and a bare `12`.
+//! numbers in the same sentence ("PR #198 for Task 114"), so a reference must
+//! say it's a task: `parse_task_number` takes no `#12`, and no bare `12`
+//! either, which could be any number.
 //!
 //! Order within a column is a fractional `position`: moving a card writes
 //! only that card's row, picking the midpoint between its new neighbours.
@@ -263,26 +264,25 @@ pub fn task_label(number: i64) -> String {
     format!("Task {number}")
 }
 
-/// The number in a task reference: `Task 12` (any case, with or without the
-/// space), or the older `#12` and a bare `12`. `None` for anything else, a
-/// task's uuid included.
+/// The number in a task reference: `Task 12`, in any case, with a space, a
+/// hyphen (`task-12`) or nothing between. `None` for anything else: `#12`
+/// (a PR or issue), a bare `12`, a task's uuid.
 pub fn parse_task_number(reference: &str) -> Option<i64> {
     let r = reference.trim();
-    let digits = if let Some(rest) = r.strip_prefix('#') {
-        rest
-    } else if r.len() > 4 && r.is_char_boundary(4) && r[..4].eq_ignore_ascii_case("task") {
-        r[4..].trim_start()
-    } else {
-        r
-    };
+    if r.len() <= 4 || !r.is_char_boundary(4) || !r[..4].eq_ignore_ascii_case("task") {
+        return None;
+    }
+    let rest = r[4..].trim_start();
+    let digits = rest.strip_prefix('-').unwrap_or(rest);
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     digits.parse().ok()
 }
 
-/// Resolves what a person or agent typed — `Task 12`, `#12`, `12`, or a task's
-/// uuid — to a task in `project_root`'s board.
+/// Resolves what a person or agent typed — `Task 12` (see
+/// `parse_task_number`) or a task's uuid — to a task in `project_root`'s
+/// board.
 pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
@@ -791,29 +791,31 @@ mod tests {
         create_task(&db, "/other", new("x")).unwrap();
 
         assert_eq!(find_task(&db, "/proj", "Task 1").unwrap().id, a.id);
-        assert_eq!(find_task(&db, "/proj", "#1").unwrap().id, a.id);
-        assert_eq!(find_task(&db, "/proj", "1").unwrap().id, a.id);
+        assert_eq!(find_task(&db, "/proj", "task-1").unwrap().id, a.id);
+        assert!(find_task(&db, "/proj", "#1").is_none());
+        assert!(find_task(&db, "/proj", "1").is_none());
         assert_eq!(find_task(&db, "/proj", &a.id).unwrap().id, a.id);
         assert!(find_task(&db, "/other", &a.id).is_none());
-        assert!(find_task(&db, "/proj", "#9").is_none());
+        assert!(find_task(&db, "/proj", "Task 9").is_none());
     }
 
     #[test]
-    fn parse_task_number_takes_the_new_form_and_the_old_ones() {
+    fn parse_task_number_takes_only_a_reference_that_says_task() {
         for r in [
             "Task 12",
             "task 12",
             "TASK 12",
             "task12",
+            "task-12",
+            "Task-12",
             "Task  12",
             " Task 12 ",
-            "#12",
-            "12",
         ] {
             assert_eq!(parse_task_number(r), Some(12), "{r}");
         }
         for r in [
-            "", "Task", "Task ", "#", "Task #12", "Task 1x", "T-12", "-12", "+12", "PR #12", "# 12",
+            "", "12", "#12", "Task", "Task ", "Task-", "#", "Task #12", "Task 1x", "Task--12",
+            "T-12", "-12", "+12", "PR #12", "# 12",
         ] {
             assert_eq!(parse_task_number(r), None, "{r}");
         }

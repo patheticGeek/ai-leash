@@ -6,7 +6,7 @@
 //! is just another `send_message`. A chat's own reply only reaches the user.
 //!
 //! A message is addressed by `to` (`resolve`): `"project"`, a task's number
-//! (`"Task 12"`, `"12"`), `"parent"` from a side chat (its main chat), a
+//! (`"Task 12"`), `"parent"` from a side chat (its main chat), a
 //! chat's handle (`handle`, as `list_chats` shows it) or a title only one
 //! chat has. Only chats in the sender's own project are reachable; a
 //! projectless chat reaches other projectless chats.
@@ -382,6 +382,11 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
         });
     }
 
+    if let Some(n) = crate::tools::board_tools::bare_number(to) {
+        return Err(format!(
+            "Write a task as \"Task {n}\", not `{to}`: a bare or `#` number could be anything, or a PR."
+        ));
+    }
     if has_project {
         if let Some(number) = db::parse_task_number(to) {
             let task = db::find_task(db, project_root, to)
@@ -593,7 +598,11 @@ mod tests {
         let (db, project_chat) = board();
         let to_project = resolve(&db, "task-chat", "/proj", "project").unwrap();
         assert_eq!(to_project.conversation_id, project_chat);
-        for to in ["Task 1", "task 1", "1", "#1"] {
+        for to in ["#1", "1"] {
+            let err = resolve(&db, &project_chat, "/proj", to).unwrap_err();
+            assert!(err.contains("Write a task as \"Task 1\""), "{err}");
+        }
+        for to in ["Task 1", "task 1", "task-1"] {
             let to_task = resolve(&db, &project_chat, "/proj", to).unwrap();
             assert_eq!(to_task.conversation_id, "task-chat", "{to}");
             assert_eq!(to_task.label, "Task 1");

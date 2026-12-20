@@ -1,6 +1,6 @@
 # The board
 
-Each project has a Kanban board of tasks the user plans with. Columns, in order: `backlog`, `todo`, `in_progress`, `review`, `done`. Each task has a number (`Task 12`; `#12` and a bare `12`, as older chats wrote, still work), a title, a Markdown description, a priority (`urgent`, `high`, `medium`, `low`), an optional effort (`xs` to `xl`) and an optional epic that groups related tasks.
+Each project has a Kanban board of tasks the user plans with. Columns, in order: `backlog`, `todo`, `in_progress`, `review`, `done`. Each task has a number, always written `Task 12` (never `#12`, which is a PR, or a bare `12`), a title, a Markdown description, a priority (`urgent`, `high`, `medium`, `low`), an optional effort (`xs` to `xl`) and an optional epic that groups related tasks.
 
 ## Planning
 
