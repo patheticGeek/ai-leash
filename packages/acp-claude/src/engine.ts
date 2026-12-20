@@ -268,6 +268,11 @@ export class ClaudeEngine implements Engine {
         ...this.env,
         // AI Leash's memory only (Q12): Claude Code's auto-memory stays off.
         ...(s.autoMemory ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
+        // `session_state_changed` messages, which say when a turn is over
+        // and when Claude Code starts working on its own (`onSystem`).
+        // Claude Code 2.1.352 sends none without this, whatever the SDK
+        // sets (checked live: just `result`, no `running` or `idle`).
+        CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
       },
       stderr: (data) => this.log(`claude: ${data.trimEnd()}`),
     };

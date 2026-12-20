@@ -118,6 +118,8 @@ describe("launch settings", () => {
       },
     });
     expect(o?.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    // without it Claude Code sends no session states (`onSystem`)
+    expect(o?.env?.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS).toBe("1");
     expect(o?.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(o).not.toHaveProperty("model");
     expect(o).not.toHaveProperty("allowDangerouslySkipPermissions");
