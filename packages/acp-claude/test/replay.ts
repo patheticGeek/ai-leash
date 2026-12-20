@@ -3,6 +3,7 @@ import * as acp1 from "@agentclientprotocol/sdk";
 import * as acp2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { createAgent } from "@ai-leash/acp-core";
 import type {
+  HookInput,
   ModelInfo,
   Options,
   PermissionMode,
@@ -24,9 +25,10 @@ import type { TaskOutputRead } from "../src/shell-output.js";
 
 /**
  * One recorded SDK message, or a marker: `@canUseTool` where the SDK called
- * `canUseTool` (with its recorded tool, input and options), `@interrupt`
- * where the probe called `interrupt()`, `@throw` where the iterator threw,
- * `@wait` where time passed (ms).
+ * `canUseTool` (with its recorded tool, input and options), `@hook` where
+ * Claude Code ran a hook the engine registered (its event and input),
+ * `@interrupt` where the probe called `interrupt()`, `@throw` where the
+ * iterator threw, `@wait` where time passed (ms).
  */
 export type FixtureEntry =
   | (Record<string, unknown> & { type: string })
@@ -37,6 +39,7 @@ export type FixtureEntry =
         options: Record<string, unknown>;
       };
     }
+  | { "@hook": Record<string, unknown> & { hook_event_name: string } }
   | { "@interrupt": true }
   | { "@throw": string }
   | { "@wait": number };
@@ -176,6 +179,14 @@ export class ReplayQuery implements ClaudeQuery {
       if ("@throw" in e) throw new Error(String(e["@throw"]));
       if ("@wait" in e) {
         await new Promise((r) => setTimeout(r, Number(e["@wait"])));
+        continue;
+      }
+      if ("@hook" in e) {
+        const input = e["@hook"] as HookInput;
+        const matchers = this.options.hooks?.[input.hook_event_name] ?? [];
+        for (const m of matchers)
+          for (const hook of m.hooks)
+            await hook(input, undefined, { signal: this.abort.signal });
         continue;
       }
       if ("@canUseTool" in e) {

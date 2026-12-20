@@ -338,11 +338,13 @@ fn remove_if_still_current(app: &AppHandle, session_id: &str, launch_command: &s
 /// they're about to lose — see `is_fresh_session`'s doc comment for why a
 /// freshly-connected agent can't just pick this history up itself. `false`
 /// for a genuinely brand-new conversation (nothing to lose) or a transcript
-/// that's only empty/tool-call rows.
+/// that's only empty/tool-call rows. A compaction's summary counts (all a
+/// native `/compact` leaves).
 fn has_replayable_history(messages: &[db::PersistedMessage]) -> bool {
-    messages
-        .iter()
-        .any(|m| matches!(m.role.as_str(), "user" | "assistant") && !m.content.trim().is_empty())
+    messages.iter().any(|m| {
+        matches!(m.role.as_str(), "user" | "assistant" | "compaction")
+            && !m.content.trim().is_empty()
+    })
 }
 
 async fn run_acp_session(

@@ -496,6 +496,26 @@ describe("plans, compaction, notices and sub-agents", () => {
     ]);
     c.close();
   });
+
+  it("sends v1 compactions to a client that advertised session.compaction", async () => {
+    const c = connectV1(new FakeEngine([busy]), { compaction: true });
+    await c.init();
+    const { sessionId } = await c.agent.request("session/new", {
+      cwd: CWD,
+      mcpServers: [],
+    });
+    await c.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    expect(c.seen.updates.map((u) => u.update)).toContainEqual({
+      sessionUpdate: "compaction_update",
+      compactionId: "c1",
+      status: "completed",
+      summary: [{ type: "text", text: "Short." }],
+    });
+    c.close();
+  });
 });
 
 describe("experimental history", () => {

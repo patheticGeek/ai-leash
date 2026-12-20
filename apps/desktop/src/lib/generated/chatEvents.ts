@@ -47,6 +47,17 @@ export type ToolOutputEvent = { id: string, output: string, };
 export type PlanEvent = { planId: string, plan: Plan | null, };
 
 /**
+ * `chat://{id}/compaction`: the conversation's context was compacted (an
+ * agent's own compaction, or the native `/compact`). `summary` is what
+ * the agent kept in place of the earlier conversation, when it says.
+ * `compactionId` is the agent's id for it: a later event with the same id
+ * replaces the entry (a summary that came after the compaction finished);
+ * `null` for the native `/compact`. A `compaction` transcript row holds
+ * the summary as its content (empty when there is none).
+ */
+export type CompactionEvent = { compactionId: string | null, summary: string | null, };
+
+/**
  * A plan, in one of its two kinds.
  */
 export type Plan = { "kind": "items", entries: Array<PlanItem>, } | { "kind": "text", text: string, approval: PlanApproval | null, };

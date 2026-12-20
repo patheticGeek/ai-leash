@@ -275,13 +275,10 @@ export default function ChatPanel({
       setSending(true);
       try {
         const summary = await backend.compact(sessionId);
-        setEntries([
-          {
-            kind: "info",
-            content: `Conversation compacted:\n\n${summary}`,
-            time: Date.now(),
-          },
-        ]);
+        // What the backend left on disk (`chat::compact`): one compaction
+        // row holding the summary (the divider shows no Show for an empty
+        // one).
+        setEntries([{ kind: "compaction", summary, time: Date.now() }]);
         setUsage(null);
       } catch (e) {
         setChatError(String(e));

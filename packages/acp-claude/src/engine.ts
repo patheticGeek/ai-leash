@@ -24,6 +24,7 @@ import {
 } from "@ai-leash/acp-core";
 import type {
   CanUseTool,
+  HookCallback,
   McpServerConfig,
   ModelUsage,
   Options,
@@ -580,7 +581,15 @@ export class ClaudeEngineSession implements EngineSession {
   private readonly agents = new Map<string, string>();
   /** The ExitPlanMode call the user approved: re-assert the level after it. */
   private approvedPlan?: string;
+  /** The compaction running (`compacting` status seen, no boundary yet). */
   private compaction?: string;
+  /**
+   * The summary `PostCompact` gave while a compaction ran, for its
+   * boundary; and the compaction the last boundary ended, for a summary
+   * that comes after it (until the turn's `result`).
+   */
+  private compactSummary?: string;
+  private compacted?: string;
   private windows: RateWindows = new Map();
   private lastLimit?: SDKRateLimitInfo;
   /** Cumulative per-query figures, for per-turn deltas. */
@@ -658,6 +667,9 @@ export class ClaudeEngineSession implements EngineSession {
         ? { allowDangerouslySkipPermissions: true }
         : {}),
       canUseTool: this.onPermission,
+      // The summary a compaction kept: the SDK gives it to this hook only,
+      // never in a message (`onPostCompact`).
+      hooks: { PostCompact: [{ hooks: [this.onPostCompact] }] },
       // Claude Code's own prompt plus ours, rendered fresh on every start
       // (`snapshot: false`), so a changed append takes effect on the next
       // connect without losing the history (PLAN.md Q11, probed).
@@ -933,6 +945,27 @@ export class ClaudeEngineSession implements EngineSession {
     this.stop();
     await this.reader?.catch(() => {});
   }
+
+  /**
+   * `PostCompact`: the summary the main thread's compaction kept (a
+   * sub-agent's own, with `agent_id`, isn't the conversation's). It goes
+   * with the compaction's boundary when it comes first, or patches the
+   * compaction the boundary already ended.
+   */
+  private readonly onPostCompact: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PostCompact" || input.agent_id) return {};
+    const summary = input.compact_summary.trim();
+    if (!summary) return {};
+    if (this.compacted && !this.compaction)
+      this.emit({
+        type: "compaction",
+        compactionId: this.compacted,
+        status: "completed",
+        summary,
+      });
+    else this.compactSummary = summary;
+    return {};
+  };
 
   private readonly onPermission: CanUseTool = async (
     toolName,
@@ -1329,6 +1362,8 @@ export class ClaudeEngineSession implements EngineSession {
         }
         if (m.status === "compacting" && !this.compaction) {
           this.compaction = m.uuid;
+          this.compactSummary = undefined;
+          this.compacted = undefined;
           this.emit({
             type: "compaction",
             compactionId: m.uuid,
@@ -1348,20 +1383,16 @@ export class ClaudeEngineSession implements EngineSession {
         return;
       }
       case "compact_boundary": {
-        const meta = m.compact_metadata as
-          | { pre_tokens?: number; post_tokens?: number; trigger?: string }
-          | undefined;
         const id = this.compaction ?? m.uuid;
+        const summary = this.compactSummary;
         this.compaction = undefined;
+        this.compactSummary = undefined;
+        this.compacted = id;
         this.emit({
           type: "compaction",
           compactionId: id,
           status: "completed",
-          ...(meta?.pre_tokens !== undefined
-            ? {
-                summary: `${meta.trigger === "auto" ? "Compacted automatically" : "Compacted"}: ${meta.pre_tokens} tokens${meta.post_tokens !== undefined ? ` → ${meta.post_tokens}` : ""}`,
-              }
-            : {}),
+          ...(summary ? { summary } : {}),
         });
         return;
       }
@@ -1578,6 +1609,8 @@ export class ClaudeEngineSession implements EngineSession {
 
   private onResult(r: SDKResultMessage): void {
     const turn = this.turn;
+    // A summary after this is no longer the last boundary's.
+    this.compacted = undefined;
     // Cost, per model usage and the context gauge (estimates, from the
     // query's cumulative figures: `claude-config.md` §1).
     this.queryCost = r.total_cost_usd;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendChunk,
+  appendCompaction,
   appendStatus,
   appendToolCall,
   appendTurnStart,
@@ -204,5 +205,54 @@ describe("plans", () => {
         locations: ["/p/a.ts"],
       },
     ]);
+  });
+});
+
+describe("compactions", () => {
+  it("are a divider entry, with the summary a row holds", () => {
+    const row = (content: string): PersistedMessage => ({
+      id: 1,
+      role: "compaction",
+      content,
+      toolCalls: null,
+      createdAt: 10,
+      durationSeconds: null,
+      fromConversationId: null,
+      attachments: [],
+      notice: null,
+    });
+    expect(messagesToEntries([row("Set up the repo."), row("  ")])).toEqual([
+      { kind: "compaction", summary: "Set up the repo.", time: 10_000 },
+      { kind: "compaction", time: 10_000 },
+    ]);
+  });
+
+  it("close the reply before them and take a later summary by id", () => {
+    let entries: Entry[] = appendChunk([], "Working.");
+    entries = appendCompaction(
+      entries,
+      { compactionId: "k1", summary: null },
+      5,
+    );
+    entries = appendChunk(entries, "Done.");
+    expect(entries.map((e) => e.kind)).toEqual(["text", "compaction", "text"]);
+    entries = appendCompaction(
+      entries,
+      { compactionId: "k1", summary: "Set up the repo." },
+      9,
+    );
+    expect(entries[1]).toEqual({
+      kind: "compaction",
+      compactionId: "k1",
+      summary: "Set up the repo.",
+      time: 5,
+    });
+    // The native "/compact" has no id: always a new entry.
+    entries = appendCompaction(
+      entries,
+      { compactionId: null, summary: "x" },
+      12,
+    );
+    expect(entries).toHaveLength(4);
   });
 });

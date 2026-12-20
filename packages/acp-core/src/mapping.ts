@@ -212,17 +212,7 @@ export class SessionMapper {
       case "plan_removed":
         return [{ sessionUpdate: "plan_removed", planId: e.planId }];
       case "compaction":
-        return [
-          {
-            sessionUpdate: "compaction_update",
-            compactionId: e.compactionId,
-            status: e.status,
-            ...(e.summary
-              ? { summary: [{ type: "text", text: e.summary }] }
-              : {}),
-            ...(e.error ? { error: e.error } : {}),
-          },
-        ];
+        return [compactionUpdate(e)];
       case "user_message":
       case "own_turn":
         // acp-core sends the v2 `user_message` and states itself.
@@ -241,8 +231,10 @@ export class SessionMapper {
   /**
    * ACP v1 updates for one event. v1 has no `notice`, and the v1 client we
    * ship predates it, so notices are dropped rather than sent as reply text.
+   * A compaction goes out only to a client that advertised
+   * `session.compaction` (`opts.compaction`), as v1 requires.
    */
-  toV1(e: LeashEvent): v1.SessionUpdate[] {
+  toV1(e: LeashEvent, opts: { compaction?: boolean } = {}): v1.SessionUpdate[] {
     switch (e.type) {
       case "text":
         return [
@@ -355,18 +347,19 @@ export class SessionMapper {
       case "plan_removed":
         // v1 has one plan per session; an empty one clears it.
         return [{ sessionUpdate: "plan", entries: [] }];
+      case "compaction":
+        return opts.compaction ? [compactionUpdate(e)] : [];
       case "notice":
       case "usage":
       case "user_message":
       case "own_turn":
-      case "compaction":
       // v1's `usage_update` needs `used` and `size`, so a cost alone has no
       // v1 shape; quota has no v1 counterpart.
       case "cost":
       case "quota":
       case "subagent":
       case "subagent_event":
-        // No v1 counterpart (v1 has no notices, compaction or sub-agents).
+        // No v1 counterpart (v1 has no notices or sub-agents).
         return [];
     }
   }
@@ -390,6 +383,19 @@ export class SessionMapper {
  * exactly what made Copilot's status lines read as reply text (Task 126),
  * so a missing id becomes a fresh one rather than an omitted field.
  */
+/** A compaction's `compaction_update`, the same in v1 and v2. */
+function compactionUpdate(e: Extract<LeashEvent, { type: "compaction" }>) {
+  return {
+    sessionUpdate: "compaction_update" as const,
+    compactionId: e.compactionId,
+    status: e.status,
+    ...(e.summary
+      ? { summary: [{ type: "text" as const, text: e.summary }] }
+      : {}),
+    ...(e.error ? { error: e.error } : {}),
+  };
+}
+
 function messageId(id: string): string {
   return id || randomUUID();
 }

@@ -91,6 +91,8 @@ class LiveSession {
     private readonly peer: Peer,
     private readonly ledger: boolean,
     private readonly canElicit: boolean,
+    /** A v1 client that advertised `session.compaction`. */
+    private readonly v1Compaction: boolean,
     level: PermissionLevel,
     /** Where `quota` events go (connection-wide, not per session). */
     private readonly onQuota: (pools: QuotaPool[]) => Promise<void>,
@@ -288,7 +290,9 @@ class LiveSession {
       return;
     }
     const updates =
-      this.proto === 2 ? this.mapper.toV2(event) : this.mapper.toV1(event);
+      this.proto === 2
+        ? this.mapper.toV2(event)
+        : this.mapper.toV1(event, { compaction: this.v1Compaction });
     for (const u of updates) await this.update(u);
   }
 
@@ -699,6 +703,8 @@ class Connection {
   readonly sessions = new Map<string, LiveSession>();
   ledger = false;
   canElicit = false;
+  /** v1 only: the client takes `compaction_update`s (`session.compaction`). */
+  v1Compaction = false;
   /** The latest quota snapshot any session reported (`quota/status`). */
   quota: QuotaPool[] = [];
   private quotaSent = "";
@@ -727,6 +733,7 @@ class Connection {
       peer,
       this.ledger,
       this.canElicit,
+      this.v1Compaction,
       level,
       (pools) => this.reportQuota(pools),
     );
@@ -1048,6 +1055,8 @@ function v1App(engine: Engine) {
     .onRequest("initialize", ({ params }) => {
       conn.ledger = clientSupports(params.clientCapabilities?._meta, "ledger");
       conn.canElicit = Boolean(params.clientCapabilities?.elicitation?.form);
+      conn.v1Compaction =
+        params.clientCapabilities?.session?.compaction != null;
       return {
         protocolVersion: acp1.PROTOCOL_VERSION,
         agentInfo: engine.info,

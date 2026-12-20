@@ -713,6 +713,63 @@ describe("compaction and background work", () => {
     const c = turn.filter((u) => u.sessionUpdate === "compaction_update");
     expect(c.map((u) => u.status)).toEqual(["in_progress", "completed"]);
     expect(new Set(c.map((u) => u.compactionId)).size).toBe(1);
+    // No `PostCompact` summary: the completion carries none (token counts
+    // aren't a summary).
+    expect(c[1]).not.toHaveProperty("summary");
+    h.close();
+  });
+
+  it("sends the summary PostCompact gives, before or after the boundary", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    const hook = (summary: string, agent?: string) => ({
+      "@hook": {
+        hook_event_name: "PostCompact",
+        trigger: "manual",
+        compact_summary: summary,
+        session_id: "s",
+        transcript_path: "/t",
+        cwd: "/",
+        ...(agent ? { agent_id: agent } : {}),
+      },
+    });
+    const boundary = (uuid: string) => ({
+      type: "system",
+      subtype: "compact_boundary",
+      compact_metadata: { trigger: "manual", pre_tokens: 9000 },
+      uuid,
+      session_id: "s",
+    });
+    const compacting = (uuid: string) => ({
+      type: "system",
+      subtype: "status",
+      status: "compacting",
+      uuid,
+      session_id: "s",
+    });
+    // synthetic: the hook's input is `PostCompactHookInput` (`sdk.d.ts`).
+    queue(
+      h,
+      compacting("c1"),
+      hook("A sub-agent's own summary", "agent-1"),
+      hook("Set up the repo."),
+      boundary("b1"),
+      compacting("c2"),
+      boundary("b2"),
+      hook("Fixed the parser."),
+      result(),
+    );
+    const { turn } = await promptV2(h, sessionId, [
+      { type: "text", text: "/compact" },
+    ]);
+    const c = turn
+      .filter((u) => u.sessionUpdate === "compaction_update")
+      .filter((u) => u.status === "completed");
+    expect(c.map((u) => [u.compactionId, u.summary])).toEqual([
+      ["c1", [{ type: "text", text: "Set up the repo." }]],
+      ["c2", undefined],
+      ["c2", [{ type: "text", text: "Fixed the parser." }]],
+    ]);
     h.close();
   });
 

@@ -21,12 +21,18 @@
 //! - **Plans** are `Effect::Plan`s (each `plan_update` replaces the plan
 //!   with that `planId`, `plan_removed` drops it): a to-do list's items, or
 //!   Markdown with the approval state our extension's `planApproval` gives.
-//! - **Notices, compaction and sub-agents** have no row type of their own
-//!   in the transcript yet, so each becomes a status row: a notice as its
-//!   title and description, a compaction when it finished, and a sub-agent
-//!   when it first appears and when it goes idle.
+//! - **Compactions** follow `mapping.rs`'s rule (a compaction row when one
+//!   completes, with its summary); v2's `status` is a patch, so an update
+//!   that leaves it out changes only what it carries.
+//! - **Notices and sub-agents** have no row type of their own in the
+//!   transcript yet, so each becomes a status row: a notice as its title and
+//!   description, and a sub-agent when it first appears and when it goes
+//!   idle.
 
-use super::{raw_output_text, wire_name, Effect, SegmentRole, TurnMapper};
+use super::{
+    raw_output_text, summary_patch, wire_name, CompactionChange, CompactionState, Effect,
+    SegmentRole, TurnMapper,
+};
 use crate::chat::events::{
     Plan, PlanApproval, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
 };
@@ -52,8 +58,6 @@ pub(in crate::acp) struct V2State {
     messages: HashSet<String>,
     /// Sub-agents seen, and whether their going idle was shown.
     subagents: HashMap<String, Subagent>,
-    /// Compactions whose end was shown.
-    compactions: HashSet<String>,
 }
 
 impl V2State {
@@ -190,21 +194,33 @@ impl TurnMapper {
                 };
                 self.status(&text)
             }
-            SessionUpdate::CompactionUpdate(update) => {
-                let text = match update.status.value() {
-                    Some(CompactionStatus::Completed) => "Context compacted".to_string(),
-                    Some(CompactionStatus::Failed) => match update.error.value() {
-                        Some(e) => format!("Compaction failed: {e}"),
-                        None => "Compaction failed".to_string(),
+            SessionUpdate::CompactionUpdate(update) => self.compaction(
+                &update.compaction_id.to_string(),
+                CompactionChange {
+                    state: match update.status.value() {
+                        Some(CompactionStatus::Completed) => Some(CompactionState::Completed),
+                        Some(CompactionStatus::Failed) => Some(CompactionState::Failed),
+                        Some(_) => Some(CompactionState::InProgress),
+                        None => None,
                     },
-                    _ => return vec![],
-                };
-                if self.v2.compactions.insert(update.compaction_id.to_string()) {
-                    self.status(&text)
-                } else {
-                    vec![]
-                }
-            }
+                    summary: summary_patch(&update.summary, |b| match b {
+                        ContentBlock::Text(t) => Some(&t.text),
+                        _ => None,
+                    }),
+                    append: None,
+                    error: update.error.value().map(String::as_str),
+                },
+            ),
+            SessionUpdate::CompactionSummaryChunk(chunk) => match &chunk.content {
+                ContentBlock::Text(t) => self.compaction(
+                    &chunk.compaction_id.to_string(),
+                    CompactionChange {
+                        append: Some(&t.text),
+                        ..Default::default()
+                    },
+                ),
+                _ => vec![],
+            },
             SessionUpdate::SubagentUpdate(update) => self.v2_subagent(update),
             _ => vec![],
         }
@@ -533,6 +549,7 @@ pub(in crate::acp) fn summarize(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::events::CompactionEvent;
 
     /// The transcript rows a stream of v2 `session/update` payloads makes,
     /// as `(role, content)` — the same rows as the v1 tests.
@@ -675,8 +692,8 @@ mod tests {
 
     /// Plans are plan rows, shown when they change (a proposal's approval
     /// read from our extension's `_meta`, removal by `plan_removed`);
-    /// notices and compactions are status, and so is a sub-agent when it
-    /// starts and when it goes idle.
+    /// a compaction is a compaction row once it completes; notices are
+    /// status, and so is a sub-agent when it starts and when it goes idle.
     #[test]
     fn plans_notices_compaction_and_subagents() {
         let got = replay(
@@ -712,10 +729,49 @@ mod tests {
                 ),
                 ("plan", r#"{"planId":"p1","plan":null}"#),
                 ("status", "Warning: Approaching limit\n\n80% used"),
-                ("status", "Context compacted"),
+                ("compaction", ""),
                 ("status", "Sub-agent: Explore\n\nFind the parser"),
                 ("status", "Sub-agent finished: Explore"),
             ])
+        );
+    }
+
+    /// A compaction shows once, when it completes, with the summary it has
+    /// by then (whole, or appended chunk by chunk); a summary that comes
+    /// later replaces it under the same id; a failure is status, with its
+    /// error.
+    #[test]
+    fn compactions_carry_their_summary() {
+        let mut mapper = TurnMapper::default();
+        let effects: Vec<Effect> = [
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"in_progress"}"#,
+            r#"{"sessionUpdate":"compaction_summary_chunk","compactionId":"k1","content":{"type":"text","text":"Set up "}}"#,
+            r#"{"sessionUpdate":"compaction_summary_chunk","compactionId":"k1","content":{"type":"text","text":"the repo."}}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"completed"}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"completed"}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k2","status":"completed"}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k2","summary":[{"type":"text","text":"Fixed the parser."}]}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k2","summary":[{"type":"text","text":"Fixed the parser."}]}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k3","status":"failed","error":"Summarizer failed"}"#,
+            r#"{"sessionUpdate":"compaction_update","compactionId":"k3","status":"failed"}"#,
+        ]
+        .iter()
+        .flat_map(|j| mapper.map_v2(&serde_json::from_str(j).unwrap()))
+        .collect();
+        let compaction = |id: &str, summary: Option<&str>| {
+            Effect::Compaction(CompactionEvent {
+                compaction_id: Some(id.into()),
+                summary: summary.map(Into::into),
+            })
+        };
+        assert_eq!(
+            effects,
+            [
+                compaction("k1", Some("Set up the repo.")),
+                compaction("k2", None),
+                compaction("k2", Some("Fixed the parser.")),
+                Effect::Status("Compaction failed: Summarizer failed".into()),
+            ]
         );
     }
 

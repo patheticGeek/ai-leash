@@ -1,6 +1,4 @@
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Info } from "lucide-react";
 import { memo, useContext } from "react";
 import {
   type InlineMention,
@@ -45,14 +43,12 @@ export interface ChatEntryRendererProps {
   allowRetry: boolean;
 }
 
-// A local notice ("Conversation compacted: …"): its first line, with Show
-// for the rest when there is more.
-function InfoRow({ content }: { content: string }) {
-  const [head, ...rest] = content.trim().split("\n");
-  const body = rest.join("\n").trim();
+// A compaction (the agent's own, or "/compact"): a divider across the
+// transcript, with Show for the summary the agent kept when there is one.
+function CompactionRow({ summary }: { summary: string | undefined }) {
   return (
-    <SystemNotice icon={<Icon icon={Info} size="xsm" />} label={head ?? ""}>
-      {body ? <Markdown content={body} /> : undefined}
+    <SystemNotice variant="divider" label="Context compacted">
+      {summary ? <Markdown content={summary} /> : undefined}
     </SystemNotice>
   );
 }
@@ -92,7 +88,7 @@ function mentionsNotInline(content: string, mentions: string[]) {
 // `FollowEventRow`: "You took over Task 70"), and what this chat sent (a
 // `send_message`, a `spawn_sub_agent`: `Outgoing.tsx`) are `MessageLine`s
 // on the left; an assistant reply is a
-// full-width ghost bubble; local notices are `SystemNotice`s; a
+// full-width ghost bubble; a compaction is a divider `SystemNotice`; a
 // lone thinking/tool entry is a one-row `ChatToolCalls` (runs of them go
 // through `ActivityGroup`). Also reused as-is by `SubAgentChatTab.tsx` (via
 // `ChatEntryList`) with `allowRetry` off. `memo`'d: while a reply streams
@@ -114,7 +110,9 @@ function ChatEntryRenderer({
   // The chat's commands: a user message that opens with one shows it
   // highlighted (`leadingCommand`).
   const commands = useContext(SlashCommandsContext);
-  if (entry.kind === "info") return <InfoRow content={entry.content} />;
+  if (entry.kind === "compaction") {
+    return <CompactionRow summary={entry.summary} />;
+  }
 
   if (entry.kind === "note" && entry.notice) {
     return (

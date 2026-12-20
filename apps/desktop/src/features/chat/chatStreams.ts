@@ -8,6 +8,7 @@ import { qk } from "../../data/keys";
 import {
   appendAttachment,
   appendChunk,
+  appendCompaction,
   appendStatus,
   appendThinking,
   appendToolCall,
@@ -28,6 +29,7 @@ import {
 } from "../../lib/chatPlans";
 import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
 import type {
+  CompactionEvent,
   PlanEvent,
   RateLimitResume,
   ToolCallEvent,
@@ -73,25 +75,13 @@ export interface SubtaskThread {
   entries: Entry[];
 }
 
-// The output of a local command that belongs in the transcript (currently
-// just "/compact"'s summary — "/help" shows in its own overlay instead) —
-// never sent through `push_message`/persisted, so it can't round-trip
-// through `messagesToEntries` like every other `Entry` kind; it only ever
-// exists in this stream's `entries` for as long as the chat stays open.
-export interface LocalInfoEntry {
-  kind: "info";
-  content: string;
-  time: number;
-}
-
 // Extends the shared `ToolEntry` shape with UI-only nesting for subtasks
 // spawned by this specific tool call — not part of the shared type since
 // sub-agents can't themselves spawn further subtasks, so their own entries
 // (`SubtaskThread.entries` above) never need this.
 export type PanelEntry =
   | Exclude<Entry, { kind: "tool" }>
-  | (Extract<Entry, { kind: "tool" }> & { subtasks?: SubtaskThread[] })
-  | LocalInfoEntry;
+  | (Extract<Entry, { kind: "tool" }> & { subtasks?: SubtaskThread[] });
 
 export type EntriesUpdate = (prev: PanelEntry[]) => PanelEntry[];
 
@@ -477,10 +467,9 @@ function startStream(stream: ChatStream) {
 
   on<string | null>("system_prompt", (systemPrompt) => set({ systemPrompt }));
   // The `chatEntries.ts` helpers below only know the shared `Entry` union,
-  // not the local-only `"info"` entries (`LocalInfoEntry`) — but they only
-  // inspect the *last* entry's `kind` to decide whether to append or extend,
-  // so an `"info"` entry in the array just falls through to "append". The
-  // casts are safe on that basis.
+  // not a live tool entry's `subtasks` — but they copy entries they change
+  // with a spread, so the field survives. The casts are safe on that
+  // basis.
   on<string>("thinking", (p) =>
     update((prev) => appendThinking(prev as Entry[], p) as PanelEntry[]),
   );
@@ -494,6 +483,12 @@ function startStream(stream: ChatStream) {
   );
   on<string>("status", (p) =>
     update((prev) => appendStatus(prev as Entry[], p) as PanelEntry[]),
+  );
+  on<CompactionEvent>("compaction", (p) =>
+    update(
+      (prev) =>
+        appendCompaction(prev as Entry[], p, Date.now()) as PanelEntry[],
+    ),
   );
   on<null>("turn_start", () =>
     update(
@@ -687,6 +682,9 @@ function startStream(stream: ChatStream) {
     follow<ToolOutputEvent>("tool_output", applyToolOutput);
     follow<PlanEvent>("plan", applyPlan);
     follow<string>("status", appendStatus);
+    follow<CompactionEvent>("compaction", (prev, p) =>
+      appendCompaction(prev, p, Date.now()),
+    );
     follow<null>("message_break", breakMessage);
   });
 

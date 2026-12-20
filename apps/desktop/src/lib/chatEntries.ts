@@ -1,4 +1,5 @@
 import type {
+  CompactionEvent,
   Plan,
   PlanEvent,
   ToolCallEvent,
@@ -91,6 +92,18 @@ export interface TurnStartEntry {
   time: number;
 }
 
+// The context was compacted (`chat://{id}/compaction`): the agent's own
+// compaction, or the native "/compact". Shown as a divider across the
+// transcript, with Show for the summary the agent kept when it says.
+// `compactionId` is the agent's id for it, live only: a later event with
+// the same id replaces the summary.
+export interface CompactionEntry {
+  kind: "compaction";
+  summary?: string;
+  compactionId?: string;
+  time: number;
+}
+
 export type Entry =
   | TextEntry
   | ThinkingEntry
@@ -98,7 +111,8 @@ export type Entry =
   | NoteEntry
   | StatusEntry
   | PlanEntry
-  | TurnStartEntry;
+  | TurnStartEntry
+  | CompactionEntry;
 
 export function finishThinking(prev: Entry[]): Entry[] {
   const last = prev[prev.length - 1];
@@ -130,6 +144,37 @@ export function breakMessage(prev: Entry[]): Entry[] {
 // was open is finished, so its reply starts a new entry after the marker.
 export function appendTurnStart(prev: Entry[], time: number): Entry[] {
   return [...breakMessage(prev), { kind: "turn_start", time }];
+}
+
+// A compaction (`chat://{id}/compaction`): a new entry, or, for an id
+// already shown, that entry with the summary it now has.
+export function appendCompaction(
+  prev: Entry[],
+  event: CompactionEvent,
+  time: number,
+): Entry[] {
+  const summary = event.summary ?? undefined;
+  const compactionId = event.compactionId ?? undefined;
+  const at =
+    compactionId === undefined
+      ? -1
+      : prev.findIndex(
+          (e) => e.kind === "compaction" && e.compactionId === compactionId,
+        );
+  if (at >= 0) {
+    const next = [...prev];
+    next[at] = { ...(prev[at] as CompactionEntry), summary };
+    return next;
+  }
+  return [
+    ...breakMessage(prev),
+    {
+      kind: "compaction",
+      ...(summary ? { summary } : {}),
+      ...(compactionId ? { compactionId } : {}),
+      time,
+    },
+  ];
 }
 
 export function appendStatus(prev: Entry[], payload: string): Entry[] {
@@ -363,6 +408,12 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
       entries.push({ kind: "status", content: message.content });
     } else if (message.role === "turn_start") {
       entries.push({ kind: "turn_start", time: message.createdAt * 1000 });
+    } else if (message.role === "compaction") {
+      entries.push({
+        kind: "compaction",
+        ...(message.content.trim() ? { summary: message.content } : {}),
+        time: message.createdAt * 1000,
+      });
     } else if (message.role === "plan") {
       const plan = planFromRow(message.content);
       if (plan) entries.push(plan);
