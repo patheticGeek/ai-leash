@@ -18,12 +18,18 @@ export interface GeneratingState {
   // instead of resetting every time — this cache entry lives outside any
   // component's lifecycle.
   startedAtMs: number | null;
+  // When the most recent turn started, kept after it ends (`startedAtMs`
+  // goes back to null). A turn can start and end before the chat ever
+  // renders it running (an agent's own short turn, say), so
+  // `useTurnDurations` times it from this and the turn's end instead.
+  lastStartedAtMs: number | null;
 }
 
 const IDLE: GeneratingState = {
   active: false,
   autonomous: false,
   startedAtMs: null,
+  lastStartedAtMs: null,
 };
 
 // Per-session turn-in-flight state, driven entirely by the backend's single
@@ -89,10 +95,14 @@ export function useGeneratingListener() {
         // `lastReplyAt` (the sidebar's reply age) catches up.
         void queryClient.invalidateQueries({ queryKey: qk.conversations });
       }
+      const startedAtMs = payload.active ? Date.now() : null;
+      const before = queryClient.getQueryData<GeneratingState>(key);
       queryClient.setQueryData(key, {
         active: payload.active,
         autonomous: payload.autonomous,
-        startedAtMs: payload.active ? Date.now() : null,
+        startedAtMs,
+        lastStartedAtMs:
+          startedAtMs ?? before?.startedAtMs ?? before?.lastStartedAtMs ?? null,
       } satisfies GeneratingState);
       // A turn starting is also what bumps the conversation's sort order —
       // not merely opening/switching to it, or clicking around the sidebar

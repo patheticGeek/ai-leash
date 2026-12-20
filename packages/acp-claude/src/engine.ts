@@ -268,6 +268,11 @@ export class ClaudeEngine implements Engine {
         ...this.env,
         // AI Leash's memory only (Q12): Claude Code's auto-memory stays off.
         ...(s.autoMemory ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
+        // `session_state_changed` messages, which say when a turn is over
+        // and when Claude Code starts working on its own (`onSystem`).
+        // Claude Code 2.1.352 sends none without this, whatever the SDK
+        // sets (checked live: just `result`, no `running` or `idle`).
+        CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
       },
       stderr: (data) => this.log(`claude: ${data.trimEnd()}`),
     };
@@ -476,6 +481,11 @@ interface Turn {
   errorKind?: string;
   /** A usage limit refused a request this turn (`rate_limit_event` `rejected`). */
   limited?: SDKRateLimitInfo;
+  /**
+   * How the turn ended, by its latest `result`, while Claude Code is still
+   * running after it (see `onResult`): the turn ends on its `idle` state.
+   */
+  held?: TurnEnd;
   finish(end: TurnEnd): void;
 }
 
@@ -525,6 +535,18 @@ export class ClaudeEngineSession implements EngineSession {
   private reader?: Promise<void>;
   private level: PermissionLevel;
   private turn?: Turn;
+  /**
+   * Claude Code's own session state (`session_state_changed`), once it has
+   * sent one: its `idle` is what says a turn is over (see `onResult`).
+   * Unset for a CLI that doesn't send them.
+   */
+  private sessionState?: "idle" | "running" | "requires_action";
+  /**
+   * Claude Code is working with no prompt of ours open (`own_turn`): it
+   * picked up a background task or agent it was waiting on, after the turn
+   * that started it ended.
+   */
+  private ownRun = false;
   /** Launched with `allowDangerouslySkipPermissions` (Full access). */
   private bypassAllowed = false;
   /** Whether Claude Code has a transcript for this session (resume, not new). */
@@ -651,6 +673,7 @@ export class ClaudeEngineSession implements EngineSession {
     this.costBase += this.queryCost;
     this.queryCost = 0;
     this.modelTotals.clear();
+    this.sessionState = undefined;
     const inbox = new Inbox();
     const options = this.queryOptions(resume);
     const q = this.engine.sdk.query({ prompt: inbox, options });
@@ -715,6 +738,7 @@ export class ClaudeEngineSession implements EngineSession {
         this.turn.finish({
           stopReason: this.turn.cancelled ? "cancelled" : "end_turn",
         });
+      if (this.ownRun) this.endOwnRun();
     }
   }
 
@@ -823,6 +847,9 @@ export class ClaudeEngineSession implements EngineSession {
   async prompt(parts: PromptPart[]): Promise<TurnEnd> {
     const q = await this.live();
     void q;
+    // A prompt sent while Claude Code still works on its own joins that
+    // work: the prompt's turn carries on from here.
+    if (this.ownRun) this.endOwnRun();
     const messageId = randomUUID();
     const done = new Promise<TurnEnd>((resolve) => {
       this.turn = {
@@ -852,7 +879,15 @@ export class ClaudeEngineSession implements EngineSession {
 
   async cancel(): Promise<void> {
     const turn = this.turn;
-    if (!turn) return;
+    if (!turn) {
+      // Stop on a turn of Claude Code's own: its `idle` ends it.
+      if (this.ownRun)
+        await this.query?.interrupt().catch((err: unknown) => {
+          this.log(`acp-claude: interrupt failed: ${String(err)}`);
+          this.endOwnRun();
+        });
+      return;
+    }
     turn.cancelled = true;
     try {
       await this.query?.interrupt();
@@ -1236,6 +1271,19 @@ export class ClaudeEngineSession implements EngineSession {
 
   private onSystem(m: SystemMessage): void {
     switch (m.subtype) {
+      case "session_state_changed": {
+        this.sessionState = m.state as typeof this.sessionState;
+        const turn = this.turn;
+        if (m.state === "idle") {
+          if (turn?.held) this.endTurn(turn, turn.held);
+          else if (this.ownRun) this.endOwnRun();
+        } else if (!turn && !this.ownRun) {
+          // Working with no prompt open: a turn of Claude Code's own.
+          this.ownRun = true;
+          this.emit({ type: "own_turn", state: "running" });
+        }
+        return;
+      }
       case "init":
         if (Array.isArray(m.terminal_slash_commands))
           this.terminalCommands = m.terminal_slash_commands as string[];
@@ -1559,8 +1607,33 @@ export class ClaudeEngineSession implements EngineSession {
       if (size) this.emit({ type: "context", used: this.lastCall.used, size });
     }
     if (!turn) return;
-    turn.finish(this.turnEnd(r, turn));
+    // A `result` isn't the end of the turn by itself: Claude Code can carry
+    // on after one (a reminder it injects, background agents it waits on),
+    // and only its `idle` state says it's done (`SDKSessionStateChangedMessage`
+    // in `sdk.d.ts`: "authoritative turn-over signal"). Ending the turn here
+    // while it still runs would leave the rest of its work streaming into a
+    // chat that thinks it's finished. So unless it's idle already, hold the
+    // result's ending until it is; a later `result` replaces it. A CLI that
+    // sends no states ends the turn here, as does a cancel.
+    const end = this.turnEnd(r, turn);
+    if (
+      this.sessionState === undefined ||
+      this.sessionState === "idle" ||
+      turn.cancelled
+    )
+      this.endTurn(turn, end);
+    else turn.held = end;
+  }
+
+  private endTurn(turn: Turn, end: TurnEnd): void {
+    turn.finish(end);
     this.closeOrphans();
+  }
+
+  private endOwnRun(): void {
+    this.ownRun = false;
+    this.closeOrphans();
+    this.emit({ type: "own_turn", state: "idle" });
   }
 
   /** How the turn ended, from its result (rules quoted in `resultEnd`). */

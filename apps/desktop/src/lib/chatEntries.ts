@@ -82,13 +82,23 @@ export interface PlanEntry {
   plan: Plan;
 }
 
+// The agent started a turn of its own, with no prompt (Claude Code picking
+// up a background task it was waiting on; `acp::events::push_turn_start`).
+// Not shown: it starts a new turn in the transcript's grouping
+// (`entryGrouping.ts`), so that turn gets its own fold and time.
+export interface TurnStartEntry {
+  kind: "turn_start";
+  time: number;
+}
+
 export type Entry =
   | TextEntry
   | ThinkingEntry
   | ToolEntry
   | NoteEntry
   | StatusEntry
-  | PlanEntry;
+  | PlanEntry
+  | TurnStartEntry;
 
 export function finishThinking(prev: Entry[]): Entry[] {
   const last = prev[prev.length - 1];
@@ -114,6 +124,12 @@ export function breakMessage(prev: Entry[]): Entry[] {
     return [...prev.slice(0, -1), { ...last, isClosed: true }];
   }
   return finishThinking(prev);
+}
+
+// The agent started a turn of its own (`chat://{id}/turn_start`): whatever
+// was open is finished, so its reply starts a new entry after the marker.
+export function appendTurnStart(prev: Entry[], time: number): Entry[] {
+  return [...breakMessage(prev), { kind: "turn_start", time }];
 }
 
 export function appendStatus(prev: Entry[], payload: string): Entry[] {
@@ -345,6 +361,8 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
       });
     } else if (message.role === "status") {
       entries.push({ kind: "status", content: message.content });
+    } else if (message.role === "turn_start") {
+      entries.push({ kind: "turn_start", time: message.createdAt * 1000 });
     } else if (message.role === "plan") {
       const plan = planFromRow(message.content);
       if (plan) entries.push(plan);

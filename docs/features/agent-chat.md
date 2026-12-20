@@ -181,7 +181,10 @@ and the chat it went to, named like an incoming sender (**Task 123 ·
 `spawn_sub_agent` call started, the task linking to the sub-agent's
 transcript tab (**Sub-agent not started** if the call failed), opening to
 the task it was given; how it went is its result's line. Each splits the
-steps around it into separate groups and folds.
+steps around it into separate groups while the turn runs; once it's over,
+they come after the turn's **Worked for** row instead (see below). Only the
+tools themselves count: a shell command or search that merely mentions
+`send_message` or `spawn_sub_agent` is an ordinary step.
 
 A sub-agent's result, when it comes back, is a block of its own rather than
 a tool row: an incoming line on the right (see below), **Sub-agent finished
@@ -198,13 +201,16 @@ the fold), so only your message and the agent's final
 summary stay on show. Click the row to see every step, grouped as it was
 while the agent worked, indented a little from the turn's edge (about half
 the **Worked for** label's indent) so they read as nested.
-A sub-agent result ends the fold like a message does, and so do a
-sub-agent's start and a message the agent sends: the steps before it
-fold into their own **Worked** row (once the turn is over, and without a
+A sub-agent's start and a message the agent sends don't split the fold:
+they're lifted out of it and listed right after the **Worked for** row,
+before the reply, in the order they happened. A turn that ends on one (a
+task chat reporting back with no closing text) folds too, without a time.
+A sub-agent result does end the fold, like a message does: the steps before
+it fold into their own **Worked** row (once the turn is over, and without a
 time if no reply came before the result), the result sits after it, and the
 steps after it fold into the next one. For example, a finished turn
 `[you, thought, read, spawn, grep, result, edit, reply]` shows as *you ·
-Worked (1 thought · 1 tool used) · Sub-agent started · Worked (1 tool used) · Sub-agent finished
+Worked (1 thought · 2 tools used) · Sub-agent started · Sub-agent finished
 · Worked for … (1 tool used) · reply*; while it is still running, the steps
 show as groups instead: *you · [thought, read] · Sub-agent started · [grep]
 · Sub-agent finished · [edit] · reply*.
@@ -728,6 +734,14 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   normally. A `session/prompt` error means the message never went in.
   **Stop** sends `session/cancel` and waits for the agent's idle state.
   The app sends one prompt at a time, so v2's held prompts never come up.
+  An agent can also start working with no prompt open: Claude Code picks
+  up a background command or agent that finishes after the turn that
+  started it, and reports that as a `running` state. The app runs it as a
+  turn of its own, like a prompt's: the chat shows the agent working,
+  **Stop** cancels it, and it ends on the next idle. A message you send
+  meanwhile goes to the agent once it ends. A `turn_start` row (not shown)
+  marks where it began, so once finished it folds apart from the turn
+  before, with its own **Worked for** time, after a reload too.
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1

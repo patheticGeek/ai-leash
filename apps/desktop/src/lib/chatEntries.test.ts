@@ -3,6 +3,7 @@ import {
   appendChunk,
   appendStatus,
   appendToolCall,
+  appendTurnStart,
   applyPlan,
   applyToolOutput,
   applyToolResult,
@@ -51,6 +52,21 @@ describe("ACP status lines and message breaks", () => {
     const status = { ...event(null), role: "status", content: "Info: a.ts" };
     expect(messagesToEntries([status])).toEqual([
       { kind: "status", content: "Info: a.ts" },
+    ]);
+  });
+
+  it("rebuilds a turn_start row, and starts a new reply after a live one", () => {
+    const row = { ...event(null), role: "turn_start", content: "" };
+    expect(messagesToEntries([row])).toEqual([
+      { kind: "turn_start", time: 10_000 },
+    ]);
+    let entries: Entry[] = appendChunk([], "started");
+    entries = appendTurnStart(entries, 5);
+    entries = appendChunk(entries, "it finished");
+    expect(entries).toEqual([
+      expect.objectContaining({ content: "started", isClosed: true }),
+      { kind: "turn_start", time: 5 },
+      expect.objectContaining({ content: "it finished" }),
     ]);
   });
 

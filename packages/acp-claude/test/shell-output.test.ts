@@ -200,8 +200,34 @@ describe("live shell output (replay)", () => {
               )),
         ),
     );
-    // and its result (cost, usage) before the connection goes
-    await new Promise((r) => setTimeout(r, 30));
+    // as a turn of its own: running after the prompt's idle, then idle
+    // after the follow-up
+    const states = () =>
+      h.updates
+        .slice(mark)
+        .map((u, i) => ({ u, i }))
+        .filter(({ u }) => u.sessionUpdate === "state_update");
+    await until(() => states().length === 4);
+    expect(states().map(({ u }) => u.state)).toEqual([
+      "running",
+      "idle",
+      "running",
+      "idle",
+    ]);
+    const followUp = h.updates
+      .slice(mark)
+      .findIndex(
+        (u) =>
+          u.sessionUpdate === "agent_message_chunk" &&
+          /background command finished/.test(
+            (u.content as { text: string }).text,
+          ),
+      );
+    const [, promptIdle, ownRunning, ownIdle] = states();
+    expect(ownRunning.i).toBeGreaterThan(promptIdle.i);
+    expect(followUp).toBeGreaterThan(ownRunning.i);
+    expect(ownIdle.i).toBeGreaterThan(followUp);
+    expect(ownIdle.u.stopReason).toBe("end_turn");
     h.close();
   });
 

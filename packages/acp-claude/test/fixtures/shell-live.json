@@ -1,7 +1,7 @@
 {
   "source": "playground/sdk-probes/runs/claude-40-live-shell-2026-12-18T23-22-16-580Z (src/claude/40-live-shell.ts); scrubbed (paths, account data, timestamps; init trimmed; stream and rate-limit events left out)",
   "sdk": "@anthropic-ai/claude-agent-sdk 0.3.352 (Claude Code 2.1.352), haiku, bypassPermissions in a scratch folder",
-  "notes": "Turn 1: a foreground `for i in 1 2 3; do echo line$i; sleep 2; done` (task_started after ~3.5 s, task_type local_bash, is_backgrounded false). Turn 2: the same loop with run_in_background; its end (task_updated, task_notification) and Claude Code's own follow-up turn come after the turn's result. `taskOutput` is every get_task_output read the probe made, per task, in order (polled every 700 ms); @wait marks where time passed.",
+  "notes": "Turn 1: a foreground `for i in 1 2 3; do echo line$i; sleep 2; done` (task_started after ~3.5 s, task_type local_bash, is_backgrounded false). Turn 2: the same loop with run_in_background; its end (task_updated, task_notification) and Claude Code's own follow-up turn come after the turn's result. Each turn's closing session_state_changed idle (sent right after its result) is at the end of that turn: the probe split turns at each result, which put it at the start of the next. `taskOutput` is every get_task_output read the probe made, per task, in order (polled every 700 ms); @wait marks where time passed.",
   "taskOutput": {
     "b02rc3plr": [
       {
@@ -439,16 +439,16 @@
             "costBasis": "list"
           }
         }
-      }
-    ],
-    [
+      },
       {
         "type": "system",
         "subtype": "session_state_changed",
         "state": "idle",
         "uuid": "248bbd67-87ae-4cd5-a68f-6b2a8c494ba8",
         "session_id": "b0c3bf13-055d-4ad0-800b-c53f4781cf87"
-      },
+      }
+    ],
+    [
       {
         "type": "system",
         "subtype": "session_state_changed",

@@ -11,6 +11,7 @@ import {
   appendStatus,
   appendThinking,
   appendToolCall,
+  appendTurnStart,
   applyPlan,
   applyToolOutput,
   applyToolResult,
@@ -493,6 +494,11 @@ function startStream(stream: ChatStream) {
   );
   on<string>("status", (p) =>
     update((prev) => appendStatus(prev as Entry[], p) as PanelEntry[]),
+  );
+  on<null>("turn_start", () =>
+    update(
+      (prev) => appendTurnStart(prev as Entry[], Date.now()) as PanelEntry[],
+    ),
   );
   on<Attachment>("attachment", (p) =>
     update((prev) => appendAttachment(prev as Entry[], p) as PanelEntry[]),

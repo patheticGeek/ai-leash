@@ -430,6 +430,14 @@ export type BillingUnit =
 export type LeashEvent =
   /** The prompt is in the conversation, as this user message. */
   | { type: "user_message"; messageId: string }
+  /**
+   * The agent started working with no prompt open (`running`: Claude Code
+   * picking up a background task it was waiting on, say), or finished that
+   * work (`idle`). A turn of the agent's own: ACP v2 gets it as `running`
+   * and `idle` states, so the client can show it working. Never sent while a
+   * prompt's turn is open; a prompt ends one still running first.
+   */
+  | { type: "own_turn"; state: "running" | "idle" }
   /** Reply text. A new `messageId` starts a new message. */
   | { type: "text"; messageId: string; text: string }
   /** Reasoning text. */
