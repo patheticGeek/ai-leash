@@ -222,6 +222,7 @@ describe("compactions", () => {
       fromConversationId: null,
       attachments: [],
       notice: null,
+      turnReport: null,
     });
     expect(messagesToEntries([row("Set up the repo."), row("  ")])).toEqual([
       { kind: "compaction", summary: "Set up the repo.", time: 10_000 },
