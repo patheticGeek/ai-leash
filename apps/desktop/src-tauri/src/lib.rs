@@ -24,6 +24,7 @@ mod mentions;
 mod notifications;
 mod paths;
 mod preferences;
+mod profiles;
 mod provider;
 mod pty;
 mod run;

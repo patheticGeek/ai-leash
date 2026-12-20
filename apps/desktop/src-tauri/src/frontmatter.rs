@@ -3,6 +3,7 @@
 //! `---` line, then the Markdown body.
 
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 
 /// Splits `content` into its frontmatter's YAML and the body after it.
 /// `None` when the file doesn't start with a `---` line or never closes it.
@@ -39,15 +40,40 @@ pub fn parse<T: DeserializeOwned>(content: &str) -> Option<(T, &str)> {
     Some((value, body))
 }
 
+/// A list of names, written as a YAML list (`tools: [Read, Grep]`) or as
+/// one comma-separated string (`tools: Read, Grep`), as agent files in the
+/// wild use both.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum NameList {
+    List(Vec<String>),
+    Text(String),
+}
+
+impl NameList {
+    pub fn names(&self) -> Vec<String> {
+        let parts: Vec<&str> = match self {
+            NameList::List(items) => items.iter().map(String::as_str).collect(),
+            NameList::Text(text) => text.split(',').collect(),
+        };
+        parts
+            .into_iter()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde::Deserialize;
 
     #[derive(Deserialize, Debug)]
     struct Fm {
         name: Option<String>,
         description: Option<String>,
+        tools: Option<NameList>,
     }
 
     #[test]
@@ -59,9 +85,15 @@ mod tests {
     }
 
     #[test]
-    fn reads_multi_line_descriptions() {
-        let (fm, _) = parse::<Fm>("---\nname: a\ndescription: >\n  one\n  two\n---\n").unwrap();
+    fn reads_multi_line_descriptions_and_both_list_forms() {
+        let (fm, _) = parse::<Fm>(
+            "---\nname: a\ndescription: >\n  one\n  two\ntools:\n  - Read\n  - Grep\n---\n",
+        )
+        .unwrap();
         assert_eq!(fm.description.as_deref(), Some("one two\n"));
+        assert_eq!(fm.tools.unwrap().names(), vec!["Read", "Grep"]);
+        let (fm, _) = parse::<Fm>("---\ntools: Read, Grep ,\n---\nx").unwrap();
+        assert_eq!(fm.tools.unwrap().names(), vec!["Read", "Grep"]);
     }
 
     #[test]

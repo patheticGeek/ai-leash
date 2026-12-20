@@ -4,6 +4,7 @@
 //! field is used only when the agent advertises it, whoever the agent is,
 //! and plain ACP agents never see it.
 
+use crate::profiles::AgentProfile;
 use agent_client_protocol::v2::schema as v2;
 use serde_json::json;
 
@@ -25,8 +26,14 @@ pub(super) fn reads_setup_field(meta: Option<&v2::Meta>, field: &str) -> bool {
 /// - `clientProvides`: tools the chat has from us that replace the agent's
 ///   own (`"subAgents"`, `"messaging"`), so the agent turns its own off;
 ///   offered both, the model sometimes picks the built-in one, whatever the
-///   prompt says.
-pub(super) fn setup_meta(includes_instructions: bool, provides: &[&str]) -> Option<v2::Meta> {
+///   prompt says;
+/// - `profiles`: the agent profiles (`crate::profiles`), which the agent
+///   offers as its `agent` config option, Default and its own Planner aside.
+pub(super) fn setup_meta(
+    includes_instructions: bool,
+    provides: &[&str],
+    profiles: &[AgentProfile],
+) -> Option<v2::Meta> {
     let mut ours = serde_json::Map::new();
     if includes_instructions {
         ours.insert(
@@ -36,6 +43,9 @@ pub(super) fn setup_meta(includes_instructions: bool, provides: &[&str]) -> Opti
     }
     if !provides.is_empty() {
         ours.insert("clientProvides".into(), json!(provides));
+    }
+    if !profiles.is_empty() {
+        ours.insert("profiles".into(), json!(profiles));
     }
     if ours.is_empty() {
         return None;
@@ -67,22 +77,41 @@ mod tests {
 
     #[test]
     fn the_setup_meta_says_only_what_applies() {
-        assert!(setup_meta(false, &[]).is_none());
+        assert!(setup_meta(false, &[], &[]).is_none());
         let value = |m: Option<v2::Meta>| serde_json::Value::Object(m.unwrap());
         assert_eq!(
-            value(setup_meta(true, &[])),
+            value(setup_meta(true, &[], &[])),
             json!({ NAMESPACE: { "systemPromptIncludes": ["projectInstructions"] } })
         );
         assert_eq!(
-            value(setup_meta(false, &["subAgents", "messaging"])),
+            value(setup_meta(false, &["subAgents", "messaging"], &[])),
             json!({ NAMESPACE: { "clientProvides": ["subAgents", "messaging"] } })
         );
         assert_eq!(
-            value(setup_meta(true, &["subAgents"])),
+            value(setup_meta(true, &["subAgents"], &[])),
             json!({ NAMESPACE: {
                 "systemPromptIncludes": ["projectInstructions"],
                 "clientProvides": ["subAgents"],
             } })
+        );
+        let tester = AgentProfile {
+            name: "tester".into(),
+            description: None,
+            instructions: "Test.".into(),
+            tools: None,
+            disallowed_tools: None,
+            model: Some("m".into()),
+            effort: None,
+            source: "project",
+        };
+        assert_eq!(
+            value(setup_meta(false, &[], &[tester])),
+            json!({ NAMESPACE: { "profiles": [{
+                "name": "tester",
+                "instructions": "Test.",
+                "model": "m",
+                "source": "project",
+            }] } })
         );
     }
 }
