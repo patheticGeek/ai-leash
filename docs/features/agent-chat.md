@@ -630,7 +630,19 @@ noted; the full comparison is in
   `session.quota_observation`, and from `quotaSnapshots` on an
   `assistant.usage` when the runtime sends them; `quota/status` reads the
   account afresh (`account.getQuota()`). The premium-request meter is
-  marked `primary` (`packages/acp-copilot/src/quota.ts`).
+  marked `primary` (`packages/acp-copilot/src/quota.ts`). **Additional
+  usage** (paid usage past the allowance: the snapshot's `overage`,
+  `overageAllowedWithExhaustedQuota` and `overageEntitlement`, or the raw
+  passthrough's `overage_count` / `overage_permitted`) is a second
+  `additional_usage` meter in the pool when it's allowed or used: what was
+  used past the allowance, and the budget as its limit when the account
+  has one (from `overageEntitlement`, else the `cfi_overage` quota type,
+  which is that budget on its own and is shown as an "Additional usage"
+  pool only when no pool reports it). It is primary while used with a
+  budget. A used-up allowance whose additional usage is allowed isn't sent
+  as `exceeded`, since requests go on: its pool stays available and says
+  "Using additional usage"; the additional-usage meter is `exceeded` once
+  its budget is spent.
 - **Usage**: each model call's tokens, latency, time to first token and
   initiator (`assistant.usage`), with its AI credits (`copilotUsage.
   totalNanoAiu` / 10⁹) and the sub-agent that made it, go on the ledger as
@@ -1893,12 +1905,15 @@ its chats go. A turn total also names the model the agent's records gave
 for its own calls (a sub-agent's model counts toward it), which the
 breakdown groups by; an agent without our ledger records leaves it empty.
 
-`get_owner_usage` adds up a chat with its sub-agents (`db::owner_usage`):
-the chat's own totals, each sub-agent's by its conversation id, and the
-sub-agents' added up — rows recorded with the chat as their owner by a
-sub-agent conversation (not a side chat). Like the chat's own figures it
-counts only rows that aren't detached. The Sub agents tab shows each
-sub-agent's, the sidebar's chat hover card the chat's own and its
+`get_owner_usage` adds up a chat with its side chats and sub-agents
+(`db::owner_usage`): the chat's own totals, which include its side chats'
+(rows recorded with the chat as their owner by a `role = 'side'`
+conversation), the side chats' alone (`sideChats`, so a client can split
+them out; nothing shows it yet), each sub-agent's by its conversation id,
+and the sub-agents' added up — rows recorded with the chat as their owner
+by a sub-agent conversation. Like the chat's own figures it counts only
+rows that aren't detached. The Sub agents tab shows each sub-agent's, the
+sidebar's chat hover card the chat's own (side chats included) and its
 sub-agents' total ([ui-shell.md](ui-shell.md)). Every change to a chat's
 totals also sends `usage://changed`, as does deleting a sub-agent, so
 those views (and Settings > Usage) read again.
@@ -1929,7 +1944,7 @@ What AI Leash's adapters send: Claude Code a **Plan usage** pool with the
 overage, a weekly pool per model, and **Extra usage** (its monthly spend
 limit in the account's currency, or unavailable with the reason);
 GitHub Copilot a pool per quota type with its allowance, **Premium
-requests** primary. Settings > Usage and the sidebar are in
+requests** primary, and its **Additional usage** when allowed or used. Settings > Usage and the sidebar are in
 [ui-shell.md](ui-shell.md#usage).
 
 ## Usage limits

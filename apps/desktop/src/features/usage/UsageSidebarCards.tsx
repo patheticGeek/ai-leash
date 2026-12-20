@@ -15,7 +15,8 @@ import { useAgentName } from "./useAgentName";
 const styles = stylex.create({
   // Equal shares of the row, however long an agent's name is.
   slot: { minWidth: 0, flexBasis: 0 },
-  card: { width: "18rem" },
+  // Wide enough for a meter's row on one line: name, bar, figure, reset.
+  card: { width: "20rem" },
 });
 
 // The foot of the sidebar, above Settings (Settings > Usage's "Show usage in
@@ -23,7 +24,9 @@ const styles = stylex.create({
 // snapshot, side by side. A card holds only the agent's name and one thin
 // bar per meter the agent marked primary, in its order — no times, labels
 // or figures; a bar turns amber when the agent warns and red once the limit
-// is reached. Hovering a card shows everything (`QuotaDetails`).
+// is reached. The cards in the row are all as tall as the tallest, so a
+// one-bar card lines up with a two-bar one. Hovering a card shows everything,
+// compact: one line per meter (`QuotaDetails`).
 export default function UsageSidebarCards() {
   const isShown = usePreference("showUsageInSidebar");
   const snapshots = useQuotaSnapshots();
@@ -33,7 +36,13 @@ export default function UsageSidebarCards() {
     .filter((c) => c.meters.length > 0);
   if (!isShown || cards.length === 0) return null;
   return (
-    <HStack gap={2} paddingInline={2} paddingBlock={2}>
+    <HStack
+      gap={2}
+      align="stretch"
+      paddingInline={2}
+      paddingBlockStart={2}
+      paddingBlockEnd={1}
+    >
       {cards.map(({ snapshot, meters }) => {
         const name = agentName(snapshot.agentId, snapshot.agentLabel);
         return (
@@ -44,13 +53,15 @@ export default function UsageSidebarCards() {
               alignment="start"
               xstyle={styles.card}
               content={
-                <VStack gap={3}>
-                  <Text weight="medium">{name}</Text>
+                <VStack gap={1.5}>
+                  <Text type="supporting" weight="medium">
+                    {name}
+                  </Text>
                   <QuotaDetails snapshot={snapshot} />
                 </VStack>
               }
             >
-              <Card padding={2} width="100%">
+              <Card padding={2} width="100%" height="100%">
                 <VStack gap={1.5}>
                   <Text type="supporting" color="secondary" maxLines={1}>
                     {name}

@@ -131,9 +131,9 @@ pub async fn get_usage_totals(
     .await
 }
 
-/// A chat's own totals, each of its sub-agents' and theirs added up (the
-/// Sub agents tab, the sidebar's hover card), from rows that aren't
-/// detached (`db::owner_usage`).
+/// A chat's own totals with its side chats', each of its sub-agents' and
+/// theirs added up (the Sub agents tab, the sidebar's hover card), from rows
+/// that aren't detached (`db::owner_usage`).
 #[tauri::command]
 pub async fn get_owner_usage(
     app: AppHandle,

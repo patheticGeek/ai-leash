@@ -419,12 +419,18 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   its order. A bar is accent at rest, `warning` when the agent says
   `warning`, `error` once it says `exceeded`; never a threshold of ours.
 - The sidebar's quota cards (`UsageSidebarCards`) sit between the rule
-  above Settings and Settings: small outlined `Card`s side by side, each
-  only the agent's name (supporting, secondary, one line) and a thin
-  `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made thin)
-  per primary meter. No times, labels or percentages on the card; the
-  full figures are in its `HoverCard` (`QuotaDetails`), which also fills
-  Settings > Usage's Limits, where the bars are Astryx `ProgressBar`s.
+  above Settings and Settings (a smaller gap below them than above):
+  small outlined `Card`s side by side, stretched to the tallest card's
+  height, each only the agent's name (supporting, secondary, one line) and
+  a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made
+  thin) per primary meter. No times, labels or percentages on the card.
+- The full figures (`QuotaDetails`, in the card's `HoverCard` and in
+  Settings > Usage's Limits) are compact: supporting text throughout, a
+  supporting medium heading per agent and per pool that needs one, and one
+  row per meter on a `Grid` whose columns line up — name (truncates),
+  `MeterBar`, figure (tabular, used / limit or %), short reset. Nothing
+  wraps to a second line; the status is the bar's colour (and its
+  accessible name), not a line of text.
 - Spend never adds units together: one tile per unit (money per currency,
   premium requests, AI credits) plus turns, a chart of one unit at a time,
   and a column per unit in the breakdown. Tiles follow `UiBlock`'s stats

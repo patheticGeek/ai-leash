@@ -49,17 +49,49 @@ export function formatWindow(window: string | undefined): string | null {
   return words.length ? words.join(" ") : null;
 }
 
-/** "30 of 300 requests", "$12.40 of $50.00", "12 requests" — what was used. */
-export function formatMeterAmount(m: QuotaMeterView): string | null {
-  if (m.used == null) return null;
+/** A meter's name: its label, else its window ("5 hours"), else its id. */
+export function meterName(m: QuotaMeterView): string {
+  return m.label ?? formatWindow(m.window) ?? m.meterId;
+}
+
+const isCurrency = (unit: string | undefined) =>
+  !!unit && /^[A-Z]{3}$/.test(unit);
+
+/**
+ * A meter's figure on its row: "1,500 / 1,500", "$12.40 / $50.00", "75%",
+ * or the bare amount used ("12 requests") when there's no limit.
+ */
+export function formatMeterFigure(m: QuotaMeterView): string | null {
   const amount = (n: number) =>
-    m.unit && /^[A-Z]{3}$/.test(m.unit)
-      ? formatAmount({ amount: n, unit: m.unit })
-      : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  const unit = m.unit && !/^[A-Z]{3}$/.test(m.unit) ? ` ${m.unit}` : "";
-  return m.limit != null
-    ? `${amount(m.used)} of ${amount(m.limit)}${unit}`
-    : `${amount(m.used)}${unit}`;
+    isCurrency(m.unit)
+      ? formatAmount({ amount: n, unit: m.unit as string })
+      : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  if (m.used != null && m.limit != null)
+    return `${amount(m.used)} / ${amount(m.limit)}`;
+  if (m.usedPercent != null) return `${Math.round(m.usedPercent)}%`;
+  if (m.used == null) return null;
+  return m.unit && !isCurrency(m.unit)
+    ? `${amount(m.used)} ${m.unit}`
+    : amount(m.used);
+}
+
+/**
+ * When a meter resets, short: "resets in 40m", "in 3h", "in 2d", then a
+ * date ("resets 1 Jan"). Null without a reset time or once it has passed.
+ */
+export function formatResetShort(
+  m: QuotaMeterView,
+  now: number,
+): string | null {
+  const at = m.resetsAt ? Date.parse(m.resetsAt) : Number.NaN;
+  if (Number.isNaN(at) || at <= now) return null;
+  const minutes = Math.ceil((at - now) / 60_000);
+  if (minutes < 60) return `resets in ${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `resets in ${hours}h`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `resets in ${days}d`;
+  return `resets ${new Date(at).toLocaleDateString([], { day: "numeric", month: "short" })}`;
 }
 
 /** "Resets 21 Dec 2026, 14:00", or null without a reset time. */

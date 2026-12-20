@@ -557,8 +557,9 @@ function ConversationHoverCard({
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
   const runningUnder = useRunningUnder(conversation.id);
-  // Read while the card is open: the chat's own spend, and its sub-agents'
-  // on a line of their own, each unit apart; nothing until reported.
+  // Read while the card is open: the chat's own spend (its side chats
+  // included), and its sub-agents' on a line of their own, each unit apart;
+  // nothing until reported.
   const usage = useOwnerUsage(conversation.id);
   const ownSpend = spendFigures(usage?.own ?? null).join(" · ");
   const subAgentSpend = spendFigures(usage?.subAgentTotal ?? null).join(" · ");

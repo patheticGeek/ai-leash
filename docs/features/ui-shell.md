@@ -217,8 +217,8 @@ conversation's latest assistant message (`lastReplyAt`, computed by
 messages), is refetched when a turn ends, and every row's label ticks on one
 shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
 exact time as **Last reply** in its hover card. The card also shows what the
-chat has spent as **Cost**, and what its sub-agents have spent, added up, as
-**Sub-agents** on a line of its own: each unit the agents reported on its
+chat has spent as **Cost** (its side chats included), and what its
+sub-agents have spent, added up, as **Sub-agents** on a line of its own: each unit the agents reported on its
 own, in the turn footers' short form (`$1.24 · 3 premium requests`), never
 added together, and only the chat's current rows (not those of before it was
 cleared, nor of sub-agents deleted since). A line with nothing reported is
@@ -788,12 +788,16 @@ holds something you haven't saved, when it asks **Discard changes?** first.
 (`features/settings/tabs/UsageSettingsTab.tsx`):
 
 - **Show usage in the sidebar** (on by default): the quota cards below.
-- **Limits**: every agent that has reported its account's quota, with each
-  pool and meter as it sent them — a bar for the percent used, the amount
-  used of the limit, the window's length, the reset time, the agent's
-  status (near the limit, limit reached), a pool's state when it's used up
-  or unavailable — and when the snapshot came in. The last snapshot is kept
-  across restarts. An empty state says limits show up once a chat with an
+- **Limits**: every agent that has reported its account's quota, compact:
+  the agent's name as a small heading, then one tight row per meter as it
+  sent them — its name, a thin bar for the percent used (amber on a
+  warning, red once the limit is reached), the figure (used / limit, or
+  the percent when there's no amount) and when it resets ("resets in 3h",
+  "resets 1 Jan"). A pool gets a small heading of its own when it has more
+  to say than its one meter's row: several meters (Copilot's premium
+  requests and its additional usage), a description ("Using additional
+  usage", "Unlimited") or a state (used up, unavailable). Under it, when
+  the snapshot came in. The last snapshot is kept across restarts. An empty state says limits show up once a chat with an
   agent that reports them starts.
 - **Spend**, for the last 24 hours, 7 days or 30 days (**Day** / **Week** /
   **Month**, in whole local hours and days): a tile per unit the agents
@@ -812,9 +816,12 @@ agent that has sent a quota snapshot, side by side in one row
 (`features/usage/UsageSidebarCards.tsx`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:
 Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
-requests. A bar turns amber when the agent reports a warning and red once
-the limit is reached. Hover a card for everything (every pool and meter,
-reset times, the snapshot's time). The cards hide while the sidebar is
+requests (and its additional usage while that's being used). A bar turns
+amber when the agent reports a warning and red once the limit is reached.
+The cards in the row are all as tall as the tallest, so a one-bar card
+lines up with a two-bar one. Hover a card for everything, in the same
+compact rows as Settings > Usage's Limits: one line per meter, with every
+pool, the reset times and the snapshot's time. The cards hide while the sidebar is
 collapsed and until an agent has reported a snapshot. See
 [Account quota](./agent-chat.md#account-quota) for where the figures come
 from.

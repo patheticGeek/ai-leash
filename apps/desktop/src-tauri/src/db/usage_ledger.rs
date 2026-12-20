@@ -379,17 +379,25 @@ pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
 /// a conversation that is a sub-agent (not a side chat).
 const SUB_AGENT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_id IN
     (SELECT id FROM conversations WHERE role = 'sub-agent')";
+const SIDE_CHAT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_id IN
+    (SELECT id FROM conversations WHERE role = 'side')";
 
-/// A chat's usage with its sub-agents' (`get_owner_usage`): its own totals,
-/// each sub-agent's, and theirs added up, per unit. Only rows that aren't
-/// detached, as for the chat's own figures.
+/// A chat's usage with its sub-agents' (`get_owner_usage`): its own totals
+/// with its side chats', each sub-agent's, and theirs added up, per unit.
+/// Side chats' totals are kept apart too, so a client can split them out.
+/// Only rows that aren't detached, as for the chat's own figures.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerUsage {
+    /// The chat's own rows and its side chats'.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub own: Option<UsageTotals>,
+    /// Its side chats' rows alone (already in `own`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub side_chats: Option<UsageTotals>,
     /// By the sub-agent's conversation id; only those that reported usage.
     pub sub_agents: HashMap<String, UsageTotals>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -410,7 +418,12 @@ pub fn owner_usage(db: &Db, owner_id: &str) -> OwnerUsage {
         })
         .unwrap_or_default();
     OwnerUsage {
-        own: totals_where(&conn, "conversation_id = ?1", owner_id),
+        own: totals_where(
+            &conn,
+            &format!("(conversation_id = ?1 OR ({SIDE_CHAT_ROWS}))"),
+            owner_id,
+        ),
+        side_chats: totals_where(&conn, SIDE_CHAT_ROWS, owner_id),
         sub_agents: ids
             .into_iter()
             .filter_map(|id| {
@@ -617,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn an_owner_sees_each_sub_agents_spend_and_their_total() {
+    fn an_owner_sees_its_side_chats_and_each_sub_agents_spend() {
         let db = temp_db();
         say(&db, "user");
         close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
@@ -643,7 +656,17 @@ mod tests {
             close_ledger_turn(&db, id, Some(&total(1, cost, premium)));
         }
         let usage = owner_usage(&db, "c");
-        assert_eq!(usage.own.as_ref().unwrap().turns, 1);
+        // the side chat counts as the chat's own, and stays apart too
+        let own = usage.own.as_ref().unwrap();
+        assert_eq!(own.turns, 2);
+        assert_eq!(
+            own.costs,
+            vec![UsageAmount {
+                amount: 9.5,
+                unit: "USD".into()
+            }]
+        );
+        assert_eq!(usage.side_chats.as_ref().unwrap().turns, 1);
         assert_eq!(usage.sub_agents.len(), 2);
         assert_eq!(
             usage.sub_agent_total.unwrap().costs,

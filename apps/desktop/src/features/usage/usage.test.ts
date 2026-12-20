@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { QuotaSnapshot, SpendRow } from "@/lib/generated/chatEvents";
 import {
-  formatMeterAmount,
+  formatMeterFigure,
+  formatResetShort,
   formatWindow,
   meterPercent,
   meterTone,
@@ -114,14 +115,30 @@ describe("quota", () => {
       meterPercent({ meterId: "m", used: 30, limit: 300, primary: false }),
     ).toBe(10);
     expect(
-      formatMeterAmount({
+      formatMeterFigure({
         meterId: "m",
-        used: 30,
-        limit: 300,
+        used: 502.7,
+        limit: 1000,
         unit: "requests",
         primary: false,
       }),
-    ).toBe("30 of 300 requests");
+    ).toBe("502.7 / 1,000");
+    expect(formatMeterFigure(five)).toBe("40%");
+    expect(
+      formatMeterFigure({
+        meterId: "m",
+        used: 12,
+        unit: "requests",
+        primary: false,
+      }),
+    ).toBe("12 requests");
+    const now = Date.parse("2026-12-21T00:00:00Z");
+    const at = (resetsAt: string) =>
+      formatResetShort({ meterId: "m", resetsAt, primary: false }, now);
+    expect(at("2026-12-21T00:40:00Z")).toBe("resets in 40m");
+    expect(at("2026-12-21T03:10:00Z")).toBe("resets in 3h");
+    expect(at("2026-12-23T00:00:00Z")).toBe("resets in 2d");
+    expect(at("2026-12-20T00:00:00Z")).toBeNull();
     expect(formatWindow("PT5H")).toBe("5 hours");
     expect(formatWindow("P7D")).toBe("7 days");
     expect(formatWindow("nonsense")).toBeNull();

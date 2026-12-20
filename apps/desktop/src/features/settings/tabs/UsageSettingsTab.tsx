@@ -92,8 +92,11 @@ function LimitsCard() {
         </VStack>
       ) : (
         snapshots.map((s) => (
-          <VStack key={s.agentId} padding={4} gap={3}>
-            <Text type="label">{agentName(s.agentId, s.agentLabel)}</Text>
+          // Compact: a small heading, then a tight row per meter.
+          <VStack key={s.agentId} paddingInline={4} paddingBlock={3} gap={1.5}>
+            <Text type="supporting" weight="medium">
+              {agentName(s.agentId, s.agentLabel)}
+            </Text>
             <QuotaDetails snapshot={s} />
           </VStack>
         ))
