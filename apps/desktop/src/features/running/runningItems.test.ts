@@ -9,18 +9,31 @@ import {
   runningSummary,
 } from "./runningItems";
 
+const counts = (subAgents: number, commands: number, limited = 0) => ({
+  subAgents,
+  commands,
+  limited,
+});
+
 describe("runningSummary", () => {
   it("names only what runs, pluralised", () => {
-    expect(runningSummary(0, 0)).toBe("");
-    expect(runningSummary(1, 0)).toBe("1 sub-agent running");
-    expect(runningSummary(2, 0)).toBe("2 sub-agents running");
-    expect(runningSummary(0, 1)).toBe("1 background command running");
-    expect(runningSummary(0, 3)).toBe("3 background commands running");
-    expect(runningSummary(2, 1)).toBe(
+    expect(runningSummary(counts(0, 0))).toBe("");
+    expect(runningSummary(counts(1, 0))).toBe("1 sub-agent running");
+    expect(runningSummary(counts(2, 0))).toBe("2 sub-agents running");
+    expect(runningSummary(counts(0, 1))).toBe("1 background command running");
+    expect(runningSummary(counts(0, 3))).toBe("3 background commands running");
+    expect(runningSummary(counts(2, 1))).toBe(
       "2 sub-agents and 1 background command running",
     );
-    expect(runningSummary(1, 2)).toBe(
+    expect(runningSummary(counts(1, 2))).toBe(
       "1 sub-agent and 2 background commands running",
+    );
+  });
+
+  it("adds the sub-agents stopped on a usage limit", () => {
+    expect(runningSummary(counts(0, 0, 1))).toBe("1 sub-agent rate limited");
+    expect(runningSummary(counts(1, 1, 2))).toBe(
+      "1 sub-agent and 1 background command running · 2 sub-agents rate limited",
     );
   });
 });
@@ -29,7 +42,9 @@ const agent = (
   id: string,
   startedAt: number,
   status: SubAgentTask["status"] = "running",
+  rateLimitResetAt?: number,
 ): SubAgentTask => ({
+  rateLimitResetAt,
   subSessionId: id,
   parentSessionId: "chat",
   description: `task ${id}`,
@@ -69,8 +84,7 @@ describe("groupRunning", () => {
     expect(r.agents[0].commands.map((t) => t.id)).toEqual(["t1"]);
     expect(r.agents[1].commands.map((t) => t.id)).toEqual(["t3"]);
     expect(r.own.map((t) => t.id)).toEqual(["t2"]);
-    expect(r.subAgentCount).toBe(2);
-    expect(r.commandCount).toBe(3);
+    expect(r.counts).toEqual({ subAgents: 2, limited: 0, commands: 3 });
   });
 
   it("leaves out what no longer runs", () => {
@@ -81,7 +95,7 @@ describe("groupRunning", () => {
     );
     expect(r.agents).toEqual([]);
     expect(r.own).toEqual([]);
-    expect(runningSummary(r.subAgentCount, r.commandCount)).toBe("");
+    expect(runningSummary(r.counts)).toBe("");
   });
 
   it("keeps a finished sub-agent whose command still runs, uncounted", () => {
@@ -91,10 +105,21 @@ describe("groupRunning", () => {
       [term("t1", "a", 1)],
     );
     expect(r.agents).toHaveLength(1);
-    expect(r.agents[0].isLive).toBe(false);
+    expect(r.agents[0].status).toBe("done");
     expect(r.agents[0].commands.map((t) => t.id)).toEqual(["t1"]);
-    expect(r.subAgentCount).toBe(0);
-    expect(r.commandCount).toBe(1);
+    expect(r.counts).toEqual({ subAgents: 0, limited: 0, commands: 1 });
+  });
+
+  it("keeps a sub-agent stopped on a usage limit, counted apart", () => {
+    const r = groupRunning(
+      "chat",
+      [agent("a", 1000, "error", 5000), agent("b", 2000, "error")],
+      [],
+    );
+    expect(r.agents.map((g) => [g.agent.subSessionId, g.status])).toEqual([
+      ["a", "limited"],
+    ]);
+    expect(r.counts).toEqual({ subAgents: 0, limited: 1, commands: 0 });
   });
 
   it("lists a command of an unknown session as the chat's own", () => {

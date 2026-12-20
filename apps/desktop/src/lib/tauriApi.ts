@@ -471,6 +471,9 @@ export interface SubAgentSummary {
   finishedAt: number | null;
   model: string;
   effort: string | null;
+  // When the usage limit it stopped on resets (epoch ms), while that limit
+  // is pending; null while it runs or once it's over.
+  rateLimitResetAt: number | null;
 }
 
 // One row of `list_conversations` — every top-level conversation across

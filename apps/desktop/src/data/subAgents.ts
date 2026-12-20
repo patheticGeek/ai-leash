@@ -16,6 +16,9 @@ export interface SubAgentTask {
   endedAt?: number;
   model: string;
   effort?: string;
+  // Stopped on a usage limit that resets then (epoch ms); see
+  // `SubAgentSummary.rateLimitResetAt`.
+  rateLimitResetAt?: number;
 }
 
 function toTask(r: SubAgentSummary): SubAgentTask {
@@ -28,6 +31,7 @@ function toTask(r: SubAgentSummary): SubAgentTask {
     endedAt: r.finishedAt ? r.finishedAt * 1000 : undefined,
     model: r.model,
     effort: r.effort ?? undefined,
+    rateLimitResetAt: r.rateLimitResetAt ?? undefined,
   };
 }
 

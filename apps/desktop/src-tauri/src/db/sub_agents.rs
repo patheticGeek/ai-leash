@@ -29,6 +29,9 @@ pub struct SubAgentSummary {
     pub finished_at: Option<i64>,
     pub model: String,
     pub effort: Option<String>,
+    /// When the usage limit it stopped on resets (epoch ms), while that
+    /// limit is pending (`db::rate_limit`); `None` while it runs.
+    pub rate_limit_reset_at: Option<i64>,
 }
 
 pub struct SubAgentMeta {
@@ -127,8 +130,10 @@ fn query_sub_agents(
     params: &[&dyn rusqlite::ToSql],
 ) -> Vec<SubAgentSummary> {
     let sql = format!(
-        "SELECT id, owner_conversation_id, title, lifecycle, created_at, finished_at, model, effort \
-         FROM conversations {where_clause} ORDER BY created_at DESC"
+        "SELECT c.id, c.owner_conversation_id, c.title, c.lifecycle, c.created_at, c.finished_at, \
+         c.model, c.effort, r.reset_at_ms \
+         FROM conversations c LEFT JOIN rate_limits r ON r.conversation_id = c.id \
+         {where_clause} ORDER BY c.created_at DESC"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return vec![];
@@ -144,6 +149,13 @@ fn query_sub_agents(
             finished_at: row.get(5)?,
             model: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
             effort: row.get(7)?,
+            // A limit left from before it was continued is cleared once its
+            // next prompt goes out; until then it runs, not limited.
+            rate_limit_reset_at: if lifecycle == "running" {
+                None
+            } else {
+                row.get(8)?
+            },
         })
     });
     match rows {
@@ -160,7 +172,7 @@ pub fn list_sub_agents_for_parent(
     let conn = db.reader();
     let mut items = query_sub_agents(
         &conn,
-        "WHERE owner_conversation_id = ?1 AND role = 'sub-agent'",
+        "WHERE c.owner_conversation_id = ?1 AND c.role = 'sub-agent'",
         params![parent_session_id],
     );
     items.truncate(limit);
@@ -355,5 +367,26 @@ mod tests {
 
         assert_eq!(list_sub_agents_for_parent(&db, "/proj-a", 50).len(), 1);
         assert_eq!(list_sub_agents_for_parent(&db, "/proj-b", 50).len(), 1);
+    }
+
+    #[test]
+    fn a_stopped_sub_agent_reports_its_pending_limit() {
+        let db = temp_db();
+        record_sub_agent_started(&db, "sub", "chat", "task", "llama3", None);
+        let reset_at = |db: &Db| list_sub_agents_for_parent(db, "chat", 50)[0].rate_limit_reset_at;
+        assert_eq!(reset_at(&db), None);
+
+        crate::db::set_pending_rate_limit(&db, "sub", 1_000, "limit");
+        // Still running: its turn hasn't ended on the limit yet.
+        assert_eq!(reset_at(&db), None);
+        record_sub_agent_finished(&db, "sub", "error");
+        assert_eq!(reset_at(&db), Some(1_000));
+
+        // Continued by its parent: running again, not limited.
+        record_sub_agent_resumed(&db, "sub");
+        assert_eq!(reset_at(&db), None);
+        record_sub_agent_finished(&db, "sub", "done");
+        crate::db::clear_pending_rate_limit(&db, "sub");
+        assert_eq!(reset_at(&db), None);
     }
 }

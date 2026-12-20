@@ -12,10 +12,13 @@ export interface RunningNode {
   id: string;
   kind: "sub-agent" | "command";
   label: string;
-  // "done": no longer running itself, shown only because something it
-  // started still is (a finished sub-agent's command).
-  status: "running" | "done";
+  // "limited": stopped on a usage limit that resets at `resetsAt` (epoch
+  // ms), until it is continued. "done": no longer running itself, shown
+  // only because something it started still is (a finished sub-agent's
+  // command).
+  status: "running" | "limited" | "done";
   startedAt: number;
+  resetsAt?: number;
   onOpen: () => void;
   // Omitted when it can't be stopped.
   onStop?: () => void;
@@ -24,9 +27,8 @@ export interface RunningNode {
 
 export interface RunningGroup {
   agent: SubAgentTask;
-  // Whether the sub-agent itself still runs; false when it is listed only
-  // for a command of its that does.
-  isLive: boolean;
+  // "done" when it is listed only for a command of its that still runs.
+  status: RunningNode["status"];
   commands: BgTerminalSummary[];
 }
 
@@ -34,15 +36,24 @@ export interface RunningItems {
   agents: RunningGroup[];
   // Commands the chat itself started (or whose sub-agent is unknown).
   own: BgTerminalSummary[];
-  // What the summary line counts: live sub-agents, and every running
-  // command, the sub-agents' included.
-  subAgentCount: number;
-  commandCount: number;
+  // What the summary line counts: running sub-agents, sub-agents stopped
+  // on a usage limit, and every running command, the sub-agents' included.
+  counts: RunningCounts;
 }
 
-const isLiveAgent = (a: SubAgentTask) => a.status === "running";
+export interface RunningCounts {
+  subAgents: number;
+  limited: number;
+  commands: number;
+}
 
-// Groups `sessionId`'s running sub-agents and running background commands
+function agentStatus(a: SubAgentTask): RunningNode["status"] {
+  if (a.status === "running") return "running";
+  return a.rateLimitResetAt != null ? "limited" : "done";
+}
+
+// Groups `sessionId`'s running (or rate-limited) sub-agents and running
+// background commands
 // (both lists as `useSubAgents`/`useBgTerminals` return them, finished ones
 // included) by who started each command, oldest first, so new rows join at
 // the end.
@@ -54,8 +65,9 @@ export function groupRunning(
   const byId = new Map(subAgents.map((a) => [a.subSessionId, a]));
   const groups = new Map<string, RunningGroup>();
   for (const agent of subAgents) {
-    if (isLiveAgent(agent)) {
-      groups.set(agent.subSessionId, { agent, isLive: true, commands: [] });
+    const status = agentStatus(agent);
+    if (status !== "done") {
+      groups.set(agent.subSessionId, { agent, status, commands: [] });
     }
   }
   const own: BgTerminalSummary[] = [];
@@ -70,7 +82,7 @@ export function groupRunning(
     }
     let group = groups.get(agent.subSessionId);
     if (!group) {
-      group = { agent, isLive: false, commands: [] };
+      group = { agent, status: "done", commands: [] };
       groups.set(agent.subSessionId, group);
     }
     group.commands.push(t);
@@ -81,8 +93,11 @@ export function groupRunning(
   return {
     agents,
     own,
-    subAgentCount: agents.filter((g) => g.isLive).length,
-    commandCount: commands.length,
+    counts: {
+      subAgents: agents.filter((g) => g.status === "running").length,
+      limited: agents.filter((g) => g.status === "limited").length,
+      commands: commands.length,
+    },
   };
 }
 
@@ -90,22 +105,25 @@ const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
 // "2 sub-agents and 1 background command running", only naming what there
-// is; "" when nothing runs. The command count includes the sub-agents' own
+// is, then "· 1 sub-agent rate limited" for those stopped on a usage limit;
+// "" when there's nothing. The command count includes the sub-agents' own
 // commands: the expanded tree shows whose each one is.
-export function runningSummary(
-  subAgentCount: number,
-  commandCount: number,
-): string {
+export function runningSummary({
+  subAgents,
+  limited,
+  commands,
+}: RunningCounts): string {
+  const running: string[] = [];
+  if (subAgents > 0) running.push(count(subAgents, "sub-agent", "sub-agents"));
+  if (commands > 0) {
+    running.push(count(commands, "background command", "background commands"));
+  }
   const parts: string[] = [];
-  if (subAgentCount > 0) {
-    parts.push(count(subAgentCount, "sub-agent", "sub-agents"));
+  if (running.length > 0) parts.push(`${running.join(" and ")} running`);
+  if (limited > 0) {
+    parts.push(`${count(limited, "sub-agent", "sub-agents")} rate limited`);
   }
-  if (commandCount > 0) {
-    parts.push(
-      count(commandCount, "background command", "background commands"),
-    );
-  }
-  return parts.length > 0 ? `${parts.join(" and ")} running` : "";
+  return parts.join(" · ");
 }
 
 // Every id in a tree, depth first.

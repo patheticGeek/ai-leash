@@ -1,22 +1,26 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { Hourglass } from "lucide-react";
 import { useEffect, useState } from "react";
 import { bgTerminalName, useBgTerminals } from "../../../../data/bgTerminals";
-import { type SubAgentTask, useSubAgents } from "../../../../data/subAgents";
+import { useSubAgents } from "../../../../data/subAgents";
 import { usePresence } from "../../../../hooks/usePresence";
 import { api, type BgTerminalSummary } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import RunningTree from "../../../running/RunningTree";
 import {
   groupRunning,
+  type RunningGroup,
   type RunningNode,
   runningSummary,
 } from "../../../running/runningItems";
 
 // The last row of the banner stack, right above the composer, while any of
-// this chat's sub-agents or background commands runs: one line, "2
-// sub-agents and 1 background command running" (the command count includes
-// the sub-agents' own), that expands to a `RunningTree` of them. Sub-agents
+// this chat's sub-agents or background commands runs, or a sub-agent is
+// stopped on a usage limit: one line, "2 sub-agents and 1 background command
+// running · 1 sub-agent rate limited" (the command count includes the
+// sub-agents' own), that expands to a `RunningTree` of them. Sub-agents
 // first, each with the commands it started nested beneath it, then the
 // chat's own commands. Selecting a sub-agent opens its transcript, a command
 // its output in the side panel; each has a stop icon. Starts collapsed; the
@@ -36,7 +40,7 @@ export default function RunningBanner({
   const [now, setNow] = useState(Date.now());
 
   const items = groupRunning(sessionId, subAgents, terminals);
-  const summary = runningSummary(items.subAgentCount, items.commandCount);
+  const summary = runningSummary(items.counts);
   const isRunning = summary !== "";
   useEffect(() => {
     if (!isRunning) return;
@@ -61,31 +65,37 @@ export default function RunningBanner({
       openPanelTab("bgterminal", { path: t.id, label: bgTerminalName(t) }),
     onStop: () => void api.stopBgTerminal(t.id),
   });
-  const subAgent = (
-    agent: SubAgentTask,
-    isLive: boolean,
-    commands: BgTerminalSummary[],
-  ): RunningNode => ({
+  const subAgent = ({
+    agent,
+    status,
+    commands,
+  }: RunningGroup): RunningNode => ({
     id: `sub-agent:${agent.subSessionId}`,
     kind: "sub-agent",
     label: agent.description,
-    status: isLive ? "running" : "done",
+    status,
     startedAt: agent.startedAt,
+    resetsAt: agent.rateLimitResetAt,
     onOpen: () => openChatTab(agent.subSessionId, agent.description),
-    onStop: isLive
-      ? () => void api.cancelPrompt(agent.subSessionId)
-      : undefined,
+    onStop:
+      status === "running"
+        ? () => void api.cancelPrompt(agent.subSessionId)
+        : undefined,
     children: commands.map(command),
   });
-  const nodes = [
-    ...items.agents.map((g) => subAgent(g.agent, g.isLive, g.commands)),
-    ...items.own.map(command),
-  ];
+  const nodes = [...items.agents.map(subAgent), ...items.own.map(command)];
 
   return (
     <Banner
       status="info"
-      icon={<Spinner size="sm" aria-label="Running" />}
+      icon={
+        // Only sub-agents waiting out a usage limit: nothing is working.
+        items.counts.subAgents + items.counts.commands > 0 ? (
+          <Spinner size="sm" aria-label="Running" />
+        ) : (
+          <Icon icon={Hourglass} size="sm" color="secondary" />
+        )
+      }
       title={banner.value}
       collapsible={{
         isOpen: content.value !== null,
