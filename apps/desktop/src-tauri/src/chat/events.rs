@@ -205,6 +205,22 @@ mod tests {
                 crate::chat::usage::UsageCost::docs(),
             ),
             decl(
+                crate::chat::usage::TokenCounts::decl(&cfg),
+                crate::chat::usage::TokenCounts::docs(),
+            ),
+            decl(
+                crate::chat::usage::UsageAmount::decl(&cfg),
+                crate::chat::usage::UsageAmount::docs(),
+            ),
+            decl(
+                crate::chat::usage::TurnReport::decl(&cfg),
+                crate::chat::usage::TurnReport::docs(),
+            ),
+            decl(
+                crate::chat::usage::UsageTotals::decl(&cfg),
+                crate::chat::usage::UsageTotals::docs(),
+            ),
+            decl(
                 crate::acp::rate_limit::RateLimitResume::decl(&cfg),
                 crate::acp::rate_limit::RateLimitResume::docs(),
             ),

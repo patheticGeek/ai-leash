@@ -441,6 +441,7 @@ mod tests {
             from_conversation_id: None,
             attachments: vec![],
             notice: None,
+            turn_report: None,
         }
     }
 

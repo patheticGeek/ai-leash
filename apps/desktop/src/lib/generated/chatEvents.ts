@@ -89,6 +89,38 @@ cost?: UsageCost, };
 export type UsageCost = { amount: number, currency: string, };
 
 /**
+ * Token counts by dimension, as ACP counts them: `input` includes the
+ * cached tokens and `output` the reasoning ones. A dimension nobody
+ * reported is left out, never zero.
+ */
+export type TokenCounts = { input?: number, output?: number, reasoning?: number, cacheRead?: number, cacheWrite?: number, };
+
+/**
+ * An amount in one unit. Amounts in different units are never added up:
+ * `unit` is an ISO 4217 currency code (an agent's `usage_update.cost`, or
+ * a vendor's estimate in USD), another unit an agent's cost names, or one
+ * of ours: `premium_requests`, `ai_credits`.
+ */
+export type UsageAmount = { amount: number, unit: string, };
+
+/**
+ * `chat://{id}/turn_report`: what one ACP turn added up to, from what the
+ * agent reported. Only what was reported: `costs` lists the units that
+ * came in, `permissionDenials` is absent when nothing counted them.
+ */
+export type TurnReport = { tokens: TokenCounts, costs: Array<UsageAmount>, permissionDenials?: number, compactions: number, };
+
+/**
+ * `chat://{id}/usage_totals` (and `get_usage_totals`): a chat's turns
+ * added up, each dimension and unit on its own.
+ */
+export type UsageTotals = { tokens: TokenCounts, costs: Array<UsageAmount>, 
+/**
+ * How many turns reported anything.
+ */
+turns: number, };
+
+/**
  * `chat://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
  * usage limit, whichever agent it is. `message` is the agent's own words
  * for it (they name the limit), `reset_at` epoch millis.

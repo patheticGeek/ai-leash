@@ -8,6 +8,7 @@ mod events;
 mod extension;
 #[cfg(test)]
 mod fixture;
+mod ledger;
 mod mapping;
 mod permissions;
 mod process;

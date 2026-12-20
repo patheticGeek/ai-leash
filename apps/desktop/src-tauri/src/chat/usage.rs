@@ -5,6 +5,12 @@
 //! on screen (a background task chat, a queued send) still has a figure when
 //! it's opened: the composer reads it with `get_context_usage` on mount and
 //! then follows `chat://{id}/usage`.
+//!
+//! Also the shapes of what the usage ledger (`db::usage_ledger`, filled by
+//! `acp::ledger`) reports: a turn's figures (`TurnReport`, on
+//! `chat://{id}/turn_report` and with the turn's opening message on load)
+//! and a chat's totals (`UsageTotals`, `get_usage_totals` and
+//! `chat://{id}/usage_totals`).
 
 use crate::state::AppState;
 use serde::Serialize;
@@ -37,6 +43,91 @@ pub struct UsageCost {
     pub currency: String,
 }
 
+/// Token counts by dimension, as ACP counts them: `input` includes the
+/// cached tokens and `output` the reasoning ones. A dimension nobody
+/// reported is left out, never zero.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TokenCounts {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub input: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub output: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub reasoning: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub cache_read: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub cache_write: Option<u64>,
+}
+
+impl TokenCounts {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// An amount in one unit. Amounts in different units are never added up:
+/// `unit` is an ISO 4217 currency code (an agent's `usage_update.cost`, or
+/// a vendor's estimate in USD), another unit an agent's cost names, or one
+/// of ours: `premium_requests`, `ai_credits`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageAmount {
+    pub amount: f64,
+    pub unit: String,
+}
+
+/// `chat://{id}/turn_report`: what one ACP turn added up to, from what the
+/// agent reported. Only what was reported: `costs` lists the units that
+/// came in, `permissionDenials` is absent when nothing counted them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TurnReport {
+    pub tokens: TokenCounts,
+    pub costs: Vec<UsageAmount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub permission_denials: Option<u64>,
+    pub compactions: u64,
+}
+
+/// `chat://{id}/usage_totals` (and `get_usage_totals`): a chat's turns
+/// added up, each dimension and unit on its own.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct UsageTotals {
+    pub tokens: TokenCounts,
+    pub costs: Vec<UsageAmount>,
+    /// How many turns reported anything.
+    pub turns: u64,
+}
+
+/// Tells `session_id`'s chat its totals changed (`None`: it has none now).
+pub fn emit_totals(app: &AppHandle, session_id: &str, totals: Option<&UsageTotals>) {
+    let _ = app.emit(&format!("chat://{session_id}/usage_totals"), totals);
+}
+
+/// `session_id`'s totals, if any turn reported usage.
+#[tauri::command]
+pub async fn get_usage_totals(
+    app: AppHandle,
+    session_id: String,
+) -> Result<Option<UsageTotals>, String> {
+    crate::state::off_main(&app, move |_, state| {
+        Ok(crate::db::usage_totals(&state.db, &session_id))
+    })
+    .await
+}
+
 fn emit(app: &AppHandle, session_id: &str, usage: Option<&ContextUsage>) {
     let _ = app.emit(&format!("chat://{session_id}/usage"), usage);
 }
@@ -63,6 +154,8 @@ pub fn forget(app: &AppHandle, state: &AppState, session_id: &str) {
     {
         emit(app, session_id, None);
     }
+    // The ledger rows go with the transcript (`db::clear_conversation`).
+    emit_totals(app, session_id, None);
 }
 
 /// After a model switch the used-token count still holds, but the window it

@@ -1,7 +1,10 @@
 //! Usage-limit auto-resume, ACP-generic. When a `session/prompt` request
-//! fails with JSON-RPC error data `{"errorKind": "rate_limit", "rateLimit":
-//! {"resetsAt": <unix secs>, "rateLimitType": ...}}` (AI Leash's adapters
-//! and `claude-agent-acp` send this), the limit is recorded per conversation in `db::rate_limit`
+//! fails with ACP's standard quota-exceeded error (`-32003`, unstable
+//! `quota`; data `{"resetsAt": <RFC 3339>}`) or with JSON-RPC error data
+//! `{"errorKind": "rate_limit", "rateLimit": {"resetsAt": <unix secs>,
+//! "rateLimitType": ...}}` (AI Leash's adapters send both, for Claude
+//! Code's usage limits and Copilot's rate limits and quotas;
+//! `claude-agent-acp` the second), the limit is recorded per conversation in `db::rate_limit`
 //! — persisted, so the banner and an armed resume survive an app restart.
 //! It stays pending until a message goes out (typed, woken by the board, or
 //! the auto-resume itself) or a turn completes; board notes and the saved
@@ -180,16 +183,30 @@ struct HitLimit {
     message: String,
 }
 
-/// Reads a failed prompt's JSON-RPC error: a usage limit when `data` is an
-/// object with `errorKind == "rate_limit"`. The reset time is
+/// ACP's quota-exceeded error code (unstable `quota`).
+const QUOTA_EXCEEDED: i32 = -32003;
+
+/// Reads a failed prompt's JSON-RPC error: a usage limit when it is ACP's
+/// quota-exceeded error or its `data` is an object with `errorKind ==
+/// "rate_limit"`. The reset time is the standard `resetsAt` (RFC 3339) or
 /// `rateLimit.resetsAt` (Unix seconds), falling back to the time printed in
 /// the message.
 fn limit_from_error(error: &agent_client_protocol::Error, now_secs: i64) -> Option<HitLimit> {
-    let data = error.data.as_ref()?.as_object()?;
-    if data.get("errorKind")?.as_str()? != "rate_limit" {
+    let data = error.data.as_ref().and_then(|d| d.as_object());
+    let kind = data
+        .and_then(|d| d.get("errorKind"))
+        .and_then(|v| v.as_str());
+    if i32::from(error.code) != QUOTA_EXCEEDED && kind != Some("rate_limit") {
         return None;
     }
-    let info = data.get("rateLimit").and_then(|v| v.as_object());
+    let standard_reset = data
+        .and_then(|d| d.get("resetsAt"))
+        .and_then(|v| v.as_str())
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .map(|t| t.timestamp_millis());
+    let info = data
+        .and_then(|d| d.get("rateLimit"))
+        .and_then(|v| v.as_object());
     // "Internal error: You've hit your 5-hour limit · …" — the JSON-RPC
     // code's stock text adds nothing to the banner.
     let message = error.message.trim();
@@ -198,10 +215,12 @@ fn limit_from_error(error: &agent_client_protocol::Error, now_secs: i64) -> Opti
         .map(str::trim)
         .unwrap_or(message)
         .to_string();
-    let reset_at_ms = info
-        .and_then(|i| i.get("resetsAt"))
-        .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
-        .map(|secs| secs * 1000)
+    let reset_at_ms = standard_reset
+        .or_else(|| {
+            info.and_then(|i| i.get("resetsAt"))
+                .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+                .map(|secs| secs * 1000)
+        })
         .or_else(|| parse_reset_at_ms(&message, now_secs))?;
     Some(HitLimit {
         reset_at_ms,
@@ -509,6 +528,18 @@ mod tests {
             hit.message,
             "You've hit your 5-hour limit · resets 12:40pm (Asia/Kolkata)"
         );
+    }
+
+    #[test]
+    fn reads_acps_quota_exceeded_error() {
+        let standard = agent_client_protocol::Error::new(-32003, "Out of premium requests")
+            .data(json!({ "resetsAt": "2026-12-01T00:00:00Z", "poolId": "premium" }));
+        let hit = limit_from_error(&standard, 0).expect("a quota error");
+        assert_eq!(hit.reset_at_ms, 1_796_083_200_000);
+        assert_eq!(hit.message, "Out of premium requests");
+        // without a reset, nor one in its text, there is nothing to resume at
+        let bare = agent_client_protocol::Error::new(-32003, "Quota exceeded");
+        assert!(limit_from_error(&bare, 0).is_none());
     }
 
     #[test]
