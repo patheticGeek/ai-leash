@@ -87,6 +87,8 @@ export class ReplaySession implements CopilotSessionLike {
 
   /** `rpc.commands.invoke` calls, in order. */
   readonly invoked: { name: string; input?: string }[] = [];
+  /** `rpc.agent.select` names, and `null` for each `deselect`, in order. */
+  readonly agentPicks: (string | null)[] = [];
 
   constructor(
     private readonly turns: FixtureEvent[][],
@@ -171,6 +173,15 @@ export class ReplaySession implements CopilotSessionLike {
         this.agentModes.push(mode);
         this.agentMode = mode;
         return { modelChanged: false, modeApplied: true };
+      },
+    },
+    agent: {
+      select: async ({ name }: { name: string }) => {
+        this.agentPicks.push(name);
+        return { agent: { name } };
+      },
+      deselect: async () => {
+        this.agentPicks.push(null);
       },
     },
   };
@@ -497,6 +508,10 @@ export async function openV2(
     ledger?: boolean;
     subAgents?: boolean;
     messaging?: boolean;
+    /** The client's agent profiles (our `profiles` setup field). */
+    profiles?: unknown[];
+    /** Initial config picks, by option id. */
+    picks?: Record<string, string>;
   } = {},
 ): Promise<string> {
   await h.agent.request("initialize", {
@@ -511,14 +526,19 @@ export async function openV2(
   });
   const { sessionId } = await h.agent.request("session/new", {
     cwd: "/workspace",
-    ...(setup.subAgents || setup.messaging
+    ...(setup.subAgents || setup.messaging || setup.profiles
       ? {
           _meta: {
             "sh.pgd.ai-leash": {
-              clientProvides: [
-                ...(setup.subAgents ? ["subAgents"] : []),
-                ...(setup.messaging ? ["messaging"] : []),
-              ],
+              ...(setup.profiles ? { profiles: setup.profiles } : {}),
+              ...(setup.subAgents || setup.messaging
+                ? {
+                    clientProvides: [
+                      ...(setup.subAgents ? ["subAgents"] : []),
+                      ...(setup.messaging ? ["messaging"] : []),
+                    ],
+                  }
+                : {}),
             },
           },
         }
@@ -531,14 +551,27 @@ export async function openV2(
           },
         }
       : {}),
-    ...(setup.level
+    ...(setup.level || setup.picks
       ? {
           configOptions: [
-            { configId: "permission-level", type: "id", value: setup.level },
+            ...(setup.level
+              ? [
+                  {
+                    configId: "permission-level",
+                    type: "id",
+                    value: setup.level,
+                  },
+                ]
+              : []),
+            ...Object.entries(setup.picks ?? {}).map(([configId, value]) => ({
+              configId,
+              type: "id",
+              value,
+            })),
           ],
         }
       : {}),
-  });
+  } as never);
   return sessionId;
 }
 
