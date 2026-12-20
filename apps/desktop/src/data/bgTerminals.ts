@@ -7,7 +7,7 @@ import { qk } from "./keys";
 const NONE: BgTerminalSummary[] = [];
 
 // The background terminals agents started in `ownerId`'s chat (its
-// sub-agents' too), newest first — the running-commands banner above the
+// sub-agents' too), newest first — the running banner above the
 // composer and each terminal's output tab read this. Kept live by
 // `useBgTerminalsListener` (mounted once in `App.tsx`).
 export function useBgTerminalsQuery(ownerId: string | null) {

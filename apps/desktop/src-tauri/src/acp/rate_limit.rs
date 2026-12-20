@@ -375,21 +375,24 @@ pub(super) fn on_turn_completed(app: &AppHandle, session_id: &str) {
 }
 
 /// A `session/prompt` request failed: records the limit if its JSON-RPC
-/// error says it was one.
+/// error says it was one. `true` when it was, so the caller shows only the
+/// usage-limit banner, not a generic error as well.
 pub(super) fn on_prompt_error(
     app: &AppHandle,
     session_id: &str,
     error: &agent_client_protocol::Error,
-) {
+) -> bool {
     let state = app.state::<AppState>();
-    if record_error(&state.db, session_id, error, now_ms() / 1000) {
-        cancel_timer(&state, session_id);
-        let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
-        if auto {
-            arm(app, &state, session_id);
-        }
-        publish(app, session_id);
+    if !record_error(&state.db, session_id, error, now_ms() / 1000) {
+        return false;
     }
+    cancel_timer(&state, session_id);
+    let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
+    if auto {
+        arm(app, &state, session_id);
+    }
+    publish(app, session_id);
+    true
 }
 
 /// Arms the pending limit's resume, if there is one this chat owns

@@ -576,7 +576,7 @@ pub(super) fn end_turn(
         TurnEnd::Failed(e) => {
             close_segment(app, session_id, current_segment);
             let message = format_acp_error(&e);
-            super::rate_limit::on_prompt_error(app, session_id, &e);
+            let hit_limit = super::rate_limit::on_prompt_error(app, session_id, &e);
             emit_acp_debug(
                 app,
                 session_id,
@@ -584,7 +584,14 @@ pub(super) fn end_turn(
                 "session/prompt/error",
                 json!({ "message": message }),
             );
-            let _ = app.emit(&format!("chat://{session_id}/error"), message.clone());
+            // A usage limit has its own banner (`rate_limit::publish`, with
+            // the reset time and resume), so it ends the turn like any other
+            // instead of also raising the generic error banner.
+            if hit_limit {
+                let _ = app.emit(&format!("chat://{session_id}/done"), ());
+            } else {
+                let _ = app.emit(&format!("chat://{session_id}/error"), message.clone());
+            }
             let rate_limited =
                 crate::db::get_pending_rate_limit(&app.state::<AppState>().db, session_id)
                     .is_some();
