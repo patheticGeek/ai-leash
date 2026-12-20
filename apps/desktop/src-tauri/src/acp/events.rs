@@ -3,7 +3,7 @@ use super::discovery::{
     available_commands_payload_v2, ConfigOption,
 };
 use super::mapping::{Effect, SegmentRole, TurnMapper};
-use crate::chat::events::{PlanEvent, ToolCallEvent, ToolResultEvent};
+use crate::chat::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolResultEvent};
 use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
@@ -298,7 +298,9 @@ pub(super) fn handle_session_notification(
         | SessionUpdate::AgentThoughtChunk(_)
         | SessionUpdate::ToolCall(_)
         | SessionUpdate::ToolCallUpdate(_)
-        | SessionUpdate::Plan(_) => {
+        | SessionUpdate::Plan(_)
+        | SessionUpdate::CompactionUpdate(_)
+        | SessionUpdate::CompactionSummaryChunk(_) => {
             let effects = mapper
                 .lock()
                 .unwrap()
@@ -565,6 +567,35 @@ fn apply_effect(
             persist_plan(app, session_id, mapper, &plan);
             let _ = app.emit(&format!("chat://{session_id}/plan"), &plan);
         }
+        Effect::Compaction(event) => {
+            close_segment(app, session_id, current);
+            persist_compaction(app, session_id, mapper, &event);
+            let _ = app.emit(&format!("chat://{session_id}/compaction"), &event);
+        }
+    }
+}
+
+/// A compaction is a `compaction` row holding its summary (empty when the
+/// agent kept none it could show), one per compaction id: a later summary
+/// for the same id rewrites it. Like `status` rows, it isn't sent to a
+/// model as history as such; `chat::history` stands its summary in for
+/// what came before it.
+fn persist_compaction(
+    app: &AppHandle,
+    session_id: &str,
+    mapper: &SharedMapper,
+    event: &CompactionEvent,
+) {
+    let state = app.state::<AppState>();
+    let id = event.compaction_id.as_deref().unwrap_or_default();
+    let existing = mapper.lock().unwrap().compaction_row(id);
+    let row = existing.or_else(|| {
+        let row = chat::start_streaming_message(&state, session_id, "compaction")?;
+        mapper.lock().unwrap().set_compaction_row(id, row);
+        Some(row)
+    });
+    if let Some(row) = row {
+        db::update_streaming_message(&state.db, row, event.summary.as_deref().unwrap_or_default());
     }
 }
 

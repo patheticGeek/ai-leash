@@ -190,35 +190,33 @@ fn clear_conversation_blocking(app: &AppHandle, state: &AppState, session_id: &s
 /// out here — and some agents implement a genuine `/compact` of their own
 /// that intercepting the name locally would otherwise shadow.
 ///
-/// Asks the model itself for a summary of the existing transcript — a
-/// plain one-shot completion (`ModelClient::complete`, no tools, no
-/// streaming) — then wipes the on-disk/in-memory history exactly like
-/// `clear_conversation` does and reseeds it with a single synthetic `user`
-/// message carrying that summary, so the *next* real turn still has it as
-/// context. (`user`, not `assistant`, because it's not something the model
-/// actually said — but the frontend renders it as a distinct info banner
-/// rather than a normal chat bubble either way; see `runLocalCommand`.)
-/// Returns the summary text directly so the frontend can show it without a
-/// second round-trip through `load_conversation_history`.
+/// Asks the model itself for a summary of what it has seen so far (the
+/// in-memory history a turn sends) — a plain one-shot completion
+/// (`ModelClient::complete`, no tools, no streaming) — then wipes the
+/// on-disk/in-memory history exactly like `clear_conversation` does. On
+/// disk the transcript becomes one `compaction` row holding the summary
+/// (shown as the "Context compacted" divider, like an agent's own
+/// compaction); in memory, the synthetic `user` message `history`'s
+/// `compaction_context` makes of it, so the *next* real turn still has it
+/// as context (and a reload rebuilds the same). Returns the summary so the
+/// frontend can show it without a second round-trip through
+/// `load_conversation_history`.
 pub(crate) async fn compact(
     state: &State<'_, AppState>,
     session_id: &str,
     native: &NativeBackend,
 ) -> Result<String, String> {
-    let history = history::load_and_hydrate(state, session_id);
-    if history.is_empty() {
+    history::load_and_hydrate(state, session_id);
+    let mut prompt_history = state
+        .chat_sessions
+        .lock()
+        .unwrap()
+        .get(session_id)
+        .cloned()
+        .unwrap_or_default();
+    if prompt_history.is_empty() {
         return Err("Nothing to compact yet.".to_string());
     }
-
-    let mut prompt_history: Vec<ChatMessage> = history
-        .into_iter()
-        .map(|m| ChatMessage {
-            role: m.role,
-            content: m.content,
-            tool_calls: m.tool_calls,
-            attachments: m.attachments,
-        })
-        .collect();
     prompt_history.push(ChatMessage {
         role: "user".into(),
         content: "Summarize this conversation so far in a concise paragraph that preserves \
@@ -243,16 +241,20 @@ pub(crate) async fn compact(
     // its summary; the next turn reports a fresh one.
     state.context_usage.lock().unwrap().remove(session_id);
     db::clear_conversation(&state.db, session_id);
-    push_message(
-        state,
-        session_id,
-        ChatMessage {
-            role: "user".into(),
-            content: format!("[Earlier conversation compacted to save context]\n\n{summary}"),
-            tool_calls: None,
-            attachments: Vec::new(),
-        },
-    );
+    if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
+        db::save_message(
+            &state.db,
+            session_id,
+            &root.project_root.to_string_lossy(),
+            &ChatMessage {
+                role: "compaction".into(),
+                content: summary.clone(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+    }
+    remember_in_memory(state, session_id, history::compaction_context(&summary));
 
     Ok(summary)
 }

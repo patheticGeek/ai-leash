@@ -103,6 +103,21 @@ impl ToolResultEvent {
     }
 }
 
+/// `chat://{id}/compaction`: the conversation's context was compacted (an
+/// agent's own compaction, or the native `/compact`). `summary` is what
+/// the agent kept in place of the earlier conversation, when it says.
+/// `compactionId` is the agent's id for it: a later event with the same id
+/// replaces the entry (a summary that came after the compaction finished);
+/// `null` for the native `/compact`. A `compaction` transcript row holds
+/// the summary as its content (empty when there is none).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionEvent {
+    pub compaction_id: Option<String>,
+    pub summary: Option<String>,
+}
+
 /// `chat://{id}/plan`: the agent's plan changed. `plan: null` removes it.
 /// Also what a `plan` transcript row holds (as JSON), so a reload shows
 /// the same.
@@ -176,6 +191,7 @@ mod tests {
             decl(ToolResultEvent::decl(&cfg), ToolResultEvent::docs()),
             decl(ToolOutputEvent::decl(&cfg), ToolOutputEvent::docs()),
             decl(PlanEvent::decl(&cfg), PlanEvent::docs()),
+            decl(CompactionEvent::decl(&cfg), CompactionEvent::docs()),
             decl(Plan::decl(&cfg), Plan::docs()),
             decl(PlanItem::decl(&cfg), PlanItem::docs()),
             decl(PlanItemStatus::decl(&cfg), PlanItemStatus::docs()),

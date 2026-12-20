@@ -294,3 +294,39 @@ describe("a turn the agent started on its own", () => {
     expect([...visibleFinalChunks(entries, true)]).toEqual([2]);
   });
 });
+
+describe("compactions", () => {
+  const compaction = (): PanelEntry => ({
+    kind: "compaction",
+    summary: "Earlier: set up the repo.",
+    time: 0,
+  });
+
+  it("stay on show mid-turn, splitting the work around them", () => {
+    const entries = [user(), tool(), compaction(), tool(), reply()];
+    const items = groupEntries(entries, false, true);
+    expect(items).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: null },
+      { kind: "single", index: 2 },
+      { kind: "work", indices: [3], replyIndex: 4 },
+      { kind: "single", index: 4 },
+    ]);
+    expect(toRows(entries, items).map((r) => r.kind)).toEqual([
+      "user",
+      "assistant",
+      "system",
+      "assistant",
+    ]);
+  });
+
+  it("leave the turn still running unfolded", () => {
+    const entries = [user(), tool(), compaction(), tool()];
+    expect(groupEntries(entries, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "activitygroup", indices: [1] },
+      { kind: "single", index: 2 },
+      { kind: "activitygroup", indices: [3] },
+    ]);
+  });
+});

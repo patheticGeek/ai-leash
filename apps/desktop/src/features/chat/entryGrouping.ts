@@ -175,7 +175,8 @@ export function firstIndex(item: RenderItem): number {
 //
 // A sub-agent result is a boundary, like a user message or a note: it is a
 // `single` item of its own and never inside a fold, and the stretch before
-// it is a segment of its own. A segment that ends on reply text folds as
+// it is a segment of its own. So is a compaction (an agent can compact in
+// the middle of a turn), which must stay on show. A segment that ends on reply text folds as
 // above (the result usually starts the agent's next turn). One the result
 // cut into mid-work (no reply yet) folds too, with `replyIndex` null, once
 // the turn is no longer running — i.e. unless it is part of the in-flight
@@ -194,7 +195,8 @@ export function groupEntries(
     (e.kind === "text" && e.role === "user") ||
     e.kind === "note" ||
     e.kind === "turn_start";
-  const isBoundary = (e: PanelEntry) => isUserText(e) || isSubAgentResult(e);
+  const isBoundary = (e: PanelEntry) =>
+    isUserText(e) || isSubAgentResult(e) || e.kind === "compaction";
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
   let lastUser = -1;
@@ -280,7 +282,7 @@ export function hasTurnActivity(entries: PanelEntry[]): boolean {
 // How the grouped items become `ChatMessageList` rows: a user message is
 // its own `ChatMessage`; whatever came in from elsewhere (another chat's
 // message, a note, a follow event, a sub-agent's result) its own incoming
-// row, on the right with the user's; a local notice its own system row;
+// row, on the right with the user's; a compaction its own system row;
 // and everything the agent did in
 // between (activity, folded work, reply text) one assistant `ChatMessage`,
 // so a turn's tool rows, prose and footer share one left edge.
@@ -309,8 +311,8 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
         rows.push({ kind: "incoming", key: String(item.index), item });
         continue;
       }
-      // A local notice: a centred line of its own.
-      if (entry.kind === "info") {
+      // A compaction: a divider of its own across the transcript.
+      if (entry.kind === "compaction") {
         rows.push({ kind: "system", key: String(item.index), item });
         continue;
       }

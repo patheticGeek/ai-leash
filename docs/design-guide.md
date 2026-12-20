@@ -368,8 +368,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Something the user did that the agent is told about (a follow event:
   "You took over Task 70") is a single muted line on the right, with no card,
   and the agent's text in a tooltip.
-- Centred one-line `SystemNotice`s are only for the chat's own state
-  ("Conversation compacted", the system prompt).
+- Centred one-line `SystemNotice`s are only for the chat's own state (the
+  system prompt). Something that splits the conversation in two, a
+  compaction, is a `SystemNotice` with `variant="divider"` ("Context
+  compacted" between two rules, no icon), its summary behind Show.
 - One icon size down the transcript: a line's icon is the size of a
   `ChatToolCalls` row's status icon — an `xsm` glyph in a `--spacing-4`
   box, `--spacing-1-5` before the label (`rowIcon` in `turnInset.ts`) —

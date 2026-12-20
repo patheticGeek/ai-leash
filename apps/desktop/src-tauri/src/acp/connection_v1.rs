@@ -21,12 +21,13 @@ use crate::db;
 use crate::state::AppState;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ClientCapabilities, CreateElicitationRequest, CreateElicitationResponse,
-    CreateTerminalRequest, ElicitationCapabilities, ElicitationFormCapabilities, InitializeRequest,
-    KillTerminalRequest, LoadSessionRequest, NewSessionRequest, PromptRequest, PromptResponse,
-    ReleaseTerminalRequest, RequestPermissionRequest, RequestPermissionResponse, SessionId,
-    SessionNotification, SetSessionConfigOptionRequest, StopReason, TerminalOutputRequest,
-    WaitForTerminalExitRequest, WaitForTerminalExitResponse,
+    CancelNotification, ClientCapabilities, ClientSessionCapabilities, CompactionCapabilities,
+    CreateElicitationRequest, CreateElicitationResponse, CreateTerminalRequest,
+    ElicitationCapabilities, ElicitationFormCapabilities, InitializeRequest, KillTerminalRequest,
+    LoadSessionRequest, NewSessionRequest, PromptRequest, PromptResponse, ReleaseTerminalRequest,
+    RequestPermissionRequest, RequestPermissionResponse, SessionId, SessionNotification,
+    SetSessionConfigOptionRequest, StopReason, TerminalOutputRequest, WaitForTerminalExitRequest,
+    WaitForTerminalExitResponse,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{AcpAgent, Agent, Client};
@@ -229,7 +230,13 @@ pub(super) async fn drive(
                             )
                             // `terminal/*` lands in our background terminals
                             // (`acp::terminals`).
-                            .terminal(true),
+                            .terminal(true)
+                            // Compactions show in the transcript
+                            // (`mapping.rs`); v2 needs no capability for them.
+                            .session(
+                                ClientSessionCapabilities::new()
+                                    .compaction(CompactionCapabilities::new()),
+                            ),
                     ),
                 )
                 .block_task()

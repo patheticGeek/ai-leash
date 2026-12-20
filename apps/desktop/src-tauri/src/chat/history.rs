@@ -57,40 +57,67 @@ pub(crate) fn load_and_hydrate(state: &AppState, session_id: &str) -> Vec<Persis
 /// ahead of disk.
 fn hydrate_in_memory(state: &AppState, session_id: &str, messages: &[PersistedMessage]) {
     let mut sessions = state.chat_sessions.lock().unwrap();
-    sessions.entry(session_id.to_string()).or_insert_with(|| {
-        messages
-            .iter()
-            // "thinking" rows (ACP reasoning) are never sent to a
-            // provider as conversation history: `chat_sessions` doubles
-            // as the literal message list a built-in-provider turn sends
-            // over the wire, and "thinking" isn't a role either
-            // provider's chat API understands. A conversation that
-            // switches off ACP later must not have one leak in from
-            // before the switch.
-            // Nor are "status" and "plan" rows (an ACP agent's status
-            // lines and plans, see `acp/mapping.rs`): they were never part
-            // of the model's reply. Nor "turn_start" markers
-            // (`acp::events::push_turn_start`), which carry nothing.
-            .filter(|m| {
-                !matches!(
-                    m.role.as_str(),
-                    "thinking" | "status" | "plan" | "turn_start"
-                )
-            })
-            .map(|m| ChatMessage {
-                // A board note (`board::messaging`) is context the model
-                // should see, so it goes over as a user message.
-                role: if m.role == "event" {
+    sessions
+        .entry(session_id.to_string())
+        .or_insert_with(|| model_history(messages));
+}
+
+/// What a model is sent of a transcript. The latest `compaction` row with
+/// a summary (the native `/compact`, or an agent's own compaction) stands
+/// in for everything before it, as the summary (`compaction_context`): that
+/// is all the model kept of it. One without a summary leaves the history as
+/// it is.
+fn model_history(messages: &[PersistedMessage]) -> Vec<ChatMessage> {
+    let start = messages
+        .iter()
+        .rposition(|m| m.role == "compaction" && !m.content.trim().is_empty())
+        .unwrap_or(0);
+    messages[start..]
+        .iter()
+        // "thinking" rows (ACP reasoning) are never sent to a
+        // provider as conversation history: `chat_sessions` doubles
+        // as the literal message list a built-in-provider turn sends
+        // over the wire, and "thinking" isn't a role either
+        // provider's chat API understands. A conversation that
+        // switches off ACP later must not have one leak in from
+        // before the switch.
+        // Nor are "status" and "plan" rows (an ACP agent's status
+        // lines and plans, see `acp/mapping.rs`): they were never part
+        // of the model's reply. Nor "turn_start" markers
+        // (`acp::events::push_turn_start`), which carry nothing, or a
+        // compaction with no summary.
+        .filter(|m| match m.role.as_str() {
+            "thinking" | "status" | "plan" | "turn_start" => false,
+            "compaction" => !m.content.trim().is_empty(),
+            _ => true,
+        })
+        .map(|m| match m.role.as_str() {
+            "compaction" => compaction_context(&m.content),
+            // A board note (`board::messaging`) is context the model
+            // should see, so it goes over as a user message.
+            role => ChatMessage {
+                role: if role == "event" {
                     "user".into()
                 } else {
-                    m.role.clone()
+                    role.to_string()
                 },
                 content: m.content.clone(),
                 tool_calls: m.tool_calls.clone(),
                 attachments: m.attachments.clone(),
-            })
-            .collect()
-    });
+            },
+        })
+        .collect()
+}
+
+/// The message a compaction's `summary` is to a model: a `user` one, as
+/// it's not something the model said.
+pub(crate) fn compaction_context(summary: &str) -> ChatMessage {
+    ChatMessage {
+        role: "user".into(),
+        content: format!("[Earlier conversation compacted to save context]\n\n{summary}"),
+        tool_calls: None,
+        attachments: Vec::new(),
+    }
 }
 
 /// `hydrate_in_memory` from disk — for code about to add to a conversation
@@ -378,4 +405,71 @@ pub async fn delete_sub_agent(app: AppHandle, sub_session_id: String) -> Result<
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(role: &str, content: &str) -> PersistedMessage {
+        PersistedMessage {
+            id: 0,
+            role: role.into(),
+            content: content.into(),
+            tool_calls: None,
+            created_at: 0,
+            duration_seconds: None,
+            from_conversation_id: None,
+            attachments: Vec::new(),
+            notice: None,
+        }
+    }
+
+    fn roles(history: &[ChatMessage]) -> Vec<(&str, &str)> {
+        history
+            .iter()
+            .map(|m| (m.role.as_str(), m.content.as_str()))
+            .collect()
+    }
+
+    /// The latest compaction with a summary replaces what came before it,
+    /// as a user message; one without a summary, and rows that were never
+    /// the model's, are left out.
+    #[test]
+    fn a_compaction_summary_stands_in_for_what_came_before() {
+        let history = model_history(&[
+            row("user", "Old question"),
+            row("assistant", "Old answer"),
+            row("compaction", "First summary"),
+            row("user", "Next"),
+            row("compaction", "Second summary"),
+            row("status", "Working"),
+            row("user", "Go on"),
+            row("compaction", ""),
+            row("thinking", "Hmm"),
+            row("assistant", "Done"),
+        ]);
+        assert_eq!(
+            roles(&history),
+            [
+                (
+                    "user",
+                    "[Earlier conversation compacted to save context]\n\nSecond summary"
+                ),
+                ("user", "Go on"),
+                ("assistant", "Done"),
+            ]
+        );
+    }
+
+    /// With no summary to stand in, a compaction keeps the whole history.
+    #[test]
+    fn a_compaction_without_a_summary_keeps_the_history() {
+        let history = model_history(&[
+            row("user", "Question"),
+            row("compaction", "  "),
+            row("event", "A note"),
+        ]);
+        assert_eq!(roles(&history), [("user", "Question"), ("user", "A note")]);
+    }
 }

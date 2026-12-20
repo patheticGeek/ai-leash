@@ -269,8 +269,13 @@ as a single small line on the right, capped at the same 60%: **You
 started Task 85 · *title***, **You took over …** or **You handed back …**,
 with the task linking to its chat and the text the agent got in the
 tooltip.
-Local notices such as
-**Conversation compacted** are centred one-line system messages. An empty conversation (for example after
+A compaction, whether the built-in `/compact` or an external agent's own
+(its `/compact`, or one it ran by itself when the context filled up), is a
+**Context compacted** divider across the transcript: the text centred
+between two lines (Astryx's `ChatSystemMessage` `divider` variant). When
+the agent says what it kept, **Show** opens that summary under the divider.
+A compaction in the middle of a turn stays on show: the turn's work folds
+on either side of it. A failed compaction stays a Status row. An empty conversation (for example after
 `/clear`) says so; while a saved conversation loads, the transcript shows
 placeholder rows in the shape of messages at the bottom, where the latest
 messages will appear, and if it can't be read, it says
@@ -585,7 +590,8 @@ noted; the full comparison is in
   option (`agent-mode`), which the chat bar doesn't show yet.
 - **Questions** as form questions (`elicitation/create`), **plans** as
   `plan_update` plus an approval (a rejection sends your feedback as
-  `ExitPlanModeResult.feedback`), **compaction**, **sub-agents** as
+  `ExitPlanModeResult.feedback`), **compaction** with the summary Copilot
+  kept (`summaryContent`), **sub-agents** as
   `subagent_update`, and **notices** with Copilot's category in
   `_meta["sh.pgd.ai-leash"].infoType`. Copilot's feature-flag line,
   its "Operation cancelled by user" echo and the created-file path line
@@ -669,7 +675,12 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 - **Questions** (`AskUserQuestion`) as one form, **plans** as
   `plan_update` plus an approval (a rejection is a deny Claude reads, with
   your feedback, so it revises the plan), **sub-agents** as `subagent_update`,
-  background shells and compaction as notices and compaction entries.
+  background shells as notices, and compaction as compaction entries with
+  the summary Claude Code kept. The SDK hands that summary only to a
+  `PostCompact` hook (no message carries it), so the adapter registers
+  one; a summary that arrives after the compaction's boundary patches the
+  entry (`compaction_update` with the same id). A sub-agent's own
+  compaction (the hook's `agent_id`) is left out.
 - **Live shell output.** Claude Code streams none (a Bash call's output
   comes with its result), but a command that runs for about three seconds
   becomes one of its tasks, whose output so far the SDK's
@@ -852,17 +863,24 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
   its current to-do list and proposal, which are pinned above the message
   box and shown in the Plan tab (see [Plans and to-do
   lists](#plans-and-to-do-lists)).
-- **Notices, compaction and sub-agents** (v2) show as Status rows: a
-  `notice` as its title and description, a compaction once it finishes or
-  fails, and a `subagent_update` when the sub-agent starts and when it goes
-  idle.
+- **Compactions** (`compaction_update`, v2; v1 too, since AI Leash
+  advertises `session.compaction`) are a `compaction` row once one
+  completes, holding the summary the agent kept: its `summary` blocks' text,
+  or the `compaction_summary_chunk`s appended to it. A later update or chunk
+  that changes the summary of a compaction already shown replaces it, live
+  and on disk (one row per compaction id). A failed compaction is a Status
+  row ("Compaction failed: …"); one in progress or cancelled shows nothing.
+- **Notices and sub-agents** (v2) show as Status rows: a `notice` as its
+  title and description, and a `subagent_update` when the sub-agent starts
+  and when it goes idle.
 
 Under the hood, `acp/mapping.rs`'s `TurnMapper` (with `acp/mapping/v2.rs`
 for v2's updates and `acp/mapping/v1_workarounds.rs` for the v1-only rules)
 turns each `session/update` into effects (text, status, tool call, tool
-call update, result, plan), which `acp/events.rs` applies: DB rows and
-`chat://{id}/…` events (`chunk`, `thinking`, `message_break`, `status`,
-`tool_call`, `tool_call_update`, `tool_result`, `plan`). A status line is a
+call update, result, plan, compaction), which `acp/events.rs` applies: DB
+rows and `chat://{id}/…` events (`chunk`, `thinking`, `message_break`,
+`status`, `tool_call`, `tool_call_update`, `tool_result`, `plan`,
+`compaction`). A status line is a
 `status` row and a plan a `plan` row (its `PlanEvent` as JSON); neither is
 sent to a model as history (`chat::history`), and both are skipped wherever
 the last reply is read (sub-agent results).
@@ -1654,6 +1672,20 @@ conversation so you can continue with a shorter context. The summary
 preserves important decisions and unresolved work while replacing the
 earlier transcript used as context. This command is not provided by AI Leash
 for external agents; an external agent may offer its own `/compact` command.
+
+Every compaction is a `compaction` transcript row whose content is the
+summary (empty when the agent kept none it could show), and a live
+`chat://{id}/compaction` event (`CompactionEvent`: `compactionId`, the
+agent's id, `null` for the built-in `/compact`; `summary`). The built-in
+`/compact` (`chat::compact`) summarizes the history the model has been sent,
+then clears the transcript and leaves one `compaction` row. When a
+conversation is loaded for a model (`chat::history`), the latest
+`compaction` row with a summary stands in for everything before it, as a
+user message ("[Earlier conversation compacted to save context]" and the
+summary), so the built-in agent picks up from the summary whether the
+compaction was its own or an external agent's before a switch; one without
+a summary leaves the history as it was. A compaction's summary also counts
+as history an agent would lose (`has_replayable_history`).
 
 For how project instructions, memory, and skills contribute context, see
 [context and memory](./context-and-memory.md).

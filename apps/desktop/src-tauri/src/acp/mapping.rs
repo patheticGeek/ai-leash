@@ -18,16 +18,23 @@
 //!   `plan_removed` become one `Effect::Plan`: a to-do list's items, or a
 //!   written plan with its approval state when the agent sends one (our
 //!   extension's `planApproval`). An unchanged plan isn't repeated.
+//! - **Compactions are their own rows.** A `compaction_update` (v1 or v2)
+//!   becomes one `Effect::Compaction` when it completes, carrying the
+//!   summary the agent kept (its `summary`, or `compaction_summary_chunk`s
+//!   appended to it); a summary that arrives after that is a second one with
+//!   the same id, which replaces the first. A failed compaction is a status
+//!   row.
 //!
 //! What a v1 agent needs beyond the protocol is in `v1_workarounds.rs`, the
 //! one place that knows how particular agents behave.
 
 use crate::chat::events::{
-    Plan, PlanEvent, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
+    CompactionEvent, Plan, PlanEvent, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
 };
+use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
-    ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent, PlanEntryStatus,
-    SessionUpdate, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate,
+    CompactionStatus, ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent,
+    PlanEntryStatus, SessionUpdate, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -83,6 +90,9 @@ pub(super) enum Effect {
     },
     /// The plan changed (or, with no `plan`, went away).
     Plan(PlanEvent),
+    /// The context was compacted (or, for an id already shown, its summary
+    /// changed): a `compaction` row of its own.
+    Compaction(CompactionEvent),
 }
 
 /// What's known so far about a tool call still running. `ToolCallUpdate`
@@ -109,8 +119,62 @@ pub(super) struct TurnMapper {
     plans: HashMap<String, Plan>,
     /// The `plan` row this turn wrote for each plan id (`events.rs`).
     plan_rows: HashMap<String, i64>,
+    /// Compactions seen, by id, for the whole connection (a summary can
+    /// come after the turn that compacted).
+    compactions: HashMap<String, Compaction>,
+    /// The `compaction` row written for each compaction id (`events.rs`).
+    compaction_rows: HashMap<String, i64>,
     /// ACP v2's state (see `v2.rs`).
     v2: v2::V2State,
+}
+
+/// Where a compaction stands, in either version's terms.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum CompactionState {
+    InProgress,
+    Completed,
+    Failed,
+}
+
+/// One compaction update in either version's terms: what it changes.
+#[derive(Default)]
+pub(super) struct CompactionChange<'a> {
+    /// The status it sets, if it sets one.
+    pub(super) state: Option<CompactionState>,
+    /// A whole new summary (`Some(None)` clears it).
+    pub(super) summary: Option<Option<String>>,
+    /// Text appended to the summary (`compaction_summary_chunk`).
+    pub(super) append: Option<&'a str>,
+    pub(super) error: Option<&'a str>,
+}
+
+/// A compaction's `summary` patch: omitted leaves it, `null` clears it, a
+/// list of blocks replaces it with their text.
+pub(super) fn summary_patch<T>(
+    summary: &MaybeUndefined<Vec<T>>,
+    text: impl Fn(&T) -> Option<&String>,
+) -> Option<Option<String>> {
+    match summary {
+        MaybeUndefined::Undefined => None,
+        MaybeUndefined::Null => Some(None),
+        MaybeUndefined::Value(blocks) => Some(Some(
+            blocks
+                .iter()
+                .filter_map(text)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+        )),
+    }
+}
+
+/// What's known of one compaction.
+#[derive(Default)]
+struct Compaction {
+    summary: String,
+    /// Its end (a compaction row, or a failure status) was shown.
+    shown: bool,
+    completed: bool,
 }
 
 /// v1 has one plan per session, with no id of its own.
@@ -147,6 +211,56 @@ impl TurnMapper {
 
     pub(super) fn forget_plan_row(&mut self, plan_id: &str) {
         self.plan_rows.remove(plan_id);
+    }
+
+    /// The row written for compaction `id`, if any.
+    pub(super) fn compaction_row(&self, id: &str) -> Option<i64> {
+        self.compaction_rows.get(id).copied()
+    }
+
+    pub(super) fn set_compaction_row(&mut self, id: &str, row: i64) {
+        self.compaction_rows.insert(id.to_string(), row);
+    }
+
+    /// Compaction `id` changed: a compaction row when it completes (and
+    /// again when its summary changes after that), a status row when it
+    /// fails; nothing while it runs.
+    pub(super) fn compaction(&mut self, id: &str, change: CompactionChange) -> Vec<Effect> {
+        let c = self.compactions.entry(id.to_string()).or_default();
+        let mut changed = false;
+        if let Some(summary) = change.summary {
+            let summary = summary.unwrap_or_default();
+            changed = c.summary != summary;
+            c.summary = summary;
+        }
+        if let Some(text) = change.append.filter(|t| !t.is_empty()) {
+            c.summary.push_str(text);
+            changed = true;
+        }
+        match change.state {
+            Some(CompactionState::Failed) if !c.shown => {
+                c.shown = true;
+                let text = match change.error.filter(|e| !e.trim().is_empty()) {
+                    Some(e) => format!("Compaction failed: {e}"),
+                    None => "Compaction failed".to_string(),
+                };
+                return self.status(&text);
+            }
+            Some(CompactionState::Completed) if !c.shown => {
+                c.shown = true;
+                c.completed = true;
+            }
+            // A summary for a compaction already shown replaces it.
+            _ if c.completed && changed => {}
+            _ => return vec![],
+        }
+        let summary = c.summary.trim();
+        let event = CompactionEvent {
+            compaction_id: Some(id.to_string()),
+            summary: (!summary.is_empty()).then(|| summary.to_string()),
+        };
+        self.open_run = None;
+        vec![Effect::Compaction(event)]
     }
 
     /// `map_with` without terminal output, for the tests.
@@ -189,6 +303,32 @@ impl TurnMapper {
                 let plan = (!entries.is_empty()).then_some(Plan::Items { entries });
                 self.plan(V1_PLAN_ID, plan)
             }
+            SessionUpdate::CompactionUpdate(update) => self.compaction(
+                &update.compaction_id.to_string(),
+                CompactionChange {
+                    state: Some(match update.status {
+                        CompactionStatus::Completed => CompactionState::Completed,
+                        CompactionStatus::Failed => CompactionState::Failed,
+                        _ => CompactionState::InProgress,
+                    }),
+                    summary: summary_patch(&update.summary, |b| match b {
+                        ContentBlock::Text(t) => Some(&t.text),
+                        _ => None,
+                    }),
+                    append: None,
+                    error: update.error.value().map(String::as_str),
+                },
+            ),
+            SessionUpdate::CompactionSummaryChunk(chunk) => match &chunk.content {
+                ContentBlock::Text(t) => self.compaction(
+                    &chunk.compaction_id.to_string(),
+                    CompactionChange {
+                        append: Some(&t.text),
+                        ..Default::default()
+                    },
+                ),
+                _ => vec![],
+            },
             _ => vec![],
         }
     }
@@ -511,6 +651,10 @@ pub(super) mod tests {
                     rows.push(("plan".into(), serde_json::to_string(&event).unwrap()));
                     self.open = None;
                 }
+                Effect::Compaction(event) => {
+                    rows.push(("compaction".into(), event.summary.unwrap_or_default()));
+                    self.open = None;
+                }
             }
         }
     }
@@ -541,6 +685,33 @@ pub(super) mod tests {
             .filter(|(r, _)| r == role)
             .map(|(_, c)| c.as_str())
             .collect()
+    }
+
+    /// v1 compactions (sent once we advertise `session.compaction`) are
+    /// compaction rows with their summary, the same as v2's; a failed one
+    /// is status.
+    #[test]
+    fn v1_compactions_are_compaction_rows() {
+        let rows = replay(
+            &mut TurnMapper::default(),
+            &updates(&[
+                r#"{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Working."}}"#,
+                r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"in_progress"}"#,
+                r#"{"sessionUpdate":"compaction_update","compactionId":"k1","status":"completed","summary":[{"type":"text","text":"Earlier: set up the repo."}]}"#,
+                r#"{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}"#,
+                r#"{"sessionUpdate":"compaction_update","compactionId":"k2","status":"failed","error":"Too long"}"#,
+            ]),
+        );
+        assert_eq!(
+            rows,
+            [
+                ("assistant", "Working."),
+                ("compaction", "Earlier: set up the repo."),
+                ("assistant", "Done."),
+                ("status", "Compaction failed: Too long"),
+            ]
+            .map(|(r, c)| (r.to_string(), c.to_string()))
+        );
     }
 
     /// A finished call with no `content` shows its `rawOutput`; a failed
