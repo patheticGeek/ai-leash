@@ -383,11 +383,31 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Every `ChatToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
+- A turn's figures (what it cost, permission denials, compactions) go in
+  the footer of its closing reply (`MessageFooter`), each a muted
+  supporting `Text` joined by the row's "·", before **Worked for**:
+  *10:42 · $0.42 · 1 permission denial · Worked for 2m · copy*. Only a turn
+  with no closing reply puts them on its **Worked for** row, after the
+  activity summary. Never a new row, badge or card for them. Only figures
+  the agent reported, and never zero ones; amounts in different units
+  (money, premium requests, AI credits) each stand on their own and are
+  never added up or converted (`usageFigures.ts`).
 - A message that starts with one of the chat's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an
   Astryx `ChatTokenizedText` token (a neutral Badge) once sent, through
   `Markdown`'s `command` prop, and on the same neutral fill in the message
   box while typed (`CommandHighlight`); don't hand-roll another highlight.
+
+### Context meter
+
+- The composer's context meter (`ContextUsage`, beside Send) is a ghost
+  `sm` Button: a `ProgressRing` (`src/ui`, Astryx has no determinate
+  circle) for how full the context window is, in `ProgressBar`'s variant
+  colours (accent, warning from 75%, error from 90%), and one short
+  figure. The figure is the chat's spend in its first reported unit, else
+  the context percentage, else the tokens in context. Everything else
+  (context numbers, tokens by dimension, each cost unit on its own line)
+  is in its `HoverCard`, never on the bar itself.
 
 ### Composer drawers
 

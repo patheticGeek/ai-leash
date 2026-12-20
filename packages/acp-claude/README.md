@@ -60,9 +60,14 @@ work there.
   `SendMessage` and `ListAgents`.
   Background shells show as notices.
 - Estimated cost (`total_cost_usd`) as `usage_update.cost`, per-model token
-  usage (`modelUsage`) in AI Leash's ledger, the context gauge, and Claude
-  Code's usage limits (`rate_limit_event`) as `quota/status_update`. A
-  refused turn carries `{errorKind: "rate_limit", rateLimit: {rateLimitType,
+  usage (`modelUsage`) as `turn` records in AI Leash's ledger, each API
+  message's tokens (its `message_start` / `message_delta` stream events,
+  tagged with the sub-agent) as `call` records, the context gauge, and
+  Claude Code's usage limits (`rate_limit_event`) as `quota/status_update`.
+  The turn's permission denials (the result's `permission_denials`) go on
+  the idle state's `_meta["sh.pgd.ai-leash"].permissionDenials`. A refused
+  turn ends with ACP's quota-exceeded error (`-32003`, `resetsAt`) and
+  carries `{errorKind: "rate_limit", rateLimit: {rateLimitType,
   resetsAt}}`.
 - `session/list`, resume, the standard `session/fork`, and AI Leash's
   history extension (fork points by message).

@@ -42,6 +42,19 @@ gets Copilot's turned off through `tools.excludedTools`: `task`,
 `send_inbox` and `read_inbox`. Copilot's "Disabled tools: …" echo of that
 setting isn't shown.
 
+Usage goes out as what ACP has a field for, and the rest on AI Leash's
+ledger extension (`_sh.pgd.ai-leash/ledger`, sent only to a client that
+advertises `_meta["sh.pgd.ai-leash"].ledger`): each model call's tokens,
+latency, time to first token, initiator, AI credits
+(`copilotUsage.totalNanoAiu` / 10⁹) and the sub-agent that made it
+(`assistant.usage`) as a `call` record, and what the turn charged (the
+growth of `rpc.usage.getMetrics()`'s `totalPremiumRequestCost` and
+`totalNanoAiu` over the turn, from a baseline read when the session is
+attached) as a `turn` record. A usage limit, Copilot's rate limit or its
+quota error, ends the turn with ACP's quota-exceeded error (`-32003`),
+dated by the retry-after or, for a quota, the latest reset of the exhausted
+quotas (`rpc.quota.get()`).
+
 Cancelling ends the turn at once even when a background shell is running:
 Copilot reports the abort straight away but holds its session idle until
 the shell ends (then the model is told and answers), so the adapter ends
