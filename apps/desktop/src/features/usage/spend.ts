@@ -89,7 +89,9 @@ function unitOrder(a: string, b: string): number {
   return rank(a) - rank(b);
 }
 
-export interface BreakdownRow {
+// A type, not an interface: Astryx `Table` rows must be index-signature
+// compatible.
+export type BreakdownRow = {
   key: string;
   projectId: string | null;
   /** Null when the project has no row any more. */
@@ -99,7 +101,7 @@ export interface BreakdownRow {
   model: string | null;
   turns: number;
   amounts: Record<string, number>;
-}
+};
 
 export interface SpendSummary {
   turns: number;

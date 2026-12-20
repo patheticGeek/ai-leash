@@ -53,6 +53,7 @@ import EditorSettingsTab from "./tabs/EditorSettingsTab";
 import FilesSettingsTab from "./tabs/FilesSettingsTab";
 import FontsSettingsTab from "./tabs/FontsSettingsTab";
 import TerminalSettingsTab from "./tabs/TerminalSettingsTab";
+import UsageSettingsTab from "./tabs/UsageSettingsTab";
 
 const styles = stylex.create({
   sideNav: { flexShrink: 0 },
@@ -93,6 +94,8 @@ function PanelBody({
       return <AgentsSettingsTab onDirtyChange={onDirtyChange} />;
     case "chat":
       return <ChatSettingsTab />;
+    case "usage":
+      return <UsageSettingsTab />;
     case "fonts":
       return <FontsSettingsTab />;
     case "editor":

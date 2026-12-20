@@ -71,6 +71,7 @@ import {
   useRef,
   useState,
 } from "react";
+import UsageSidebarCards from "@/features/usage/UsageSidebarCards";
 import { STATUS_LABELS, useBoard } from "../data/board";
 import {
   needsHistoryPrefetch,
@@ -1452,6 +1453,9 @@ export default function LeftBar({
               <Divider />
             </>
           )}
+          {/* The agents' quota, between that rule and Settings (Settings >
+              Usage turns it off); too narrow for the collapsed rail. */}
+          {!collapse.isCollapsed && <UsageSidebarCards />}
           <SideNavSection title="App" isHeaderHidden>
             {update && (
               // A green icon and label, so a new release is noticed without
