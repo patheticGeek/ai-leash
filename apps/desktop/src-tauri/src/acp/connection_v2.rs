@@ -234,8 +234,9 @@ pub(super) async fn drive(
                 let (app, session_id) = (perm_app.clone(), perm_session_id.clone());
                 let tally = perm_tally.clone();
                 tauri::async_runtime::spawn(async move {
-                    let outcome = bridge_acp_permission_v2(&app, &session_id, &request).await;
-                    if super::ledger::refused(&request, &outcome) {
+                    let (outcome, refused) =
+                        bridge_acp_permission_v2(&app, &session_id, &request).await;
+                    if refused {
                         tally.lock().unwrap().refused();
                     }
                     emit_acp_debug(

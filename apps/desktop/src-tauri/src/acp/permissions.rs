@@ -154,12 +154,14 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
 
 /// `bridge_acp_permission` for ACP v2, where the request names itself: a
 /// required `title` (the prompt copy), an optional `description`, and a
-/// `subject` saying what it's about.
+/// `subject` saying what it's about. Also says whether the user said no, for
+/// the turn's denial count (`acp::ledger`): a refusal usually goes back as a
+/// cancel, which the outcome alone doesn't tell apart from one.
 pub(super) async fn bridge_acp_permission_v2(
     app: &AppHandle,
     session_id: &str,
     request: &v2::RequestPermissionRequest,
-) -> v2::RequestPermissionOutcome {
+) -> (v2::RequestPermissionOutcome, bool) {
     let ask = ask_v2(request);
     let kind = ask.kind;
     let answer = prompt(app, session_id, ask).await;
@@ -168,13 +170,14 @@ pub(super) async fn bridge_acp_permission_v2(
         .iter()
         .map(|o| (OptionKind::of_v2(&o.kind), o.option_id.to_string()))
         .collect();
-    match answer_option(&options, kind, &answer) {
+    let outcome = match answer_option(&options, kind, &answer) {
         Some(id) => v2::RequestPermissionOutcome::Selected(
             v2::SelectedPermissionOutcome::new(v2::PermissionOptionId::new(id))
                 .meta(feedback_meta(&answer)),
         ),
         None => v2::CancelledPermissionOutcome::new().into(),
-    }
+    };
+    (outcome, !answer.approved)
 }
 
 /// The option an answer picks: approving picks as `pick_option` does; a

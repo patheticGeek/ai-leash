@@ -322,23 +322,6 @@ pub(super) fn on_record(
     db::insert_ledger_row(&app.state::<AppState>().db, session_id, &row);
 }
 
-/// Whether a v2 permission answer was a no (a reject option picked).
-pub(super) fn refused(
-    request: &v2::RequestPermissionRequest,
-    outcome: &v2::RequestPermissionOutcome,
-) -> bool {
-    let v2::RequestPermissionOutcome::Selected(picked) = outcome else {
-        return false;
-    };
-    request.options.iter().any(|o| {
-        o.option_id == picked.option_id
-            && matches!(
-                o.kind,
-                v2::PermissionOptionKind::RejectOnce | v2::PermissionOptionKind::RejectAlways
-            )
-    })
-}
-
 /// The turn ended (`idle` is its idle state, when it reached one): its
 /// rows are linked to it, its total stored and sent to the chat, with the
 /// chat's new totals.
