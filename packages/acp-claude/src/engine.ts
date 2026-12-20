@@ -13,6 +13,7 @@ import {
   type PermissionLevel,
   type PlanApproval,
   type PlanEntry,
+  type ProfileSelection,
   type PromptPart,
   type SessionHost,
   type SessionSetup,
@@ -51,15 +52,9 @@ import {
   preview,
   rejectPicks,
 } from "./models.js";
-import {
-  AGENT_MODE_CONFIG_ID,
-  type AgentMode,
-  agentModeOption,
-  CLAUDE_MODE,
-  isAgentMode,
-  permissionMode,
-} from "./modes.js";
+import { CLAUDE_MODE, permissionMode } from "./modes.js";
 import { type CanUseToolOptions, toAsk } from "./permissions.js";
+import { profileOptions, subAgents } from "./profiles.js";
 import { parseQuestions, questionForm, questionResult } from "./questions.js";
 import { quotaPools, type RateWindows, rateWindows } from "./quota.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "./settings.js";
@@ -201,6 +196,8 @@ export class ClaudeEngine implements Engine {
   readonly images = true;
   /** `rate_limit_event`s become quota snapshots. */
   readonly quota = true;
+  /** Agent profiles: the `agent` option (`profiles.ts`). */
+  readonly profiles = true;
   readonly settings: ClaudeSettings;
   /** Folders of the sessions this process knows, for the history calls. */
   private readonly dirs = new Map<string, string>();
@@ -345,14 +342,7 @@ export class ClaudeEngine implements Engine {
 
   private async prepare(setup: SessionSetup, host: SessionHost) {
     const { models } = await this.catalog(setup.cwd);
-    const { [AGENT_MODE_CONFIG_ID]: mode, ...rest } = setup.configPicks ?? {};
-    const { picks, rejected } = checkPicks(models, rest);
-    if (mode !== undefined && !isAgentMode(mode))
-      rejected.push({
-        id: AGENT_MODE_CONFIG_ID,
-        value: mode,
-        reason: `No agent mode ${mode}`,
-      });
+    const { picks, rejected } = checkPicks(models, setup.configPicks ?? {});
     const model = models.find((m) => m.id === (picks.model ?? DEFAULT_MODEL));
     if (
       setup.permissionLevel === "auto-review" &&
@@ -370,7 +360,6 @@ export class ClaudeEngine implements Engine {
       this,
       models,
       picks,
-      (mode as AgentMode | undefined) ?? "agent",
       this.log,
     );
     this.sessions.add(session);
@@ -414,31 +403,7 @@ export class ClaudeEngine implements Engine {
   }
 
   async previewConfig(cwd: string, picks: Record<string, string>) {
-    const { [AGENT_MODE_CONFIG_ID]: mode, ...rest } = picks;
-    const p = preview((await this.catalog(cwd)).models, rest);
-    const ok = mode === undefined || isAgentMode(mode);
-    return {
-      options: [
-        ...p.options,
-        agentModeOption(
-          ok && mode !== undefined ? (mode as AgentMode) : "agent",
-        ),
-      ],
-      availability: {
-        ...p.availability,
-        [AGENT_MODE_CONFIG_ID]: "available" as const,
-      },
-      rejected: ok
-        ? p.rejected
-        : [
-            ...p.rejected,
-            {
-              id: AGENT_MODE_CONFIG_ID,
-              value: mode,
-              reason: `No agent mode ${mode}`,
-            },
-          ],
-    };
+    return preview((await this.catalog(cwd)).models, picks);
   }
 }
 
@@ -580,6 +545,10 @@ export class ClaudeEngineSession implements EngineSession {
   private readonly agents = new Map<string, string>();
   /** The ExitPlanMode call the user approved: re-assert the level after it. */
   private approvedPlan?: string;
+  /** The profile applied, and whether the session plans first (Planner). */
+  private selection: ProfileSelection;
+  /** `profileKey()` as the running query started with it. */
+  private startedWith?: string;
   private compaction?: string;
   private windows: RateWindows = new Map();
   private lastLimit?: SDKRateLimitInfo;
@@ -597,12 +566,15 @@ export class ClaudeEngineSession implements EngineSession {
     private readonly engine: ClaudeEngine,
     private catalog: CatalogModel[],
     picks: { model?: string; effort?: string },
-    private agentMode: AgentMode,
     private readonly log: (line: string) => void,
   ) {
     this.level = setup.permissionLevel;
     this.model = picks.model ?? DEFAULT_MODEL;
     this.effort = picks.effort;
+    this.selection = setup.profile ?? { planner: false };
+    // The starting profile's model and effort, unless the client picked
+    // its own.
+    if (!picks.model) this.takeProfileModel(this.selection.profile);
   }
 
   get sessionId(): string {
@@ -624,12 +596,66 @@ export class ClaudeEngineSession implements EngineSession {
     if (row) this.model = row.id;
   }
 
+  /**
+   * The profile's model (and effort, when that model has it), as the
+   * session's: a catalog row by id, else by what it resolves to. One the
+   * catalog doesn't know is skipped with a notice. True when it changed.
+   */
+  private takeProfileModel(profile: ProfileSelection["profile"]): boolean {
+    if (!profile?.model) return false;
+    const want = profile.model;
+    const row =
+      this.catalog.find((m) => m.id === want) ??
+      this.catalog.find((m) => m.resolved === want);
+    if (!row) {
+      this.host.emit({
+        type: "notice",
+        severity: "warning",
+        title: `The ${profile.name} profile's model ${want} isn't available`,
+        description: "Keeping the current model.",
+      });
+      return false;
+    }
+    const before = [this.model, this.effort];
+    this.model = row.id;
+    const effort = profile.effort;
+    if (effort && !effortProblem(row, effort))
+      this.effort = effort === DEFAULT_EFFORT ? undefined : effort;
+    else if (this.effort && !row.efforts.includes(this.effort))
+      this.effort = undefined;
+    return before[0] !== this.model || before[1] !== this.effort;
+  }
+
+  /** The system prompt's append: the engine's, then the profile's. */
+  private append(): string | undefined {
+    const parts = [
+      this.engine.systemAppend(this.setup),
+      profileOptions(this.selection).prompt,
+    ].filter((p): p is string => Boolean(p));
+    return parts.length ? parts.join("\n\n---\n\n") : undefined;
+  }
+
+  /**
+   * What a query fixes at its start for the profile: the append and the
+   * tool sets. A different key means a restart to apply it.
+   */
+  private profileKey(): string {
+    const p = profileOptions(this.selection);
+    return JSON.stringify([this.append(), p.tools, p.disallowed]);
+  }
+
   /** Query options for this session (see `settings.ts` for each default). */
   queryOptions(resume: boolean): Options {
     const s = this.engine.settings;
-    const append = this.engine.systemAppend(this.setup);
-    const mode = permissionMode(this.level, this.agentMode);
+    const append = this.append();
+    const profile = profileOptions(this.selection);
+    const mode = permissionMode(this.level, this.selection.planner);
     const servers = mcpServers(this.setup.mcpServers);
+    // The profiles as Claude's own sub-agents, unless the client's
+    // sub-agents replace its `Agent` tool.
+    const agents = this.setup.clientSubAgents
+      ? undefined
+      : subAgents(this.setup.profiles ?? []);
     const disallowed = [
       ...(s.askUser === "off" ? ["AskUserQuestion"] : []),
       // The client's sub-agents replace Claude Code's: offered both, Claude
@@ -640,6 +666,7 @@ export class ClaudeEngineSession implements EngineSession {
       // The client's messaging replaces Claude Code's: `SendMessage` and
       // `ListAgents` reach its own agents and other local Claude sessions.
       ...(this.setup.clientMessaging ? ["SendMessage", "ListAgents"] : []),
+      ...profile.disallowed,
     ];
     return {
       ...this.engine.baseOptions(this.setup.cwd),
@@ -673,6 +700,9 @@ export class ClaudeEngineSession implements EngineSession {
       // named here (`TASK_TOOLS`).
       allowedTools: [...TASK_TOOLS],
       ...(disallowed.length ? { disallowedTools: disallowed } : {}),
+      // The selected profile's built-in tools (MCP tools stay).
+      ...(profile.tools ? { tools: profile.tools } : {}),
+      ...(agents ? { agents } : {}),
     };
   }
 
@@ -687,6 +717,7 @@ export class ClaudeEngineSession implements EngineSession {
     this.sessionState = undefined;
     const inbox = new Inbox();
     const options = this.queryOptions(resume);
+    this.startedWith = this.profileKey();
     const q = this.engine.sdk.query({ prompt: inbox, options });
     this.query = q;
     this.inbox = inbox;
@@ -763,7 +794,6 @@ export class ClaudeEngineSession implements EngineSession {
     return [
       modelOption(this.catalog, this.model, this.effective),
       ...(effort ? [effort] : []),
-      agentModeOption(this.agentMode),
     ];
   }
 
@@ -785,7 +815,7 @@ export class ClaudeEngineSession implements EngineSession {
       // can't keep Auto-review, so the session asks first instead.
       if (this.level === "auto-review" && next.autoMode === "unavailable") {
         this.level = "ask-first";
-        if (this.agentMode === "agent")
+        if (!this.selection.planner)
           await this.applyMode(CLAUDE_MODE["ask-first"]);
         this.host.permissionLevelChanged("ask-first");
         this.host.emit({
@@ -808,14 +838,48 @@ export class ClaudeEngineSession implements EngineSession {
       this.effort = value === DEFAULT_EFFORT ? undefined : value;
       return;
     }
-    if (id === AGENT_MODE_CONFIG_ID) {
-      if (!isAgentMode(value))
-        throw new InvalidParamsError(`No agent mode ${value}`);
-      await this.applyMode(permissionMode(this.level, value));
-      this.agentMode = value;
-      return;
-    }
     throw new InvalidParamsError(`No option ${id}`);
+  }
+
+  /**
+   * Another profile, or Planner on or off. Plan mode, the model and the
+   * effort switch live; the profile's instructions and tools are fixed
+   * when a query starts, so a change there restarts it on the same session
+   * (Claude Code re-reads the append, keeping the history, Q11). Mid-turn,
+   * that restart waits for the turn to end.
+   */
+  async setProfile(next: ProfileSelection): Promise<void> {
+    const prev = this.selection;
+    this.selection = next;
+    const before = { model: this.model, effort: this.effort };
+    if (prev.profile?.name !== next.profile?.name)
+      this.takeProfileModel(next.profile);
+    if (
+      this.startedWith !== undefined &&
+      this.profileKey() !== this.startedWith
+    ) {
+      if (!this.turn && !this.ownRun) {
+        // The new query starts with everything as it is now.
+        this.stop();
+        await this.start(this.id, this.persisted);
+        return;
+      }
+      this.host.emit({
+        type: "notice",
+        severity: "info",
+        title: next.profile
+          ? `The ${next.profile.name} profile applies from your next message`
+          : "The profile change applies from your next message",
+      });
+    }
+    if (!this.query) return;
+    const q = this.query;
+    if (prev.planner !== next.planner)
+      await this.applyMode(permissionMode(this.level, next.planner));
+    if (this.model !== before.model)
+      await q.setModel(this.model === DEFAULT_MODEL ? undefined : this.model);
+    if (this.effort !== before.effort || this.model !== before.model)
+      await q.applyFlagSettings({ effortLevel: this.effort ?? null });
   }
 
   async setPermissionLevel(level: PermissionLevel): Promise<void> {
@@ -837,7 +901,7 @@ export class ClaudeEngineSession implements EngineSession {
       return;
     }
     // In plan mode the level applies once the plan is approved.
-    if (this.agentMode === "agent") await this.applyMode(CLAUDE_MODE[level]);
+    if (!this.selection.planner) await this.applyMode(CLAUDE_MODE[level]);
     this.level = level;
   }
 
@@ -856,6 +920,8 @@ export class ClaudeEngineSession implements EngineSession {
   }
 
   async prompt(parts: PromptPart[]): Promise<TurnEnd> {
+    // A profile change made mid-turn: restart with it first.
+    if (this.query && this.profileKey() !== this.startedWith) this.stop();
     const q = await this.live();
     void q;
     // A prompt sent while Claude Code still works on its own joins that
@@ -1021,10 +1087,13 @@ export class ClaudeEngineSession implements EngineSession {
     };
   }
 
-  /** After an approved plan: our agent mode and level again. */
+  /**
+   * After an approved plan: out of plan mode, at our level again. acp-core
+   * then selects the profile from before Planner (`setProfile`).
+   */
   private async afterPlan(): Promise<void> {
     this.approvedPlan = undefined;
-    this.agentMode = "agent";
+    this.selection = { ...this.selection, planner: false };
     try {
       await this.applyMode(CLAUDE_MODE[this.level]);
     } catch (err) {
@@ -1032,7 +1101,7 @@ export class ClaudeEngineSession implements EngineSession {
         `acp-claude: couldn't re-assert the permission level: ${String(err)}`,
       );
     }
-    this.host.configChanged();
+    this.host.planModeChanged(false);
   }
 
   private emit(e: LeashEvent): void {
@@ -1302,10 +1371,11 @@ export class ClaudeEngineSession implements EngineSession {
         return;
       case "status": {
         const mode = m.permissionMode as PermissionMode | undefined;
-        if (mode === "plan" && this.agentMode !== "plan") {
-          // Claude entered plan mode itself (EnterPlanMode).
-          this.agentMode = "plan";
-          this.host.configChanged();
+        if (mode === "plan" && !this.selection.planner) {
+          // Claude entered plan mode itself (EnterPlanMode): Planner, on
+          // top of the profile it was in.
+          this.selection = { ...this.selection, planner: true };
+          this.host.planModeChanged(true);
         }
         if (m.status === "compacting" && !this.compaction) {
           this.compaction = m.uuid;

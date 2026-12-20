@@ -249,7 +249,7 @@ describe("models, effort and modes before a session", () => {
       options: { value: string }[];
     }[];
     const ids = opts.map((o) => o.configId);
-    expect(ids).toEqual(["permission-level", "model", "effort", "agent-mode"]);
+    expect(ids).toEqual(["permission-level", "agent", "model", "effort"]);
     const model = opts.find((o) => o.configId === "model");
     expect(model?.options.map((o) => o.value)).toContain("haiku");
     // a second ask reuses the catalog
@@ -371,10 +371,10 @@ describe("models, effort and modes before a session", () => {
   it("switches to Plan with setPermissionMode and back to the level", async () => {
     const h = harness(quiet);
     const sessionId = await openV2(h, { level: "auto-review" });
-    for (const value of ["plan", "agent"])
+    for (const value of ["planner", "default"])
       await h.agent.request("session/set_config_option", {
         sessionId,
-        configId: "agent-mode",
+        configId: "agent",
         type: "id",
         value,
       } as never);
