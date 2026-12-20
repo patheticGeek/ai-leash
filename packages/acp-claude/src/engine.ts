@@ -630,6 +630,17 @@ export class ClaudeEngineSession implements EngineSession {
     const append = this.engine.systemAppend(this.setup);
     const mode = permissionMode(this.level, this.agentMode);
     const servers = mcpServers(this.setup.mcpServers);
+    const disallowed = [
+      ...(s.askUser === "off" ? ["AskUserQuestion"] : []),
+      // The client's sub-agents replace Claude Code's: offered both, Claude
+      // sometimes takes its own `Agent` (also named `Task`) whatever the
+      // system prompt says (probed on 2.1.352: 3 of 33 runs; none with it
+      // off).
+      ...(this.setup.clientSubAgents ? ["Agent"] : []),
+      // The client's messaging replaces Claude Code's: `SendMessage` and
+      // `ListAgents` reach its own agents and other local Claude sessions.
+      ...(this.setup.clientMessaging ? ["SendMessage", "ListAgents"] : []),
+    ];
     return {
       ...this.engine.baseOptions(this.setup.cwd),
       ...(resume ? { resume: this.id } : { sessionId: this.id }),
@@ -661,7 +672,7 @@ export class ClaudeEngineSession implements EngineSession {
       // The to-do list: Claude Code only offers its task tools when they're
       // named here (`TASK_TOOLS`).
       allowedTools: [...TASK_TOOLS],
-      ...(s.askUser === "off" ? { disallowedTools: ["AskUserQuestion"] } : {}),
+      ...(disallowed.length ? { disallowedTools: disallowed } : {}),
     };
   }
 

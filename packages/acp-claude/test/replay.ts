@@ -440,6 +440,8 @@ export async function openV2(
     systemPrompt?: string;
     ledger?: boolean;
     includes?: boolean;
+    subAgents?: boolean;
+    messaging?: boolean;
     picks?: Record<string, string>;
     mcpServers?: unknown[];
   } = {},
@@ -468,11 +470,21 @@ export async function openV2(
           },
         }
       : {}),
-    ...(setup.includes
+    ...(setup.includes || setup.subAgents || setup.messaging
       ? {
           _meta: {
             "sh.pgd.ai-leash": {
-              systemPromptIncludes: ["projectInstructions"],
+              ...(setup.includes
+                ? { systemPromptIncludes: ["projectInstructions"] }
+                : {}),
+              ...(setup.subAgents || setup.messaging
+                ? {
+                    clientProvides: [
+                      ...(setup.subAgents ? ["subAgents"] : []),
+                      ...(setup.messaging ? ["messaging"] : []),
+                    ],
+                  }
+                : {}),
             },
           },
         }

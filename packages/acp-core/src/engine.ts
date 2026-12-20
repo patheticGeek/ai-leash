@@ -186,6 +186,19 @@ export interface SessionSetup {
    */
   projectInstructionsInPrompt?: boolean;
   /**
+   * The client gives the agent its own sub-agent tools (our extension's
+   * `clientProvides: ["subAgents"]`), so the engine turns off the vendor's
+   * built-in ones, and anything else that starts agents: offered both, the
+   * model sometimes picks the built-in one whatever the system prompt says.
+   */
+  clientSubAgents?: boolean;
+  /**
+   * The client gives the agent its own way to message other chats
+   * (`clientProvides: ["messaging"]`), so the engine turns off the vendor's
+   * messaging between its own agents and sessions.
+   */
+  clientMessaging?: boolean;
+  /**
    * Experimental (our extension): history to seed a new session with
    * before its first prompt. Never re-run.
    */

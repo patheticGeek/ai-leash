@@ -18,15 +18,31 @@ pub(super) fn reads_setup_field(meta: Option<&v2::Meta>, field: &str) -> bool {
         .is_some_and(|fields| fields.iter().any(|f| f.as_str() == Some(field)))
 }
 
-/// `_meta` saying the system prompt already carries the project's
-/// instruction files, so the agent shouldn't load its own copy.
-pub(super) fn prompt_includes_instructions() -> v2::Meta {
+/// Our `session/new` / `session/resume` `_meta`, if it says anything:
+/// - `systemPromptIncludes: ["projectInstructions"]`: the system prompt
+///   already carries the project's instruction files, so the agent
+///   shouldn't load its own copy;
+/// - `clientProvides`: tools the chat has from us that replace the agent's
+///   own (`"subAgents"`, `"messaging"`), so the agent turns its own off;
+///   offered both, the model sometimes picks the built-in one, whatever the
+///   prompt says.
+pub(super) fn setup_meta(includes_instructions: bool, provides: &[&str]) -> Option<v2::Meta> {
+    let mut ours = serde_json::Map::new();
+    if includes_instructions {
+        ours.insert(
+            "systemPromptIncludes".into(),
+            json!(["projectInstructions"]),
+        );
+    }
+    if !provides.is_empty() {
+        ours.insert("clientProvides".into(), json!(provides));
+    }
+    if ours.is_empty() {
+        return None;
+    }
     let mut meta = v2::Meta::new();
-    meta.insert(
-        NAMESPACE.into(),
-        json!({ "systemPromptIncludes": ["projectInstructions"] }),
-    );
-    meta
+    meta.insert(NAMESPACE.into(), serde_json::Value::Object(ours));
+    Some(meta)
 }
 
 #[cfg(test)]
@@ -50,10 +66,23 @@ mod tests {
     }
 
     #[test]
-    fn says_the_prompt_carries_the_instructions() {
+    fn the_setup_meta_says_only_what_applies() {
+        assert!(setup_meta(false, &[]).is_none());
+        let value = |m: Option<v2::Meta>| serde_json::Value::Object(m.unwrap());
         assert_eq!(
-            serde_json::Value::Object(prompt_includes_instructions()),
+            value(setup_meta(true, &[])),
             json!({ NAMESPACE: { "systemPromptIncludes": ["projectInstructions"] } })
+        );
+        assert_eq!(
+            value(setup_meta(false, &["subAgents", "messaging"])),
+            json!({ NAMESPACE: { "clientProvides": ["subAgents", "messaging"] } })
+        );
+        assert_eq!(
+            value(setup_meta(true, &["subAgents"])),
+            json!({ NAMESPACE: {
+                "systemPromptIncludes": ["projectInstructions"],
+                "clientProvides": ["subAgents"],
+            } })
         );
     }
 }

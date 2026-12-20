@@ -35,6 +35,13 @@ a rejection passes on the client's feedback (`_meta["sh.pgd.ai-leash"]
 Neither shows as a tool call (a sub-agent's do). A file change's result
 is its diff alone.
 
+A client that gives Copilot its own sub-agents or messaging
+(`clientProvides: ["subAgents"]` / `["messaging"]` in our setup `_meta`)
+gets Copilot's turned off through `tools.excludedTools`: `task`,
+`read_agent`, `write_agent`, `list_agents` and the dynamic workflows, or
+`send_inbox` and `read_inbox`. Copilot's "Disabled tools: …" echo of that
+setting isn't shown.
+
 Cancelling ends the turn at once even when a background shell is running:
 Copilot reports the abort straight away but holds its session idle until
 the shell ends (then the model is told and answers), so the adapter ends

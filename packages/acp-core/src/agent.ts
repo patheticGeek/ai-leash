@@ -601,7 +601,13 @@ function setupFromMeta(
   meta: Record<string, unknown> | null | undefined,
   engine: Engine,
   allowSeed: boolean,
-): Pick<SessionSetup, "projectInstructionsInPrompt" | "seedHistory"> {
+): Pick<
+  SessionSetup,
+  | "projectInstructionsInPrompt"
+  | "clientSubAgents"
+  | "clientMessaging"
+  | "seedHistory"
+> {
   const m = setupMeta(meta);
   const seed = m.seedHistory?.length ? m.seedHistory : undefined;
   if (seed && !(allowSeed && engine.history && engine.history.seeds !== false))
@@ -612,6 +618,12 @@ function setupFromMeta(
   return {
     ...(m.systemPromptIncludes?.includes("projectInstructions")
       ? { projectInstructionsInPrompt: true }
+      : {}),
+    ...(m.clientProvides?.includes("subAgents")
+      ? { clientSubAgents: true }
+      : {}),
+    ...(m.clientProvides?.includes("messaging")
+      ? { clientMessaging: true }
       : {}),
     ...(seed ? { seedHistory: seed.map(historyEntry) } : {}),
   };

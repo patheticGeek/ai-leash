@@ -381,6 +381,39 @@ describe("launch settings", () => {
     h.close();
   });
 
+  it("turns off Copilot's own sub-agents and messaging when the client provides them", async () => {
+    const h = harness(fixture(quiet));
+    await h.agent.request("initialize", {
+      protocolVersion: 2,
+      info: { name: "t", version: "0" },
+      capabilities: {},
+    });
+    await h.agent.request("session/new", {
+      cwd: CWD,
+      _meta: { "sh.pgd.ai-leash": { clientProvides: ["subAgents"] } },
+    });
+    await h.agent.request("session/new", {
+      cwd: CWD,
+      _meta: { "sh.pgd.ai-leash": { clientProvides: ["messaging"] } },
+    });
+    await h.agent.request("session/new", { cwd: CWD });
+    expect(h.client.created[0]?.tools).toEqual({
+      excludedTools: [
+        "builtin:task",
+        "builtin:read_agent",
+        "builtin:write_agent",
+        "builtin:list_agents",
+        "builtin:dynamic_workflows_manage",
+        "builtin:run_dynamic_workflow",
+      ],
+    });
+    expect(h.client.created[1]?.tools).toEqual({
+      excludedTools: ["builtin:send_inbox", "builtin:read_inbox"],
+    });
+    expect(h.client.created[2]).not.toHaveProperty("tools");
+    h.close();
+  });
+
   it("lets the client's system prompt be the one source of project instructions", async () => {
     const h = harness(fixture(quiet));
     await h.agent.request("initialize", {
@@ -856,6 +889,44 @@ describe("session.info", () => {
       },
     ]);
     h.close();
+  });
+});
+
+describe("Copilot's echo of the sub-agent tools we turned off", () => {
+  const info = (message: string) => ({
+    type: "session.info",
+    data: { infoType: "configuration", message },
+    ephemeral: true,
+  });
+  const notices = async (subAgents: boolean) => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          // recorded with all eight excludedTools set (probed, copilot
+          // 2.0.15): it lists only the six the session had
+          info(
+            "Disabled tools: dynamic_workflows_manage, list_agents, read_agent, run_dynamic_workflow, task, write_agent",
+          ),
+          info("Disabled tools: bash"),
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    const sessionId = await openV2(h, { subAgents, messaging: subAgents });
+    const { turn } = await promptV2(h, sessionId);
+    h.close();
+    return turn
+      .filter((u) => u.sessionUpdate === "notice")
+      .map((u) => (u as unknown as { title: string }).title);
+  };
+
+  it("is hidden when the client provides sub-agents", async () => {
+    expect(await notices(true)).toEqual(["Disabled tools: bash"]);
+    expect(await notices(false)).toEqual([
+      "Disabled tools: dynamic_workflows_manage, list_agents, read_agent, run_dynamic_workflow, task, write_agent",
+      "Disabled tools: bash",
+    ]);
   });
 });
 

@@ -54,7 +54,7 @@ describe("v2 connection", () => {
         version: 1,
         notifications: ["_sh.pgd.ai-leash/ledger"],
         methods: [],
-        sessionSetup: ["systemPromptIncludes"],
+        sessionSetup: ["systemPromptIncludes", "clientProvides"],
       },
     });
     expect(init.capabilities?.session?.systemPrompt).toEqual({});

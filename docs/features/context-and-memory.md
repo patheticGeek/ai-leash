@@ -127,6 +127,22 @@ than loading them twice. Memory, Actions and skills stay behind the
 bridge's tools either way. This is keyed on what the agent advertises,
 never on which agent it is.
 
+The same `_meta` carries `clientProvides` when the agent lists that setup
+field too: the bridge tools in this chat that replace the agent's own, so
+it turns its own off. Asked in the prompt alone, the model still sometimes
+picks its built-in tool (Claude Code took its own `Agent` in 3 of 33 probe
+runs; none once it was off). `subAgents` goes out when the chat has
+`spawn_sub_agent` (not a sub-agent or side chat) and `messaging` when it
+has `send_message`, both only with the bridge attached. AI Leash's
+adapters then turn off:
+
+- Claude Code: `Agent` (sub-agents); `SendMessage` and `ListAgents`
+  (messaging, which reach its own agents and other local Claude sessions).
+- GitHub Copilot: `task`, `read_agent`, `write_agent`, `list_agents` and
+  the dynamic workflows (sub-agents); `send_inbox` and `read_inbox`
+  (messaging). Copilot echoes the change back as a "Disabled tools: …"
+  info, which the adapter drops.
+
 How it's built: `apps/desktop/src-tauri/src/chat_context.rs` reads a `ChatContext`
 (kind, backend, project name and root, and whether it has its own
 worktree) from the conversation's row — its `role`, linked task and
