@@ -41,7 +41,11 @@ backend, not a bundled Chromium.
 - **HTML previews** — prototypes and mockups an agent writes render live in
   the chat, in a sandbox with no access to the app or the network.
 - **`AGENTS.md`, memory & skills** — project and global instructions, notes,
-  and on-demand skills, picked up mid-session without a restart.
+  and on-demand skills (`.agents/skills`, the Agent Skills format), picked up
+  mid-session without a restart.
+- **Agent profiles** — roles the agent can take on (a tester, a reviewer), one
+  Markdown file each in `.agents/agents`, plus a built-in Planner, offered by
+  Claude Code and GitHub Copilot as a pick you can change mid-chat.
 - **Actions** — named project commands (`.ai-leash/actions.json`) that run in
   persistent terminals, visible to you, the built-in agent, and ACP agents.
 - **Real workspace** — CodeMirror editor, lazy file tree with a filesystem
