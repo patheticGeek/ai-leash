@@ -46,12 +46,23 @@ export type RenderItem =
 // result arrives as in the parent (`chat::record_sub_agent_result`), for the
 // built-in agent and external agents alike. An external agent reports our
 // MCP tool under its own name for it (`mcp__ai-leash__spawn_sub_agent`,
-// `spawn_sub_agent (MCP)`), so the name only has to contain the tool's name
-// as a whole word; a live `spawn_sub_agent` also carries the `subtasks` it
-// started.
-const SUB_AGENT_TOOL =
-  /(^|[^a-z0-9])(spawn_sub_agent|sub_agent_result)($|[^a-z0-9_])/i;
-const SUB_AGENT_RESULT = /(^|[^a-z0-9])sub_agent_result($|[^a-z0-9_])/i;
+// `ai-leash: spawn_sub_agent`, `spawn_sub_agent (MCP)`; see `ourTool`); a
+// live `spawn_sub_agent` also carries the `subtasks` it started.
+const SUB_AGENT_TOOL = ourTool("spawn_sub_agent|sub_agent_result");
+const SUB_AGENT_RESULT = ourTool("sub_agent_result");
+
+// A tool name that is one of `tools` (a regex alternation), bare or as an
+// external agent names our MCP tool: a server prefix (`mcp__ai-leash__`,
+// `ai-leash: `, `ai-leash-`) and/or an ` (MCP)` suffix. The whole name
+// must be that, not just contain it: Claude Code's tool search is titled
+// "Load mcp__ai-leash__update_task, mcp__ai-leash__send_message", which
+// isn't a message sent to anyone.
+function ourTool(tools: string): RegExp {
+  return new RegExp(
+    `^(?:[\\w.-]+(?:__|:\\s*|-))?(?:${tools})(?:\\s*\\(MCP\\))?$`,
+    "i",
+  );
+}
 
 export function isSubAgentEntry(entry: PanelEntry): boolean {
   if (entry.kind !== "tool") return false;
@@ -67,7 +78,7 @@ export function isSubAgentResult(entry: PanelEntry): boolean {
 
 // A message this chat's agent sent another chat (`send_message`, under its
 // own name or an external agent's MCP name for it).
-const SEND_MESSAGE = /(^|[^a-z0-9])send_message($|[^a-z0-9_])/i;
+const SEND_MESSAGE = ourTool("send_message");
 
 export function isOutgoingMessage(entry: PanelEntry): boolean {
   return entry.kind === "tool" && SEND_MESSAGE.test(entry.name);
