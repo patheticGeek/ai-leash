@@ -717,13 +717,25 @@ export class ClaudeEngineSession implements EngineSession {
     this.query?.close();
     this.query = undefined;
     this.inbox = undefined;
+    // The stopped query's own end no longer touches the session (`read`):
+    // whatever it had running ends here.
+    this.turn?.finish({ stopReason: "cancelled" });
+    if (this.ownRun) this.endOwnRun();
   }
 
   /** Every SDK message, until the query ends. */
   private async read(q: ClaudeQuery): Promise<void> {
+    // A query that was replaced (`stop()` then `start()`, as switching to
+    // Full access does) keeps streaming for a moment while Claude Code
+    // shuts down. Nothing it sends or how it ends belongs to the session
+    // anymore: its end used to finish the prompt just sent to the new
+    // query as an empty `end_turn` (a resumed sub-agent "finished without
+    // a final response" within a second, its request cut off).
+    const current = () => this.query === q;
     try {
-      for await (const m of q) this.handle(m);
+      for await (const m of q) if (current()) this.handle(m);
     } catch (err) {
+      if (!current()) return;
       // Claude Code ends the stream with an error after an interrupt or a
       // deny-and-interrupt (`claude-interactions.md` §1, §6): the turn ended
       // with its `result` already. Anything else ends a running turn.
@@ -737,19 +749,27 @@ export class ClaudeEngineSession implements EngineSession {
                 message: String((err as Error).message ?? err),
               },
         );
-      else if (this.query === q)
-        this.log(`acp-claude: Claude Code stopped: ${String(err)}`);
+      else this.log(`acp-claude: Claude Code stopped: ${String(err)}`);
     } finally {
-      // A dead query is replaced on the next prompt.
-      if (this.query === q) {
+      if (current()) {
+        // A dead query is replaced on the next prompt.
         this.query = undefined;
         this.inbox = undefined;
+        // Claude Code stopped with a turn still open: the result it already
+        // sent, if any (held until `idle`); otherwise it went away before
+        // finishing, which is not a finished turn.
+        const turn = this.turn;
+        if (turn)
+          turn.finish(
+            turn.cancelled
+              ? { stopReason: "cancelled" }
+              : (turn.held ?? {
+                  stopReason: "error",
+                  message: "Claude Code stopped before finishing the turn",
+                }),
+          );
+        if (this.ownRun) this.endOwnRun();
       }
-      if (this.turn)
-        this.turn.finish({
-          stopReason: this.turn.cancelled ? "cancelled" : "end_turn",
-        });
-      if (this.ownRun) this.endOwnRun();
     }
   }
 

@@ -11,9 +11,10 @@
 //! - **Options before the session.** When the agent advertises
 //!   `session.options` (unstable), `session/options` answers what a new
 //!   session would offer without creating one; the conversation's
-//!   remembered picks that it can take go out with `session/new` as its
-//!   initial `configOptions`. Without the capability, picks are set after
-//!   `session/new` as on v1.
+//!   remembered picks that it can take go out with `session/new`, or
+//!   `session/resume`, as its initial `configOptions` (a resume the agent
+//!   rejects with them is retried without). Without the capability, picks
+//!   are set after setup as on v1.
 //! - **Modes** are only a config option of category `mode`.
 //! - **Prompt lifecycle.** `session/prompt` answers once the message is
 //!   inserted, with its `messageId`; the turn ends on an idle
@@ -376,15 +377,37 @@ pub(super) async fn drive(
             };
             let is_fresh_session = stored_agent_session_id.is_none();
             let picks = commands.take_picks();
+            // The remembered picks the session can start with (the
+            // permission level among them), on `session/new` and on
+            // `session/resume` alike. A resume without them opens at the
+            // agent's defaults and switches after: for Claude Code, Full
+            // access then means a restart right before the prompt.
+            let initial =
+                if session_caps.options.is_some() && (is_fresh_session || !picks.is_empty()) {
+                    pre_session_picks(&app, &session_id, &connection, &cwd, &picks).await
+                } else {
+                    Vec::new()
+                };
+            let initial_options = |initial: &[(String, String)]| {
+                initial
+                    .iter()
+                    .map(|(id, value)| {
+                        v2::InitialSessionConfigOption::new(id.as_str(), value.as_str())
+                    })
+                    .collect::<Vec<_>>()
+            };
 
             let mut unsaved_session_id: Option<db::AgentSessionId> = None;
             let (acp_session_id, config_options, available_commands) = if let Some(stored_id) =
                 stored_agent_session_id
             {
-                let request = v2::ResumeSessionRequest::new(stored_id.as_str(), cwd.clone())
-                    .mcp_servers(mcp_servers)
-                    .system_prompt(system_prompt.as_ref().map(SetupPrompt::field))
-                    .meta(setup_meta.clone());
+                let resume = |initial: &[(String, String)]| {
+                    v2::ResumeSessionRequest::new(stored_id.as_str(), cwd.clone())
+                        .mcp_servers(mcp_servers.clone())
+                        .system_prompt(system_prompt.as_ref().map(SetupPrompt::field))
+                        .config_options(initial_options(initial))
+                        .meta(setup_meta.clone())
+                };
                 emit_acp_debug(
                     &app,
                     &session_id,
@@ -393,13 +416,29 @@ pub(super) async fn drive(
                     json!({
                         "sessionId": stored_id.as_str(),
                         "mcpServers": mcp_debug,
+                        "configOptions": initial,
                         "systemPrompt": system_prompt.as_ref().map(SetupPrompt::debug),
                         "clientProvides": provides,
                     }),
                 );
                 *our_session.lock().unwrap() = Some(stored_id.as_str().to_string());
                 suppress_replay.store(true, Ordering::Release);
-                let result = connection.send_request(request).block_task().await;
+                let result = match connection.send_request(resume(&initial)).block_task().await {
+                    // As on `session/new`: picks the agent no longer takes
+                    // shouldn't cost the session its context; resume on its
+                    // defaults (the picks are applied below).
+                    Err(e) if !initial.is_empty() => {
+                        emit_acp_debug(
+                            &app,
+                            &session_id,
+                            "received",
+                            "session/resume/error",
+                            json!({ "message": format_acp_error(&e) }),
+                        );
+                        connection.send_request(resume(&[])).block_task().await
+                    }
+                    other => other,
+                };
                 suppress_replay.store(false, Ordering::Release);
                 match result {
                     Ok(resp) => {
@@ -438,24 +477,12 @@ pub(super) async fn drive(
                     }
                 }
             } else {
-                let initial = if session_caps.options.is_some() {
-                    pre_session_picks(&app, &session_id, &connection, &cwd, &picks).await
-                } else {
-                    Vec::new()
-                };
                 let new_session = |initial: &[(String, String)]| {
                     v2::NewSessionRequest::new(cwd.clone())
                         .mcp_servers(mcp_servers.clone())
                         .system_prompt(system_prompt.as_ref().map(SetupPrompt::field))
                         .meta(setup_meta.clone())
-                        .config_options(
-                            initial
-                                .iter()
-                                .map(|(id, value)| {
-                                    v2::InitialSessionConfigOption::new(id.as_str(), value.as_str())
-                                })
-                                .collect::<Vec<_>>(),
-                        )
+                        .config_options(initial_options(initial))
                 };
                 emit_acp_debug(
                     &app,

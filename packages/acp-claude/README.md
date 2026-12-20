@@ -93,7 +93,11 @@ Every default is set explicitly at launch; pass `--name=value` to change one.
 
 The permission mode is always passed explicitly: left out, Claude Code can
 choose `auto` on its own. Full access (`bypassPermissions`) is only launched
-when the client picks it.
+when the client picks it. Turning it on later restarts Claude Code on the same
+session, between turns; the old process's last messages and its exit are
+ignored, so they can't touch the next prompt. Pick it in `session/new` or
+`session/resume`'s `configOptions` to skip the restart. If Claude Code exits
+in the middle of a turn, the turn ends with an error, not as finished.
 
 `src/settings.ts` has the full reasoning for each one.
 
