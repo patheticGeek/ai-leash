@@ -435,6 +435,20 @@ function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
   );
 }
 
+// A chat's working status at its row's end: the timer while its turn runs,
+// else a spinner while its sub-agents or background commands still run
+// (its own turn is over, but it isn't finished); nothing otherwise. Chat
+// rows (`RowStatus`) and the Overview row (`BoardRow`) share it.
+function WorkingStatus({ conversationId }: { conversationId: string }) {
+  const { active, startedAtMs } = useGenerating(conversationId);
+  const runningUnder = useRunningUnder(conversationId);
+  if (active && startedAtMs != null) {
+    return <ElapsedTime conversationId={conversationId} />;
+  }
+  if (runningUnder) return <Spinner size="sm" aria-label={runningUnder} />;
+  return null;
+}
+
 // A chat row's end status: the working timer while a turn runs; else a
 // spinner while its sub-agents or background commands still run (its own
 // turn is over, but it isn't finished); otherwise the last reply's age, or
@@ -442,10 +456,9 @@ function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
 function RowStatus({ conversation }: { conversation: ConversationSummary }) {
   const { active, startedAtMs } = useGenerating(conversation.id);
   const runningUnder = useRunningUnder(conversation.id);
-  if (active && startedAtMs != null) {
-    return <ElapsedTime conversationId={conversation.id} />;
+  if ((active && startedAtMs != null) || runningUnder) {
+    return <WorkingStatus conversationId={conversation.id} />;
   }
-  if (runningUnder) return <Spinner size="sm" aria-label={runningUnder} />;
   if (conversation.lastReplyAt == null) return null;
   return <ReplyAge lastReplyAt={conversation.lastReplyAt} />;
 }
@@ -845,8 +858,9 @@ const ConversationRow = memo(function ConversationRow({
 // A project group's first row, Overview, or (in the flat layout) a row of
 // the Projects section named after its project. It opens the project's
 // board view (the Board and Project chat tabs); that view is its board chat
-// (`chatId`, once it exists), so the row spins while that chat works, before
-// the ⋯ (SideNavItem puts `actions` last). No task counts: they competed with
+// (`chatId`, once it exists), so the row shows that chat's working status
+// (`WorkingStatus`: its timer, or a spinner for its sub-agents and
+// commands) before the ⋯ (SideNavItem puts `actions` last). No task counts: they competed with
 // the chat rows' status for attention; the board itself shows them.
 function BoardRow({
   label = "Overview",
@@ -861,9 +875,14 @@ function BoardRow({
   onClick: () => void;
   actions?: ReactNode;
 }) {
-  const { active: generating } = useGenerating(chatId ?? "");
-  // Its sub-agents or background commands still running count as working.
+  // The project chat's working status, as a chat row shows it: the timer
+  // while its turn runs, a spinner while only its sub-agents or background
+  // commands do. Never a reply age: the board isn't a conversation to
+  // catch up on. Only while there's something to show, as an empty end slot
+  // still adds a row gap.
+  const { active, startedAtMs } = useGenerating(chatId ?? "");
   const runningUnder = useRunningUnder(chatId);
+  const isWorking = (active && startedAtMs != null) || runningUnder !== "";
   return (
     <SideNavItem
       label={label}
@@ -872,8 +891,8 @@ function BoardRow({
       onClick={onClick}
       actions={actions}
       endContent={
-        generating || runningUnder ? (
-          <Spinner size="sm" aria-label={runningUnder || "Working"} />
+        chatId && isWorking ? (
+          <WorkingStatus conversationId={chatId} />
         ) : undefined
       }
     />

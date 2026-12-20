@@ -204,8 +204,9 @@ is one type-scale step (12px) smaller than the chat's 14px title, in both the
 flat and the grouped layout. When the chat's own turn is over but its
 sub-agents or background commands still run, the spot shows a small spinner
 instead, so the chat doesn't look finished; its hover card says what runs
-("2 sub-agents running"), and a project's Overview row spins the same way
-for its project chat. That comes from one query for every row
+("2 sub-agents running"). A project's Overview row shows its project chat's
+working status the same way, the timer or the spinner, but never a reply
+age: idle, its end stays empty. That comes from one query for every row
 (`list_running_under_chats`, `data/runningUnder.ts`), refetched on the same
 sub-agent and background-command events as the chat's own lists. On a row
 that isn't working at all, the same spot shows
