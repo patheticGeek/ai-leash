@@ -147,6 +147,13 @@ export class ReplayQuery implements ClaudeQuery {
   }
 
   async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
+    yield* this.turns();
+    // A real Claude Code takes a moment to exit once its input closes.
+    if (this.sdk.shutdownMs)
+      await new Promise((r) => setTimeout(r, this.sdk.shutdownMs));
+  }
+
+  private async *turns(): AsyncGenerator<SDKMessage> {
     for await (const m of this.prompt) {
       this.sent.push(m);
       if (this.sdk.synthetic.length) {
@@ -273,6 +280,8 @@ export class ReplaySdk implements ClaudeSdk {
   next = 0;
   /** Turns queued ahead of the fixture's (synthetic messages in tests). */
   synthetic: FixtureEntry[][] = [];
+  /** How long a query's stream lasts after its input closes, in ms. */
+  shutdownMs = 0;
   /** `initializationResult` throws this, when set. */
   startError?: string;
   taskOutput: Record<string, TaskOutputRead[]> = {};

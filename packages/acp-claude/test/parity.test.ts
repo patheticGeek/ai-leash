@@ -355,6 +355,74 @@ describe("models, effort and modes before a session", () => {
     h.close();
   });
 
+  it("a prompt right after switching to Full access isn't ended by the old Claude Code exiting", async () => {
+    // How a sub-agent is continued: resumed at Ask first, switched to Full
+    // access (a restart), prompted at once. The replaced query's stream
+    // ended during the new turn and finished it as an empty end_turn.
+    const h = harness(quiet);
+    h.sdk.shutdownMs = 20;
+    const sessionId = await openV2(h);
+    await h.agent.request("session/set_config_option", {
+      sessionId,
+      configId: "permission-level",
+      type: "id",
+      value: "full-access",
+    } as never);
+    queue(
+      h,
+      { "@wait": 60 },
+      {
+        type: "assistant",
+        uuid: "a1",
+        message: {
+          id: "m-a1",
+          role: "assistant",
+          model: "claude-haiku-5-5",
+          content: [{ type: "text", text: "done" }],
+        },
+        parent_tool_use_id: null,
+        session_id: "s",
+      },
+      result({ result: "done" }),
+    );
+    const { turn } = await promptV2(h, sessionId);
+    expect(
+      turn.some(
+        (u) =>
+          u.sessionUpdate === "agent_message_chunk" &&
+          (u.content as { text?: string }).text === "done",
+      ),
+    ).toBe(true);
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "end_turn",
+    });
+    h.close();
+  });
+
+  it("a turn Claude Code exits in the middle of fails instead of finishing", async () => {
+    const h = harness(quiet);
+    const sessionId = await openV2(h);
+    // The prompt is read, then the stream ends with nothing sent.
+    queue(h);
+    const orig = h.sdk.sessions[0];
+    if (!orig) throw new Error("no session");
+    const mark = h.updates.length;
+    await h.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "go" }],
+    } as never);
+    await until(() => orig.sent.length === 1);
+    (orig as unknown as { prompt: { end(): void } }).prompt.end();
+    await until(() => h.updates.slice(mark).some((u) => u.state === "idle"));
+    expect(h.updates.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "error",
+      error: { message: expect.stringMatching(/stopped before finishing/) },
+    });
+    h.close();
+  });
+
   it("refuses a session Claude Code started with permissions bypassed", async () => {
     const h = harness(quiet);
     const orig = h.sdk.query.bind(h.sdk);

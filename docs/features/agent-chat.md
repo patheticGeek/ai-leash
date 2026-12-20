@@ -788,7 +788,10 @@ fill in while the session starts. The conversation's remembered picks that
 those options take as they are (an option the agent has, a value it still
 offers, in the order picked) go out with `session/new` as its initial
 `configOptions`; if `session/new` rejects them, it's sent again without
-them. Whatever picks are left are then set one by one against the new
+them. A stored session gets the same on `session/resume`, so it reopens at
+its permission level instead of switching after: for Claude Code, switching
+to Full access restarts Claude Code, and a continued sub-agent is prompted
+straight after connecting. Whatever picks are left are then set one by one against the new
 session's actual options, skipping any already current or no longer
 offered. Without the capability, and on v1, all picks are set after
 `session/new` as before. Every option list the agent sends (a setup
