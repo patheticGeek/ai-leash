@@ -1,7 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import type * as stylex from "@stylexjs/stylex";
+import { HStack } from "@astryxdesign/core/Stack";
+import { typeScaleVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import { Hourglass } from "lucide-react";
 import {
   type AnimationEvent,
@@ -21,6 +23,13 @@ import {
   type RunningNode,
   runningSummary,
 } from "../../../running/runningItems";
+
+// The Banner title's line box (`--text-label-*`).
+const styles = stylex.create({
+  iconLine: {
+    height: `calc(${typeScaleVars["--text-label-leading"]} * ${typeScaleVars["--text-label-size"]})`,
+  },
+});
 
 // The last row of the banner stack, right above the composer, while any of
 // this chat's sub-agents or background commands runs, or a sub-agent is
@@ -134,11 +143,15 @@ function RunningBannerFrame({
     <Banner
       status="info"
       icon={
-        isWorking ? (
-          <Spinner size="sm" aria-label="Running" />
-        ) : (
-          <Icon icon={Hourglass} size="sm" color="secondary" />
-        )
+        // One title line tall, centred in it: the Banner only centres its
+        // header with end content, so a small icon would sit at the top.
+        <HStack vAlign="center" xstyle={styles.iconLine}>
+          {isWorking ? (
+            <Spinner size="sm" aria-label="Running" />
+          ) : (
+            <Icon icon={Hourglass} size="sm" color="secondary" />
+          )}
+        </HStack>
       }
       title={title}
       collapsible={{
