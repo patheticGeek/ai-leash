@@ -35,6 +35,22 @@ pub fn guidance(ctx: &ChatContext) -> String {
 const WRAP_UP: &str =
     "- **Wrap up.** End a turn that did work with a short summary: what you did and what's left.";
 
+/// `WRAP_UP` for a task chat the project chat started: its report to the
+/// project chat is the summary, so its own reply ends in one line. The
+/// general rule would have it write a second summary right after.
+const WRAP_UP_REPORTED: &str = "- **Wrap up.** When you finish, the report you send the project chat is your summary: end your own reply with one line saying you sent it. On other turns, end with a short summary of what you did.";
+
+/// The wrap-up rule for `ctx`.
+fn wrap_up(ctx: &ChatContext) -> &'static str {
+    match ctx.kind {
+        ChatKind::Task {
+            started_by_project: true,
+            ..
+        } => WRAP_UP_REPORTED,
+        _ => WRAP_UP,
+    }
+}
+
 /// Markdown tables and long runs of numbers read badly in the chat, so
 /// every chat the user reads is nudged to put just that part of a reply in
 /// a ```ui block. Not the whole reply: the rest stays Markdown.
@@ -50,8 +66,9 @@ pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
 /// user's own first message.
 pub fn first_prompt_block(ctx: &ChatContext) -> String {
     format!(
-        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{WRAP_UP}\n\n{}\n\n{BACKGROUND_LINE}",
+        "{FIRST_PROMPT_MARKER}, the harness running this session, adds this context to your first message. It is not from the user.]\n\n# This chat\n\n{}\n\n{}\n\n{}\n\n{BACKGROUND_LINE}",
         this_chat(ctx),
+        wrap_up(ctx),
         guide_line(),
     )
 }
@@ -149,7 +166,7 @@ fn this_chat(ctx: &ChatContext) -> String {
             // Only a task the project chat started reports back to it; one
             // the user started is theirs to follow here.
             let report = if *started_by_project {
-                "then report to the project chat with `send_message` to `\"project\"`: what changed, how you checked it, what's left. Then end with one line, not a second summary"
+                "then report to the project chat with `send_message` to `\"project\"`: what changed, how you checked it, what's left"
             } else {
                 "and summarise what you changed and anything left for the reviewer"
             };
@@ -227,7 +244,7 @@ fn tool_rules(ctx: &ChatContext) -> Vec<&'static str> {
     }
     rules.push("- **Show documents.** After writing a doc the user should review (spec, plan, README), `open_file` it: it opens in their side panel.");
     rules.push("- **Live facts.** `chat_info` re-checks this chat's facts and task status.");
-    rules.push(WRAP_UP);
+    rules.push(wrap_up(ctx));
     rules
 }
 
@@ -310,6 +327,25 @@ mod tests {
     }
 
     #[test]
+    fn a_task_the_project_chat_started_wraps_up_in_one_line() {
+        let by_project = ChatKind::Task {
+            number: 12,
+            title: "Fix the diff colours".into(),
+            started_by_project: true,
+        };
+        for b in [AgentBackend::Native, AgentBackend::Acp] {
+            let c = ctx(by_project.clone(), b);
+            for text in [guidance(&c), first_prompt_block(&c)] {
+                assert!(text.contains(WRAP_UP_REPORTED), "{text}");
+                assert!(!text.contains(WRAP_UP), "{text}");
+            }
+            let mine = ctx(task(), b);
+            assert!(guidance(&mine).contains(WRAP_UP));
+            assert!(first_prompt_block(&mine).contains(WRAP_UP));
+        }
+    }
+
+    #[test]
     fn every_chat_but_a_sub_agent_is_nudged_to_rich_replies() {
         for c in every_context() {
             let text = guidance(&c);
@@ -374,7 +410,7 @@ mod tests {
         };
         let text = guidance(&ctx(by_project, AgentBackend::Acp));
         assert!(text.contains("then report to the project chat with `send_message`"));
-        assert!(text.contains("not a second summary"));
+        assert!(text.contains("end your own reply with one line saying you sent it"));
         assert!(!text.contains("summarise what you changed"));
         let mut main = ctx(task(), AgentBackend::Native);
         main.in_worktree = false;

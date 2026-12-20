@@ -4,7 +4,6 @@ import HelpBanner from "./HelpBanner";
 import NoVisionBanner from "./NoVisionBanner";
 import RateLimitBanner, { type RateLimit } from "./RateLimitBanner";
 import SubAgentsBanner from "./SubAgentsBanner";
-import TaskLinkBanner from "./TaskLinkBanner";
 import TranscriptNotices, {
   type TranscriptNoticesProps,
 } from "./TranscriptNotices";
@@ -58,7 +57,6 @@ export default function ChatBanners({
           onDismiss={onDismissRateLimit}
         />
       )}
-      <TaskLinkBanner sessionId={sessionId} />
       {helpOpen && <HelpBanner commands={commands} onClose={onCloseHelp} />}
       <SubAgentsBanner sessionId={sessionId} />
       <BackgroundCommandsBanner sessionId={sessionId} />

@@ -1777,9 +1777,7 @@ ordered by severity, top to bottom:
    dismissed; the next, different error shows again.
 2. **Warnings** — something needs a decision or your attention: earlier
    history not shared with the agent, and an agent's usage limit.
-3. **Info** — state you can change, and the `/help` command list. A board
-   task's chat the project chat started also shows a quiet **Reports to
-   the project chat** line (click it to open the project chat).
+3. **Info** — the `/help` command list.
 
 Permission requests and an agent's questions don't go in the stack: they take
 the message box's place until you answer (see

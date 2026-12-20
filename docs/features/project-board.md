@@ -235,9 +235,10 @@ like "tell Task 12 to use the new API" or "what's Task 9 waiting on?".
 The board records who started each task. A task the project chat started
 (`start_task`) reports back to it: when it's done, its chat sets the task
 to Review and sends the project chat its summary with `send_message`, then
-ends its own reply with one line instead of a second summary. Its chat
-shows **Reports to the project chat** above its message box (click it to
-open the project chat). A task you start yourself, from the board, is
+ends its own reply with one line instead of a second summary (its
+wrap-up rule says so too, in place of the usual "end with a short
+summary"). Nothing in the task's chat shows which kind it is: there's no
+state to change. A task you start yourself, from the board, is
 yours: its chat summarises in its own transcript and only messages the
 project chat if it's blocked or needs a decision. Either kind can be
 messaged by the project chat at any time, and answers it with
