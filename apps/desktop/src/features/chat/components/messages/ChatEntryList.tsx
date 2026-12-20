@@ -403,9 +403,11 @@ export default function ChatEntryList({
         steps={item.indices.map((i) => entries[i])}
         firstIndex={item.indices[0]}
         turnDuration={
-          item.replyIndex === null ? undefined : turnDurations[item.replyIndex]
+          item.replyIndex !== null
+            ? turnDurations[item.replyIndex]
+            : turnDurations[reports.works.get(item.indices[0])?.opener ?? -1]
         }
-        figures={turnFigures(reports.works.get(item.indices[0]))}
+        figures={turnFigures(reports.works.get(item.indices[0])?.report)}
       >
         {groupActivity(entries, item.indices).map(renderActivity)}
       </WorkSummary>

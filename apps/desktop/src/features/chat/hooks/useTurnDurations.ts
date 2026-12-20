@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { PanelEntry } from "../chatStreams";
 
 // Once a turn finishes, its elapsed time is frozen here (keyed by the
-// finished assistant reply's own index in `entries`) so the reply's footer
-// can keep showing "Worked for <time>" instead of reverting to a plain
-// timestamp.
+// finished assistant reply's own index in `entries`, or for a turn with no
+// reply by the index of the message that opened it) so the reply's footer,
+// or the turn's "Worked for" row, can keep showing "Worked for <time>"
+// instead of reverting to a plain timestamp.
 //
 // `startedAtMs` is anchored to `useGenerating` (a cache entry that outlives
 // the component) rather than component-local state, so switching away from
@@ -70,9 +71,10 @@ export function useTurnDurations(
     const found: [number, number][] = [];
     for (let i = from; i < entries.length; i++) {
       const e = entries[i];
+      // A reply's time, or a reply-less turn's on its opener
+      // (`messagesToEntries`).
       if (
-        e.kind === "text" &&
-        e.role === "assistant" &&
+        (e.kind === "text" || e.kind === "turn_start") &&
         e.durationSeconds != null
       ) {
         found.push([i, e.durationSeconds]);
@@ -106,7 +108,7 @@ export function useTurnDurations(
   const place = useCallback((list: readonly PanelEntry[]) => {
     const turn = frozen.current;
     if (!turn) return;
-    const index = lastAssistantReply(list);
+    const index = turnTimeIndex(list);
     if (index === null) {
       // Before the reply shows up that's just a wait; after it, a user
       // message or a new turn came, so this turn's time stays where it is.
@@ -155,15 +157,17 @@ export function useTurnDurations(
   return turnDurations;
 }
 
-// The index of the current turn's assistant reply: the last assistant text
-// entry, unless a user message or a turn the agent started on its own
-// (`turn_start`) comes after it (the turn has no reply yet).
-function lastAssistantReply(list: readonly PanelEntry[]): number | null {
+// Where the current turn's time goes: its assistant reply (the last
+// assistant text entry), or, while it has none, the message that opened it
+// (a user message or a turn the agent started on its own, `turn_start`), so
+// a turn that ends without a reply keeps its time too. Null when that
+// opener is the last entry: a new turn started and has nothing yet.
+export function turnTimeIndex(list: readonly PanelEntry[]): number | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     if (e.kind === "text" && e.role === "assistant") return i;
-    if (e.kind === "text" && e.role === "user") return null;
-    if (e.kind === "turn_start") return null;
+    if ((e.kind === "text" && e.role === "user") || e.kind === "turn_start")
+      return i < list.length - 1 ? i : null;
   }
   return null;
 }

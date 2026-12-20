@@ -372,6 +372,62 @@ describe("turnReportPlacement", () => {
     ];
     const { footers, works } = place(entries);
     expect(footers.size).toBe(0);
-    expect([...works.entries()]).toEqual([[2, report]]);
+    expect([...works.entries()]).toEqual([[2, { opener: 1, report }]]);
+  });
+});
+
+describe("a finished turn with no reply", () => {
+  // The user refused the turn's only tool call and the agent stopped.
+  const refused: PanelEntry[] = [user(), tool("edit")];
+
+  it("folds into a Worked for row", () => {
+    expect(groupEntries(refused, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: null },
+    ]);
+  });
+
+  it("stays unfolded while it runs", () => {
+    expect(groupEntries(refused, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "activitygroup", indices: [1] },
+    ]);
+  });
+
+  it("folds its trailing statuses with it", () => {
+    const entries: PanelEntry[] = [
+      user(),
+      thinking(),
+      tool(),
+      { kind: "status", content: "Cancelled" },
+    ];
+    expect(groupEntries(entries, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1, 2, 3], replyIndex: null },
+    ]);
+  });
+
+  it("puts its time and figures on its last Worked for row", () => {
+    const report = { tokens: {}, costs: [], compactions: 1 };
+    const entries: PanelEntry[] = [
+      { ...user(), report } as PanelEntry,
+      tool(),
+      { kind: "compaction", time: 0 } as PanelEntry,
+      tool("edit"),
+    ];
+    const items = groupEntries(entries, false, true);
+    expect(items).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: null },
+      { kind: "single", index: 2 },
+      { kind: "work", indices: [3], replyIndex: null },
+    ]);
+    const { footers, works } = turnReportPlacement(
+      entries,
+      visibleFinalChunks(entries, false),
+      items,
+    );
+    expect(footers.size).toBe(0);
+    expect([...works.entries()]).toEqual([[3, { opener: 0, report }]]);
   });
 });

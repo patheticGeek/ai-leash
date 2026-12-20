@@ -283,3 +283,43 @@ describe("turn reports", () => {
     expect(entry).toMatchObject({ kind: "text", role: "user", report });
   });
 });
+
+describe("a turn's saved time", () => {
+  const row = (
+    role: string,
+    content: string,
+    durationSeconds: number | null,
+    toolCalls: PersistedMessage["toolCalls"] = null,
+  ): PersistedMessage => ({
+    ...event(null),
+    fromConversationId: null,
+    role,
+    content,
+    durationSeconds,
+    toolCalls,
+  });
+  const call = [
+    {
+      id: "c1",
+      function: { name: "edit", arguments: "{}" },
+    },
+  ] as PersistedMessage["toolCalls"];
+
+  it("goes on the opener of a turn that ended on a tool call", () => {
+    const entries = messagesToEntries([
+      row("user", "hi", null),
+      row("assistant", "", 42, call),
+    ]);
+    expect(entries[0]).toMatchObject({ role: "user", durationSeconds: 42 });
+  });
+
+  it("goes on the turn's last reply text when it has one", () => {
+    const entries = messagesToEntries([
+      row("user", "hi", null),
+      row("assistant", "on it", null),
+      row("assistant", "", 7, call),
+    ]);
+    expect(entries[0]).not.toHaveProperty("durationSeconds");
+    expect(entries[1]).toMatchObject({ role: "assistant", durationSeconds: 7 });
+  });
+});

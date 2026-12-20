@@ -203,8 +203,14 @@ while the agent worked, indented a little from the turn's edge (about half
 the **Worked for** label's indent) so they read as nested.
 A sub-agent's start and a message the agent sends don't split the fold:
 they're lifted out of it and listed right after the **Worked for** row,
-before the reply, in the order they happened. A turn that ends on one (a
-task chat reporting back with no closing text) folds too, without a time.
+before the reply, in the order they happened.
+A finished turn with no closing reply folds whole into its **Worked for**
+row, with only the sub-agents it started and messages it sent listed after
+it: a turn you stopped, one that ended on a refused or failed tool call,
+or one that ends on a sub-agent's start or a message (a task chat
+reporting back with no closing text). The row shows
+the turn's own time when it is known (a turn finished live, or one saved
+with its time) and its figures (see [Usage reporting](#usage-reporting)).
 A sub-agent result does end the fold, like a message does: the steps before
 it fold into their own **Worked** row (once the turn is over, and without a
 time if no reply came before the result), the result sits after it, and the
@@ -1840,9 +1846,10 @@ also shows in the ACP Events panel.
 When a turn ends, its figures go out as `chat://{id}/turn_report` and the
 chat's new totals as `chat://{id}/usage_totals` (`get_usage_totals` reads
 them on mount). The report shows in the footer of the turn's last reply,
-before **Worked for**; a turn with no reply (stopped, or folded into
-**Worked for** with nothing after it) shows it on its **Worked for** row
-instead. The saved transcript brings the reports back. Clearing or deleting
+before **Worked for**; a turn with no reply (stopped, or ended on a
+refused or failed tool call) is folded whole into its **Worked for** row,
+and shows it there instead (on the turn's last such row, when a compaction
+or sub-agent result split it). The saved transcript brings the reports back. Clearing or deleting
 a conversation deletes its ledger. The built-in agent and ACP v1
 connections don't report to the ledger.
 

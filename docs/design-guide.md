@@ -388,7 +388,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   supporting `Text` joined by the row's "·", before **Worked for**:
   *10:42 · $0.42 · 1 permission denial · Worked for 2m · copy*. Only a turn
   with no closing reply puts them on its **Worked for** row, after the
-  activity summary. Never a new row, badge or card for them. Only figures
+  activity summary: a finished turn always folds its work into that row,
+  reply or not, so a turn that stopped at a refused or failed tool call
+  shows that row (with its time), never its bare steps. Only the turn
+  still running stays unfolded. Never a new row, badge or card for them. Only figures
   the agent reported, and never zero ones; amounts in different units
   (money, premium requests, AI credits) each stand on their own and are
   never added up or converted (`usageFigures.ts`).
