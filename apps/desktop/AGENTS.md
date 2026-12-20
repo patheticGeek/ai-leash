@@ -132,7 +132,9 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   `astryx-theme` layer for every Astryx element sharing that class.
 - **`src/ui` holds only the hand-written pieces Astryx has no component
   for**: `Logo`, `json-viewer`, `Markdown`, `ErrorBoundary`, `Chart`
-  (SVG bar/line chart), `UiBlock` (the ```` ```ui ```` rich-reply
+  (SVG bar/line chart), `ProgressRing` (a determinate circular progress
+  indicator: Astryx has only the bar and the indeterminate `Spinner`),
+  `UiBlock` (the ```` ```ui ```` rich-reply
   renderer, spec in `lib/uiSpec.ts`), `HtmlPreview` (the sandboxed
   frame for agent-written HTML), the file viewers `ImageView`,
   `PdfView` (pdf.js, `ui/pdfjs.ts`) and their `MediaBar`, and `CodeBlock`

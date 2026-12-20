@@ -189,6 +189,7 @@ export default function ChatPanel({
     historyError,
     reloadHistory,
     usage,
+    totals,
     setUsage,
     systemPrompt,
     error: streamError,
@@ -488,6 +489,7 @@ export default function ChatPanel({
           session={session}
           sending={sending}
           usage={usage}
+          totals={totals}
           notices={{
             chatError,
             onDismissChatError: () => setChatError(null),
