@@ -21,7 +21,6 @@ import {
   MessagesSquare,
   MoveHorizontal,
   MoveVertical,
-  NotebookPen,
   ScrollText,
   SquareCode,
   SquareKanban,
@@ -70,7 +69,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Chat",
         icon: MessagesSquare,
         description:
-          "The message box, how turns fold, handback summaries, usage limits and the sidebar.",
+          "The message box, how turns fold, usage limits and the sidebar.",
       },
       {
         id: "fonts",
@@ -203,13 +202,6 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "chat",
     icon: MoveVertical,
     keywords: "composer rows lines",
-  },
-  {
-    title: "Summarise work when a task is handed back",
-    description: "The task's chat tells the project chat what it did",
-    panel: "chat",
-    icon: NotebookPen,
-    keywords: "summarize summary handback hand back board take over",
   },
   {
     title: "Resume automatically when a limit resets",

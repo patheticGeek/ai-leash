@@ -6,7 +6,6 @@ import { type AgentDefaults, api, type Task } from "../../lib/tauriApi";
 export function startTaskWith(
   task: Task,
   agent: AgentDefaults,
-  follow = true,
 ): Promise<string> {
   return api.startTask(task.id, {
     backendId: agent.backendId ?? undefined,
@@ -14,6 +13,5 @@ export function startTaskWith(
     effort: agent.thinking ?? null,
     agentMode: agent.agentMode ?? null,
     permissionLevel: agent.permissionMode ?? undefined,
-    engagedWithProject: follow,
   });
 }

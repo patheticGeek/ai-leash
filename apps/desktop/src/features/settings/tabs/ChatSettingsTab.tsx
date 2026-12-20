@@ -13,7 +13,6 @@ import {
   MessageCircleQuestion,
   MoveHorizontal,
   MoveVertical,
-  NotebookPen,
   ShieldAlert,
   SquareKanban,
   TimerReset,
@@ -277,30 +276,12 @@ function NotificationsCard() {
 export default function ChatSettingsTab() {
   const sidebarLayout = usePreference("sidebarLayout");
   const sidebarTaskChats = usePreference("sidebarTaskChats");
-  const handbackSummaries = usePreference("handbackSummaries");
   const autoResumeOnLimit = usePreference("autoResumeOnLimit");
   const setPreferences = useSetPreferences();
 
   return (
     <VStack gap={5}>
       <ChatBehaviourCards />
-      <SettingsCard title="Handing a task back">
-        <SettingsRow
-          title="Summarise work when a task is handed back"
-          icon={NotebookPen}
-          description="When you hand a task back to the project chat, its chat sends the project chat a brief summary of what it did while you had it. Applies to every board."
-          control={
-            <Switch
-              label="Summarise work when a task is handed back"
-              isLabelHidden
-              value={handbackSummaries}
-              onChange={(handbackSummaries) =>
-                setPreferences({ handbackSummaries })
-              }
-            />
-          }
-        />
-      </SettingsCard>
       <SettingsCard title="Usage limits">
         <SettingsRow
           title="Resume automatically when a limit resets"

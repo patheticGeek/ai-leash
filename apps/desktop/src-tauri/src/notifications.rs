@@ -158,10 +158,10 @@ pub fn on_turn_end(app: &AppHandle, session_id: &str, outcome: TurnOutcome, cont
                 return;
             }
             let in_review = task.as_ref().is_some_and(|t| t.status == "review");
-            // A task the project chat follows reports to it; the project
+            // A task the project chat started reports to it; the project
             // chat's own turn end is the one to hear about. Unless it's
             // done and waiting for the user's review.
-            if task.as_ref().is_some_and(|t| t.engaged_with_project) && !in_review {
+            if task.as_ref().is_some_and(|t| t.started_by_project) && !in_review {
                 return;
             }
             let reason = if in_review {

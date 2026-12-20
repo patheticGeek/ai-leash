@@ -35,8 +35,14 @@ pub enum ChatKind {
     /// The project's board chat (`role = 'project'`).
     Project,
     /// A board task's own chat. Whether it has its own worktree is
-    /// `ChatContext::in_worktree`.
-    Task { number: i64, title: String },
+    /// `ChatContext::in_worktree`. `started_by_project`: the project chat
+    /// started it (`start_task`), so it reports back there when it's done.
+    Task {
+        number: i64,
+        title: String,
+        #[serde(default)]
+        started_by_project: bool,
+    },
     /// A one-shot sub-agent; `parent` is the conversation that spawned it.
     SubAgent { parent: String },
     /// A throwaway chat for a side question (`db::ensure_side_chat`), opened
@@ -118,6 +124,7 @@ impl ChatContext {
                     let kind = ChatKind::Task {
                         number: task.number,
                         title: task.title,
+                        started_by_project: task.started_by_project,
                     };
                     (kind, worktree)
                 }
@@ -229,6 +236,7 @@ mod tests {
             ChatKind::Task {
                 number: task.number,
                 title: "Fix it".into(),
+                started_by_project: false,
             }
         );
         assert!(ctx.in_worktree);
@@ -314,6 +322,7 @@ mod tests {
             kind: ChatKind::Task {
                 number: 3,
                 title: "t".into(),
+                started_by_project: false,
             },
             backend: AgentBackend::Acp,
             project_name: "p".into(),

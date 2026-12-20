@@ -35,7 +35,6 @@ export default function StartTaskDialog({
   const openConversation = useAppStore((s) => s.openConversation);
   const [agent, setAgent] = useState<AgentDefaults>({});
   const [openAfter, setOpenAfter] = useState(false);
-  const [follow, setFollow] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What it opened with, so a backdrop click only asks once it's changed.
@@ -47,15 +46,14 @@ export default function StartTaskDialog({
     if (task) {
       const fresh = resolveAgent(task.agent);
       setAgent(fresh);
-      setFollow(true);
       setError(null);
-      setInitial({ agent: fresh, follow: true, openAfter });
+      setInitial({ agent: fresh, openAfter });
     }
   }, [task]);
 
   const guard = useDiscardGuard(
     task !== null,
-    initial !== null && isEdited(initial, { agent, follow, openAfter }),
+    initial !== null && isEdited(initial, { agent, openAfter }),
     onClose,
   );
 
@@ -64,7 +62,7 @@ export default function StartTaskDialog({
     setStarting(true);
     setError(null);
     try {
-      const conversationId = await startTaskWith(task, agent, follow);
+      const conversationId = await startTaskWith(task, agent);
       onClose();
       if (openAfter) await openConversation(conversationId);
     } catch (err) {
@@ -119,19 +117,11 @@ export default function StartTaskDialog({
                     </Text>
                   )}
                 </VStack>
-                <VStack gap={2}>
-                  <CheckboxInput
-                    label="The project chat follows it"
-                    description="Its updates wake the project chat."
-                    value={follow}
-                    onChange={setFollow}
-                  />
-                  <CheckboxInput
-                    label="Open its chat after starting"
-                    value={openAfter}
-                    onChange={setOpenAfter}
-                  />
-                </VStack>
+                <CheckboxInput
+                  label="Open its chat after starting"
+                  value={openAfter}
+                  onChange={setOpenAfter}
+                />
                 {error && (
                   <Banner
                     status="error"

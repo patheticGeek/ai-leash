@@ -120,6 +120,7 @@ fn initialize_result(req: &Value, root: &Path, chat: &ChatContext) -> Value {
 /// Offered to every chat but sub-agents, which can't spawn their own.
 const SUB_AGENT_TOOLS: &[&str] = &[
     "spawn_sub_agent",
+    "message_sub_agent",
     "list_sub_agents",
     "read_sub_agent",
     "list_agent_options",
@@ -131,6 +132,7 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
         tools.extend(
             [
                 sub_agent_tools::spawn_sub_agent_def(),
+                sub_agent_tools::message_sub_agent_def(),
                 sub_agent_tools::list_sub_agents_def(),
                 sub_agent_tools::read_sub_agent_def(),
                 sub_agent_tools::list_agent_options_def(),
@@ -219,7 +221,7 @@ fn project_scope<'a>(root: &'a Path, chat: &ChatContext) -> Option<&'a Path> {
 
 /// Well under where Claude Code truncates (about 4,096 characters).
 #[cfg(test)]
-const INSTRUCTIONS_BUDGET: usize = 3_000;
+const INSTRUCTIONS_BUDGET: usize = 3_300;
 
 fn instructions_for(chat: &ChatContext, actions: usize, skills: usize) -> String {
     let mut out = guidance::guidance(chat);
@@ -321,8 +323,8 @@ fn tools_call_result(
         "list_skills" => list_skills_tool(project_scope(root, chat)),
         "read_guide" => guides::read_guide(&arguments),
         "update_memory" => update_memory_tool(root, &arguments),
-        "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
-        | "create_action" | "run_action" | "stop_action" | "list_actions" | "read_action"
+        "spawn_sub_agent" | "message_sub_agent" | "list_sub_agents" | "read_sub_agent"
+        | "list_agent_options" | "create_action" | "run_action" | "stop_action" | "list_actions" | "read_action"
         // Run in the app, where the background terminals live.
         | "shell" | "read_terminal" | "write_terminal" | "stop_terminal" | "list_terminals"
         // Live from the app: the env-var context is a connect-time snapshot.
@@ -452,6 +454,7 @@ mod tests {
             ChatKind::Task {
                 number: 12345,
                 title: "A fairly long task title, as titles on a real board tend to get".into(),
+                started_by_project: true,
             },
             ChatKind::SubAgent { parent: "p".into() },
             ChatKind::Side {
@@ -610,9 +613,18 @@ mod tests {
         let (_, text) = call(ChatKind::Project, "start_task");
         assert!(text.starts_with("bridge connect failed"), "{text}");
         let side = kinds()[4].clone();
-        let (err, text) = call(side, "send_message");
+        let (err, text) = call(side.clone(), "update_task");
         assert!(err);
         assert!(text.contains("can't be used from a side chat"), "{text}");
+        // A side chat messages other chats; a sub-agent doesn't.
+        let (_, text) = call(side, "send_message");
+        assert!(text.starts_with("bridge connect failed"), "{text}");
+        let (err, text) = call(ChatKind::SubAgent { parent: "p".into() }, "send_message");
+        assert!(err);
+        assert!(
+            text.contains("only answer the chat that spawned you"),
+            "{text}"
+        );
     }
 
     #[test]

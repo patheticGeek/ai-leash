@@ -75,9 +75,6 @@ pub struct Preferences {
     pub task_chat_default_agent_mode: String,
     pub task_chat_default_effort: String,
     pub task_chat_default_permission: String,
-    /// Whether a task chat handed back to the project chat summarises its
-    /// work for it. Global, not per board.
-    pub handback_summaries: bool,
     /// Arms a chat's auto-resume as soon as it hits an agent's usage limit,
     /// instead of asking in the banner first (`acp/rate_limit.rs`).
     pub auto_resume_on_limit: bool,
@@ -146,7 +143,6 @@ impl Default for Preferences {
             task_chat_default_agent_mode: String::new(),
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask-first".to_string(),
-            handback_summaries: true,
             auto_resume_on_limit: true,
             watcher_exclude: DEFAULT_WATCHER_EXCLUDE
                 .iter()
@@ -448,13 +444,6 @@ mod tests {
         assert!(preferences.default_applies_to("side", "b1"));
         assert!(!preferences.default_applies_to("side", "b2"));
         assert!(preferences.default_applies_to("task", "b2"));
-        assert!(preferences.handback_summaries);
-        assert!(
-            !Preferences::default()
-                .merged(json!({ "handbackSummaries": false }))
-                .unwrap()
-                .handback_summaries
-        );
         assert!(preferences.auto_resume_on_limit);
         assert!(
             !Preferences::default()

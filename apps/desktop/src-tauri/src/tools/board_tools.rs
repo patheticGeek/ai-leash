@@ -119,15 +119,20 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Message the project chat or a task's chat. From a task's chat, send to \"project\" to report progress or ask for something you need; the project chat is woken up to answer. From the project chat (or any chat), send to a started task by number (\"Task 12\") to give it instructions or answer it; that task is woken up to act on it. If the project chat follows the task, the task's reply comes back on its own. If the user has taken the task over, nothing it says is forwarded: messaging it doesn't follow it again, and it must answer with send_message to \"project\" itself. Don't also repeat what you send in your own reply.",
+            "description": "Message another chat, which is woken up to act on it. Nothing is forwarded between chats on its own: the other chat only hears what you send, and you only hear back if it sends you something, so when a message from another chat asks for something, answer it with send_message, since your reply in this chat only reaches the user. Address it as \"project\" (the project chat), a task's number (\"Task 12\") for a started task's chat, \"parent\" from a side chat (the chat it was opened from), or a handle or exact title from list_chats. Make the message self-contained, and don't repeat it in your own reply.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "\"project\" for the project chat, or a task's number, e.g. \"Task 12\"" },
+                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", or a chat's handle or exact title from list_chats" },
                     "message": { "type": "string", "description": "What to tell them, self-contained" }
                 },
                 "required": ["to", "message"]
             }
+        }),
+        json!({
+            "name": "list_chats",
+            "description": "List the chats you can message with send_message: their handles, titles, and what to pass as `to`.",
+            "parameters": { "type": "object", "properties": {}, "required": [] }
         }),
         json!({
             "name": "list_epics",
@@ -157,21 +162,25 @@ pub(crate) const BOARD_TOOLS: &[&str] = &[
     "update_task",
     "start_task",
     "send_message",
+    "list_chats",
     "list_epics",
     "create_epic",
 ];
 
-/// The board tools a chat of this kind is offered. Only the project chat
-/// starts tasks: their updates come back to the chat that started them, and
-/// any other chat starting one would leave a task chat nobody follows, so it
-/// asks the project chat instead. A sub-agent or a side chat only reads the
-/// board: a side chat must leave the board, and its main chat's task, as
-/// they are.
+/// The board tools a chat of this kind is offered, with messaging
+/// (`send_message`, `list_chats`), which every chat but a sub-agent gets,
+/// project or not. Only the project chat starts tasks: a task chat it starts
+/// reports back to it, and any other chat asks it to. A side chat only
+/// reads the board, so it leaves its main chat's task as it is; a sub-agent
+/// only reads it too, and only answers the chat that spawned it.
 pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
-    // No project, no board: a projectless chat and its sub-agents and side
-    // chats get none.
+    // No project, no board: a projectless chat and its side chats can only
+    // message other chats.
     if !chat.has_project() {
-        return &[];
+        return match &chat.kind {
+            ChatKind::SubAgent { .. } => &[],
+            _ => &["send_message", "list_chats"],
+        };
     }
     match &chat.kind {
         ChatKind::Project => BOARD_TOOLS,
@@ -181,11 +190,13 @@ pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
             "create_tasks",
             "update_task",
             "send_message",
+            "list_chats",
             "list_epics",
             "create_epic",
         ],
-        ChatKind::SubAgent { .. } | ChatKind::Side { .. } => &["list_tasks", "read_task"],
-        ChatKind::Projectless => &[],
+        ChatKind::Side { .. } => &["list_tasks", "read_task", "send_message", "list_chats"],
+        ChatKind::SubAgent { .. } => &["list_tasks", "read_task"],
+        ChatKind::Projectless => &["send_message", "list_chats"],
     }
 }
 
@@ -205,12 +216,19 @@ pub(crate) fn refusal(chat: &ChatContext, name: &str) -> Option<String> {
     if board_tools_for(chat).contains(&name) {
         return None;
     }
+    if matches!(chat.kind, ChatKind::SubAgent { .. })
+        && matches!(name, "send_message" | "list_chats")
+    {
+        return Some(format!(
+            "`{name}` can't be used by a sub-agent: you only answer the chat that spawned you, and your final reply is what it gets. Put what you'd tell anyone else in that reply."
+        ));
+    }
     if !chat.has_project() {
         return Some(super::needs_project("board"));
     }
     Some(match &chat.kind {
         ChatKind::Task { .. } | ChatKind::Plain => format!(
-            "`{name}` can only be used from the project chat, which follows the tasks it starts. Ask the project chat to start it with `send_message` to \"project\"."
+            "`{name}` can only be used from the project chat, which starts tasks and hears back from them. Ask the project chat to start it with `send_message` to \"project\"."
         ),
         ChatKind::SubAgent { .. } => format!(
             "`{name}` can't be used by a sub-agent: sub-agents only read the board (`list_tasks`, `read_task`). Put what you'd change in your result for the chat that spawned you."
@@ -239,8 +257,14 @@ fn resolve_task(
     args: &Value,
 ) -> Result<Task, String> {
     match str_arg(args, "task") {
-        Some(reference) => db::find_task(&state.db, root, reference)
-            .ok_or_else(|| format!("No task `{reference}` on this board; list_tasks shows them.")),
+        Some(reference) => db::find_task(&state.db, root, reference).ok_or_else(|| {
+            match bare_number(reference) {
+                Some(n) => format!(
+                    "Write a task as \"Task {n}\", not `{reference}`: a bare or `#` number could be anything, or a PR."
+                ),
+                None => format!("No task `{reference}` on this board; list_tasks shows them."),
+            }
+        }),
         None => {
             let own = commands::top_level_session_id(state, session_id);
             db::task_for_conversation(&state.db, &own).ok_or_else(|| {
@@ -249,6 +273,14 @@ fn resolve_task(
             })
         }
     }
+}
+
+/// The number in `12` or `#12`, which `db::parse_task_number` refuses, for
+/// an error that says to write `Task 12`.
+pub(crate) fn bare_number(reference: &str) -> Option<&str> {
+    let r = reference.trim();
+    let digits = r.strip_prefix('#').unwrap_or(r);
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(digits)
 }
 
 /// An epic by title, created when it doesn't exist yet.
@@ -571,12 +603,11 @@ fn start_task(
             effort: str_arg(args, "effort").map(str::to_string),
             agent_mode: str_arg(args, "agent_mode").map(str::to_string),
             permission_level,
-            engaged_with_project: from_project_chat,
             by_project_chat: from_project_chat,
         },
     )?;
     Ok(format!(
-        "Started Task {} ({}): it has its own chat now and is working on it. You'll hear back when its turns end.",
+        "Started Task {} ({}): it has its own chat now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise.",
         task.number, task.title
     ))
 }
@@ -644,10 +675,10 @@ pub(crate) async fn execute(
         "create_tasks" => create_tasks(app, &state, &root, args),
         "update_task" => update_task(app, &state, session_id, &root, args).await,
         "start_task" => start_task(app, &state, session_id, &root, args),
+        "list_chats" => messaging::list_chats(&state, session_id),
         "send_message" => messaging::send_message(
             app,
             session_id,
-            &root,
             str_arg(args, "to").ok_or("missing `to`")?,
             str_arg(args, "message").ok_or("missing `message`")?,
         ),
@@ -731,6 +762,7 @@ mod tests {
         ChatKind::Task {
             number: 1,
             title: "t".into(),
+            started_by_project: false,
         }
     }
 
@@ -760,6 +792,7 @@ mod tests {
             "create_tasks",
             "update_task",
             "send_message",
+            "list_chats",
             "list_epics",
             "create_epic",
         ];
@@ -767,6 +800,14 @@ mod tests {
         assert_eq!(names(&task()), all_but_start_task);
         let sub = ChatKind::SubAgent { parent: "p".into() };
         assert_eq!(names(&sub), ["list_tasks", "read_task"]);
+        let side = ChatKind::Side {
+            main: "m".into(),
+            main_label: "a chat".into(),
+        };
+        assert_eq!(
+            names(&side),
+            ["list_tasks", "read_task", "send_message", "list_chats"]
+        );
     }
 
     #[test]
@@ -794,13 +835,19 @@ mod tests {
     #[test]
     fn a_projectless_chat_has_no_board() {
         let sub = ChatKind::SubAgent { parent: "p".into() };
-        for kind in [ChatKind::Projectless, sub] {
+        for kind in [ChatKind::Projectless, sub.clone()] {
             let loose = ChatContext {
                 project_name: String::new(),
                 project_root: String::new(),
                 ..ctx(&kind)
             };
-            assert!(board_defs_for(&loose).is_empty(), "{kind:?}");
+            // Only messaging, and not for a sub-agent.
+            let expected: &[&str] = if kind == sub {
+                &[]
+            } else {
+                &["send_message", "list_chats"]
+            };
+            assert_eq!(board_tools_for(&loose), expected, "{kind:?}");
             let why = refusal(&loose, "list_tasks").unwrap();
             assert!(
                 why.contains("isn't in a project, so it has no board"),

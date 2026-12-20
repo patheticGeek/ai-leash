@@ -1,8 +1,7 @@
 //! `chat_info`: this chat's current facts, read fresh — the guidance's
 //! "This chat" section is a snapshot (per turn natively, per connection
 //! over the MCP bridge), so after a long run or a compaction the agent can
-//! re-check its task's status and whether the project chat still
-//! follows it. Offered to every chat kind, natively (`tools::execute_tool`)
+//! re-check its task's status. Offered to every chat kind, natively (`tools::execute_tool`)
 //! and over the bridge, which relays it to the app (`mcp_bridge::server`)
 //! because its `CHAT_CONTEXT_ENV` snapshot can't see later changes.
 
@@ -14,7 +13,7 @@ use std::path::Path;
 pub fn chat_info_def() -> Value {
     json!({
         "name": "chat_info",
-        "description": "This chat's current facts, read live: what kind of chat it is, its project, its task's number, title and status, whether the project chat follows it or the user has taken it over, and whether it works in its own worktree or the project's main checkout. Call it to re-check after a long run or a compaction instead of trusting what you were told at the start.",
+        "description": "This chat's current facts, read live: what kind of chat it is, its project, its task's number, title and status, whether the project chat started it (and so expects a report), and whether it works in its own worktree or the project's main checkout. Call it to re-check after a long run or a compaction instead of trusting what you were told at the start.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -25,8 +24,6 @@ pub fn chat_info_def() -> Value {
 struct Live {
     /// A task chat's board status (`in_progress`, `review`, …).
     task_status: Option<String>,
-    /// A task chat: whether the project chat is woken by its updates.
-    followed: Option<bool>,
 }
 
 /// `session_id`'s facts, loaded now. `backend` is the kind of agent asking.
@@ -38,7 +35,6 @@ pub fn chat_info(db: &Db, session_id: &str, root: &Path, backend: AgentBackend) 
     };
     let live = Live {
         task_status: task.as_ref().map(|t| t.status.clone()),
-        followed: task.as_ref().map(|t| t.engaged_with_project),
     };
     render(&ctx, &live)
 }
@@ -74,12 +70,15 @@ fn render(ctx: &ChatContext, live: &Live) -> String {
         (true, _) => "this chat's own worktree, on its own branch",
     };
     lines.push(format!("- Working in: {place}"));
-    if let Some(followed) = live.followed {
-        lines.push(if followed {
-            "- Followed by the project chat: yes; your turn's last reply is forwarded to it."
+    if let ChatKind::Task {
+        started_by_project, ..
+    } = &ctx.kind
+    {
+        lines.push(if *started_by_project {
+            "- Started by: the project chat. Report to it with `send_message` to \"project\" when you're done; nothing you write here reaches it on its own."
                 .to_string()
         } else {
-            "- Followed by the project chat: no; the user has taken this chat over (or started it themselves), so nothing is forwarded. Use `send_message` to \"project\" to reach it.".to_string()
+            "- Started by: the user, who follows it here. Message the project chat (`send_message` to \"project\") only if you need something from it.".to_string()
         });
     }
     lines.join("\n")
@@ -91,8 +90,8 @@ mod tests {
     use crate::chat::ChatMessage;
     use crate::db::{
         create_task, ensure_project_chat, record_sub_agent_started, save_message,
-        set_conversation_backend, set_conversation_worktree, set_task_conversation,
-        set_task_engaged, update_task, NewTask, TaskPatch,
+        set_conversation_backend, set_conversation_worktree, set_task_conversation, update_task,
+        NewTask, TaskPatch,
     };
 
     fn temp_db() -> Db {
@@ -141,7 +140,7 @@ mod tests {
                 text.contains("- Working in: the project's main checkout"),
                 "{text}"
             );
-            assert!(!text.contains("Followed"), "{text}");
+            assert!(!text.contains("Started by"), "{text}");
 
             let text = info(&db, &project, backend);
             assert!(text.contains("- Kind: the project chat"), "{text}");
@@ -163,7 +162,10 @@ mod tests {
                 text.contains("- Working in: this chat's own worktree, on its own branch"),
                 "{text}"
             );
-            assert!(text.contains("Followed by the project chat: yes"), "{text}");
+            assert!(
+                text.contains("- Started by: the project chat. Report to it"),
+                "{text}"
+            );
 
             let text = info(&db, "sub", backend);
             assert!(
@@ -184,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_live_status_and_follow_state_but_not_the_agent() {
+    fn reads_live_status_but_not_the_agent() {
         let db = temp_db();
         let task = create_task(
             &db,
@@ -196,7 +198,7 @@ mod tests {
         )
         .unwrap();
         say(&db, "task-chat");
-        set_task_conversation(&db, &task.id, Some("task-chat"), true);
+        set_task_conversation(&db, &task.id, Some("task-chat"), false);
         assert_ne!(task.status, "review");
 
         // Changed after the chat started: the tool sees it.
@@ -209,7 +211,6 @@ mod tests {
             },
         )
         .unwrap();
-        set_task_engaged(&db, &task.id, false);
         set_conversation_backend(
             &db,
             "task-chat",
@@ -221,8 +222,7 @@ mod tests {
         );
         let text = info(&db, "task-chat", AgentBackend::Acp);
         assert!(text.contains("- Task status: review"), "{text}");
-        assert!(text.contains("Followed by the project chat: no"), "{text}");
-        assert!(text.contains("taken this chat over"), "{text}");
+        assert!(text.contains("- Started by: the user"), "{text}");
         for hidden in ["claude-code", "opus", "high"] {
             assert!(!text.contains(hidden), "{text}");
         }

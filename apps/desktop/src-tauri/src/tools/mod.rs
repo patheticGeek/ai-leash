@@ -164,7 +164,11 @@ pub async fn execute_tool(
     // agent may still call a name it remembers.
     if matches!(
         name,
-        "spawn_sub_agent" | "list_sub_agents" | "read_sub_agent" | "list_agent_options"
+        "spawn_sub_agent"
+            | "message_sub_agent"
+            | "list_sub_agents"
+            | "read_sub_agent"
+            | "list_agent_options"
     ) && crate::db::side_chat_main(&state.db, session_id).is_some()
     {
         return Err("A side chat can't spawn or manage sub-agents.".into());
@@ -191,6 +195,7 @@ pub async fn execute_tool(
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
         }
+        "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, session_id, args),
         "list_sub_agents" => sub_agent_tools::list_sub_agents(state, session_id),
         "read_sub_agent" => sub_agent_tools::read_sub_agent(state, session_id, args),
         "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,

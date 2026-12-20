@@ -100,19 +100,9 @@ pub(crate) fn is_generating(state: &AppState, session_id: &str) -> bool {
     state.generating.lock().unwrap().contains(session_id)
 }
 
-/// Stops `session_id`'s turn. `take_over`: stopping it takes a followed
-/// task over from the project chat — released before the cancel, so the
-/// stopped turn's end doesn't wake the project chat.
+/// Stops `session_id`'s turn.
 #[tauri::command]
-pub fn cancel_prompt(
-    app: AppHandle,
-    state: State<AppState>,
-    session_id: String,
-    take_over: bool,
-) -> Result<(), String> {
-    if take_over {
-        crate::board::messaging::on_user_message(&app, &session_id);
-    }
+pub fn cancel_prompt(state: State<AppState>, session_id: String) -> Result<(), String> {
     // Stopped means "don't keep going": its end doesn't send the next
     // queued message (see `queue`).
     state.message_queue.hold(&session_id);
@@ -326,6 +316,7 @@ pub(crate) mod tests {
             conversation_roots: Mutex::new(HashMap::new()),
             notifications: Default::default(),
             sub_agent_parents: Mutex::new(HashMap::new()),
+            sub_agent_backends: Mutex::new(HashMap::new()),
             ptys: Mutex::new(HashMap::new()),
             terminals: Default::default(),
             chat_sessions: Mutex::new(HashMap::new()),

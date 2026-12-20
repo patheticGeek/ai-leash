@@ -50,8 +50,10 @@ pub struct PersistedMessage {
     /// Files attached to a user message, or images an ACP agent sent in an
     /// assistant one — see `crate::attachments`.
     pub attachments: Vec<Attachment>,
-    /// The follow event a board note records (`started`, `taken_over`,
-    /// `handed_back`), shown as a compact row — see `board::messaging`.
+    /// The follow event an older board note recorded (`started`,
+    /// `taken_over`, `handed_back`), shown as a compact row. Following is
+    /// gone (`migrations::v14_started_by_project`); old transcripts keep
+    /// these.
     pub notice: Option<String>,
 }
 
@@ -82,8 +84,8 @@ pub fn save_message_from(
     );
 }
 
-/// `save_message_from`, tagged with the follow event it records.
-pub fn save_message_with_notice(
+/// `save_message_from`, tagged with a notice (see `PersistedMessage::notice`).
+fn save_message_with_notice(
     db: &Db,
     conversation_id: &str,
     project_root: &str,
@@ -393,33 +395,6 @@ pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
         .collect()
 }
 
-/// Whether `task_chat` has replied since `project_chat` last heard from it
-/// in any way (a forwarded update, a `send_message`, a note) — the hand-back
-/// summary's trigger in `board::messaging`. Message ids increase across
-/// conversations in write order, so they compare between the two.
-pub fn has_unreported_replies(db: &Db, task_chat: &str, project_chat: &str) -> bool {
-    let conn = db.0.lock().unwrap();
-    let last_reply: Option<i64> = conn
-        .query_row(
-            "SELECT MAX(id) FROM messages WHERE conversation_id = ?1 AND role = 'assistant'",
-            params![task_chat],
-            |row| row.get(0),
-        )
-        .unwrap_or(None);
-    let last_heard: Option<i64> = conn
-        .query_row(
-            "SELECT MAX(id) FROM messages WHERE conversation_id = ?1 AND from_conversation_id = ?2",
-            params![project_chat, task_chat],
-            |row| row.get(0),
-        )
-        .unwrap_or(None);
-    match (last_reply, last_heard) {
-        (Some(reply), Some(heard)) => reply > heard,
-        (Some(_), None) => true,
-        (None, _) => false,
-    }
-}
-
 /// How many messages in a row other agents have sent `conversation_id`
 /// since a person last wrote in it — the ping-pong guard in
 /// `board::messaging`. Notes (`event` rows) and the agent's own replies
@@ -537,33 +512,6 @@ mod tests {
         update_streaming_message(&db, id, "overwritten");
         write.flush(&db, "abcde");
         assert_eq!(content_of(&db, id), "overwritten");
-    }
-
-    #[test]
-    fn unreported_replies_are_those_after_the_project_chat_last_heard() {
-        let db = temp_db();
-        // No replies yet: nothing to report.
-        assert!(!has_unreported_replies(&db, "task", "project"));
-        save_message(&db, "task", "/p", &message("assistant", "did a thing"));
-        assert!(has_unreported_replies(&db, "task", "project"));
-        // Any word from it in the project chat (here, a note) covers it.
-        save_message_with_notice(
-            &db,
-            "project",
-            "/p",
-            &message("event", "taken over"),
-            Some("task"),
-            Some("taken_over"),
-        );
-        assert!(!has_unreported_replies(&db, "task", "project"));
-        assert_eq!(
-            load_messages(&db, "project")[0].notice.as_deref(),
-            Some("taken_over")
-        );
-        // Other chats' messages don't.
-        save_message(&db, "task", "/p", &message("assistant", "more work"));
-        save_message_from(&db, "project", "/p", &message("user", "x"), Some("other"));
-        assert!(has_unreported_replies(&db, "task", "project"));
     }
 
     #[test]

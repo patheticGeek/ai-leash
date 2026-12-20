@@ -13,7 +13,8 @@
 // Higher scores rank first.
 import { Fzf } from "fzf";
 
-// `#` too, so `12` and the older `#12` both find Task 12 (`taskSearchText`).
+// `#` too, so a search for `12` or `#12` still finds Task 12
+// (`taskSearchText`): it's a search box, not a task reference.
 const SEPARATORS = /[-_/.#\s]+/g;
 
 // Above any fzf score for a palette-length query.

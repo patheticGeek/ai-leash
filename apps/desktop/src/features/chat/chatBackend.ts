@@ -20,12 +20,10 @@ export interface ChatBackend {
   // its own loop, and one still offered) and the backend exists and is
   // switched on.
   ready: boolean;
-  // `takeOver`: see `api.sendPrompt`.
   send(
     sessionId: string,
     message: string,
     attachments: Attachment[],
-    takeOver: boolean,
   ): Promise<void>;
   // Puts a message in the conversation's queue, to go with this backend's
   // current picks when a turn ends (`chat/queue.rs`).
@@ -68,7 +66,7 @@ export function createChatBackend(
       isUsable(config) &&
       modelOffered &&
       (caps.ownsAgentLoop || !!model),
-    send: (sessionId, message, attachments, takeOver) =>
+    send: (sessionId, message, attachments) =>
       api.sendPrompt(
         sessionId,
         id,
@@ -77,7 +75,6 @@ export function createChatBackend(
         agentMode,
         message,
         attachments.map((a) => a.id),
-        takeOver,
       ),
     queue: (sessionId, message, attachments) =>
       api.queueMessage(

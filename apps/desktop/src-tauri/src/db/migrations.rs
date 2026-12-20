@@ -31,6 +31,7 @@ const MIGRATIONS: &[Migration] = &[
     v12_queued_messages,
     v13_projectless_chats,
     v14_permission_levels,
+    v15_started_by_project,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -465,6 +466,21 @@ fn v14_permission_levels(conn: &Connection) {
             [],
         )
         .expect("failed to rename agent defaults' permission levels");
+    }
+}
+
+/// No more following: the project chat no longer hears from a task chat
+/// unless it sends a message. What's left of `tasks.engaged_with_project`
+/// is who started the task — the project chat, which the task chat then
+/// reports to when it's done — so it's renamed to say so. A followed task
+/// was, until the user took it over, one the project chat started or
+/// handed back; either way it reports to the project chat.
+fn v15_started_by_project(conn: &Connection) {
+    if has_column(conn, "tasks", "engaged_with_project") {
+        conn.execute_batch(
+            "ALTER TABLE tasks RENAME COLUMN engaged_with_project TO started_by_project;",
+        )
+        .expect("failed to rename tasks.engaged_with_project");
     }
 }
 

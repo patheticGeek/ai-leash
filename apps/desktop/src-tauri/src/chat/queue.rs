@@ -174,8 +174,6 @@ async fn send(app: &AppHandle, message: QueuedMessage, token: u64) {
             &format!("chat://{session_id}/user_message"),
             json!({ "content": message.text, "attachments": attachments }),
         );
-        // Asked about taking a followed task over when it was queued
-        // (`take_over_task`), so it goes as is.
         backend
             .send(app, &session_id, message.text.clone(), attachments)
             .await

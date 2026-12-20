@@ -8,8 +8,9 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
-/// Runs an isolated sub-agent for the `spawn_sub_agent` tool: its own fresh
-/// history (just the given prompt) and its own `chat://{sub_session_id}/...`
+/// Runs one turn of an isolated sub-agent, for `spawn_sub_agent` and
+/// `message_sub_agent`: its own history (just the given prompt the first
+/// time, its earlier runs after that) and its own `chat://{sub_session_id}/...`
 /// event stream, so the UI can render it as a nested thread under the
 /// parent's `spawn_sub_agent` tool call. It shares the parent's cancellation
 /// flag (stopping the parent stops any sub-agent it spawned) and scopes
@@ -46,6 +47,10 @@ pub(crate) fn run_sub_agent<'a>(
     cancel_flag: &'a Arc<AtomicBool>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, String>> + Send + 'a>> {
     Box::pin(async move {
+        // A sub-agent the parent continues (`message_sub_agent`) picks up
+        // its own earlier transcript, dropped from memory when its last run
+        // ended; a fresh one has none.
+        super::history::ensure_in_memory(state, sub_session_id);
         push_message(
             state,
             sub_session_id,
@@ -56,6 +61,14 @@ pub(crate) fn run_sub_agent<'a>(
                 attachments: Vec::new(),
             },
         );
+        // Where this run starts: its result is only this run's reply, never
+        // one from an earlier run.
+        let start = state
+            .chat_sessions
+            .lock()
+            .unwrap()
+            .get(sub_session_id)
+            .map_or(0, Vec::len);
 
         let loop_result = run_agent_loop(
             app,
@@ -75,6 +88,7 @@ pub(crate) fn run_sub_agent<'a>(
             .and_then(|history| {
                 history
                     .into_iter()
+                    .skip(start)
                     .rev()
                     .find(|m| m.role == "assistant" && !m.content.is_empty())
                     .map(|m| m.content)

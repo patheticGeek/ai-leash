@@ -5,6 +5,9 @@ import {
   groupActivity,
   groupEntries,
   hiddenSteps,
+  isOutgoingMessage,
+  isSubAgentEntry,
+  isSubAgentResult,
   toRows,
   visibleFinalChunks,
 } from "./entryGrouping";
@@ -120,6 +123,31 @@ describe("toRows", () => {
 });
 
 describe("outgoing messages", () => {
+  it("are our send_message under any agent's name for it, and nothing else", () => {
+    for (const name of [
+      "send_message",
+      "mcp__ai-leash__send_message",
+      "ai-leash: send_message",
+      "ai-leash-send_message",
+      "send_message (MCP)",
+    ]) {
+      expect(isOutgoingMessage(tool(name)), name).toBe(true);
+    }
+    for (const name of [
+      "Load mcp__ai-leash__update_task, mcp__ai-leash__send_message",
+      "send_messages",
+      "resend_message",
+    ]) {
+      expect(isOutgoingMessage(tool(name)), name).toBe(false);
+    }
+    expect(isSubAgentEntry(tool("mcp__ai-leash__spawn_sub_agent"))).toBe(true);
+    expect(isSubAgentEntry(tool("spawn_sub_agent (MCP)"))).toBe(true);
+    expect(isSubAgentResult(tool("sub_agent_result"))).toBe(true);
+    expect(
+      isSubAgentEntry(tool("Load mcp__ai-leash__spawn_sub_agent, x")),
+    ).toBe(false);
+  });
+
   it("are never grouped with other steps", () => {
     expect(
       groupActivity([tool(), tool("mcp__ai-leash__send_message"), tool()]),

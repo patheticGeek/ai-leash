@@ -9,8 +9,9 @@
 //! transcript can't silently start meaning a different task.
 //!
 //! Plain words (not `#12`) keep task numbers apart from GitHub PR and issue
-//! numbers in the same sentence ("PR #198 for Task 114"). Older chats and
-//! agents wrote `#12`, so `parse_task_number` still takes that and a bare `12`.
+//! numbers in the same sentence ("PR #198 for Task 114"), so a reference must
+//! say it's a task: `parse_task_number` takes no `#12`, and no bare `12`
+//! either, which could be any number.
 //!
 //! Order within a column is a fractional `position`: moving a card writes
 //! only that card's row, picking the midpoint between its new neighbours.
@@ -102,11 +103,10 @@ pub struct Task {
     pub position: f64,
     /// The task's chat, once it has been started.
     pub conversation_id: Option<String>,
-    /// Whether the project chat is woken by this task's updates, rather
-    /// than only seeing them as passive notes. Set when the project chat
-    /// starts or messages the task, cleared when the user takes over by
-    /// writing in the task's own chat.
-    pub engaged_with_project: bool,
+    /// Whether the project chat started it (`start_task`). Its chat then
+    /// reports to the project chat with `send_message` when it's done; one
+    /// the user started doesn't. Set at each start, never changed after.
+    pub started_by_project: bool,
     pub created_at: i64,
     pub updated_at: i64,
     pub started_at: Option<i64>,
@@ -116,7 +116,7 @@ pub struct Task {
 }
 
 const TASK_COLUMNS: &str = "id, project_id, epic_id, number, title, description, status, \
-     priority, effort, position, conversation_id, engaged_with_project, created_at, \
+     priority, effort, position, conversation_id, started_by_project, created_at, \
      updated_at, started_at, completed_at, agent_defaults";
 
 fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
@@ -132,7 +132,7 @@ fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
         effort: row.get(8)?,
         position: row.get(9)?,
         conversation_id: row.get(10)?,
-        engaged_with_project: row.get(11)?,
+        started_by_project: row.get(11)?,
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
         started_at: row.get(14)?,
@@ -264,26 +264,25 @@ pub fn task_label(number: i64) -> String {
     format!("Task {number}")
 }
 
-/// The number in a task reference: `Task 12` (any case, with or without the
-/// space), or the older `#12` and a bare `12`. `None` for anything else, a
-/// task's uuid included.
+/// The number in a task reference: `Task 12`, in any case, with a space, a
+/// hyphen (`task-12`) or nothing between. `None` for anything else: `#12`
+/// (a PR or issue), a bare `12`, a task's uuid.
 pub fn parse_task_number(reference: &str) -> Option<i64> {
     let r = reference.trim();
-    let digits = if let Some(rest) = r.strip_prefix('#') {
-        rest
-    } else if r.len() > 4 && r.is_char_boundary(4) && r[..4].eq_ignore_ascii_case("task") {
-        r[4..].trim_start()
-    } else {
-        r
-    };
+    if r.len() <= 4 || !r.is_char_boundary(4) || !r[..4].eq_ignore_ascii_case("task") {
+        return None;
+    }
+    let rest = r[4..].trim_start();
+    let digits = rest.strip_prefix('-').unwrap_or(rest);
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     digits.parse().ok()
 }
 
-/// Resolves what a person or agent typed — `Task 12`, `#12`, `12`, or a task's
-/// uuid — to a task in `project_root`'s board.
+/// Resolves what a person or agent typed — `Task 12` (see
+/// `parse_task_number`) or a task's uuid — to a task in `project_root`'s
+/// board.
 pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
@@ -658,27 +657,18 @@ pub fn finish_task_records(
     Ok(task)
 }
 
-/// Links a task to the chat it was started in.
+/// Links a task to the chat it was started in, and records who started it.
 pub fn set_task_conversation(
     db: &Db,
     task_id: &str,
     conversation_id: Option<&str>,
-    engaged_with_project: bool,
+    started_by_project: bool,
 ) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "UPDATE tasks SET conversation_id = ?2, engaged_with_project = ?3, updated_at = ?4
+        "UPDATE tasks SET conversation_id = ?2, started_by_project = ?3, updated_at = ?4
          WHERE id = ?1",
-        params![task_id, conversation_id, engaged_with_project, now()],
-    );
-}
-
-/// Whether the project chat is woken by this task's updates.
-pub fn set_task_engaged(db: &Db, task_id: &str, engaged: bool) {
-    let conn = db.0.lock().unwrap();
-    let _ = conn.execute(
-        "UPDATE tasks SET engaged_with_project = ?2 WHERE id = ?1",
-        params![task_id, engaged],
+        params![task_id, conversation_id, started_by_project, now()],
     );
 }
 
@@ -711,7 +701,7 @@ pub fn delete_task(db: &Db, task_id: &str) -> Option<Task> {
 /// stays on the board and can be started again.
 pub(super) fn unlink_conversation(conn: &Connection, conversation_id: &str) {
     let _ = conn.execute(
-        "UPDATE tasks SET conversation_id = NULL, engaged_with_project = 0
+        "UPDATE tasks SET conversation_id = NULL, started_by_project = 0
          WHERE conversation_id = ?1",
         params![conversation_id],
     );
@@ -801,29 +791,31 @@ mod tests {
         create_task(&db, "/other", new("x")).unwrap();
 
         assert_eq!(find_task(&db, "/proj", "Task 1").unwrap().id, a.id);
-        assert_eq!(find_task(&db, "/proj", "#1").unwrap().id, a.id);
-        assert_eq!(find_task(&db, "/proj", "1").unwrap().id, a.id);
+        assert_eq!(find_task(&db, "/proj", "task-1").unwrap().id, a.id);
+        assert!(find_task(&db, "/proj", "#1").is_none());
+        assert!(find_task(&db, "/proj", "1").is_none());
         assert_eq!(find_task(&db, "/proj", &a.id).unwrap().id, a.id);
         assert!(find_task(&db, "/other", &a.id).is_none());
-        assert!(find_task(&db, "/proj", "#9").is_none());
+        assert!(find_task(&db, "/proj", "Task 9").is_none());
     }
 
     #[test]
-    fn parse_task_number_takes_the_new_form_and_the_old_ones() {
+    fn parse_task_number_takes_only_a_reference_that_says_task() {
         for r in [
             "Task 12",
             "task 12",
             "TASK 12",
             "task12",
+            "task-12",
+            "Task-12",
             "Task  12",
             " Task 12 ",
-            "#12",
-            "12",
         ] {
             assert_eq!(parse_task_number(r), Some(12), "{r}");
         }
         for r in [
-            "", "Task", "Task ", "#", "Task #12", "Task 1x", "T-12", "-12", "+12", "PR #12", "# 12",
+            "", "12", "#12", "Task", "Task ", "Task-", "#", "Task #12", "Task 1x", "Task--12",
+            "T-12", "-12", "+12", "PR #12", "# 12",
         ] {
             assert_eq!(parse_task_number(r), None, "{r}");
         }
@@ -1105,7 +1097,7 @@ mod tests {
 
         let a = get_task(&db, &a.id).unwrap();
         assert_eq!(a.conversation_id, None);
-        assert!(!a.engaged_with_project);
+        assert!(!a.started_by_project);
         assert_eq!(a.epic_id, None);
     }
 
