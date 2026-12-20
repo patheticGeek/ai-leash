@@ -755,8 +755,8 @@ button pinned to the panel's top corner. The nav has three groups:
 
 - **Agents**: the agents the chat bar can pick from; see
   [Agent chat](./agent-chat.md#built-in-providers).
-- **Preferences**: **Chat**, **Fonts**, **External editor** and **Debug**
-  (below).
+- **Preferences**: **Chat**, **Usage** (see [Usage](#usage)), **Fonts**,
+  **External editor**, **Files**, **Terminal** and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
   website).
@@ -771,6 +771,43 @@ first, then closes the dialog. The searchable list lives in
 Clicking outside the dialog closes it too. Settings save as you change
 them, so it just closes — except while an agent's **Add** / **Edit** form
 holds something you haven't saved, when it asks **Discard changes?** first.
+
+## Usage
+
+**Settings > Usage** is one page with everything about usage
+(`features/settings/tabs/UsageSettingsTab.tsx`):
+
+- **Show usage in the sidebar** (on by default): the quota cards below.
+- **Limits**: every agent that has reported its account's quota, with each
+  pool and meter as it sent them — a bar for the percent used, the amount
+  used of the limit, the window's length, the reset time, the agent's
+  status (near the limit, limit reached), a pool's state when it's used up
+  or unavailable — and when the snapshot came in. The last snapshot is kept
+  across restarts. An empty state says limits show up once a chat with an
+  agent that reports them starts.
+- **Spend**, for the last 24 hours, 7 days or 30 days (**Day** / **Week** /
+  **Month**, in whole local hours and days): a tile per unit the agents
+  reported — money in each currency (Claude Code's is an estimate),
+  premium requests, AI credits — and one for turns, never added together;
+  a bar chart over the period (hourly for a day, daily otherwise) of one
+  unit at a time, picked above it when there's more than one; and a
+  breakdown table by project, agent and model, with turns and a column per
+  unit. It counts the turns of chats that were cleared or deleted since
+  (see [Usage reporting](./agent-chat.md#usage-reporting)). Loading shows
+  placeholders; a period with nothing in it says so.
+
+With the setting on, the foot of the sidebar, between the rule above
+**Settings** and **Settings** itself, holds one small outlined card per
+agent that has sent a quota snapshot, side by side in one row
+(`features/usage/UsageSidebarCards.tsx`). A card shows only the agent's
+name and a thin bar for each meter the agent marked primary, in its order:
+Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
+requests. A bar turns amber when the agent reports a warning and red once
+the limit is reached. Hover a card for everything (every pool and meter,
+reset times, the snapshot's time). The cards hide while the sidebar is
+collapsed and until an agent has reported a snapshot. See
+[Account quota](./agent-chat.md#account-quota) for where the figures come
+from.
 
 ## Dialogs
 

@@ -412,6 +412,24 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   (context numbers, tokens by dimension, each cost unit on its own line)
   is in its `HoverCard`, never on the bar itself.
 
+### Quota and spend
+
+- Quota is drawn from what the agent sent, never from what we know about a
+  vendor: the sidebar's bars are the meters the agent marked `primary`, in
+  its order. A bar is accent at rest, `warning` when the agent says
+  `warning`, `error` once it says `exceeded`; never a threshold of ours.
+- The sidebar's quota cards (`UsageSidebarCards`) sit between the rule
+  above Settings and Settings: small outlined `Card`s side by side, each
+  only the agent's name (supporting, secondary, one line) and a thin
+  `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made thin)
+  per primary meter. No times, labels or percentages on the card; the
+  full figures are in its `HoverCard` (`QuotaDetails`), which also fills
+  Settings > Usage's Limits, where the bars are Astryx `ProgressBar`s.
+- Spend never adds units together: one tile per unit (money per currency,
+  premium requests, AI credits) plus turns, a chart of one unit at a time,
+  and a column per unit in the breakdown. Tiles follow `UiBlock`'s stats
+  (a `Grid` of `Card`s, supporting label over an `xl` value at weight 500).
+
 ### Composer drawers
 
 - What sits above the message box (attachments, review comments, queued

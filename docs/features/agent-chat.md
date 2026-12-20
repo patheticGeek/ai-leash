@@ -620,6 +620,17 @@ noted; the full comparison is in
   "quota"`) count; the reset time is Copilot's retry-after, or for a quota
   the latest reset of the exhausted quotas (`rpc.quota.get()`), and
   otherwise left out.
+- **Quota**: `quota/status_update` with a pool per quota type the
+  session's `rpc.quota.get()` reports (`premium_interactions` first, as
+  "Premium requests", then `chat`, `completions`, …), each with one
+  `allowance` meter: used and limit in requests, the percent used, the
+  reset date, and `exceeded` once it's used up (Copilot reports no warning
+  level, so none is sent). An unlimited allowance has no limit or percent
+  and says "Unlimited". Read after setup, after each turn, on
+  `session.quota_observation`, and from `quotaSnapshots` on an
+  `assistant.usage` when the runtime sends them; `quota/status` reads the
+  account afresh (`account.getQuota()`). The premium-request meter is
+  marked `primary` (`packages/acp-copilot/src/quota.ts`).
 - **Usage**: each model call's tokens, latency, time to first token and
   initiator (`assistant.usage`), with its AI credits (`copilotUsage.
   totalNanoAiu` / 10⁹) and the sub-agent that made it, go on the ledger as
@@ -725,7 +736,16 @@ What it sends (all standard ACP v2 unless noted; the comparison with
   the ledger (a `turn` record per model from the result's `modelUsage`,
   and a `call` record per API message from its `message_start` /
   `message_delta` stream events, tokens only), the context gauge, and
-  Claude Code's usage limits as `quota/status_update`. The turn's
+  Claude Code's usage limits as `quota/status_update` and `quota/status`:
+  one snapshot for the login, from the `rate_limit_event`s (the window
+  each names, plus every window in its `unifiedWindows` and the overage
+  fields) and the SDK's experimental usage read
+  (`usage_EXPERIMENTAL_…`, `/usage`'s data: 5-hour, weekly, each model's
+  weekly, extra-usage credits) after each event and on `quota/status`. A
+  read that fails, takes over 5 s or has another shape keeps the last good
+  one; a window leaves the snapshot once it resets. Pools and labels match
+  `claude-agent-acp`'s; the plan's 5-hour and weekly meters are `primary`
+  (`packages/acp-claude/src/quota.ts`). The turn's
   permission denials (the result's `permission_denials`) go on the idle
   state's `_meta`. A refused turn ends with ACP's quota-exceeded error
   (`-32003`, `resetsAt`) and `errorKind: "rate_limit"` error data with the
@@ -806,8 +826,9 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   `auth/login`; agents sign in on their own.
 
 Unstable parts of the draft are used only when the agent advertises them:
-`session/options` (`capabilities.session.options`) and quota updates
-(`quota/status_update`, shown in the ACP Events panel only). End-of-turn
+`session/options` (`capabilities.session.options`) and quota
+(`quota/status`, asked once a session is ready, and `quota/status_update`;
+see [Account quota](#account-quota)). End-of-turn
 token usage on the idle state is read when present, and goes on the usage
 ledger as the turn's tokens (see [Usage reporting](#usage-reporting)).
 Nothing in the Rust ACP code
@@ -1854,9 +1875,52 @@ them on mount). The report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
 and shows it there instead (on the turn's last such row, when a compaction
-or sub-agent result split it). The saved transcript brings the reports back. Clearing or deleting
-a conversation deletes its ledger. The built-in agent and ACP v1
-connections don't report to the ledger.
+or sub-agent result split it). The saved transcript brings the reports back. The built-in agent
+and ACP v1 connections don't report to the ledger.
+
+Rows outlive their chat. Each keeps what it belonged to when it was
+recorded: the project, the board task (the chat's, or for a sub-agent or
+side chat that of the task chat owning it), the owning conversation (a
+sub-agent's parent) and the agent's registry id (migration 17, which
+fills these in for older rows from their chat as it is now). Clearing or
+deleting a chat doesn't delete its rows; it marks them `detached_at`.
+A chat's own figures — its turn reports and the composer's totals — count
+only its rows that aren't detached, so a cleared chat starts from nothing,
+and a row of a turn in flight when the chat was cleared never joins the
+next turn. Settings > Usage counts every row, detached or not
+(`get_usage_report`), so a period's or a project's spend doesn't drop when
+its chats go. A turn total also names the model the agent's records gave
+for its own calls (a sub-agent's model counts toward it), which the
+breakdown groups by; an agent without our ledger records leaves it empty.
+
+## Account quota
+
+An ACP agent that advertises the unstable `quota` capability reports its
+account's limits as pools of meters (ACP's `QuotaPool` / `QuotaMeter`:
+used percent, used / limit / remaining in a unit, the window's length,
+the reset time and a status of `ok`, `warning` or `exceeded`). AI Leash
+asks `quota/status` once a session is ready (an agent may read its quota
+through a session) and takes every `quota/status_update` push
+(`acp/quota.rs`). Nothing is filled in or known per vendor; the one field
+outside the standard is our extension's `primary` on a meter
+(`_meta["sh.pgd.ai-leash"].primary`), which marks the few meters that sum
+the account up: the sidebar shows those as bars, in the agent's order.
+
+Each agent's last snapshot is kept with the time it came in, one row per
+agent by registry id (`quota_snapshots`, `db/quota.rs`, migration 18), so
+it shows after a restart before any session runs; `get_quota_snapshots`
+reads them and `usage://quota` sends each new one. An empty snapshot means
+the agent has no quota data right now (Claude Code before its first event
+or read), so it keeps the last one rather than clearing it. Several chats on
+one agent share the snapshot: the limits are the login's.
+
+What AI Leash's adapters send: Claude Code a **Plan usage** pool with the
+5-hour and weekly windows (both primary) and the weekly window with
+overage, a weekly pool per model, and **Extra usage** (its monthly spend
+limit in the account's currency, or unavailable with the reason);
+GitHub Copilot a pool per quota type with its allowance, **Premium
+requests** primary. Settings > Usage and the sidebar are in
+[ui-shell.md](ui-shell.md#usage).
 
 ## Usage limits
 
