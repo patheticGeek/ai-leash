@@ -69,8 +69,14 @@ fn hydrate_in_memory(state: &AppState, session_id: &str, messages: &[PersistedMe
             // before the switch.
             // Nor are "status" and "plan" rows (an ACP agent's status
             // lines and plans, see `acp/mapping.rs`): they were never part
-            // of the model's reply.
-            .filter(|m| !matches!(m.role.as_str(), "thinking" | "status" | "plan"))
+            // of the model's reply. Nor "turn_start" markers
+            // (`acp::events::push_turn_start`), which carry nothing.
+            .filter(|m| {
+                !matches!(
+                    m.role.as_str(),
+                    "thinking" | "status" | "plan" | "turn_start"
+                )
+            })
             .map(|m| ChatMessage {
                 // A board note (`board::messaging`) is context the model
                 // should see, so it goes over as a user message.

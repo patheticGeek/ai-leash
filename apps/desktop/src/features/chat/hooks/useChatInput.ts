@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { chatDraftKeyForSession } from "../../../lib/chatDraft";
+import {
+  chatDraftKeyForSession,
+  newThreadDraftKey,
+} from "../../../lib/chatDraft";
 
 function loadChatDraft(key: string | null): string {
   try {
@@ -30,6 +33,15 @@ function saveChatDraft({ key, value }: PendingDraft) {
   }
 }
 
+// Whether the box moving from draft key `from` to `to` with `input` in it
+// is a new thread's first message going out: the thread became a
+// conversation (its key moved off the new-thread draft) in the same update
+// that emptied the box. The new-thread draft is then that message, to drop
+// rather than keep, or the next new thread would start with it.
+export function sentNewThread(from: string, to: string, input: string) {
+  return from === newThreadDraftKey && to !== from && !input;
+}
+
 // The message box's text: seeded from and persisted to this conversation's
 // localStorage draft (debounced, and written at once when the conversation
 // changes, the box unmounts or the window closes), plus the textarea ref
@@ -38,13 +50,23 @@ export function useChatInput(sessionId: string | null) {
   const chatDraftKey = chatDraftKeyForSession(sessionId);
   const [input, setInput] = useState(() => loadChatDraft(chatDraftKey));
   const pending = useRef<PendingDraft | null>(null);
+  // The draft key the box last belonged to.
+  const lastKey = useRef(chatDraftKey);
   useEffect(() => {
     const flush = () => {
       if (pending.current) saveChatDraft(pending.current);
       pending.current = null;
     };
-    // Another conversation's draft still waiting: write it before this one's.
-    if (pending.current && pending.current.key !== chatDraftKey) flush();
+    const fromKey = lastKey.current;
+    lastKey.current = chatDraftKey;
+    if (sentNewThread(fromKey, chatDraftKey, input)) {
+      // Its draft, saved or still waiting, goes.
+      if (pending.current?.key === newThreadDraftKey) pending.current = null;
+      saveChatDraft({ key: newThreadDraftKey, value: "" });
+    } else if (pending.current && pending.current.key !== chatDraftKey) {
+      // Another conversation's draft still waiting: write it first.
+      flush();
+    }
     pending.current = { key: chatDraftKey, value: input };
     const timer = window.setTimeout(flush, DRAFT_SAVE_MS);
     return () => window.clearTimeout(timer);

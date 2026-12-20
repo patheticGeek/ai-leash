@@ -19,6 +19,12 @@ export function visibleFinalChunks(
   let next: "none" | "user" | "assistant" = "none";
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
+    // A turn the agent started on its own closes the one before it, as a
+    // user message does.
+    if (e.kind === "turn_start") {
+      next = "user";
+      continue;
+    }
     if (e.kind !== "text") continue;
     if (e.role === "assistant") {
       if (next === "user" || (next === "none" && !sending)) finals.add(i);
@@ -181,9 +187,13 @@ export function groupEntries(
 ): RenderItem[] {
   if (!collapse) return groupActivity(entries);
   const items: RenderItem[] = [];
-  // A note arrives between turns, so it ends one like a user message does.
+  // A note arrives between turns, so it ends one like a user message does,
+  // and so does a turn the agent starts on its own (`turn_start`), which
+  // then folds apart from the one before with its own time.
   const isUserText = (e: PanelEntry) =>
-    (e.kind === "text" && e.role === "user") || e.kind === "note";
+    (e.kind === "text" && e.role === "user") ||
+    e.kind === "note" ||
+    e.kind === "turn_start";
   const isBoundary = (e: PanelEntry) => isUserText(e) || isSubAgentResult(e);
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
@@ -201,8 +211,14 @@ export function groupEntries(
     let end = start;
     while (end < entries.length && !isBoundary(entries[end])) end++;
     // The tail that stays on show: the closing reply text, with any
-    // outgoing lines among it or just before it.
+    // outgoing lines among it or just before it, and any status lines after
+    // it (Claude Code's "Background task completed", which comes right
+    // before the turn it starts on its own).
     let replyStart = end;
+    while (replyStart > start && entries[replyStart - 1].kind === "status") {
+      replyStart--;
+    }
+    const statusStart = replyStart;
     while (
       replyStart > start &&
       (isReplyText(entries[replyStart - 1]) ||
@@ -210,6 +226,8 @@ export function groupEntries(
     ) {
       replyStart--;
     }
+    // Statuses after the work itself, with no reply, are part of the work.
+    if (replyStart === statusStart) replyStart = end;
     const turn = Array.from({ length: end - start }, (_, k) => start + k);
     const tail = turn.slice(replyStart - start);
     const before = turn.slice(0, replyStart - start);
@@ -220,7 +238,8 @@ export function groupEntries(
     );
     const replies = tail.filter((i) => isReplyText(entries[i]));
     const hasReply = replies.length > 0;
-    const endsOnOutgoing = tail.length > 0 && !hasReply;
+    const endsOnOutgoing =
+      !hasReply && tail.some((i) => isOutgoing(entries[i]));
     const cutByResult = end < entries.length;
     const inFlight = sending && (end === entries.length || start > lastUser);
     const fold = hasReply

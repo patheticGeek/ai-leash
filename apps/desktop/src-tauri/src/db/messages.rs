@@ -422,11 +422,18 @@ pub fn consecutive_agent_messages(db: &Db, conversation_id: &str) -> usize {
 /// assistant row rather than a specific message id since that's all the
 /// frontend's timer is keyed to as well (see `messagesToEntries`/`ChatPanel`
 /// scanning `entries` backward for the latest assistant text entry).
+///
+/// Only a row after the latest `turn_start` (a turn the agent started on its
+/// own, `acp::events::push_turn_start`): such a turn that wrote no reply
+/// mustn't overwrite the time of the turn before it.
 pub fn set_message_duration(db: &Db, conversation_id: &str, seconds: i64) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
         "UPDATE messages SET duration_seconds = ?1 WHERE id = (
-            SELECT id FROM messages WHERE conversation_id = ?2 AND role = 'assistant' ORDER BY id DESC LIMIT 1
+            SELECT id FROM messages WHERE conversation_id = ?2 AND role = 'assistant'
+              AND id > COALESCE((SELECT MAX(id) FROM messages
+                                 WHERE conversation_id = ?2 AND role = 'turn_start'), 0)
+            ORDER BY id DESC LIMIT 1
         )",
         params![seconds, conversation_id],
     );
@@ -845,6 +852,31 @@ mod tests {
         assert_eq!(loaded[1].duration_seconds, None);
         assert_eq!(loaded[3].content, "second reply");
         assert_eq!(loaded[3].duration_seconds, Some(42));
+    }
+
+    #[test]
+    fn set_message_duration_skips_a_turn_before_the_latest_turn_start() {
+        let db = temp_db();
+        let row = |role: &str, content: &str| ChatMessage {
+            role: role.into(),
+            content: content.into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        save_message(&db, "/proj", "/proj", &row("user", "go"));
+        save_message(&db, "/proj", "/proj", &row("assistant", "started"));
+        set_message_duration(&db, "/proj", 2);
+        // A turn the agent started on its own that wrote no reply: its time
+        // has no row of its own to go on, and mustn't land on "started".
+        save_message(&db, "/proj", "/proj", &row("turn_start", ""));
+        set_message_duration(&db, "/proj", 9);
+        assert_eq!(load_messages(&db, "/proj")[1].duration_seconds, Some(2));
+        // One that did reply gets it on that reply.
+        save_message(&db, "/proj", "/proj", &row("assistant", "it finished"));
+        set_message_duration(&db, "/proj", 1);
+        let loaded = load_messages(&db, "/proj");
+        assert_eq!(loaded[1].duration_seconds, Some(2));
+        assert_eq!(loaded[3].duration_seconds, Some(1));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PanelEntry } from "../chatStreams";
 
 // Once a turn finishes, its elapsed time is frozen here (keyed by the
@@ -23,6 +23,10 @@ export function useTurnDurations(
   // a sub-agent's `endedAt`): a chat paused while hidden only sees `sending`
   // go false once it's shown again, which may be long after.
   endedAtMs: number | null = null,
+  // When the most recent turn started, kept after it ended
+  // (`GeneratingState.lastStartedAtMs`): times a turn whose start this hook
+  // never saw, because it started and ended between two renders.
+  lastStartedAtMs: number | null = null,
 ): Record<number, number> {
   const [turnDurations, setTurnDurations] = useState<Record<number, number>>(
     {},
@@ -88,30 +92,78 @@ export function useTurnDurations(
     });
   }, [entries]);
 
-  useEffect(() => {
-    if (sending) return;
-    const startedAt = startedAtMsRef.current;
-    if (!startedAt) return;
-    const end =
-      endedAtMs !== null && endedAtMs >= startedAt ? endedAtMs : Date.now();
-    const seconds = Math.max(0, Math.round((end - startedAt) / 1000));
-    const index = lastAssistantReply(entriesRef.current);
-    if (index !== null) {
-      setTurnDurations((prev) => ({ ...prev, [index]: seconds }));
+  // The finished turn's time, until the turn's reply is in `entries` and
+  // for as long as it can still move: entries arrive a frame at a time
+  // (`chatStreams`' batcher), so when `sending` goes false the turn's last
+  // text may not be in `entries` yet, or only an earlier text of the same
+  // turn is. `index` is where the time sits so far.
+  const frozen = useRef<{ seconds: number; index: number | null } | null>(null);
+  // The start the last freeze used, so a later run (its end arriving
+  // separately) doesn't time the same turn again.
+  const frozenStart = useRef<number | null>(null);
+  const wasSending = useRef(false);
+
+  const place = useCallback((list: readonly PanelEntry[]) => {
+    const turn = frozen.current;
+    if (!turn) return;
+    const index = lastAssistantReply(list);
+    if (index === null) {
+      // Before the reply shows up that's just a wait; after it, a user
+      // message or a new turn came, so this turn's time stays where it is.
+      if (turn.index !== null) frozen.current = null;
+      return;
     }
+    if (index === turn.index) return;
+    const from = turn.index;
+    turn.index = index;
+    setTurnDurations((prev) => {
+      const next = { ...prev, [index]: turn.seconds };
+      if (from !== null) delete next[from];
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    place(entries);
+  }, [entries, place]);
+
+  useEffect(() => {
+    const ended = wasSending.current && !sending;
+    wasSending.current = sending;
+    if (sending) {
+      frozen.current = null;
+      return;
+    }
+    // A turn this hook never saw running is timed from the generating
+    // state's last start. Without having seen `sending` go false, a turn
+    // only counts as over once its end is known and comes after its start:
+    // a turn that just started has the previous turn's end, or none.
+    const startedAt = startedAtMsRef.current ?? lastStartedAtMs;
+    if (startedAt === null || startedAt === frozenStart.current) return;
+    const knownEnd = endedAtMs !== null && endedAtMs >= startedAt;
+    if (!ended && !knownEnd) return;
+    const end = knownEnd ? endedAtMs : Date.now();
+    frozen.current = {
+      seconds: Math.max(0, Math.round((end - startedAt) / 1000)),
+      index: null,
+    };
+    frozenStart.current = startedAt;
     startedAtMsRef.current = null;
-  }, [sending, endedAtMs]);
+    place(entriesRef.current);
+  }, [sending, endedAtMs, lastStartedAtMs, place]);
 
   return turnDurations;
 }
 
 // The index of the current turn's assistant reply: the last assistant text
-// entry, unless a user message comes after it (the turn has no reply yet).
+// entry, unless a user message or a turn the agent started on its own
+// (`turn_start`) comes after it (the turn has no reply yet).
 function lastAssistantReply(list: readonly PanelEntry[]): number | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     if (e.kind === "text" && e.role === "assistant") return i;
     if (e.kind === "text" && e.role === "user") return null;
+    if (e.kind === "turn_start") return null;
   }
   return null;
 }

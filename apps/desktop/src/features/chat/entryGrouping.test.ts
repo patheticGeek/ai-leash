@@ -241,3 +241,56 @@ describe("visibleFinalChunks", () => {
     expect([...visibleFinalChunks(entries, true)]).toEqual([1]);
   });
 });
+
+describe("a turn the agent started on its own", () => {
+  const turnStart = (): PanelEntry => ({ kind: "turn_start", time: 0 });
+  const status = (): PanelEntry => ({ kind: "status", content: "done" });
+
+  it("folds apart from the turn before, each with its own reply", () => {
+    // you · [run in background] started · "Background task completed" ·
+    // (Claude's own) [read] it finished: the status comes before the turn
+    // it starts, and stays on show under the reply before it.
+    const entries = [
+      user(),
+      tool(),
+      reply("started"),
+      status(),
+      turnStart(),
+      tool(),
+      reply("it finished"),
+    ];
+    expect(groupEntries(entries, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: 2 },
+      { kind: "single", index: 2 },
+      { kind: "activitygroup", indices: [3] },
+      { kind: "single", index: 4 },
+      { kind: "work", indices: [5], replyIndex: 6 },
+      { kind: "single", index: 6 },
+    ]);
+    // the first turn's reply keeps its footer
+    expect([...visibleFinalChunks(entries, false)].sort()).toEqual([2, 6]);
+  });
+
+  it("folds statuses after work with no reply into the work", () => {
+    const entries = [user(), tool(), status(), turnStart(), reply("hi")];
+    expect(groupEntries(entries, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1, 2], replyIndex: null },
+      { kind: "single", index: 3 },
+      { kind: "single", index: 4 },
+    ]);
+  });
+
+  it("closes the turn before while it runs", () => {
+    const entries = [user(), tool(), reply("started"), turnStart(), status()];
+    expect(groupEntries(entries, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: 2 },
+      { kind: "single", index: 2 },
+      { kind: "single", index: 3 },
+      { kind: "activitygroup", indices: [4] },
+    ]);
+    expect([...visibleFinalChunks(entries, true)]).toEqual([2]);
+  });
+});

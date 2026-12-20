@@ -206,6 +206,31 @@ fn push_status(app: &AppHandle, session_id: &str, current: &CurrentSegment, text
     let _ = app.emit(&format!("chat://{session_id}/status"), text);
 }
 
+/// The agent started a turn of its own, with no prompt open (Claude Code
+/// picking up a background task it was waiting on): a `turn_start` row,
+/// never sent to a model as history (`chat::history`), so the transcript
+/// shows that turn apart from the one before it, live
+/// (`chat://{session_id}/turn_start`) and after a reload, and its duration
+/// lands on its own reply (`db::set_message_duration`).
+pub(super) fn push_turn_start(app: &AppHandle, session_id: &str, current: &CurrentSegment) {
+    close_segment(app, session_id, current);
+    let state = app.state::<AppState>();
+    if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
+        db::save_message(
+            &state.db,
+            session_id,
+            &root.project_root.to_string_lossy(),
+            &ChatMessage {
+                role: "turn_start".into(),
+                content: String::new(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+    }
+    let _ = app.emit(&format!("chat://{session_id}/turn_start"), ());
+}
+
 /// Adds an image the agent sent to the open assistant run (starting one if
 /// need be), staged as an attachment (`super::attachments::stage_agent_image`)
 /// and saved on the run's row; the frontend gets it on

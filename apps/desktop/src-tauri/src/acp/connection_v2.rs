@@ -34,8 +34,8 @@ use super::discovery::{
 };
 use super::elicitation::{bridge_acp_elicitation_v2, cancel_pending_elicitations};
 use super::events::{
-    debug_json, emit_acp_debug, handle_session_update_v2, CurrentSegment, SharedMapper,
-    SuppressReplay,
+    debug_json, emit_acp_debug, handle_session_update_v2, push_turn_start, CurrentSegment,
+    SharedMapper, SuppressReplay,
 };
 use super::extension;
 use super::mapping::same_shape;
@@ -523,6 +523,7 @@ pub(super) async fn drive(
                     },
                     signal = state_rx.recv() => match signal {
                         Some(StateSignal::Active) => {
+                            push_turn_start(&app, &session_id, &current_segment);
                             begin_turn(&app, &session_id, &current_segment, &mapper);
                             let cancel_notify = Arc::new(Notify::new());
                             set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));

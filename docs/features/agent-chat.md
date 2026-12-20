@@ -738,8 +738,10 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   up a background command or agent that finishes after the turn that
   started it, and reports that as a `running` state. The app runs it as a
   turn of its own, like a prompt's: the chat shows the agent working,
-  **Stop** cancels it, it gets a **Worked for** time, and it ends on the
-  next idle. A message you send meanwhile goes to the agent once it ends.
+  **Stop** cancels it, and it ends on the next idle. A message you send
+  meanwhile goes to the agent once it ends. A `turn_start` row (not shown)
+  marks where it began, so once finished it folds apart from the turn
+  before, with its own **Worked for** time, after a reload too.
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1

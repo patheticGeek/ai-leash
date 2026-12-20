@@ -234,6 +234,7 @@ export default function ChatPanel({
     sending,
     generatingState.startedAtMs,
     turnEndedAt,
+    generatingState.lastStartedAtMs,
   );
   const replyStartedAt = sending ? generatingState.startedAtMs : null;
 
