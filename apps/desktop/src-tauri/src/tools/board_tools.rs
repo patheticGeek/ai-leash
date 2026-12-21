@@ -131,7 +131,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "list_chats",
-            "description": "List chats you can message with send_message: their handles, titles, project when it isn't yours, and what to pass as `to`. Lists one scope at a time: your current project's chats by default (without a project: the other chats without one).",
+            "description": "List chats you can message with send_message: their handles, titles, project when it isn't yours, and what to pass as `to`. Lists one scope at a time: your current project's chats by default (without a project: the other chats without one). To link a chat in a reply, write @chat:<handle> as plain text, not in backticks: the app shows it as a chip.",
             "parameters": {
                 "type": "object",
                 "properties": {

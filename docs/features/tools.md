@@ -122,7 +122,8 @@ The same chats can read another chat with `read_chat`. It takes `chat`,
 which names a chat the same way `send_message`'s `to` does. It returns a
 header with the chat's title, kind (project, task, side or plain chat),
 project, its task's number, title and status if it has one, and its last
-activity, plus a line saying when it's mid-turn. Then comes the
+activity, plus a line saying when it's mid-turn and one telling the agent
+to link the chat in a reply as `@chat:<handle>`, which shows as a chip. Then comes the
 transcript: your messages, the agent's, and messages and notes from other
 chats, with each tool call cut to one line (its name and a short summary
 of its input). Tool outputs and thinking are left out, and so are the

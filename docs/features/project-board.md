@@ -252,14 +252,17 @@ Each line gives the chat's handle, what it is (the project chat, Task 12's
 chat, a side chat, a chat), its title, and what to pass as `to`. A chat in
 another project, or without one when the caller has a project, also names
 where it is (`in project "name"`, `(no project)`), and its `to` is always
-its handle. A message across projects says so too: the receiver reads
+its handle. The tool's description tells the agent to link a chat in a
+reply as `@chat:<handle>`, plain text rather than code, which the app
+shows as a chip. A message across projects says so too: the receiver reads
 **Message from Task 3 (title) in project "name"**, and the reply address it
 is given is the sender's handle, which works from its side.
 
 `read_chat` reads another chat's transcript. Its `chat` takes anything
 `to` takes and resolves it the same way (`messaging::recipient`), so a
 chat in another project is read by its handle. It returns a header (title,
-kind, project, task status, last activity, whether it's mid-turn, and the
+a line saying to link it in a reply as `@chat:<handle>`, written as plain
+text so the app shows a chip, kind, project, task status, last activity, whether it's mid-turn, and the
 `to` to message it by) and then the transcript from `db::load_messages`:
 user messages without their mentions trailer, the agent's text, messages
 and notes from other chats, and one line per tool call. Tool outputs and

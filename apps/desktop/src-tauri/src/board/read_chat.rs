@@ -7,8 +7,8 @@
 //! agent only learns handles from `list_chats` or from a reference the user
 //! dropped in.
 //!
-//! The output is a header (title, kind, project, task status, last
-//! activity) and then the transcript: user and agent messages and notes
+//! The output is a header (title, how to link it in a reply, kind,
+//! project, task status, last activity) and then the transcript: user and agent messages and notes
 //! from other chats, with each tool call summarised to one line. Tool
 //! outputs, thinking and status rows are left out, and a user message's
 //! mentions trailer is stripped (`mentions::strip_trailer`). The header
@@ -79,6 +79,9 @@ fn read(db: &Db, from: &str, chat: &str, page: Page) -> Result<String, String> {
         "Chat `{handle}`: \"{}\"\n",
         row.title.as_deref().unwrap_or("Untitled")
     );
+    out.push_str(&format!(
+        "Link it in a reply as @chat:{handle} (plain text, shown as a chip).\n"
+    ));
     out.push_str(&format!("Kind: {}\n", kind(db, &row, &viewer_root)));
     out.push_str(&format!(
         "Project: {}\n",
@@ -410,7 +413,7 @@ mod tests {
     fn it_shows_a_header_and_the_transcript_without_tool_output() {
         let (db, project_chat) = board();
         let text = read_as(&db, &project_chat, "aaaaaaaa", page(1, 2000)).unwrap();
-        assert!(text.starts_with("Chat `aaaaaaaa`: \"Notes\"\nKind: plain chat\nProject: \"proj\" (/proj)\nLast activity: "), "{text}");
+        assert!(text.starts_with("Chat `aaaaaaaa`: \"Notes\"\nLink it in a reply as @chat:aaaaaaaa (plain text, shown as a chip).\nKind: plain chat\nProject: \"proj\" (/proj)\nLast activity: "), "{text}");
         assert!(text.contains(", just now\n"), "{text}");
         let transcript = text.split_once("\nTranscript:\n").unwrap().1;
         assert_eq!(
@@ -487,7 +490,7 @@ mod tests {
         let text = read_as(&db, &project_chat, "5ab5ab5a", page(1, 2000)).unwrap();
         assert!(
             text.starts_with(
-                "Chat `5ab5ab5a`: \"Check the tests\"\nKind: sub-agent of the chat \"Notes\"\n"
+                "Chat `5ab5ab5a`: \"Check the tests\"\nLink it in a reply as @chat:5ab5ab5a (plain text, shown as a chip).\nKind: sub-agent of the chat \"Notes\"\n"
             ),
             "{text}"
         );
