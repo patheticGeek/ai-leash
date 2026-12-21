@@ -429,7 +429,8 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - The sidebar's quota cards (`UsageSidebarCards`) sit in Settings' own
   `SideNavSection`, just above Settings, so they take the list's spacing
   rather than a gap of their own:
-  small outlined `Card`s side by side, stretched to the tallest card's
+  small outlined `Card`s side by side, each at most half the row so a
+  lone card doesn't span the sidebar, stretched to the tallest card's
   height, each only the agent's name (supporting, secondary, one line) and
   a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made
   thin) per primary meter. No times, labels or percentages on the card.

@@ -3,6 +3,7 @@ import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { usePreference } from "@/data/preferences";
@@ -19,7 +20,13 @@ import { useAgentName } from "./useAgentName";
 
 const styles = stylex.create({
   // Equal shares of the row, however long an agent's name is.
-  slot: { minWidth: 0, flexBasis: 0 },
+  // At most half the row (less half the gap), so a lone card doesn't
+  // stretch the sidebar's full width.
+  slot: {
+    minWidth: 0,
+    flexBasis: 0,
+    maxWidth: `calc(50% - ${spacingVars["--spacing-2"]} / 2)`,
+  },
   // Wide enough for a meter's row on one line: name, bar, figure, reset.
   card: { width: "20rem" },
 });
