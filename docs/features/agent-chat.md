@@ -1408,8 +1408,12 @@ agent's, and a small **Quote** button floats above the selection (below it
 when there's no room above). Click it, or press **R**, to put the selection
 in the message box as a Markdown quote: `> ` before every line (a blank line
 becomes `>`), then an empty line, with the caret under it ready for your
-reply. It goes in at the box's caret, on a new line if the text before the
-caret doesn't end in one, and the selection is cleared. The quote is the
+reply. It goes in at the box's caret as its own paragraph: one empty line
+before it (unless it's at the very start of the box) and one after it,
+counting the newlines already there, so a caret in the middle of a line
+splits that line around the quote and an existing blank line isn't doubled.
+The caret lands at the start of whatever follows the quote, and the
+selection is cleared. The quote is the
 selection's plain text (`Selection.toString()`, trailing whitespace
 trimmed, and the zero-width spaces code and shell output blocks pad empty
 lines with dropped), not a Markdown copy of the formatting. A selection
