@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { terminalExitContent, terminalExitLabel } from "./terminalExit";
+import { terminalExitContent, terminalExitLabel } from "./terminalExitText";
 
 describe("a terminal's exit line", () => {
   it("says how it ended", () => {

@@ -2,7 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { SquareTerminal } from "lucide-react";
 import type { PanelEntry } from "../../chatStreams";
 import MessageLine from "./MessageLine";
-import { terminalExitContent, terminalExitLabel } from "./terminalExit";
+import { terminalExitContent, terminalExitLabel } from "./terminalExitText";
 
 function argString(args: unknown, key: string): string | undefined {
   if (args && typeof args === "object" && !Array.isArray(args)) {
