@@ -409,9 +409,11 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   colours (accent, warning from 75%, error from 90%), and one short
   figure: the context percentage, else the tokens in context. Its
   `HoverCard` has only the context numbers and bar. It never shows spend:
-  a chat's spend is on its sidebar row's hover card (**Cost**, then
-  **Side chats** and **Sub-agents**, each a `MetadataListItem` line,
-  every unit on its own).
+  a chat's spend is on its sidebar row's hover card (a small supporting
+  **Cost** title over its own `MetadataList` of **Chat**, **Sub-agents**
+  and **Side chats**, parts that don't overlap, every unit on its own).
+  In the Sub agents tab a row's time sits beside its title and its spend
+  starts the second line, never both packed into the end content.
 
 ### Quota and spend
 

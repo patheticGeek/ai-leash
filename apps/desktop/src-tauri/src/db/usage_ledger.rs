@@ -23,12 +23,16 @@
 //! Rows outlive their chat. Each keeps its links as they were when it was
 //! recorded — the project, the board task (the chat's, or the task chat
 //! that owns it, for a sub-agent or side chat), the conversation that owns
-//! it (a sub-agent's parent) and the agent (`backend_id`, the registry id) —
+//! it (a sub-agent's or side chat's main chat), what it was to that owner
+//! (`conversation_role`: `sub-agent` or `side`) and the agent (`backend_id`,
+//! the registry id) —
 //! so the spend of a period or a project stays whole after its chats are
 //! cleared or deleted (Settings > Usage, `usage_report`). Clearing or
 //! deleting a chat only marks its rows `detached_at`: a chat's own figures
 //! (`turn_reports`, `owner_usage`) count only its rows that aren't
-//! detached, so a cleared chat starts again from nothing.
+//! detached, so a cleared chat starts again from nothing. A side chat
+//! deleted on its own is the exception: its rows stay attached, so its
+//! main chat's cost keeps what it spent (`delete_conversation`).
 
 use super::{now, Db};
 use crate::chat::usage::{TokenCounts, TurnReport, UsageAmount, UsageTotals};
@@ -65,7 +69,8 @@ pub(super) const SCHEMA: &str = "
         task_id TEXT,
         owner_conversation_id TEXT,
         backend_id TEXT,
-        detached_at INTEGER
+        detached_at INTEGER,
+        conversation_role TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_usage_ledger_conversation
         ON usage_ledger(conversation_id, turn_id);
@@ -116,6 +121,8 @@ struct Links {
     project_id: Option<String>,
     task_id: Option<String>,
     owner_conversation_id: Option<String>,
+    // "sub-agent" or "side" for a conversation another one owns.
+    conversation_role: Option<String>,
 }
 
 /// `conversation_id`'s links now: its project and task, or the nearest
@@ -135,13 +142,15 @@ fn links(conn: &Connection, conversation_id: &str) -> Links {
               WHERE c.project_id IS NOT NULL ORDER BY up.depth LIMIT 1),
              (SELECT t.id FROM up JOIN tasks t ON t.conversation_id = up.id
               ORDER BY up.depth LIMIT 1),
-             (SELECT owner_conversation_id FROM conversations WHERE id = ?1)",
+             (SELECT owner_conversation_id FROM conversations WHERE id = ?1),
+             (SELECT role FROM conversations WHERE id = ?1)",
         params![conversation_id],
         |r| {
             Ok(Links {
                 project_id: r.get(0)?,
                 task_id: r.get(1)?,
                 owner_conversation_id: r.get(2)?,
+                conversation_role: r.get(3)?,
             })
         },
     )
@@ -168,6 +177,18 @@ pub(super) fn backfill_links(conn: &Connection) {
     }
 }
 
+/// Fills `conversation_role` on rows recorded before it existed (v19), from
+/// the conversations still there; a row whose conversation is gone was
+/// detached with it, so it no longer counts for an owner either way.
+pub(super) fn backfill_roles(conn: &Connection) {
+    let _ = conn.execute(
+        "UPDATE usage_ledger SET conversation_role =
+             (SELECT role FROM conversations c WHERE c.id = usage_ledger.conversation_id)
+         WHERE conversation_role IS NULL",
+        [],
+    );
+}
+
 fn insert(conn: &Connection, conversation_id: &str, turn_id: Option<i64>, row: &LedgerRow) {
     let t = &row.tokens;
     let l = links(conn, conversation_id);
@@ -178,9 +199,10 @@ fn insert(conn: &Connection, conversation_id: &str, turn_id: Option<i64>, row: &
             cache_write_tokens, cost_amount, cost_unit, premium_requests,
             ai_credits, duration_ms, ttft_ms, permission_denials, compactions,
             details, created_at, project_id, task_id, owner_conversation_id,
-            backend_id
+            backend_id, conversation_role
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                   ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
+                   ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26,
+                   ?27)",
         params![
             conversation_id,
             turn_id,
@@ -208,6 +230,7 @@ fn insert(conn: &Connection, conversation_id: &str, turn_id: Option<i64>, row: &
             l.task_id,
             l.owner_conversation_id,
             row.backend_id,
+            l.conversation_role,
         ],
     );
 }
@@ -370,25 +393,24 @@ fn totals_where(conn: &Connection, filter: &str, param: &str) -> Option<UsageTot
 }
 
 /// The rows of `owner_id`'s sub-agents: recorded with it as their owner, by
-/// a conversation that is a sub-agent (not a side chat).
-const SUB_AGENT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_id IN
-    (SELECT id FROM conversations WHERE role = 'sub-agent')";
-const SIDE_CHAT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_id IN
-    (SELECT id FROM conversations WHERE role = 'side')";
+/// a conversation that was a sub-agent; then its side chats', likewise. The
+/// role is the row's own, so a side chat deleted since still counts.
+const SUB_AGENT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_role = 'sub-agent'";
+const SIDE_CHAT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_role = 'side'";
 
-/// A chat's usage with its sub-agents' (`get_owner_usage`): its own totals
-/// with its side chats', each sub-agent's, and theirs added up, per unit.
-/// Side chats' totals are kept apart too, so a client can split them out.
+/// A chat's usage with its side chats' and sub-agents' (`get_owner_usage`):
+/// its own totals, its side chats' added up, each sub-agent's, and theirs
+/// added up, per unit; three parts that don't overlap.
 /// Only rows that aren't detached, as for the chat's own figures.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerUsage {
-    /// The chat's own rows and its side chats'.
+    /// The chat's own rows alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub own: Option<UsageTotals>,
-    /// Its side chats' rows alone (already in `own`).
+    /// Its side chats' rows, added up.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub side_chats: Option<UsageTotals>,
@@ -404,7 +426,8 @@ pub fn owner_usage(db: &Db, owner_id: &str) -> OwnerUsage {
     let ids: Vec<String> = conn
         .prepare(&format!(
             "SELECT DISTINCT conversation_id FROM usage_ledger
-             WHERE {SUB_AGENT_ROWS} AND scope = 'turn_total' AND detached_at IS NULL"
+             WHERE {SUB_AGENT_ROWS} AND scope = 'turn_total' AND detached_at IS NULL
+               AND conversation_id IN (SELECT id FROM conversations)"
         ))
         .and_then(|mut stmt| {
             stmt.query_map(params![owner_id], |r| r.get(0))?
@@ -412,11 +435,7 @@ pub fn owner_usage(db: &Db, owner_id: &str) -> OwnerUsage {
         })
         .unwrap_or_default();
     OwnerUsage {
-        own: totals_where(
-            &conn,
-            &format!("(conversation_id = ?1 OR ({SIDE_CHAT_ROWS}))"),
-            owner_id,
-        ),
+        own: totals_where(&conn, "conversation_id = ?1", owner_id),
         side_chats: totals_where(&conn, SIDE_CHAT_ROWS, owner_id),
         sub_agents: ids
             .into_iter()
@@ -436,6 +455,16 @@ pub(super) fn detach_conversation_ledger(conn: &Connection, conversation_id: &st
         "UPDATE usage_ledger SET detached_at = ?2
          WHERE conversation_id = ?1 AND detached_at IS NULL",
         params![conversation_id, now()],
+    );
+}
+
+/// The owner was deleted: rows recorded with it as their owner stop
+/// counting as its too (they stay for the period and project totals).
+pub(super) fn detach_owned_ledger(conn: &Connection, owner_id: &str) {
+    let _ = conn.execute(
+        "UPDATE usage_ledger SET detached_at = ?2
+         WHERE owner_conversation_id = ?1 AND detached_at IS NULL",
+        params![owner_id, now()],
     );
 }
 
@@ -655,13 +684,13 @@ mod tests {
             close_ledger_turn(&db, id, Some(&total(1, cost, premium)));
         }
         let usage = owner_usage(&db, "c");
-        // the side chat counts as the chat's own, and stays apart too
+        // the side chat counts apart from the chat's own
         let own = usage.own.as_ref().unwrap();
-        assert_eq!(own.turns, 2);
+        assert_eq!(own.turns, 1);
         assert_eq!(
             own.costs,
             vec![UsageAmount {
-                amount: 9.5,
+                amount: 0.5,
                 unit: "USD".into()
             }]
         );
@@ -680,15 +709,24 @@ mod tests {
                 },
             ]
         );
-        // a deleted sub-agent's rows are detached: they stop counting here
+        // a deleted sub-agent leaves the per-sub-agent list, but what it
+        // spent stays in the total
         crate::db::delete_sub_agent(&db, "s1");
         let usage = owner_usage(&db, "c");
         assert!(!usage.sub_agents.contains_key("s1"));
-        assert_eq!(usage.sub_agent_total.unwrap().turns, 1);
+        assert_eq!(usage.sub_agent_total.unwrap().turns, 2);
+        // a side chat deleted on its own still counts for its main chat
+        crate::db::delete_conversation(&db, "side");
+        let usage = owner_usage(&db, "c");
+        assert_eq!(usage.side_chats.unwrap().turns, 1);
+        assert_eq!(usage.own.unwrap().turns, 1);
+        // deleting the main chat detaches everything it owned
+        crate::db::delete_conversation(&db, "c");
+        assert_eq!(owner_usage(&db, "c"), OwnerUsage::default());
     }
 
     #[test]
-    fn a_side_chats_premium_requests_count_in_its_owners_cost_and_apart() {
+    fn a_side_chats_premium_requests_count_apart_from_its_owners() {
         // The dev app's Copilot chat: its own turns in dollars and premium
         // requests, a side chat's turn of one premium request, a sub-agent's
         // in dollars.
@@ -721,8 +759,8 @@ mod tests {
             unit: PREMIUM_REQUESTS.into(),
         };
         let own = usage.own.unwrap();
-        assert_eq!(own.turns, 3);
-        assert_eq!(own.costs, vec![usd(0.5), premium(2.0)]);
+        assert_eq!(own.turns, 2);
+        assert_eq!(own.costs, vec![usd(0.5), premium(1.0)]);
         assert_eq!(usage.side_chats.unwrap().costs, vec![premium(1.0)]);
         assert_eq!(usage.sub_agent_total.unwrap().costs, vec![usd(0.25)]);
         assert!(!usage.sub_agents.contains_key("side"));

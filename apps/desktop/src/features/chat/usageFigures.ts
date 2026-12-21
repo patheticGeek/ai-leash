@@ -67,20 +67,19 @@ export function spendFigures(totals: UsageTotals | null): string[] {
     .map(formatAmount);
 }
 
-// A chat's spend for its sidebar hover card (`db::owner_usage`): **Cost**,
-// the chat's own with its side chats' included, then what its side chats
-// and its sub-agents spent, each on a line of its own so the side chats'
-// share can be told apart. "" for a line with nothing reported.
+// A chat's spend for its sidebar hover card's Cost section
+// (`db::owner_usage`): the chat's own, its sub-agents' and its side chats',
+// three parts that don't overlap. "" for a line with nothing reported.
 export function ownerSpendLines(usage: OwnerUsage | null): {
-  cost: string;
-  sideChats: string;
+  chat: string;
   subAgents: string;
+  sideChats: string;
 } {
   const line = (totals: UsageTotals | null | undefined) =>
     spendFigures(totals ?? null).join(" · ");
   return {
-    cost: line(usage?.own),
-    sideChats: line(usage?.sideChats),
+    chat: line(usage?.own),
     subAgents: line(usage?.subAgentTotal),
+    sideChats: line(usage?.sideChats),
   };
 }

@@ -557,10 +557,11 @@ function ConversationHoverCard({
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
   const runningUnder = useRunningUnder(conversation.id);
-  // Read while the card is open: the chat's spend (its side chats
-  // included), then its side chats' and its sub-agents' on lines of their
-  // own, each unit apart; nothing until reported.
+  // Read while the card is open: a small "Cost" title over the chat's own
+  // spend, its sub-agents' and its side chats', each unit apart; a line only
+  // once something was reported for it, the section only with one.
   const spend = ownerSpendLines(useOwnerUsage(conversation.id));
+  const hasSpend = !!(spend.chat || spend.subAgents || spend.sideChats);
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
@@ -605,22 +606,31 @@ function ConversationHoverCard({
             <Text>{formatDateTime(conversation.lastReplyAt * 1000)}</Text>
           </MetadataListItem>
         )}
-        {spend.cost && (
-          <MetadataListItem label="Cost">
-            <Text hasTabularNumbers>{spend.cost}</Text>
-          </MetadataListItem>
-        )}
-        {spend.sideChats && (
-          <MetadataListItem label="Side chats">
-            <Text hasTabularNumbers>{spend.sideChats}</Text>
-          </MetadataListItem>
-        )}
-        {spend.subAgents && (
-          <MetadataListItem label="Sub-agents">
-            <Text hasTabularNumbers>{spend.subAgents}</Text>
-          </MetadataListItem>
-        )}
       </MetadataList>
+      {hasSpend && (
+        <VStack gap={1.5}>
+          <Text type="supporting" color="secondary" weight="medium">
+            Cost
+          </Text>
+          <MetadataList>
+            {spend.chat && (
+              <MetadataListItem label="Chat">
+                <Text hasTabularNumbers>{spend.chat}</Text>
+              </MetadataListItem>
+            )}
+            {spend.subAgents && (
+              <MetadataListItem label="Sub-agents">
+                <Text hasTabularNumbers>{spend.subAgents}</Text>
+              </MetadataListItem>
+            )}
+            {spend.sideChats && (
+              <MetadataListItem label="Side chats">
+                <Text hasTabularNumbers>{spend.sideChats}</Text>
+              </MetadataListItem>
+            )}
+          </MetadataList>
+        </VStack>
+      )}
       {conversation.taskId && conversation.projectRoot && (
         <HoverCardTask
           projectRoot={conversation.projectRoot}

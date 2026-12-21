@@ -1906,14 +1906,19 @@ for its own calls (a sub-agent's model counts toward it), which the
 breakdown groups by; an agent without our ledger records leaves it empty.
 
 `get_owner_usage` adds up a chat with its side chats and sub-agents
-(`db::owner_usage`): the chat's own totals, which include its side chats'
-(rows recorded with the chat as their owner by a `role = 'side'`
-conversation), the side chats' alone (`sideChats`), each sub-agent's by its conversation id,
+(`db::owner_usage`), in parts that don't overlap: the chat's own totals
+(`own`), its side chats' (`sideChats`: rows recorded with the chat as their
+owner by a `role = 'side'` conversation), each sub-agent's by its conversation id,
 and the sub-agents' added up — rows recorded with the chat as their owner
-by a sub-agent conversation. Like the chat's own figures it counts only
-rows that aren't detached. The Sub agents tab shows each sub-agent's, the
-sidebar's chat hover card the chat's own (side chats included), its side
-chats' and its sub-agents' total ([ui-shell.md](ui-shell.md)). A turn's end
+by a sub-agent conversation. Which of the two a row came from is kept on
+the row (`conversation_role`, migration v19), not looked up from the
+conversation, and deleting a side chat or a sub-agent on its own leaves its
+rows attached, so its spend stays in its main chat's figures (a deleted
+sub-agent leaves the per-sub-agent list, not the total); deleting
+the main chat detaches every row it owned. Like the chat's own figures it
+counts only rows that aren't detached. The Sub agents tab shows each sub-agent's, the
+sidebar's chat hover card, under **Cost**, the chat's own, its sub-agents'
+total and its side chats' total ([ui-shell.md](ui-shell.md)). A turn's end
 (a side chat's or sub-agent's too), clearing or deleting a chat and deleting
 a sub-agent send `usage://changed`. One listener for the whole app
 (`useUsageListener`) marks those views (and Settings > Usage) out of date,

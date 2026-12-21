@@ -91,16 +91,15 @@ describe("spendFigures", () => {
 
 describe("ownerSpendLines", () => {
   // A Copilot chat of the dev app's: its own turns ($ and 2 premium
-  // requests), a side chat's turn (1 premium request, which `own` includes)
-  // and a sub-agent's.
+  // requests), a side chat's turn (1 premium request) and a sub-agent's.
   const usage: OwnerUsage = {
     own: {
       tokens: {},
       costs: [
         { amount: 0.0065, unit: "USD" },
-        { amount: 3, unit: "premium_requests" },
+        { amount: 2, unit: "premium_requests" },
       ],
-      turns: 6,
+      turns: 5,
     },
     sideChats: {
       tokens: {},
@@ -117,11 +116,11 @@ describe("ownerSpendLines", () => {
     },
   };
 
-  it("shows the side chats' spend apart, as well as in Cost", () => {
+  it("shows the chat's, its sub-agents' and its side chats' spend apart", () => {
     expect(ownerSpendLines(usage)).toEqual({
-      cost: "$0.0065 · 3 premium requests",
-      sideChats: "1 premium request",
+      chat: "$0.0065 · 2 premium requests",
       subAgents: "$0.11",
+      sideChats: "1 premium request",
     });
   });
 
@@ -130,9 +129,9 @@ describe("ownerSpendLines", () => {
       sideChats: "",
     });
     expect(ownerSpendLines(null)).toEqual({
-      cost: "",
-      sideChats: "",
+      chat: "",
       subAgents: "",
+      sideChats: "",
     });
   });
 });

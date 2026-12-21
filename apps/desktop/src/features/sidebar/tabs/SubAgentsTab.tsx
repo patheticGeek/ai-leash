@@ -6,6 +6,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
+import * as stylex from "@stylexjs/stylex";
 import { Bot, ExternalLink, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type SubAgentTask, useSubAgentsQuery } from "@/data/subAgents";
@@ -19,6 +20,12 @@ import {
   PanelErrorState,
   SkeletonRows,
 } from "./PanelListState";
+
+// The title gives way to the time beside it: it shrinks and truncates,
+// the time keeps its width.
+const styles = stylex.create({
+  title: { minWidth: 0, flexShrink: 1 },
+});
 
 const STATUS_DOT = {
   running: { variant: "accent", label: "Running" },
@@ -98,18 +105,28 @@ function SubAgentsContent() {
             key={task.subSessionId}
             onClick={open}
             startContent={<SubAgentDot status={task.status} />}
-            label={task.description}
-            description={`${task.model}${task.effort ? ` (${task.effort})` : ""} · started ${formatTime(task.startedAt)}`}
-            endContent={
-              <HStack gap={1} vAlign="center">
-                {spend && (
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {spend}
-                  </Text>
-                )}
+            // Its title with how long it ran on the first line, its spend
+            // with its model on the second, so neither crowds the other
+            // when the title or the figures run long.
+            label={
+              <HStack gap={2} vAlign="center">
+                <Text maxLines={1} xstyle={styles.title}>
+                  {task.description}
+                </Text>
                 <Text type="supporting" color="secondary" hasTabularNumbers>
                   {duration}
                 </Text>
+              </HStack>
+            }
+            description={[
+              spend,
+              `${task.model}${task.effort ? ` (${task.effort})` : ""}`,
+              `started ${formatTime(task.startedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            endContent={
+              <HStack gap={1} vAlign="center">
                 {running ? (
                   <IconButton
                     variant="ghost"

@@ -35,6 +35,7 @@ const MIGRATIONS: &[Migration] = &[
     v16_usage_ledger,
     v17_ledger_links,
     v18_quota_snapshots,
+    v19_ledger_roles,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -517,6 +518,14 @@ fn v17_ledger_links(conn: &Connection) {
 fn v18_quota_snapshots(conn: &Connection) {
     conn.execute_batch(super::quota::SCHEMA)
         .expect("failed to create quota_snapshots");
+}
+
+/// What each ledger row's conversation was to its owner (sub-agent or side
+/// chat), kept on the row so a side chat's spend still counts for its main
+/// chat after the side chat is deleted, see `db::usage_ledger`.
+fn v19_ledger_roles(conn: &Connection) {
+    add_column_if_missing(conn, "usage_ledger", "conversation_role", "TEXT");
+    super::usage_ledger::backfill_roles(conn);
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {
