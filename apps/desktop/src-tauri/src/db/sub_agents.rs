@@ -124,6 +124,97 @@ pub fn record_sub_agent_resumed(db: &Db, id: &str) {
     );
 }
 
+/// Saves what sub-agent `id` runs on (`tools::sub_agent_tools::SavedRuntime`,
+/// as JSON), so `message_sub_agent` can continue it after the app restarts.
+pub fn save_sub_agent_runtime(db: &Db, id: &str, runtime: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE conversations SET sub_agent_runtime = ?2 WHERE id = ?1 AND role = 'sub-agent'",
+        params![id, runtime],
+    );
+}
+
+/// `save_sub_agent_runtime`'s JSON for sub-agent `id`; `None` for one spawned
+/// before AI Leash saved it.
+pub fn get_sub_agent_runtime(db: &Db, id: &str) -> Option<String> {
+    let conn = db.0.lock().unwrap();
+    conn.query_row(
+        "SELECT sub_agent_runtime FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+        params![id],
+        |row| row.get::<_, Option<String>>(0),
+    )
+    .ok()
+    .flatten()
+}
+
+/// A sub-agent `interrupt_running_sub_agents` stopped.
+#[derive(Debug, PartialEq)]
+pub struct InterruptedSubAgent {
+    pub id: String,
+    pub parent_session_id: String,
+    pub description: String,
+}
+
+/// At startup: a sub-agent still `running` was cut off when the app quit
+/// (no run outlives the process). Each is marked failed (`error`), finished
+/// when it last wrote a message rather than now, with `result(id)` as its
+/// last message, as a run that ends on an error leaves it. Returns them, so
+/// their parents can be told.
+pub fn interrupt_running_sub_agents(
+    db: &Db,
+    result: impl Fn(&str) -> String,
+) -> Vec<InterruptedSubAgent> {
+    let interrupted: Vec<(InterruptedSubAgent, String)> = {
+        let conn = db.0.lock().unwrap();
+        let rows = conn
+            .prepare(
+                "SELECT id, owner_conversation_id, title, project_root FROM conversations \
+                 WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_conversation_id IS NOT NULL",
+            )
+            .and_then(|mut stmt| {
+                stmt.query_map([], |row| {
+                    Ok((
+                        InterruptedSubAgent {
+                            id: row.get(0)?,
+                            parent_session_id: row.get(1)?,
+                            description: row
+                                .get::<_, Option<String>>(2)?
+                                .unwrap_or_else(|| "Sub-agent".into()),
+                        },
+                        row.get::<_, String>(3)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .unwrap_or_default();
+        let _ = conn.execute(
+            "UPDATE conversations SET lifecycle = 'failed', finished_at = COALESCE(
+                 (SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = conversations.id),
+                 created_at)
+             WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_conversation_id IS NOT NULL",
+            [],
+        );
+        rows
+    };
+    interrupted
+        .into_iter()
+        .map(|(sub, project_root)| {
+            super::save_message(
+                db,
+                &sub.id,
+                &project_root,
+                &crate::chat::ChatMessage {
+                    role: "assistant".into(),
+                    content: result(&sub.id),
+                    tool_calls: None,
+                    attachments: Vec::new(),
+                },
+            );
+            sub
+        })
+        .collect()
+}
+
 fn query_sub_agents(
     conn: &Connection,
     where_clause: &str,
@@ -396,6 +487,57 @@ mod tests {
             running_sub_agent_counts(&db),
             vec![("chat-a".to_string(), 2)]
         );
+    }
+
+    #[test]
+    fn saves_and_reads_back_a_sub_agents_runtime() {
+        let db = temp_db();
+        record_sub_agent_started(&db, "sub", "chat", "task", "m", None);
+        assert_eq!(get_sub_agent_runtime(&db, "sub"), None);
+        save_sub_agent_runtime(&db, "sub", r#"{"backendId":"claude-code"}"#);
+        assert_eq!(
+            get_sub_agent_runtime(&db, "sub").as_deref(),
+            Some(r#"{"backendId":"claude-code"}"#)
+        );
+        // Only sub-agents carry one.
+        save_sub_agent_runtime(&db, "chat", "{}");
+        assert_eq!(get_sub_agent_runtime(&db, "chat"), None);
+    }
+
+    #[test]
+    fn startup_marks_sub_agents_left_running_as_failed() {
+        let db = temp_db();
+        record_sub_agent_started(&db, "cut-off", "chat", "count files", "m", None);
+        push(&db, "cut-off", "user", "count the files");
+        record_sub_agent_started(&db, "finished", "chat", "other", "m", None);
+        push(&db, "finished", "assistant", "3 files");
+        record_sub_agent_finished(&db, "finished", "done");
+
+        let interrupted =
+            interrupt_running_sub_agents(&db, |id| format!("Error: {id} interrupted"));
+        assert_eq!(
+            interrupted,
+            vec![InterruptedSubAgent {
+                id: "cut-off".into(),
+                parent_session_id: "chat".into(),
+                description: "count files".into(),
+            }]
+        );
+        let meta = get_sub_agent_for_parent(&db, "chat", "cut-off").unwrap();
+        assert_eq!(meta.status, "error");
+        let messages = crate::db::load_messages(&db, "cut-off");
+        let last = messages.last().unwrap();
+        assert_eq!(
+            (last.role.as_str(), last.content.as_str()),
+            ("assistant", "Error: cut-off interrupted")
+        );
+        assert!(list_sub_agents_for_parent(&db, "chat", 50)
+            .iter()
+            .all(|s| s.finished_at.is_some()));
+        assert_eq!(running_sub_agent_counts(&db), vec![]);
+        // The finished one is left alone, and a second start finds nothing.
+        assert_eq!(crate::db::load_messages(&db, "finished").len(), 1);
+        assert_eq!(interrupt_running_sub_agents(&db, |_| String::new()), vec![]);
     }
 
     #[test]

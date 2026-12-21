@@ -27,15 +27,16 @@
 //! `MAX_AGENT_MESSAGES_IN_A_ROW` agent messages since a person last wrote
 //! in it, further ones arrive as notes until someone does.
 
-use crate::backend::registry;
+use crate::backend::{registry, Backend};
 use crate::chat::history::emit_conversation_changed;
 use crate::chat::{self, ChatMessage};
 use crate::commands;
 use crate::db::{self, ConversationSummary};
 use crate::state::{AppState, ConversationRoot};
+use crate::tools::PermissionLevel;
 use serde_json::json;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const MAX_AGENT_MESSAGES_IN_A_ROW: usize = 8;
@@ -147,6 +148,29 @@ pub(crate) fn with_pending_notes(state: &AppState, session_id: &str, prompt: Str
     }
 }
 
+/// Has `row`'s agent read `text` at the start of its next turn, if it's an
+/// ACP agent (it keeps its own history, so it gets it with its next prompt,
+/// `with_pending_notes`). A native agent reads its transcript, so there's
+/// nothing to do for one.
+pub(crate) fn note_for_acp_agent(state: &AppState, row: &ConversationSummary, text: String) {
+    if state
+        .backends
+        .lock()
+        .unwrap()
+        .is_native(&backend_id(state, row))
+    {
+        return;
+    }
+    state
+        .mailroom
+        .notes
+        .lock()
+        .unwrap()
+        .entry(row.id.clone())
+        .or_default()
+        .push(text);
+}
+
 /// Leaves `text` in `to`'s transcript as a note from `from`: shown, and seen
 /// by the agent on its next turn, without starting one.
 pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<(), String> {
@@ -209,6 +233,46 @@ fn preference_role(row: &ConversationSummary) -> &'static str {
     }
 }
 
+/// The backend `row`'s conversation answers on when Rust starts its turn
+/// (nobody sent from its chat bar): its saved agent, model, effort and mode,
+/// else Settings > Chat's defaults for its kind of chat. Also the
+/// permission level it runs at if its row has none.
+pub(crate) fn row_backend(
+    state: &AppState,
+    row: &ConversationSummary,
+) -> Result<(Arc<dyn Backend>, PermissionLevel), String> {
+    let role = preference_role(row);
+    let id = backend_id(state, row);
+    let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
+        let prefs = state.preferences.lock().unwrap();
+        (
+            prefs.default_applies_to(role, &id),
+            prefs.default_model(role).trim().to_string(),
+            prefs.default_effort(role).trim().to_string(),
+            prefs.default_agent_mode(role).trim().to_string(),
+            PermissionLevel::parse(prefs.default_permission(role)).unwrap_or_default(),
+        )
+    };
+    let model = row
+        .model
+        .as_deref()
+        .filter(|model| !model.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            (configured_applies && !configured_model.is_empty()).then_some(configured_model)
+        })
+        .unwrap_or_default();
+    let effort = row.effort.clone().or_else(|| {
+        (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
+    });
+    let agent_mode = row
+        .agent_mode
+        .clone()
+        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
+    let backend = registry::resolve(state, &id, &model, effort.as_deref(), agent_mode.as_deref())?;
+    Ok((backend, level_default))
+}
+
 /// Sends `text` to `to` from `from` and has it answer — now, or once its
 /// current turn ends.
 pub(crate) fn wake(
@@ -245,45 +309,10 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(&state, to)?;
-    let role = preference_role(&row);
-    let row_backend = backend_id(&state, &row);
-    let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
-        let prefs = state.preferences.lock().unwrap();
-        (
-            prefs.default_applies_to(role, &row_backend),
-            prefs.default_model(role).trim().to_string(),
-            prefs.default_effort(role).trim().to_string(),
-            prefs.default_agent_mode(role).trim().to_string(),
-            crate::tools::PermissionLevel::parse(prefs.default_permission(role))
-                .unwrap_or_default(),
-        )
-    };
+    let (backend, level_default) = row_backend(&state, &row)?;
     if row.permission_mode.is_none() {
         crate::tools::set_level(&state, to, level_default);
     }
-    let model = row
-        .model
-        .as_deref()
-        .filter(|model| !model.trim().is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            (configured_applies && !configured_model.is_empty()).then_some(configured_model)
-        })
-        .unwrap_or_default();
-    let effort = row.effort.clone().or_else(|| {
-        (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
-    });
-    let agent_mode = row
-        .agent_mode
-        .clone()
-        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let backend = registry::resolve(
-        &state,
-        &row_backend,
-        &model,
-        effort.as_deref(),
-        agent_mode.as_deref(),
-    )?;
     let message = ChatMessage {
         role: "user".into(),
         content: text.clone(),

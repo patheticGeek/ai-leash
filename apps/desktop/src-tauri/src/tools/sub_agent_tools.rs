@@ -5,6 +5,7 @@ use crate::db;
 use crate::provider::EFFORT_LEVELS;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use crate::tools::{level_of, map_level, set_level, PermissionLevel};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -42,7 +43,7 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
 pub(crate) fn message_sub_agent_def() -> Value {
     json!({
         "name": "message_sub_agent",
-        "description": "Continue a sub-agent you spawned that has finished: it picks up with its whole earlier context, works on your message, and its new final reply comes back to this conversation on its own, like its first result. Use it to have one refine, fix or extend what it did, instead of spawning a fresh one that would start from nothing. Not while it's still running: wait for its result first. Returns immediately.",
+        "description": "Continue a sub-agent you spawned that isn't running (finished, failed, or interrupted because the app quit while it ran — those show as error): it picks up with its whole earlier context, works on your message, and its new final reply comes back to this conversation on its own, like its first result. Use it to have one refine, fix or extend what it did, instead of spawning a fresh one that would start from nothing. Not while it's still running: wait for its result first. Returns immediately.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -57,7 +58,7 @@ pub(crate) fn message_sub_agent_def() -> Value {
 pub(crate) fn list_sub_agents_def() -> Value {
     json!({
         "name": "list_sub_agents",
-        "description": "List the sub-agents you've spawned via spawn_sub_agent (running and finished), most recent first. Use this to check progress, or to find the id to pass to read_sub_agent or message_sub_agent.",
+        "description": "List the sub-agents you've spawned via spawn_sub_agent, most recent first, each with its status: running, done, or error (it failed, or was interrupted because the app quit while it ran; message_sub_agent continues either). Use this to check progress, or to find the id to pass to read_sub_agent or message_sub_agent.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -109,6 +110,8 @@ fn requested_effort(args: &Value) -> Result<Option<String>, String> {
 /// `state.acp_agent_catalog` (see that type's doc comment).
 #[derive(Clone, Debug, PartialEq)]
 struct AcpSubAgentTarget {
+    /// Its id in the backend registry (the catalog's ids are the registry's).
+    id: String,
     label: String,
     /// Its cached mode option, which the parent's level is mapped onto.
     mode_options: Option<Value>,
@@ -188,6 +191,7 @@ fn resolve_acp_target(
     };
 
     Ok(Some(AcpSubAgentTarget {
+        id: entry.id,
         label: entry.label,
         mode_options: entry.mode_options,
         launch_command: entry.launch_command,
@@ -267,6 +271,14 @@ pub(super) fn spawn_sub_agent(
     // The parent's permission level, as a position in its own list of
     // levels, which each sub-agent maps onto its agent's (`map_level`).
     let parent_level = parent_level(state, session_id);
+    // AI Leash's own level for its sub-agents (its native tools, and an ACP
+    // agent's own permission requests at Full access): the parent's, mapped
+    // onto the three levels. A sub-agent has no chat box of its own to
+    // answer a request in, so it runs as freely as its parent, never more.
+    let sub_level = {
+        let (index, count) = parent_level;
+        PermissionLevel::ALL[map_level(index, count, PermissionLevel::ALL.len())]
+    };
     // What gets persisted/shown in the Sub Agents tab — distinct from
     // `requested_model`/`requested_effort` above (which drive the native
     // path only): an ACP-backed batch shows the agent's label (plus its
@@ -285,25 +297,49 @@ pub(super) fn spawn_sub_agent(
         }
         None => (requested_model.clone(), requested_effort.clone()),
     };
-    // What this batch's sub-agents run on.
-    let task_backend: Arc<dyn Backend> = match acp_target {
-        Some(target) => Arc::new(AcpBackend {
-            launch_command: target.launch_command,
-            model_value: target.model_value,
-            effort_value: target.effort_value,
-            mode_value: target
+    // What this batch's sub-agents run on, and the same saved on each one's
+    // row so it can be continued after a restart (`sub_agent_runtime`).
+    let (task_backend, saved): (Arc<dyn Backend>, SavedRuntime) = match acp_target {
+        Some(target) => {
+            let mode_value = target
                 .mode_options
                 .as_ref()
-                .and_then(|options| mapped_option(options, parent_level)),
-            native: parent.native().clone(),
-        }),
-        None => Arc::new(NativeBackend {
-            provider: parent.native().provider.clone(),
-            model: requested_model,
-            effort: requested_effort,
-            settings: parent.native().settings.clone(),
-        }),
+                .and_then(|options| mapped_option(options, parent_level));
+            let saved = SavedRuntime {
+                backend_id: target.id,
+                model: target.model_value.clone(),
+                effort: target.effort_value.clone(),
+                mode: mode_value.clone(),
+                permission_level: sub_level.id().to_string(),
+            };
+            let backend = Arc::new(AcpBackend {
+                launch_command: target.launch_command,
+                model_value: target.model_value,
+                effort_value: target.effort_value,
+                mode_value,
+                native: parent.native().clone(),
+            });
+            (backend, saved)
+        }
+        None => {
+            let saved = SavedRuntime {
+                backend_id: parent.native().id.clone(),
+                model: (!requested_model.is_empty()).then(|| requested_model.clone()),
+                effort: requested_effort.clone(),
+                mode: None,
+                permission_level: sub_level.id().to_string(),
+            };
+            let backend = Arc::new(NativeBackend {
+                id: parent.native().id.clone(),
+                provider: parent.native().provider.clone(),
+                model: requested_model,
+                effort: requested_effort,
+                settings: parent.native().settings.clone(),
+            });
+            (backend, saved)
+        }
     };
+    let saved = serde_json::to_string(&saved).map_err(|e| e.to_string())?;
 
     let mut specs = Vec::with_capacity(tasks.len());
     for t in tasks {
@@ -341,15 +377,7 @@ pub(super) fn spawn_sub_agent(
             }
         });
         let sub_session_id = Uuid::new_v4().to_string();
-        // AI Leash's own level for it (its native tools, and an ACP
-        // agent's own permission requests at Full access): the parent's,
-        // mapped onto the three levels. It has no chat box of its own to
-        // answer a request in, so it runs as freely as its parent, never more.
-        {
-            let (index, count) = parent_level;
-            let level = PermissionLevel::ALL[map_level(index, count, PermissionLevel::ALL.len())];
-            set_level(state, &sub_session_id, level);
-        }
+        set_level(state, &sub_session_id, sub_level);
 
         // Registered before anything else can look this id up (its first
         // message write, its first tool call's root resolution) and moved
@@ -363,6 +391,7 @@ pub(super) fn spawn_sub_agent(
             &display_model,
             display_effort.as_deref(),
         );
+        db::save_sub_agent_runtime(&state.db, &sub_session_id, &saved);
         emit_agent_lifecycle(app, &sub_session_id, session_id, "running");
         let _ = app.emit(
             &format!("chat://{session_id}/subtask_start"),
@@ -412,11 +441,149 @@ pub(super) fn spawn_sub_agent(
 
 /// What a sub-agent runs on, and the backend of the parent its results go
 /// back through — kept in `AppState::sub_agent_backends` so
-/// `message_sub_agent` continues it on the same agent and model.
+/// `message_sub_agent` continues it on the same agent and model. Look one up
+/// with `sub_agent_runtime`, which rebuilds it after a restart.
 #[derive(Clone)]
 pub(crate) struct SubAgentRuntime {
     backend: Arc<dyn Backend>,
     parent: Arc<dyn Backend>,
+}
+
+/// What a sub-agent runs on, saved as JSON on its conversation row
+/// (`conversations.sub_agent_runtime`) when it's spawned, so
+/// `sub_agent_runtime` can rebuild it after the app restarts. Its checkout
+/// isn't in here: a sub-agent always works in its parent's
+/// (`commands::get_conversation_root`), and the parent's own backend is
+/// rebuilt from the parent's row.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SavedRuntime {
+    /// Its backend's registry id: the ACP agent, or the native provider.
+    backend_id: String,
+    /// ACP: the agent's own model value; native: the model id. `None`: the
+    /// agent's default.
+    model: Option<String>,
+    /// ACP: the agent's own effort value; native: low/medium/high.
+    effort: Option<String>,
+    /// ACP: the agent's mode value the parent's level mapped to.
+    mode: Option<String>,
+    /// AI Leash's own level for it (`PermissionLevel::id`).
+    permission_level: String,
+}
+
+/// Sub-agent `id`'s runtime: the one this run made (`sub_agent_backends`),
+/// else rebuilt from what its row saved and its parent's row — the agent it
+/// ran on, with the same model, effort, mode and permission level — and
+/// cached. Errs, saying why, when it can't be rebuilt: spawned before
+/// runtimes were saved, or its agent was deleted, turned off or can't run
+/// here any more.
+pub(crate) fn sub_agent_runtime(state: &AppState, id: &str) -> Result<SubAgentRuntime, String> {
+    if let Some(runtime) = state.sub_agent_backends.lock().unwrap().get(id).cloned() {
+        return Ok(runtime);
+    }
+    let runtime = rebuild_runtime(state, id)?;
+    state
+        .sub_agent_backends
+        .lock()
+        .unwrap()
+        .insert(id.to_string(), runtime.clone());
+    Ok(runtime)
+}
+
+fn rebuild_runtime(state: &AppState, id: &str) -> Result<SubAgentRuntime, String> {
+    const RESPAWN: &str = "Read its work with read_sub_agent and spawn a new one.";
+    let saved: SavedRuntime = db::get_sub_agent_runtime(&state.db, id)
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .ok_or_else(|| {
+            format!(
+                "Sub-agent {id} was spawned before AI Leash saved what sub-agents run on, so it can't be continued after a restart. {RESPAWN}"
+            )
+        })?;
+    let backend = saved_backend(state, &saved)
+        .map_err(|why| format!("Sub-agent {id} can't be continued: {why} {RESPAWN}"))?;
+    let parent_row = db::sub_agent_parent(&state.db, id)
+        .and_then(|parent| db::get_conversation(&state.db, &parent))
+        .ok_or_else(|| format!("Sub-agent {id}'s chat no longer exists."))?;
+    let (parent, _) = crate::board::messaging::row_backend(state, &parent_row).map_err(|why| {
+        format!("Sub-agent {id} can't be continued: its chat's own agent can't run. {why}")
+    })?;
+    // Its result is added to the parent's history when it comes back; a
+    // native parent's must be whole first.
+    crate::chat::history::ensure_in_memory(state, &parent_row.id);
+    if let Some(level) = PermissionLevel::parse(&saved.permission_level) {
+        set_level(state, id, level);
+    }
+    Ok(SubAgentRuntime { backend, parent })
+}
+
+/// The backend `saved` names, through the registry as a chat's is
+/// (`registry::resolve`), so it runs on the agent's current settings.
+fn saved_backend(state: &AppState, saved: &SavedRuntime) -> Result<Arc<dyn Backend>, String> {
+    // A native sub-agent spawned with no native provider configured ran on
+    // `Registry::default_native`'s placeholder, which has no id.
+    if saved.backend_id.is_empty() {
+        return Err("it ran on a native provider that isn't in Settings > Agents.".into());
+    }
+    if state
+        .backends
+        .lock()
+        .unwrap()
+        .get(&saved.backend_id)
+        .is_none()
+    {
+        return Err(format!(
+            "the agent it ran on ({:?}) was deleted in Settings > Agents.",
+            saved.backend_id
+        ));
+    }
+    crate::backend::registry::resolve(
+        state,
+        &saved.backend_id,
+        saved.model.as_deref().unwrap_or(""),
+        saved.effort.as_deref(),
+        saved.mode.as_deref(),
+    )
+}
+
+/// What an interrupted sub-agent's run ends with: its own last message, and
+/// the result its parent is told.
+fn interrupted_result(id: &str) -> String {
+    format!(
+        "Error: Interrupted: AI Leash quit while this sub-agent was running, so this run didn't finish. message_sub_agent (id {id}) continues it with its earlier context; read_sub_agent shows what it did."
+    )
+}
+
+/// At startup, before anything can run: sub-agents still `running` were cut
+/// off when the app quit. Each is marked failed (`error`, like a run whose
+/// agent process exits mid-turn) with an "Interrupted" last message, so
+/// nothing shows it running forever and `message_sub_agent` can continue it.
+/// Its parent is told the way a finished sub-agent's result is recorded (a
+/// `sub_agent_result` in its transcript; an ACP agent also gets it with its
+/// next prompt), but no turn is started: the parent's own turn the quit cut
+/// off isn't resumed either, and nothing should launch agents at startup.
+pub(crate) fn interrupt_orphaned_sub_agents(state: &AppState) {
+    for sub in db::interrupt_running_sub_agents(&state.db, interrupted_result) {
+        let Some(parent) = db::get_conversation(&state.db, &sub.parent_session_id) else {
+            continue;
+        };
+        let result = interrupted_result(&sub.id);
+        let (_, call, output) = crate::chat::background_result_messages(
+            "sub_agent_result",
+            json!({ "sub_session_id": sub.id, "description": sub.description }),
+            &result,
+        );
+        for message in [call, output] {
+            db::save_message(&state.db, &parent.id, &parent.project_root, &message);
+        }
+        crate::board::messaging::note_for_acp_agent(
+            state,
+            &parent,
+            format!(
+                "[Sub-agent \"{}\" interrupted (id {}; message_sub_agent continues it)]\n\n{result}",
+                sub.description, sub.id
+            ),
+        );
+    }
 }
 
 /// Runs one turn of sub-agent `sub_session_id` fully detached — nothing
@@ -518,17 +685,7 @@ pub(super) fn message_sub_agent(
             "Sub-agent {given} is still running. Wait for its result, then message it."
         ));
     }
-    let runtime = state
-        .sub_agent_backends
-        .lock()
-        .unwrap()
-        .get(given)
-        .cloned()
-        .ok_or_else(|| {
-            format!(
-                "Sub-agent {given} was spawned before the app last restarted, so it can't be continued. Read its work with read_sub_agent and spawn a new one."
-            )
-        })?;
+    let runtime = sub_agent_runtime(state, given)?;
     let description = db::get_conversation(&state.db, given)
         .and_then(|c| c.title)
         .unwrap_or_else(|| "Sub-agent".into());
@@ -914,5 +1071,190 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("Claude Code"));
+    }
+
+    use crate::backend::registry::{BackendConfig, BackendKind, NativeSettings};
+
+    fn backend(id: &str, kind: BackendKind) -> BackendConfig {
+        BackendConfig {
+            id: id.into(),
+            label: id.into(),
+            enabled: true,
+            native_settings: NativeSettings::default(),
+            kind,
+            builtin: false,
+            unavailable: None,
+        }
+    }
+
+    /// An app state with an ACP agent ("claude-code") and an Ollama
+    /// connection ("ollama"), and parent chat `parent` on `parent_backend`.
+    fn restarted_state(parent_backend: &str) -> AppState {
+        let state = crate::chat::tests::test_state();
+        {
+            let mut registry = state.backends.lock().unwrap();
+            registry.backends = vec![
+                backend(
+                    "claude-code",
+                    BackendKind::Acp {
+                        launch_command: "ai-leash:acp-claude".into(),
+                    },
+                ),
+                backend(
+                    "ollama",
+                    BackendKind::Ollama {
+                        host: String::new(),
+                        model: "qwen3".into(),
+                    },
+                ),
+            ];
+            registry.default_backend_id = "claude-code".into();
+        }
+        db::set_conversation_backend(
+            &state.db,
+            "parent",
+            "/proj",
+            parent_backend,
+            None,
+            None,
+            None,
+        );
+        state
+    }
+
+    fn spawned(state: &AppState, id: &str, saved: &SavedRuntime) {
+        db::record_sub_agent_started(&state.db, id, "parent", "task", "m", None);
+        db::save_sub_agent_runtime(&state.db, id, &serde_json::to_string(saved).unwrap());
+    }
+
+    fn acp_runtime() -> SavedRuntime {
+        SavedRuntime {
+            backend_id: "claude-code".into(),
+            model: Some("opus".into()),
+            effort: Some("high".into()),
+            mode: Some("bypassPermissions".into()),
+            permission_level: "full-access".into(),
+        }
+    }
+
+    #[test]
+    fn a_saved_runtime_is_camel_case_json() {
+        let json = serde_json::to_value(acp_runtime()).unwrap();
+        assert_eq!(
+            json,
+            json!({
+                "backendId": "claude-code",
+                "model": "opus",
+                "effort": "high",
+                "mode": "bypassPermissions",
+                "permissionLevel": "full-access",
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<SavedRuntime>(json).unwrap(),
+            acp_runtime()
+        );
+    }
+
+    #[test]
+    fn a_sub_agent_is_rebuilt_from_its_row_after_a_restart() {
+        let state = restarted_state("ollama");
+        spawned(&state, "acp-sub", &acp_runtime());
+        spawned(
+            &state,
+            "native-sub",
+            &SavedRuntime {
+                backend_id: "ollama".into(),
+                model: Some("llama3.1:8b".into()),
+                effort: Some("low".into()),
+                mode: None,
+                permission_level: "auto-review".into(),
+            },
+        );
+        assert!(state.sub_agent_backends.lock().unwrap().is_empty());
+
+        let acp = sub_agent_runtime(&state, "acp-sub").unwrap();
+        assert!(acp.backend.capabilities().owns_agent_loop);
+        // Its parent is the chat's own backend, from the chat's row.
+        assert_eq!(acp.parent.native().id, "ollama");
+        assert_eq!(level_of(&state, "acp-sub"), PermissionLevel::FullAccess);
+
+        let native = sub_agent_runtime(&state, "native-sub").unwrap();
+        assert!(!native.backend.capabilities().owns_agent_loop);
+        assert_eq!(native.backend.native().id, "ollama");
+        assert_eq!(native.backend.native().model, "llama3.1:8b");
+        assert_eq!(native.backend.native().effort.as_deref(), Some("low"));
+        assert_eq!(level_of(&state, "native-sub"), PermissionLevel::AutoReview);
+
+        // Cached from then on.
+        let cache = state.sub_agent_backends.lock().unwrap();
+        assert!(cache.contains_key("acp-sub") && cache.contains_key("native-sub"));
+    }
+
+    #[test]
+    fn a_sub_agent_whose_agent_was_deleted_says_so() {
+        let state = restarted_state("ollama");
+        spawned(&state, "sub", &acp_runtime());
+        state
+            .backends
+            .lock()
+            .unwrap()
+            .backends
+            .retain(|b| b.id != "claude-code");
+        let error = sub_agent_runtime(&state, "sub").err().unwrap();
+        assert!(
+            error.contains("\"claude-code\") was deleted in Settings > Agents"),
+            "{error}"
+        );
+        assert!(state.sub_agent_backends.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_sub_agent_without_a_saved_runtime_says_why() {
+        let state = restarted_state("ollama");
+        db::record_sub_agent_started(&state.db, "old", "parent", "task", "m", None);
+        let error = sub_agent_runtime(&state, "old").err().unwrap();
+        assert!(error.contains("spawned before AI Leash saved"), "{error}");
+    }
+
+    #[test]
+    fn startup_interrupts_running_sub_agents_and_tells_the_parent() {
+        // A native parent reads the result from its transcript.
+        let state = restarted_state("ollama");
+        spawned(&state, "sub", &acp_runtime());
+        interrupt_orphaned_sub_agents(&state);
+
+        assert_eq!(
+            db::get_sub_agent_for_parent(&state.db, "parent", "sub")
+                .unwrap()
+                .status,
+            "error"
+        );
+        let parent = db::load_messages(&state.db, "parent");
+        let [call, result] = &parent[..] else {
+            panic!("expected one sub_agent_result pair, got {}", parent.len());
+        };
+        let call = &call.tool_calls.as_ref().unwrap()[0].function;
+        assert_eq!(call.name, "sub_agent_result");
+        assert_eq!(call.arguments["sub_session_id"], "sub");
+        assert_eq!(result.role, "tool");
+        assert!(result.content.starts_with("Error: Interrupted:"));
+        // No note waits for a native parent's next prompt.
+        assert_eq!(
+            crate::board::messaging::with_pending_notes(&state, "parent", "next".into()),
+            "next"
+        );
+        // And it can be continued.
+        assert!(sub_agent_runtime(&state, "sub").is_ok());
+
+        // An ACP parent also gets it with its next prompt.
+        let state = restarted_state("claude-code");
+        spawned(&state, "sub", &acp_runtime());
+        interrupt_orphaned_sub_agents(&state);
+        let prompt = crate::board::messaging::with_pending_notes(&state, "parent", "next".into());
+        assert!(
+            prompt.contains("[Sub-agent \"task\" interrupted (id sub;"),
+            "{prompt}"
+        );
     }
 }

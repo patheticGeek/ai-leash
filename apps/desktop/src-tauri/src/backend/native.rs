@@ -13,6 +13,10 @@ use tauri::{AppHandle, Manager};
 
 #[derive(Clone)]
 pub struct NativeBackend {
+    /// Its id in the backend registry (`registry::resolve`): what a native
+    /// sub-agent saves to be continued on after a restart. Empty for the
+    /// placeholder `Registry::default_native` returns with none configured.
+    pub id: String,
     pub provider: ProviderConfig,
     pub model: String,
     pub effort: Option<String>,

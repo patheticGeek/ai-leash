@@ -210,6 +210,12 @@ impl Backend for AcpBackend {
                 },
             );
 
+            // A continued sub-agent resumes its agent's saved session; if the
+            // agent rejects that, the connection drops it and closes, as a
+            // chat's does (`acp_session_restore_failed`).
+            let resuming =
+                db::get_acp_agent_session_id(&state.db, sub_session_id, &self.launch_command)
+                    .is_some();
             let sender = self.connect(app, sub_session_id);
             if let Some(value) = &self.model_value {
                 let _ = sender.send(AcpCommand::SetConfig(ConfigKind::Model, value.clone()));
@@ -243,7 +249,22 @@ impl Backend for AcpBackend {
 
             let turn_result = done_rx
                 .await
-                .map_err(|_| "ACP sub-agent connection closed before finishing.".to_string())
+                .map_err(|_| {
+                    let lost = resuming
+                        && db::get_acp_agent_session_id(
+                            &state.db,
+                            sub_session_id,
+                            &self.launch_command,
+                        )
+                        .is_none();
+                    if lost {
+                        // Like a chat's "Start new session": the next message
+                        // starts a fresh one.
+                        "The agent couldn't restore this sub-agent's earlier session, so the message wasn't run. Message it again to carry on in a new session, without its earlier context (read_sub_agent shows what it did).".to_string()
+                    } else {
+                        "ACP sub-agent connection closed before finishing.".to_string()
+                    }
+                })
                 .and_then(|r| r);
 
             // A sub-agent's connection isn't kept warm between runs the way

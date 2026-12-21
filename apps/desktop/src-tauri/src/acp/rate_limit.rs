@@ -485,6 +485,14 @@ pub fn dismiss_rate_limit_resume(app: AppHandle, state: State<'_, AppState>, ses
     publish(&app, &session_id);
 }
 
+/// Forgets a pending limit altogether: the X on a rate-limited sub-agent in
+/// its parent's running banner, for one that isn't needed any more. Its
+/// resume timer stops and the parent's list is refetched (`clear`).
+#[tauri::command]
+pub fn clear_rate_limit(app: AppHandle, session_id: String) {
+    clear(&app, &session_id);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

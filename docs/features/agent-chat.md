@@ -1156,9 +1156,35 @@ Sub-agents:
   its whole earlier context, on the same agent and model, and its new
   final reply comes back as another result. It can't be messaged while
   it's still running. A built-in sub-agent reloads its saved transcript;
-  an ACP one reconnects and resumes its agent's own session. Which agent a
-  sub-agent runs on is kept in memory, so after the app restarts its
-  transcript is still readable but it can't be continued.
+  an ACP one reconnects and resumes its agent's own session
+  (`session/resume`, with its remembered picks). If the agent can't resume
+  it, the run ends with an error saying so and the saved session is
+  dropped, as a chat's **Start new session** does: messaging it again
+  starts a new session without its earlier context.
+- Can be continued after the app restarts too. What a sub-agent runs on
+  (its agent's id in Settings > Agents, the model, effort and mode values
+  it was given, and AI Leash's own permission level for it) is saved as
+  JSON on its conversation row (`conversations.sub_agent_runtime`) when
+  it's spawned. `sub_agent_tools::sub_agent_runtime` looks it up: the
+  in-memory cache (`AppState::sub_agent_backends`) first, else it rebuilds
+  it from that row through the registry, as a chat's backend is, and from
+  the parent chat's own row for the backend its results go back through.
+  Its checkout isn't saved: a sub-agent works in its parent's. If it can't
+  be rebuilt, `message_sub_agent` says why: its agent was deleted, turned
+  off or can't run here any more, or it was spawned before runtimes were
+  saved.
+- Show as failed if the app quit while they ran. At startup, every
+  sub-agent still `running` is marked `error` (as when its agent's process
+  exits mid-turn), finished when it last wrote a message, with "Error:
+  Interrupted: AI Leash quit while this sub-agent was running…" as its last
+  message, so the Sub Agents tab and the running banner don't show it
+  running forever, and `message_sub_agent` continues it. Its parent gets
+  that as a **Sub-agent errored** result in its transcript (the same
+  `sub_agent_result` a finished one leaves, written straight to the
+  database), and an ACP parent also gets it with its next prompt, but no
+  turn starts: unlike a sub-agent that finishes or is stopped while the
+  app runs, which wakes its parent, nothing launches agents at startup, and
+  the parent's own turn the quit cut off isn't resumed either.
 
 When a sub-agent is started, the `spawn_sub_agent` row says how many it
 started. Open the row to see one line per sub-agent: whether it is running,
@@ -1182,7 +1208,12 @@ and how long it has run. A sub-agent that stopped on a usage limit stays
 listed until it is continued, as "Rate limited · resets 3:05 PM" (its
 pending limit, the one a chat's usage-limit banner shows, from
 `list_sub_agents`' `rateLimitResetAt`), and the line adds "· 1 sub-agent
-rate limited"; with only those left, the banner shows an hourglass instead
+rate limited"; once the reset time passes it reads "Was rate limited ·
+reset 3:05 PM" and the line "· 1 sub-agent was rate limited". Either way
+its row has an X that takes it off the list, for one that isn't needed any
+more: `clear_rate_limit` forgets its pending limit (and stops any resume
+timer), and it stays a finished sub-agent that can still be continued.
+With only rate-limited ones left, the banner shows an hourglass instead
 of the spinner. Recording or clearing a sub-agent's limit refetches the
 list (`rate_limit::publish` emits `agent://lifecycle` for its parent). Selecting one opens its transcript in a tab, and its stop icon
 stops it (`cancel_prompt` on its session, as the Sub Agents view does). A

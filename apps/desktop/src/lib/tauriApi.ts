@@ -1059,6 +1059,9 @@ export const api = {
     invoke<void>("arm_rate_limit_resume", { sessionId }),
   dismissRateLimitResume: (sessionId: string) =>
     invoke<void>("dismiss_rate_limit_resume", { sessionId }),
+  // Forgets a pending limit (a sub-agent's, from the running banner).
+  clearRateLimit: (sessionId: string) =>
+    invoke<void>("clear_rate_limit", { sessionId }),
   getAcpSessionOptions: (sessionId: string) =>
     invoke<AcpSessionOptions>("get_acp_session_options", { sessionId }),
   // Picks a model/effort/mode on the live connection (an ACP agent's own

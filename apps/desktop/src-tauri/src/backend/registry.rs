@@ -294,12 +294,14 @@ impl Registry {
             .or_else(|| self.backends.iter().find(native));
         match chosen {
             Some(b) => NativeBackend {
+                id: b.id.clone(),
                 provider: b.provider().expect("filtered to native backends"),
                 model: b.remembered_model().to_string(),
                 effort: None,
                 settings: b.native_settings.clone(),
             },
             None => NativeBackend {
+                id: String::new(),
                 provider: ProviderConfig::Ollama {
                     host: String::new(),
                 },
@@ -649,6 +651,7 @@ pub fn resolve(
             native: registry.default_native(),
         }),
         _ => Arc::new(NativeBackend {
+            id: config.id.clone(),
             provider: config.provider().expect("native kinds have a provider"),
             model: model.to_string(),
             effort: effort.map(str::to_string),
