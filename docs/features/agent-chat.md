@@ -252,10 +252,11 @@ and use the transcript's full width. Everything in an agent's turn shares one
 left edge: its tool rows, the **Worked for** row, the reply text and the
 time/copy line all start where the reply's text starts. The
 transcript is a centred column (it uses the whole width in a narrow panel).
-**Settings > Chat > Max transcript width** selects Default (800 px), LG
-(1024 px), XL (1280 px), or Full (no maximum); the message box follows the
-same setting, and compact chats always fill their panel. A new thread keeps
-its 720 px landing width at Default.
+**Settings > Chat > Max transcript width** is a segmented switcher: SM
+(800 px), MD (912 px, the default), LG (1024 px), XL (1280 px), or Full (no
+maximum); the message box follows the same setting, and compact chats always
+fill their panel. A saved width from before SM and MD existed ("Default",
+800 px) becomes MD. A new thread keeps its 720 px landing width at SM and MD.
 Every message has a timestamp and a copy button, lined up with the
 message's text: under an agent reply they start where the reply's text
 starts, under your bubble they end where its text ends. The final assistant message

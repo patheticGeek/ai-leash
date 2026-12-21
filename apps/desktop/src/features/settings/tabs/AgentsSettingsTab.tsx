@@ -139,17 +139,21 @@ function subtitle(config: BackendConfig): string {
   return config.enabled ? what : `${what} · turned off`;
 }
 
-/** One full-width field of an Add / Edit form, as a settings row. */
+/** One field of an Add / Edit form, as a settings row: a text input
+ * full-width under its description (`input`), a switch in the row's
+ * control column beside it (`control`). */
 function FieldRow({
   title,
   description,
   icon,
   input,
+  control,
 }: {
   title: string;
   description?: ReactNode;
   icon: IconType;
-  input: ReactNode;
+  input?: ReactNode;
+  control?: ReactNode;
 }) {
   return (
     <SettingsRow
@@ -157,6 +161,7 @@ function FieldRow({
       description={description}
       icon={icon}
       detail={input}
+      control={control}
     />
   );
 }
@@ -538,7 +543,7 @@ export default function AgentsSettingsTab({
                 title="Use AI Leash's adapter"
                 icon={Package}
                 description={`On: ${builtin.adapterName}, shipped with AI Leash. Off: ${builtin.optOutName} (${builtin.optOut}).`}
-                input={
+                control={
                   <Switch
                     label="Use AI Leash's adapter"
                     isLabelHidden

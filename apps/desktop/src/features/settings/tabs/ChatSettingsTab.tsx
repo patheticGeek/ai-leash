@@ -1,3 +1,7 @@
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
@@ -40,12 +44,23 @@ const HEIGHT_OPTIONS = Array.from(
   },
 );
 
+// Keep in step with `chatWidthStyles` (`features/chat/chatWidth.stylex.ts`).
 const TRANSCRIPT_WIDTH_OPTIONS = [
-  { value: "default", label: "Default (800 px)" },
-  { value: "lg", label: "LG (1024 px)" },
-  { value: "xl", label: "XL (1280 px)" },
-  { value: "full", label: "Full" },
-] satisfies { value: Preferences["transcriptWidth"]; label: string }[];
+  { value: "sm", label: "SM", px: 800 },
+  { value: "md", label: "MD", px: 912 },
+  { value: "lg", label: "LG", px: 1024 },
+  { value: "xl", label: "XL", px: 1280 },
+  { value: "full", label: "Full", px: null },
+] satisfies {
+  value: Preferences["transcriptWidth"];
+  label: string;
+  px: number | null;
+}[];
+const TRANSCRIPT_WIDTH_SIZES = TRANSCRIPT_WIDTH_OPTIONS.filter(
+  (o) => o.px != null,
+)
+  .map((o) => `${o.label} ${o.px} px`)
+  .join(", ");
 
 // Same choices as the sidebar's filter menu (`app/LeftBar.tsx`).
 const LAYOUT_OPTIONS = [
@@ -104,13 +119,11 @@ export function ChatBehaviourCards() {
         <SettingsRow
           title="Max transcript width"
           icon={MoveHorizontal}
-          description="Maximum width of the centered transcript and message box."
+          description={`Maximum width of the centered transcript and message box: ${TRANSCRIPT_WIDTH_SIZES}, or Full (no maximum). Default MD.`}
           control={
-            <Selector
+            <SegmentedControl
               label="Max transcript width"
-              isLabelHidden
               size="sm"
-              width={CONTROL_WIDTH}
               value={transcriptWidth}
               onChange={(value) => {
                 const option = TRANSCRIPT_WIDTH_OPTIONS.find(
@@ -118,8 +131,15 @@ export function ChatBehaviourCards() {
                 );
                 if (option) setPreferences({ transcriptWidth: option.value });
               }}
-              options={TRANSCRIPT_WIDTH_OPTIONS}
-            />
+            >
+              {TRANSCRIPT_WIDTH_OPTIONS.map((o) => (
+                <SegmentedControlItem
+                  key={o.value}
+                  value={o.value}
+                  label={o.label}
+                />
+              ))}
+            </SegmentedControl>
           }
         />
         <SettingsRow
