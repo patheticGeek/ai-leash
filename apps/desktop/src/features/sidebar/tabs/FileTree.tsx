@@ -4,7 +4,7 @@ import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
@@ -678,36 +678,42 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
       {...dragProps}
     >
       <HStack gap={1} vAlign="center">
-        <TextInput
-          label="Search files"
-          isLabelHidden
-          size="sm"
-          width="fill"
-          value={query}
-          onChange={setQuery}
-          placeholder="Search files"
-          startIcon={Search}
-        />
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="New file"
-          tooltip="New file"
-          icon={<Icon icon={FilePlus} size="sm" />}
-          onClick={() =>
-            setEditing({ kind: "new", parent: checkoutPath, isDir: false })
-          }
-        />
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="New folder"
-          tooltip="New folder"
-          icon={<Icon icon={FolderPlus} size="sm" />}
-          onClick={() =>
-            setEditing({ kind: "new", parent: checkoutPath, isDir: true })
-          }
-        />
+        <StackItem size="fill">
+          <TextInput
+            label="Search files"
+            isLabelHidden
+            size="sm"
+            width="100%"
+            value={query}
+            onChange={setQuery}
+            placeholder="Search files"
+            startIcon={Search}
+          />
+        </StackItem>
+        <StackItem>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="New file"
+            tooltip="New file"
+            icon={<Icon icon={FilePlus} size="sm" />}
+            onClick={() =>
+              setEditing({ kind: "new", parent: checkoutPath, isDir: false })
+            }
+          />
+        </StackItem>
+        <StackItem>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="New folder"
+            tooltip="New folder"
+            icon={<Icon icon={FolderPlus} size="sm" />}
+            onClick={() =>
+              setEditing({ kind: "new", parent: checkoutPath, isDir: true })
+            }
+          />
+        </StackItem>
       </HStack>
       {tree}
       <AlertDialog
