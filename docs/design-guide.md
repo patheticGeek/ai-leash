@@ -420,7 +420,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   its order. A bar is accent at rest (the theme's monochrome accent:
   near-white in dark, near-black in light, so a full bar with no status
   is solid white or black), `warning` when the agent says `warning`,
-  `error` once it says `exceeded`; never a threshold of ours. Fills use
+  `error` once it says `exceeded`; never a threshold of ours (Copilot's
+  used-up allowance is amber because its adapter sends `warning` while
+  additional usage is billed, not because the desktop knows Copilot).
+  Fills use
   `ProgressBar`'s tokens (`--color-accent`, `--color-text-warning`,
   `--color-text-error`).
 - The sidebar's quota cards (`UsageSidebarCards`) sit between the rule

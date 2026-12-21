@@ -1312,7 +1312,7 @@ describe("quota", () => {
     ]);
   });
 
-  it("sends additional usage as its own meter, not as exceeded", () => {
+  it("sends additional usage as its own meter, the allowance as warning", () => {
     // As a recorded run's `assistant.usage` carried them.
     const reset = "2027-01-01T00:00:00Z";
     const pools = quotaPools({
@@ -1364,6 +1364,7 @@ describe("quota", () => {
             limit: 1500,
             unit: "requests",
             resetsAt,
+            status: "warning",
             meta: { primary: true },
           },
           {
@@ -1394,6 +1395,37 @@ describe("quota", () => {
         ],
       },
     ]);
+  });
+
+  it("is warning while requests go on past the allowance, else exceeded", () => {
+    const usedUp = {
+      isUnlimitedEntitlement: false,
+      entitlementRequests: 300,
+      usedRequests: 300,
+      remainingPercentage: 0,
+    };
+    const allowance = (snapshot: object) =>
+      quotaPools({ premium_interactions: snapshot })[0];
+    // billed past the allowance, by either of the runtime's flags
+    for (const flags of [
+      { overageAllowedWithExhaustedQuota: true, overage: 12 },
+      { overage_permitted: true },
+      { usageAllowedWithExhaustedQuota: true },
+    ]) {
+      const pool = allowance({ ...usedUp, ...flags });
+      expect(pool?.meters[0]?.status).toBe("warning");
+      expect(pool?.state).toBe("available");
+      expect(pool?.description).toBe("Using additional usage");
+    }
+    // no additional usage: used up
+    const pool = allowance({ ...usedUp, overage_permitted: false });
+    expect(pool?.meters[0]?.status).toBe("exceeded");
+    expect(pool?.state).toBe("exhausted");
+    // not used up: no status
+    expect(
+      allowance({ ...usedUp, usedRequests: 10, remainingPercentage: 96 })
+        ?.meters[0]?.status,
+    ).toBeUndefined();
   });
 
   it("takes the budget from cfi_overage, or shows it alone", () => {

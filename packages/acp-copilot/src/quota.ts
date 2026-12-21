@@ -12,15 +12,17 @@ import type { QuotaMeter, QuotaPool } from "@ai-leash/acp-core";
  *
  * Only what Copilot reports goes in: an unlimited allowance has no limit
  * or percentage, a status is sent only when a limit is reached (the
- * runtime reports no warning level), and no window length is sent since
- * Copilot gives only the reset date. The premium-request meter is marked
+ * runtime reports no warning level of its own), and no window length is
+ * sent since Copilot gives only the reset date. The premium-request meter is marked
  * `primary` (our extension): the one a client shows at a glance.
  *
  * Additional usage (paid usage past the allowance, "overage") is a second
  * meter in its quota type's pool: what was used past the allowance and,
  * when the account has one, the budget it may reach. A used-up allowance
- * whose additional usage is allowed isn't sent as `exceeded`: requests go
- * on, so the pool says it is using additional usage instead. Recorded runs
+ * is `warning` while additional usage is allowed (requests go on, billed,
+ * and the pool says it is using additional usage), and `exceeded` only
+ * when it isn't. The additional-usage meter is `exceeded` once its own
+ * budget is spent. Recorded runs
  * also carry a `cfi_overage` quota type, the additional-usage budget on its
  * own; it is folded into the pool whose additional usage it is, or shown as
  * an "Additional usage" pool when no other pool reports any.
@@ -141,7 +143,10 @@ function pool(
   const usedUp =
     !unlimited && (s.hasQuota === false || s.remainingPercentage <= 0);
   const extra = unlimited ? undefined : overage(s, budget);
-  const overflowing = usedUp && extra?.allowed === true;
+  // Requests go on past the allowance, billed as additional usage.
+  const overflowing =
+    usedUp &&
+    (extra?.allowed === true || s.usageAllowedWithExhaustedQuota === true);
   const reset = resetsAt(s);
   const meters: QuotaMeter[] = [
     {
@@ -161,7 +166,9 @@ function pool(
         : {}),
       ...unit(s),
       ...(reset ? { resetsAt: reset } : {}),
-      ...(usedUp && !overflowing ? { status: "exceeded" as const } : {}),
+      ...(usedUp
+        ? { status: overflowing ? ("warning" as const) : ("exceeded" as const) }
+        : {}),
       ...(key === PREMIUM && !unlimited ? { meta: { primary: true } } : {}),
     },
   ];
@@ -192,10 +199,7 @@ function pool(
       : overflowing
         ? { description: "Using additional usage" }
         : {}),
-    state:
-      usedUp && !overflowing && s.usageAllowedWithExhaustedQuota !== true
-        ? "exhausted"
-        : "available",
+    state: usedUp && !overflowing ? "exhausted" : "available",
     meters,
   };
 }

@@ -624,8 +624,8 @@ noted; the full comparison is in
   session's `rpc.quota.get()` reports (`premium_interactions` first, as
   "Premium requests", then `chat`, `completions`, …), each with one
   `allowance` meter: used and limit in requests, the percent used, the
-  reset date, and `exceeded` once it's used up (Copilot reports no warning
-  level, so none is sent). An unlimited allowance has no limit or percent
+  reset date, and a status once it's used up (Copilot reports no warning
+  level of its own, so none is sent before then). An unlimited allowance has no limit or percent
   and says "Unlimited". Read after setup, after each turn, on
   `session.quota_observation`, and from `quotaSnapshots` on an
   `assistant.usage` when the runtime sends them; `quota/status` reads the
@@ -639,10 +639,13 @@ noted; the full comparison is in
   has one (from `overageEntitlement`, else the `cfi_overage` quota type,
   which is that budget on its own and is shown as an "Additional usage"
   pool only when no pool reports it). It is primary while used with a
-  budget. A used-up allowance whose additional usage is allowed isn't sent
-  as `exceeded`, since requests go on: its pool stays available and says
-  "Using additional usage"; the additional-usage meter is `exceeded` once
-  its budget is spent.
+  budget. A used-up allowance is `warning` while additional usage is
+  allowed (`overageAllowedWithExhaustedQuota`, `overage_permitted` or
+  `usageAllowedWithExhaustedQuota`), since requests go on, billed: its
+  pool stays available and says "Using additional usage". It is
+  `exceeded`, and its pool exhausted, only when additional usage isn't
+  allowed. The additional-usage meter is `exceeded` once its own budget
+  is spent.
 - **Usage**: each model call's tokens, latency, time to first token and
   initiator (`assistant.usage`), with its AI credits (`copilotUsage.
   totalNanoAiu` / 10⁹) and the sub-agent that made it, go on the ledger as
