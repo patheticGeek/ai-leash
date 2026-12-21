@@ -4,6 +4,7 @@
 //! the UI or from an agent's tool call — goes through so open boards
 //! refresh.
 
+pub mod chat_refs;
 pub mod lifecycle;
 pub mod messaging;
 pub mod read_chat;

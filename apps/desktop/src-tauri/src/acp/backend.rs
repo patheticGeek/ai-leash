@@ -110,12 +110,20 @@ impl Backend for AcpBackend {
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let sender = self.connect_with_picks(app, session_id);
-            // `@path` mentions go as content blocks after the text; the
-            // stored message only names them (see `crate::mentions`).
-            let mentions = crate::commands::get_session_root(&app.state::<AppState>(), session_id)
+            // `@chat:` references and `@path` mentions go as content
+            // blocks after the text; the stored message only names them
+            // (see `crate::board::chat_refs` and `crate::mentions`).
+            let state = app.state::<AppState>();
+            let from = crate::commands::top_level_session_id(&state, session_id);
+            let refs = crate::board::chat_refs::resolve(&state, &from, &message);
+            let mentions = crate::commands::get_session_root(&state, session_id)
                 .map(|root| crate::mentions::resolve(&root, &message))
                 .unwrap_or_default();
-            let stored = crate::mentions::with_paths_only(&message, &mentions);
+            let stored = crate::mentions::with_paths_only(
+                &crate::board::chat_refs::with_ids_only(&message, &refs),
+                &mentions,
+            );
+            let chat_refs = refs.into_iter().map(|r| r.summary).collect();
             // Board notes that arrived since its last turn ride along with
             // this prompt; the transcript keeps them as their own rows.
             let prompt = crate::board::messaging::with_pending_notes(
@@ -130,6 +138,7 @@ impl Backend for AcpBackend {
                 .send(AcpCommand::Prompt(
                     prompt,
                     mentions,
+                    chat_refs,
                     attachments.clone(),
                     None,
                 ))
@@ -172,7 +181,7 @@ impl Backend for AcpBackend {
             // A woken turn ends the pending limit (and its live banner).
             rate_limit::clear(app, session_id);
             self.connect_with_picks(app, session_id)
-                .send(AcpCommand::Prompt(prompt, vec![], vec![], None))
+                .send(AcpCommand::Prompt(prompt, vec![], vec![], vec![], None))
                 .map_err(|_| "ACP agent process is no longer running.".to_string())
         })
     }
@@ -236,6 +245,7 @@ impl Backend for AcpBackend {
             sender
                 .send(AcpCommand::Prompt(
                     prompt.to_string(),
+                    vec![],
                     vec![],
                     vec![],
                     Some(done_tx),
