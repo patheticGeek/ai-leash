@@ -19,7 +19,10 @@ import {
   useContext,
   useMemo,
 } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+} from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { type InlineMention, splitInlineMentions } from "@/lib/mentions";
@@ -30,7 +33,12 @@ import {
   type SourcePosition,
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
-import { MentionBadgeContext, RunCommandContext } from "./markdownContexts";
+import {
+  LinkBaseContext,
+  LinkOpenerContext,
+  MentionBadgeContext,
+  RunCommandContext,
+} from "./markdownContexts";
 import UiBlock from "./UiBlock";
 
 // Flattens a rendered node back to the source text it came from.
@@ -301,6 +309,34 @@ function UiFence({
   );
 }
 
+// A link: a local file opens in the app (`LinkOpenerContext`, which routes
+// it with `lib/markdownLinks.ts`), anything else in a new window — the system
+// browser — as before.
+function Link({ href, children, ...props }: ComponentProps<"a">) {
+  const open = useContext(LinkOpenerContext);
+  const base = useContext(LinkBaseContext);
+  return (
+    <a
+      {...props}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(e) => {
+        if (href && open?.(href, base)) e.preventDefault();
+      }}
+      {...stylex.props(styles.link)}
+    >
+      {children}
+    </a>
+  );
+}
+
+// react-markdown blanks URLs with schemes outside its safe list, `file:`
+// among them; a `file://` link is kept for the opener to route.
+function urlTransform(url: string): string {
+  return /^file:\/\//i.test(url) ? url : defaultUrlTransform(url);
+}
+
 // Whether this is a Markdown file's Preview (`isDocument`), where the top
 // two heading levels get document spacing and a rule.
 const DocumentContext = createContext(false);
@@ -329,16 +365,7 @@ function Heading({
 // react-markdown hands each element a `node` (the mdast node) along with its
 // HTML props; it isn't a DOM attribute, so it's dropped before spreading.
 const components: Components = {
-  a: ({ node: _, children, ...props }) => (
-    <a
-      {...props}
-      target="_blank"
-      rel="noreferrer"
-      {...stylex.props(styles.link)}
-    >
-      {children}
-    </a>
-  ),
+  a: ({ node: _, ...props }) => <Link {...props} />,
   code: ({ node: _, className, children, ...props }) => {
     if (!/language-/.test(className ?? "")) {
       return (
@@ -541,6 +568,7 @@ function Markdown({
           <MarkdownSourceContext.Provider value={content}>
             <ReactMarkdown
               remarkPlugins={plugins}
+              urlTransform={urlTransform}
               components={
                 plugins === remarkPlugins || plugins === documentPlugins
                   ? components

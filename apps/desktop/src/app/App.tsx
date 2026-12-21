@@ -1,6 +1,7 @@
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { useEffect } from "react";
 import DebugDevtoolsOverlay from "../features/debug/DebugDevtoolsOverlay";
+import { MarkdownLinkProvider } from "../features/links/MarkdownLinkProvider";
 import OnboardingDialog from "../features/settings/OnboardingDialog";
 import SettingsModal from "../features/settings/SettingsModal";
 import { TabContentHost } from "../features/tabs/TabContent";
@@ -54,8 +55,10 @@ function App() {
     return () => document.removeEventListener("keydown", handleUndoRedo);
   }, []);
 
+  // `MarkdownLinkProvider`: Markdown links to local files open in the app,
+  // wherever they're rendered (chat, file Preview, dialogs).
   return (
-    <>
+    <MarkdownLinkProvider>
       <GlobalSubscriptions />
       <SidebarShell>
         {/* The shell-side-nav template's frame, without its pinned header:
@@ -88,7 +91,7 @@ function App() {
       <TerminalRenameDialog />
       <DebugDevtoolsOverlay />
       <TabContentHost />
-    </>
+    </MarkdownLinkProvider>
   );
 }
 

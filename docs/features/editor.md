@@ -146,6 +146,12 @@ place, roughly: you land the same share of the way down the file. Line
 comments are made and shown in Source; opening a file at particular lines,
 for instance from an `@path:12-18` mention, switches to Source to show them.
 
+Links in the preview to other files open them in the app: a relative link
+resolves against the Markdown file's own folder, an `.html` file opens in
+the HTML preview tab, and a `#L12-L20` anchor opens at those lines. Links
+outside the checkout aren't opened. See [Links to
+files](./agent-chat.md#links-to-files).
+
 The agent can open a file here for you, too, typically a spec or plan it
 has just written for you to review; Markdown lands in Preview. See [Show you
 a file](./tools.md#show-you-a-file).
