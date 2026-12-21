@@ -182,9 +182,15 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     set((s) => {
       const recentProjects = s.recentProjects.filter((p) => p.path !== root);
       saveRecentProjects(recentProjects);
-      if (s.projectRoot !== root) return { recentProjects };
+      const rememberedDraftWorktree =
+        s.rememberedDraftWorktree?.projectRoot === root
+          ? null
+          : s.rememberedDraftWorktree;
+      if (s.projectRoot !== root)
+        return { recentProjects, rememberedDraftWorktree };
       return {
         recentProjects,
+        rememberedDraftWorktree,
         projectRoot: null,
         projectId: null,
         activeSessionId: null,

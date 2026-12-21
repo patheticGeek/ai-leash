@@ -22,10 +22,11 @@ import {
   SkeletonRows,
 } from "./PanelListState";
 
-// The title gives way to the time beside it: it shrinks and truncates,
-// the time (`MetaText`) keeps its width and stays on one line.
+// The title fills the line and gives way to the time at its right end: it
+// shrinks and truncates, the time (`MetaText`) keeps its width and stays
+// on one line, at the row's right edge however long the title runs.
 const styles = stylex.create({
-  title: { minWidth: 0, flexShrink: 1 },
+  title: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
 });
 
 const STATUS_DOT = {
@@ -137,9 +138,9 @@ function SubAgentsContent() {
             key={task.subSessionId}
             onClick={open}
             startContent={<SubAgentDot status={status} isRunning={running} />}
-            // Its title with how long it ran on the first line; its status,
-            // spend and model on the second, so neither crowds the other
-            // when the title or the figures run long.
+            // Its title with how long it ran (at the right end) on the first
+            // line; its status, spend and model on the second, so neither
+            // crowds the other when the title or the figures run long.
             label={
               <HStack gap={2} vAlign="center">
                 <Text maxLines={1} xstyle={styles.title}>

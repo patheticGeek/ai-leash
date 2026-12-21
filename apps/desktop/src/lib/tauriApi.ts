@@ -158,7 +158,7 @@ export interface UpdateInfo {
 export interface Preferences {
   composeMode: boolean;
   composerMaxRows: number;
-  transcriptWidth: "default" | "lg" | "xl" | "full";
+  transcriptWidth: "sm" | "md" | "lg" | "xl" | "full";
   collapseFinishedTurns: boolean;
   showNewThreadHints: boolean;
   onboardingDone: boolean;
