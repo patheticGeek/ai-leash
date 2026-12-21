@@ -214,6 +214,15 @@ fn push_status(app: &AppHandle, session_id: &str, current: &CurrentSegment, text
 /// lands on its own reply (`db::set_message_duration`).
 pub(super) fn push_turn_start(app: &AppHandle, session_id: &str, current: &CurrentSegment) {
     close_segment(app, session_id, current);
+    save_turn_start(app, session_id);
+}
+
+/// The `turn_start` row and its live event alone, for a turn that opens
+/// with no message of the user's: the agent's own (`push_turn_start`), or
+/// one a background result starts (`AcpBackend::deliver_background_result`).
+/// The turn's figures land on it (`db::close_ledger_turn`), so they don't
+/// replace the turn before's.
+pub(super) fn save_turn_start(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
     if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
         db::save_message(

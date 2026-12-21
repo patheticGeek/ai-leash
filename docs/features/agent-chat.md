@@ -779,7 +779,12 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   **Stop** cancels it, and it ends on the next idle. A message you send
   meanwhile goes to the agent once it ends. A `turn_start` row (not shown)
   marks where it began, so once finished it folds apart from the turn
-  before, with its own **Worked for** time, after a reload too.
+  before, with its own **Worked for** time, after a reload too. A turn that
+  one of our own background results starts (a sub-agent's result, a
+  background command's exit, `deliver_background_result`) opens the same
+  way: once the turn running then has ended, a `turn_start` row goes in
+  before the result, so its figures and time are its own rather than
+  replacing the turn before's.
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
