@@ -394,12 +394,12 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
 
   const rootCreateItems: ContextMenuOption[] = [
     {
-      label: "New file at root",
+      label: "New file",
       icon: <FilePlus size={14} />,
       onClick: () => createAtRoot(false),
     },
     {
-      label: "New folder at root",
+      label: "New folder",
       icon: <FolderPlus size={14} />,
       onClick: () => createAtRoot(true),
     },
