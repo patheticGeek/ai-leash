@@ -197,6 +197,10 @@ export interface Preferences {
   // Settings > Usage: the agents' quota bars at the foot of the sidebar.
   // On by default.
   showUsageInSidebar: boolean;
+  // Settings > Usage > Limits' "Show in sidebar": the agents (registry ids)
+  // whose card the sidebar shows, at most two; null until chosen (the first
+  // two with a snapshot, `sidebarAgentIds`).
+  sidebarUsageAgents: string[] | null;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
   // Desktop notifications (Settings > Chat > Notifications): the master

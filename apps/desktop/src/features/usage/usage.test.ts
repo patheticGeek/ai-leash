@@ -7,8 +7,17 @@ import {
   meterPercent,
   meterTone,
   primaryMeters,
+  sidebarAgentIds,
+  toggleSidebarAgent,
 } from "./quota";
-import { PREMIUM_REQUESTS, periodRange, summarizeSpend } from "./spend";
+import {
+  filterSpend,
+  NO_PROJECT,
+  PREMIUM_REQUESTS,
+  periodRange,
+  spendFilterOptions,
+  summarizeSpend,
+} from "./spend";
 
 describe("periodRange", () => {
   const now = new Date(2026, 11, 21, 14, 30).getTime();
@@ -156,5 +165,87 @@ describe("quota", () => {
     expect(formatWindow("PT5H")).toBe("5 hours");
     expect(formatWindow("P7D")).toBe("7 days");
     expect(formatWindow("nonsense")).toBeNull();
+  });
+});
+
+describe("the sidebar's agents", () => {
+  const snapshot = (agentId: string): QuotaSnapshot => ({
+    agentId,
+    agentLabel: agentId,
+    pools: [],
+    receivedAt: 0,
+  });
+  const snapshots = ["claude", "copilot", "gemini"].map(snapshot);
+
+  it("are the first two with a snapshot until chosen", () => {
+    expect(sidebarAgentIds(snapshots, null)).toEqual(["claude", "copilot"]);
+    expect(sidebarAgentIds([snapshot("gemini")], null)).toEqual(["gemini"]);
+  });
+
+  it("are the chosen ones, in Limits' order, ignoring agents without a snapshot", () => {
+    expect(sidebarAgentIds(snapshots, ["gemini", "gone", "claude"])).toEqual([
+      "claude",
+      "gemini",
+    ]);
+    expect(sidebarAgentIds(snapshots, [])).toEqual([]);
+  });
+
+  it("are never more than two", () => {
+    expect(toggleSidebarAgent(["claude", "copilot"], "gemini", true)).toEqual([
+      "claude",
+      "copilot",
+    ]);
+    expect(toggleSidebarAgent(["claude"], "gemini", true)).toEqual([
+      "claude",
+      "gemini",
+    ]);
+    expect(toggleSidebarAgent(["claude", "copilot"], "claude", false)).toEqual([
+      "copilot",
+    ]);
+    expect(toggleSidebarAgent(["claude"], "claude", true)).toEqual(["claude"]);
+  });
+});
+
+describe("spend filters", () => {
+  const row = (
+    projectId: string | undefined,
+    backendId: string | undefined,
+    amount: number,
+  ): SpendRow => ({
+    at: 100,
+    projectId,
+    projectName: projectId ? `Project ${projectId}` : undefined,
+    backendId,
+    costs: [{ amount, unit: "USD" }],
+  });
+  const rows = [
+    row("a", "claude", 1),
+    row("b", "claude", 2),
+    row(undefined, "copilot", 4),
+    { ...row("a", undefined, 8), engine: "gemini-cli" },
+  ];
+  const range = { from: 0, to: 200, buckets: [{ start: 0, label: "0" }] };
+  const usd = (project: string | null, agent: string | null) =>
+    summarizeSpend(filterSpend(rows, { project, agent }), range).totals.USD;
+
+  it("offer each project and agent with spend, No project last", () => {
+    expect(spendFilterOptions(rows)).toEqual({
+      projects: [
+        { value: "a", name: "Project a" },
+        { value: "b", name: "Project b" },
+        { value: NO_PROJECT, name: null },
+      ],
+      agents: ["claude", "copilot", "gemini-cli"],
+    });
+  });
+
+  it("combine, on the ledger's project and agent links", () => {
+    expect(usd(null, null)).toBe(15);
+    expect(usd("a", null)).toBe(9);
+    expect(usd(NO_PROJECT, null)).toBe(4);
+    expect(usd(null, "claude")).toBe(3);
+    expect(usd("a", "claude")).toBe(1);
+    expect(usd(null, "gemini-cli")).toBe(8);
+    expect(usd("b", "copilot")).toBeUndefined();
   });
 });

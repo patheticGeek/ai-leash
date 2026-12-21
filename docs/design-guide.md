@@ -433,6 +433,9 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   height, each only the agent's name (supporting, secondary, one line) and
   a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made
   thin) per primary meter. No times, labels or percentages on the card.
+  Two cards at most: Limits' per-agent **Show in sidebar** is a `sm`
+  `CheckboxInput` beside the agent's heading, and once two are checked the
+  rest are disabled with a `disabledMessage` saying why.
 - The full figures (`QuotaDetails`, in the card's `HoverCard` and in
   Settings > Usage's Limits) are compact: supporting text throughout, a
   supporting medium heading per agent and per pool that needs one, and one
@@ -444,6 +447,9 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   premium requests, AI credits) plus turns, a chart of one unit at a time,
   and a column per unit in the breakdown. Tiles follow `UiBlock`'s stats
   (a `Grid` of `Card`s, supporting label over an `xl` value at weight 500).
+  Its filters sit on one wrapping row with the period switch: `sm`
+  `secondary` `Selector`s with hidden labels, "All …" first (as the
+  board's epic filter), applying to tiles, chart and table together.
 
 ### Composer drawers
 

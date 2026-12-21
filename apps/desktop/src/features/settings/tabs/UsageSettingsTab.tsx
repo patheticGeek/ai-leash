@@ -1,4 +1,5 @@
 import { Card } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Grid } from "@astryxdesign/core/Grid";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -7,6 +8,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
@@ -20,12 +22,20 @@ import { useQuotaSnapshots, useUsageReport } from "@/data/usage";
 import { formatAmount } from "@/features/chat/usageFigures";
 import QuotaDetails from "@/features/usage/QuotaDetails";
 import {
+  MAX_SIDEBAR_AGENTS,
+  sidebarAgentIds,
+  toggleSidebarAgent,
+} from "@/features/usage/quota";
+import {
   AI_CREDITS,
   type BreakdownRow,
+  filterSpend,
+  NO_PROJECT,
   PERIOD_LABELS,
   type Period,
   PREMIUM_REQUESTS,
   periodRange,
+  spendFilterOptions,
   summarizeSpend,
 } from "@/features/usage/spend";
 import { useAgentName } from "@/features/usage/useAgentName";
@@ -37,6 +47,12 @@ const styles = stylex.create({
 });
 
 const TURNS = "turns";
+const ALL = "~all";
+
+// A project's name in the filter and the breakdown.
+function projectLabel(projectId: string | null, name: string | null): string {
+  return name ?? (projectId ? "Removed project" : "No project");
+}
 
 // A unit's name on its tile, chart switch and column.
 function unitName(unit: string): string {
@@ -60,7 +76,7 @@ function SidebarCard() {
       <SettingsRow
         title="Show usage in the sidebar"
         icon={PanelLeft}
-        description="A small card per agent above Settings, with a bar for each of its main limits. Hover a card for the details."
+        description="A small card for each of up to two agents above Settings (pick them under Limits), with a bar for each of its main limits. Hover a card for the details."
         control={
           <Switch
             label="Show usage in the sidebar"
@@ -76,9 +92,15 @@ function SidebarCard() {
   );
 }
 
+// Under each agent's name, "Show in sidebar": at most two are checked, and
+// once two are the others are disabled, saying why.
 function LimitsCard() {
   const snapshots = useQuotaSnapshots();
   const agentName = useAgentName();
+  const chosen = usePreference("sidebarUsageAgents");
+  const setPreferences = useSetPreferences();
+  const shown = sidebarAgentIds(snapshots, chosen);
+  const isFull = shown.length >= MAX_SIDEBAR_AGENTS;
   return (
     <SettingsCard title="Limits">
       {snapshots.length === 0 ? (
@@ -94,9 +116,27 @@ function LimitsCard() {
         snapshots.map((s) => (
           // Compact: a small heading, then a tight row per meter.
           <VStack key={s.agentId} paddingInline={4} paddingBlock={3} gap={1.5}>
-            <Text type="supporting" weight="medium">
-              {agentName(s.agentId, s.agentLabel)}
-            </Text>
+            <HStack justify="between" vAlign="center" gap={2}>
+              <Text type="supporting" weight="medium" maxLines={1}>
+                {agentName(s.agentId, s.agentLabel)}
+              </Text>
+              <CheckboxInput
+                label="Show in sidebar"
+                size="sm"
+                value={shown.includes(s.agentId)}
+                isDisabled={isFull && !shown.includes(s.agentId)}
+                disabledMessage="The sidebar shows two agents at most: uncheck one first."
+                onChange={(isChecked) =>
+                  setPreferences({
+                    sidebarUsageAgents: toggleSidebarAgent(
+                      shown,
+                      s.agentId,
+                      isChecked,
+                    ),
+                  })
+                }
+              />
+            </HStack>
             <QuotaDetails snapshot={s} />
           </VStack>
         ))
@@ -111,8 +151,23 @@ function SpendCard() {
   const [now] = useState(() => Date.now());
   const range = periodRange(period, now);
   const { rows, isLoading, error } = useUsageReport(range.from, range.to);
-  const summary = summarizeSpend(rows, range);
   const agentName = useAgentName();
+  // Project and agent, on the ledger's own links; not kept past the page.
+  // A pick with no spend in the period reads as All.
+  const options = spendFilterOptions(rows);
+  const [pickedProject, setPickedProject] = useState(ALL);
+  const [pickedAgent, setPickedAgent] = useState(ALL);
+  const project = options.projects.some((p) => p.value === pickedProject)
+    ? pickedProject
+    : ALL;
+  const agent = options.agents.includes(pickedAgent) ? pickedAgent : ALL;
+  const summary = summarizeSpend(
+    filterSpend(rows, {
+      project: project === ALL ? null : project,
+      agent: agent === ALL ? null : agent,
+    }),
+    range,
+  );
   const chartUnits = [...summary.units, TURNS];
   const [picked, setPicked] = useState<string | null>(null);
   const chartUnit =
@@ -124,8 +179,7 @@ function SpendCard() {
     {
       key: "project",
       header: "Project",
-      renderCell: (r) =>
-        r.projectName ?? (r.projectId ? "Removed project" : "No project"),
+      renderCell: (r) => projectLabel(r.projectId, r.projectName),
     },
     {
       key: "agent",
@@ -173,7 +227,11 @@ function SpendCard() {
       <EmptyState
         isCompact
         icon={<Icon icon={ChartColumn} color="secondary" />}
-        title="Nothing spent in this period"
+        title={
+          project === ALL && agent === ALL
+            ? "Nothing spent in this period"
+            : "Nothing spent here in this period"
+        }
         description="Turns show up here as agents report their usage, including chats that were cleared or deleted since."
       />
     );
@@ -234,7 +292,7 @@ function SpendCard() {
   return (
     <SettingsCard title="Spend">
       <VStack padding={4} gap={4}>
-        <HStack justify="between" vAlign="center" gap={2}>
+        <HStack gap={2} vAlign="center" wrap="wrap">
           <SegmentedControl
             label="Period"
             size="sm"
@@ -245,11 +303,45 @@ function SpendCard() {
             <SegmentedControlItem label="Week" value="week" />
             <SegmentedControlItem label="Month" value="month" />
           </SegmentedControl>
-          <Text type="supporting" color="secondary">
-            {PERIOD_LABELS[period]}, as the agents reported it. Each unit is
-            counted on its own.
-          </Text>
+          <Selector
+            label="Project"
+            isLabelHidden
+            size="sm"
+            variant="secondary"
+            width={180}
+            value={project}
+            onChange={setPickedProject}
+            options={[
+              { value: ALL, label: "All projects" },
+              ...options.projects.map((p) => ({
+                value: p.value,
+                label: projectLabel(
+                  p.value === NO_PROJECT ? null : p.value,
+                  p.name,
+                ),
+              })),
+            ]}
+          />
+          <Selector
+            label="Agent"
+            isLabelHidden
+            size="sm"
+            variant="secondary"
+            width={160}
+            value={agent}
+            onChange={setPickedAgent}
+            options={[
+              { value: ALL, label: "All agents" },
+              ...options.agents
+                .map((id) => ({ value: id, label: agentName(id, id) }))
+                .sort((a, b) => a.label.localeCompare(b.label)),
+            ]}
+          />
         </HStack>
+        <Text type="supporting" color="secondary">
+          {PERIOD_LABELS[period]}, as the agents reported it. Each unit is
+          counted on its own.
+        </Text>
         {body}
       </VStack>
     </SettingsCard>

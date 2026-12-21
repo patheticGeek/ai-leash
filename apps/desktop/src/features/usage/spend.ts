@@ -115,6 +115,65 @@ export interface SpendSummary {
   breakdown: BreakdownRow[];
 }
 
+// The Spend region's filters: a project id, `NO_PROJECT` for rows without
+// one, or null for all; an agent key (`spendAgentKey`) or null for all.
+export const NO_PROJECT = "~no-project";
+
+export interface SpendFilter {
+  project: string | null;
+  agent: string | null;
+}
+
+/** The ledger's agent link: its registry id, else the agent's own name. */
+export function spendAgentKey(row: SpendRow): string | null {
+  return row.backendId ?? row.engine ?? null;
+}
+
+/** The rows the filters keep, on the ledger's own project and agent links. */
+export function filterSpend(rows: SpendRow[], filter: SpendFilter): SpendRow[] {
+  return rows.filter(
+    (row) =>
+      (filter.project === null ||
+        (row.projectId ?? NO_PROJECT) === filter.project) &&
+      (filter.agent === null || spendAgentKey(row) === filter.agent),
+  );
+}
+
+export interface SpendOption {
+  value: string;
+  /** For a project: its name, null when the project is gone or "No project". */
+  name: string | null;
+}
+
+/**
+ * What the filters offer: each project and each agent with a turn in
+ * `rows`, projects by name with "No project" last, agents by key. Rows
+ * without an agent link have no agent option (they show under All agents).
+ */
+export function spendFilterOptions(rows: SpendRow[]): {
+  projects: SpendOption[];
+  agents: string[];
+} {
+  const projects = new Map<string, string | null>();
+  const agents = new Set<string>();
+  for (const row of rows) {
+    projects.set(row.projectId ?? NO_PROJECT, row.projectName ?? null);
+    const agent = spendAgentKey(row);
+    if (agent) agents.add(agent);
+  }
+  const rank = (value: string) => (value === NO_PROJECT ? 1 : 0);
+  return {
+    projects: [...projects]
+      .map(([value, name]) => ({ value, name }))
+      .sort(
+        (a, b) =>
+          rank(a.value) - rank(b.value) ||
+          (a.name ?? "").localeCompare(b.name ?? ""),
+      ),
+    agents: [...agents].sort(),
+  };
+}
+
 function add(into: Record<string, number>, cost: UsageAmount) {
   into[cost.unit] = (into[cost.unit] ?? 0) + cost.amount;
 }
@@ -132,7 +191,7 @@ export function summarizeSpend(
     let bucket = range.buckets.length - 1;
     while (bucket > 0 && range.buckets[bucket].start > row.at) bucket--;
     turnSeries[bucket] += 1;
-    const agentId = row.backendId ?? row.engine ?? null;
+    const agentId = spendAgentKey(row);
     const key = [row.projectId ?? "", agentId ?? "", row.model ?? ""].join(
       "\u0000",
     );

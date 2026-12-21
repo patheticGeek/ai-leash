@@ -9,7 +9,12 @@ import { usePreference } from "@/data/preferences";
 import { useQuotaSnapshots } from "@/data/usage";
 import MeterBar from "@/ui/MeterBar";
 import QuotaDetails from "./QuotaDetails";
-import { meterPercent, meterTone, primaryMeters } from "./quota";
+import {
+  meterPercent,
+  meterTone,
+  primaryMeters,
+  sidebarAgentIds,
+} from "./quota";
 import { useAgentName } from "./useAgentName";
 
 const styles = stylex.create({
@@ -20,8 +25,9 @@ const styles = stylex.create({
 });
 
 // The foot of the sidebar, in Settings' own list just above it (Settings > Usage's "Show usage in
-// the sidebar"): one small outlined card per agent that has sent a quota
-// snapshot, side by side. A card holds only the agent's name and one thin
+// the sidebar"): one small outlined card per agent chosen under Limits
+// ("Show in sidebar", at most two; the first two until chosen) that has sent
+// a quota snapshot, side by side, in Limits' order. A card holds only the agent's name and one thin
 // bar per meter the agent marked primary, in its order — no times, labels
 // or figures; a bar turns amber when the agent warns and red once the limit
 // is reached. The cards in the row are all as tall as the tallest, so a
@@ -29,9 +35,12 @@ const styles = stylex.create({
 // compact: one line per meter (`QuotaDetails`).
 export default function UsageSidebarCards() {
   const isShown = usePreference("showUsageInSidebar");
+  const chosen = usePreference("sidebarUsageAgents");
   const snapshots = useQuotaSnapshots();
   const agentName = useAgentName();
+  const shown = sidebarAgentIds(snapshots, chosen);
   const cards = snapshots
+    .filter((snapshot) => shown.includes(snapshot.agentId))
     .map((snapshot) => ({ snapshot, meters: primaryMeters(snapshot) }))
     .filter((c) => c.meters.length > 0);
   if (!isShown || cards.length === 0) return null;

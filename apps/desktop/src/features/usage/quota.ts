@@ -114,3 +114,37 @@ export function formatStatus(m: QuotaMeterView): string | null {
       return m.status;
   }
 }
+
+/** The sidebar fits two quota cards side by side (Rust's cap too). */
+export const MAX_SIDEBAR_AGENTS = 2;
+
+/**
+ * The agents whose card the sidebar shows, in the snapshots' (Limits')
+ * order: the chosen ones that still have a snapshot, or the first two with
+ * one while nothing has been chosen (`sidebarUsageAgents` null).
+ */
+export function sidebarAgentIds(
+  snapshots: QuotaSnapshot[],
+  chosen: string[] | null,
+): string[] {
+  const ids = snapshots.map((s) => s.agentId);
+  return (chosen ? ids.filter((id) => chosen.includes(id)) : ids).slice(
+    0,
+    MAX_SIDEBAR_AGENTS,
+  );
+}
+
+/**
+ * The choice after checking or unchecking `agentId`, from the agents shown
+ * now: never more than two (checking a third does nothing).
+ */
+export function toggleSidebarAgent(
+  shown: string[],
+  agentId: string,
+  isChecked: boolean,
+): string[] {
+  if (!isChecked) return shown.filter((id) => id !== agentId);
+  if (shown.includes(agentId) || shown.length >= MAX_SIDEBAR_AGENTS)
+    return shown;
+  return [...shown, agentId];
+}

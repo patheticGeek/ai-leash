@@ -789,20 +789,32 @@ holds something you haven't saved, when it asks **Discard changes?** first.
 **Settings > Usage** is one page with everything about usage
 (`features/settings/tabs/UsageSettingsTab.tsx`):
 
-- **Show usage in the sidebar** (on by default): the quota cards below.
+- **Show usage in the sidebar** (on by default): the quota cards below,
+  on or off for all of them.
 - **Limits**: every agent that has reported its account's quota, compact:
   the agent's name as a small heading, then one tight row per meter as it
   sent them — its name, a thin bar for the percent used (amber on a
   warning, red once the limit is reached), the figure (used / limit, or
   the percent when there's no amount) and when it resets ("resets in 3h",
-  "resets 1 Jan"). A pool gets a small heading of its own when it has more
+  "resets 1 Jan"). Beside the agent's name, **Show in sidebar** picks
+  whose card the sidebar shows: two at most, so once two are checked the
+  others' checkboxes are disabled and say why on hover or focus. Until you
+  pick, the first two agents with a snapshot are shown; the choice is the
+  `sidebarUsageAgents` preference (agent ids; one with no snapshot any
+  more is ignored). A pool gets a small heading of its own when it has more
   to say than its one meter's row: several meters (Copilot's premium
   requests and its additional usage), a description ("Using additional
   usage", "Unlimited") or a state (used up, unavailable). Under it, when
   the snapshot came in. The last snapshot is kept across restarts. An empty state says limits show up once a chat with an
   agent that reports them starts.
 - **Spend**, for the last 24 hours, 7 days or 30 days (**Day** / **Week** /
-  **Month**, in whole local hours and days): a tile per unit the agents
+  **Month**, in whole local hours and days), narrowed by **Project** (All
+  projects, each project with spend in the period, then **No project**)
+  and **Agent** (All agents, then each agent with spend), which apply
+  together to the tiles, the chart and the table. They filter on the
+  ledger's own project and agent links (the registry id, else the agent's
+  own name), on the period's rows as read, and reset when the page
+  closes. Then a tile per unit the agents
   reported — money in each currency (Claude Code's is an estimate),
   premium requests, AI credits — and one for turns, never added together;
   a bar chart over the period (hourly for a day, daily otherwise) of one
@@ -813,8 +825,9 @@ holds something you haven't saved, when it asks **Discard changes?** first.
   placeholders; a period with nothing in it says so.
 
 With the setting on, the foot of the sidebar, in the same list as
-**Settings** and just above it, holds one small outlined card per
-agent that has sent a quota snapshot, side by side in one row
+**Settings** and just above it, holds one small outlined card for each of the agents picked under Limits
+(the first two until you pick) that has sent a quota snapshot, side by
+side in one row in Limits' order
 (`features/usage/UsageSidebarCards.tsx`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:
 Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
