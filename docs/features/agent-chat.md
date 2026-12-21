@@ -1193,13 +1193,13 @@ Sub-agents:
   piece to finish before returning control to you.
 - Work from a focused task and their own fresh conversation context.
 - Can inspect the project and use the same project tools as the main agent,
-  but cannot create more sub-agents or message other chats. Their guidance
+  but cannot create more sub-agents or message or read other chats. Their guidance
   says so: they're told they're a job for the chat that spawned them, that
   their last message is the result, and that it may come back with a
   follow-up (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
-  An ACP sub-agent isn't offered AI Leash's sub-agent tools or
-  `send_message` either.
+  An ACP sub-agent isn't offered AI Leash's sub-agent tools,
+  `send_message` or `read_chat` either.
 - Run on the parent chat's agent unless the call names another, with the
   model and effort the call picks (the tool tells the agent to pick them
   for the work: a stronger model and more effort for hard work, a cheaper
@@ -1352,7 +1352,8 @@ line at the top of its transcript says which chat it belongs to (its
   only reads the board (`list_tasks`, `read_task`) and can't start
   sub-agents. When you ask, it can message the main chat with
   `send_message` to `"parent"`, which wakes it (see [Messaging between
-  chats](./project-board.md#messaging-between-chats)).
+  chats](./project-board.md#messaging-between-chats)). Like any chat, it
+  can also read another chat's whole transcript with `read_chat`.
 - **Throwaway.** It isn't listed in the sidebar. It stays (with its tab,
   across restarts) until you close the tab, which stops it and deletes it.
   Deleting the main chat deletes its side chats too; **/clear** in the main

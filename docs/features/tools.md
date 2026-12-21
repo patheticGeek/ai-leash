@@ -114,9 +114,29 @@ the chat it was opened from (`"parent"`), or any chat in the same project
 by the handle or title `list_chats` shows. The other chat is woken to act
 on it. Nothing is forwarded between chats on their own, so an answer comes
 back only if the other chat sends one. A chat without a project gets these
-two tools too, and reaches other chats without a project. See [Messaging
+tools too, and reaches other chats without a project. See [Messaging
 between chats](./project-board.md#messaging-between-chats). Moving a task to Done removes its worktree, so the agent can only do
 that when nothing would be lost; otherwise it's left for you.
+
+The same chats can read another chat with `read_chat`. It takes `chat`,
+which names a chat the same way `send_message`'s `to` does. It returns a
+header with the chat's title, kind (project, task, side or plain chat),
+project, its task's number, title and status if it has one, and its last
+activity, plus a line saying when it's mid-turn and one telling the agent
+to link the chat in a reply as `@chat:<handle>`, which shows as a chip. Then comes the
+transcript: your messages, the agent's, and messages and notes from other
+chats, with each tool call cut to one line (its name and a short summary
+of its input). Tool outputs and thinking are left out, and so are the
+file contents a message's `@` mentions attached. It pages by transcript
+lines (`offset`, and `limit`, which defaults to 2,000) like
+`read_sub_agent`, and the header shows on every page. It reads the
+database, so the chat doesn't need to be open. Any chat a handle reaches
+can be read: you can already see every chat, and the agent only gets
+handles from `list_chats` or from a chat you point it at. It only reads,
+so it never needs approval. It reads a sub-agent too, by its handle or id
+(say, from a sub-agent tab you dragged into the message box): the header
+names it a sub-agent of the chat that spawned it, and says only that chat
+can message it, with `message_sub_agent`. `send_message` can't.
 
 ### Check what its chat is right now
 

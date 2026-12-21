@@ -6,6 +6,7 @@
 
 pub mod lifecycle;
 pub mod messaging;
+pub mod read_chat;
 
 use crate::db::{self, BoardSummary, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
 use crate::state::{off_main, AppState};

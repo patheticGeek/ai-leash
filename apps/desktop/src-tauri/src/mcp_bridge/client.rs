@@ -625,6 +625,16 @@ mod tests {
             text.contains("only answer the chat that spawned you"),
             "{text}"
         );
+        // So does reading one: it's relayed for a side chat, refused for a
+        // sub-agent.
+        let (_, text) = call(kinds()[4].clone(), "read_chat");
+        assert!(text.starts_with("bridge connect failed"), "{text}");
+        let (err, text) = call(ChatKind::SubAgent { parent: "p".into() }, "read_chat");
+        assert!(err);
+        assert!(
+            text.contains("`read_chat` can't be used by a sub-agent"),
+            "{text}"
+        );
     }
 
     #[test]
