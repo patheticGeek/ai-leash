@@ -156,8 +156,8 @@ Which board tools an agent gets depends on its chat:
 | Side chat | `list_tasks` and `read_task` only |
 | Sub-agent | `list_tasks` and `read_task` only |
 
-Every chat but a sub-agent also gets `send_message` and `list_chats`, a
-chat without a project too (see [below](#messaging-between-chats)).
+Every chat but a sub-agent also gets `send_message`, `list_chats` and
+`read_chat`, a chat without a project too (see [below](#messaging-between-chats)).
 
 Only the project chat starts tasks, because a task it starts reports back
 to it. Any other chat that wants a task started asks the project chat with
@@ -220,7 +220,8 @@ to, so the receiver knows to reply that way.
 - `"project"`: the sender's project chat.
 - A task's number (`"Task 12"`, or `"task-12"`): a started task's chat in
   the sender's project. A bare `12` or `#12` is refused, since it could be
-  any number or a PR.
+  any number or a PR. (A bare number that is a chat's handle, since a
+  handle can be all digits, goes to that chat.)
 - `"parent"`: from a side chat, the chat it was opened from.
 - A chat's handle (the start of its id) or its exact title, from
   `list_chats`. A title more than one chat has is refused, with each one's
@@ -255,8 +256,20 @@ its handle. A message across projects says so too: the receiver reads
 **Message from Task 3 (title) in project "name"**, and the reply address it
 is given is the sender's handle, which works from its side.
 
-Sub-agents get neither tool: a sub-agent only answers the chat that spawned
-it, with its final reply (see [Sub-agents](./agent-chat.md#sub-agents)).
+`read_chat` reads another chat's transcript. Its `chat` takes anything
+`to` takes and resolves it the same way (`messaging::recipient`), so a
+chat in another project is read by its handle. It returns a header (title,
+kind, project, task status, last activity, whether it's mid-turn, and the
+`to` to message it by) and then the transcript from `db::load_messages`:
+user messages without their mentions trailer, the agent's text, messages
+and notes from other chats, and one line per tool call. Tool outputs and
+thinking are left out. The transcript is paged by lines like
+`read_sub_agent`'s (`offset`, `limit` defaulting to 2,000), and the header
+repeats on every page (`board/read_chat.rs`). It's read-only, so it never
+needs approval.
+
+Sub-agents get none of these tools: a sub-agent only answers the chat that
+spawned it, with its final reply (see [Sub-agents](./agent-chat.md#sub-agents)).
 
 A message from another chat shows on the right of the transcript as one
 line, **Message from** and its sender: click the sender to open its chat,

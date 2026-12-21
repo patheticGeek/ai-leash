@@ -16,7 +16,8 @@
 //!
 //! `list_chats` lists one `Scope` at a time: the caller's project by
 //! default, chats without a project, the caller's side chats, or another
-//! project, named by its name or root path.
+//! project, named by its name or root path. `read_chat`
+//! (`super::read_chat`) reads any chat `to` can name.
 //!
 //! Every delivery lands in the receiver's transcript, tagged with the
 //! sending conversation (`messages.from_conversation_id`), and says how to
@@ -104,7 +105,7 @@ pub(crate) fn handle(conversation_id: &str) -> &str {
 /// Who `conversation_id` is, as the messages it sends are labelled, to a
 /// chat in `viewer_root` (empty when that chat has no project): its project
 /// is named when it isn't the viewer's.
-fn label(db: &db::Db, conversation_id: &str, viewer_root: &str) -> String {
+pub(super) fn label(db: &db::Db, conversation_id: &str, viewer_root: &str) -> String {
     let who = who(db, conversation_id);
     match db::get_conversation(db, conversation_id) {
         Some(c) if c.project_root != viewer_root => format!("{who} {}", place(db, &c.project_root)),
@@ -113,7 +114,7 @@ fn label(db: &db::Db, conversation_id: &str, viewer_root: &str) -> String {
 }
 
 /// `label` without the project.
-fn who(db: &db::Db, conversation_id: &str) -> String {
+pub(super) fn who(db: &db::Db, conversation_id: &str) -> String {
     if let Some(task) = db::task_for_conversation(db, conversation_id) {
         return format!("Task {} ({})", task.number, task.title);
     }
@@ -130,7 +131,7 @@ fn who(db: &db::Db, conversation_id: &str) -> String {
 
 /// Where a chat in `project_root` is, for a chat somewhere else: `in
 /// project "name"`, or `(no project)`.
-fn place(db: &db::Db, project_root: &str) -> String {
+pub(super) fn place(db: &db::Db, project_root: &str) -> String {
     if project_root.is_empty() {
         "(no project)".into()
     } else {
@@ -139,7 +140,7 @@ fn place(db: &db::Db, project_root: &str) -> String {
 }
 
 /// The name of the project at `root`: its row's, else the root itself.
-fn project_name(db: &db::Db, root: &str) -> String {
+pub(super) fn project_name(db: &db::Db, root: &str) -> String {
     db::list_projects(db)
         .into_iter()
         .find(|p| p.root_path == root)
@@ -371,12 +372,13 @@ pub(crate) fn wake(
     Ok(Delivered::Now)
 }
 
-/// Who a `send_message` goes to, worked out before anything is delivered.
+/// Who a `send_message` goes to, worked out before anything is delivered;
+/// also the chat a `read_chat` reads.
 #[derive(Debug, PartialEq)]
-struct Recipient {
-    conversation_id: String,
+pub(super) struct Recipient {
+    pub(super) conversation_id: String,
     /// How the sender's result names it: "the project chat", "Task 12".
-    label: String,
+    pub(super) label: String,
 }
 
 /// Which chats `list_chats` lists, from its `scope` (`parse_scope`).
@@ -503,7 +505,7 @@ fn reachable(db: &db::Db, from: &str, project_root: &str) -> Vec<ConversationSum
 /// How `chat` is addressed in `send_message`'s `to` by a chat in
 /// `viewer_root`: `"project"` or `"Task 12"` from the same project, else its
 /// handle, which works from anywhere.
-fn address(db: &db::Db, chat: &str, viewer_root: &str) -> String {
+pub(super) fn address(db: &db::Db, chat: &str, viewer_root: &str) -> String {
     let row = db::get_conversation(db, chat);
     if row.as_ref().is_some_and(|c| c.project_root != viewer_root) {
         return handle(chat).to_string();
@@ -530,6 +532,15 @@ fn by_handle<'a>(chats: &'a [ConversationSummary], to: &str) -> Vec<&'a Conversa
         .iter()
         .filter(|c| c.id == to || (looks_like_handle(to) && c.id.starts_with(&lower)))
         .collect()
+}
+
+/// The chat top-level conversation `from` means by `to`: `send_message`'s
+/// `to`, and `read_chat`'s `chat`, which takes exactly the same (`resolve`).
+pub(super) fn recipient(db: &db::Db, from: &str, to: &str) -> Result<Recipient, String> {
+    let project_root = db::get_conversation(db, from)
+        .map(|c| c.project_root)
+        .unwrap_or_default();
+    resolve(db, from, &project_root, to)
 }
 
 /// Resolves `to` for a message from `from` (in `project_root`, empty when
@@ -567,10 +578,15 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
         });
     }
 
+    // A handle can be all digits, so a bare number is only refused when no
+    // chat has it as its handle.
     if let Some(n) = crate::tools::board_tools::bare_number(to) {
-        return Err(format!(
-            "Write a task as \"Task {n}\", not `{to}`: a bare or `#` number could be anything, or a PR."
-        ));
+        let all = db::list_all_conversations(db);
+        if to.starts_with('#') || by_handle(&all, to).is_empty() {
+            return Err(format!(
+                "Write a task as \"Task {n}\", not `{to}`: a bare or `#` number could be anything, or a PR."
+            ));
+        }
     }
     if has_project {
         if let Some(number) = db::parse_task_number(to) {
@@ -758,12 +774,10 @@ pub(crate) fn send_message(
     }
     let state = app.state::<AppState>();
     let from = commands::top_level_session_id(&state, session_id);
-    let project_root = db::get_conversation(&state.db, &from)
+    let recipient = recipient(&state.db, &from, to)?;
+    let to_root = db::get_conversation(&state.db, &recipient.conversation_id)
         .map(|c| c.project_root)
         .unwrap_or_default();
-    let recipient = resolve(&state.db, &from, &project_root, to)?;
-    let to_root = db::get_conversation(&state.db, &recipient.conversation_id)
-        .map_or(project_root, |c| c.project_root);
     let text = framed(&state.db, &from, &to_root, message);
     let name = recipient.label;
     Ok(
@@ -1077,6 +1091,23 @@ mod tests {
         let back = resolve(&db, LOOSE, "", handle(&project_chat)).unwrap();
         assert_eq!(back.conversation_id, project_chat);
         assert_eq!(back.label, "the project chat in project \"proj\"");
+    }
+
+    #[test]
+    fn a_handle_of_only_digits_is_a_handle_not_a_task_number() {
+        let (db, project_chat) = board();
+        let digits = "64597868-1111-4000-8000-000000000000";
+        chat(&db, digits, "/other", "Digits");
+        assert_eq!(
+            resolve(&db, &project_chat, "/proj", "64597868")
+                .unwrap()
+                .conversation_id,
+            digits
+        );
+        let err = resolve(&db, &project_chat, "/proj", "#64597868").unwrap_err();
+        assert!(err.contains("Write a task as"), "{err}");
+        let err = resolve(&db, &project_chat, "/proj", "12345678").unwrap_err();
+        assert!(err.contains("Write a task as \"Task 12345678\""), "{err}");
     }
 
     #[test]

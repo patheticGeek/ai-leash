@@ -199,7 +199,7 @@ fn split_turns(messages: &[PersistedMessage], label: impl Fn(&str) -> String) ->
 /// A tool call's input in a line: the argument that says what it acted on
 /// (a path, a command, a pattern…) when there is one, else the arguments as
 /// compact JSON, cut to `MAX_SUMMARY`.
-fn summarize_input(args: &Value) -> String {
+pub(crate) fn summarize_input(args: &Value) -> String {
     const KEYS: &[&str] = &[
         "path",
         "file_path",
