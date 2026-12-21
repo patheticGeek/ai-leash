@@ -254,7 +254,13 @@ mod tests {
         assert!(!names(side.clone()).contains(&"spawn_sub_agent".to_string()));
         assert_eq!(
             board(side),
-            ["list_tasks", "read_task", "send_message", "list_chats"]
+            [
+                "list_tasks",
+                "read_task",
+                "send_message",
+                "list_chats",
+                "read_chat"
+            ]
         );
         for kind in [
             ChatKind::Project,

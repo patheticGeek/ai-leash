@@ -255,10 +255,11 @@ and use the transcript's full width. Everything in an agent's turn shares one
 left edge: its tool rows, the **Worked for** row, the reply text and the
 time/copy line all start where the reply's text starts. The
 transcript is a centred column (it uses the whole width in a narrow panel).
-**Settings > Chat > Max transcript width** selects Default (800 px), LG
-(1024 px), XL (1280 px), or Full (no maximum); the message box follows the
-same setting, and compact chats always fill their panel. A new thread keeps
-its 720 px landing width at Default.
+**Settings > Chat > Max transcript width** is a segmented switcher: SM
+(800 px), MD (912 px, the default), LG (1024 px), XL (1280 px), or Full (no
+maximum); the message box follows the same setting, and compact chats always
+fill their panel. A saved width from before SM and MD existed ("Default",
+800 px) becomes MD. A new thread keeps its 720 px landing width at SM and MD.
 Every message has a timestamp and a copy button, lined up with the
 message's text: under an agent reply they start where the reply's text
 starts, under your bubble they end where its text ends. The final assistant message
@@ -281,7 +282,8 @@ transcript once, to fill in anything that streamed while it was opening.
 Whatever comes into a chat from elsewhere sits on the right, with your own
 messages, since it's input to this chat's agent as well: messages from
 other chats (a task chat's message to the project chat or the other way
-round), notes another chat left, and sub-agents' results. Each is one line
+round, or a message from a chat in another project, see [Messaging between
+chats](./project-board.md#messaging-between-chats)), notes another chat left, and sub-agents' results. Each is one line
 with no card or background, and none of its text shows until you open it:
 its icon in the muted text colour (an inbox, or a bot for a sub-agent),
 the same size as a tool row's status icon and in the same column, so on the
@@ -289,7 +291,8 @@ left these lines line up with the tool rows around them. It turns into a
 white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
 on its next turn without one being started) and the sender, **Task 42 ·
-*title*** or **Project chat**. The sender is a link in the same muted
+*title*** or **Project chat**, followed by the sender's project (**Task 42 ·
+*title* · *project***) when it isn't this chat's. The sender is a link in the same muted
 colour as the rest of the line, brightening when you hover it, with no
 arrow. Clicking it opens that chat;
 clicking anywhere else on the line opens the message
@@ -345,6 +348,42 @@ reopening one lays it out at its real size from the first frame.
 `@tanstack/virtual-core`, driving the rows of `ChatEntryList.tsx` between
 two spacers so the list's own gap still spaces them; following the end
 stays `useStickToEnd`'s.)
+
+### Links to files
+
+A link in rendered Markdown (a chat reply, a task's description, a Markdown
+file's Preview) that points at a local file opens that file in the app
+instead of the browser:
+
+- **Which links**: relative paths (`docs/a.md`, `./a.md`, `../a.md`),
+  absolute paths and `file://` URLs. `http(s)://`, `mailto:`, any other
+  scheme and a bare `#anchor` open as before (web links in the system
+  browser).
+- **Resolved against** the chat's checkout (the task's worktree in a task
+  chat, the project root otherwise); in a Markdown file's Preview, against
+  that file's own folder.
+- **Where they open**: a file opens in the side panel like a click in the
+  file tree (code and text in the editor, Markdown in Preview, images and
+  PDFs in their viewers); an `.html`/`.htm` file opens in the in-app HTML
+  preview tab, the same one a tool call's **Preview** button opens. A
+  `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
+  other anchor is ignored.
+- **Outside the checkout**: a path outside it isn't read into the app. A
+  toast names the file and says it will open in another app, with
+  **Cancel** and **Open**; it stays until you pick, and **Open** hands the
+  file to the OS's default app (`open_path_externally`, an existing
+  absolute path only).
+- **What isn't opened**: a file that can't be read (missing, a folder)
+  shows a quiet toast instead of falling back to the browser. A file that isn't text
+  opens to the editor's usual "Binary file" note, and a missing HTML file to
+  the preview tab's "Couldn't read" line.
+
+The routing is one function, `routeLink` in `lib/markdownLinks.ts`
+(external, file, preview or outside), called by `MarkdownLinkProvider`
+(`features/links/`, at the app root) through `LinkOpenerContext`; a
+Markdown file's Preview sets the base folder with `LinkBaseContext`
+(`ui/markdownContexts.ts`). `Markdown` keeps `file://` URLs, which
+react-markdown's default URL filter would blank.
 
 ## Choose who answers
 
@@ -1158,13 +1197,13 @@ Sub-agents:
   piece to finish before returning control to you.
 - Work from a focused task and their own fresh conversation context.
 - Can inspect the project and use the same project tools as the main agent,
-  but cannot create more sub-agents or message other chats. Their guidance
+  but cannot create more sub-agents or message or read other chats. Their guidance
   says so: they're told they're a job for the chat that spawned them, that
   their last message is the result, and that it may come back with a
   follow-up (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
-  An ACP sub-agent isn't offered AI Leash's sub-agent tools or
-  `send_message` either.
+  An ACP sub-agent isn't offered AI Leash's sub-agent tools,
+  `send_message` or `read_chat` either.
 - Run on the parent chat's agent unless the call names another, with the
   model and effort the call picks (the tool tells the agent to pick them
   for the work: a stronger model and more effort for hard work, a cheaper
@@ -1317,7 +1356,8 @@ line at the top of its transcript says which chat it belongs to (its
   only reads the board (`list_tasks`, `read_task`) and can't start
   sub-agents. When you ask, it can message the main chat with
   `send_message` to `"parent"`, which wakes it (see [Messaging between
-  chats](./project-board.md#messaging-between-chats)).
+  chats](./project-board.md#messaging-between-chats)). Like any chat, it
+  can also read another chat's whole transcript with `read_chat`.
 - **Throwaway.** It isn't listed in the sidebar. It stays (with its tab,
   across restarts) until you close the tab, which stops it and deletes it.
   Deleting the main chat deletes its side chats too; **/clear** in the main
@@ -1607,7 +1647,198 @@ palette's own parts (`CommandPaletteItem`, `CommandPaletteGroup`,
 popover above the input, so their rows, highlight and footer match the
 palette's. A file row shows the file's tab icon (`features/tabs/fileIcon.ts`:
 code or text; a folder for a directory), its name, then its folder muted and
-truncating.
+truncating. The same menu lists chats after the files (see [Reference a
+chat](#reference-a-chat)).
+
+## Reference a chat
+
+To point the agent at another chat, drag the chat onto any chat's message
+box: the main chat, a task chat, a project chat or a side chat, with or
+without a project. It's written in at the caret as `@chat:<handle> `, the
+chat's handle being the first 8 characters of its id (the one `list_chats`
+shows and `read_chat` and `send_message` take). **Backspace** right after it
+removes the whole token, like a picked file. You can drag:
+
+- **A sidebar row**: any chat, task chat or projectless chat, from any
+  project, and a project's Overview row (its project chat).
+- **A chat tab**: the Agent tab, the Project chat tab, a side chat or a
+  sub-agent's transcript tab.
+- **A board task card** that has a chat.
+
+While a chat is over a message box, the box shows a **Drop to reference this
+chat** target in its drawer. Over the dragged chat's own box it says **A chat
+can't reference itself** instead, and dropping there does nothing. The same is
+on each source's menu as **Reference in chat** (a sidebar row's ⋯ or
+right-click menu, the flat layout's project row, a chat tab's right-click
+menu, a task card's ⋯): it goes into the message box you used last that isn't
+the chat's own, or says to open another chat when there's none.
+
+Or pick it from the `@` menu: after the files, the menu lists the chats
+whose title matches what you typed after the `@`, under a **Chats** heading
+(the files then get a **Files** one). A chat's row has the chat icon, its name
+(**Task 12 · *title***, **Project chat** or its title) and its project, muted.
+Any chat the sidebar lists counts, from any project or none, but not the
+chat you're typing in; done chats too. Type `@chat:` to list only chats,
+filtered by what follows. The chats are matched with the command palette's
+fuzzy matcher (`lib/fuzzyMatch.ts`) on their name, most recent first among
+equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
+`mentions.rs`). Picking one writes its `@chat:<handle> `, which **Backspace**
+then removes whole too.
+
+You can also type the token yourself, `@chat:` and a chat's handle:
+`compare this with @chat:1a2b3c4d`. The chat can be in any project, or in
+none. As with `@path`, the token starts at the beginning of the message or
+after a space (`mail@chat:…` isn't one), and punctuation after it is
+ignored (`@chat:1a2b3c4d.`).
+
+When you send, each token naming a chat other than this one is resolved the
+way `read_chat`'s `chat` is (`messaging::readable`): what `send_message`'s
+`to` reaches, or else a sub-agent by its handle. The agent gets a short
+summary of that chat, not its transcript, which can be huge:
+
+- a first line, "The user referenced this chat as @chat:1a2b3c4d.";
+- `read_chat`'s header: the handle and title, its kind (a task chat's task
+  number and status, the project chat, a side chat, a sub-agent and the
+  chat that spawned it, a plain chat), its project, its last activity, and
+  whether it's mid-turn;
+- the text of its latest agent reply. All the replies in one message share
+  one budget, the size limit of one tool output (20 KB): a reply past what's
+  left is cut with a note, and once the budget is spent, later references
+  get no reply;
+- a line saying to call `read_chat` with the handle for the full transcript,
+  and `send_message` (to "Task 12", "project" or the handle) to talk to it.
+  `send_message` can't reach a sub-agent, so for one the line says instead
+  that only its parent can message it, with `message_sub_agent`; when the
+  parent itself sends the reference, it's given the `sub_session_id` to
+  continue it with.
+
+The summaries come after one shared preamble, which also says how to link a
+chat in a reply:
+
+```
+The user referenced these chats; a summary of each is attached. To point the user at a chat in your reply, write @chat:<handle> as plain text, not in backticks: the app shows it as a chip.
+<chat-reference handle="1a2b3c4d">
+The user referenced this chat as @chat:1a2b3c4d.
+Chat `1a2b3c4d`: "Notes"
+Kind: plain chat
+…
+</chat-reference>
+```
+
+The built-in agent gets the summaries appended to your message, inside the
+trailer below, so the history and a retry keep the same snapshot. An ACP
+agent gets one text content block per chat, after your text (and the
+first prompt's "This chat" block), the first one headed by the preamble. The same path serves both ACP protocol
+versions. A token for this chat itself, or for an unknown or deleted chat,
+stays plain text and nothing is attached.
+
+In the sent message, each `@chat:<handle>` token naming one of the chats it
+referenced shows in place as a small chip instead of the token text: the
+chat's icon and its name, **Task 12 · *title***, **Project chat** or the
+chat's title, then its project (**Project chat · *project***) when it isn't
+this chat's (a projectless chat's says **No project**). The tooltip has the
+full name, and a long one truncates. Selecting the chip opens that chat: a
+side chat open in a tab is brought forward there, any other chat is switched
+to. A sub-agent's chip has the sub-agent icon and its description (its tab's
+title), and its tooltip says **Sub-agent of** the chat that spawned it.
+Selecting it switches to that chat, unless it's the one on screen, and opens
+the sub-agent's transcript tab there, as the **Sub agents** tab does (or
+brings it forward if it's already open). A chat deleted since shows as a
+muted, disabled **deleted chat** chip. A
+token the backend didn't resolve (this chat itself, an unknown chat) stays as
+typed, and one that only appears inside code shows as a chip under the
+message, like a file mentioned there. The message box itself is a plain text
+field with no chips, for files or chats, so there the token stays as text.
+
+Under the hood, the stored message gets an `<ai-leash-chat-refs>` trailer
+right after the text, before any `<ai-leash-mentions>` one:
+`<ai-leash-chat-refs ids='["<full id>", …]'>…</ai-leash-chat-refs>`. It
+names the chats' full ids and, for the built-in agent, holds the summaries.
+The transcript hides it (`splitMentions` in `apps/desktop/src/lib/mentions.ts`
+returns the ids as `chats`), and so do the chat title, `read_chat` and a side
+chat's `read_main_chat` (`mentions::strip_trailer` strips both trailers). A
+summary line that starts with `<ai-leash-` is indented by a space, so a
+reply quoting a trailer can't be taken for one. The code is
+`apps/desktop/src-tauri/src/board/chat_refs.rs`, which shares
+`read_chat`'s header (`board/read_chat.rs`).
+
+Dragging works like this: every mounted composer registers its dock as a drop target in
+`apps/desktop/src/lib/chatDrop.ts` (`useChatDropTarget`), and each drag reports
+its pointer there:
+
+- A sidebar row is an HTML5 drag carrying `CHAT_DRAG_TYPE`
+  (`application/x-ai-leash-chat`, the full conversation id) and the token as
+  `text/plain` (`chatDragSource`). Window `dragover`/`drop` listeners, added
+  for that drag only, find the composer under the pointer, so the drop lands
+  there rather than as the textarea's own text drop.
+- Tabs and task cards drag with dnd-kit, and the board has a `DndContext` of
+  its own that the composers aren't in, so the composer is not a dnd-kit
+  droppable. `TabDndProvider` and `BoardView` call `moveChatDrag`/`endChatDrag`
+  from `onDragMove`/`onDragEnd` with the pointer; a drop on a composer skips the
+  tab's or card's own move. A chat tab dragged into the other area moves
+  there on drop instead of as soon as it crosses over, as other tabs do:
+  moving it at once would make it that area's selected tab and put its own
+  composer under the pointer.
+
+The token comes from `chatMentionToken` in `apps/desktop/src/lib/mentions.ts`
+(its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s
+`insertChat` writes it in.
+
+The chips: `splitInlineMentions` (`lib/mentions.ts`) takes the message's
+`chats` ids besides its file `mentions` and cuts out each `@chat:<handle>`
+token whose handle is a whole id or the start of one (six characters at least,
+like `messaging::looks_like_handle`; any case), checked before a file's
+`:12` lines so an all-digit handle isn't taken for one. `Markdown` turns
+those into `chatref` elements, drawn through `ChatRefBadgeContext`
+(`ui/markdownContexts.ts`) by `ChatRefChip`
+(`features/chat/components/messages/ChatRefChip.tsx`). The chip names the
+chat with `useChatSource` (`features/chat/hooks/useChatSource.ts`, over the
+pure `chatSourceLabel`/`projectName` in `lib/chatSource.ts`), the same hook
+the **Message from** line's sender (`FromChat`) uses. It looks the chat up
+in the chat list, or among the open side chat tabs, whose rows are hidden.
+Sub-agents are hidden too, so an id that's in neither, once the list has
+loaded, is looked up as a sub-agent with `get_sub_agent` (`useSubAgent` in
+`data/subAgents.ts`, `db::get_sub_agent`), which gives its description and
+its parent; the parent's project is the sub-agent's. It calls the chat
+deleted only once the list has loaded (`useConversationsLoaded`) and that
+lookup found nothing. The lookup is refreshed when a sub-agent starts or
+finishes, is deleted, or its parent is cleared or deleted. "This chat's project" is the transcript's
+(`TranscriptProjectContext`, provided by `ChatPanel`), else the open chat's.
+Opening goes through `openChat` (`features/chat/openChat.ts`), which for a
+sub-agent waits for `openConversation` on its parent and then calls
+`openChatTab`, the Sub agents tab's own call. The chip and
+`openChat` are meant to be reused by Markdown chat links (Task 147). A
+just-sent message shows its chips at once for the chats you dropped or
+picked (`pickedChatsIn`), before the stored copy with the backend's own list
+is read back.
+
+### Chats an agent names
+
+The agent can point you at a chat the same way. The summary of a reference
+and `read_chat`'s header tell it to write `@chat:<handle>` as plain text, and
+in its reply (a sub-agent's transcript and a message from another chat too)
+each such token shows as the same chip, which opens the chat. The token rules
+are the ones above: at the start or after a space, a hex handle of at least
+6 characters, trailing punctuation left as text. Agents often put ids in
+backticks, so an inline code span that holds exactly the token
+(`` `@chat:1a2b3c4d` ``) becomes a chip too. Fenced code blocks, a code span
+with anything else in it, and link text are never touched.
+
+Nothing lists the chats a reply names, so the app resolves each handle itself
+(`useChatHandle`), the way the backend does: a chat in the conversation list
+(any project's) or a side chat open in a tab whose id starts with the handle,
+or else a sub-agent, looked up by its id's start (`find_sub_agent`,
+`db::find_sub_agent_by_handle`). That lookup is cached per handle with React
+Query, so a streamed reply re-rendering its chips asks once. A handle that
+matches no chat, or more than one, stays exactly as written, as text or as
+code. Only agent-written text gets this: your own message's chips are still
+just the chats its trailer lists.
+
+Under the hood, a remark step (`remarkChatLinks`,
+`apps/desktop/src/lib/chatLinks.ts`) marks each candidate token, and
+`Markdown` draws it through `ChatLinkContext`, which the transcript
+(`ChatEntryList`) supplies and a user message's bubble turns off. Without a
+provider (a file's Preview, the task dialog) tokens aren't looked for.
 
 ## Attach images and files
 

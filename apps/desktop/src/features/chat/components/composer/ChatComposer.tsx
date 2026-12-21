@@ -34,6 +34,7 @@ import {
 } from "../../../review/reviewComments";
 import { chatWidthStyles } from "../../chatWidth.stylex";
 import { useAttachments } from "../../hooks/useAttachments";
+import { useChatDropTarget } from "../../hooks/useChatDropTarget";
 import { useChatInput } from "../../hooks/useChatInput";
 import type { ChatSession } from "../../hooks/useChatSession";
 import { useChatStreamField } from "../../hooks/useChatStream";
@@ -56,6 +57,7 @@ import MentionMenu from "../popovers/MentionMenu";
 import PermissionPrompt from "../popovers/PermissionPrompt";
 import SlashCommandMenu from "../popovers/SlashCommandMenu";
 import AttachmentsDrawer from "./AttachmentsDrawer";
+import ChatDropDrawer from "./ChatDropDrawer";
 import ChatToolbar from "./ChatToolbar";
 import ComposerInput from "./ComposerInput";
 import ContextUsage from "./ContextUsage";
@@ -287,7 +289,11 @@ export default function ChatComposer({
     setInputValue,
     textareaRef,
     useActiveCheckoutPath(),
+    sessionId,
   );
+  // A chat dragged onto the dock (or "Reference in chat") is written in as
+  // `@chat:<handle> `; `chatDrop` is the hint shown while one is over it.
+  const chatDrop = useChatDropTarget(sessionId, dockRef, mention.insertChat);
   // A dismissed popover is remembered by the query it was dismissed for —
   // that goes stale when the connected agent (and so its command list)
   // changes.
@@ -555,7 +561,8 @@ export default function ChatComposer({
               queue.queued.length > 0 ||
               hasReview ||
               hasAttachments ||
-              attach.isDragOver ? (
+              attach.isDragOver ||
+              chatDrop ? (
                 <>
                   {todoPresence.value && (
                     <TodoDrawer
@@ -564,6 +571,7 @@ export default function ChatComposer({
                       onAnimationEnd={todoPresence.onAnimationEnd}
                     />
                   )}
+                  {chatDrop && <ChatDropDrawer state={chatDrop} />}
                   {(hasAttachments || attach.isDragOver) && (
                     <AttachmentsDrawer
                       attachments={attach.attachments}

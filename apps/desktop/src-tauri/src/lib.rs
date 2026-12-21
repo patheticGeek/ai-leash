@@ -15,6 +15,7 @@ mod db;
 mod env;
 mod file_context;
 mod fonts;
+mod fs_ops;
 mod git;
 mod git_diff;
 mod git_status;
@@ -154,6 +155,13 @@ pub fn run() {
             commands::set_view_root,
             commands::get_chats_root,
             commands::list_dir,
+            fs_ops::open_checkout_folder,
+            fs_ops::reveal_checkout_entry,
+            fs_ops::create_file,
+            fs_ops::create_dir,
+            fs_ops::rename_path,
+            fs_ops::move_path,
+            fs_ops::delete_paths,
             commands::get_starting_context,
             commands::search_files,
             git_status::git_status,
@@ -164,6 +172,7 @@ pub fn run() {
             attachments::discard_attachment,
             attachments::open_attachment,
             commands::read_file_text,
+            commands::open_path_externally,
             commands::read_file_bytes,
             commands::open_file_externally,
             commands::write_file_text,
@@ -221,6 +230,8 @@ pub fn run() {
             chat::usage::get_owner_usage,
             acp::quota::get_quota_snapshots,
             chat::history::list_sub_agents,
+            chat::history::get_sub_agent,
+            chat::history::find_sub_agent,
             chat::history::list_running_under_chats,
             chat::history::delete_sub_agent,
             chat::history::list_conversations,

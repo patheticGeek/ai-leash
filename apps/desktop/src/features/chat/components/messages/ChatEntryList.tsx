@@ -19,8 +19,10 @@ import {
 import { usePreference } from "@/data/preferences";
 import { type Flag, useAtEnd, useStickToEnd } from "@/hooks/useStickToEnd";
 import { useVirtualRows } from "@/hooks/useVirtualRows";
+import type { InlineChatLink } from "@/lib/chatLinks";
 import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
+import { ChatLinkContext } from "@/ui/markdownContexts";
 import type { PanelEntry } from "../../chatStreams";
 import { chatWidthStyles } from "../../chatWidth.stylex";
 import {
@@ -37,6 +39,7 @@ import {
 import { turnFigures } from "../../usageFigures";
 import ActivityGroup from "./ActivityGroup";
 import ChatEntryRenderer from "./ChatEntryRenderer";
+import ChatLinkChip from "./ChatLinkChip";
 import SystemPromptRow from "./SystemPromptRow";
 import TranscriptState from "./TranscriptState";
 import WorkingForIndicator from "./WorkingForIndicator";
@@ -246,6 +249,11 @@ function useStickOnUserMessage(entries: PanelEntry[], stick: () => void) {
     }
     previous.current = userMessages;
   }, [userMessages, stick]);
+}
+
+// `ChatLinkContext`'s renderer for the transcript's agent-written text.
+function renderChatLink(link: InlineChatLink, fallback: ReactNode) {
+  return <ChatLinkChip handle={link.handle} fallback={fallback} />;
 }
 
 export interface ChatEntryListProps {
@@ -543,50 +551,55 @@ export default function ChatEntryList({
     }
   }
 
+  // Agent-written text names chats as `@chat:<handle>`; each one this can
+  // resolve is drawn as its chip (a user's own message opts out: its
+  // references are the ones its trailer lists).
   return (
-    <VStack xstyle={styles.root}>
-      <VStack
-        aria-hidden
-        xstyle={[styles.topFade, isScrolledFromTop && styles.topFadeShown]}
-      />
-      <VStack
-        ref={viewportRef}
-        role="group"
-        aria-label="Transcript"
-        xstyle={styles.viewport}
-      >
+    <ChatLinkContext.Provider value={renderChatLink}>
+      <VStack xstyle={styles.root}>
         <VStack
-          ref={contentRef}
-          xstyle={[
-            styles.column,
-            chatWidthStyles[isCompact ? "full" : transcriptWidth],
-            styles.inset,
-          ]}
+          aria-hidden
+          xstyle={[styles.topFade, isScrolledFromTop && styles.topFadeShown]}
+        />
+        <VStack
+          ref={viewportRef}
+          role="group"
+          aria-label="Transcript"
+          xstyle={styles.viewport}
         >
-          <ChatMessageList
-            // Balanced, `ChatMessageList`'s default and what the ai-chat
-            // template uses: `ChatLayout`'s "spacious" sizes the
-            // column, not the messages, whose spacious bubbles pad 16/20.
-            density={isCompact ? "compact" : "balanced"}
-            isStreaming={sending}
-            emptyState={state}
+          <VStack
+            ref={contentRef}
+            xstyle={[
+              styles.column,
+              chatWidthStyles[isCompact ? "full" : transcriptWidth],
+              styles.inset,
+            ]}
           >
-            {/* One child expression: `ChatMessageList` shows `emptyState`
-                only when its children are nullish, not an array of nulls. */}
-            {loading ??
-              (state === null ? (
-                <>
-                  {before > 0 && <VStack aria-hidden height={before} />}
-                  {shown.map((item) =>
-                    renderSlot(slots[item.index], item.index),
-                  )}
-                  {after > 0 && <VStack aria-hidden height={after} />}
-                </>
-              ) : null)}
-          </ChatMessageList>
+            <ChatMessageList
+              // Balanced, `ChatMessageList`'s default and what the ai-chat
+              // template uses: `ChatLayout`'s "spacious" sizes the
+              // column, not the messages, whose spacious bubbles pad 16/20.
+              density={isCompact ? "compact" : "balanced"}
+              isStreaming={sending}
+              emptyState={state}
+            >
+              {/* One child expression: `ChatMessageList` shows `emptyState`
+                  only when its children are nullish, not an array of nulls. */}
+              {loading ??
+                (state === null ? (
+                  <>
+                    {before > 0 && <VStack aria-hidden height={before} />}
+                    {shown.map((item) =>
+                      renderSlot(slots[item.index], item.index),
+                    )}
+                    {after > 0 && <VStack aria-hidden height={after} />}
+                  </>
+                ) : null)}
+            </ChatMessageList>
+          </VStack>
         </VStack>
+        <LatestButton atEnd={atEnd} onClick={stick} />
       </VStack>
-      <LatestButton atEnd={atEnd} onClick={stick} />
-    </VStack>
+    </ChatLinkContext.Provider>
   );
 }

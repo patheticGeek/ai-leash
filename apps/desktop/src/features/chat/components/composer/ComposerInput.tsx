@@ -84,7 +84,7 @@ const styles = stylex.create({
 // The keys to send, as symbols (⌃↵ / ⌘↵ in compose mode, ↵ otherwise). The
 // `/`-to-focus key isn't here: the `/` hint at the box's end shows it.
 const placeholderText = (composeMode: boolean) =>
-  `Ask the agent, @ for files, / for commands, ! for shell\n${formatShortcut(composeMode ? "mod+enter" : "enter")} to send`;
+  `Ask the agent, @ for files/chats, / for commands, ! for shell\n${formatShortcut(composeMode ? "mod+enter" : "enter")} to send`;
 
 // Grows the textarea with its content between `minRows` and `maxRows`
 // lines, then scrolls. Re-measured whenever the text changes — typed or

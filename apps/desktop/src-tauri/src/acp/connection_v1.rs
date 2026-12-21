@@ -407,7 +407,7 @@ pub(super) async fn drive(
 
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, attachments, done_tx) => {
+                    AcpCommand::Prompt(text, files, chat_refs, attachments, done_tx) => {
                         let context = first_prompt_context.take();
                         emit_acp_debug(
                             &app,
@@ -440,7 +440,14 @@ pub(super) async fn drive(
                         let prompt_fut = connection
                             .send_request(PromptRequest::new(
                                 acp_session_id.clone(),
-                                prompt_blocks(context, text, &files, &attachments, caps),
+                                prompt_blocks(
+                                    context,
+                                    text,
+                                    &chat_refs,
+                                    &files,
+                                    &attachments,
+                                    caps,
+                                ),
                             ))
                             .block_task();
                         tokio::pin!(prompt_fut);

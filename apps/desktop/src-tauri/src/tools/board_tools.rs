@@ -8,7 +8,7 @@
 //! can leave the task out entirely: `update_task` and `read_task` default to
 //! the task the calling conversation was started for.
 
-use crate::board::{emit_board_changed, lifecycle, messaging};
+use crate::board::{emit_board_changed, lifecycle, messaging, read_chat};
 use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
 use crate::commands;
 use crate::db::{self, AgentDefaults, Epic, NewEpic, NewTask, Task, TaskPatch};
@@ -119,11 +119,11 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Message another chat, which is woken up to act on it. Nothing is forwarded between chats on its own: the other chat only hears what you send, and you only hear back if it sends you something, so when a message from another chat asks for something, answer it with send_message, since your reply in this chat only reaches the user. Address it as \"project\" (the project chat), a task's number (\"Task 12\") for a started task's chat, \"parent\" from a side chat (the chat it was opened from), or a handle or exact title from list_chats. Make the message self-contained, and don't repeat it in your own reply.",
+            "description": "Message another chat, which is woken up to act on it. Nothing is forwarded between chats on its own: the other chat only hears what you send, and you only hear back if it sends you something, so when a message from another chat asks for something, answer it with send_message, since your reply in this chat only reaches the user. Address it as \"project\" (your project chat), a task's number (\"Task 12\") for a started task's chat in your project, \"parent\" from a side chat (the chat it was opened from), or a handle or exact title from list_chats. A handle reaches any chat list_chats shows, in any scope, so a chat in another project or without one is addressed by its handle; titles only match chats in your own project and your side chats. Make the message self-contained, and don't repeat it in your own reply.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", or a chat's handle or exact title from list_chats" },
+                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope), or an exact title from your own project's chats" },
                     "message": { "type": "string", "description": "What to tell them, self-contained" }
                 },
                 "required": ["to", "message"]
@@ -131,8 +131,27 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "list_chats",
-            "description": "List the chats you can message with send_message: their handles, titles, and what to pass as `to`.",
-            "parameters": { "type": "object", "properties": {}, "required": [] }
+            "description": "List chats you can message with send_message: their handles, titles, project when it isn't yours, and what to pass as `to`. Lists one scope at a time: your current project's chats by default (without a project: the other chats without one). To link a chat in a reply, write @chat:<handle> as plain text, not in backticks: the app shows it as a chip.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "scope": { "type": "string", "description": "Which chats: \"project\" (the default) for your current project's, \"no_project\" for chats without a project, \"side\" for your own side chats, or another project's name or root path for that project's chats" }
+                },
+                "required": []
+            }
+        }),
+        json!({
+            "name": "read_chat",
+            "description": "Read another chat's transcript: a header with its title, kind (project, task, side, sub-agent or plain chat), project, task status and last activity, then its messages: the user's, the agent's, and messages and notes from other chats, with each tool call summarised to one line (tool outputs and thinking are left out). Name the chat the way send_message's `to` does: \"project\", a task's number (\"Task 12\"), \"parent\" from a side chat, or a handle or exact title from list_chats; a handle reaches a chat in any project. A sub-agent's handle or id (from a reference the user dropped in) reads it too, though only its parent can message it, with message_sub_agent. Use it for another chat's context, not to check on a chat you just messaged: it answers with send_message. For long transcripts, page with offset/limit.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "chat": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope) or a sub-agent's, or an exact title from your own project's chats" },
+                    "offset": { "type": "integer", "description": "1-based line of the transcript to start reading from. Omit to start at line 1." },
+                    "limit": { "type": "integer", "description": "Maximum number of transcript lines to return. Defaults to 2000." }
+                },
+                "required": ["chat"]
+            }
         }),
         json!({
             "name": "list_epics",
@@ -163,14 +182,16 @@ pub(crate) const BOARD_TOOLS: &[&str] = &[
     "start_task",
     "send_message",
     "list_chats",
+    "read_chat",
     "list_epics",
     "create_epic",
 ];
 
 /// The board tools a chat of this kind is offered, with messaging
-/// (`send_message`, `list_chats`), which every chat but a sub-agent gets,
-/// project or not. Only the project chat starts tasks: a task chat it starts
-/// reports back to it, and any other chat asks it to. A side chat only
+/// (`send_message`, `list_chats`, `read_chat`), which every chat but a
+/// sub-agent gets, project or not. Only the project chat starts tasks: a
+/// task chat it starts reports back to it, and any other chat asks it to.
+/// A side chat only
 /// reads the board, so it leaves its main chat's task as it is; a sub-agent
 /// only reads it too, and only answers the chat that spawned it.
 pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
@@ -179,7 +200,7 @@ pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
     if !chat.has_project() {
         return match &chat.kind {
             ChatKind::SubAgent { .. } => &[],
-            _ => &["send_message", "list_chats"],
+            _ => &["send_message", "list_chats", "read_chat"],
         };
     }
     match &chat.kind {
@@ -191,12 +212,19 @@ pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
             "update_task",
             "send_message",
             "list_chats",
+            "read_chat",
             "list_epics",
             "create_epic",
         ],
-        ChatKind::Side { .. } => &["list_tasks", "read_task", "send_message", "list_chats"],
+        ChatKind::Side { .. } => &[
+            "list_tasks",
+            "read_task",
+            "send_message",
+            "list_chats",
+            "read_chat",
+        ],
         ChatKind::SubAgent { .. } => &["list_tasks", "read_task"],
-        ChatKind::Projectless => &["send_message", "list_chats"],
+        ChatKind::Projectless => &["send_message", "list_chats", "read_chat"],
     }
 }
 
@@ -215,6 +243,11 @@ pub(crate) fn board_defs_for(chat: &ChatContext) -> Vec<Value> {
 pub(crate) fn refusal(chat: &ChatContext, name: &str) -> Option<String> {
     if board_tools_for(chat).contains(&name) {
         return None;
+    }
+    if matches!(chat.kind, ChatKind::SubAgent { .. }) && name == "read_chat" {
+        return Some(
+            "`read_chat` can't be used by a sub-agent: you only work for the chat that spawned you. If you need another chat's context, say so in your reply.".into(),
+        );
     }
     if matches!(chat.kind, ChatKind::SubAgent { .. })
         && matches!(name, "send_message" | "list_chats")
@@ -675,7 +708,8 @@ pub(crate) async fn execute(
         "create_tasks" => create_tasks(app, &state, &root, args),
         "update_task" => update_task(app, &state, session_id, &root, args).await,
         "start_task" => start_task(app, &state, session_id, &root, args),
-        "list_chats" => messaging::list_chats(&state, session_id),
+        "list_chats" => messaging::list_chats(&state, session_id, str_arg(args, "scope")),
+        "read_chat" => read_chat::read_chat(&state, session_id, args),
         "send_message" => messaging::send_message(
             app,
             session_id,
@@ -793,6 +827,7 @@ mod tests {
             "update_task",
             "send_message",
             "list_chats",
+            "read_chat",
             "list_epics",
             "create_epic",
         ];
@@ -806,7 +841,13 @@ mod tests {
         };
         assert_eq!(
             names(&side),
-            ["list_tasks", "read_task", "send_message", "list_chats"]
+            [
+                "list_tasks",
+                "read_task",
+                "send_message",
+                "list_chats",
+                "read_chat"
+            ]
         );
     }
 
@@ -830,6 +871,11 @@ mod tests {
             "{why}"
         );
         assert!(why.contains("the chat that spawned you"), "{why}");
+        let why = refusal(&ctx(&sub), "read_chat").unwrap();
+        assert!(
+            why.contains("`read_chat` can't be used by a sub-agent"),
+            "{why}"
+        );
     }
 
     #[test]
@@ -845,7 +891,7 @@ mod tests {
             let expected: &[&str] = if kind == sub {
                 &[]
             } else {
-                &["send_message", "list_chats"]
+                &["send_message", "list_chats", "read_chat"]
             };
             assert_eq!(board_tools_for(&loose), expected, "{kind:?}");
             let why = refusal(&loose, "list_tasks").unwrap();

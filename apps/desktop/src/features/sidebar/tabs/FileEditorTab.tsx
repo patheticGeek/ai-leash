@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -34,10 +35,12 @@ import {
 } from "../../../lib/codeLanguages";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
+import { folderOf } from "../../../lib/markdownLinks";
 import { reviewCommentsFor, useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
 import ImageView from "../../../ui/ImageView";
 import Markdown from "../../../ui/Markdown";
+import { LinkBaseContext } from "../../../ui/markdownContexts";
 import ReviewThread from "../../review/ReviewThread";
 import {
   anchorComment,
@@ -412,6 +415,14 @@ export default function FileEditorTab({ path }: { path: string }) {
 
   return (
     <VStack onKeyDown={onKeyDown} xstyle={styles.host}>
+      {activeFile?.deleted && (
+        <Banner
+          status="warning"
+          container="section"
+          title="Deleted from disk"
+          description="This file was moved to the trash with unsaved edits. Saving writes it back."
+        />
+      )}
       <VStack
         ref={containerRef}
         xstyle={[styles.pane, mode === "preview" && styles.hidden]}
@@ -433,7 +444,10 @@ export default function FileEditorTab({ path }: { path: string }) {
           tabIndex={0}
           xstyle={styles.preview}
         >
-          <Markdown content={activeFile.content} isDocument />
+          {/* Its relative links resolve against the file's own folder. */}
+          <LinkBaseContext.Provider value={folderOf(activeFile.path)}>
+            <Markdown content={activeFile.content} isDocument />
+          </LinkBaseContext.Provider>
         </VStack>
       )}
       {(isMarkdown || isSvg) && (

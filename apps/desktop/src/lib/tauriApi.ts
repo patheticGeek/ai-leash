@@ -158,7 +158,7 @@ export interface UpdateInfo {
 export interface Preferences {
   composeMode: boolean;
   composerMaxRows: number;
-  transcriptWidth: "default" | "lg" | "xl" | "full";
+  transcriptWidth: "sm" | "md" | "lg" | "xl" | "full";
   collapseFinishedTurns: boolean;
   showNewThreadHints: boolean;
   onboardingDone: boolean;
@@ -796,6 +796,33 @@ export const api = {
   // `commands.rs`'s `list_dir` doc comment.
   listDir: (checkoutPath: string, path?: string) =>
     invoke<DirEntryInfo[]>("list_dir", { checkoutPath, path }),
+  openCheckoutFolder: (checkoutPath: string) =>
+    invoke<void>("open_checkout_folder", { checkoutPath }),
+  revealCheckoutEntry: (checkoutPath: string, path: string) =>
+    invoke<void>("reveal_checkout_entry", { checkoutPath, path }),
+  // The Files tab's edits (`fs_ops.rs`), each scoped to the checkout and
+  // resolving to the new path. A name clash rejects with a message starting
+  // `FS_EXISTS_ERROR`.
+  createFile: (checkoutPath: string, parent: string, name: string) =>
+    invoke<string>("create_file", { checkoutPath, parent, name }),
+  createDir: (checkoutPath: string, parent: string, name: string) =>
+    invoke<string>("create_dir", { checkoutPath, parent, name }),
+  renamePath: (
+    checkoutPath: string,
+    path: string,
+    newName: string,
+    replace = false,
+  ) => invoke<string>("rename_path", { checkoutPath, path, newName, replace }),
+  // `replace`: on a clash, trash what's there and take its place.
+  movePath: (
+    checkoutPath: string,
+    path: string,
+    destDir: string,
+    replace = false,
+  ) => invoke<string>("move_path", { checkoutPath, path, destDir, replace }),
+  // To the OS trash.
+  deletePaths: (checkoutPath: string, paths: string[]) =>
+    invoke<void>("delete_paths", { checkoutPath, paths }),
   // The new-thread screen's "starts with" row — see `context.rs`'s
   // `starting_context`.
   // `null` for a projectless new thread: only the global sources.
@@ -1031,6 +1058,10 @@ export const api = {
   // Opens it with the OS's default app, or shows it in the file manager.
   openAttachment: (id: string, reveal: boolean) =>
     invoke<void>("open_attachment", { id, reveal }),
+  // Opens a local file (an existing absolute path) with the OS's default
+  // app: a Markdown link outside the chat's checkout, once confirmed.
+  openPathExternally: (path: string) =>
+    invoke<void>("open_path_externally", { path }),
   retryLast: (
     sessionId: string,
     backendId: string,
@@ -1076,6 +1107,13 @@ export const api = {
     invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
   listSubAgents: (sessionId: string) =>
     invoke<SubAgentSummary[]>("list_sub_agents", { sessionId }),
+  // One sub-agent by its own id, whoever spawned it; null once it's gone.
+  getSubAgent: (subSessionId: string) =>
+    invoke<SubAgentSummary | null>("get_sub_agent", { subSessionId }),
+  // The one sub-agent whose id starts with `handle` (an agent reply's
+  // `@chat:<handle>`); null for none, or more than one.
+  findSubAgent: (handle: string) =>
+    invoke<SubAgentSummary | null>("find_sub_agent", { handle }),
   deleteSubAgent: (subSessionId: string) =>
     invoke<void>("delete_sub_agent", { subSessionId }),
   listConversations: () => invoke<ConversationSummary[]>("list_conversations"),
@@ -1153,3 +1191,6 @@ export const api = {
   listRunningUnderChats: () =>
     invoke<Record<string, RunningUnder>>("list_running_under_chats"),
 };
+
+/** What `fs_ops.rs` prefixes the error of a name clash with. */
+export const FS_EXISTS_ERROR = "already exists";

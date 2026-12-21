@@ -36,8 +36,9 @@ pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_r
 pub use conversations::{
     attach_conversation_to_project, clear_conversation, conversation_worktree, delete_conversation,
     ensure_project_chat, get_conversation, get_conversation_title, list_all_conversations,
-    set_conversation_backend, set_conversation_done, set_conversation_permission_mode,
-    set_conversation_title, set_conversation_worktree, ConversationSummary,
+    list_sub_agent_conversations, set_conversation_backend, set_conversation_done,
+    set_conversation_permission_mode, set_conversation_title, set_conversation_worktree,
+    ConversationSummary,
 };
 pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
@@ -62,8 +63,8 @@ pub use rate_limit::{
 };
 pub use side_chats::{ensure_side_chat, side_chat_main, side_chats_of};
 pub use sub_agents::{
-    delete_sub_agent, get_sub_agent_for_parent, get_sub_agent_runtime,
-    interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
+    delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
+    get_sub_agent_runtime, interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
     running_sub_agent_counts, save_sub_agent_runtime, sub_agent_parent, SubAgentSummary,
 };

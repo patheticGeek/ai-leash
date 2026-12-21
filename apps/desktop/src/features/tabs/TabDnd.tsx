@@ -6,6 +6,7 @@ import {
   type CollisionDetection,
   DndContext,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
@@ -17,6 +18,12 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import {
+  dragPointer,
+  endChatDrag,
+  moveChatDrag,
+  startChatDrag,
+} from "../../lib/chatDrop";
+import {
   type TabArea,
   tabTitle,
   useAppStore,
@@ -24,6 +31,7 @@ import {
 } from "../../store";
 import { tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
+import { tabChatId } from "./tabChat";
 import { clipTitle, tabIcon } from "./tabKinds";
 import { AREA_PREFIX, isAreaDropId } from "./useTabDnd";
 
@@ -44,6 +52,17 @@ const styles = stylex.create({
 // rather than HTML5 drag and drop, which Tauri's native file-drop handling
 // intercepts. The store does the actual moving (`moveTab`); a chat's
 // Agent tab is pinned to the centre.
+//
+// A chat tab (the Agent tab, Project chat, a side chat, a sub-agent) can
+// also be dropped on any chat's composer to reference it (`@chat:<handle>`,
+// `lib/chatDrop.ts`), which then doesn't move the tab. The composer isn't a
+// dnd-kit droppable: the pointer is checked against the mounted composers on
+// every move, so the hint shows and the drop lands wherever a composer is,
+// without collision detection having to rank it against tabs and panels.
+// For that, a chat tab dragged into the other area moves there on drop
+// rather than as soon as it crosses over: moving it right away would make it
+// the area's selected tab, putting its own chat (and composer) under the
+// pointer in place of the one it's being dragged to.
 
 // Tabs win over the panel they sit in; a panel catches drops anywhere else
 // in it.
@@ -57,6 +76,8 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
   const moveTab = useAppStore((s) => s.moveTab);
   const isBoard = useIsBoardView();
   const [dragging, setDragging] = useState<WorkspaceTab | null>(null);
+  // The chat the dragged tab shows, if it's a chat tab.
+  const [draggedChat, setDraggedChat] = useState<string | null>(null);
   // A small threshold, so a plain click still just selects/closes a tab.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -82,29 +103,54 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
 
   function onDragStart({ active }: DragStartEvent) {
     const s = useAppStore.getState();
-    setDragging(
-      [...s.chatTabs, ...s.panelTabs].find((t) => t.id === active.id) ?? null,
-    );
+    const tab =
+      [...s.chatTabs, ...s.panelTabs].find((t) => t.id === active.id) ?? null;
+    setDragging(tab);
+    const chat = tab && tabChatId(tab, s.activeSessionId, isBoard);
+    setDraggedChat(chat || null);
+    if (chat) startChatDrag(chat);
+  }
+
+  // A chat tab over a composer shows its drop hint there.
+  function onDragMove(e: DragMoveEvent) {
+    if (!draggedChat) return;
+    const p = dragPointer(e);
+    if (p) moveChatDrag(p.x, p.y);
   }
 
   // Crossing into the other area moves the tab there right away, so it
-  // takes its place in that strip while still being dragged.
+  // takes its place in that strip while still being dragged. Not a chat
+  // tab: that moves on drop (see above).
   function onDragOver({ active, over }: DragOverEvent) {
-    if (!over) return;
+    if (!over || draggedChat) return;
     const from = tabAreaOf(useAppStore.getState(), String(active.id));
     const to = target(over.id);
     if (!from || !to || to.area === from) return;
     moveTab(String(active.id), to.area, to.index);
   }
 
-  // Within one area, the drop reorders.
-  function onDragEnd({ active, over }: DragEndEvent) {
+  // Within one area, the drop reorders. A chat tab dropped on a composer
+  // is referenced there instead; dropped in the other area, it moves there.
+  function onDragEnd(e: DragEndEvent) {
+    const { active, over } = e;
     setDragging(null);
+    setDraggedChat(null);
+    if (draggedChat) {
+      const p = dragPointer(e);
+      if (endChatDrag(p?.x, p?.y)) return;
+    }
     if (!over || over.id === active.id) return;
     const from = tabAreaOf(useAppStore.getState(), String(active.id));
     const to = target(over.id);
-    if (!to?.overTab || to.area !== from) return;
+    if (!to || (to.area === from && !to.overTab)) return;
+    if (to.area !== from && !draggedChat) return;
     moveTab(String(active.id), to.area, to.index);
+  }
+
+  function onDragCancel() {
+    setDragging(null);
+    setDraggedChat(null);
+    endChatDrag();
   }
 
   return (
@@ -112,9 +158,10 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
       sensors={sensors}
       collisionDetection={collisionDetection}
       onDragStart={onDragStart}
+      onDragMove={onDragMove}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}
-      onDragCancel={() => setDragging(null)}
+      onDragCancel={onDragCancel}
     >
       {children}
       <DragOverlay dropAnimation={null}>

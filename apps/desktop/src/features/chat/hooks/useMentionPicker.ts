@@ -6,16 +6,34 @@ import {
   useRef,
   useState,
 } from "react";
+import { useConversations } from "../../../data/conversations";
 import { qk } from "../../../data/keys";
+import { chatSourceLabel, projectName } from "../../../lib/chatSource";
+import { fuzzyFilter } from "../../../lib/fuzzyMatch";
 import {
+  chatMentionToken,
+  isPickedChatMention,
   isPickedMention,
   MENTION_DRAG_TYPE,
   mentionSpans,
   mentionToken,
   onMentionRequest,
+  rememberChatMention,
   rememberMention,
 } from "../../../lib/mentions";
 import { api, type MentionCandidate } from "../../../lib/tauriApi";
+import { useAppStore } from "../../../store";
+
+// One row of the `@` menu: a file or folder of the checkout, or a chat.
+export type MentionItem =
+  | { kind: "file"; candidate: MentionCandidate }
+  | { kind: "chat"; id: string; label: string; project: string };
+
+// What `@chat:` starts: a query for chats only.
+const CHAT_PREFIX = "chat:";
+// As many chats as the file search returns files (`MAX_SEARCH_RESULTS` in
+// `mentions.rs`).
+const MAX_CHATS = 50;
 
 // The `@` file picker's state for `ChatComposer` (#24), the counterpart to
 // `useSlashCommands`: typing `@` (at the start or after a space) opens it
@@ -23,12 +41,18 @@ import { api, type MentionCandidate } from "../../../lib/tauriApi";
 // fuzzy and `.gitignore`-aware), filtered by what follows the `@` up to the
 // caret. Picking writes `@path ` into the text — the message's token for it,
 // which Backspace removes whole. Also takes paths from outside the box: the
-// file tree's "Mention in chat" (`requestMention`) and a row dropped on it.
+// file tree's "Mention in chat" (`requestMention`) and a row dropped on it,
+// and writes in a referenced chat's `@chat:<handle> ` (`insertChat`, for a
+// chat dropped on the composer or "Reference in chat", `lib/chatDrop.ts`).
+// After the files it lists the chats whose title matches (any project, not
+// `sessionId`'s own), and picking one writes its `@chat:<handle> `; a query
+// starting `chat:` lists chats only.
 export function useMentionPicker(
   input: string,
   setInputValue: (value: string) => void,
   textareaRef: RefObject<HTMLTextAreaElement | null>,
   checkoutPath: string | null,
+  sessionId: string | null,
 ) {
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -70,15 +94,36 @@ export function useMentionPicker(
     return () => clearTimeout(id);
   }, [query]);
 
-  const open = query !== null && !!checkoutPath && dismissed !== tokenStart;
+  const open = query !== null && dismissed !== tokenStart;
+  const isChatsOnly = debounced.startsWith(CHAT_PREFIX);
+  const searchFiles = open && !!checkoutPath && !isChatsOnly;
   const search = useQuery({
     queryKey: qk.mentionSearch(checkoutPath ?? "", debounced),
     queryFn: () => api.searchMentions(checkoutPath ?? "", debounced),
-    enabled: open,
+    enabled: searchFiles,
     placeholderData: keepPreviousData,
     staleTime: 5_000,
   });
-  const matches: MentionCandidate[] = open ? (search.data ?? []) : [];
+  const conversations = useConversations();
+  const recentProjects = useAppStore((s) => s.recentProjects);
+  const files: MentionItem[] = searchFiles
+    ? (search.data ?? []).map((candidate) => ({ kind: "file", candidate }))
+    : [];
+  const chats: MentionItem[] = open
+    ? fuzzyFilter(
+        isChatsOnly ? debounced.slice(CHAT_PREFIX.length) : debounced,
+        conversations.filter((c) => c.id !== sessionId),
+        (c) => [chatSourceLabel(c)],
+      )
+        .slice(0, MAX_CHATS)
+        .map((c) => ({
+          kind: "chat",
+          id: c.id,
+          label: chatSourceLabel(c),
+          project: projectName(c.projectRoot, recentProjects),
+        }))
+    : [];
+  const matches = [...files, ...chats];
   const showPopover = open && matches.length > 0;
   const activeIndex = Math.min(index, matches.length - 1);
 
@@ -106,12 +151,20 @@ export function useMentionPicker(
     return c.isDir ? `${c.path}/` : c.path;
   }
 
-  // Replaces the `@query` being typed with the picked path's token.
-  function accept(c: MentionCandidate) {
+  // Replaces the `@query` being typed with the picked file's or chat's
+  // token.
+  function accept(item: MentionItem) {
     if (tokenStart < 0) return;
-    const path = pathOf(c);
-    rememberMention(path);
-    const token = `${mentionToken(path)} `;
+    let mention: string;
+    if (item.kind === "chat") {
+      rememberChatMention(item.id);
+      mention = chatMentionToken(item.id);
+    } else {
+      const path = pathOf(item.candidate);
+      rememberMention(path);
+      mention = mentionToken(path);
+    }
+    const token = `${mention} `;
     const after = input.slice(caret).replace(/^\S*/, "").replace(/^ /, "");
     place(
       input.slice(0, tokenStart) + token + after,
@@ -119,17 +172,26 @@ export function useMentionPicker(
     );
   }
 
-  // Writes `path`'s token in at the caret (or the end), spaced off from
-  // the text around it.
-  function insertPath(path: string) {
-    rememberMention(path);
+  // Writes `mention` in at the caret (or the end), spaced off from the text
+  // around it.
+  function insertToken(mention: string) {
     const el = textareaRef.current;
     const current = el?.value ?? input;
     const at = el ? (el.selectionStart ?? current.length) : current.length;
     const head = current.slice(0, at);
     const pad = head && !/\s$/.test(head) ? " " : "";
-    const token = `${pad}${mentionToken(path)} `;
+    const token = `${pad}${mention} `;
     place(head + token + current.slice(at), at + token.length);
+  }
+
+  function insertPath(path: string) {
+    rememberMention(path);
+    insertToken(mentionToken(path));
+  }
+
+  function insertChat(conversationId: string) {
+    rememberChatMention(conversationId);
+    insertToken(chatMentionToken(conversationId));
   }
 
   // The file tree's "Mention in chat".
@@ -160,14 +222,16 @@ export function useMentionPicker(
     };
   });
 
-  // Backspace right after a picked mention's token takes the whole token
-  // out. True if it did (the key is handled).
+  // Backspace right after a picked mention's token (a file's or a chat's)
+  // takes the whole token out. True if it did (the key is handled).
   function backspace(): boolean {
     const el = textareaRef.current;
     if (!el || el.selectionStart !== el.selectionEnd) return false;
     const at = el.selectionStart;
     const span = mentionSpans(input).find(
-      (s) => s.end === at && isPickedMention(s.path),
+      (s) =>
+        s.end === at &&
+        (isPickedMention(s.path) || isPickedChatMention(s.path)),
     );
     if (!span) return false;
     place(input.slice(0, span.start) + input.slice(span.end), span.start);
@@ -207,6 +271,7 @@ export function useMentionPicker(
     showPopover,
     syncCaret,
     onKeyDown,
+    insertChat,
     // `MentionMenu`'s props, but for its anchor.
     menu: {
       matches,

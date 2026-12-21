@@ -20,6 +20,43 @@ build, and version-control folders. It also updates when files are changed by
 the agent, a terminal command, or another program, so newly created or
 modified files appear without requiring you to restart the app.
 
+## Create, rename, move and delete
+
+The Files tab edits the checkout too, one item at a time (the tree has no
+multi-select).
+
+- **New file / New folder:** the buttons beside the search box and the
+  right-click menu on empty tree space create at the top level; a folder's
+  right-click menu creates inside it. Type the name in the new row: Enter
+  creates it, Esc cancels. A new file opens in the editor.
+- **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
+  cancels, and leaving the field saves. Open tabs of the file, or of files in
+  a renamed folder, follow the new path. If the name is taken, confirm before
+  replacing it; the existing item goes to the trash.
+- **Delete:** right-click **Delete** or press Delete/Backspace. Items go to
+  the OS trash, never deleted for good. A file goes straight away; a folder
+  asks first. Tabs of deleted files close; one with unsaved edits stays open
+  with a "Deleted from disk" note, and saving writes the file back.
+- **Move:** drag a row onto a folder (or the folder a file sits in) to move
+  it there; drop outside any row for the top level. The target is
+  highlighted. A folder can't go into itself. If the name is taken you're
+  asked whether to **Replace** it (the old one goes to the trash), as in
+  VS Code. Dragging onto the message box still adds an `@` mention.
+- Replacing an item with unsaved edits open is refused until those edits are
+  saved or the tab is closed.
+- **Open containing folder:** right-click a file or folder to reveal it in
+  the operating system's file manager. Right-click empty tree space and choose
+  **Open folder** to open the checkout root.
+
+Search results have the same right-click actions. Creating at the root clears
+the search so the new row can be named. The list and git status refresh
+through the file watcher.
+
+Under the hood, `fs_ops.rs` has `create_file`, `create_dir`, `rename_path`,
+`move_path` and `delete_paths`. Every path must resolve inside the checkout:
+`..` escapes and symlinks pointing out are refused, the checkout root itself
+is never touched, and a symlink is renamed, moved or deleted as itself.
+
 ## Open and edit a file
 
 When you select a file, it opens in a tab in the side panel. You can:
@@ -145,6 +182,12 @@ agent](#working-alongside-an-agent)). Switching between the two keeps your
 place, roughly: you land the same share of the way down the file. Line
 comments are made and shown in Source; opening a file at particular lines,
 for instance from an `@path:12-18` mention, switches to Source to show them.
+
+Links in the preview to other files open them in the app: a relative link
+resolves against the Markdown file's own folder, an `.html` file opens in
+the HTML preview tab, and a `#L12-L20` anchor opens at those lines. Links
+outside the checkout open in another app only once you confirm. See [Links to
+files](./agent-chat.md#links-to-files).
 
 The agent can open a file here for you, too, typically a spec or plan it
 has just written for you to review; Markdown lands in Preview. See [Show you
