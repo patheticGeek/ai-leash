@@ -36,7 +36,7 @@ export default function UsageSidebarCards() {
     .filter((c) => c.meters.length > 0);
   if (!isShown || cards.length === 0) return null;
   return (
-    <HStack gap={2} align="stretch" paddingInline={2}>
+    <HStack gap={2} align="stretch" paddingBlockEnd={1}>
       {cards.map(({ snapshot, meters }) => {
         const name = agentName(snapshot.agentId, snapshot.agentLabel);
         return (
