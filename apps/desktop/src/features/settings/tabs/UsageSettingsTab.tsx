@@ -19,12 +19,12 @@ import { ChartColumn, Gauge, PanelLeft } from "lucide-react";
 import { useState } from "react";
 import { usePreference, useSetPreferences } from "@/data/preferences";
 import { useQuotaSnapshots, useUsageReport } from "@/data/usage";
-import { formatAmount } from "@/features/chat/usageFigures";
+import { formatAmount } from "@/features/thread/usageFigures";
 import QuotaDetails from "@/features/usage/QuotaDetails";
 import {
-  MAX_SIDEBAR_AGENTS,
-  sidebarAgentIds,
-  toggleSidebarAgent,
+  MAX_NAV_PANEL_AGENTS,
+  navPanelAgentIds,
+  toggleNavPanelAgent,
 } from "@/features/usage/quota";
 import {
   AI_CREDITS,
@@ -68,18 +68,18 @@ function unitValue(unit: string, amount: number): string {
   return amount.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-function SidebarCard() {
+function NavPanelCard() {
   const isShown = usePreference("showUsageInSidebar");
   const setPreferences = useSetPreferences();
   return (
-    <SettingsCard title="Sidebar">
+    <SettingsCard title="Nav panel">
       <SettingsRow
-        title="Show usage in the sidebar"
+        title="Show usage in the nav panel"
         icon={PanelLeft}
         description="A small card for each of up to two agents above Settings (pick them under Limits), with a bar for each of its main limits. Hover a card for the details."
         control={
           <Switch
-            label="Show usage in the sidebar"
+            label="Show usage in the nav panel"
             isLabelHidden
             value={isShown}
             onChange={(showUsageInSidebar) =>
@@ -92,15 +92,15 @@ function SidebarCard() {
   );
 }
 
-// Under each agent's name, "Show in sidebar": at most two are checked, and
+// Under each agent's name, "Show in nav panel": at most two are checked, and
 // once two are the others are disabled, saying why.
 function LimitsCard() {
   const snapshots = useQuotaSnapshots();
   const agentName = useAgentName();
   const chosen = usePreference("sidebarUsageAgents");
   const setPreferences = useSetPreferences();
-  const shown = sidebarAgentIds(snapshots, chosen);
-  const isFull = shown.length >= MAX_SIDEBAR_AGENTS;
+  const shown = navPanelAgentIds(snapshots, chosen);
+  const isFull = shown.length >= MAX_NAV_PANEL_AGENTS;
   return (
     <SettingsCard title="Limits">
       {snapshots.length === 0 ? (
@@ -109,7 +109,7 @@ function LimitsCard() {
             isCompact
             icon={<Icon icon={Gauge} color="secondary" />}
             title="No limits reported yet"
-            description="An agent that reports its account's limits shows them here once a chat with it starts."
+            description="An agent that reports its account's limits shows them here once a thread with it starts."
           />
         </VStack>
       ) : (
@@ -121,14 +121,14 @@ function LimitsCard() {
                 {agentName(s.agentId, s.agentLabel)}
               </Text>
               <CheckboxInput
-                label="Show in sidebar"
+                label="Show in nav panel"
                 size="sm"
                 value={shown.includes(s.agentId)}
                 isDisabled={isFull && !shown.includes(s.agentId)}
-                disabledMessage="The sidebar shows two agents at most: uncheck one first."
+                disabledMessage="The nav panel shows two agents at most: uncheck one first."
                 onChange={(isChecked) =>
                   setPreferences({
-                    sidebarUsageAgents: toggleSidebarAgent(
+                    sidebarUsageAgents: toggleNavPanelAgent(
                       shown,
                       s.agentId,
                       isChecked,
@@ -232,7 +232,7 @@ function SpendCard() {
             ? "Nothing spent in this period"
             : "Nothing spent here in this period"
         }
-        description="Turns show up here as agents report their usage, including chats that were cleared or deleted since."
+        description="Turns show up here as agents report their usage, including threads that were cleared or deleted since."
       />
     );
   } else {
@@ -356,12 +356,12 @@ function SpendCard() {
 }
 
 // Settings > Usage: everything about usage on one page — whether the
-// sidebar shows the agents' quota, every agent's limits as it last reported
+// nav panel shows the agents' quota, every agent's limits as it last reported
 // them, and what was spent in a day, week or month (`db::usage_report`).
 export default function UsageSettingsTab() {
   return (
     <VStack gap={5}>
-      <SidebarCard />
+      <NavPanelCard />
       <LimitsCard />
       <SpendCard />
     </VStack>

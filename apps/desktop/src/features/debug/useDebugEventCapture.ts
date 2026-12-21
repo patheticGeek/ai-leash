@@ -5,14 +5,14 @@ import { api } from "@/lib/tauriApi";
 import { useAppStore } from "../../store";
 
 interface AcpDebugEventPayload {
-  sessionId: string;
+  threadId: string;
   direction: "received" | "sent";
   event: string;
   payload: unknown;
 }
 
 /**
- * Subscribes to Rust's app-wide `acp://debug` channel (every conversation's
+ * Subscribes to Rust's app-wide `acp://debug` channel (every thread's
  * ACP connection, not just the active one) and appends each event into
  * `debugEvents` — but only while Settings > Debug's "Enable debug mode" is
  * on. Lives at the top level (`App.tsx`), not inside the devtools panel

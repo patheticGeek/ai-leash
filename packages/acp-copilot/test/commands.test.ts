@@ -272,7 +272,7 @@ describe("running a command", () => {
         severity: "warning",
         title:
           "/sandbox opens Copilot's model-picker dialog, which AI Leash doesn't have",
-        description: "Pick the model in the chat bar instead.",
+        description: "Pick the model in the thread bar instead.",
       },
     ]);
     const b = await promptV2(h, sessionId, "/init");

@@ -9,8 +9,8 @@ const { qk } = await import("./keys");
 
 describe("invalidateUsage", () => {
   it("marks a closed hover card's figures out of date", async () => {
-    // The sidebar's hover card read the chat's spend, then closed: its query
-    // has no observer left when the side chat's turn ends.
+    // The nav panel's hover card read the thread's spend, then closed: its query
+    // has no observer left when the side thread's turn ends.
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: 30_000 } },
     });

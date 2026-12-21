@@ -11,11 +11,11 @@ Reject on it, instead of the composer's permission prompt.
 ## Steps
 
 1. Carry the permission's kind (\`plan\`) from Rust.
-2. Keep each chat's plans in its stream state.
+2. Keep each thread's plans in its stream state.
 3. Open the Plan tab when a plan arrives for approval.
 
 \`\`\`ts
-openPlanTab(sessionId);
+openPlanTab(threadId);
 \`\`\`
 
 ## Risks

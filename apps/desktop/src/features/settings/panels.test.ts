@@ -10,11 +10,11 @@ const TABS = import.meta.glob<string>("./tabs/*.tsx", {
 });
 
 // Every literal `title="…"` on a settings row (`SettingsRow`, and the
-// per-chat-type `ChatDefaultsCard` rows) or card (`SettingsCard`).
+// per-thread-type `ThreadDefaultsCard` rows) or card (`SettingsCard`).
 function titles(tag: "row" | "card"): Set<string> {
   const pattern =
     tag === "row"
-      ? /<(?:SettingsRow|ChatDefaultsCard)\b[^>]*?\btitle="([^"]+)"/gs
+      ? /<(?:SettingsRow|ThreadDefaultsCard)\b[^>]*?\btitle="([^"]+)"/gs
       : /<SettingsCard\b[^>]*?\btitle="([^"]+)"/gs;
   const found = new Set<string>();
   for (const source of Object.values(TABS)) {
@@ -26,11 +26,11 @@ function titles(tag: "row" | "card"): Set<string> {
 // Rows that search reaches some other way: through their card's entry, or
 // read-only details of the About panel (its "Version" entry opens it).
 const FOUND_THROUGH_ANOTHER_ENTRY = new Set([
-  // "Default model per chat type" scrolls to their card.
-  "Side chat",
-  "Project chat",
+  // "Default model per thread type" scrolls to their card.
+  "Side thread",
+  "Project thread",
   "Sub-agent",
-  "Task and normal chat",
+  "Task and other threads",
   // In both font cards; "Interface font" and "Code font" scroll to those.
   "Font family",
   "Size",
@@ -89,8 +89,8 @@ describe("settings search catalog", () => {
     expect(find("limit resume")).toContain(
       "Resume automatically when a limit resets",
     );
-    expect(find("task chats")).toContain("Task chats in the sidebar");
-    expect(find("chat width")).toContain("Max transcript width");
+    expect(find("task threads")).toContain("Task threads in the nav panel");
+    expect(find("thread width")).toContain("Max transcript width");
     expect(find("compose nonsense")).toEqual([]);
   });
 });

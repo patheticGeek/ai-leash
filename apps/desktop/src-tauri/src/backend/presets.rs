@@ -10,7 +10,7 @@
 /// while what it needs is installed (`builtin::check`).
 #[derive(Debug)]
 pub struct BuiltinAgent {
-    /// Its registry id, stable since it was a preset (conversations
+    /// Its registry id, stable since it was a preset (threads
     /// reference it).
     pub id: &'static str,
     pub label: &'static str,

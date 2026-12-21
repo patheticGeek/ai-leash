@@ -18,14 +18,14 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
 
 import type { PermissionRequestPayload } from "../lib/tauriApi";
 
-const { useAppStore, planRequestFor, promptPermissionsForSession } =
+const { useAppStore, planRequestFor, promptPermissionsForThread } =
   await import("./index");
 
-const plan = (sessionId: string, id = `${sessionId}-plan`) =>
+const plan = (threadId: string, id = `${threadId}-plan`) =>
   ({
     id,
-    sessionId,
-    parentSessionId: null,
+    threadId,
+    ownerThreadId: null,
     kind: "plan",
     title: "Approve this plan?",
     detail: "# Plan",
@@ -35,19 +35,19 @@ describe("plan approvals", () => {
   beforeEach(() => {
     respondPermission.mockClear();
     useAppStore.setState({
-      activeSessionId: "on-screen",
+      activeThreadId: "on-screen",
       pendingPermissions: {},
       panelTabs: [],
       activePanelTabId: null,
-      chatTabs: [{ id: "primary", kind: "primary", label: "Agent" }],
-      activeChatTabId: "primary",
-      panelStateByConversation: {},
-      chatStateByConversation: {},
+      threadTabs: [{ id: "primary", kind: "primary", label: "Agent" }],
+      activeThreadTabId: "primary",
+      panelStateByThread: {},
+      threadTabsByThread: {},
       sidePanelOpen: false,
     });
   });
 
-  it("open the Plan tab of the chat on screen, opening its side panel", () => {
+  it("open the Plan tab of the thread on screen, opening its side panel", () => {
     useAppStore.getState().addPendingPermission(plan("on-screen"));
     const s = useAppStore.getState();
     expect(s.panelTabs.map((t) => t.kind)).toEqual(["plan"]);
@@ -55,14 +55,14 @@ describe("plan approvals", () => {
     expect(s.sidePanelOpen).toBe(true);
     // Answered from there, not the composer's prompt.
     expect(planRequestFor(s, "on-screen")?.id).toBe("on-screen-plan");
-    expect(promptPermissionsForSession(s, "on-screen")).toEqual([]);
+    expect(promptPermissionsForThread(s, "on-screen")).toEqual([]);
   });
 
-  it("go into another chat's saved tabs, each chat its own", () => {
+  it("go into another thread's saved tabs, each thread its own", () => {
     useAppStore.getState().addPendingPermission(plan("other"));
     const s = useAppStore.getState();
     expect(s.panelTabs).toEqual([]);
-    expect(s.panelStateByConversation.other).toMatchObject({
+    expect(s.panelStateByThread.other).toMatchObject({
       panelTabs: [{ id: "plan", kind: "plan", label: "Plan" }],
       activePanelTabId: "plan",
       sidePanelOpen: true,
@@ -71,17 +71,17 @@ describe("plan approvals", () => {
     expect(planRequestFor(s, "on-screen")).toBeNull();
   });
 
-  it("from a sub-agent or a side chat stay in the composer's prompt", () => {
+  it("from a sub-agent or a side thread stay in the composer's prompt", () => {
     const { addPendingPermission } = useAppStore.getState();
-    addPendingPermission({ ...plan("sub"), parentSessionId: "on-screen" });
+    addPendingPermission({ ...plan("sub"), ownerThreadId: "on-screen" });
     useAppStore.setState({
       panelTabs: [
         {
-          id: "sidechat:x",
-          kind: "sidechat",
-          sessionId: "on-screen",
-          sideSessionId: "side",
-          label: "Side chat",
+          id: "sidethread:x",
+          kind: "sidethread",
+          threadId: "on-screen",
+          sideThreadId: "side",
+          label: "Side thread",
         },
       ],
     });
@@ -89,7 +89,7 @@ describe("plan approvals", () => {
     const s = useAppStore.getState();
     expect(planRequestFor(s, "sub")).toBeNull();
     expect(planRequestFor(s, "side")).toBeNull();
-    expect(promptPermissionsForSession(s, "on-screen")).toHaveLength(1);
+    expect(promptPermissionsForThread(s, "on-screen")).toHaveLength(1);
     expect(s.panelTabs.some((t) => t.kind === "plan")).toBe(false);
   });
 

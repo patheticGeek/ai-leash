@@ -9,7 +9,7 @@
 //! in a loop.
 //!
 //! Paths in porcelain output are relative to the repository's top level, not
-//! to the folder git ran in. A chat's checkout may be a subfolder of a repo,
+//! to the folder git ran in. A thread's checkout may be a subfolder of a repo,
 //! so git is first asked for that subfolder's prefix (`--show-prefix`); each
 //! path under it is joined onto the checkout path exactly as the frontend
 //! passed it (never git's resolved top level, which follows symlinks and

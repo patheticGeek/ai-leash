@@ -40,74 +40,74 @@ The agent reads these instructions as part of its working context. Changes
 take effect as the conversation continues, so you can refine the guidance
 without having to recreate the project.
 
-## What the agent is told about its chat
+## What the agent is told about its thread
 
 Before your `AGENTS.md`, every agent gets AI Leash's own built-in guidance,
-in four parts: what AI Leash is, a **This chat** section saying what this
-particular chat is for, the rules for its tools (see [Default tools &
+in four parts: what AI Leash is, a **This thread** section saying what this
+particular thread is for, the rules for its tools (see [Default tools &
 permissions](./tools.md#how-the-agent-knows-which-tool-to-use)), and a
 one-line pointer to each [built-in guide](#built-in-guides). The
-**This chat** section is stated as facts for the one kind of chat it is,
+**This thread** section is stated as facts for the one kind of thread it is,
 and says nothing about the others:
 
-- **Project chat** (the one beside the board): it coordinates and does
+- **Project thread** (the one beside the board): it coordinates and does
   as little of the work as it can. Changes and any real investigation go
-  to task chats (`create_tasks`, `start_task`, `send_message`); it looks
+  to task threads (`create_tasks`, `start_task`, `send_message`); it looks
   only enough to scope a task well, and doesn't edit files, run builds or
-  tests, or commit unless you ask it to. Task chats it starts report to it
+  tests, or commit unless you ask it to. Task threads it starts report to it
   with `send_message`, and nothing else they say reaches it; you review
   and merge their work.
-- **Task chat**: it is Task N, with the task's title, and whether it works
+- **Task thread**: it is Task N, with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
   the main checkout. The branch name and worktree path aren't given: the
   agent's working folder is the worktree, and git names the branch. It keeps the task's description current, and when it's done
   sets the task to **Review**, never **Done**, and summarises what it
-  changed: if the project chat started the task, as a report to the
-  project chat with `send_message`, ending its own reply with one line
-  instead of a second summary; if you started it, in its own chat. It changes other tasks only to add links or dependency notes;
-  anything bigger, and any blocker, goes to the project chat; work outside the task's scope goes on the
+  changed: if the project thread started the task, as a report to the
+  project thread with `send_message`, ending its own reply with one line
+  instead of a second summary; if you started it, in its own thread. It changes other tasks only to add links or dependency notes;
+  anything bigger, and any blocker, goes to the project thread; work outside the task's scope goes on the
   board as new tasks instead of being done there.
-- **Sub-agent**: it's a job for the chat that spawned it, working in that
-  chat's worktree or the main checkout; its last message is the result
-  (ending with a question if it needs something), that chat may come back
-  with a follow-up, and it can't message other chats or start sub-agents
+- **Sub-agent**: it's a job for the thread that spawned it, working in that
+  thread's worktree or the main checkout; its last message is the result
+  (ending with a question if it needs something), that thread may come back
+  with a follow-up, and it can't message other threads or start sub-agents
   of its own.
-- **Side chat**: it's a throwaway chat for a side question, opened from
-  a named chat (the project chat, Task N's chat, or a chat by its title),
-  in that chat's checkout. It starts with none of that chat's history and
-  reads it with `read_main_chat` when the question needs it, and
-  `read_main_chat_turn` only for how a turn's work was done. Nothing it
-  says reaches that chat on its own (it messages it with `send_message` to
-  `"parent"` when you ask), and it only reads the board (see [Side
-  chats](./agent-chat.md#side-chats)).
-- **Chat without a project**: it belongs to no project, runs in your home
+- **Side thread**: it's a throwaway thread for a side question, opened from
+  a named thread (the project thread, Task N's thread, or a thread by its title),
+  in that thread's checkout. It starts with none of that thread's history and
+  reads it with `read_main_thread` when the question needs it, and
+  `read_main_thread_turn` only for how a turn's work was done. Nothing it
+  says reaches that thread on its own (it messages it with `send_message` to
+  `"main"` when you ask), and it only reads the board (see [Side
+  threads](./threads.md#side-threads)).
+- **Thread without a project**: it belongs to no project, runs in your home
   folder, and has no project instructions, project memory, Actions or
-  board. If the conversation turns to a project, it offers to tie the chat
+  board. If the conversation turns to a project, it offers to tie the thread
   to it with `attach_to_project` and does so when you agree. Its sub-agents
-  and side chats are told they're outside any project, in your home
+  and side threads are told they're outside any project, in your home
   folder.
-- **Any other chat**: which project it's in, whether it works in a
+- **Any other thread**: which project it's in, whether it works in a
   worktree of its own or the main checkout, and that it has no role on the
   board.
 
-A chat without a project gets your global `AGENTS.md`, global memory and
+A thread without a project gets your global `AGENTS.md`, global memory and
 global skills, and nothing from the folder it runs in: the home folder
 isn't a project, so no `AGENTS.md`, project memory or `.skills` there is
 read, and its Actions and board tools are left out (asked for anyway, they
-say the chat has no project). The memory tools take only the `global`
+say the thread has no project). The memory tools take only the `global`
 scope. The new-thread screen's **The agent starts with** row lists the
-same. In code, `ChatContext::has_project` (false when the row's
+same. In code, `ThreadContext::has_project` (false when the row's
 `project_root` is empty) gates `context::build_system_prompt`, the native
 tool list (`tools::schema`) and the bridge's (`mcp_bridge::client`).
 
-The built-in agent's system prompt is rebuilt every turn, so this section
-is never lost when a long conversation is compacted (unlike a task's first
+The native agent's system prompt is rebuilt every turn, so this section
+is never lost when a long thread is compacted (unlike a task's first
 message, which compaction folds into the summary). External agents
 connected over ACP get the same guidance from AI Leash's tool server when
 they connect. Because some agents clip or ignore a tool server's
 instructions, the first message an external agent gets after each
 connect, whether the session is new or resumed, also carries a short
-context block: the same **This chat** text, marked as from AI Leash and
+context block: the same **This thread** text, marked as from AI Leash and
 not from you, the rule to end each turn that did work with a short summary
 (some agents' own prompts tell them not to recap), one line naming the
 `read_guide` topics, and the rule to start long-running commands with AI
@@ -128,11 +128,11 @@ bridge's tools either way. This is keyed on what the agent advertises,
 never on which agent it is.
 
 The same `_meta` carries `clientProvides` when the agent lists that setup
-field too: the bridge tools in this chat that replace the agent's own, so
+field too: the bridge tools in this thread that replace the agent's own, so
 it turns its own off. Asked in the prompt alone, the model still sometimes
 picks its built-in tool (Claude Code took its own `Agent` in 3 of 33 probe
-runs; none once it was off). `subAgents` goes out when the chat has
-`spawn_sub_agent` (not a sub-agent or side chat) and `messaging` when it
+runs; none once it was off). `subAgents` goes out when the thread has
+`spawn_sub_agent` (not a sub-agent or side thread) and `messaging` when it
 has `send_message`, both only with the bridge attached. AI Leash's
 adapters then turn off:
 
@@ -143,22 +143,22 @@ adapters then turn off:
   (messaging). Copilot echoes the change back as a "Disabled tools: …"
   info, which the adapter drops.
 
-How it's built: `apps/desktop/src-tauri/src/chat_context.rs` reads a `ChatContext`
-(kind, backend, project name and root, and whether it has its own
-worktree) from the conversation's row — its `role`, linked task and
-worktree, and for a sub-agent or side chat the chat that owns it. The backend only
+How it's built: `apps/desktop/src-tauri/src/thread_context.rs` reads a `ThreadContext`
+(kind, agent, project name and root, and whether it has its own
+worktree) from the thread's row — its `role`, linked task and
+worktree, and for a sub-agent or side thread the thread that owns it. The backend only
 picks the tool rules; the agent isn't told which agent or model it is,
 since it knows that itself. One builder,
 `tools::guidance::guidance`, makes the text for both kinds of agent from
 it: `context::build_system_prompt` folds it into the native system prompt,
 and `acp::discovery::mcp_servers_for` passes the context as JSON to the
-`--mcp-bridge` process (`AI_LEASH_CHAT_CONTEXT`), which returns it as its
-`instructions`. A sub-agent's or side chat's bridge also leaves the
-sub-agent tools out, and only a side chat's lists `read_main_chat` and
-`read_main_chat_turn`.
+`--mcp-bridge` process (`AI_LEASH_THREAD_CONTEXT`), which returns it as its
+`instructions`. A sub-agent's or side thread's bridge also leaves the
+sub-agent tools out, and only a side thread's lists `read_main_thread` and
+`read_main_thread_turn`.
 The first-prompt block is `tools::guidance::first_prompt_block`, built from
-the same `ChatContext` (loaded once per connection in
-`acp/process.rs`) and the same `this_chat` text; `FirstPromptContext` hands
+the same `ThreadContext` (loaded once per connection in
+`acp/process.rs`) and the same `this_thread` text; `FirstPromptContext` hands
 it to `prompt_blocks` once, as a text content block ahead of your message.
 It isn't saved to the transcript, but the ACP Events tab shows it as
 `context` on that `session/prompt`. For a `systemPrompt` agent,
@@ -168,9 +168,9 @@ sends it (the ACP Events tab shows its size and whether it carries the
 namespace's fields.
 
 Both are snapshots: the native one from the start of the turn, the
-external agent's from connect time. The `chat_info` tool (see
-[tools.md](./tools.md#check-what-its-chat-is-right-now)), offered to every
-chat, reads the same facts live, plus the task's status; the always-sent guidance
+external agent's from connect time. The `thread_info` tool (see
+[tools.md](./tools.md#check-what-its-thread-is-right-now)), offered to every
+thread, reads the same facts live, plus the task's status; the always-sent guidance
 points at it in one line.
 
 ## Built-in guides
@@ -188,7 +188,7 @@ when it's about to use the feature:
 
 They're markdown files in `apps/desktop/src-tauri/guides/`, compiled into the app with
 `include_str!` and listed in `apps/desktop/src-tauri/src/tools/guides.rs`. Every agent
-gets `read_guide`: the built-in agent as one of its tools, external agents
+gets `read_guide`: the native agent as one of its tools, external agents
 from the MCP bridge, which answers it itself since it is the same binary.
 The guidance names each topic (not only the tool's schema), because Claude
 Code only loads an MCP tool's schema when it goes looking for one.
@@ -202,14 +202,14 @@ end (HTML previews, Actions, skills) never reached it. The bridge's
 instructions now give only counts of the project's Actions and skills, with
 the tools that list them (`list_actions`; `list_skills` and `load_skill`,
 offered when there are skills), and a unit test keeps the worst case — any
-chat kind, hundreds of Actions and skills — under 3,000 characters. The
-built-in agent has no such limit, so its system prompt still lists the
+thread kind, hundreds of Actions and skills — under 3,000 characters. The
+native agent has no such limit, so its system prompt still lists the
 Actions and skills in full.
 
 ## Memory: useful details that persist
 
 Memory is information the agent records so it can use it again in later
-conversations. It is useful for details that are easy to forget but helpful
+threads. It is useful for details that are easy to forget but helpful
 to remember, such as:
 
 - Your preferences for explanations, code style, or collaboration
@@ -232,7 +232,7 @@ config folder elsewhere), never in the project where it could be committed:
   example `-home-me-code-app-1a2b3c4d`).
 
 A project is identified by its git repository's main checkout, so every
-worktree of a repo, and so every board task chat working in one, shares the
+worktree of a repo, and so every board task thread working in one, shares the
 project's memory. A folder outside git is identified by its own path.
 Development builds keep their own copies (`memory.dev`, `projects.dev`), so
 they never change an installed build's memory.
@@ -254,9 +254,9 @@ authoritative information in the project where everyone can find it.
 Because memory is included in the agent’s context on each turn, it can make
 better suggestions, follow established preferences, and avoid repeating
 questions or mistakes. Only save information that is accurate, useful, and
-appropriate to retain. You approve the built-in agent's memory changes in
+appropriate to retain. You approve the native agent's memory changes in
 the same way you approve other edits; an external agent's `update_memory`
-calls are gated by its own permission mode instead. For details about edit
+calls are gated by its own permission level instead. For details about edit
 permissions, see [Default tools & permissions](./tools.md).
 
 ## Skills: reusable expertise
@@ -271,7 +271,7 @@ External agents connected over ACP are told how many there are when they
 connect, list them with `list_skills` and load one with `load_skill`, both
 through AI Leash. Project skills are picked up for them from the
 project and general skill folders as of when the agent connected.
-This keeps everyday conversations focused while making specialized guidance
+This keeps everyday threads focused while making specialized guidance
 available when needed.
 
 Skills can be useful when you want the agent to:

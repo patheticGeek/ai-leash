@@ -1,9 +1,12 @@
 import { formatDateTime } from "@/lib/format";
-import type { QuotaMeterView, QuotaSnapshot } from "@/lib/generated/chatEvents";
-import { formatAmount } from "../chat/usageFigures";
+import type {
+  QuotaMeterView,
+  QuotaSnapshot,
+} from "@/lib/generated/threadEvents";
+import { formatAmount } from "../thread/usageFigures";
 
 // Words and bars for the agents' account quota (`acp/quota.rs`). Rendered
-// from what each agent sent, never from what we know about it: the sidebar's
+// from what each agent sent, never from what we know about it: the nav panel's
 // bars are the meters the agent marked primary, in its order.
 
 /** How full a meter is, 0–100, or null when the agent gave no figure. */
@@ -23,7 +26,7 @@ export function meterTone(m: QuotaMeterView): MeterTone {
   return "accent";
 }
 
-/** The meters the agent marked primary, in its order (the sidebar's bars). */
+/** The meters the agent marked primary, in its order (the nav panel's bars). */
 export function primaryMeters(snapshot: QuotaSnapshot): QuotaMeterView[] {
   return snapshot.pools.flatMap((p) => p.meters.filter((m) => m.primary));
 }
@@ -115,22 +118,22 @@ export function formatStatus(m: QuotaMeterView): string | null {
   }
 }
 
-/** The sidebar fits two quota cards side by side (Rust's cap too). */
-export const MAX_SIDEBAR_AGENTS = 2;
+/** The nav panel fits two quota cards side by side (Rust's cap too). */
+export const MAX_NAV_PANEL_AGENTS = 2;
 
 /**
- * The agents whose card the sidebar shows, in the snapshots' (Limits')
+ * The agents whose card the nav panel shows, in the snapshots' (Limits')
  * order: the chosen ones that still have a snapshot, or the first two with
  * one while nothing has been chosen (`sidebarUsageAgents` null).
  */
-export function sidebarAgentIds(
+export function navPanelAgentIds(
   snapshots: QuotaSnapshot[],
   chosen: string[] | null,
 ): string[] {
   const ids = snapshots.map((s) => s.agentId);
   return (chosen ? ids.filter((id) => chosen.includes(id)) : ids).slice(
     0,
-    MAX_SIDEBAR_AGENTS,
+    MAX_NAV_PANEL_AGENTS,
   );
 }
 
@@ -138,13 +141,13 @@ export function sidebarAgentIds(
  * The choice after checking or unchecking `agentId`, from the agents shown
  * now: never more than two (checking a third does nothing).
  */
-export function toggleSidebarAgent(
+export function toggleNavPanelAgent(
   shown: string[],
   agentId: string,
   isChecked: boolean,
 ): string[] {
   if (!isChecked) return shown.filter((id) => id !== agentId);
-  if (shown.includes(agentId) || shown.length >= MAX_SIDEBAR_AGENTS)
+  if (shown.includes(agentId) || shown.length >= MAX_NAV_PANEL_AGENTS)
     return shown;
   return [...shown, agentId];
 }

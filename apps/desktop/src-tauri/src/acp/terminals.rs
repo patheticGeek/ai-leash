@@ -31,13 +31,13 @@ fn not_found(id: &TerminalId) -> Error {
 /// The session's own, unreleased ACP terminal `id`.
 pub(super) fn find(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     id: &TerminalId,
 ) -> Result<Arc<BgTerminal>, Error> {
     app.state::<AppState>()
         .bg_terminals
         .get(&id.to_string())
-        .filter(|t| t.session_id == session_id && t.origin == Origin::Acp && !t.is_released())
+        .filter(|t| t.thread_id == thread_id && t.origin == Origin::Acp && !t.is_released())
         .ok_or_else(|| not_found(id))
 }
 
@@ -56,7 +56,7 @@ fn pty_command(req: &CreateTerminalRequest) -> PtyCommand {
 
 pub(super) fn create(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     default_cwd: &Path,
     req: &CreateTerminalRequest,
 ) -> Result<CreateTerminalResponse, Error> {
@@ -68,7 +68,7 @@ pub(super) fn create(
     let term = bg_terminals::start(
         app,
         bg_terminals::Spec {
-            session_id: session_id.to_string(),
+            thread_id: thread_id.to_string(),
             command: pty_command(req),
             title: None,
             cwd,
@@ -108,10 +108,10 @@ pub(super) fn output_of(term: &BgTerminal) -> TerminalOutputResponse {
 
 pub(super) fn output(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     req: &TerminalOutputRequest,
 ) -> Result<TerminalOutputResponse, Error> {
-    let term = find(app, session_id, &req.terminal_id)?;
+    let term = find(app, thread_id, &req.terminal_id)?;
     Ok(output_of(&term))
 }
 
@@ -119,10 +119,10 @@ pub(super) fn output(
 /// `wait_for_exit` until released.
 pub(super) fn kill(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     req: &KillTerminalRequest,
 ) -> Result<KillTerminalResponse, Error> {
-    let term = find(app, session_id, &req.terminal_id)?;
+    let term = find(app, thread_id, &req.terminal_id)?;
     bg_terminals::stop(app, &term);
     Ok(KillTerminalResponse::new())
 }
@@ -131,10 +131,10 @@ pub(super) fn kill(
 /// stays in the Background terminals tab, output and all.
 pub(super) fn release(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     req: &ReleaseTerminalRequest,
 ) -> Result<ReleaseTerminalResponse, Error> {
-    let term = find(app, session_id, &req.terminal_id)?;
+    let term = find(app, thread_id, &req.terminal_id)?;
     term.release();
     bg_terminals::stop(app, &term);
     Ok(ReleaseTerminalResponse::new())

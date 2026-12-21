@@ -340,7 +340,7 @@ describe("permission levels", () => {
       options: { optionId: string; name: string }[];
     };
     expect(ask.options.find((o) => o.optionId === "allow-always")?.name).toBe(
-      "Always allow `rm` in this chat",
+      "Always allow `rm` in this thread",
     );
     h.close();
   });

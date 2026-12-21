@@ -12,7 +12,7 @@ export const DEFAULT_UI_FONT_SIZE = 14;
 export const DEFAULT_CODE_FONT_SIZE = 12;
 export const MIN_FONT_SIZE = 8;
 export const MAX_FONT_SIZE = 32;
-// The chat box starts 3 lines tall and grows with its text up to
+// The message box starts 3 lines tall and grows with its text up to
 // `composerMaxRows` before it scrolls.
 export const COMPOSER_MIN_ROWS = 3;
 export const DEFAULT_COMPOSER_MAX_ROWS = 6;

@@ -5,7 +5,7 @@
 // only — nothing in it is ever executed. Documented for the agent in
 // `src-tauri/guides/rich-replies.md` (keep the two in sync; a test in
 // `src-tauri/src/tools/guides.rs` checks every node type is documented)
-// and for people in `docs/features/agent-chat.md`.
+// and for people in `docs/features/threads.md`.
 //
 // `parseUiSpec` validates a block's source and normalises the shorthand
 // forms (string columns, array rows, string list items and options) into

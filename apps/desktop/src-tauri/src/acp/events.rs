@@ -3,10 +3,10 @@ use super::discovery::{
     available_commands_payload_v2, ConfigOption,
 };
 use super::mapping::{Effect, SegmentRole, TurnMapper};
-use crate::chat::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolResultEvent};
-use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
+use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolResultEvent};
+use crate::thread::{self, ChatMessage};
 use crate::tools;
 use agent_client_protocol::v1::schema::SessionUpdate;
 use agent_client_protocol::v2::schema as v2;
@@ -16,9 +16,9 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Emits one protocol-level ACP event for the global debug devtools panel.
-/// Emitted on a single app-wide channel (not a per-conversation
-/// `chat://{id}/...` one) with the conversation id embedded in the payload,
-/// so the frontend can capture events across every conversation at once and
+/// Emitted on a single app-wide channel (not a per-thread
+/// `thread://{id}/...` one) with the thread id embedded in the payload,
+/// so the frontend can capture events across every thread at once and
 /// filter by id client-side. Nothing here is persisted by the backend —
 /// whether the frontend keeps or drops these is entirely its call (see
 /// `debugSlice.ts`'s capture-only-while-enabled behavior).
@@ -38,7 +38,7 @@ pub(super) fn set_debug_capture(enabled: bool) {
 
 pub(super) fn emit_acp_debug(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     direction: &str,
     event: &str,
     payload: serde_json::Value,
@@ -49,7 +49,7 @@ pub(super) fn emit_acp_debug(
     let _ = app.emit(
         "acp://debug",
         json!({
-            "sessionId": session_id,
+            "threadId": thread_id,
             "direction": direction,
             "event": event,
             "payload": payload,
@@ -81,7 +81,7 @@ pub(super) type SharedMapper = Arc<StdMutex<TurnMapper>>;
 /// reserved on the run's first chunk) rather than one row per turn: if every
 /// run in a turn shared one row, a run that starts *after* a tool call would
 /// still land in a row created *before* it, keeping that row's original
-/// (now stale) position when the conversation is reloaded — the mid-turn
+/// (now stale) position when the thread is reloaded — the mid-turn
 /// text would render ahead of the tool call it actually followed. Closed out
 /// (see `close_segment_locked`) whenever the next chunk is a different role,
 /// a tool call arrives, or the turn ends.
@@ -119,13 +119,13 @@ pub(super) type CurrentSegment = Arc<StdMutex<Option<TurnSegment>>>;
 /// hadn't saved yet (they keep the row at most `STREAMING_WRITE_INTERVAL`
 /// behind — see `TurnSegment`'s `Drop` for the paths that don't come
 /// through here); otherwise this only mirrors a
-/// finished *assistant* run into `chat_sessions` (`remember_in_memory`), the
+/// finished *assistant* run into `thread_messages` (`remember_in_memory`), the
 /// same in-memory bookkeeping `push_message` gives tool calls and results.
-/// Thinking runs are never mirrored there: `chat_sessions` is also what a
-/// conversation's *built-in*-provider turns get sent as literal API message
+/// Thinking runs are never mirrored there: `thread_messages` is also what a
+/// thread's *built-in*-provider turns get sent as literal API message
 /// history if this same session later switches off ACP, and `"thinking"` is
 /// not a role either provider's chat API understands.
-fn close_segment_locked(app: &AppHandle, session_id: &str, slot: &mut Option<TurnSegment>) {
+fn close_segment_locked(app: &AppHandle, thread_id: &str, slot: &mut Option<TurnSegment>) {
     let Some(mut seg) = slot.take() else { return };
     let state = app.state::<AppState>();
     seg.write.flush(&state.db, &seg.buffer);
@@ -139,16 +139,16 @@ fn close_segment_locked(app: &AppHandle, session_id: &str, slot: &mut Option<Tur
         attachments: std::mem::take(&mut seg.attachments),
     };
     match seg.message_id {
-        Some(_) => chat::remember_in_memory(&state, session_id, message),
-        None => chat::push_message(&state, session_id, message),
+        Some(_) => thread::remember_in_memory(&state, thread_id, message),
+        None => thread::push_message(&state, thread_id, message),
     }
 }
 
 /// Closes out whatever run is currently open — see `close_segment_locked`.
 /// Called at the end of a whole ACP turn (`process.rs`), once the agent's
 /// `PromptRequest` has resolved and nothing further will extend it.
-pub(super) fn close_segment(app: &AppHandle, session_id: &str, current: &CurrentSegment) {
-    close_segment_locked(app, session_id, &mut current.lock().unwrap());
+pub(super) fn close_segment(app: &AppHandle, thread_id: &str, current: &CurrentSegment) {
+    close_segment_locked(app, thread_id, &mut current.lock().unwrap());
 }
 
 /// Appends one chunk of text to the currently open run of `role`, starting a
@@ -158,7 +158,7 @@ pub(super) fn close_segment(app: &AppHandle, session_id: &str, current: &Current
 /// so its bookkeeping isn't lost (see `close_segment_locked`).
 fn push_segment_chunk(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current: &CurrentSegment,
     role: SegmentRole,
     text: &str,
@@ -166,9 +166,9 @@ fn push_segment_chunk(
 ) {
     let mut slot = current.lock().unwrap();
     if new_message || !matches!(slot.as_ref(), Some(seg) if seg.role == role) {
-        close_segment_locked(app, session_id, &mut slot);
+        close_segment_locked(app, thread_id, &mut slot);
         let state = app.state::<AppState>();
-        let message_id = chat::start_streaming_message(&state, session_id, role.as_db_role());
+        let message_id = thread::start_streaming_message(&state, thread_id, role.as_db_role());
         *slot = Some(TurnSegment {
             role,
             message_id,
@@ -185,15 +185,15 @@ fn push_segment_chunk(
 }
 
 /// A status line from the agent (see `mapping.rs`): closes the open run and
-/// gets a `status` row of its own, which the chat shows as a notice and
-/// never sends to a model as history (`chat::history`).
-fn push_status(app: &AppHandle, session_id: &str, current: &CurrentSegment, text: &str) {
-    close_segment(app, session_id, current);
+/// gets a `status` row of its own, which the thread shows as a notice and
+/// never sends to a model as history (`thread::history`).
+fn push_status(app: &AppHandle, thread_id: &str, current: &CurrentSegment, text: &str) {
+    close_segment(app, thread_id, current);
     let state = app.state::<AppState>();
-    if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
+    if let Ok(root) = crate::commands::get_thread_root(state.inner(), thread_id) {
         db::save_message(
             &state.db,
-            session_id,
+            thread_id,
             &root.project_root.to_string_lossy(),
             &ChatMessage {
                 role: "status".into(),
@@ -203,34 +203,34 @@ fn push_status(app: &AppHandle, session_id: &str, current: &CurrentSegment, text
             },
         );
     }
-    let _ = app.emit(&format!("chat://{session_id}/status"), text);
+    let _ = app.emit(&format!("thread://{thread_id}/status"), text);
 }
 
 /// The agent started a turn of its own, with no prompt open (Claude Code
 /// picking up a background task it was waiting on): a `turn_start` row,
-/// never sent to a model as history (`chat::history`), so the transcript
+/// never sent to a model as history (`thread::history`), so the transcript
 /// shows that turn apart from the one before it, live
-/// (`chat://{session_id}/turn_start`) and after a reload, and its duration
+/// (`thread://{thread_id}/turn_start`) and after a reload, and its duration
 /// lands on its own reply (`db::set_message_duration`).
-pub(super) fn push_turn_start(app: &AppHandle, session_id: &str, current: &CurrentSegment) {
-    close_segment(app, session_id, current);
-    chat::save_turn_start(app, session_id);
+pub(super) fn push_turn_start(app: &AppHandle, thread_id: &str, current: &CurrentSegment) {
+    close_segment(app, thread_id, current);
+    thread::save_turn_start(app, thread_id);
 }
 
 /// Adds an image the agent sent to the open assistant run (starting one if
 /// need be), staged as an attachment (`super::attachments::stage_agent_image`)
 /// and saved on the run's row; the frontend gets it on
-/// `chat://{session_id}/attachment` and shows it under the message.
+/// `thread://{thread_id}/attachment` and shows it under the message.
 fn push_segment_image(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current: &CurrentSegment,
     image: &agent_client_protocol::v1::schema::ImageContent,
 ) {
     let Some(attachment) = super::attachments::stage_agent_image(image) else {
         return;
     };
-    push_segment_chunk(app, session_id, current, SegmentRole::Assistant, "", false);
+    push_segment_chunk(app, thread_id, current, SegmentRole::Assistant, "", false);
     let mut slot = current.lock().unwrap();
     let Some(seg) = slot.as_mut() else { return };
     seg.attachments.push(attachment.clone());
@@ -239,7 +239,7 @@ fn push_segment_image(
         db::set_message_attachments(&state.db, id, &seg.attachments);
     }
     drop(slot);
-    let _ = app.emit(&format!("chat://{session_id}/attachment"), &attachment);
+    let _ = app.emit(&format!("thread://{thread_id}/attachment"), &attachment);
 }
 
 /// Set for the duration of a v1 `session/load` call — the agent replays a
@@ -255,7 +255,7 @@ pub(super) type SuppressReplay = Arc<AtomicBool>;
 
 pub(super) fn handle_session_notification(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
     suppress_replay: &SuppressReplay,
@@ -264,7 +264,7 @@ pub(super) fn handle_session_notification(
     if debug_capture_enabled() {
         emit_acp_debug(
             app,
-            session_id,
+            thread_id,
             "received",
             "session/update",
             debug_json(&update),
@@ -290,44 +290,44 @@ pub(super) fn handle_session_notification(
             let effects = mapper
                 .lock()
                 .unwrap()
-                .map_with(&update, &|id| terminal_text(app, session_id, id));
+                .map_with(&update, &|id| terminal_text(app, thread_id, id));
             for effect in effects {
-                apply_effect(app, session_id, current_segment, mapper, effect);
+                apply_effect(app, thread_id, current_segment, mapper, effect);
             }
         }
         SessionUpdate::AvailableCommandsUpdate(update) => {
             let payload = available_commands_payload(&update.available_commands);
-            super::process::cache_acp_config(app, session_id, |s| {
+            super::process::cache_acp_config(app, thread_id, |s| {
                 s.available_commands = Some(payload)
             });
         }
         // The agent changed an option itself — most visibly its mode (e.g.
         // leaving plan mode once a plan is approved). Kept in the cached
-        // options so the chat bar follows it, and a mode change is announced
-        // on `chat://{id}/agent_mode` so the frontend can remember it as the
-        // conversation's choice (only from here: these are the agent's own
+        // options so the thread toolbar follows it, and a mode change is announced
+        // on `thread://{id}/agent_mode` so the frontend can remember it as the
+        // thread's choice (only from here: these are the agent's own
         // changes, never an echo of one the user just picked and the
         // frontend already knows about).
         SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
             app,
-            session_id,
+            thread_id,
             &ConfigOption::from_v1(&update.config_options),
         ),
         SessionUpdate::CurrentModeUpdate(update) => {
             let mode_id = update.current_mode_id.to_string();
             let mut known = false;
-            super::process::cache_acp_config(app, session_id, |s| {
+            super::process::cache_acp_config(app, thread_id, |s| {
                 known = apply_current_mode(s, &mode_id);
             });
             if known {
-                let _ = app.emit(&format!("chat://{session_id}/agent_mode"), mode_id);
+                let _ = app.emit(&format!("thread://{thread_id}/agent_mode"), mode_id);
             }
         }
         SessionUpdate::UsageUpdate(update) => {
-            record_usage(app, session_id, Some(update.used), Some(update.size), None)
+            record_usage(app, thread_id, Some(update.used), Some(update.size), None)
         }
         SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
-            set_agent_title(app, session_id, update.title.value())
+            set_agent_title(app, thread_id, update.title.value())
         }
         // UserMessageChunk is just an echo of what we already persisted
         // before sending the prompt.
@@ -337,20 +337,20 @@ pub(super) fn handle_session_notification(
 
 /// The agent changed an option itself — most visibly its mode (e.g.
 /// leaving plan mode once a plan is approved). Kept in the cached options
-/// so the chat bar follows it, and a mode change is announced on
-/// `chat://{id}/agent_mode` so the frontend can remember it as the
-/// conversation's choice (only from here: these are the agent's own
+/// so the thread toolbar follows it, and a mode change is announced on
+/// `thread://{id}/agent_mode` so the frontend can remember it as the
+/// thread's choice (only from here: these are the agent's own
 /// changes, never an echo of one the user just picked and the frontend
 /// already knows about). The list is the complete set, so it replaces the
 /// cached one.
-fn agent_changed_options(app: &AppHandle, session_id: &str, options: &[ConfigOption]) {
+fn agent_changed_options(app: &AppHandle, thread_id: &str, options: &[ConfigOption]) {
     let mut mode = None;
-    super::process::cache_acp_config(app, session_id, |s| {
+    super::process::cache_acp_config(app, thread_id, |s| {
         apply_config_options(s, options);
         mode = s.mode_options.as_ref().map(|m| m["currentValue"].clone());
     });
     if let Some(mode) = mode {
-        let _ = app.emit(&format!("chat://{session_id}/agent_mode"), mode);
+        let _ = app.emit(&format!("thread://{thread_id}/agent_mode"), mode);
     }
 }
 
@@ -360,21 +360,21 @@ fn agent_changed_options(app: &AppHandle, session_id: &str, options: &[ConfigOpt
 /// session's cumulative cost and also carries over when left out.
 fn record_usage(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     used: Option<u64>,
     size: Option<u64>,
-    cost: Option<crate::chat::usage::UsageCost>,
+    cost: Option<crate::thread::usage::UsageCost>,
 ) {
     let state = app.state::<AppState>();
-    let last = state.context_usage.lock().unwrap().get(session_id).cloned();
+    let last = state.context_usage.lock().unwrap().get(thread_id).cloned();
     let Some(prompt_tokens) = used.or(last.as_ref().map(|l| l.prompt_tokens)) else {
         return;
     };
-    crate::chat::usage::record(
+    crate::thread::usage::record(
         app,
         &state,
-        session_id,
-        crate::chat::usage::ContextUsage {
+        thread_id,
+        crate::thread::usage::ContextUsage {
             prompt_tokens,
             completion_tokens: 0,
             context_length: size.or(last.as_ref().and_then(|l| l.context_length)),
@@ -383,17 +383,17 @@ fn record_usage(
     );
 }
 
-/// `session_info_update`'s title, unless the chat is a task's: a task's chat
-/// keeps the task's title (set by `start_task`); the sidebar already
+/// `session_info_update`'s title, unless the thread is a task's: a task's thread
+/// keeps the task's title (set by `start_task`); the nav panel already
 /// prefixes it with the task's `#N`.
-fn set_agent_title(app: &AppHandle, session_id: &str, title: Option<&String>) {
+fn set_agent_title(app: &AppHandle, thread_id: &str, title: Option<&String>) {
     let title = title.and_then(|t| strip_context_block(t));
     let state = app.state::<AppState>();
-    if db::get_conversation(&state.db, session_id).is_some_and(|c| c.task_id.is_some()) {
+    if db::get_thread(&state.db, thread_id).is_some_and(|c| c.task_id.is_some()) {
         return;
     }
-    db::set_conversation_title(&state.db, session_id, title.as_deref());
-    let _ = app.emit(&format!("chat://{session_id}/title"), title);
+    db::set_thread_title(&state.db, thread_id, title.as_deref());
+    let _ = app.emit(&format!("thread://{thread_id}/title"), title);
 }
 
 /// One ACP v2 `session/update` (the connection routes `state_update`s to
@@ -404,7 +404,7 @@ fn set_agent_title(app: &AppHandle, session_id: &str, title: Option<&String>) {
 /// options, title, usage) still applies.
 pub(super) fn handle_session_update_v2(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
     suppress_replay: &SuppressReplay,
@@ -414,7 +414,7 @@ pub(super) fn handle_session_update_v2(
     if debug_capture_enabled() {
         emit_acp_debug(
             app,
-            session_id,
+            thread_id,
             "received",
             "session/update",
             debug_json(&update),
@@ -423,13 +423,13 @@ pub(super) fn handle_session_update_v2(
     match update {
         v2::SessionUpdate::AvailableCommandsUpdate(update) => {
             let payload = available_commands_payload_v2(&update.available_commands);
-            super::process::cache_acp_config(app, session_id, |s| {
+            super::process::cache_acp_config(app, thread_id, |s| {
                 s.available_commands = Some(payload)
             });
         }
         v2::SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
             app,
-            session_id,
+            thread_id,
             &ConfigOption::from_v2(&update.config_options),
         ),
         v2::SessionUpdate::UsageUpdate(update) => {
@@ -438,25 +438,28 @@ pub(super) fn handle_session_update_v2(
                 let cost = update
                     .cost
                     .value()
-                    .map(|c| crate::chat::usage::UsageAmount {
+                    .map(|c| crate::thread::usage::UsageAmount {
                         amount: c.amount,
                         unit: c.currency.clone(),
                     });
-                super::ledger::on_cost(app, session_id, tally, cost);
+                super::ledger::on_cost(app, thread_id, tally, cost);
             }
             record_usage(
                 app,
-                session_id,
+                thread_id,
                 update.used.value().copied(),
                 update.size.value().copied(),
-                update.cost.value().map(|c| crate::chat::usage::UsageCost {
-                    amount: c.amount,
-                    currency: c.currency.clone(),
-                }),
+                update
+                    .cost
+                    .value()
+                    .map(|c| crate::thread::usage::UsageCost {
+                        amount: c.amount,
+                        currency: c.currency.clone(),
+                    }),
             )
         }
         v2::SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
-            set_agent_title(app, session_id, update.title.value())
+            set_agent_title(app, thread_id, update.title.value())
         }
         v2::SessionUpdate::ReplayComplete(_) => {
             suppress_replay.store(false, Ordering::Release);
@@ -475,14 +478,14 @@ pub(super) fn handle_session_update_v2(
             }
             let effects = mapper.lock().unwrap().map_v2(&update);
             for effect in effects {
-                apply_effect(app, session_id, current_segment, mapper, effect);
+                apply_effect(app, thread_id, current_segment, mapper, effect);
             }
         }
     }
 }
 
 /// An agent that doesn't take a `systemPrompt` gets our context block in its
-/// first prompt (`guidance::first_prompt_block`), and may title the chat
+/// first prompt (`guidance::first_prompt_block`), and may title the thread
 /// from that prompt; keep only what precedes the block, and nothing if
 /// that's empty.
 fn strip_context_block(title: &str) -> Option<String> {
@@ -495,9 +498,9 @@ fn strip_context_block(title: &str) -> Option<String> {
 
 /// The output of `id`, a terminal this session created through
 /// `terminal/create` (`acp::terminals`), for a tool call that embeds it.
-fn terminal_text(app: &AppHandle, session_id: &str, id: &str) -> Option<String> {
+fn terminal_text(app: &AppHandle, thread_id: &str, id: &str) -> Option<String> {
     let term = app.state::<AppState>().bg_terminals.get(id)?;
-    if term.session_id != session_id {
+    if term.thread_id != thread_id {
         return None;
     }
     let (_, _, mut text) = term.plain_output(None);
@@ -512,10 +515,10 @@ fn terminal_text(app: &AppHandle, session_id: &str, id: &str) -> Option<String> 
 }
 
 /// Carries out one of `TurnMapper`'s effects: the DB rows and the
-/// frontend's `chat://{session_id}/…` events (`chat::events`).
+/// frontend's `thread://{thread_id}/…` events (`thread::events`).
 fn apply_effect(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current: &CurrentSegment,
     mapper: &SharedMapper,
     effect: Effect,
@@ -531,54 +534,54 @@ fn apply_effect(
                 SegmentRole::Thinking => "thinking",
             };
             if new_message {
-                let _ = app.emit(&format!("chat://{session_id}/message_break"), ());
+                let _ = app.emit(&format!("thread://{thread_id}/message_break"), ());
             }
-            let _ = app.emit(&format!("chat://{session_id}/{channel}"), &text);
-            push_segment_chunk(app, session_id, current, role, &text, new_message);
+            let _ = app.emit(&format!("thread://{thread_id}/{channel}"), &text);
+            push_segment_chunk(app, thread_id, current, role, &text, new_message);
         }
-        Effect::Image(image) => push_segment_image(app, session_id, current, &image),
-        Effect::Status(text) => push_status(app, session_id, current, &text),
+        Effect::Image(image) => push_segment_image(app, thread_id, current, &image),
+        Effect::Status(text) => push_status(app, thread_id, current, &text),
         Effect::ToolCall(call) => {
-            close_segment(app, session_id, current);
-            let _ = app.emit(&format!("chat://{session_id}/tool_call"), &call);
-            persist_tool_call(app, session_id, call);
+            close_segment(app, thread_id, current);
+            let _ = app.emit(&format!("thread://{thread_id}/tool_call"), &call);
+            persist_tool_call(app, thread_id, call);
         }
         // An agent that only names a call, sends its input or says where it
-        // works in a later update: `chatEntries.ts`'s `updateToolCall` is the
+        // works in a later update: `threadEntries.ts`'s `updateToolCall` is the
         // other half.
         Effect::ToolUpdate(update) => {
-            let _ = app.emit(&format!("chat://{session_id}/tool_call_update"), &update);
+            let _ = app.emit(&format!("thread://{thread_id}/tool_call_update"), &update);
             let state = app.state::<AppState>();
-            db::update_tool_call(&state.db, session_id, &update);
+            db::update_tool_call(&state.db, thread_id, &update);
         }
         // No `persist_tool_call` here: the `ToolCall` for this id already
         // persisted the assistant/tool_calls half.
         Effect::ToolResult { id, result } => {
             let _ = app.emit(
-                &format!("chat://{session_id}/tool_result"),
+                &format!("thread://{thread_id}/tool_result"),
                 ToolResultEvent {
                     id: Some(id),
                     result: result.clone(),
                 },
             );
-            persist_tool_result(app, session_id, &result);
+            persist_tool_result(app, thread_id, &result);
         }
         // Live only: the call's `ToolResult` is what gets stored.
         Effect::ToolOutput { id, output } => {
             let _ = app.emit(
-                &format!("chat://{session_id}/tool_output"),
-                crate::chat::events::ToolOutputEvent { id, output },
+                &format!("thread://{thread_id}/tool_output"),
+                crate::thread::events::ToolOutputEvent { id, output },
             );
         }
         Effect::Plan(plan) => {
-            close_segment(app, session_id, current);
-            persist_plan(app, session_id, mapper, &plan);
-            let _ = app.emit(&format!("chat://{session_id}/plan"), &plan);
+            close_segment(app, thread_id, current);
+            persist_plan(app, thread_id, mapper, &plan);
+            let _ = app.emit(&format!("thread://{thread_id}/plan"), &plan);
         }
         Effect::Compaction(event) => {
-            close_segment(app, session_id, current);
-            persist_compaction(app, session_id, mapper, &event);
-            let _ = app.emit(&format!("chat://{session_id}/compaction"), &event);
+            close_segment(app, thread_id, current);
+            persist_compaction(app, thread_id, mapper, &event);
+            let _ = app.emit(&format!("thread://{thread_id}/compaction"), &event);
         }
     }
 }
@@ -586,11 +589,11 @@ fn apply_effect(
 /// A compaction is a `compaction` row holding its summary (empty when the
 /// agent kept none it could show), one per compaction id: a later summary
 /// for the same id rewrites it. Like `status` rows, it isn't sent to a
-/// model as history as such; `chat::history` stands its summary in for
+/// model as history as such; `thread::history` stands its summary in for
 /// what came before it.
 fn persist_compaction(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     mapper: &SharedMapper,
     event: &CompactionEvent,
 ) {
@@ -598,7 +601,7 @@ fn persist_compaction(
     let id = event.compaction_id.as_deref().unwrap_or_default();
     let existing = mapper.lock().unwrap().compaction_row(id);
     let row = existing.or_else(|| {
-        let row = chat::start_streaming_message(&state, session_id, "compaction")?;
+        let row = thread::start_streaming_message(&state, thread_id, "compaction")?;
         mapper.lock().unwrap().set_compaction_row(id, row);
         Some(row)
     });
@@ -612,10 +615,10 @@ fn persist_compaction(
 /// the same turn rewrite it, and a removal deletes it (a plan shown in an
 /// earlier turn stays in that turn's history). Removing an earlier turn's
 /// plan writes a row holding the removal (`plan: null`), which the
-/// transcript doesn't show but which tells a reloaded chat the plan is gone
+/// transcript doesn't show but which tells a reloaded thread the plan is gone
 /// (its pinned to-do list, its Plan tab). Like `status` rows, never sent to
-/// a model as history (`chat::history`).
-fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
+/// a model as history (`thread::history`).
+fn persist_plan(app: &AppHandle, thread_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
     let state = app.state::<AppState>();
     let existing = mapper.lock().unwrap().plan_row(&plan.plan_id);
     match (&plan.plan, existing) {
@@ -627,7 +630,7 @@ fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: 
             let Ok(json) = serde_json::to_string(plan) else {
                 return;
             };
-            if let Some(id) = chat::start_streaming_message(&state, session_id, "plan") {
+            if let Some(id) = thread::start_streaming_message(&state, thread_id, "plan") {
                 db::update_streaming_message(&state.db, id, &json);
             }
         }
@@ -636,7 +639,7 @@ fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: 
                 return;
             };
             let row = row.or_else(|| {
-                let id = chat::start_streaming_message(&state, session_id, "plan")?;
+                let id = thread::start_streaming_message(&state, thread_id, "plan")?;
                 mapper.lock().unwrap().set_plan_row(&plan.plan_id, id);
                 Some(id)
             });
@@ -648,16 +651,16 @@ fn persist_plan(app: &AppHandle, session_id: &str, mapper: &SharedMapper, plan: 
 }
 
 /// Persists the "assistant announced this tool call" half as a real
-/// `ChatMessage` — same shape `messagesToEntries` (`chatEntries.ts`) already
+/// `ChatMessage` — same shape `messagesToEntries` (`threadEntries.ts`) already
 /// reconstructs tool entries from for the built-in loop, so ACP tool calls
 /// survive an app restart too instead of only ever being forwarded live.
 /// Empty `content` here matches how a tool-calls-only assistant turn is
-/// represented elsewhere (e.g. `chat::record_sub_agent_result`).
-fn persist_tool_call(app: &AppHandle, session_id: &str, call: ToolCallEvent) {
+/// represented elsewhere (e.g. `thread::record_sub_agent_result`).
+fn persist_tool_call(app: &AppHandle, thread_id: &str, call: ToolCallEvent) {
     let state = app.state::<AppState>();
-    chat::push_message(
+    thread::push_message(
         &state,
-        session_id,
+        thread_id,
         ChatMessage {
             role: "assistant".into(),
             content: String::new(),
@@ -676,11 +679,11 @@ fn persist_tool_call(app: &AppHandle, session_id: &str, call: ToolCallEvent) {
 }
 
 /// The other half of a persisted tool call — see `persist_tool_call`.
-fn persist_tool_result(app: &AppHandle, session_id: &str, result: &str) {
+fn persist_tool_result(app: &AppHandle, thread_id: &str, result: &str) {
     let state = app.state::<AppState>();
-    chat::push_message(
+    thread::push_message(
         &state,
-        session_id,
+        thread_id,
         ChatMessage {
             role: "tool".into(),
             content: result.to_string(),

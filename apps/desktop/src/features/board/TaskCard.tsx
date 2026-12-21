@@ -65,14 +65,14 @@ function Elapsed({ startedAtMs }: { startedAtMs: number }) {
 export interface TaskCardHandlers {
   onOpen: (task: Task) => void;
   onStart: (task: Task) => void;
-  onOpenChat: (task: Task) => void;
-  // "Reference in chat": its chat's `@chat:` token into the message box.
-  onReferenceChat: (task: Task) => void;
+  onOpenThread: (task: Task) => void;
+  // "Mention in thread": its thread's `@thread:` token into the message box.
+  onMentionThread: (task: Task) => void;
   onMove: (task: Task, status: TaskStatus) => void;
 }
 
-// The card's live state, bottom-end: elapsed + a pulsing dot while its chat
-// is working, the open-chat button once it has a chat, else Start.
+// The card's live state, bottom-end: elapsed + a pulsing dot while its thread
+// is working, the open-thread button once it has a thread, else Start.
 function CardAction({
   task,
   handlers,
@@ -83,25 +83,25 @@ function CardAction({
   isLive: boolean;
 }) {
   const { active: generating, startedAtMs } = useGenerating(
-    task.conversationId ?? "",
+    task.threadId ?? "",
   );
-  const startable = !task.conversationId && task.status !== "done";
+  const startable = !task.threadId && task.status !== "done";
   return (
     <HStack gap={1.5} vAlign="center">
       {generating && (
         <>
           {startedAtMs != null && <Elapsed startedAtMs={startedAtMs} />}
-          <StatusDot variant="accent" isPulsing label="Its chat is working" />
+          <StatusDot variant="accent" isPulsing label="Its thread is working" />
         </>
       )}
-      {task.conversationId && (
+      {task.threadId && (
         <IconButton
           variant="ghost"
           size="sm"
-          label="Open its chat"
-          tooltip={isLive ? "Open its chat" : undefined}
+          label="Open its thread"
+          tooltip={isLive ? "Open its thread" : undefined}
           icon={<Icon icon={MessageSquare} size="sm" />}
-          onClick={() => handlers?.onOpenChat(task)}
+          onClick={() => handlers?.onOpenThread(task)}
         />
       )}
       {startable && (
@@ -110,7 +110,7 @@ function CardAction({
           size="sm"
           label="Start"
           tooltip={
-            isLive ? "Give it a chat (and worktree) and get going" : undefined
+            isLive ? "Give it a thread (and worktree) and get going" : undefined
           }
           icon={<Icon icon={Play} size="sm" />}
           onClick={() => handlers?.onStart(task)}
@@ -161,7 +161,7 @@ export const TaskCardBody = memo(function TaskCardBody({
         <HStack gap={2} vAlign="center">
           <MetaText color="secondary">
             {taskLabel(task.number)}
-            {task.effort ? ` · ${task.effort.toUpperCase()}` : ""}
+            {task.size ? ` · ${task.size.toUpperCase()}` : ""}
           </MetaText>
           <PriorityBadge priority={task.priority} />
         </HStack>
@@ -173,15 +173,15 @@ export const TaskCardBody = memo(function TaskCardBody({
             alignment="end"
             items={[
               { label: "Open", onClick: () => handlers?.onOpen(task) },
-              ...(task.conversationId
+              ...(task.threadId
                 ? [
                     {
-                      label: "Open its chat",
-                      onClick: () => handlers?.onOpenChat(task),
+                      label: "Open its thread",
+                      onClick: () => handlers?.onOpenThread(task),
                     },
                     {
-                      label: "Reference in chat",
-                      onClick: () => handlers?.onReferenceChat(task),
+                      label: "Mention in thread",
+                      onClick: () => handlers?.onMentionThread(task),
                     },
                   ]
                 : []),
@@ -242,7 +242,7 @@ export function FloatingTaskCard({
 // enters it or focus reaches it, and stays live. Until then it leaves out
 // its actions menu and tooltips, which Astryx renders even while closed:
 // half of a card's elements, and the board's cost to show again after a
-// chat switch is restyling every element it has.
+// thread switch is restyling every element it has.
 function TaskCard({
   task,
   epic,

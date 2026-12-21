@@ -255,7 +255,7 @@ describe("v2 connection", () => {
         title: "Write hi to out.txt",
         toolCallId: "t",
         subject: { type: "command", command: "echo hi > out.txt", cwd: CWD },
-        allowAlwaysLabel: "Always allow `echo` in this chat",
+        allowAlwaysLabel: "Always allow `echo` in this thread",
       });
       host.emit({
         type: "tool_end",
@@ -296,7 +296,7 @@ describe("v2 connection", () => {
         { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
         {
           optionId: "allow-always",
-          name: "Always allow `echo` in this chat",
+          name: "Always allow `echo` in this thread",
           kind: "allow_always",
         },
         { optionId: "reject-once", name: "Reject", kind: "reject_once" },

@@ -20,16 +20,16 @@ installCrashReporting();
 
 // Preferences live in Rust; load them first so the first paint already has the
 // saved fonts and toggles.
-// Same for the backend registry, so the chat bar never renders without it.
+// Same for the backend registry, so the thread bar never renders without it.
 await Promise.all([bootPreferences(), bootBackends()]);
 installFontPreferences();
-// Chat's common code languages, so its first code blocks are highlighted
+// Thread's common code languages, so its first code blocks are highlighted
 // (`lib/codeHighlight.ts`).
 preloadCodeLanguages();
 
 // StrictMode is opt-in (`VITE_STRICT_MODE=1 pnpm tauri dev`): its double
 // render and double effects doubled every `listen()` and effect-driven IPC
-// call in dev (67 -> 133 listeners on startup) and made switching chats ~35%
+// call in dev (67 -> 133 listeners on startup) and made switching threads ~35%
 // slower (#86). Turn it on when hunting effect-cleanup bugs.
 const Strict =
   import.meta.env.VITE_STRICT_MODE === "1" ? React.StrictMode : React.Fragment;

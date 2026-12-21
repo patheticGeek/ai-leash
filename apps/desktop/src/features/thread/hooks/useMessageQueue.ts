@@ -1,0 +1,27 @@
+import { useQueuedMessages } from "../../../data/queuedMessages";
+import { type Attachment, api } from "../../../lib/tauriApi";
+import type { ThreadBackend } from "../threadBackend";
+
+// The open thread's view of its thread's queue. The queue itself — and
+// sending its head when a turn ends, thread on screen or not — is the
+// backend's (`thread/queue.rs`); this only lists it and calls its commands.
+export function useMessageQueue(
+  threadId: string | null,
+  backend: ThreadBackend,
+  onError: (message: string | null) => void,
+) {
+  const queued = useQueuedMessages(threadId);
+  const report = (e: unknown) => onError(String(e));
+  return {
+    queued,
+    enqueue: (text: string, attachments: Attachment[]) => {
+      if (threadId) backend.queue(threadId, text, attachments).catch(report);
+    },
+    remove: (id: number) => {
+      api.removeQueuedMessage(id).catch(report);
+    },
+    sendNow: (id: number) => {
+      api.sendQueuedMessageNow(id).catch(report);
+    },
+  };
+}

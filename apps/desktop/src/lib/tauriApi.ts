@@ -8,7 +8,7 @@ import type {
   RateLimitResume,
   SpendRow,
   TurnReport,
-} from "./generated/chatEvents";
+} from "./generated/threadEvents";
 
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
 // Staged (copied into the app's attachments folder) as soon as it's added in
@@ -39,14 +39,14 @@ export interface TerminalStatus {
 
 export type AttachmentKind = "image" | "text" | "binary";
 
-// A message waiting in a conversation's queue (`db::QueuedMessage`).
-// A conversation's latest context usage — `chat://{id}/usage` and
+// A message waiting in a thread's queue (`db::QueuedMessage`).
+// A thread's latest context usage — `thread://{id}/usage` and
 // `get_context_usage`. `cost` isn't shown anywhere yet.
 export type ContextUsagePayload = ContextUsage;
 
 export interface QueuedMessage {
   id: number;
-  conversationId: string;
+  threadId: string;
   text: string;
   attachments: Attachment[];
   backendId: string;
@@ -169,41 +169,41 @@ export interface Preferences {
   uiFontSize: number;
   codeFontFamily: string;
   codeFontSize: number;
-  // Where board task chats sit in the sidebar's chat list.
-  sidebarTaskChats: "all" | "top" | "hide";
-  // Sidebar chats grouped under their project, or one flat list.
+  // Where board task threads sit in the nav panel's thread list.
+  sidebarTaskThreads: "all" | "top" | "hide";
+  // Nav panel threads grouped under their project, or one flat list.
   sidebarLayout: "project" | "flat";
   // Lines a terminal keeps above its screen (and saves for a restart).
   terminalScrollbackLines: number;
-  // Global model defaults by chat role; empty means the backend's default.
-  sideChatDefaultBackend: string;
-  sideChatDefaultModel: string;
-  sideChatDefaultAgentMode: string;
-  sideChatDefaultEffort: string;
-  sideChatDefaultPermission: PermissionLevel;
-  projectChatDefaultBackend: string;
-  projectChatDefaultModel: string;
-  projectChatDefaultAgentMode: string;
-  projectChatDefaultEffort: string;
-  projectChatDefaultPermission: PermissionLevel;
-  taskChatDefaultBackend: string;
-  taskChatDefaultModel: string;
-  taskChatDefaultAgentMode: string;
-  taskChatDefaultEffort: string;
-  taskChatDefaultPermission: PermissionLevel;
-  // Arms a chat's auto-resume as soon as it hits a usage limit, instead of
+  // Global model defaults by thread role; empty means the backend's default.
+  sideThreadDefaultBackend: string;
+  sideThreadDefaultModel: string;
+  sideThreadDefaultAgentMode: string;
+  sideThreadDefaultEffort: string;
+  sideThreadDefaultPermission: PermissionLevel;
+  projectThreadDefaultBackend: string;
+  projectThreadDefaultModel: string;
+  projectThreadDefaultAgentMode: string;
+  projectThreadDefaultEffort: string;
+  projectThreadDefaultPermission: PermissionLevel;
+  taskThreadDefaultBackend: string;
+  taskThreadDefaultModel: string;
+  taskThreadDefaultAgentMode: string;
+  taskThreadDefaultEffort: string;
+  taskThreadDefaultPermission: PermissionLevel;
+  // Arms a thread's auto-resume as soon as it hits a usage limit, instead of
   // asking in the banner. On by default.
   autoResumeOnLimit: boolean;
-  // Settings > Usage: the agents' quota bars at the foot of the sidebar.
+  // Settings > Usage: the agents' quota bars at the foot of the nav panel.
   // On by default.
   showUsageInSidebar: boolean;
-  // Settings > Usage > Limits' "Show in sidebar": the agents (registry ids)
-  // whose card the sidebar shows, at most two; null until chosen (the first
-  // two with a snapshot, `sidebarAgentIds`).
+  // Settings > Usage > Limits' "Show in nav panel": the agents (registry ids)
+  // whose card the nav panel shows, at most two; null until chosen (the first
+  // two with a snapshot, `navPanelAgentIds`).
   sidebarUsageAgents: string[] | null;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
-  // Desktop notifications (Settings > Chat > Notifications): the master
+  // Desktop notifications (Settings > Threads > Notifications): the master
   // switch, one per trigger, sound, and flashing the taskbar icon.
   notificationsEnabled: boolean;
   notifyOnComplete: boolean;
@@ -229,7 +229,7 @@ export interface ModelSummary {
 
 // One configured backend — Rust's `backend::registry::BackendConfig`.
 // `model` on a native backend is the one last used on it, which is what a
-// new conversation starts with.
+// new thread starts with.
 export interface NativeSettings {
   iterationLimit: number;
   contextSize: number | null;
@@ -241,7 +241,7 @@ export type BackendConfig = {
   id: string;
   label: string;
   // The user's own on/off (Settings > Agents). Whether a backend can answer
-  // a chat is `isUsable` (`data/backends.ts`): on, and installed.
+  // a thread is `isUsable` (`data/backends.ts`): on, and installed.
   enabled: boolean;
   nativeSettings?: NativeSettings;
   // One of the built-in agents: turned off, never deleted. From Rust only.
@@ -263,7 +263,7 @@ export type BackendConfig = {
   | { kind: "acp"; launchCommand: string }
 );
 
-// Every backend plus the one new conversations start on — Rust-owned
+// Every backend plus the one new threads start on — Rust-owned
 // (`backends.json`), payload of `backends://changed`.
 export interface BackendRegistry {
   // Set when the keychain refused a key, which is then stored unencrypted
@@ -295,11 +295,11 @@ export interface PersistedMessage {
   toolCalls: PersistedToolCall[] | null;
   createdAt: number;
   durationSeconds: number | null;
-  // Set when another conversation sent it (`board::messaging`): a message
-  // from a task's chat or the project chat, or a note (`role: "event"`).
-  fromConversationId: string | null;
+  // Set when another thread sent it (`board::messaging`): a message
+  // from a task's thread or the project thread, or a note (`role: "event"`).
+  fromThreadId: string | null;
   attachments: Attachment[];
-  // Which follow event an older project chat note recorded (#85), shown as
+  // Which follow event an older project thread note recorded (#85), shown as
   // a compact row instead of its text — see `FollowNotice`.
   notice: FollowNotice | null;
   // On a message that opened a turn: what the turn added up to, when the
@@ -307,12 +307,12 @@ export interface PersistedMessage {
   turnReport: TurnReport | null;
 }
 
-// The user started, took over or handed back a task the project chat
+// The user started, took over or handed back a task the project thread
 // followed. Following is gone; older transcripts keep these rows.
 export type FollowNotice = "started" | "taken_over" | "handed_back";
 
 // An ACP agent's "model" session config option (see
-// docs/features/agent-chat.md) — most agents don't expose one.
+// docs/features/threads.md) — most agents don't expose one.
 export interface AcpModelOptions {
   id: string; // the agent's own SessionConfigId, opaque
   name: string;
@@ -360,13 +360,13 @@ export interface AcpCommandInfo {
   hint: string | null;
 }
 
-// What a conversation's live ACP connection offers — the payload of the
+// What a thread's live ACP connection offers — the payload of the
 // global `acp://session-options` event (published whenever any part
 // changes) and of `getAcpSessionOptions`. Every field null/false when the
-// conversation has no connection; `connection` changes when a new one
+// thread has no connection; `connection` changes when a new one
 // replaces it.
 export interface AcpSessionOptions {
-  sessionId: string;
+  threadId: string;
   connection: number | null;
   launchCommand: string | null;
   // The agent has answered and the options below are what it offers.
@@ -381,8 +381,8 @@ export interface AcpSessionOptions {
 }
 
 // Payload of the global `permission://request` event — one listener for the
-// whole app (see `LeftBar.tsx`), not per-session, since `sessionId` here is
-// what routes it to the right project (see `permissionForSession` in
+// whole app (see `NavPanel.tsx`), not per-thread, since `threadId` here is
+// what routes it to the right project (see `permissionForThread` in
 // `store.ts`).
 export type PermissionRequestPayload = PermissionRequest;
 
@@ -452,7 +452,7 @@ export interface ElicitationSchema {
 // Payload of the global `elicitation://request` event — the agent asking the
 // user a structured question mid-turn (ACP `elicitation/create`, form mode).
 // Same routing as `PermissionRequestPayload`: one app-wide listener, and
-// `sessionId` picks the project whose composer shows it.
+// `threadId` picks the project whose composer shows it.
 // Rust passes the schema through as-is, so it's typed here.
 export type ElicitationRequestPayload = Omit<ElicitationRequest, "schema"> & {
   schema: ElicitationSchema;
@@ -465,7 +465,7 @@ export type ElicitationAnswer =
   | { action: "decline" }
   | { action: "cancel" };
 
-// What a fresh session's system prompt is built from (`context.rs`'s
+// What a fresh thread's system prompt is built from (`context.rs`'s
 // `StartingContext`).
 export interface StartingContext {
   // "Global AGENTS.md" first if there is one, then the root's "AGENTS.md".
@@ -478,7 +478,7 @@ export interface StartingContext {
 
 export interface SubAgentSummary {
   id: string;
-  parentSessionId: string;
+  ownerThreadId: string;
   description: string;
   status: "running" | "done" | "error";
   startedAt: number; // epoch seconds, matches PersistedMessage.createdAt
@@ -490,24 +490,24 @@ export interface SubAgentSummary {
   rateLimitResetAt: number | null;
 }
 
-// One row of `list_conversations` — every top-level conversation across
-// every known project (excludes sub-agent conversations, which have their
-// own `SubAgentSummary`/Sub Agents sidebar instead).
-export interface ConversationSummary {
+// One row of `list_threads` — every top-level thread across
+// every known project (excludes sub-agent threads, which have their
+// own `SubAgentSummary`/Sub-agents nav panel instead).
+export interface ThreadSummary {
   id: string;
   projectId: string | null;
-  // `null` for a chat that belongs to no project — it runs in the chats
-  // folder (`getChatsRoot`, the home directory) — see `isProjectless`.
+  // `null` for a thread that belongs to no project — it runs in the threads
+  // folder (`getThreadsRoot`, the home directory) — see `isProjectless`.
   projectRoot: string | null;
   title: string | null;
   updatedAt: number; // epoch seconds, matches SubAgentSummary.startedAt
   // When the agent last replied (its latest assistant message, epoch
   // seconds), or null before the first reply. `updatedAt` also moves on the
-  // user's own messages, so the sidebar's reply age reads this instead.
+  // user's own messages, so the nav panel's reply age reads this instead.
   lastReplyAt: number | null;
-  // Completing a task chat also finishes its associated task.
+  // Completing a task thread also finishes its associated task.
   done: boolean;
-  // Non-null only when this conversation runs in a worktree instead of the
+  // Non-null only when this thread runs in a worktree instead of the
   // project's primary checkout — see `BranchBar`. Never a branch name: what
   // that path has checked out can change from outside the app, so the
   // frontend always reads it live (see `watchGitBranch`) instead of trusting
@@ -522,10 +522,10 @@ export interface ConversationSummary {
   effort: string | null;
   agentMode: string | null;
   permissionMode: string | null;
-  // "project" for a project's board chat (shown as the board, not in the
-  // chat list) — see `api.openProjectChat`.
+  // "project" for a project's board thread (shown as the board, not in the
+  // thread list) — see `api.openProjectThread`.
   role: string | null;
-  // The board task this conversation was started for, if any.
+  // The board task this thread was started for, if any.
   taskId: string | null;
   taskNumber: number | null;
 }
@@ -564,7 +564,7 @@ export interface RunOutputChunk {
 // `run://output`).
 export interface BgTerminalSummary {
   id: string;
-  sessionId: string;
+  threadId: string;
   command: string;
   // A short name the agent gave it (`shell`'s `title`), or null.
   title: string | null;
@@ -578,8 +578,8 @@ export interface BgTerminalSummary {
   ptyId: string | null;
 }
 
-// What runs under one chat (`list_running_under_chats`): its running
-// sub-agents and the background commands it or they started.
+// What runs under one thread (`list_running_under_threads`): its running
+// sub-agents and the background terminals it or they started.
 export interface RunningUnder {
   subAgents: number;
   commands: number;
@@ -606,14 +606,14 @@ export interface ActionSummary {
 
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done";
 export type TaskPriority = "urgent" | "high" | "medium" | "low";
-export type TaskEffort = "xs" | "s" | "m" | "l" | "xl";
+export type TaskSize = "xs" | "s" | "m" | "l" | "xl";
 
 // Values a task can override from Settings.
 export interface TaskAgentSettings {
   modelBackendId?: string | null;
   model?: string | null;
-  // Reasoning effort.
-  thinking?: string | null;
+  // The effort level.
+  effort?: string | null;
   // AI Leash's own permission level.
   permissionMode?: PermissionLevel | null;
   // An ACP agent's own mode, for agents that have modes.
@@ -636,12 +636,12 @@ export interface Task {
   description: string;
   status: TaskStatus;
   priority: TaskPriority;
-  effort: TaskEffort | null;
+  size: TaskSize | null;
   // Order within its column (ascending).
   position: number;
-  // The task's chat, once started.
-  conversationId: string | null;
-  // Started by the project chat (`start_task`), so its chat reports back
+  // The task's thread, once started.
+  threadId: string | null;
+  // Started by the project thread (`start_task`), so its thread reports back
   // there when it's done.
   startedByProject: boolean;
   createdAt: number; // epoch seconds
@@ -686,16 +686,16 @@ export interface NewTask {
   description?: string;
   status?: TaskStatus;
   priority?: TaskPriority;
-  effort?: TaskEffort | null;
+  size?: TaskSize | null;
   epicId?: string | null;
   agent?: TaskAgentSettings;
 }
 
-// Absent fields are left alone; `null` clears `effort`/`epicId`.
+// Absent fields are left alone; `null` clears `size`/`epicId`.
 export type TaskPatch = Partial<
   Pick<
     Task,
-    "title" | "description" | "status" | "priority" | "effort" | "epicId"
+    "title" | "description" | "status" | "priority" | "size" | "epicId"
   >
 > & { agent?: TaskAgentSettings };
 
@@ -728,7 +728,7 @@ export type FinishTaskOutcome =
   | { outcome: "done"; task: Task }
   | { outcome: "needsConfirmation"; changes: WorktreeChanges };
 
-export type ConversationDoneOutcome =
+export type ThreadDoneOutcome =
   | { outcome: "done"; task: Task | null }
   | { outcome: "needsConfirmation"; task: Task; changes: WorktreeChanges };
 
@@ -739,24 +739,20 @@ export const api = {
   setProjectRoot: (path: string) =>
     invoke<string>("set_project_root", { path }),
   getProjectRoot: () => invoke<string | null>("get_project_root"),
-  // Locks in a conversation's own checkout — `cwd` is what its tools/shell/
+  // Locks in a thread's own checkout — `cwd` is what its tools/shell/
   // ACP subprocess actually run in, `projectRoot` stays the primary repo
   // root either way (project identity). See `BranchBar`. `null` for a
-  // projectless chat, which Rust always runs in the chats folder.
-  setConversationRoot: (
-    sessionId: string,
-    projectRoot: string | null,
-    cwd: string,
-  ) =>
-    invoke<void>("set_conversation_root", {
-      sessionId,
+  // projectless thread, which Rust always runs in the threads folder.
+  setThreadRoot: (threadId: string, projectRoot: string | null, cwd: string) =>
+    invoke<void>("set_thread_root", {
+      threadId,
       projectRoot: projectRoot ?? "",
       cwd,
     }),
-  // Where chats without a project run: the home directory.
-  getChatsRoot: () => invoke<string>("get_chats_root"),
-  // Shows `cwd` (file tree, session-less file/terminal commands) with no
-  // conversation behind it — a still-unsent new thread's checkout.
+  // Where threads without a project run: the home directory.
+  getThreadsRoot: () => invoke<string>("get_threads_root"),
+  // Shows `cwd` (file tree, thread-less file/terminal commands) with no
+  // thread behind it — a still-unsent new thread's checkout.
   setViewRoot: (cwd: string) => invoke<void>("set_view_root", { cwd }),
   listGitBranches: (rootPath: string) =>
     invoke<GitBranch[]>("list_git_branches", { rootPath }),
@@ -779,7 +775,7 @@ export const api = {
     invoke<void>("delete_git_branch", { rootPath, branch, force }),
   // Switches what's checked out at `worktreePath` — an existing `branch`
   // (`baseBranch: null`), or `branch` created fresh off `baseBranch`. Safe
-  // at any point in a conversation's life, not just before its first
+  // at any point in a thread's life, not just before its first
   // message — see `git.rs`'s doc comment.
   checkoutGitBranch: (
     worktreePath: string,
@@ -792,7 +788,7 @@ export const api = {
   // same path. A no-op if already watching it.
   watchGitBranch: (rootPath: string) =>
     invoke<void>("watch_git_branch", { rootPath }),
-  // Scoped to the checkout path itself, not a session id — see
+  // Scoped to the checkout path itself, not a thread id — see
   // `commands.rs`'s `list_dir` doc comment.
   listDir: (checkoutPath: string, path?: string) =>
     invoke<DirEntryInfo[]>("list_dir", { checkoutPath, path }),
@@ -843,17 +839,17 @@ export const api = {
   // best first, paths relative to the checkout.
   searchMentions: (checkoutPath: string, query: string) =>
     invoke<MentionCandidate[]>("search_mentions", { checkoutPath, query }),
-  // `sessionId` null: the checkout currently shown (a new thread's).
-  readFileText: (sessionId: string | null, path: string) =>
-    invoke<string>("read_file_text", { sessionId, path }),
+  // `threadId` null: the checkout currently shown (a new thread's).
+  readFileText: (threadId: string | null, path: string) =>
+    invoke<string>("read_file_text", { threadId, path }),
   // An image's or PDF's bytes (`MediaFileTab`), confined like the text read.
-  readFileBytes: (sessionId: string | null, path: string) =>
-    invoke<ArrayBuffer>("read_file_bytes", { sessionId, path }),
+  readFileBytes: (threadId: string | null, path: string) =>
+    invoke<ArrayBuffer>("read_file_bytes", { threadId, path }),
   // Hands a checkout file to the OS's default app for its type.
-  openFileExternally: (sessionId: string | null, path: string) =>
-    invoke<void>("open_file_externally", { sessionId, path }),
-  writeFileText: (sessionId: string | null, path: string, contents: string) =>
-    invoke<void>("write_file_text", { sessionId, path, contents }),
+  openFileExternally: (threadId: string | null, path: string) =>
+    invoke<void>("open_file_externally", { threadId, path }),
+  writeFileText: (threadId: string | null, path: string, contents: string) =>
+    invoke<void>("write_file_text", { threadId, path, contents }),
   // Anywhere on disk — only for a path the user picked in a Save dialog.
   saveTextFileAs: (path: string, contents: string) =>
     invoke<void>("save_text_file_as", { path, contents }),
@@ -864,24 +860,25 @@ export const api = {
   getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
   setPreferences: (patch: Partial<Preferences>) =>
     invoke<Preferences>("set_preferences", { patch }),
-  // The conversations on screen, so the backend doesn't notify about them.
-  setVisibleChats: (ids: string[]) =>
-    invoke<void>("set_visible_chats", { ids }),
+  // The threads on screen, so the backend doesn't notify about them.
+  setVisibleThreads: (ids: string[]) =>
+    invoke<void>("set_visible_threads", { ids }),
   detectAgentClis: () => invoke<DetectedAgentCli[]>("detect_agent_clis"),
   // Checks again whether each built-in agent's CLI and Node.js are installed.
   refreshBuiltinAgents: () => invoke<BackendRegistry>("refresh_builtin_agents"),
-  // Opens in whichever checkout `sessionId`'s conversation is pinned to
+  // Opens in whichever checkout `threadId`'s thread is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.
   // `terminalId` (the tab's id) keeps its output across app restarts; a
   // tab that had saved output gets it back in `restored` (see
   // `terminals.rs`).
-  ptySpawn: (
-    sessionId: string | null,
+  terminalSpawn: (
+    threadId: string | null,
     cols: number,
     rows: number,
     terminalId?: string,
-  ) => invoke<PtySpawned>("pty_spawn", { sessionId, cols, rows, terminalId }),
+  ) =>
+    invoke<PtySpawned>("terminal_spawn", { threadId, cols, rows, terminalId }),
   terminalSaveOutput: (terminalId: string, output: string) =>
     invoke<void>("terminal_save_output", { terminalId, output }),
   terminalSetTitle: (terminalId: string, title: string) =>
@@ -889,11 +886,11 @@ export const api = {
   terminalClose: (terminalId: string) =>
     invoke<void>("terminal_close", { terminalId }),
   terminalPrune: (keep: string[]) => invoke<void>("terminal_prune", { keep }),
-  ptyWrite: (id: string, data: string) =>
-    invoke<void>("pty_write", { id, data }),
-  ptyResize: (id: string, cols: number, rows: number) =>
-    invoke<void>("pty_resize", { id, cols, rows }),
-  ptyKill: (id: string) => invoke<void>("pty_kill", { id }),
+  terminalWrite: (id: string, data: string) =>
+    invoke<void>("terminal_write", { id, data }),
+  terminalResize: (id: string, cols: number, rows: number) =>
+    invoke<void>("terminal_resize", { id, cols, rows }),
+  terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
   getBackends: () =>
     invoke<BackendRegistry & { persisted: boolean }>("get_backends"),
   importBackends: (registry: BackendRegistry) =>
@@ -911,43 +908,43 @@ export const api = {
     invoke<boolean | null>("model_supports_vision", { backendId, model }),
   checkBackendConnection: (backendId: string) =>
     invoke<boolean>("check_backend_connection", { backendId }),
-  loadConversationHistory: (sessionId: string) =>
-    invoke<PersistedMessage[]>("load_conversation_history", { sessionId }),
-  setMessageDuration: (sessionId: string, seconds: number) =>
-    invoke<void>("set_message_duration", { sessionId, seconds }),
-  getConversationTitle: (sessionId: string) =>
-    invoke<string | null>("get_conversation_title", { sessionId }),
-  setConversationTitle: (sessionId: string, title: string | null) =>
-    invoke<void>("set_conversation_title", { sessionId, title }),
-  setConversationDone: (
-    sessionId: string,
+  loadThreadHistory: (threadId: string) =>
+    invoke<PersistedMessage[]>("load_thread_history", { threadId }),
+  setMessageDuration: (threadId: string, seconds: number) =>
+    invoke<void>("set_message_duration", { threadId, seconds }),
+  getThreadTitle: (threadId: string) =>
+    invoke<string | null>("get_thread_title", { threadId }),
+  setThreadTitle: (threadId: string, title: string | null) =>
+    invoke<void>("set_thread_title", { threadId, title }),
+  setThreadDone: (
+    threadId: string,
     done: boolean,
     confirmedTaskId: string | null = null,
   ) =>
-    invoke<ConversationDoneOutcome>("set_conversation_done", {
-      sessionId,
+    invoke<ThreadDoneOutcome>("set_thread_done", {
+      threadId,
       done,
       confirmedTaskId,
     }),
-  setConversationBackend: (
-    sessionId: string,
+  setThreadBackend: (
+    threadId: string,
     projectRoot: string | null,
     backend: string,
     model: string | null,
     effort: string | null,
     agentMode: string | null,
   ) =>
-    invoke<void>("set_conversation_backend", {
-      sessionId,
+    invoke<void>("set_thread_backend", {
+      threadId,
       projectRoot: projectRoot ?? "",
       selection: { backend, model, effort, agentMode },
     }),
   getBoard: (projectRoot: string, includeOlderDone: boolean) =>
     invoke<Board>("get_board", { projectRoot, includeOlderDone }),
   listBoardSummaries: () => invoke<BoardSummary[]>("list_board_summaries"),
-  // The project's board chat id, created on first use.
-  openProjectChat: (projectRoot: string) =>
-    invoke<string>("open_project_chat", { projectRoot }),
+  // The project's board thread id, created on first use.
+  openProjectThread: (projectRoot: string) =>
+    invoke<string>("open_project_thread", { projectRoot }),
   createTask: (projectRoot: string, task: NewTask) =>
     invoke<Task>("create_task", { projectRoot, task }),
   updateTask: (taskId: string, patch: TaskPatch) =>
@@ -956,8 +953,8 @@ export const api = {
   moveTask: (taskId: string, status: TaskStatus, beforeTaskId: string | null) =>
     invoke<Task>("move_task", { taskId, status, beforeTaskId }),
   deleteTask: (taskId: string) => invoke<void>("delete_task", { taskId }),
-  // Gives the task its own worktree (git projects) and chat, and sends the
-  // task as its first message. Resolves to the chat's conversation id.
+  // Gives the task its own worktree (git projects) and thread, and sends the
+  // task as its first message. Resolves to the thread's id.
   startTask: (taskId: string, options: StartTaskOptions) =>
     invoke<string>("start_task", { taskId, options }),
   // Moves the task to Done and removes its worktree — or, without `force`,
@@ -973,27 +970,26 @@ export const api = {
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
   deleteProjectBoard: (projectRoot: string) =>
     invoke<void>("delete_project_board", { projectRoot }),
-  // The conversation's latest context usage, kept in memory by Rust for the
-  // app's lifetime (`chat::usage`); null until a turn has reported one.
-  getContextUsage: (sessionId: string) =>
-    invoke<ContextUsagePayload | null>("get_context_usage", { sessionId }),
+  // The thread's latest context usage, kept in memory by Rust for the
+  // app's lifetime (`thread::usage`); null until a turn has reported one.
+  getContextUsage: (threadId: string) =>
+    invoke<ContextUsagePayload | null>("get_context_usage", { threadId }),
   // Every turn total recorded in [from, to) (Unix seconds), deleted and
-  // cleared chats' too (`db::usage_report`), for Settings > Usage.
+  // cleared threads' too (`db::usage_report`), for Settings > Usage.
   getUsageReport: (from: number, to: number) =>
     invoke<SpendRow[]>("get_usage_report", { from, to }),
   // Each agent's last account-quota snapshot (`acp::quota`).
   getQuotaSnapshots: () => invoke<QuotaSnapshot[]>("get_quota_snapshots"),
-  // A chat's own totals, each sub-agent's and theirs added up, from rows
+  // A thread's own totals, each sub-agent's and theirs added up, from rows
   // that aren't detached (`db::owner_usage`).
-  getOwnerUsage: (sessionId: string) =>
-    invoke<OwnerUsage>("get_owner_usage", { sessionId }),
-  clearConversation: (sessionId: string) =>
-    invoke<void>("clear_conversation", { sessionId }),
-  // Every chat operation names the backend by id; Rust resolves it.
-  compactConversation: (sessionId: string, backendId: string, model: string) =>
-    invoke<string>("compact_conversation", { sessionId, backendId, model }),
+  getOwnerUsage: (threadId: string) =>
+    invoke<OwnerUsage>("get_owner_usage", { threadId }),
+  clearThread: (threadId: string) => invoke<void>("clear_thread", { threadId }),
+  // Every thread operation names the backend by id; Rust resolves it.
+  compactThread: (threadId: string, backendId: string, model: string) =>
+    invoke<string>("compact_thread", { threadId, backendId, model }),
   sendPrompt: (
-    sessionId: string,
+    threadId: string,
     backendId: string,
     model: string,
     effort: string | null,
@@ -1003,7 +999,7 @@ export const api = {
     attachments: string[],
   ) =>
     invoke<void>("send_prompt", {
-      sessionId,
+      threadId,
       backendId,
       model,
       effort,
@@ -1011,10 +1007,10 @@ export const api = {
       message,
       attachments,
     }),
-  // The message queue (#122), owned by the backend — see `chat/queue.rs`.
-  // Changes arrive on `chat://queue` (`data/queuedMessages.ts`).
+  // The message queue (#122), owned by the backend — see `thread/queue.rs`.
+  // Changes arrive on `thread://queue` (`data/queuedMessages.ts`).
   queueMessage: (
-    sessionId: string,
+    threadId: string,
     text: string,
     // Staged attachments' ids.
     attachments: string[],
@@ -1024,7 +1020,7 @@ export const api = {
     agentMode: string | null,
   ) =>
     invoke<void>("queue_message", {
-      sessionId,
+      threadId,
       text,
       attachments,
       backendId,
@@ -1032,15 +1028,15 @@ export const api = {
       effort,
       agentMode,
     }),
-  listQueuedMessages: (sessionId: string) =>
-    invoke<QueuedMessage[]>("list_queued_messages", { sessionId }),
+  listQueuedMessages: (threadId: string) =>
+    invoke<QueuedMessage[]>("list_queued_messages", { threadId }),
   editQueuedMessage: (id: number, text: string) =>
     invoke<void>("edit_queued_message", { id, text }),
   removeQueuedMessage: (id: number) =>
     invoke<void>("remove_queued_message", { id }),
   moveQueuedMessage: (id: number, index: number) =>
     invoke<void>("move_queued_message", { id, index }),
-  // Sends it now if the chat is idle, else stops the running turn so it
+  // Sends it now if the thread is idle, else stops the running turn so it
   // goes as that turn ends.
   sendQueuedMessageNow: (id: number) =>
     invoke<void>("send_queued_message_now", { id }),
@@ -1059,73 +1055,79 @@ export const api = {
   openAttachment: (id: string, reveal: boolean) =>
     invoke<void>("open_attachment", { id, reveal }),
   // Opens a local file (an existing absolute path) with the OS's default
-  // app: a Markdown link outside the chat's checkout, once confirmed.
+  // app: a Markdown link outside the thread's checkout, once confirmed.
   openPathExternally: (path: string) =>
     invoke<void>("open_path_externally", { path }),
   retryLast: (
-    sessionId: string,
+    threadId: string,
     backendId: string,
     model: string,
     effort: string | null,
-  ) => invoke<void>("retry_last", { sessionId, backendId, model, effort }),
-  warmSession: (sessionId: string, backendId: string) =>
-    invoke<void>("warm_session", { sessionId, backendId }),
-  cancelPrompt: (sessionId: string) =>
-    invoke<void>("cancel_prompt", { sessionId }),
-  // The `!command` chat-input escape — runs `command` as a shell command
+  ) =>
+    invoke<void>("retry_last", {
+      threadId,
+      backendId,
+      model,
+      effort,
+    }),
+  warmThread: (threadId: string, backendId: string) =>
+    invoke<void>("warm_thread", { threadId, backendId }),
+  cancelPrompt: (threadId: string) =>
+    invoke<void>("cancel_prompt", { threadId }),
+  // The `!command` thread-input escape — runs `command` as a shell command
   // directly (no LLM turn, no permission prompt) and returns its output;
   // the backend also records it as a real tool-call/result pair (see
   // `run_shell_command` in `tools.rs`), so callers don't need to touch
   // `entries` themselves — the existing `tool_call`/`tool_result` listeners
-  // in `ChatPanel.tsx` pick it up the same as a live agent turn would.
-  runShellCommand: (sessionId: string, command: string) =>
-    invoke<string>("run_shell_command", { sessionId, command }),
+  // in `ThreadView.tsx` pick it up the same as a live agent turn would.
+  runShellCommand: (threadId: string, command: string) =>
+    invoke<string>("run_shell_command", { threadId, command }),
   // Whether the backend emits `acp://debug` at all (see
   // `useDebugEventCapture`) — off, it doesn't build the inspector's JSON.
   setAcpDebugCapture: (enabled: boolean) =>
     invoke<void>("set_acp_debug_capture", { enabled }),
-  getRateLimitResume: (sessionId: string) =>
-    invoke<RateLimitResume | null>("get_rate_limit_resume", { sessionId }),
-  armRateLimitResume: (sessionId: string) =>
-    invoke<void>("arm_rate_limit_resume", { sessionId }),
-  dismissRateLimitResume: (sessionId: string) =>
-    invoke<void>("dismiss_rate_limit_resume", { sessionId }),
+  getRateLimitResume: (threadId: string) =>
+    invoke<RateLimitResume | null>("get_rate_limit_resume", { threadId }),
+  armRateLimitResume: (threadId: string) =>
+    invoke<void>("arm_rate_limit_resume", { threadId }),
+  dismissRateLimitResume: (threadId: string) =>
+    invoke<void>("dismiss_rate_limit_resume", { threadId }),
   // Forgets a pending limit (a sub-agent's, from the running banner).
-  clearRateLimit: (sessionId: string) =>
-    invoke<void>("clear_rate_limit", { sessionId }),
-  getAcpSessionOptions: (sessionId: string) =>
-    invoke<AcpSessionOptions>("get_acp_session_options", { sessionId }),
+  clearRateLimit: (threadId: string) =>
+    invoke<void>("clear_rate_limit", { threadId }),
+  getAcpSessionOptions: (threadId: string) =>
+    invoke<AcpSessionOptions>("get_acp_session_options", { threadId }),
   // Picks a model/effort/mode on the live connection (an ACP agent's own
   // config options).
-  setSessionModel: (sessionId: string, value: string) =>
-    invoke<void>("set_session_model", { sessionId, value }),
-  setSessionEffort: (sessionId: string, value: string) =>
-    invoke<void>("set_session_effort", { sessionId, value }),
-  setSessionMode: (sessionId: string, value: string) =>
-    invoke<void>("set_session_mode", { sessionId, value }),
+  setThreadModel: (threadId: string, value: string) =>
+    invoke<void>("set_thread_model", { threadId, value }),
+  setThreadEffort: (threadId: string, value: string) =>
+    invoke<void>("set_thread_effort", { threadId, value }),
+  setThreadMode: (threadId: string, value: string) =>
+    invoke<void>("set_thread_mode", { threadId, value }),
   getAcpAgentCatalog: () =>
     invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
-  listSubAgents: (sessionId: string) =>
-    invoke<SubAgentSummary[]>("list_sub_agents", { sessionId }),
+  listSubAgents: (threadId: string) =>
+    invoke<SubAgentSummary[]>("list_sub_agents", { threadId }),
   // One sub-agent by its own id, whoever spawned it; null once it's gone.
-  getSubAgent: (subSessionId: string) =>
-    invoke<SubAgentSummary | null>("get_sub_agent", { subSessionId }),
+  getSubAgent: (subThreadId: string) =>
+    invoke<SubAgentSummary | null>("get_sub_agent", { subThreadId }),
   // The one sub-agent whose id starts with `handle` (an agent reply's
-  // `@chat:<handle>`); null for none, or more than one.
+  // `@thread:<handle>`); null for none, or more than one.
   findSubAgent: (handle: string) =>
     invoke<SubAgentSummary | null>("find_sub_agent", { handle }),
-  deleteSubAgent: (subSessionId: string) =>
-    invoke<void>("delete_sub_agent", { subSessionId }),
-  listConversations: () => invoke<ConversationSummary[]>("list_conversations"),
+  deleteSubAgent: (subThreadId: string) =>
+    invoke<void>("delete_sub_agent", { subThreadId }),
+  listThreads: () => invoke<ThreadSummary[]>("list_threads"),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
-  deleteConversation: (sessionId: string) =>
-    invoke<void>("delete_conversation", { sessionId }),
-  // Makes `sideSessionId` a side chat of `mainSessionId` (or re-opens it)
-  // and returns its row — see `open_side_chat` in `chat/history.rs`.
-  openSideChat: (mainSessionId: string, sideSessionId: string) =>
-    invoke<ConversationSummary>("open_side_chat", {
-      mainSessionId,
-      sideSessionId,
+  deleteThread: (threadId: string) =>
+    invoke<void>("delete_thread", { threadId }),
+  // Makes `sideThreadId` a side thread of `mainThreadId` (or re-opens it)
+  // and returns its row — see `open_side_thread` in `thread/history.rs`.
+  openSideThread: (mainThreadId: string, sideThreadId: string) =>
+    invoke<ThreadSummary>("open_side_thread", {
+      mainThreadId,
+      sideThreadId,
     }),
   // `feedback`: what to change, with a rejected plan.
   respondPermission: (id: string, approved: boolean, feedback?: string) =>
@@ -1138,13 +1140,13 @@ export const api = {
   // choice — see `set_permission_mode`'s doc comment in permissions.rs. The
   // bypass flag itself always flips in memory either way.
   setPermissionMode: (
-    sessionId: string,
+    threadId: string,
     projectRoot: string | null,
     level: PermissionLevel,
     persist: boolean,
   ) =>
     invoke<void>("set_permission_mode", {
-      sessionId,
+      threadId,
       projectRoot: projectRoot ?? "",
       level,
       persist,
@@ -1156,10 +1158,10 @@ export const api = {
   getCrashLog: () => invoke<string>("get_crash_log"),
   clearCrashLog: () => invoke<void>("clear_crash_log"),
   // Actions and their run status are scoped to a checkout path directly
-  // (primary or worktree), not a session id — see `actions.rs`'s
+  // (primary or worktree), not a thread id — see `actions.rs`'s
   // `run_key` doc comment. Callers should pass the same resolved checkout
   // path they use as their React Query key (`useActions.ts`), not a
-  // session id.
+  // thread id.
   listActions: (checkoutPath: string) =>
     invoke<ActionSummary[]>("list_actions", { checkoutPath }),
   createAction: (checkoutPath: string, name: string, command: string) =>
@@ -1187,9 +1189,9 @@ export const api = {
   listBgTerminals: (ownerId: string) =>
     invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
   stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
-  // Keyed by chat id; only chats with something running.
-  listRunningUnderChats: () =>
-    invoke<Record<string, RunningUnder>>("list_running_under_chats"),
+  // Keyed by thread id; only threads with something running.
+  listRunningUnderThreads: () =>
+    invoke<Record<string, RunningUnder>>("list_running_under_threads"),
 };
 
 /** What `fs_ops.rs` prefixes the error of a name clash with. */

@@ -1,8 +1,8 @@
-//! SQLite-backed persistence, split by table: `conversations.rs` and
-//! `messages.rs` each own the SQL for their own table (`conversations.rs`
-//! additionally owns titles and whole-conversation deletes, which cascade
+//! SQLite-backed persistence, split by table: `threads.rs` and
+//! `messages.rs` each own the SQL for their own table (`threads.rs`
+//! additionally owns titles and whole-thread deletes, which cascade
 //! into `messages` too). `sub_agents.rs` no longer owns a table of its own —
-//! a sub-agent is just a `conversations` row (see its own module doc) — it's
+//! a sub-agent is just a `threads` row (see its own module doc) — it's
 //! kept as a separate file anyway, for the handful of queries shaped around
 //! that. This module holds only what's genuinely shared: the `Db` handle
 //! itself, connection/schema setup, and the `now()` timestamp helper the
@@ -14,7 +14,6 @@ use std::sync::Mutex;
 
 mod acp_sessions;
 mod action_last_run;
-mod conversations;
 mod epics;
 mod messages;
 mod migrations;
@@ -22,10 +21,11 @@ mod projects;
 mod queued_messages;
 mod quota;
 mod rate_limit;
-mod side_chats;
+mod side_threads;
 mod sub_agents;
 mod tasks;
 mod terminals;
+mod threads;
 mod usage_ledger;
 
 pub use acp_sessions::{
@@ -33,13 +33,6 @@ pub use acp_sessions::{
     set_acp_agent_session_id, AgentSessionId,
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
-pub use conversations::{
-    attach_conversation_to_project, clear_conversation, conversation_worktree, delete_conversation,
-    ensure_project_chat, get_conversation, get_conversation_title, list_all_conversations,
-    list_sub_agent_conversations, set_conversation_backend, set_conversation_done,
-    set_conversation_permission_mode, set_conversation_title, set_conversation_worktree,
-    ConversationSummary,
-};
 pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
@@ -58,10 +51,10 @@ pub use queued_messages::{
 };
 pub use quota::{quota_snapshots, save_quota_snapshot};
 pub use rate_limit::{
-    armed_rate_limit_conversations, clear_pending_rate_limit, get_pending_rate_limit,
+    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit,
     set_pending_rate_limit, set_rate_limit_choice,
 };
-pub use side_chats::{ensure_side_chat, side_chat_main, side_chats_of};
+pub use side_threads::{ensure_side_thread, side_thread_main, side_threads_of};
 pub use sub_agents::{
     delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
     get_sub_agent_runtime, interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
@@ -71,13 +64,19 @@ pub use sub_agents::{
 pub use tasks::{
     board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
     finish_task_records, get_task, list_tasks, move_task, parallel_main_checkout_tasks,
-    parse_task_number, running_tasks, set_parallel_main_checkout_tasks, set_task_conversation,
-    task_for_conversation, task_label, update_task, AgentDefaults, BoardSummary, NewTask, Task,
-    TaskPatch, TASK_EFFORTS, TASK_PRIORITIES, TASK_STATUSES,
+    parse_task_number, running_tasks, set_parallel_main_checkout_tasks, set_task_thread,
+    task_for_thread, task_label, update_task, AgentDefaults, BoardSummary, NewTask, Task,
+    TaskPatch, TASK_PRIORITIES, TASK_SIZES, TASK_STATUSES,
 };
 pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
     set_terminal_title, start_terminal,
+};
+pub use threads::{
+    attach_thread_to_project, clear_thread, delete_thread, ensure_project_thread, get_thread,
+    get_thread_title, list_all_threads, list_sub_agent_threads, set_thread_backend,
+    set_thread_done, set_thread_permission_mode, set_thread_title, set_thread_worktree,
+    thread_worktree, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
@@ -91,7 +90,7 @@ pub use usage_ledger::{
 ///
 /// The third field is a second, read-only connection to the same file (see
 /// `Db::reader`): WAL lets it read while the first one writes, so the UI's
-/// hot reads (a transcript, the sidebar, a board) don't queue behind a
+/// hot reads (a transcript, the nav panel, a board) don't queue behind a
 /// streaming turn's writes.
 pub struct Db(
     Mutex<Connection>,
@@ -110,9 +109,62 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
+/// The baseline tables of a database at `migrations::THREAD_NAMES_AT_VERSION`
+/// or later, with their current names (the other modules' `SCHEMA`s add
+/// theirs). Below that version `migrations::legacy_baseline` runs instead.
+const BASELINE: &str = "
+    CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        root_path TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        last_opened_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_projects_last_opened
+        ON projects(last_opened_at, updated_at);
+    CREATE TABLE IF NOT EXISTS threads (
+        id TEXT PRIMARY KEY,
+        project_root TEXT NOT NULL,
+        project_id TEXT,
+        title TEXT,
+        done INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        thread_id TEXT NOT NULL REFERENCES threads(id),
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        tool_calls TEXT,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id, id);
+    CREATE TABLE IF NOT EXISTS acp_agent_sessions (
+        thread_id TEXT NOT NULL,
+        launch_command TEXT NOT NULL,
+        agent_session_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (thread_id, launch_command)
+    );
+    CREATE TABLE IF NOT EXISTS rate_limits (
+        thread_id TEXT PRIMARY KEY,
+        reset_at_ms INTEGER NOT NULL,
+        kind TEXT,
+        message TEXT NOT NULL,
+        armed INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS action_last_run (
+        checkout_path TEXT PRIMARY KEY,
+        action_id TEXT NOT NULL,
+        ran_at INTEGER NOT NULL
+    );
+";
+
 impl Db {
     pub(crate) fn open(path: PathBuf) -> Self {
-        let conn = Connection::open(&path).expect("failed to open history database");
+        let conn = Connection::open(&path).expect("failed to open thread database");
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
         // WAL makes NORMAL safe: a power cut can lose the last few commits,
         // never corrupt the file — and it skips the fsync on every commit
@@ -122,92 +174,29 @@ impl Db {
         // a `sqlite3` shell) instead of failing with SQLITE_BUSY at once.
         let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
         let _ = conn.pragma_update(None, "foreign_keys", "ON");
-        conn.execute_batch(
-            "
-            CREATE TABLE IF NOT EXISTS projects (
-                id TEXT PRIMARY KEY,
-                root_path TEXT NOT NULL UNIQUE,
-                name TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL,
-                last_opened_at INTEGER
-            );
-            CREATE INDEX IF NOT EXISTS idx_projects_last_opened
-                ON projects(last_opened_at, updated_at);
-            CREATE TABLE IF NOT EXISTS conversations (
-                id TEXT PRIMARY KEY,
-                project_root TEXT NOT NULL,
-                project_id TEXT,
-                title TEXT,
-                done INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                conversation_id TEXT NOT NULL REFERENCES conversations(id),
-                role TEXT NOT NULL,
-                content TEXT NOT NULL,
-                tool_calls TEXT,
-                created_at INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id);
-            CREATE TABLE IF NOT EXISTS acp_agent_sessions (
-                conversation_id TEXT NOT NULL,
-                launch_command TEXT NOT NULL,
-                agent_session_id TEXT NOT NULL,
-                updated_at INTEGER NOT NULL,
-                PRIMARY KEY (conversation_id, launch_command)
-            );
-            CREATE TABLE IF NOT EXISTS rate_limits (
-                conversation_id TEXT PRIMARY KEY,
-                reset_at_ms INTEGER NOT NULL,
-                kind TEXT,
-                message TEXT NOT NULL,
-                armed INTEGER
-            );
-            CREATE TABLE IF NOT EXISTS action_last_run (
-                checkout_path TEXT PRIMARY KEY,
-                action_id TEXT NOT NULL,
-                ran_at INTEGER NOT NULL
-            );
-            ",
-        )
-        .expect("failed to initialize history database schema");
-        conn.execute_batch(terminals::SCHEMA)
-            .expect("failed to initialize terminals table");
-        conn.execute_batch(queued_messages::SCHEMA)
-            .expect("failed to initialize queued_messages table");
-        conn.execute_batch(usage_ledger::SCHEMA)
-            .expect("failed to initialize usage_ledger table");
-        conn.execute_batch(quota::SCHEMA)
-            .expect("failed to initialize quota_snapshots table");
-        // Legacy table `v1_legacy_columns`/`v2_conversation_graph` still
-        // need to see — only created for a database that hasn't reached v3
-        // yet (which drops it for good); see `DROPS_SUB_AGENTS_AT_VERSION`.
-        if migrations::user_version(&conn) < migrations::DROPS_SUB_AGENTS_AT_VERSION {
-            conn.execute_batch(
-                "
-                CREATE TABLE IF NOT EXISTS sub_agents (
-                    id TEXT PRIMARY KEY,
-                    parent_session_id TEXT NOT NULL,
-                    description TEXT NOT NULL,
-                    prompt TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    result TEXT,
-                    started_at INTEGER NOT NULL,
-                    finished_at INTEGER
-                );
-                CREATE INDEX IF NOT EXISTS idx_sub_agents_parent
-                    ON sub_agents(parent_session_id, started_at);
-                ",
-            )
-            .expect("failed to initialize legacy sub_agents table");
+        // The baseline schema: every table `CREATE TABLE IF NOT EXISTS`,
+        // before the migrations run. A database below v21 (a brand-new one
+        // included) gets it with the old names, which the migrations up to
+        // v21 expect and v21 renames; one at v21 or later gets the current
+        // names, so an old `conversations` table never comes back.
+        if migrations::user_version(&conn) < migrations::THREAD_NAMES_AT_VERSION {
+            migrations::legacy_baseline(&conn);
+        } else {
+            conn.execute_batch(BASELINE)
+                .expect("failed to initialize thread database schema");
+            conn.execute_batch(terminals::SCHEMA)
+                .expect("failed to initialize terminals table");
+            conn.execute_batch(queued_messages::SCHEMA)
+                .expect("failed to initialize queued_messages table");
+            conn.execute_batch(usage_ledger::SCHEMA)
+                .expect("failed to initialize usage_ledger table");
+            conn.execute_batch(quota::SCHEMA)
+                .expect("failed to initialize quota_snapshots table");
         }
         migrations::run(&conn);
         // Not a migration: reconciles rows the app itself may have written
-        // without a project since (a conversation created before its project
-        // row existed), so it runs on every open. Projectless chats (an
+        // without a project since (a thread created before its project
+        // row existed), so it runs on every open. Projectless threads (an
         // empty `project_root`) are left without one on purpose.
         conn.execute(
             "INSERT OR IGNORE INTO projects
@@ -215,21 +204,21 @@ impl Db {
              SELECT lower(hex(randomblob(16))), project_root,
                     coalesce(nullif(rtrim(project_root, '/'), ''), project_root),
                     min(created_at), max(updated_at), max(updated_at)
-             FROM conversations WHERE project_root <> '' GROUP BY project_root",
+             FROM threads WHERE project_root <> '' GROUP BY project_root",
             [],
         )
         .expect("failed to backfill projects");
         conn.execute(
-            "UPDATE conversations
-             SET project_id = (SELECT id FROM projects WHERE projects.root_path = conversations.project_root)
+            "UPDATE threads
+             SET project_id = (SELECT id FROM projects WHERE projects.root_path = threads.project_root)
              WHERE project_id IS NULL AND project_root <> ''",
             [],
         )
-        .expect("failed to backfill conversation project ownership");
+        .expect("failed to backfill thread project ownership");
         let reader = open_reader(&path).unwrap_or_else(|e| {
             // Never expected; reading through the writer is only slower.
-            eprintln!("read-only history connection: {e}; sharing the writer's");
-            Connection::open(&path).expect("failed to open history database")
+            eprintln!("read-only thread database connection: {e}; sharing the writer's");
+            Connection::open(&path).expect("failed to open thread database")
         });
         Db(Mutex::new(conn), Mutex::default(), Mutex::new(reader))
     }
@@ -264,9 +253,9 @@ impl Default for Db {
 mod tests {
     use super::*;
 
-    fn conversation_columns(db: &Db) -> Vec<String> {
+    fn thread_columns(db: &Db) -> Vec<String> {
         let conn = db.0.lock().unwrap();
-        let mut stmt = conn.prepare("PRAGMA table_info(conversations)").unwrap();
+        let mut stmt = conn.prepare("PRAGMA table_info(threads)").unwrap();
         stmt.query_map([], |row| row.get::<_, String>(1))
             .unwrap()
             .collect::<rusqlite::Result<_>>()
@@ -290,19 +279,17 @@ mod tests {
             )
             .unwrap();
         let db = Db::open(path.clone());
-        assert!(!conversation_columns(&db).contains(&"branch_name".to_string()));
+        assert!(!thread_columns(&db).contains(&"branch_name".to_string()));
         drop(db);
         let reopened = Db::open(path);
-        assert!(!conversation_columns(&reopened).contains(&"branch_name".to_string()));
+        assert!(!thread_columns(&reopened).contains(&"branch_name".to_string()));
         let count: i64 = reopened
             .0
             .lock()
             .unwrap()
-            .query_row(
-                "SELECT count(*) FROM conversations WHERE id = 'c1'",
-                [],
-                |r| r.get(0),
-            )
+            .query_row("SELECT count(*) FROM threads WHERE id = 'c1'", [], |r| {
+                r.get(0)
+            })
             .unwrap();
         assert_eq!(count, 1);
     }
@@ -333,5 +320,196 @@ mod tests {
         // on every open would silently bring an empty copy back here.
         let reopened = Db::open(path);
         assert!(!table_exists(&reopened, "sub_agents"));
+    }
+
+    fn temp_db_path() -> PathBuf {
+        std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()))
+    }
+
+    fn user_version(db: &Db) -> usize {
+        migrations::user_version(&db.0.lock().unwrap())
+    }
+
+    fn columns(db: &Db, table: &str) -> Vec<String> {
+        let conn = db.0.lock().unwrap();
+        let mut stmt = conn
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .unwrap();
+        stmt.query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    fn index_names(db: &Db) -> Vec<String> {
+        let conn = db.0.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'")
+            .unwrap();
+        stmt.query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    /// No table, column or index is left with a pre-thread name.
+    fn assert_thread_names(db: &Db) {
+        assert_eq!(user_version(db), migrations::THREAD_NAMES_AT_VERSION);
+        assert!(!table_exists(db, "conversations"));
+        assert!(table_exists(db, "threads"));
+        for table in [
+            "threads",
+            "messages",
+            "acp_agent_sessions",
+            "rate_limits",
+            "tasks",
+            "queued_messages",
+            "usage_ledger",
+            "terminals",
+        ] {
+            for column in columns(db, table) {
+                assert!(
+                    !column.contains("conversation") && column != "session_id",
+                    "{table}.{column} kept its old name"
+                );
+            }
+        }
+        for column in [
+            "owner_thread_id",
+            "branched_from_id",
+            "backend_id",
+            "effort",
+        ] {
+            assert!(
+                columns(db, "threads").contains(&column.to_string()),
+                "{column}"
+            );
+        }
+        assert!(columns(db, "tasks").contains(&"size".to_string()));
+        assert!(!columns(db, "tasks").contains(&"effort".to_string()));
+        assert!(columns(db, "queued_messages").contains(&"effort".to_string()));
+        for index in index_names(db) {
+            assert!(!index.contains("conversation"), "{index} kept its old name");
+        }
+        for index in [
+            "idx_threads_project",
+            "idx_threads_owner",
+            "idx_threads_owner_name",
+            "idx_messages_thread",
+            "idx_tasks_thread",
+            "idx_queued_messages_thread",
+            "idx_usage_ledger_thread",
+        ] {
+            assert!(index_names(db).contains(&index.to_string()), "{index}");
+        }
+    }
+
+    #[test]
+    fn a_fresh_database_has_the_thread_names() {
+        let db = Db::open(temp_db_path());
+        assert_thread_names(&db);
+    }
+
+    #[test]
+    fn opening_a_database_twice_keeps_the_thread_names() {
+        let path = temp_db_path();
+        drop(Db::open(path.clone()));
+        // The second open takes the current-names baseline; it must not
+        // bring a `conversations` table (or any other old name) back.
+        let db = Db::open(path);
+        assert_thread_names(&db);
+    }
+
+    #[test]
+    fn a_v20_database_is_renamed_and_keeps_its_data() {
+        let path = temp_db_path();
+        {
+            let conn = Connection::open(&path).unwrap();
+            migrations::legacy_baseline(&conn);
+            migrations::run_until(&conn, 20);
+            assert_eq!(migrations::user_version(&conn), 20);
+            conn.execute_batch(
+                r#"INSERT INTO projects (id, root_path, name, created_at, updated_at)
+                     VALUES ('p1', '/proj', 'proj', 1, 1);
+                 INSERT INTO conversations
+                     (id, project_root, project_id, title, created_at, updated_at,
+                      backend, model, effort, permission_mode)
+                     VALUES ('main', '/proj', 'p1', 'Main', 1, 2, 'claude-code', 'opus', 'high', 'ask-first');
+                 INSERT INTO conversations
+                     (id, project_root, project_id, created_at, updated_at,
+                      owner_conversation_id, hidden, role, name)
+                     VALUES ('side', '/proj', 'p1', 1, 3, 'main', 1, 'side', 'side-1');
+                 INSERT INTO conversations
+                     (id, project_root, project_id, created_at, updated_at, parent_conversation_id)
+                     VALUES ('fork', '/proj', 'p1', 1, 4, 'main');
+                 INSERT INTO messages (conversation_id, role, content, created_at, from_conversation_id)
+                     VALUES ('main', 'user', 'hello', 1, 'side');
+                 INSERT INTO acp_agent_sessions VALUES ('main', 'claude', 'acp-1', 1);
+                 INSERT INTO rate_limits (conversation_id, reset_at_ms, message)
+                     VALUES ('main', 5, 'limit');
+                 INSERT INTO tasks
+                     (id, project_id, number, title, status, priority, effort, position,
+                      conversation_id, created_at, updated_at, agent_defaults)
+                     VALUES ('t1', 'p1', 1, 'Task', 'todo', 'high', 'm', 1, 'main', 1, 1,
+                             '{"model":"opus","thinking":"high"}');
+                 UPDATE projects SET board_agent_defaults = '{"thinking":"low"}' WHERE id = 'p1';
+                 INSERT INTO queued_messages
+                     (conversation_id, position, text, backend_id, model, effort, created_at)
+                     VALUES ('main', 0, 'next', 'claude-code', 'opus', 'low', 1);
+                 INSERT INTO usage_ledger
+                     (conversation_id, scope, source, created_at, owner_conversation_id, conversation_role)
+                     VALUES ('side', 'turn_total', 'ours', 1, 'main', 'side');
+                 INSERT INTO terminals (id, session_id, created_at, updated_at)
+                     VALUES ('term', 'main', 1, 1);"#,
+            )
+            .unwrap();
+        }
+
+        let db = Db::open(path.clone());
+        assert_thread_names(&db);
+        let main = get_thread(&db, "main").expect("the thread survives");
+        assert_eq!(main.title.as_deref(), Some("Main"));
+        assert_eq!(main.backend.as_deref(), Some("claude-code"));
+        assert_eq!(main.effort.as_deref(), Some("high"));
+        assert_eq!(main.task_number, Some(1));
+        assert_eq!(side_thread_main(&db, "side").as_deref(), Some("main"));
+        let messages = load_messages(&db, "main");
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].content, "hello");
+        let task = get_task(&db, "t1").unwrap();
+        assert_eq!(task.size.as_deref(), Some("m"));
+        assert_eq!(task.thread_id.as_deref(), Some("main"));
+        assert_eq!(task.agent.effort.as_deref(), Some("high"));
+        assert_eq!(task.agent.model.as_deref(), Some("opus"));
+        let queued = list_queued_messages(&db, "main");
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].effort.as_deref(), Some("low"));
+        {
+            let conn = db.0.lock().unwrap();
+            let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+            assert_eq!(one("SELECT from_thread_id FROM messages"), "side");
+            assert_eq!(
+                one("SELECT board_agent_defaults FROM projects"),
+                r#"{"effort":"low"}"#
+            );
+            assert_eq!(
+                one("SELECT agent_defaults FROM tasks"),
+                r#"{"model":"opus","effort":"high"}"#
+            );
+            assert_eq!(one("SELECT thread_id FROM acp_agent_sessions"), "main");
+            assert_eq!(one("SELECT thread_id FROM rate_limits"), "main");
+            assert_eq!(
+                one("SELECT branched_from_id FROM threads WHERE id = 'fork'"),
+                "main"
+            );
+            assert_eq!(one("SELECT owner_thread_id FROM usage_ledger"), "main");
+            assert_eq!(one("SELECT thread_role FROM usage_ledger"), "side");
+            assert_eq!(one("SELECT thread_id FROM terminals"), "main");
+        }
+        drop(db);
+
+        let reopened = Db::open(path);
+        assert_thread_names(&reopened);
+        assert!(get_thread(&reopened, "main").is_some());
     }
 }

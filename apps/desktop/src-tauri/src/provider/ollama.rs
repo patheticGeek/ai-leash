@@ -5,7 +5,7 @@ use super::client::{BackendError, ModelClient, TurnRequest};
 use super::wire::{self, ImageMode};
 use super::{emit_line_effects, ChunkPersister, LineEffects, ModelSummary, ProviderConfig};
 use crate::backend::{BoxFuture, Capabilities};
-use crate::chat::{ChatMessage, TurnResult};
+use crate::thread::{ChatMessage, TurnResult};
 use crate::tools::{self, ToolCall};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -296,7 +296,7 @@ async fn stream_turn_ollama(
         cancel_flag,
         root,
         touched_dirs,
-        chat,
+        thread,
         message_id,
         effort: _,
         settings,
@@ -315,7 +315,7 @@ async fn stream_turn_ollama(
         model,
         messages: wire::messages(history, image_mode),
         stream: true,
-        tools: tools::tool_definitions(root, touched_dirs, chat),
+        tools: tools::tool_definitions(root, touched_dirs, thread),
         options: OllamaOptions::from_settings(settings),
     };
     let resp = match client

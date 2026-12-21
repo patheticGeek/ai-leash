@@ -5,14 +5,14 @@ import {
   type Board,
   type BoardSummary,
   type Task,
-  type TaskEffort,
   type TaskPriority,
+  type TaskSize,
   type TaskStatus,
 } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-export type { Board, BoardSummary, Task, TaskEffort, TaskPriority, TaskStatus };
+export type { Board, BoardSummary, Task, TaskPriority, TaskSize, TaskStatus };
 
 // Column order on the board, left to right.
 export const TASK_STATUSES: TaskStatus[] = [
@@ -45,11 +45,11 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: "Low",
 };
 
-export const TASK_EFFORTS: TaskEffort[] = ["xs", "s", "m", "l", "xl"];
+export const TASK_SIZES: TaskSize[] = ["xs", "s", "m", "l", "xl"];
 
-// The reasoning effort a task of this size starts with on one of our own
-// providers — same mapping as Rust's `board::lifecycle::effort_for_size`.
-export function effortForSize(size: TaskEffort | null): string | null {
+// The effort level a task of this size starts with on the native
+// agent — same mapping as Rust's `board::lifecycle::effort_for_size`.
+export function effortForSize(size: TaskSize | null): string | null {
   if (size === "xs" || size === "s") return "low";
   if (size === "m") return "medium";
   if (size === "l" || size === "xl") return "high";
@@ -86,7 +86,7 @@ export function useBoardSummaries(): BoardSummary[] {
 }
 
 // One always-mounted `board://changed` listener (see
-// `useConversationsListener` for why one global listener). The payload only
+// `useThreadsListener` for why one global listener). The payload only
 // names the project, so this refetches rather than patches.
 export function useBoardListener() {
   useTauriEvent<{ projectRoot: string; taskId: string | null; reason: string }>(

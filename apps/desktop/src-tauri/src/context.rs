@@ -1,5 +1,5 @@
 use crate::actions::{self, ActionDef};
-use crate::chat_context::ChatContext;
+use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -31,7 +31,7 @@ fn global_agents_md() -> Option<String> {
 ///
 /// Project memory lives in the app's config dir, not in the project
 /// (`paths::project_dir`), so it's never committed, and it's keyed on
-/// `project_home`, so a repo's worktrees (board task chats) share the main
+/// `project_home`, so a repo's worktrees (board task threads) share the main
 /// checkout's memory instead of each starting empty. Memory written by
 /// older builds at `<project>/.ai-leash/memory/MEMORY.md` is moved over the
 /// first time the new path is asked for.
@@ -105,8 +105,8 @@ fn migrate_legacy_memory(legacy: &[PathBuf], target: &Path) {
     }
 }
 
-/// Global memory, and project memory only for a chat with a project (a
-/// projectless chat runs in the home directory, which isn't a project).
+/// Global memory, and project memory only for a thread with a project (a
+/// projectless thread runs in the home directory, which isn't a project).
 fn read_memory(root: &Path, has_project: bool) -> (Option<String>, Option<String>) {
     let read = |global| memory_path(root, global).and_then(|p| std::fs::read_to_string(p).ok());
     (read(true), has_project.then(|| read(false)).flatten())
@@ -176,7 +176,7 @@ fn ancestors_within_root(root: &Path, dir: &Path) -> Vec<PathBuf> {
 }
 
 /// AGENTS.md files from the root plus every directory the agent has touched
-/// this session (and their ancestors up to the root), shallowest first so a
+/// this thread (and their ancestors up to the root), shallowest first so a
 /// subfolder's instructions read as an addition to the root's, not a
 /// replacement. Labeled with their path relative to root for the model to
 /// tell which scope each one came from.
@@ -209,11 +209,11 @@ fn collect_agents_md(root: &Path, touched_dirs: &[PathBuf]) -> Vec<(String, Stri
 }
 
 /// Skills from the root and global directories, plus any `.skills/` folder in
-/// a directory the agent has touched this session (and its ancestors up to
+/// a directory the agent has touched this thread (and its ancestors up to
 /// root). Scanned deepest-touched-directory first, so a more specific scoped
 /// skill wins over a same-named root/global one (first match wins on name).
 ///
-/// `root` is `None` in a projectless chat (`ChatContext::has_project`), which
+/// `root` is `None` in a projectless thread (`ThreadContext::has_project`), which
 /// gets only the global skills.
 pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillInfo> {
     let mut dirs_to_scan: Vec<PathBuf> = vec![];
@@ -283,7 +283,7 @@ pub fn actions_section(actions: &[ActionDef]) -> Option<String> {
         return None;
     }
     let mut out = String::from(
-        "# Actions\n\nThis project's defined Actions — background commands the user can see in the Actions tab. Start one with `run_action` rather than running the same command yourself.\n\n",
+        "# Actions\n\nThis project's defined Actions — saved commands the user can see and run in the Actions tab. Start one with `run_action` rather than running the same command yourself.\n\n",
     );
     for a in actions {
         let first_line = a.command.lines().next().unwrap_or_default();
@@ -313,7 +313,7 @@ pub fn skills_section(skills: &[SkillInfo]) -> Option<String> {
     Some(list)
 }
 
-/// What a fresh session's system prompt is built from, before the agent has
+/// What a fresh thread's system prompt is built from, before the agent has
 /// touched any directory — shown as the new-thread screen's "starts with"
 /// row. Mirrors `build_system_prompt`'s sources (minus the built-in
 /// guidance): AGENTS.md labels (global first, then the root's), which memory
@@ -359,12 +359,12 @@ pub fn starting_context(root: Option<&Path>) -> StartingContext {
 pub fn build_system_prompt(
     root: &Path,
     touched_dirs: &[PathBuf],
-    chat: &ChatContext,
+    thread: &ThreadContext,
 ) -> Option<String> {
     // First, so the user's own AGENTS.md/memory read as additions to (and
     // can override) these built-in defaults rather than the other way round.
-    // Rebuilt every turn, so its "This chat" section survives compaction.
-    let mut sections = vec![guidance::guidance(chat)];
+    // Rebuilt every turn, so its "This thread" section survives compaction.
+    let mut sections = vec![guidance::guidance(thread)];
 
     if let Some(global_agents) = global_agents_md() {
         sections.push(format!(
@@ -372,9 +372,9 @@ pub fn build_system_prompt(
         ));
     }
 
-    // A projectless chat runs in the home directory, which isn't a project:
+    // A projectless thread runs in the home directory, which isn't a project:
     // no project AGENTS.md, memory, Actions or skills from it.
-    let project = chat.has_project().then_some(root);
+    let project = thread.has_project().then_some(root);
     if let Some(root) = project {
         for (label, content) in collect_agents_md(root, touched_dirs) {
             sections.push(format!("# Project instructions ({label})\n\n{content}"));
@@ -400,19 +400,19 @@ pub fn build_system_prompt(
 /// The system prompt for an ACP agent that advertises the standard
 /// `session.systemPrompt` setup field (sent in `append` mode on
 /// `session/new` and `session/resume`): the harness guidance, which replaces
-/// the first-prompt "This chat" block (`guidance::first_prompt_block`) for
+/// the first-prompt "This thread" block (`guidance::first_prompt_block`) for
 /// those agents, plus — only with `with_instructions`, when the agent can
 /// be told to skip its own copy — the global and project AGENTS.md. Memory,
 /// Actions and skills stay behind the MCP bridge's tools, as before.
-pub fn acp_system_prompt(root: &Path, chat: &ChatContext, with_instructions: bool) -> String {
-    let mut sections = vec![guidance::guidance(chat)];
+pub fn acp_system_prompt(root: &Path, thread: &ThreadContext, with_instructions: bool) -> String {
+    let mut sections = vec![guidance::guidance(thread)];
     if with_instructions {
         if let Some(global_agents) = global_agents_md() {
             sections.push(format!(
                 "# Global instructions (AGENTS.md)\n\n{global_agents}"
             ));
         }
-        if chat.has_project() {
+        if thread.has_project() {
             for (label, content) in collect_agents_md(root, &[]) {
                 sections.push(format!("# Project instructions ({label})\n\n{content}"));
             }
@@ -443,19 +443,19 @@ mod tests {
     fn acp_system_prompt_carries_instructions_only_when_asked() {
         let project = temp_dir();
         std::fs::write(project.join("AGENTS.md"), "use tabs").unwrap();
-        let chat = ChatContext {
-            kind: crate::chat_context::ChatKind::Plain,
-            backend: crate::chat_context::AgentBackend::Acp,
+        let thread = ThreadContext {
+            kind: crate::thread_context::ThreadKind::Plain,
+            backend: crate::thread_context::BackendKind::Acp,
             project_name: "p".into(),
             project_root: project.display().to_string(),
             in_worktree: false,
         };
-        let with = acp_system_prompt(&project, &chat, true);
+        let with = acp_system_prompt(&project, &thread, true);
         assert!(with.starts_with("# AI Leash"));
-        assert!(with.contains("# This chat"));
+        assert!(with.contains("# This thread"));
         assert!(with.contains("# Project instructions (AGENTS.md)\n\nuse tabs"));
-        let without = acp_system_prompt(&project, &chat, false);
-        assert!(without.contains("# This chat"));
+        let without = acp_system_prompt(&project, &thread, false);
+        assert!(without.contains("# This thread"));
         assert!(!without.contains("use tabs"));
     }
 

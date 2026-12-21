@@ -9,7 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { useLayoutEffect, useRef, useState } from "react";
 
-// A small bar/line chart for rich chat replies (`UiBlock`'s `chart` node).
+// A small bar/line chart for rich thread replies (`UiBlock`'s `chart` node).
 // Hand-written because Astryx has no chart component: an SVG whose
 // coordinate system is kept equal to its rendered pixel size (measured with a
 // ResizeObserver), so axis text stays at the theme's supporting size however

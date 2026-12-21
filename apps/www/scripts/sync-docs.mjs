@@ -15,7 +15,7 @@ const GITHUB_BLOB_BASE = "https://github.com/patheticGeek/ai-leash/blob/master";
 
 // MDX parses raw `<` as the start of a JSX tag and raw `{` as the start
 // of a JS expression outside of code spans/fences — neither is intended
-// in these docs (things like `Vec<PathBuf>` or `chat://{sessionId}/...`
+// in these docs (things like `Vec<PathBuf>` or `thread://{threadId}/...`
 // are always meant as plain text), so escape them there. Code spans and
 // fences are left untouched since MDX already treats their contents as
 // plain text, not JSX/expressions.
@@ -73,7 +73,14 @@ rmSync(path.join(contentDir, "index.mdx"), { force: true });
 write("docs/index.mdx", escapeMdxOutsideCode(rewriteReadmeLinks(readme)));
 
 // docs/features/README.md -> /docs/features (the section landing page).
+// Clear the generated feature pages first, so a renamed or removed doc
+// (agent-chat.md -> threads.md, say) doesn't leave its old page behind.
 const featuresDir = path.join(repoRoot, "docs", "features");
+const featuresContentDir = path.join(contentDir, "docs", "features");
+mkdirSync(featuresContentDir, { recursive: true });
+for (const name of readdirSync(featuresContentDir)) {
+  if (name.endsWith(".mdx")) rmSync(path.join(featuresContentDir, name));
+}
 const featuresIndex = readFileSync(path.join(featuresDir, "README.md"), "utf8");
 write(
   "docs/features/index.mdx",

@@ -101,7 +101,7 @@ export function toAsk(
           },
           ...(ids.length
             ? {
-                allowAlwaysLabel: `Always allow ${ids.map((i: string) => `\`${i}\``).join(", ")} in this chat`,
+                allowAlwaysLabel: `Always allow ${ids.map((i: string) => `\`${i}\``).join(", ")} in this thread`,
               }
             : {}),
         },
@@ -141,7 +141,7 @@ export function toAsk(
             output,
           },
           ...(req.canOfferSessionApproval
-            ? { allowAlwaysLabel: "Always allow file edits in this chat" }
+            ? { allowAlwaysLabel: "Always allow file edits in this thread" }
             : {}),
         },
         result: simple({
@@ -181,7 +181,7 @@ export function toAsk(
             rawInput: { url: req.url },
           },
           ...(host
-            ? { allowAlwaysLabel: `Always allow ${host} in this chat` }
+            ? { allowAlwaysLabel: `Always allow ${host} in this thread` }
             : {}),
         },
         result: simple(

@@ -1,11 +1,11 @@
 use crate::acp::AcpCommand;
 use crate::backend::NativeBackend;
-use crate::chat::ChatMessage;
 use crate::db::Db;
 use crate::mcp_bridge::McpBridgeInfo;
 use crate::preferences::Preferences;
 use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
+use crate::thread::ChatMessage;
 use agent_client_protocol::v1::schema::ElicitationAction;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -16,10 +16,10 @@ use tokio::sync::oneshot;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::Notify;
 
-/// One open elicitation form: who asked (`session_id`) and where the user's
+/// One open elicitation form: who asked (`thread_id`) and where the user's
 /// answer goes.
 pub struct PendingElicitation {
-    pub session_id: String,
+    pub thread_id: String,
     pub tx: oneshot::Sender<ElicitationAction>,
 }
 
@@ -39,7 +39,7 @@ pub struct AcpSession {
     /// turn that just finished can't immediately fire again at the start of
     /// the next, unrelated one.
     pub current_prompt_cancel: Arc<Mutex<Option<Arc<Notify>>>>,
-    /// The native provider/model this conversation's sub-agents run on (see
+    /// The native agent and model this thread's sub-agents run on (see
     /// `Backend::native`) — refreshed on every send, same
     /// as `launch_command`. Needed so a `spawn_sub_agent` call relayed
     /// through `mcp_bridge` (arriving from the ACP subprocess on its own,
@@ -95,29 +95,29 @@ pub struct AcpAgentCatalogEntry {
     pub discovering: bool,
 }
 
-/// A conversation's own effective checkout — set via
-/// `commands::set_conversation_root` when its first message is sent (with
+/// A thread's own effective checkout — set via
+/// `commands::set_thread_root` when its first message is sent (with
 /// whichever checkout the new thread had picked) and whenever it's reopened. `cwd` is
 /// what the agent's tools/shell/ACP subprocess actually run in; `project_root`
-/// stays the primary repo root regardless, so a worktree conversation is
+/// stays the primary repo root regardless, so a worktree thread is
 /// still grouped under the same project rather than fragmenting into its own
 /// entry in `projects`/`recentProjects`.
 #[derive(Clone)]
-pub struct ConversationRoot {
+pub struct ThreadRoot {
     pub project_root: PathBuf,
     pub cwd: PathBuf,
 }
 
-impl ConversationRoot {
-    /// A conversation's checkout from its saved row: its worktree when that
-    /// still exists, else `project_root` — or, for a projectless chat (an
-    /// empty root), an empty `project_root` and `commands::chats_root` as
+impl ThreadRoot {
+    /// A thread's checkout from its saved row: its worktree when that
+    /// still exists, else `project_root` — or, for a projectless thread (an
+    /// empty root), an empty `project_root` and `commands::threads_root` as
     /// its cwd.
     pub fn for_row(project_root: &str, worktree_path: Option<&str>) -> Self {
         if project_root.is_empty() {
-            return ConversationRoot {
+            return ThreadRoot {
                 project_root: PathBuf::new(),
-                cwd: crate::commands::chats_root(),
+                cwd: crate::commands::threads_root(),
             };
         }
         let project_root = PathBuf::from(project_root);
@@ -125,7 +125,7 @@ impl ConversationRoot {
             .map(PathBuf::from)
             .filter(|p| p.is_dir())
             .unwrap_or_else(|| project_root.clone());
-        ConversationRoot { project_root, cwd }
+        ThreadRoot { project_root, cwd }
     }
 }
 
@@ -143,17 +143,17 @@ pub type GitWatcher = notify_debouncer_full::Debouncer<
 #[derive(Default)]
 pub struct AppState {
     pub project_root: Mutex<Option<PathBuf>>,
-    /// Per-conversation working directory, keyed by top-level session_id —
-    /// see `commands::get_conversation_root`/`set_conversation_root`. Absent
-    /// for a session that never called `set_conversation_root` (any
-    /// conversation from before this feature existed, until it's reopened),
+    /// Per-thread working directory, keyed by top-level thread_id —
+    /// see `commands::get_thread_root`/`set_thread_root`. Absent
+    /// for a thread that never called `set_thread_root` (any
+    /// thread from before this feature existed, until it's reopened),
     /// in which case callers fall back to the single global `project_root`
     /// above, same as before this map existed.
-    pub conversation_roots: Mutex<HashMap<String, ConversationRoot>>,
-    /// Running sub-agent id → the top-level conversation that spawned it.
+    pub thread_roots: Mutex<HashMap<String, ThreadRoot>>,
+    /// Running sub-agent id → the top-level thread that spawned it.
     /// Registered when `spawn_sub_agent` starts one and dropped when it
     /// finishes (see `commands::SubAgentLink`); sub-agents never outlive the
-    /// process, so unlike `conversations.owner_conversation_id` (the
+    /// process, so unlike `threads.owner_thread_id` (the
     /// persisted record, used for listing/cleanup) this never needs to
     /// survive a restart. It's how a sub-agent id is turned back into its
     /// parent — ids themselves are opaque and never parsed.
@@ -165,42 +165,42 @@ pub struct AppState {
     /// `sub_agent_tools::sub_agent_runtime` rebuilds an entry from that after
     /// a restart.
     pub sub_agent_backends: Mutex<HashMap<String, crate::tools::sub_agent_tools::SubAgentRuntime>>,
-    /// Window focus, the chats on screen and recent notifications — see
+    /// Window focus, the threads on screen and recent notifications — see
     /// `notifications.rs`.
     pub notifications: crate::notifications::NotificationState,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
     /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
     pub terminals: crate::terminals::LiveTerminals,
-    pub chat_sessions: Mutex<HashMap<String, Vec<ChatMessage>>>,
+    pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
     pub pending_permissions:
         Mutex<HashMap<String, oneshot::Sender<crate::tools::PermissionAnswer>>>,
     /// Open ACP `elicitation/create` forms, keyed by request id — see
-    /// `acp::elicitation`. Carries the owning session so a cancelled turn or
+    /// `acp::elicitation`. Carries the owning thread so a cancelled turn or
     /// a closed connection can dismiss just its own forms.
     pub pending_elicitations: Mutex<HashMap<String, PendingElicitation>>,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    /// Sessions with a turn in flight right now, either backend — kept by
-    /// `chat::set_generating`, the one place `chat://generating` is sent.
+    /// Threads with a turn in flight right now, either backend — kept by
+    /// `thread::set_generating`, the one place `thread://generating` is sent.
     pub generating: Mutex<HashSet<String>>,
-    /// Sessions whose live connection is dropped when their turn in flight
-    /// ends, so the next turn reconnects — see `chat::reconnect_after_turn`.
+    /// Threads whose live connection is dropped when their turn in flight
+    /// ends, so the next turn reconnects — see `thread::reconnect_after_turn`.
     pub reconnect_after_turn: Mutex<HashSet<String>>,
     /// Board messages waiting to be delivered — see `board::messaging`.
     pub mailroom: crate::board::messaging::Mailroom,
-    /// Which queued message is on its way, and which conversations were
-    /// stopped — see `chat::queue`.
-    pub message_queue: crate::chat::queue::QueueGate,
-    /// Directories each session's agent has touched via its tools (read_file,
+    /// Which queued message is on its way, and which threads were
+    /// stopped — see `thread::queue`.
+    pub message_queue: crate::thread::queue::QueueGate,
+    /// Directories each thread's agent has touched via its tools (read_file,
     /// edit_file, write_file, list_dir, grep), used to scope AGENTS.md/skills
     /// discovery to subfolders the agent is actually working in.
     pub touched_dirs: Mutex<HashMap<String, HashSet<PathBuf>>>,
-    /// Each conversation's latest context usage, in memory only (gone on
-    /// restart) — see `chat::usage`.
-    pub context_usage: Mutex<HashMap<String, crate::chat::usage::ContextUsage>>,
-    /// One async lock per session, held for the duration of any turn (user-
-    /// initiated or a background subtask's autonomous resume) so the two can
+    /// Each thread's latest context usage, in memory only (gone on
+    /// restart) — see `thread::usage`.
+    pub context_usage: Mutex<HashMap<String, crate::thread::usage::ContextUsage>>,
+    /// One async lock per thread, held for the duration of any turn (user-
+    /// initiated or a background sub-agent job's autonomous resume) so the two can
     /// never run concurrently and interleave writes to the same history.
-    pub session_locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
+    pub thread_locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
     /// The active filesystem watcher for the current project root, if any.
     /// Replacing it (opening a different folder) drops the old one, which
     /// stops it automatically.
@@ -211,27 +211,27 @@ pub struct AppState {
     /// checkout is a no-op and a slow build for an abandoned switch can tell
     /// it lost and discard itself.
     pub fs_watch_target: Mutex<Option<PathBuf>>,
-    /// The checkout currently shown — the open conversation's cwd, or the
-    /// one a still-unsent new thread is set to (which has no session id
-    /// yet). Set by `commands::set_view_root`/`set_conversation_root`; what
-    /// session-less file and terminal commands resolve against (see
+    /// The checkout currently shown — the open thread's cwd, or the
+    /// one a still-unsent new thread is set to (which has no thread id
+    /// yet). Set by `commands::set_view_root`/`set_thread_root`; what
+    /// thread-less file and terminal commands resolve against (see
     /// `commands::get_view_root`).
     pub view_root: Mutex<Option<PathBuf>>,
     /// One `HEAD`-file watcher per worktree path currently being observed by
     /// a `BranchBar` — see `git::watch_git_branch`. Unlike `fs_watcher`,
-    /// several of these can be live at once (one per open conversation's
+    /// several of these can be live at once (one per open thread's
     /// worktree), so this is a map rather than a single slot.
     pub git_watchers: Mutex<HashMap<PathBuf, GitWatcher>>,
-    /// SQLite-backed conversation history — see `db.rs`.
+    /// SQLite-backed thread history — see `db.rs`.
     pub db: Db,
-    /// One entry per session_id (a project's path) that currently has a live
+    /// One entry per thread_id (a project's path) that currently has a live
     /// external ACP agent subprocess — the launch command it was started
-    /// with (so a later call for the same session_id but a *different*
-    /// agent, since agent choice is per-conversation, knows to replace it
+    /// with (so a later call for the same thread_id but a *different*
+    /// agent, since agent choice is per-thread, knows to replace it
     /// instead of silently reusing the old agent's process) and the channel
     /// used to send it prompts/cancellations. See `acp.rs::ensure_acp_session`.
     pub acp_sessions: Mutex<HashMap<String, AcpSession>>,
-    /// One pending auto-resume timer per conversation with an armed Claude
+    /// One pending auto-resume timer per thread with an armed Claude
     /// session-limit resume — see `acp::rate_limit`.
     pub rate_limit_timers: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
     /// Settings > Preferences — see `preferences.rs`.
@@ -255,10 +255,10 @@ pub struct AppState {
     /// Why the keychain last refused an API key, if it did — the key is then
     /// in `backends.json` instead. Shown in Settings.
     pub key_storage_error: Mutex<Option<String>>,
-    /// Each session's permission level (`tools::permissions::PermissionLevel`;
+    /// Each thread's permission level (`tools::permissions::PermissionLevel`;
     /// missing is Ask first), which `request_permission` checks before
     /// prompting. Set by the `set_permission_mode` command from the level
-    /// picker next to the model picker (`ChatToolbar.tsx`), by a task chat's
+    /// picker next to the model picker (`ThreadToolbar.tsx`), by a task thread's
     /// start, and for a sub-agent by `spawn_sub_agent`, mapped from its
     /// parent's level.
     pub permission_levels: Mutex<HashMap<String, crate::tools::PermissionLevel>>,

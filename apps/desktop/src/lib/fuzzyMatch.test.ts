@@ -8,12 +8,12 @@ describe("normalize", () => {
 });
 
 describe("fuzzyScore", () => {
-  const chat = ["Fix the sidebar search", "ai-leash", "Chats"];
+  const thread = ["Fix the nav panel search", "ai-leash", "Threads"];
 
-  it("matches a chat in project ai-leash for `ai leash`", () => {
-    expect(fuzzyScore("ai leash", chat)).not.toBeNull();
-    expect(fuzzyScore("AI_LEASH", chat)).not.toBeNull();
-    expect(fuzzyScore("aileash", chat)).not.toBeNull();
+  it("matches a thread in project ai-leash for `ai leash`", () => {
+    expect(fuzzyScore("ai leash", thread)).not.toBeNull();
+    expect(fuzzyScore("AI_LEASH", thread)).not.toBeNull();
+    expect(fuzzyScore("aileash", thread)).not.toBeNull();
   });
 
   it("matches `alsh` against ai-leash as a subsequence", () => {
@@ -21,18 +21,18 @@ describe("fuzzyScore", () => {
   });
 
   it("excludes the row when any word matches nothing", () => {
-    expect(fuzzyScore("sidebar zzz", chat)).toBeNull();
-    expect(fuzzyScore("qx", chat)).toBeNull();
+    expect(fuzzyScore("nav panel zzz", thread)).toBeNull();
+    expect(fuzzyScore("qx", thread)).toBeNull();
   });
 
   it("every word may match a different field", () => {
-    expect(fuzzyScore("search leash chats", chat)).not.toBeNull();
+    expect(fuzzyScore("search leash threads", thread)).not.toBeNull();
     // A word from the project plus a word from the title.
-    expect(fuzzyScore("leash sidebar", chat)).not.toBeNull();
+    expect(fuzzyScore("leash nav panel", thread)).not.toBeNull();
   });
 
   it("finds a task by its number, with or without #", () => {
-    const task = ["#12 · Ship it", "ai-leash", "#12", "Chats"];
+    const task = ["#12 · Ship it", "ai-leash", "#12", "Threads"];
     expect(fuzzyScore("12", task)).not.toBeNull();
     expect(fuzzyScore("#12", task)).not.toBeNull();
   });
@@ -52,7 +52,7 @@ describe("fuzzyScore", () => {
   });
 
   it("matches everything on an empty query", () => {
-    expect(fuzzyScore("  ", chat)).toBe(0);
+    expect(fuzzyScore("  ", thread)).toBe(0);
   });
 });
 

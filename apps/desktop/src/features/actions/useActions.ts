@@ -6,10 +6,10 @@ import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";
 
-// Keyed on the resolved checkout path, not the session/conversation id: the
+// Keyed on the resolved checkout path, not the session/thread id: the
 // backend keys Actions and their run status by checkout path too (see
-// `actions.rs`'s `run_key`), and multiple conversations routinely share one
-// (every brand-new conversation defaults to the primary root), so they share
+// `actions.rs`'s `run_key`), and multiple threads routinely share one
+// (every brand-new thread defaults to the primary root), so they share
 // one cache entry for what the backend considers identical state.
 //
 // No polling: `useActionEvents` (mounted once in `App.tsx`) keeps this live
@@ -17,7 +17,7 @@ import { useAppStore } from "../../store";
 // every caller — the Actions tab, the top bar's split button,
 // `ActionTerminalTab` — sees a run start, stop or exit the moment it happens.
 //
-// A chat with no project (`hasProject: false`) has no Actions: its checkout
+// A thread with no project (`hasProject: false`) has no Actions: its checkout
 // is the home folder, which isn't a project.
 export function useActions() {
   const activeCheckout = useActiveCheckoutPath();

@@ -1,10 +1,10 @@
 //! Starting and finishing a board task.
 //!
-//! Starting gives the task its own chat: in a git project, on a fresh
+//! Starting gives the task its own thread: in a git project, on a fresh
 //! `task/<number>-<slug>` branch in its own worktree; otherwise in the
 //! project's one checkout (one task at a time there, unless the project
-//! allows more — `db::parallel_main_checkout_tasks`). The chat is an
-//! ordinary top-level conversation linked from `tasks.conversation_id`, and
+//! allows more — `db::parallel_main_checkout_tasks`). The thread is an
+//! ordinary top-level thread linked from `tasks.thread_id`, and
 //! its first message is the task itself.
 //!
 //! Finishing (moving it to Done) removes that worktree — the branch stays —
@@ -12,10 +12,10 @@
 
 use super::{emit_board_changed, emit_board_changed_for};
 use crate::backend::registry::{self, BackendConfig};
-use crate::chat::history::emit_conversation_changed;
 use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
-use crate::state::{AppState, ConversationRoot};
+use crate::state::{AppState, ThreadRoot};
+use crate::thread::history::emit_thread_changed;
 use crate::tools::{set_level, PermissionLevel};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -23,23 +23,24 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 /// How to start a task. Everything is optional; what's left out comes from
-/// the task's settings, then Settings > Chat > Task chat, then the app's
+/// the task's settings, then Settings > Thread > Task thread, then the app's
 /// default backend and its remembered model.
 #[derive(Deserialize, Default, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct StartOptions {
     pub backend_id: Option<String>,
     pub model: Option<String>,
+    #[serde(alias = "thinking")]
     pub effort: Option<String>,
     pub agent_mode: Option<String>,
     /// AI Leash's own tools' permission level (`tools::PermissionLevel`'s
     /// ids).
     pub permission_level: Option<String>,
-    /// The project chat's own `start_task` started it, so its chat reports
+    /// The project thread's own `start_task` started it, so its thread reports
     /// back there when it's done — see `Task::started_by_project`. Never
     /// from the frontend: whatever the user starts is theirs.
     #[serde(skip)]
-    pub by_project_chat: bool,
+    pub by_project_thread: bool,
 }
 
 /// The task's start-time choices override its saved settings. A legacy task
@@ -59,7 +60,7 @@ fn resolve_agent(explicit: &AgentDefaults, task: &AgentDefaults) -> AgentDefault
         backend_id: task.model_backend_id.clone(),
         model_backend_id: None,
         model: explicit.model.clone().or_else(|| task.model.clone()),
-        thinking: explicit.thinking.clone().or_else(|| task.thinking.clone()),
+        effort: explicit.effort.clone().or_else(|| task.effort.clone()),
         agent_mode: explicit
             .agent_mode
             .clone()
@@ -88,7 +89,7 @@ fn task_model(
     }
 }
 
-/// A native provider's reasoning effort for a task of this size.
+/// The native agent's effort level for a task of this size.
 fn effort_for_size(size: Option<&str>) -> Option<String> {
     match size? {
         "xs" | "s" => Some("low".into()),
@@ -120,14 +121,14 @@ fn task_branch(task: &Task) -> String {
 }
 
 /// The task's first message: the work itself. Where to work (branch,
-/// worktree) and how to finish (review, reporting to the project chat) are
-/// the chat's context, given to every agent: the "This chat" section of the
+/// worktree) and how to finish (review, reporting to the project thread) are
+/// the thread's context, given to every agent: the "This thread" section of the
 /// native system prompt and of the MCP bridge's instructions, and the first
 /// ACP prompt's context block (`guidance::first_prompt_block`).
 fn task_prompt(task: &Task, epic: Option<&str>) -> String {
     let mut details = vec![format!("Priority: {}", task.priority)];
-    if let Some(effort) = &task.effort {
-        details.push(format!("Effort: {}", effort.to_uppercase()));
+    if let Some(size) = &task.size {
+        details.push(format!("Size: {}", size.to_uppercase()));
     }
     if let Some(epic) = epic {
         details.push(format!("Epic: {epic}"));
@@ -145,8 +146,8 @@ fn task_prompt(task: &Task, epic: Option<&str>) -> String {
     prompt
 }
 
-/// Starts `task_id`: its checkout, its chat, and its first turn (left
-/// running in the background). Returns the chat's conversation id.
+/// Starts `task_id`: its checkout, its thread, and its first turn (left
+/// running in the background). Returns the thread's thread id.
 pub(crate) fn start(
     app: &AppHandle,
     task_id: &str,
@@ -160,9 +161,9 @@ pub(crate) fn start(
             task.number
         ));
     }
-    if task.conversation_id.is_some() {
+    if task.thread_id.is_some() {
         return Err(format!(
-            "Task {} is already started — its chat is in the sidebar.",
+            "Task {} is already started — its thread is in the nav panel.",
             task.number
         ));
     }
@@ -174,7 +175,7 @@ pub(crate) fn start(
         backend_id: options.backend_id.clone(),
         model_backend_id: None,
         model: options.model.clone(),
-        thinking: options.effort.clone(),
+        effort: options.effort.clone(),
         agent_mode: options.agent_mode.clone(),
         permission_mode: options.permission_level.clone(),
     };
@@ -222,14 +223,14 @@ pub(crate) fn start(
     };
     let native = state.backends.lock().unwrap().is_native(&backend_id);
     let effort = agent
-        .thinking
+        .effort
         .clone()
         .or_else(|| {
             (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
         })
         .or_else(|| {
             native
-                .then(|| effort_for_size(task.effort.as_deref()))
+                .then(|| effort_for_size(task.size.as_deref()))
                 .flatten()
         });
     let agent_mode = agent
@@ -268,18 +269,13 @@ pub(crate) fn start(
         (root.clone(), None)
     };
 
-    let conversation_id = Uuid::new_v4().to_string();
+    let thread_id = Uuid::new_v4().to_string();
     let worktree = branch.as_ref().map(|_| cwd.display().to_string());
-    db::set_conversation_worktree(
+    db::set_thread_worktree(&state.db, &thread_id, &project_root, worktree.as_deref());
+    db::set_thread_title(&state.db, &thread_id, Some(&task.title));
+    db::set_thread_backend(
         &state.db,
-        &conversation_id,
-        &project_root,
-        worktree.as_deref(),
-    );
-    db::set_conversation_title(&state.db, &conversation_id, Some(&task.title));
-    db::set_conversation_backend(
-        &state.db,
-        &conversation_id,
+        &thread_id,
         &project_root,
         &backend_id,
         (!model.is_empty()).then_some(model.as_str()),
@@ -287,29 +283,24 @@ pub(crate) fn start(
         agent_mode.as_deref(),
     );
     if permission_level != PermissionLevel::default() {
-        set_level(&state, &conversation_id, permission_level);
-        db::set_conversation_permission_mode(
-            &state.db,
-            &conversation_id,
-            &project_root,
-            permission_level.id(),
-        );
+        set_level(&state, &thread_id, permission_level);
+        db::set_thread_permission_mode(&state.db, &thread_id, &project_root, permission_level.id());
     }
-    state.conversation_roots.lock().unwrap().insert(
-        conversation_id.clone(),
-        ConversationRoot {
+    state.thread_roots.lock().unwrap().insert(
+        thread_id.clone(),
+        ThreadRoot {
             project_root: root,
             cwd,
         },
     );
-    db::set_task_conversation(
+    db::set_task_thread(
         &state.db,
         task_id,
-        Some(&conversation_id),
-        options.by_project_chat,
+        Some(&thread_id),
+        options.by_project_thread,
     );
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
-    emit_conversation_changed(app, &conversation_id, "created");
+    emit_thread_changed(app, &thread_id, "created");
     emit_board_changed(app, &project_root, Some(task_id), "started");
 
     let epic = task
@@ -323,13 +314,13 @@ pub(crate) fn start(
         .map(|e| e.title);
     let prompt = task_prompt(&task, epic.as_deref());
     let app = app.clone();
-    let id = conversation_id.clone();
+    let id = thread_id.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = app.emit(&format!("chat://{id}/user_message"), &prompt);
-        // A failure shows on the conversation's own error event.
+        let _ = app.emit(&format!("thread://{id}/user_message"), &prompt);
+        // A failure shows on the thread's own error event.
         let _ = backend.send(&app, &id, prompt, Vec::new()).await;
     });
-    Ok(conversation_id)
+    Ok(thread_id)
 }
 
 /// `finish`'s result: done, or what removing the worktree would lose.
@@ -346,28 +337,28 @@ pub enum FinishOutcome {
 }
 
 /// Moves `task_id` to Done (before `before_task_id`, or at the end). If its
-/// chat has a worktree, that's removed — unless it has uncommitted changes
+/// thread has a worktree, that's removed — unless it has uncommitted changes
 /// or commits no other branch has, in which case nothing happens and those
-/// come back for the caller to confirm (`force`). Its chat is stopped,
+/// come back for the caller to confirm (`force`). Its thread is stopped,
 /// marked done, and moved to the primary checkout so it can still be read.
 pub(crate) async fn finish(
     app: &AppHandle,
     task_id: &str,
     before_task_id: Option<&str>,
     force: bool,
-    expected_conversation: Option<&str>,
+    expected_thread: Option<&str>,
 ) -> Result<FinishOutcome, String> {
     let state = app.state::<AppState>();
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     let project_root = db::project_root_for_id(&state.db, &task.project_id)
         .ok_or("this task's project is gone")?;
-    let conversation = task.conversation_id.clone();
-    if expected_conversation.is_some() && conversation.as_deref() != expected_conversation {
-        return Err("the task's conversation has changed".into());
+    let thread = task.thread_id.clone();
+    if expected_thread.is_some() && thread.as_deref() != expected_thread {
+        return Err("the task's thread has changed".into());
     }
-    let worktree = conversation
+    let worktree = thread
         .as_deref()
-        .and_then(|id| db::conversation_worktree(&state.db, id))
+        .and_then(|id| db::thread_worktree(&state.db, id))
         .map(PathBuf::from)
         .filter(|p| p.is_dir());
 
@@ -377,23 +368,23 @@ pub(crate) async fn finish(
             return Ok(FinishOutcome::NeedsConfirmation { changes });
         }
     }
-    if let Some(id) = &conversation {
-        crate::chat::cancel_and_await_idle(&state, id).await;
+    if let Some(id) = &thread {
+        crate::thread::cancel_and_await_idle(&state, id).await;
         // Its ACP subprocess, if any, runs inside the worktree.
         crate::backend::disconnect(&state, id);
     }
     if let Some(worktree) = &worktree {
         git::remove_worktree(&state, &PathBuf::from(&project_root), worktree, true)?;
     }
-    if let Some(id) = &conversation {
+    if let Some(id) = &thread {
         if worktree.is_some() {
-            db::set_conversation_worktree(&state.db, id, &project_root, None);
-            state.conversation_roots.lock().unwrap().remove(id);
+            db::set_thread_worktree(&state.db, id, &project_root, None);
+            state.thread_roots.lock().unwrap().remove(id);
         }
     }
-    let task = db::finish_task_records(&state.db, task_id, before_task_id, expected_conversation)?;
-    if let Some(id) = &conversation {
-        emit_conversation_changed(app, id, "done");
+    let task = db::finish_task_records(&state.db, task_id, before_task_id, expected_thread)?;
+    if let Some(id) = &thread {
+        emit_thread_changed(app, id, "done");
     }
     emit_board_changed_for(app, &state, &task.project_id, Some(task_id), "finished");
     Ok(FinishOutcome::Done {
@@ -435,9 +426,9 @@ mod tests {
             description: String::new(),
             status: "todo".into(),
             priority: "high".into(),
-            effort: Some("m".into()),
+            size: Some("m".into()),
             position: 1.0,
-            conversation_id: None,
+            thread_id: None,
             started_by_project: false,
             created_at: 0,
             updated_at: 0,
@@ -497,7 +488,7 @@ mod tests {
         let task = AgentDefaults {
             model_backend_id: Some("saved-provider".into()),
             model: Some("saved-model".into()),
-            thinking: Some("high".into()),
+            effort: Some("high".into()),
             ..Default::default()
         };
         let got = resolve_agent(&AgentDefaults::default(), &task);
@@ -506,7 +497,7 @@ mod tests {
         let got = resolve_agent(&agent(Some("other"), None, None), &task);
         assert_eq!(got.backend_id.as_deref(), Some("other"));
         assert_eq!(got.model, None);
-        assert_eq!(got.thinking, None);
+        assert_eq!(got.effort, None);
     }
 
     #[test]
@@ -573,13 +564,13 @@ mod tests {
         assert_eq!(
             prompt,
             "Work on Task 7 from this project's board: Add dark mode\n\n\
-             Priority: high · Effort: M · Epic: Theming\n\n\
+             Priority: high · Size: M · Epic: Theming\n\n\
              Use the existing tokens."
         );
-        // Branch, worktree and review rules are the chat context's job.
+        // Branch, worktree and review rules are the thread context's job.
         assert!(!prompt.contains("worktree"));
         assert!(!prompt.contains("update_task"));
         t.description.clear();
-        assert!(task_prompt(&t, None).ends_with("Priority: high · Effort: M"));
+        assert!(task_prompt(&t, None).ends_with("Priority: high · Size: M"));
     }
 }

@@ -1,21 +1,21 @@
 //! An agent's account quota, ACP-generic: ACP's unstable `quota/status`
 //! (asked once the session is ready, when the agent advertises `quota`)
 //! and its `quota/status_update` pushes. Each snapshot is kept per agent
-//! with when it came in (`db::quota`), so Settings > Usage and the sidebar
+//! with when it came in (`db::quota`), so Settings > Usage and the nav panel
 //! show it after a restart, and sent to the frontend as `usage://quota`.
 //!
 //! Nothing here knows any one agent: pools and meters are kept as the agent
 //! sent them. The only field outside the standard is our extension's
 //! `primary` on a meter (`_meta["sh.pgd.ai-leash"].primary`), which marks
-//! the meters the sidebar shows as bars. An empty snapshot means the agent
+//! the meters the nav panel shows as bars. An empty snapshot means the agent
 //! has no quota data right now (Claude Code before its first read, say), not
 //! that its limits are gone, so it keeps the last one.
 
 use super::extension::NAMESPACE;
 use crate::backend::registry::BackendKind;
-use crate::chat::usage::{QuotaMeterView, QuotaPoolView, QuotaSnapshot};
 use crate::db;
 use crate::state::AppState;
+use crate::thread::usage::{QuotaMeterView, QuotaPoolView, QuotaSnapshot};
 use agent_client_protocol::v2::schema as v2;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -116,7 +116,7 @@ pub(super) fn on_snapshot(app: &AppHandle, agent: &AgentRef, pools: &[v2::QuotaP
     let _ = app.emit("usage://quota", &snapshot);
 }
 
-/// Every agent's last snapshot (Settings > Usage, the sidebar).
+/// Every agent's last snapshot (Settings > Usage, the nav panel).
 #[tauri::command]
 pub fn get_quota_snapshots(state: State<AppState>) -> Vec<QuotaSnapshot> {
     db::quota_snapshots(&state.db)

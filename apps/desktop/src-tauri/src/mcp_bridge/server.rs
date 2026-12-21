@@ -1,8 +1,8 @@
 use super::{BridgeRequest, BridgeResponse, McpBridgeInfo};
 use crate::acp::AcpBackend;
 use crate::backend::Backend;
-use crate::chat_context::AgentBackend;
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use crate::tools;
 use std::io;
 use std::sync::Arc;
@@ -103,11 +103,11 @@ const RELAYED_TOOLS: &[&str] = &[
     "stop_action",
     "list_actions",
     "read_action",
-    "chat_info",
+    "thread_info",
     "open_file",
     "attach_to_project",
-    "read_main_chat",
-    "read_main_chat_turn",
+    "read_main_thread",
+    "read_main_thread_turn",
 ];
 
 async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
@@ -120,10 +120,10 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
 
     let state = app.state::<AppState>();
     // Answered here rather than by `execute_tool`: it needs no ACP session.
-    if name == "chat_info" {
-        let root = crate::commands::get_session_root(&state, &req.session_id).unwrap_or_default();
+    if name == "thread_info" {
+        let root = crate::commands::get_thread_cwd(&state, &req.thread_id).unwrap_or_default();
         let result =
-            tools::chat_info::chat_info(&state.db, &req.session_id, &root, AgentBackend::Acp);
+            tools::thread_info::thread_info(&state.db, &req.thread_id, &root, BackendKind::Acp);
         return BridgeResponse::Ok { result };
     }
     // Needs no ACP session either, and mustn't depend on one: it drops it.
@@ -131,7 +131,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         return match tools::attach_project::attach_to_project(
             app,
             &state,
-            &req.session_id,
+            &req.thread_id,
             &req.arguments,
         ) {
             Ok(result) => BridgeResponse::Ok { result },
@@ -139,8 +139,8 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         };
     }
     // Database reads too, so no ACP session is needed.
-    if tools::main_chat::MAIN_CHAT_TOOLS.contains(&name) {
-        return match tools::main_chat::execute(&state, &req.session_id, name, &req.arguments) {
+    if tools::main_thread::MAIN_THREAD_TOOLS.contains(&name) {
+        return match tools::main_thread::execute(&state, &req.thread_id, name, &req.arguments) {
             Ok(result) => BridgeResponse::Ok { result },
             Err(message) => BridgeResponse::Err { message },
         };
@@ -150,11 +150,11 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         .acp_sessions
         .lock()
         .unwrap()
-        .get(&req.session_id)
+        .get(&req.thread_id)
         .cloned()
     else {
         return BridgeResponse::Err {
-            message: "no active ACP session for this session_id".into(),
+            message: "no active ACP session for this thread_id".into(),
         };
     };
 
@@ -168,8 +168,8 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
     match tools::execute_tool(
         app,
         &state,
-        AgentBackend::Acp,
-        &req.session_id,
+        BackendKind::Acp,
+        &req.thread_id,
         None,
         &backend,
         &req.name,

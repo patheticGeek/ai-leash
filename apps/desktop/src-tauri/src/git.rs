@@ -5,7 +5,7 @@
 //! (`git worktree add`) is also simpler to drive this way than through
 //! libgit2's own worktree support.
 //!
-//! Branch is deliberately never persisted (see `db::set_conversation_worktree`
+//! Branch is deliberately never persisted (see `db::set_thread_worktree`
 //! — only `worktree_path` is stored): whatever's checked out in a worktree
 //! can change from outside the app (a manual `git checkout`, a rebase), so a
 //! stored branch name would go stale. `watch_git_branch` instead watches the
@@ -439,10 +439,10 @@ pub async fn create_git_worktree(
 
 /// Switches what's checked out in `worktree_path` — a plain checkout of an
 /// existing `branch` (`base_branch: None`), or creating `branch` fresh off
-/// `base_branch` first. Independent of which worktree a conversation is
-/// pinned to (see `commands::set_conversation_root`): this changes what's
+/// `base_branch` first. Independent of which worktree a thread is
+/// pinned to (see `commands::set_thread_root`): this changes what's
 /// on disk at that path, not the path itself, so it's safe to call at any
-/// point in a conversation's lifetime, not just before its first message.
+/// point in a thread's lifetime, not just before its first message.
 #[tauri::command]
 pub async fn checkout_git_branch(
     worktree_path: String,

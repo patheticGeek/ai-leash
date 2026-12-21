@@ -22,8 +22,8 @@ import AgentFields from "./AgentFields";
 import { resolveAgent } from "./resolveAgent";
 import { startTaskWith } from "./startTaskWith";
 
-// Picks how to start a task — which agent, model, thinking level and
-// permission its chat runs with, prefilled from the task's saved settings —
+// Picks how to start a task — which agent, model, effort level and
+// permission its thread runs with, prefilled from the task's saved settings —
 // then starts it. Opened by a card's Start.
 export default function StartTaskDialog({
   task,
@@ -32,7 +32,7 @@ export default function StartTaskDialog({
   task: Task | null;
   onClose: () => void;
 }) {
-  const openConversation = useAppStore((s) => s.openConversation);
+  const openThread = useAppStore((s) => s.openThread);
   const [agent, setAgent] = useState<AgentDefaults>({});
   const [openAfter, setOpenAfter] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -62,16 +62,16 @@ export default function StartTaskDialog({
     setStarting(true);
     setError(null);
     try {
-      const conversationId = await startTaskWith(task, agent);
+      const threadId = await startTaskWith(task, agent);
       onClose();
-      if (openAfter) await openConversation(conversationId);
+      if (openAfter) await openThread(threadId);
     } catch (err) {
       setError(String(err));
     }
     setStarting(false);
   }
 
-  const sizeThinking = effortForSize(task?.effort ?? null);
+  const sizeEffort = effortForSize(task?.size ?? null);
 
   return (
     <>
@@ -92,7 +92,7 @@ export default function StartTaskDialog({
             <LayoutContent>
               <VStack gap={5}>
                 <Text color="secondary">
-                  The task gets its own chat, which starts working on it
+                  The task gets its own thread, which starts working on it
                   straight away. In a git repository it also gets its own
                   worktree, on a new task/{task?.number}-… branch.
                 </Text>
@@ -108,17 +108,17 @@ export default function StartTaskDialog({
                   />
                   <Text type="supporting" color="secondary">
                     Default choices use saved task values, then Settings &gt;
-                    Chat &gt; Task chat.
+                    Threads &gt; Task thread.
                   </Text>
-                  {!agent.thinking && sizeThinking && (
+                  {!agent.effort && sizeEffort && (
                     <Text type="supporting" color="secondary">
-                      Our own providers think at {sizeThinking} effort for a
-                      task this size unless you pick otherwise.
+                      The native agent uses {sizeEffort} effort for a task this
+                      size unless you pick otherwise.
                     </Text>
                   )}
                 </VStack>
                 <CheckboxInput
-                  label="Open its chat after starting"
+                  label="Open its thread after starting"
                   value={openAfter}
                   onChange={setOpenAfter}
                 />

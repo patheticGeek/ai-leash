@@ -1,7 +1,7 @@
 use crate::backend::presets;
 use crate::db;
 use crate::state::FsWatcher;
-use crate::state::{blocking, off_main, AppState, ConversationRoot};
+use crate::state::{blocking, off_main, AppState, ThreadRoot};
 use notify::RecursiveMode;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -77,18 +77,18 @@ pub fn get_root_path(state: &AppState) -> Result<PathBuf, String> {
         .ok_or_else(|| "no project open".to_string())
 }
 
-/// The top-level conversation `session_id` belongs to: its parent if it's a
+/// The top-level thread `thread_id` belongs to: its parent if it's a
 /// running sub-agent (see `AppState::sub_agent_parents`), else itself.
-/// Sub-agents are capped one level deep, and `conversation_roots` is keyed by
+/// Sub-agents are capped one level deep, and `thread_roots` is keyed by
 /// top-level id, so one hop is always enough.
-pub fn top_level_session_id(state: &AppState, session_id: &str) -> String {
+pub fn top_level_thread_id(state: &AppState, thread_id: &str) -> String {
     state
         .sub_agent_parents
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .cloned()
-        .unwrap_or_else(|| session_id.to_string())
+        .unwrap_or_else(|| thread_id.to_string())
 }
 
 /// Ties a running sub-agent to its parent in `AppState::sub_agent_parents`
@@ -96,19 +96,19 @@ pub fn top_level_session_id(state: &AppState, session_id: &str) -> String {
 /// panic unwinding the task) removes the entry, so no exit path can leak one.
 pub struct SubAgentLink {
     app: AppHandle,
-    sub_session_id: String,
+    sub_thread_id: String,
 }
 
 impl SubAgentLink {
-    pub fn new(app: &AppHandle, parent_session_id: &str, sub_session_id: &str) -> Self {
+    pub fn new(app: &AppHandle, owner_thread_id: &str, sub_thread_id: &str) -> Self {
         app.state::<AppState>()
             .sub_agent_parents
             .lock()
             .unwrap()
-            .insert(sub_session_id.to_string(), parent_session_id.to_string());
+            .insert(sub_thread_id.to_string(), owner_thread_id.to_string());
         Self {
             app: app.clone(),
-            sub_session_id: sub_session_id.to_string(),
+            sub_thread_id: sub_thread_id.to_string(),
         }
     }
 }
@@ -116,60 +116,57 @@ impl SubAgentLink {
 impl Drop for SubAgentLink {
     fn drop(&mut self) {
         if let Ok(mut parents) = self.app.state::<AppState>().sub_agent_parents.lock() {
-            parents.remove(&self.sub_session_id);
+            parents.remove(&self.sub_thread_id);
         }
     }
 }
 
-pub struct ConversationRootInfo {
+pub struct ThreadRootInfo {
     /// Where the agent's tools/shell/ACP subprocess actually run — the
-    /// conversation's worktree if it has one, else the primary checkout.
+    /// thread's worktree if it has one, else the primary checkout.
     pub cwd: PathBuf,
     /// The primary repo root, regardless of `cwd` — used for project
-    /// identity/grouping (`conversations.project_root`), never for the
+    /// identity/grouping (`threads.project_root`), never for the
     /// agent's actual working directory.
     pub project_root: PathBuf,
 }
 
-/// Where projectless chats run (an empty `conversations.project_root`, see
-/// `chat_context::ChatKind::Projectless`): the user's home directory.
-pub fn chats_root() -> PathBuf {
+/// Where projectless threads run (an empty `threads.project_root`, see
+/// `thread_context::ThreadKind::Projectless`): the user's home directory.
+pub fn threads_root() -> PathBuf {
     dirs::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
-/// `chats_root` for the frontend: the checkout a projectless chat shows.
+/// `threads_root` for the frontend: the checkout a projectless thread shows.
 #[tauri::command]
-pub fn get_chats_root() -> String {
-    chats_root().display().to_string()
+pub fn get_threads_root() -> String {
+    threads_root().display().to_string()
 }
 
-/// Resolves `session_id`'s own checkout. A session that never called
-/// `set_conversation_root` this run (a conversation reached from Rust before
+/// Resolves `thread_id`'s own checkout. A thread that never called
+/// `set_thread_root` this run (a thread reached from Rust before
 /// anyone opened it: a rate-limit auto-resume, a queued message, a task
-/// chat) falls back to its saved row — its own project and worktree, or
-/// `chats_root` for a projectless chat — never to whatever project happens
-/// to be open. Only a session with no row yet uses the global
+/// thread) falls back to its saved row — its own project and worktree, or
+/// `threads_root` for a projectless thread — never to whatever project happens
+/// to be open. Only a thread with no row yet uses the global
 /// `project_root`.
-pub fn get_conversation_root(
-    state: &AppState,
-    session_id: &str,
-) -> Result<ConversationRootInfo, String> {
-    let key = top_level_session_id(state, session_id);
-    if let Some(root) = state.conversation_roots.lock().unwrap().get(&key) {
-        return Ok(ConversationRootInfo {
+pub fn get_thread_root(state: &AppState, thread_id: &str) -> Result<ThreadRootInfo, String> {
+    let key = top_level_thread_id(state, thread_id);
+    if let Some(root) = state.thread_roots.lock().unwrap().get(&key) {
+        return Ok(ThreadRootInfo {
             cwd: root.cwd.clone(),
             project_root: root.project_root.clone(),
         });
     }
-    if let Some(row) = db::get_conversation(&state.db, &key) {
-        let root = ConversationRoot::for_row(&row.project_root, row.worktree_path.as_deref());
-        return Ok(ConversationRootInfo {
+    if let Some(row) = db::get_thread(&state.db, &key) {
+        let root = ThreadRoot::for_row(&row.project_root, row.worktree_path.as_deref());
+        return Ok(ThreadRootInfo {
             cwd: root.cwd,
             project_root: root.project_root,
         });
     }
     let root = get_root_path(state)?;
-    Ok(ConversationRootInfo {
+    Ok(ThreadRootInfo {
         cwd: root.clone(),
         project_root: root,
     })
@@ -177,8 +174,8 @@ pub fn get_conversation_root(
 
 /// Convenience for the common case (tool execution, ACP subprocess cwd):
 /// just the effective working directory, not the full identity info.
-pub fn get_session_root(state: &AppState, session_id: &str) -> Result<PathBuf, String> {
-    Ok(get_conversation_root(state, session_id)?.cwd)
+pub fn get_thread_cwd(state: &AppState, thread_id: &str) -> Result<PathBuf, String> {
+    Ok(get_thread_root(state, thread_id)?.cwd)
 }
 
 /// The checkout currently shown (see `AppState::view_root`), falling back
@@ -190,19 +187,19 @@ pub fn get_view_root(state: &AppState) -> Result<PathBuf, String> {
     get_root_path(state)
 }
 
-/// `session_id`'s checkout, or the one currently shown when there's no
-/// session — the file editor and terminal in a still-unsent new thread.
-fn get_session_or_view_root(state: &AppState, session_id: Option<&str>) -> Result<PathBuf, String> {
-    match session_id {
-        Some(id) => get_session_root(state, id),
+/// `thread_id`'s checkout, or the one currently shown when there's no
+/// thread — the file editor and terminal in a still-unsent new thread.
+fn get_thread_or_view_root(state: &AppState, thread_id: Option<&str>) -> Result<PathBuf, String> {
+    match thread_id {
+        Some(id) => get_thread_cwd(state, id),
         None => get_view_root(state),
     }
 }
 
 /// Shows `cwd` — points the file-tree watcher at it and makes it what
-/// session-less file/terminal commands resolve against — without any
-/// conversation behind it: how a still-unsent new thread (which has no
-/// session id yet) picks its checkout. Nothing is persisted.
+/// thread-less file/terminal commands resolve against — without any
+/// thread behind it: how a still-unsent new thread (which has no
+/// thread id yet) picks its checkout. Nothing is persisted.
 #[tauri::command]
 pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Result<(), String> {
     let cwd_path = PathBuf::from(&cwd);
@@ -214,12 +211,12 @@ pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Res
     Ok(())
 }
 
-/// Locks in `session_id`'s checkout — called when a new thread's first
+/// Locks in `thread_id`'s checkout — called when a new thread's first
 /// message is sent (with whichever checkout it had picked, before that send
 /// can start an ACP subprocess against the wrong cwd), or an
-/// already-started conversation is reopened (restoring whatever was
+/// already-started thread is reopened (restoring whatever was
 /// persisted). Idempotent: only drops an already-warmed ACP subprocess for
-/// this session if `cwd` is *actually* changing — reopening a conversation
+/// this thread if `cwd` is *actually* changing — reopening a thread
 /// that's already generating in the background must not kill that live
 /// connection just because it was reopened with its own, unchanged,
 /// already-correct root.
@@ -228,38 +225,38 @@ pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Res
 /// `project_root`, else `None`) — never a branch name, which can drift out
 /// from under the app at any time (see `git.rs`'s module doc). A new thread
 /// never calls this before its first message (it uses `set_view_root`), so
-/// this always belongs to a real conversation.
+/// this always belongs to a real thread.
 ///
 /// Also (re)points the file-tree/editor watcher at `cwd` — see
 /// `start_fs_watcher`'s doc comment. Every call site represents this
-/// conversation becoming (or staying) the one currently shown, so this is
+/// thread becoming (or staying) the one currently shown, so this is
 /// unconditional, not gated behind the ACP-session `changed` check below:
-/// reopening an already-focused conversation with its own unchanged root
+/// reopening an already-focused thread with its own unchanged root
 /// still means "the file tree should be looking at this cwd right now."
 #[tauri::command]
-pub async fn set_conversation_root(
+pub async fn set_thread_root(
     app: AppHandle,
-    session_id: String,
+    thread_id: String,
     project_root: String,
     cwd: String,
 ) -> Result<(), String> {
     off_main(&app, move |app, state| {
-        set_conversation_root_blocking(app, state, session_id, project_root, cwd)
+        set_thread_root_blocking(app, state, thread_id, project_root, cwd)
     })
     .await
 }
 
-fn set_conversation_root_blocking(
+fn set_thread_root_blocking(
     app: &AppHandle,
     state: &AppState,
-    session_id: String,
+    thread_id: String,
     project_root: String,
     cwd: String,
 ) -> Result<(), String> {
-    // A projectless chat (empty `project_root`) always runs in `chats_root`,
+    // A projectless thread (empty `project_root`) always runs in `threads_root`,
     // whatever `cwd` says.
     let cwd_path = if project_root.is_empty() {
-        chats_root()
+        threads_root()
     } else {
         PathBuf::from(&cwd)
     };
@@ -269,21 +266,21 @@ fn set_conversation_root_blocking(
     watch_checkout(app.clone(), state, &cwd_path);
     *state.view_root.lock().unwrap() = Some(cwd_path.clone());
     let project_root_path = PathBuf::from(&project_root);
-    let mut roots = state.conversation_roots.lock().unwrap();
-    let changed = roots.get(&session_id).is_some_and(|r| r.cwd != cwd_path);
+    let mut roots = state.thread_roots.lock().unwrap();
+    let changed = roots.get(&thread_id).is_some_and(|r| r.cwd != cwd_path);
     roots.insert(
-        session_id.clone(),
-        ConversationRoot {
+        thread_id.clone(),
+        ThreadRoot {
             project_root: project_root_path,
             cwd: cwd_path,
         },
     );
     drop(roots);
     if changed {
-        crate::backend::disconnect(state, &session_id);
+        crate::backend::disconnect(state, &thread_id);
     }
     let worktree_path = (!project_root.is_empty() && cwd != project_root).then_some(cwd.as_str());
-    db::set_conversation_worktree(&state.db, &session_id, &project_root, worktree_path);
+    db::set_thread_worktree(&state.db, &thread_id, &project_root, worktree_path);
     Ok(())
 }
 
@@ -308,7 +305,7 @@ fn set_project_root_blocking(
         return Err("not a directory".into());
     }
     // Keep the selected path shape unchanged for the existing frontend
-    // session keys; path normalization is a separate project-management step.
+    // thread keys; path normalization is a separate project-management step.
     let root = p;
     let root_string = root.display().to_string();
     let project_id = db::ensure_project(&state.db, &root_string);
@@ -339,8 +336,8 @@ fn set_project_root_blocking(
 /// entry's own path) as the event payload, so the frontend can invalidate
 /// just those cached directory listings instead of every open one across
 /// every project. Replacing `state.fs_watcher` (on the next call — see
-/// `set_conversation_root`/`set_view_root`, the callers: one runs right
-/// after `set_project_root` whenever a conversation or new thread becomes
+/// `set_thread_root`/`set_view_root`, the callers: one runs right
+/// after `set_project_root` whenever a thread or new thread becomes
 /// active, pointed at its own cwd rather than the plain project root) drops the old
 /// watcher and its background thread exits on its own once the channel
 /// closes.
@@ -348,15 +345,15 @@ fn set_project_root_blocking(
 /// A recursive watch registers every directory under `root` up front (one
 /// inotify watch each on Linux), which takes a noticeable while on a large
 /// checkout — so it's skipped outright when `root` is already the one being
-/// watched (switching between conversations on the same checkout is the
+/// watched (switching between threads on the same checkout is the
 /// common case), and otherwise built on a background thread so the
-/// conversation switch that called this never waits on it.
-/// Points the file-tree watcher at `cwd`, except at `chats_root` (the home
-/// directory a projectless chat runs in): a recursive watch of a whole home
+/// thread switch that called this never waits on it.
+/// Points the file-tree watcher at `cwd`, except at `threads_root` (the home
+/// directory a projectless thread runs in): a recursive watch of a whole home
 /// folder would take one inotify watch per directory in it. There the old
 /// watcher is just dropped, and the file tree refreshes when reopened.
 fn watch_checkout(app: AppHandle, state: &AppState, cwd: &Path) {
-    if cwd == chats_root() {
+    if cwd == threads_root() {
         *state.fs_watch_target.lock().unwrap() = None;
         *state.fs_watcher.lock().unwrap() = None;
         return;
@@ -614,9 +611,9 @@ pub fn get_project_root(state: State<AppState>) -> Option<String> {
         .map(|p| p.display().to_string())
 }
 
-/// Takes the checkout path directly rather than a session id — like
+/// Takes the checkout path directly rather than a thread id — like
 /// Actions (see `actions.rs`'s module doc), the file tree is scoped to the
-/// checkout itself, not to any particular conversation pinned to it, and
+/// checkout itself, not to any particular thread pinned to it, and
 /// the frontend's `useQuery` cache key is (and must be) this same path.
 #[tauri::command]
 pub async fn list_dir(
@@ -722,11 +719,11 @@ pub fn search_files_blocking(
 #[tauri::command]
 pub async fn read_file_text(
     app: AppHandle,
-    session_id: Option<String>,
+    thread_id: Option<String>,
     path: String,
 ) -> Result<String, String> {
     off_main(&app, move |_, state| {
-        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
         let resolved = resolve_within_root(&root, &path)?;
         let bytes = std::fs::read(resolved).map_err(|e| e.to_string())?;
         text_or_binary(bytes)
@@ -792,7 +789,7 @@ fn looks_like_text(head: &[u8]) -> bool {
 }
 
 /// Opens a local file with the OS's default app: a Markdown link to a file
-/// outside the chat's checkout, after the user confirmed it
+/// outside the thread's checkout, after the user confirmed it
 /// (`MarkdownLinkProvider`). Only an existing absolute path; nothing is read
 /// into the app.
 #[tauri::command]
@@ -816,11 +813,11 @@ pub fn open_path_externally(app: AppHandle, path: String) -> Result<(), String> 
 #[tauri::command]
 pub async fn read_file_bytes(
     app: AppHandle,
-    session_id: Option<String>,
+    thread_id: Option<String>,
     path: String,
 ) -> Result<tauri::ipc::Response, String> {
     off_main(&app, move |_, state| {
-        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
         let resolved = resolve_within_root(&root, &path)?;
         std::fs::read(resolved)
             .map(tauri::ipc::Response::new)
@@ -834,12 +831,12 @@ pub async fn read_file_bytes(
 #[tauri::command]
 pub async fn open_file_externally(
     app: AppHandle,
-    session_id: Option<String>,
+    thread_id: Option<String>,
     path: String,
 ) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let resolved = off_main(&app, move |_, state| {
-        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
         resolve_within_root(&root, &path)
     })
     .await?;
@@ -851,12 +848,12 @@ pub async fn open_file_externally(
 #[tauri::command]
 pub async fn write_file_text(
     app: AppHandle,
-    session_id: Option<String>,
+    thread_id: Option<String>,
     path: String,
     contents: String,
 ) -> Result<(), String> {
     off_main(&app, move |_, state| {
-        let root = get_session_or_view_root(state, session_id.as_deref())?;
+        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
         let resolved = resolve_within_root(&root, &path)?;
         std::fs::write(resolved, contents).map_err(|e| e.to_string())
     })
@@ -948,45 +945,41 @@ pub async fn get_starting_context(
     .await
 }
 
-/// Whether `session_id` belongs to a project — false for a projectless chat
-/// and its sub-agents and side chats (see `ChatKind::Projectless`).
-pub fn session_has_project(state: &AppState, session_id: &str) -> bool {
-    get_conversation_root(state, session_id)
-        .is_ok_and(|root| !root.project_root.as_os_str().is_empty())
+/// Whether `thread_id` belongs to a project — false for a projectless thread
+/// and its sub-agents and side threads (see `ThreadKind::Projectless`).
+pub fn thread_has_project(state: &AppState, thread_id: &str) -> bool {
+    get_thread_root(state, thread_id).is_ok_and(|root| !root.project_root.as_os_str().is_empty())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{checkout_watcher, WatchBatch, WatchFilter, WatchedChange};
 
-    /// A chat reached from Rust before the frontend opened it runs in its
+    /// A thread reached from Rust before the frontend opened it runs in its
     /// own saved project, not in the project that happens to be open.
     #[test]
-    fn unopened_chat_uses_its_saved_project_not_the_open_one() {
-        let state = crate::chat::tests::test_state();
+    fn unopened_thread_uses_its_saved_project_not_the_open_one() {
+        let state = crate::thread::tests::test_state();
         let base = std::env::temp_dir().join(format!("ai-leash-root-{}", uuid::Uuid::new_v4()));
         let (open, saved) = (base.join("open"), base.join("saved"));
         std::fs::create_dir_all(&open).unwrap();
         std::fs::create_dir_all(&saved).unwrap();
         *state.project_root.lock().unwrap() = Some(open.clone());
-        let message = crate::chat::ChatMessage {
+        let message = crate::thread::ChatMessage {
             role: "user".into(),
             content: "hi".into(),
             tool_calls: None,
             attachments: Vec::new(),
         };
-        crate::db::save_message(&state.db, "chat", &saved.display().to_string(), &message);
+        crate::db::save_message(&state.db, "thread", &saved.display().to_string(), &message);
         crate::db::save_message(&state.db, "loose", "", &message);
 
-        let root = super::get_conversation_root(&state, "chat").unwrap();
+        let root = super::get_thread_root(&state, "thread").unwrap();
         assert_eq!((root.cwd, root.project_root), (saved.clone(), saved));
-        let loose = super::get_conversation_root(&state, "loose").unwrap();
-        assert_eq!(loose.cwd, super::chats_root());
+        let loose = super::get_thread_root(&state, "loose").unwrap();
+        assert_eq!(loose.cwd, super::threads_root());
         // No row yet: the open project.
-        assert_eq!(
-            super::get_conversation_root(&state, "new").unwrap().cwd,
-            open
-        );
+        assert_eq!(super::get_thread_root(&state, "new").unwrap().cwd, open);
         std::fs::remove_dir_all(base).unwrap();
     }
     use crate::preferences::Preferences;

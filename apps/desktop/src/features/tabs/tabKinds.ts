@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
-import { useConversation } from "../../data/conversations";
+import { useThreadSummary } from "../../data/threads";
 import type { ShortcutId } from "../../lib/shortcuts";
 import {
   type PanelTabKind,
@@ -25,45 +25,45 @@ import {
   type WorkspaceTab,
 } from "../../store";
 import BoardTab from "../board/BoardTab";
-import ProjectChatTab from "../board/ProjectChatTab";
-import ChatPanel from "../chat/ChatPanel";
-import ChatStreamKeeper from "../chat/ChatStreamKeeper";
-import SideChatTab from "../chat/SideChatTab";
-import SubAgentChatTab from "../chat/SubAgentChatTab";
+import ProjectThreadTab from "../board/ProjectThreadTab";
 import DiffTab from "../diff/DiffTab";
 import PlanTab from "../plan/PlanTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
-import ActionsTab from "../sidebar/tabs/ActionsTab";
-import ActionTerminalTab from "../sidebar/tabs/ActionTerminalTab";
-import BgTerminalTab from "../sidebar/tabs/BgTerminalTab";
-import FileTab from "../sidebar/tabs/FileTab";
-import FileTree from "../sidebar/tabs/FileTree";
-import SubAgentsTab from "../sidebar/tabs/SubAgentsTab";
-import TerminalPanel from "../sidebar/tabs/TerminalPanel";
+import ActionsTab from "../side-panel/tabs/ActionsTab";
+import ActionTerminalTab from "../side-panel/tabs/ActionTerminalTab";
+import BgTerminalTab from "../side-panel/tabs/BgTerminalTab";
+import FileTab from "../side-panel/tabs/FileTab";
+import FileTree from "../side-panel/tabs/FileTree";
+import SubAgentsTab from "../side-panel/tabs/SubAgentsTab";
+import TerminalPanel from "../side-panel/tabs/TerminalPanel";
+import SideThreadTab from "../thread/SideThreadTab";
+import SubAgentThreadTab from "../thread/SubAgentThreadTab";
+import ThreadStreamKeeper from "../thread/ThreadStreamKeeper";
+import ThreadView from "../thread/ThreadView";
 import { fileIcon } from "./fileIcon";
 
-// A project's board chat shows its board here, and the chat in a tab of its
-// own (`projectchat`); every other conversation is just its chat.
-function PrimaryChatTab() {
-  const sessionId = useAppStore((s) => s.activeSessionId);
+// A project's board thread shows its board here, and the thread in a tab of its
+// own (`projectthread`); every other thread is just its thread.
+function PrimaryThreadTab() {
+  const threadId = useAppStore((s) => s.activeThreadId);
   const projectRoot = useAppStore((s) => s.projectRoot);
-  const isBoard = useConversation(sessionId)?.role === "project";
-  // `projectRoot` is null for a chat with no project; a board always has one.
+  const isBoard = useThreadSummary(threadId)?.role === "project";
+  // `projectRoot` is null for a thread with no project; a board always has one.
   if (isBoard) return projectRoot && createElement(BoardTab, { projectRoot });
-  return createElement(ChatPanel, { sessionId, projectRoot });
+  return createElement(ThreadView, { threadId, projectRoot });
 }
 
-// A recently opened chat kept mounted (`keptChats` in the store), shown in
-// the primary tab while it's the open conversation and kept hidden, its
+// A recently opened thread kept mounted (`keptThreads` in the store), shown in
+// the primary tab while it's the open thread and kept hidden, its
 // stream still listening, after you switch away. See `TabContentHost`.
-export function KeptChat({
-  sessionId,
+export function KeptThread({
+  threadId,
   projectRoot,
 }: {
-  sessionId: string;
+  threadId: string;
   projectRoot: string | null;
 }) {
-  return createElement(ChatPanel, { sessionId, projectRoot });
+  return createElement(ThreadView, { threadId, projectRoot });
 }
 
 // How a tab kind's content is mounted, in whichever area (centre or side)
@@ -97,11 +97,11 @@ export interface TabKindDef {
    * for kinds whose live state survives that — a terminal's shell and xterm
    * live in `lib/terminalSessions.ts`, an Action's output is replayed from
    * the run (`attachRunOutput`), the file tree is all query cache, and a
-   * chat's stream lives in `chat/chatStreams.ts`, held open by `keepAlive`
+   * thread's stream lives in `thread/threadStreams.ts`, held open by `keepAlive`
    * while the tab is hidden. */
   pauseWhenHidden?: true;
   /** Rendered beside a paused tab's content, outside its `<Activity>`, so it
-   * stays live while the tab is hidden — a chat's `ChatStreamKeeper`, which
+   * stays live while the tab is hidden — a thread's `ThreadStreamKeeper`, which
    * keeps its stream listening. */
   keepAlive?: (tab: WorkspaceTab) => ReactNode;
   /** Whether this kind should appear as a tile in TabPicker's "+" menu.
@@ -118,28 +118,28 @@ export interface TabKindDef {
 export const TAB_KINDS: Record<TabKind, TabKindDef> = {
   primary: {
     kind: "primary",
-    render: () => createElement(PrimaryChatTab),
+    render: () => createElement(PrimaryThreadTab),
     mountMode: "keep-mounted-per-tab",
     pauseWhenHidden: true,
-    keepAlive: () => createElement(ChatStreamKeeper, { active: true }),
+    keepAlive: () => createElement(ThreadStreamKeeper, { active: true }),
     openableFromPicker: false,
     icon: MessageSquare,
   },
-  // A project's board chat, beside its Board tab. Keep-mounted: a live chat.
-  projectchat: {
-    kind: "projectchat",
-    render: (tab) => createElement(ProjectChatTab, { tab }),
+  // A project's board thread, beside its Board tab. Keep-mounted: a live thread.
+  projectthread: {
+    kind: "projectthread",
+    render: (tab) => createElement(ProjectThreadTab, { tab }),
     mountMode: "keep-mounted-per-tab",
     pauseWhenHidden: true,
-    keepAlive: () => createElement(ChatStreamKeeper, { active: true }),
+    keepAlive: () => createElement(ThreadStreamKeeper, { active: true }),
     openableFromPicker: false,
     icon: MessageSquare,
   },
   subagent: {
     kind: "subagent",
     render: (tab) =>
-      tab.subSessionId
-        ? createElement(SubAgentChatTab, { subSessionId: tab.subSessionId })
+      tab.subThreadId
+        ? createElement(SubAgentThreadTab, { subThreadId: tab.subThreadId })
         : null,
     mountMode: "keep-mounted-per-tab",
     // Its thread is the store's (`subAgentThreads`), fed by its parent's
@@ -177,8 +177,8 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     render: () => createElement(SubAgentsTab),
     mountMode: "active-only",
     openableFromPicker: true,
-    label: "Sub agents",
-    hint: "Watch running sub-agent tasks",
+    label: "Sub-agents",
+    hint: "Watch running sub-agent jobs",
     icon: Bot,
   },
   actions: {
@@ -201,7 +201,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Review what changed in this checkout",
     icon: FileDiff,
   },
-  // The chat's plan-mode proposal, with Approve / Reject while the agent
+  // The thread's plan-mode proposal, with Approve / Reject while the agent
   // waits on it. Only ever opened by a plan (`openPlanTab` when one arrives
   // for approval, or the transcript row's Open), never from the tab
   // chooser. Keep-mounted and paused while hidden, so feedback being
@@ -215,18 +215,18 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     label: "Plan",
     icon: ClipboardList,
   },
-  // Keep-mounted: a live chat, like a sub-agent's. Each pick of its tile
-  // opens a new one, for the chat on screen (`openPanelTab`).
-  sidechat: {
-    kind: "sidechat",
-    render: (tab) => createElement(SideChatTab, { tab }),
+  // Keep-mounted: a live thread, like a sub-agent's. Each pick of its tile
+  // opens a new one, for the thread on screen (`openPanelTab`).
+  sidethread: {
+    kind: "sidethread",
+    render: (tab) => createElement(SideThreadTab, { tab }),
     mountMode: "keep-mounted-per-tab",
     pauseWhenHidden: true,
     keepAlive: (tab) =>
-      createElement(ChatStreamKeeper, { sessionId: tab.sideSessionId }),
+      createElement(ThreadStreamKeeper, { threadId: tab.sideThreadId }),
     openableFromPicker: true,
-    label: "Side chat",
-    hint: "Ask a side question about this chat",
+    label: "Side thread",
+    hint: "Ask a side question about this thread",
     icon: MessagesSquare,
   },
   file: {
@@ -294,12 +294,12 @@ export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
 ) as (TabKindDef & { kind: PanelTabKind })[];
 
 // The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C), in the tab
-// chooser's order. The shortcut for a new side chat opens a new one each time.
+// chooser's order. The shortcut for a new side thread opens a new one each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
   ["openSubAgents", "subagents"],
   ["openActions", "actions"],
   ["openDiff", "diff"],
-  ["newSideChat", "sidechat"],
+  ["newSideThread", "sidethread"],
 ];

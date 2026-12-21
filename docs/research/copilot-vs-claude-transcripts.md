@@ -1,7 +1,7 @@
 # Copilot CLI vs Claude Code transcripts
 
-Research for Task 126: why Copilot CLI chats (over ACP) read worse than
-Claude Code chats in AI Leash, what of that is ours to fix, and what was
+Research for Task 126: why Copilot CLI threads (over ACP) read worse than
+Claude Code threads in AI Leash, what of that is ours to fix, and what was
 fixed. Done on 2026-12-10 with Copilot CLI 1.0.124 and
 `@agentclientprotocol/claude-agent-acp@latest`.
 
@@ -9,7 +9,7 @@ fixed. Done on 2026-12-10 with Copilot CLI 1.0.124 and
 
 - **Stored transcripts**: copies of the prod and dev `history.db` (the app
   keeps them in `~/.config/ai-leash/`, not `~/.local/share/…`, which only
-  holds webview data). Prod has 125 Claude Code and 24 Copilot chats; dev
+  holds webview data). Prod has 125 Claude Code and 24 Copilot threads; dev
   has 32 and 14. Only copies in `/tmp` were queried.
 - **Raw ACP traffic**: a small JSON-RPC probe running `copilot --acp` and
   `claude-agent-acp` in scratch folders, logging every message.
@@ -47,7 +47,7 @@ Info: ~/…/src/lib/newThreadHints.tsInfo: ~/…/src/lib/newThreadHints.test.ts
 Info: ~/…/src/ui/json-viewer.tsxNow wiring in the …
 ```
 
-Prod has 22 such rows (13 in chats still on Copilot, 9 in chats later
+Prod has 22 such rows (13 in threads still on Copilot, 9 in threads later
 switched to Claude Code). Because a sub-agent's result and the board's
 turn-end update quote the *last assistant row*, an `Info:` row could become
 the quoted reply.
@@ -145,16 +145,16 @@ All of these follow protocol rules, with nothing keyed on the agent's name
    status rows (they used to be dropped). Running calls are forgotten on
    each new prompt, so a cancelled turn can't affect the next one.
 2. **`messageId` boundaries**: a new `messageId` starts a new message row,
-   and live as well (`chat://{id}/message_break`).
+   and live as well (`thread://{id}/message_break`).
 3. **`rawOutput` fallback**: a call that finishes without `content` shows
    its `rawOutput` (a string, or an object's `content`/`message`/`output`,
    else JSON). A failed call reads `rawOutput` first and is marked `Error:`.
 4. **Tool titles**: `tool_call_update.title` renames the call live
-   (`chat://{id}/tool_call_title`) and in the DB (`db::update_tool_call`).
-5. **Wrap-up rule**: every chat's guidance, and the first-prompt block,
+   (`thread://{id}/tool_call_title`) and in the DB (`db::update_tool_call`).
+5. **Wrap-up rule**: every thread's guidance, and the first-prompt block,
    now says: "End a turn that did work with a short summary: what you did
    and what's left." To keep the worst-case bridge instructions under 3,000
-   characters, the project chat no longer gets the generic board rule (its
+   characters, the project thread no longer gets the generic board rule (its
    own section already says to plan with `create_tasks`), and a few rules
    were tightened.
 
@@ -205,7 +205,7 @@ ACP output. Below, the scenarios above are compared on both sides.
 | 4. Message boundaries | `messageId` on reply chunks only | `messageId` on every reply and thought chunk. v2 also sends `user_message` with the SDK's user message id | Fixture-verified |
 | 5. `Task completion` tool row | A bare tool call that `is_turn_end_marker` drops | `task_complete` never becomes a tool call | Fixture-verified against a synthetic stream in the probe's shape (`task_complete` was seen in plan-mode and cancel probe runs). Needs a live autopilot run |
 | Cancel | Status line "Operation cancelled by user" | `abort()`. A pending permission is settled. Calls still open close as `cancelled`. The idle state reports `stopReason: cancelled`, and the next turn runs normally | Fixture-verified (`abort-mid-tool`, `abort-pending-permission`) |
-| Permissions | Copilot's own option ids | Our ids: allow-once / allow-always / reject-once. Allow-always is offered only when the SDK can remember the approval, and its label names the scope ("Always allow `rm` in this chat") | Fixture-verified (`shell-*`, `assisted`) |
+| Permissions | Copilot's own option ids | Our ids: allow-once / allow-always / reject-once. Allow-always is offered only when the SDK can remember the approval, and its label names the scope ("Always allow `rm` in this thread") | Fixture-verified (`shell-*`, `assisted`) |
 | Auto-review | n/a | `assisted` mode. We approve when the judge returns `approve` and ask the user otherwise, with the judge's rationale in the description | Approve path fixture-verified. The ask path is tested with the recommendation edited in the fixture; a real non-`approve` judgement needs a live run |
 | Token usage | none | Measured per-call tokens go on the idle `state_update.usage` and the `_sh.pgd.ai-leash/ledger` notification. The premium-request multiplier is typed as `billing`, never as `usage_update.cost` | Fixture-verified |
 | Model errors | — | `session.error` → error notice + idle `stopReason: error` | Fixture-verified (`model-error`) |
@@ -240,7 +240,7 @@ adapter. "Fixture" means a Vitest replay in `packages/acp-copilot/test`
 | --- | --- | --- | --- |
 | Model picker | `model` option after `session/new` (v1) | `model` from `listModels()` before any session (`session/options`), disabled models left out, premium multiplier added from the selection policy after a turn | Fixture (`models.json`, recorded) |
 | Effort picker | `reasoning_effort` option | `effort` per model; a model whose levels the catalog doesn't list is `unknown` (no picker, picks refused) and one without effort is `unavailable`, kept apart in our `config/preview` | Fixture |
-| Modes | Agent / Plan / Autopilot as the `mode` option | The `mode` picker is the permission level (Ask first / Auto-review / Full access, decision Q9). Copilot's Agent / Plan are a second `mode`-category option, `agent-mode`; Autopilot only with `--autopilot=on` | Fixture (synthetic `session.mode_changed`). **Gap in the desktop**: it shows only the first `mode` option, so Plan can't be picked from the chat bar yet |
+| Modes | Agent / Plan / Autopilot as the `mode` option | The `mode` picker is the permission level (Ask first / Auto-review / Full access, decision Q9). Copilot's Agent / Plan are a second `mode`-category option, `agent-mode`; Autopilot only with `--autopilot=on` | Fixture (synthetic `session.mode_changed`). **Gap in the desktop**: it shows only the first `mode` option, so Plan can't be picked from the thread bar yet |
 | Permissions | Copilot's option ids; allow-always | Our ids; allow-always only when the SDK can remember it, labelled with its scope | Fixture (`shell-*`, `assisted`) |
 | Denied permission | Turn ends cancelled, plus an "Operation cancelled by user" line | Turn ends `cancelled` with the call closed once as "Rejected"; the `cancellation` info is dropped by category | Fixture |
 | Questions | (none seen over ACP) | `ask_user` → `elicitation/create` form, which the desktop advertises and shows; dismissed for clients without forms | Fixture (`elicitation.json`, recorded) |
@@ -256,12 +256,12 @@ adapter. "Fixture" means a Vitest replay in `packages/acp-copilot/test`
 | Usage / context | `usage_update` | `usage_update` (context), idle-state token usage, `_sh.pgd.ai-leash/ledger` per model call | Fixture |
 | Compaction | (none seen) | `session.compaction_*` → compaction entries | Fixture (synthetic) |
 | Notices | `Info:` text chunks | `notice` with `infoType` in `_meta["sh.pgd.ai-leash"]`; hidden: `search_subagent_exploration_guidance`, `cancellation`, and any ephemeral info outside the documented user-facing categories (the created-file path) | Fixture |
-| Chat context and AGENTS.md | First-prompt block; Copilot loads AGENTS.md itself | The standard `systemPrompt` setup field (guidance plus AGENTS.md) on every new and resumed session, with `skipCustomInstructions` so they aren't loaded twice; no first-prompt block | Rust test + fixture |
-| Slash commands | `available_commands_update` (`/add-dir`, …) | `available_commands_update` from `rpc.commands.list` (34 built-ins on runtime 1.0.128; skills and client commands when registered, re-read on `commands.changed`), minus 13 that take over AI Leash's permission level, model picker, memory, autopilot setting, folder or chat name, or schedule turns the chat wouldn't show (`EXCLUDED_COMMANDS`, each with its reason). A prompt that is a command runs with `rpc.commands.invoke` (`send()` never runs one: a `/list-dirs` prompt went to the model, probed). Each of the eight result kinds is carried out: `text` as the reply, `agent-prompt` as a turn with its `displayPrompt` and mode, `completed` / `set-plan-model` as their message, `select-subcommand` as the choices to send, `set-model` through the model option, `show-dialog` / `add-timeline-entry` as a notice saying what Copilot wanted | Fixture (`commands.json`: the recorded list and 24 invokes, kinds `text`, `agent-prompt`, `completed`, `select-subcommand`; the other four synthetic in the SDK's typed shapes, since only excluded commands such as `/model` return them) |
+| Thread context and AGENTS.md | First-prompt block; Copilot loads AGENTS.md itself | The standard `systemPrompt` setup field (guidance plus AGENTS.md) on every new and resumed session, with `skipCustomInstructions` so they aren't loaded twice; no first-prompt block | Rust test + fixture |
+| Slash commands | `available_commands_update` (`/add-dir`, …) | `available_commands_update` from `rpc.commands.list` (34 built-ins on runtime 1.0.128; skills and client commands when registered, re-read on `commands.changed`), minus 13 that take over AI Leash's permission level, model picker, memory, autopilot setting, folder or thread name, or schedule turns the thread wouldn't show (`EXCLUDED_COMMANDS`, each with its reason). A prompt that is a command runs with `rpc.commands.invoke` (`send()` never runs one: a `/list-dirs` prompt went to the model, probed). Each of the eight result kinds is carried out: `text` as the reply, `agent-prompt` as a turn with its `displayPrompt` and mode, `completed` / `set-plan-model` as their message, `select-subcommand` as the choices to send, `set-model` through the model option, `show-dialog` / `add-timeline-entry` as a notice saying what Copilot wanted | Fixture (`commands.json`: the recorded list and 24 invokes, kinds `text`, `agent-prompt`, `completed`, `select-subcommand`; the other four synthetic in the SDK's typed shapes, since only excluded commands such as `/model` return them) |
 
 **Gaps, by what closes them:**
 
-- **Plan mode in the chat bar.** The adapter offers it; the desktop needs
+- **Plan mode in the thread bar.** The adapter offers it; the desktop needs
   a picker for a second `mode` option (a UI change, so a layout decision).
 - **Sub-agent detail.** The adapter sends each sub-agent's work on its own
   child session; the desktop drops updates for sessions other than its own.

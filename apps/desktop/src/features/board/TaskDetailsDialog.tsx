@@ -22,16 +22,16 @@ import { ExternalLink, Pencil, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import MetaText from "@/ui/MetaText";
 import { STATUS_LABELS } from "../../data/board";
-import { useConversation } from "../../data/conversations";
 import { qk } from "../../data/keys";
+import { useThreadSummary } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
 import { taskLabel } from "../../lib/taskLabel";
 import {
   api,
-  type ConversationSummary,
   type Epic,
   type Task,
   type TaskPatch,
+  type ThreadSummary,
 } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import Markdown from "../../ui/Markdown";
@@ -49,25 +49,25 @@ import {
 } from "./taskModal";
 import { useElapsed } from "./useElapsed";
 
-// The last thing its chat's agent said, re-read whenever a turn ends.
-function useLastReply(conversationId: string | null, isWorking: boolean) {
+// The last thing its thread's agent said, re-read whenever a turn ends.
+function useLastReply(threadId: string | null, isWorking: boolean) {
   const query = useQuery({
-    queryKey: qk.taskLastReply(conversationId ?? ""),
+    queryKey: qk.taskLastReply(threadId ?? ""),
     queryFn: async () => {
-      const history = await api.loadConversationHistory(conversationId ?? "");
+      const history = await api.loadThreadHistory(threadId ?? "");
       for (let i = history.length - 1; i >= 0; i--) {
         const m = history[i];
         if (m.role === "assistant" && m.content.trim()) return m;
       }
       return null;
     },
-    enabled: conversationId !== null,
+    enabled: threadId !== null,
     staleTime: 0,
   });
   const { refetch } = query;
   // biome-ignore lint/correctness/useExhaustiveDependencies: refetch on each turn's end
   useEffect(() => {
-    if (conversationId && !isWorking) void refetch();
+    if (threadId && !isWorking) void refetch();
   }, [isWorking]);
   return query.data ?? null;
 }
@@ -81,24 +81,24 @@ function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
   );
 }
 
-// "Its chat": Start (not started), or the chat's live state — a pulsing
-// dot and elapsed time while it works, Stop, Open chat — and its last reply.
-function ChatState({
+// "Its thread": Start (not started), or the thread's live state — a pulsing
+// dot and elapsed time while it works, Stop, Open thread — and its last reply.
+function ThreadState({
   task,
-  conversation,
+  thread,
   sharedCheckout,
   isStarting,
   onStart,
-  onOpenChat,
+  onOpenThread,
 }: {
   task: Task;
-  conversation: ConversationSummary | undefined;
+  thread: ThreadSummary | undefined;
   sharedCheckout: boolean;
   isStarting: boolean;
   onStart: () => void;
-  onOpenChat: () => void;
+  onOpenThread: () => void;
 }) {
-  const id = task.conversationId;
+  const id = task.threadId;
   const { active, startedAtMs } = useGenerating(id ?? "");
   const lastReply = useLastReply(id, active);
 
@@ -113,10 +113,10 @@ function ChatState({
               <Text>Not started</Text>
               <Text type="supporting" color="secondary">
                 {!canStart
-                  ? "It was finished without a chat."
+                  ? "It was finished without a thread."
                   : sharedCheckout
-                    ? "Starting opens its chat in the project's checkout."
-                    : `Starting creates a worktree on a new task/${task.number}-… branch and opens its chat.`}
+                    ? "Starting opens its thread in the project's checkout."
+                    : `Starting creates a worktree on a new task/${task.number}-… branch and opens its thread.`}
               </Text>
             </VStack>
           </StackItem>
@@ -156,11 +156,11 @@ function ChatState({
               ) : (
                 <Text>{active ? "Working" : "Idle"}</Text>
               )}
-              {conversation && (
+              {thread && (
                 <Text type="supporting" color="secondary">
-                  {conversation.title ?? taskLabel(task.number)} · last active{" "}
+                  {thread.title ?? taskLabel(task.number)} · last active{" "}
                   <Timestamp
-                    value={conversation.updatedAt}
+                    value={thread.updatedAt}
                     format="relative"
                     isLive
                   />
@@ -168,7 +168,7 @@ function ChatState({
               )}
             </VStack>
           </StackItem>
-          {/* The buttons keep their width; a long chat title wraps. */}
+          {/* The buttons keep their width; a long thread title wraps. */}
           <StackItem>
             <HStack gap={3} vAlign="center">
               {active && (
@@ -180,9 +180,9 @@ function ChatState({
               )}
               <Button
                 variant="primary"
-                label="Open chat"
+                label="Open thread"
                 icon={<Icon icon={ExternalLink} size="sm" />}
-                onClick={onOpenChat}
+                onClick={onOpenThread}
               />
             </HStack>
           </StackItem>
@@ -361,7 +361,7 @@ function DescriptionField({
 
 // Task details: opens on a card click (or its ⋯ > Open). Fields save as
 // they change, so there's no Save. The agent settings stay editable until
-// the task starts; after that the rail shows what its chat runs with.
+// the task starts; after that the rail shows what its thread runs with.
 export default function TaskDetailsDialog({
   task,
   onClose,
@@ -380,8 +380,8 @@ export default function TaskDetailsDialog({
   // see `useFinishTask`.
   onFinish: (task: Task) => Promise<void>;
 }) {
-  const openConversation = useAppStore((s) => s.openConversation);
-  const conversation = useConversation(task?.conversationId);
+  const openThread = useAppStore((s) => s.openThread);
+  const thread = useThreadSummary(task?.threadId);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -398,7 +398,7 @@ export default function TaskDetailsDialog({
   }, [taskId]);
 
   if (!task) return null;
-  const isStarted = task.conversationId !== null;
+  const isStarted = task.threadId !== null;
 
   const save = (patch: TaskPatch) => {
     setError(null);
@@ -426,10 +426,10 @@ export default function TaskDetailsDialog({
     setStarting(false);
   }
 
-  function openChat() {
-    if (!task?.conversationId) return;
+  function showThread() {
+    if (!task?.threadId) return;
     onClose();
-    void openConversation(task.conversationId);
+    void openThread(task.threadId);
   }
 
   async function remove() {
@@ -459,8 +459,8 @@ export default function TaskDetailsDialog({
             label="Task actions"
             alignment="end"
             items={[
-              ...(task.conversationId
-                ? [{ label: "Open its chat", onClick: openChat }]
+              ...(task.threadId
+                ? [{ label: "Open its thread", onClick: showThread }]
                 : []),
               ...(task.status !== "done"
                 ? [
@@ -510,23 +510,23 @@ export default function TaskDetailsDialog({
               onSave={(description) => save({ description })}
               onDirtyChange={setDescriptionDirty}
             />
-            <ModalSection title="Its chat">
-              <ChatState
+            <ModalSection title="Its thread">
+              <ThreadState
                 task={task}
-                conversation={conversation}
+                thread={thread}
                 sharedCheckout={sharedCheckout}
                 isStarting={starting}
                 onStart={start}
-                onOpenChat={openChat}
+                onOpenThread={showThread}
               />
             </ModalSection>
           </>
         }
         rail={
           <>
-            <ModalSection title="Task chat">
+            <ModalSection title="Task thread">
               {isStarted ? (
-                <AgentSummary conversation={conversation} />
+                <AgentSummary thread={thread} />
               ) : (
                 <>
                   <AgentFields
@@ -536,13 +536,14 @@ export default function TaskDetailsDialog({
                     inheritLabel="Settings default"
                   />
                   <Text type="supporting" color="secondary">
-                    Unset values use Settings &gt; Chat &gt; Task chat defaults.
+                    Unset values use Settings &gt; Threads &gt; Task thread
+                    defaults.
                   </Text>
                 </>
               )}
             </ModalSection>
             <CheckoutSection
-              conversation={conversation}
+              thread={thread}
               isStarted={isStarted}
               projectRoot={projectRoot}
               sharedCheckout={sharedCheckout}
@@ -597,7 +598,7 @@ export default function TaskDetailsDialog({
         isOpen={confirmDelete}
         onOpenChange={(open) => !open && !deleting && setConfirmDelete(false)}
         title={`Delete ${taskLabel(task.number)}?`}
-        description={`“${task.title}” is removed from the board. Its chat, worktree and branch stay.`}
+        description={`“${task.title}” is removed from the board. Its thread, worktree and branch stay.`}
         actionLabel="Delete task"
         isActionLoading={deleting}
         onAction={remove}

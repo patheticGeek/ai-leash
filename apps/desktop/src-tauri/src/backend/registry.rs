@@ -1,5 +1,5 @@
 //! Every configured backend — Ollama connections, OpenAI-compatible APIs and
-//! ACP agents — and which one a new conversation starts on. Owned here and
+//! ACP agents — and which one a new thread starts on. Owned here and
 //! persisted to `backends.json` (`paths::versioned_file`); the frontend reads
 //! it with `get_backends`, changes it only through the commands below, and
 //! hears about every change on `backends://changed` (payload: the whole
@@ -22,10 +22,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendConfig {
-    /// Stable across label edits; conversations reference it.
+    /// Stable across label edits; threads reference it.
     pub id: String,
     pub label: String,
-    /// Switched off in Settings > Agents: kept, but hidden from the chat bar
+    /// Switched off in Settings > Agents: kept, but hidden from the thread toolbar
     /// and never contacted.
     #[serde(default = "enabled_by_default")]
     pub enabled: bool,
@@ -98,8 +98,8 @@ pub enum BackendKind {
     Ollama {
         /// e.g. "localhost:11434", no scheme; empty means the default.
         host: String,
-        /// The model last used on it — what a new conversation, and an ACP
-        /// conversation's native sub-agents, start with.
+        /// The model last used on it — what a new thread, and an ACP
+        /// thread's native sub-agents, start with.
         #[serde(default)]
         model: String,
     },
@@ -170,7 +170,7 @@ impl BackendConfig {
 #[serde(rename_all = "camelCase")]
 pub struct Registry {
     pub backends: Vec<BackendConfig>,
-    /// Where a brand-new conversation starts. Always an enabled backend's id
+    /// Where a brand-new thread starts. Always an enabled backend's id
     /// when one exists (see `reconciled`).
     pub default_backend_id: String,
     /// One-time changes already made to this file (`migrate`), so each runs
@@ -203,7 +203,7 @@ impl Registry {
         self.backends.iter().find(|b| b.id == id)
     }
 
-    /// Whether `b` can answer a chat: turned on, and (a built-in) installed.
+    /// Whether `b` can answer a thread: turned on, and (a built-in) installed.
     pub fn usable(&self, b: &BackendConfig) -> bool {
         b.enabled && !self.unavailable.contains_key(&b.id)
     }
@@ -259,7 +259,7 @@ impl Registry {
         self
     }
 
-    /// The backend new conversations start on: the chosen default while it
+    /// The backend new threads start on: the chosen default while it
     /// can run, else the first usable one. The frontend's
     /// `defaultBackendId` mirrors it.
     fn effective_default(&self) -> Option<&BackendConfig> {
@@ -268,7 +268,7 @@ impl Registry {
             .or_else(|| self.first_usable())
     }
 
-    /// The backend a conversation starts on when nothing picks one, with the
+    /// The backend a thread starts on when nothing picks one, with the
     /// model last used on it ("" for an ACP agent: its own default).
     pub fn default_selection(&self) -> (String, String) {
         match self.effective_default() {
@@ -283,7 +283,7 @@ impl Registry {
         self.get(id).is_some_and(BackendConfig::is_native)
     }
 
-    /// What an ACP conversation's sub-agents run on when `spawn_sub_agent`
+    /// What an ACP thread's sub-agents run on when `spawn_sub_agent`
     /// names no agent: the default backend if it's native, else the first
     /// enabled native one, with the model last used on it.
     pub fn default_native(&self) -> NativeBackend {
@@ -407,7 +407,7 @@ impl Registry {
 
     /// One-time changes to a saved registry. Returns the launch commands a
     /// backend moved between (`from`, `to`), so the caller can carry each
-    /// chat's stored agent session over.
+    /// thread's stored agent session over.
     ///
     /// Each built-in agent's saved preset moves to the adapter shipped in
     /// the app (`BuiltinAgent::adapter_command`) when it ran the adapter
@@ -454,10 +454,10 @@ impl Registry {
 
 /// Runs `Registry::migrate` on a saved registry at startup. A first launch
 /// (no `backends.json` yet) has nothing to migrate and must not create the
-/// file, which would stop the one-time localStorage import. Each chat's
+/// file, which would stop the one-time localStorage import. Each thread's
 /// stored agent session is copied to the new command, so it tries to resume
 /// the same agent session (the adapter and the vendor's own ACP server
-/// share the vendor's session store); if that fails the chat starts a new
+/// share the vendor's session store); if that fails the thread starts a new
 /// one, as for any session the agent no longer knows.
 pub fn migrate_saved_registry(app: &AppHandle) {
     if !registry_path().exists() {
@@ -615,8 +615,8 @@ fn update(
 }
 
 /// Looks `id` up and builds the `Backend` that answers with it. `model` and
-/// `effort` are the conversation's own choice; an ACP agent picks its model
-/// over the live connection instead (`set_session_model`).
+/// `effort` are the thread's own choice; an ACP agent picks its model
+/// over the live connection instead (`set_thread_model`).
 pub fn resolve(
     state: &AppState,
     id: &str,
@@ -626,18 +626,18 @@ pub fn resolve(
 ) -> Result<Arc<dyn Backend>, String> {
     let registry = state.backends.lock().unwrap();
     let config = registry.get(id).ok_or_else(|| {
-        "This agent was deleted in Settings > Agents. Pick another one from the chat bar."
+        "This agent was deleted in Settings > Agents. Pick another one from the thread toolbar."
             .to_string()
     })?;
     if !config.enabled {
         return Err(format!(
-            "{} is turned off in Settings > Agents. Turn it back on, or pick another agent from the chat bar.",
+            "{} is turned off in Settings > Agents. Turn it back on, or pick another agent from the thread toolbar.",
             config.label
         ));
     }
     if let Some(hint) = registry.unavailable.get(id) {
         return Err(format!(
-            "{} can't run on this computer. {hint} Or pick another agent from the chat bar.",
+            "{} can't run on this computer. {hint} Or pick another agent from the thread toolbar.",
             config.label
         ));
     }
@@ -668,11 +668,11 @@ fn provider_for(state: &AppState, id: &str) -> Result<ProviderConfig, String> {
         .unwrap()
         .get(id)
         .and_then(BackendConfig::provider)
-        .ok_or_else(|| format!("no native backend with id {id:?}"))
+        .ok_or_else(|| format!("no native agent with id {id:?}"))
 }
 
 /// Records `model` as the one last used on native backend `id`, so a new
-/// conversation (and an ACP conversation's native sub-agents) start with it.
+/// thread (and an ACP thread's native sub-agents) start with it.
 /// Only writes when it changed.
 pub fn remember_model(app: &AppHandle, id: &str, model: &str) {
     if model.is_empty() {
@@ -729,7 +729,7 @@ pub fn get_backends(state: State<'_, AppState>) -> BackendsSnapshot {
 #[tauri::command]
 pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryView, String> {
     if registry_path().exists() {
-        return Err("backends were already imported".into());
+        return Err("agents were already imported".into());
     }
     for backend in &registry.backends {
         backend.native_settings.validate()?;
@@ -790,7 +790,7 @@ pub fn delete_backend(app: AppHandle, id: String) -> Result<RegistryView, String
 pub fn set_default_backend(app: AppHandle, id: String) -> Result<RegistryView, String> {
     update(&app, |r| {
         if !r.get(&id).is_some_and(|b| r.usable(b)) {
-            return Err(format!("no usable backend with id {id:?}"));
+            return Err(format!("no usable agent with id {id:?}"));
         }
         r.default_backend_id = id;
         Ok(())

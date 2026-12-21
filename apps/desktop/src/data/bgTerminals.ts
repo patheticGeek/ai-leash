@@ -6,7 +6,7 @@ import { qk } from "./keys";
 
 const NONE: BgTerminalSummary[] = [];
 
-// The background terminals agents started in `ownerId`'s chat (its
+// The background terminals agents started in `ownerId`'s thread (its
 // sub-agents' too), newest first — the running banner above the
 // composer and each terminal's output tab read this. Kept live by
 // `useBgTerminalsListener` (mounted once in `App.tsx`).
@@ -35,24 +35,24 @@ export function useBgTerminals(ownerId: string | null): BgTerminalSummary[] {
 }
 
 // `bg-terminal://changed` names the owner whose list changed (a terminal
-// started, ended, was stopped or removed); clearing or deleting a chat ends
+// started, ended, was stopped or removed); clearing or deleting a thread ends
 // and forgets its terminals.
 export function useBgTerminalsListener() {
-  useTauriEvent<{ ownerId: string; sessionId: string; terminalId: string }>(
+  useTauriEvent<{ ownerId: string; threadId: string; terminalId: string }>(
     "bg-terminal://changed",
     (payload) => {
       void queryClient.invalidateQueries({
         queryKey: qk.bgTerminals(payload.ownerId),
       });
-      void queryClient.invalidateQueries({ queryKey: qk.runningUnderChats });
+      void queryClient.invalidateQueries({ queryKey: qk.runningUnderThreads });
     },
   );
-  useTauriEvent<{ conversationId: string; reason: string }>(
-    "conversation://changed",
+  useTauriEvent<{ threadId: string; reason: string }>(
+    "thread://changed",
     (payload) => {
       if (payload.reason !== "cleared" && payload.reason !== "deleted") return;
       void queryClient.invalidateQueries({
-        queryKey: qk.bgTerminals(payload.conversationId),
+        queryKey: qk.bgTerminals(payload.threadId),
       });
     },
   );

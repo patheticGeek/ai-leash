@@ -1,4 +1,4 @@
-//! Attachments (#73): images and files the user adds to a chat message from
+//! Attachments (#73): images and files the user adds to a thread message from
 //! the composer (pasted, dropped from the OS, or picked in the native file
 //! dialog), from anywhere on disk — the route for what `@path` mentions
 //! (`crate::mentions`, inside the checkout only) can't reach.
@@ -10,7 +10,7 @@
 //! attachment is a directory `<attachments>/<id>/` holding the copy and a
 //! `meta.json` with its `Attachment`; the message row stores the same
 //! `Attachment`s as JSON (`messages.attachments`). Unsent or orphaned ones
-//! (a chip removed before send, a deleted conversation) are swept by
+//! (a chip removed before send, a deleted thread) are swept by
 //! `collect_garbage` at startup.
 //!
 //! Three kinds (`AttachmentKind`), decided from the bytes, not the name:

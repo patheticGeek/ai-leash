@@ -22,7 +22,7 @@ pub(super) fn reads_setup_field(meta: Option<&v2::Meta>, field: &str) -> bool {
 /// - `systemPromptIncludes: ["projectInstructions"]`: the system prompt
 ///   already carries the project's instruction files, so the agent
 ///   shouldn't load its own copy;
-/// - `clientProvides`: tools the chat has from us that replace the agent's
+/// - `clientProvides`: tools the thread has from us that replace the agent's
 ///   own (`"subAgents"`, `"messaging"`), so the agent turns its own off;
 ///   offered both, the model sometimes picks the built-in one, whatever the
 ///   prompt says.

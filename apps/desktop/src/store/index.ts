@@ -1,14 +1,14 @@
 import { create } from "zustand";
-import { type ConversationSlice, conversationSlice } from "./conversationSlice";
 import { type DebugSlice, debugSlice } from "./debugSlice";
 import { type ElicitationSlice, elicitationSlice } from "./elicitationSlice";
+import { type NavPanelSlice, navPanelSlice } from "./navPanelSlice";
 import { type PanelSlice, panelSlice } from "./panelSlice";
 import { type PermissionSlice, permissionSlice } from "./permissionSlice";
 import { type ProjectSlice, projectSlice } from "./projectSlice";
 import { type ReviewSlice, reviewSlice } from "./reviewSlice";
 import { type SelectionSlice, selectionSlice } from "./selectionSlice";
-import { type SidebarSlice, sidebarSlice } from "./sidebarSlice";
 import { type SubAgentSlice, subAgentSlice } from "./subAgentSlice";
+import { type ThreadSlice, threadSlice } from "./threadSlice";
 
 export type AppStore = ProjectSlice &
   SelectionSlice &
@@ -16,9 +16,9 @@ export type AppStore = ProjectSlice &
   ElicitationSlice &
   SubAgentSlice &
   PanelSlice &
-  ConversationSlice &
+  ThreadSlice &
   DebugSlice &
-  SidebarSlice &
+  NavPanelSlice &
   ReviewSlice;
 
 export const useAppStore = create<AppStore>()((...a) => ({
@@ -28,18 +28,17 @@ export const useAppStore = create<AppStore>()((...a) => ({
   ...elicitationSlice(...a),
   ...subAgentSlice(...a),
   ...panelSlice(...a),
-  ...conversationSlice(...a),
+  ...threadSlice(...a),
   ...debugSlice(...a),
-  ...sidebarSlice(...a),
+  ...navPanelSlice(...a),
   ...reviewSlice(...a),
 }));
 
-export type { ConversationSummary } from "./conversationSlice";
 export type { AcpDebugEvent } from "./debugSlice";
 export { debugEventLog, debugEventsSnapshot } from "./debugSlice";
 export {
-  elicitationForSession,
-  elicitationsForSession,
+  elicitationForThread,
+  elicitationsForThread,
 } from "./elicitationSlice";
 export type {
   PanelTabKind,
@@ -52,15 +51,16 @@ export { tabTitle } from "./panelSlice";
 export type { PermissionMode } from "./permissionSlice";
 export {
   isPermissionMode,
-  permissionForSession,
-  permissionsForSession,
+  permissionForThread,
+  permissionsForThread,
   planRequestFor,
-  promptPermissionsForSession,
+  promptPermissionsForThread,
 } from "./permissionSlice";
 // Re-exported so every existing `from "../store"` (or `from "./store"`)
 // import site keeps working unchanged — this module is the same public API
 // `src/store.ts` used to export directly, just backed by slices now.
 export type { RecentProject } from "./projectSlice";
 export { reviewCommentsFor } from "./reviewSlice";
-export type { ConversationBackendSelection } from "./selectionSlice";
-export type { SubAgentTask } from "./subAgentSlice";
+export type { ThreadBackendSelection } from "./selectionSlice";
+export type { SubAgentJob } from "./subAgentSlice";
+export type { ThreadSummary } from "./threadSlice";

@@ -31,7 +31,7 @@ import {
 import { type ReactNode, useRef, useState, type WheelEvent } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
-import { useReferenceChat } from "@/features/chat/hooks/useReferenceChat";
+import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
 import {
@@ -44,10 +44,10 @@ import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
-import { bgTerminalState } from "../sidebar/tabs/bgTerminalState";
+import { bgTerminalState } from "../side-panel/tabs/bgTerminalState";
 import TopBand from "./TopBand";
-import { tabChatId } from "./tabChat";
 import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
+import { tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";
 
 // The highlight sits mid-image and the image is 3x the text's width, so at
@@ -93,7 +93,7 @@ const styles = stylex.create({
   },
 });
 
-// Only the Agent (or Board) tab and a project's chat tab can't be closed;
+// Only the Agent (or Board) tab and a project's thread tab can't be closed;
 // the others reopen from the side panel's + picker.
 const isClosable = (tab: WorkspaceTab) => !isPinnedTab(tab);
 
@@ -152,8 +152,8 @@ function TerminalTabIcon({ tabId }: { tabId: string }) {
 // A background terminal's output tab: its kind's icon in the terminal's
 // status colour (`bgTerminalState`), never a control.
 function BgTerminalTabIcon({ terminalId }: { terminalId: string }) {
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const terminal = useBgTerminals(activeSessionId).find(
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
+  const terminal = useBgTerminals(activeThreadId).find(
     (t) => t.id === terminalId,
   );
   const tone = terminal ? bgTerminalState(terminal).tone : "neutral";
@@ -167,10 +167,10 @@ function BgTerminalTabIcon({ terminalId }: { terminalId: string }) {
 }
 
 // The Plan tab's icon: amber while the plan waits on your approval, the
-// colour the sidebar row and the transcript's Plan row use for it.
+// colour the nav panel row and the transcript's Plan row use for it.
 function PlanTabIcon() {
   const waiting = useAppStore(
-    (s) => planRequestFor(s, s.activeSessionId) !== null,
+    (s) => planRequestFor(s, s.activeThreadId) !== null,
   );
   return (
     <Icon
@@ -217,13 +217,15 @@ function StripTab({
   const { isDragging, ref: sortableRef, ...sortable } = useSortableTab(tab.id);
   const setRenamingTabId = useAppStore((s) => s.setRenamingTabId);
   const renameTab = useAppStore((s) => s.renameTab);
-  // A chat tab's chat, for its "Reference in chat".
-  const chatId = useAppStore((s) => tabChatId(tab, s.activeSessionId, isBoard));
-  const referenceChat = useReferenceChat();
+  // A thread tab's thread, for its "Mention in thread".
+  const threadId = useAppStore((s) =>
+    tabThreadId(tab, s.activeThreadId, isBoard),
+  );
+  const mentionThread = useMentionThread();
   const title = tabTitle(tab, isBoard);
-  // A side chat's own turn (its session isn't the strip's).
+  // A side thread's own turn (its thread isn't the strip's).
   const sideRunning = useGenerating(
-    tab.kind === "sidechat" ? (tab.sideSessionId ?? "") : "",
+    tab.kind === "sidethread" ? (tab.sideThreadId ?? "") : "",
   ).active;
   const shining = isShining || (sideRunning && !isSelected);
   const closeLabel = `Close ${title}`;
@@ -324,10 +326,10 @@ function StripTab({
   ) : (
     strip
   );
-  // A chat tab's menu has "Reference in chat" (its `@chat:` token into the
-  // message box used last, `useReferenceChat`), the menu path beside
+  // A thread tab's menu has "Mention in thread" (its `@thread:` token into the
+  // message box used last, `useMentionThread`), the menu path beside
   // dragging it onto a composer.
-  if (chatId) {
+  if (threadId) {
     return (
       <ContextMenu
         label={`${title} actions`}
@@ -336,9 +338,9 @@ function StripTab({
         triggerXstyle={styles.menuTrigger}
         items={[
           {
-            label: "Reference in chat",
+            label: "Mention in thread",
             icon: <AtSign size={14} />,
-            onClick: () => referenceChat(chatId),
+            onClick: () => mentionThread(threadId),
           },
         ]}
       >
@@ -389,7 +391,7 @@ function StripTab({
 // as one bar. Every tab kind can sit in either one, so each tab's
 // decorations (icon, running shine, sub-agent count, unsaved marker) follow
 // its kind, not the strip it's in. Tabs drag to reorder and between areas
-// (`TabDnd.tsx`). `startContent` leads the tabs (the sidebar's expand
+// (`TabDnd.tsx`). `startContent` leads the tabs (the nav panel's expand
 // toggle); `endContent` follows them at the band's end (the centre's
 // actions and panel toggle, the side panel's + and the window controls).
 export default function TabStrip({
@@ -418,20 +420,20 @@ export default function TabStrip({
   const { active } = useDndContext();
   const closeTab = useAppStore((s) => s.closeTab);
   const openFiles = useAppStore((s) => s.openFiles);
-  // Scoped to the active conversation — otherwise this would count another
-  // conversation's still-running sub-agents too, once more than one has
+  // Scoped to the active thread — otherwise this would count another
+  // thread's still-running sub-agents too, once more than one has
   // ever been loaded into memory this session.
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
-  // Backend-driven per-session activity — the primary tab is covered by the
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
+  // Backend-driven per-thread activity — the primary tab is covered by the
   // always-mounted `useGeneratingListener` (`App.tsx`), `useSubAgents`
   // covers sub-agent tabs (no `generating` event of its own; `status` is
-  // already tracked for the Sub Agents tab).
-  const primaryGenerating = useGenerating(activeSessionId ?? "").active;
-  // In a project's board view the primary tab is the Board, and the chat
-  // that runs is its project chat tab.
+  // already tracked for the Sub-agents tab).
+  const primaryGenerating = useGenerating(activeThreadId ?? "").active;
+  // In a project's board view the primary tab is the Board, and the thread
+  // that runs is its project thread tab.
   const isBoard = useIsBoardView();
 
-  const subAgentTasks = useSubAgents(activeSessionId);
+  const subAgentTasks = useSubAgents(activeThreadId);
   const runningSubAgents = subAgentTasks.filter(
     (t) => t.status === "running",
   ).length;
@@ -450,10 +452,10 @@ export default function TabStrip({
       >
         {tabs.map((tab) => {
           const running =
-            tab.kind === (isBoard ? "projectchat" : "primary")
+            tab.kind === (isBoard ? "projectthread" : "primary")
               ? primaryGenerating
               : tab.kind === "subagent" &&
-                subAgentTasks.find((t) => t.subSessionId === tab.subSessionId)
+                subAgentTasks.find((t) => t.subThreadId === tab.subThreadId)
                   ?.status === "running";
           const dirty =
             tab.kind === "file" &&

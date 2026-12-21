@@ -24,8 +24,8 @@ When you ask the agent to work on your project, it can:
 
 - Edit part of an existing file.
 - Create a new file or replace the contents of an existing file.
-- Update project or general notes that help it remember useful context in
-  future conversations.
+- Update project or global memory that helps it remember useful context in
+  future threads.
 - Create named Actions for commands you use regularly.
 
 Before a change is made, the app shows you what the agent wants to change,
@@ -36,7 +36,7 @@ before deciding whether to approve it.
 
 The agent can run a command in your project to inspect its output, perform a
 task, or check its work, with the `shell` tool. By default the command runs
-to completion and its output and exit code come back to the conversation;
+to completion and its output and exit code come back to the thread;
 it's stopped after two minutes unless the agent asks for longer (up to ten).
 
 For a command that keeps running or takes a while (a dev server, a test
@@ -56,7 +56,7 @@ The agent also has:
 - `write_terminal`: type into the command, such as an answer to a prompt.
   This asks for approval like a command does.
 - `stop_terminal`: stop it. Its output stays readable.
-- `list_terminals`: the chat's background terminals and their status.
+- `list_terminals`: the thread's background terminals and their status.
 
 Starting a command, in the foreground or the background, asks for approval
 at Ask first and Auto-review; reading, listing and stopping don't. An external agent's calls
@@ -65,8 +65,8 @@ already asked you, or didn't, as its own mode says (see [Why permission
 prompts appear](#why-permission-prompts-appear)).
 
 You can also create named Actions for recurring commands, such as starting a
-development server. The built-in agent needs your approval to create one
-(for an external agent, its own permission mode decides; see
+development server. The native agent needs your approval to create one
+(for an external agent, its own permission level decides; see
 [below](#why-permission-prompts-appear)). Once it exists, the agent can
 start, stop, and check that Action without asking you to approve the same
 predefined command every time.
@@ -81,89 +81,89 @@ results, and send a finished one a follow-up (`message_sub_agent`) to
 refine its work with the context it already has. Any actions those
 sub-agents want to take are still subject to the permission rules.
 
-For more about this, see [agent-chat.md](./agent-chat.md#sub-agents).
+For more about this, see [threads.md](./threads.md#sub-agents).
 
 ### Plan and track work on the board
 
 The agent can read and change the project's
 [board](./project-board.md): list tasks and epics, read a task, add tasks
 (several at once, creating any epic they name), change a task's fields or
-status, and (from the project chat) start a task. Ask it to "plan this as
+status, and (from the project thread) start a task. Ask it to "plan this as
 tasks" or "add a task for …" and the tasks show up on the board; it can also give each task the
-agent, model, thinking level and permission it should start with. In a task's own chat it can update
+agent, model, effort and permission it should start with. In a task's own thread it can update
 that task without naming it, and is asked to move it to Review when its
 work is done.
-Which of these tools it has depends on the chat: only the project chat
+Which of these tools it has depends on the thread: only the project thread
 gets `start_task`, and a sub-agent can only list and read tasks (see
 [Planning by chatting](./project-board.md#planning-by-chatting)). The
-built-in agent and external agents get the same set, and a call to one
-the chat wasn't given is refused with a message saying which chat can
-make it. A chat without a project (and its sub-agents and side chats) has
-no board, so it gets none of them; a call says the chat has no project and
+native agent and external agents get the same set, and a call to one
+the thread wasn't given is refused with a message saying which thread can
+make it. A thread without a project (and its sub-agents and side threads) has
+no board, so it gets none of them; a call says the thread has no project and
 points at `attach_to_project`. The same goes for the Actions tools and for
 `project`-scoped memory.
 
 These don't need an approval prompt: they change the board, not your
 files.
 
-### Message other chats
+### Message other threads
 
-Every chat but a sub-agent can message another with `send_message`: the
-project chat (`"project"`), a task's chat (`"Task 12"`), from a side chat
-the chat it was opened from (`"parent"`), or any chat in the same project
-by the handle or title `list_chats` shows. The other chat is woken to act
-on it. Nothing is forwarded between chats on their own, so an answer comes
-back only if the other chat sends one. A chat without a project gets these
-tools too, and reaches other chats without a project. See [Messaging
-between chats](./project-board.md#messaging-between-chats). Moving a task to Done removes its worktree, so the agent can only do
+Every thread but a sub-agent can message another with `send_message`: the
+project thread (`"project"`), a task's thread (`"Task 12"`), from a side thread
+its main thread (`"main"`, or `"parent"`), or any thread in the same project
+by the handle or title `list_threads` shows. The other thread is woken to act
+on it. Nothing is forwarded between threads on their own, so an answer comes
+back only if the other thread sends one. A thread without a project gets these
+tools too, and reaches other threads without a project. See [Messaging
+between threads](./project-board.md#messaging-between-threads). Moving a task to Done removes its worktree, so the agent can only do
 that when nothing would be lost; otherwise it's left for you.
 
-The same chats can read another chat with `read_chat`. It takes `chat`,
-which names a chat the same way `send_message`'s `to` does. It returns a
-header with the chat's title, kind (project, task, side or plain chat),
+The same threads can read another thread with `read_thread`. It takes `thread`,
+which names a thread the same way `send_message`'s `to` does. It returns a
+header with the thread's title, kind (project, task, side or plain thread),
 project, its task's number, title and status if it has one, and its last
 activity, plus a line saying when it's mid-turn and one telling the agent
-to link the chat in a reply as `@chat:<handle>`, which shows as a chip. Then comes the
+to mention the thread in a reply as `@thread:<handle>`, which shows as a chip. Then comes the
 transcript: your messages, the agent's, and messages and notes from other
-chats, with each tool call cut to one line (its name and a short summary
+threads, with each tool call cut to one line (its name and a short summary
 of its input). Tool outputs and thinking are left out, and so are the
 file contents a message's `@` mentions attached. It pages by transcript
 lines (`offset`, and `limit`, which defaults to 2,000) like
 `read_sub_agent`, and the header shows on every page. It reads the
-database, so the chat doesn't need to be open. Any chat a handle reaches
-can be read: you can already see every chat, and the agent only gets
-handles from `list_chats` or from a chat you point it at. It only reads,
+database, so the thread doesn't need to be open. Any thread a handle reaches
+can be read: you can already see every thread, and the agent only gets
+handles from `list_threads` or from a thread you point it at. It only reads,
 so it never needs approval. It reads a sub-agent too, by its handle or id
 (say, from a sub-agent tab you dragged into the message box): the header
-names it a sub-agent of the chat that spawned it, and says only that chat
+names it a sub-agent of the thread that spawned it, and says only that thread
 can message it, with `message_sub_agent`. `send_message` can't.
 
-### Check what its chat is right now
+### Check what its thread is right now
 
-Every chat, sub-agents included, has a `chat_info` tool that reads the
-chat's facts as they are now: its kind and project, for a task chat the
-task's number, title and status, and who started it (the project chat,
+Every thread, sub-agents included, has a `thread_info` tool that reads the
+thread's facts as they are now: its kind and project, for a task thread the
+task's number, title and status, and who started it (the project thread,
 which then expects a report, or you), plus whether it works in its own worktree or the
-main checkout (for a chat without a project: **Project: none**, working
+main checkout (for a thread without a project: **Project: none**, working
 in your home folder). It leaves out what the agent can find out itself: the
 branch name and worktree path (its working folder and `git branch`), and
-which agent and model it is. What the agent is told about its chat at the start (see [What
+which agent and model it is. What the agent is told about its thread at the start (see [What
 the agent is told about its
-chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)) can
+thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread)) can
 go stale over a long run or after a compaction, so the guidance tells it
-to re-check with this instead. The built-in agent answers it from the
-database (`tools/chat_info.rs`, loading a fresh `ChatContext`); an
+to re-check with this instead. The native agent answers it from the
+database (`tools/thread_info.rs`, loading a fresh `ThreadContext`); an
 external agent's MCP bridge relays it to the app over the same loopback
 connection as the board tools (`mcp_bridge::server`), since the context it
-was started with (`AI_LEASH_CHAT_CONTEXT`) is a snapshot from connect
+was started with (`AI_LEASH_THREAD_CONTEXT`) is a snapshot from connect
 time. It needs no approval.
 
-### Tie a chat to a project
+### Tie a thread to a project
 
-A chat that belongs to no project (see [Chats without a
-project](./ui-shell.md#chats-without-a-project)) has an `attach_to_project`
-tool, and no other chat does: not one already in a project, nor a
-projectless chat's sub-agents or side chats. Its guidance tells the agent
+A thread that belongs to no project (see [Threads without a
+project](./ui-shell.md#threads-without-a-project)) has an `attach_to_project`
+tool, and no other thread does: not one already in a project, nor a
+projectless thread's sub-agents or side threads. Its guidance tells the agent
 to offer it when the conversation turns to a project, and to use it when
 you agree. It takes one argument, `project`:
 
@@ -173,12 +173,12 @@ you agree. It takes one argument, `project`:
 - or the absolute path (`~` is your home folder) of a folder to add as a
   new project. It must exist, and can't be the home folder itself.
 
-Without `project` it lists the known projects. Attaching moves the chat,
-with its sub-agents and side chats, into the project and points its
+Without `project` it lists the known projects. Attaching moves the thread,
+with its sub-agents and side threads, into the project and points its
 checkout at the project folder, so AI Leash's own tools work there at once.
-The sidebar moves the chat under the project (adding the project if it
-wasn't listed), and if it's the chat on screen, its project becomes the
-open one. From the agent's next turn it's a normal chat in that project:
+The nav panel moves the thread under the project (adding the project if it
+wasn't listed), and if it's the thread on screen, its project becomes the
+open one. From the agent's next turn it's a normal thread in that project:
 the project's `AGENTS.md`, memory, skills, Actions and board.
 
 For an external agent the working folder changes from the next turn too:
@@ -193,58 +193,58 @@ switch, and the next message starts a fresh one.
 How it's built: `tools/attach_project.rs`. The native agent calls it
 through `tools::execute_tool`; an external agent's bridge relays it to the
 app (`mcp_bridge::server`), which answers it without needing a live ACP
-session. It updates the rows (`db::attach_conversation_to_project`) and
-`AppState::conversation_roots`, queues the reconnect
-(`chat::reconnect_after_turn`, run when `chat::set_generating` marks the
-turn done), and emits `conversation://attached` (and
-`conversation://changed`), which `conversationSlice.handleConversationAttached`
+session. It updates the rows (`db::attach_thread_to_project`) and
+`AppState::thread_roots`, queues the reconnect
+(`thread::reconnect_after_turn`, run when `thread::set_generating` marks the
+turn done), and emits `thread://attached` (and
+`thread://changed`), which `threadSlice.handleThreadAttached`
 handles. It needs no approval: it changes no files, and the guidance has
 the agent ask you first.
 
-### Read the main chat, from a side chat
+### Read the main thread, from a side thread
 
-A [side chat](./agent-chat.md#side-chats) gets two tools of its own, and
-no other chat does:
+A [side thread](./threads.md#side-threads) gets two tools of its own, and
+no other thread does:
 
-- `read_main_chat` reads the chat it was opened from as you see it
+- `read_main_thread` reads the thread it was opened from as you see it
   outside the "Worked for" sections: each turn's opening message (yours,
-  or a message or note from another chat) and the agent's final reply,
+  or a message or note from another thread) and the agent's final reply,
   with how much work the turn took (its tool calls and intermediate
   texts). The latest 10 turns by default (`limit`, up to 50), numbered
   from 1, oldest first; `before` pages back.
-- `read_main_chat_turn` lists what happened inside one turn's Worked for
+- `read_main_thread_turn` lists what happened inside one turn's Worked for
   section, in order: each tool call's name and a short summary of its
   input (a file path, a command, a pattern) and the agent's intermediate
   text.
 
 Neither returns tool outputs or thinking, and a turn still running is
 marked as such. Both read the database, not the screen
-(`tools/main_chat.rs`, `split_turns`): a turn starts at a user message or
+(`tools/main_thread.rs`, `split_turns`): a turn starts at a user message or
 a note, and its reply is the trailing run of agent text that closes it,
 the same split the transcript makes when it folds a finished turn. Long
 messages and replies are cut at 3,000 characters with a note of how much
-was left out. The built-in agent runs them directly; an external agent's
+was left out. The native agent runs them directly; an external agent's
 bridge relays them to the app, which answers them in-process. They need no
 approval.
 
 ### Show you a file
 
-The agent can open a file for you in the file viewer of its chat's side
+The agent can open a file for you in the file viewer of its thread's side
 panel with `open_file` (a path, and optionally a line). It's told to do this
 after writing or reworking a document you should review, such as a spec or a
 plan, so you can read it right there: Markdown opens in its rendered
 Preview (see [Preview Markdown](./editor.md#preview-markdown)), an image or
 PDF in its viewer (see [Images and PDFs](./editor.md#images-and-pdfs)); with
 a line, the file opens in Source with that line selected. A sub-agent's call opens
-the file in the panel of the chat that spawned it, and a call from a chat
-you aren't looking at adds the tab to that chat for when you go back to it.
+the file in the panel of the thread that spawned it, and a call from a thread
+you aren't looking at adds the tab to that thread for when you go back to it.
 
-The path must be a file inside the chat's own checkout (its worktree, for a
-task chat); anything outside it is refused, and so is a binary file the
+The path must be a file inside the thread's own checkout (its worktree, for a
+task thread); anything outside it is refused, and so is a binary file the
 panel can't show (anything but text, images and PDFs): the agent is told
 the file isn't supported, and nothing opens. It only shows the file, so it
-needs no approval. The built-in agent and external agents both have it: the
-tool resolves the path against the chat's checkout and emits an
+needs no approval. The native agent and external agents both have it: the
+tool resolves the path against the thread's checkout and emits an
 `agent://open_file` event that the app opens the tab from
 (`tools/open_file.rs`, `useAgentOpenFile`); an external agent's MCP bridge
 relays the call to the app like the board tools.
@@ -264,7 +264,7 @@ For more about skills and remembered context, see
 You don't need to tell the agent to use its tools. AI Leash tells the agent it
 is running inside a harness that shows its work in the UI, so it should use
 the harness's tools, which you can see and review, rather than doing things
-out of sight. Every conversation starts with built-in guidance about when to
+out of sight. Every thread starts with built-in guidance about when to
 reach for each one: look through the
 project before answering, run long-lived commands such as a development
 server as an Action instead of a one-off command, save lasting preferences to
@@ -274,27 +274,27 @@ a reply (a table, figures to compare) as a rich reply instead of a
 Markdown table while the rest stays Markdown, open a document it wrote for
 you to review with `open_file`, and end each turn that did work
 with a short summary of what it did and what's left. The longer how-tos —
-[rich replies](./agent-chat.md#rich-replies), [HTML
-previews](./agent-chat.md#html-previews), the board and Actions — are
+[rich replies](./threads.md#rich-replies), [HTML
+previews](./threads.md#html-previews), the board and Actions — are
 [built-in guides](./context-and-memory.md#built-in-guides) the agent reads
 with `read_guide` before using the feature; the guidance names each one. Before
-those rules it's told what its chat is for — a project chat, a task's chat,
-a sub-agent, a side chat or a plain chat (see [What the agent is told about its
-chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)). The built-in agent is also shown which Actions and skills already exist, so it can
+those rules it's told what its thread is for — a project thread, a task's thread,
+a sub-agent, a side thread or a plain thread (see [What the agent is told about its
+thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread)). The native agent is also shown which Actions and skills already exist, so it can
 reuse them without having to look them up first. Your own `AGENTS.md`
 instructions are added after this guidance, so they can refine or override it.
 
 External agents connected over ACP get the same guidance, from the same
 builder, for the AI Leash tools they can reach (`shell` and the background
 terminal tools, Actions, memory, sub-agents, the board, `read_guide`,
-`chat_info`, `open_file`, and in a side chat `read_main_chat` and
-`read_main_chat_turn`), with the same "This chat" section and guide
+`thread_info`, `open_file`, and in a side thread `read_main_thread` and
+`read_main_thread_turn`), with the same "This thread" section and guide
 pointers, when they connect, including a preference for those over their own
 built-in equivalents so the work shows up in the app: they're told to
 start anything long-running (a server, watcher, long build or test run)
 with `shell` and `background: true`, never their own shell's background
 mode, `&` or `nohup`. Short commands can still go through their own shell;
-those show as tool calls in the chat. The first message repeats the
+those show as tool calls in the thread. The first message repeats the
 background rule, since agents with a background mode of their own (Claude
 Code's Bash) follow their prompt more than the tool server's instructions. Instead of the
 lists, they're told how many Actions and skills exist and which tool lists
@@ -311,12 +311,12 @@ transcript. Whether an agent does so is its own choice; nothing is
 agent-specific. Neither Claude Code adapter (AI Leash's `acp-claude` or
 the community `claude-agent-acp`) does: Claude Code runs Bash itself and
 only reports its output, so for Claude the instructions above are what
-keeps background commands in AI Leash's terminals.
+keeps background terminals in AI Leash's terminals.
 
 ## Why permission prompts appear
 
 Some actions can change files, alter project settings, or execute commands.
-Those actions may have consequences beyond the current conversation, so the
+Those actions may have consequences beyond the current thread, so the
 app asks for your approval before allowing them.
 
 At **Ask first**, you receive a prompt whenever the agent requests permission
@@ -365,7 +365,7 @@ ignores `Enter` and the number keys, so an `Enter` meant for the message you
 were typing can't approve a request you haven't read; `Esc` works at once.
 After you answer, focus returns to the message box.
 
-A conversation and the sub-agents it started can each be waiting on you at
+A thread and the sub-agents it started can each be waiting on you at
 the same time: their requests share one prompt, oldest first, and the prompt
 says when one comes from a sub-agent.
 
@@ -373,7 +373,7 @@ There is no separate "always allow this action" choice on an individual
 prompt. At Ask first, later file changes and commands produce their own
 prompts, so you remain involved in each approval.
 
-The permission control beside the chat input also lets you choose a level,
+The permission control beside the thread input also lets you choose a level,
 the same three our ACP adapters offer:
 
 - **Ask first** — show a prompt before every action that needs approval.
@@ -382,7 +382,7 @@ the same three our ACP adapters offer:
   `write_file`) run without a prompt; shell commands, memory updates and
   new Actions still ask.
 - **Full access** — automatically approve permission requests for the
-  current conversation, without showing prompts. Use this only when you are
+  current thread, without showing prompts. Use this only when you are
   comfortable letting the agent carry out those actions on your behalf. You
   can switch back at any time.
 
@@ -390,21 +390,21 @@ Read-only exploration does not require permission at any level. Actions
 that you have already defined are also treated as pre-approved when the
 agent starts or stops them.
 
-These prompts are for the built-in agent (Ollama or an OpenAI-compatible
+These prompts are for the native agent (Ollama or an OpenAI-compatible
 provider). An external agent such as Claude Code or Copilot calls AI Leash's
 own tools (`shell`, `write_terminal`, `create_action`, `update_memory` and the
 rest) through the MCP
-bridge, and its own permission mode already decides whether to ask you about
+bridge, and its own permission level already decides whether to ask you about
 each of those calls. So AI Leash doesn't ask a second time: a call that
 reaches it from an external agent runs as approved. The agent's own requests
-to edit files or run commands still use the prompt below the chat (see
-[Agent chat](./agent-chat.md#work-with-tools-safely)).
+to edit files or run commands still use the prompt below the thread (see
+[Threads](./threads.md#work-with-tools-safely)).
 
-In the code, `tools::execute_tool` takes the caller (`AgentBackend::Native`
-from the agent loop, `AgentBackend::Acp` from `mcp_bridge::server`), and
+In the code, `tools::execute_tool` takes the caller (`BackendKind::Native`
+from the agent loop, `BackendKind::Acp` from `mcp_bridge::server`), and
 `request_permission` approves an ACP caller's call without a prompt
 (`tools::permissions::needs_prompt`). The level (`PermissionLevel`, kept per
-session in `AppState::permission_levels`) applies only to native calls; a
+thread in `AppState::permission_levels`) applies only to native calls; a
 call says whether it only edits a file in the project, which Auto-review
 runs.
 
@@ -414,7 +414,7 @@ The agent works within the project you opened, and permission prompts give
 you a chance to inspect consequential actions before they happen. You can
 keep Ask first while reviewing changes one at a time, deny anything
 that does not match your intent, or use Auto-review or Full access for a
-conversation where you want the agent to work with fewer interruptions.
+thread where you want the agent to work with fewer interruptions.
 
 If you are unsure what a proposed command or change will do, deny it and ask
 the agent to explain or take a safer, smaller step.

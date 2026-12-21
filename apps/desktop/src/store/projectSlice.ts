@@ -1,5 +1,5 @@
 import type { StateCreator } from "zustand";
-import { getConversations } from "../data/conversations";
+import { getThreads } from "../data/threads";
 import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { baseName, isSameOrUnder, rebasePath } from "../lib/rebasePath";
@@ -7,7 +7,7 @@ import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import {
-  PRIMARY_CHAT_TAB,
+  PRIMARY_THREAD_TAB,
   panelTabIdFor,
   type WorkspaceTab,
 } from "./panelSlice";
@@ -34,14 +34,14 @@ interface OpenFile {
 /** Reads a file for a tab: its text, or what kind of non-text file it is.
  * Throws when it can't be read at all (gone, outside the checkout). */
 export async function readOpenFile(
-  sessionId: string | null,
+  threadId: string | null,
   path: string,
   name: string,
 ): Promise<OpenFile> {
   const file = { path, name, content: "", dirty: false, version: 0 };
   if (mediaTypeFor(path)) return { ...file, kind: "media" };
   try {
-    const content = await api.readFileText(sessionId, path);
+    const content = await api.readFileText(threadId, path);
     return { ...file, kind: "text", content };
   } catch (e) {
     if (isBinaryFileError(e)) return { ...file, kind: "binary" };
@@ -49,9 +49,9 @@ export async function readOpenFile(
   }
 }
 
-// Just a known project folder now — per-conversation concerns (title,
-// activity recency) moved to `conversationSlice.ts`'s `ConversationSummary`
-// once a project could have more than one conversation.
+// Just a known project folder now — per-thread concerns (title,
+// activity recency) moved to `threadSlice.ts`'s `ThreadSummary`
+// once a project could have more than one thread.
 export interface RecentProject {
   path: string;
   name: string;
@@ -62,7 +62,7 @@ function loadRecentProjects(): RecentProject[] {
   if (Array.isArray(parsed) && parsed.length > 0) {
     return parsed.map((p) => ({ path: p.path, name: p.name }));
   }
-  // One-time migration from the old single-project key (pre-multi-project sidebar).
+  // One-time migration from the old single-project key (pre-multi-project nav panel).
   const legacy = localStorage.getItem(LS_KEYS.lastProjectRoot);
   if (!legacy) return [];
   const migrated = [
@@ -84,7 +84,7 @@ export interface ProjectSlice {
   projectRoot: string | null;
   // Stable project UUID for `projectRoot` (`db::ensure_project`'s id, from
   // `api.setProjectRoot`'s return value) — set alongside `projectRoot` by
-  // `conversationSlice.ts`'s `openConversation`/`startNewConversation`.
+  // `threadSlice.ts`'s `openThread`/`startNewThread`.
   // Distinct from the path itself so debug tooling (the top bar's id display)
   // can show a real identity that survives the project folder being moved
   // or renamed on disk.
@@ -93,19 +93,19 @@ export interface ProjectSlice {
   activePath: string | null;
   recentProjects: RecentProject[];
   // Onboards a brand new project folder (the "Add project" flow:
-  // `pickAndAddProject`, from the sidebar, the new-thread project picker and
+  // `pickAndAddProject`, from the nav panel, the new-thread project picker and
   // `NoProjectState`'s CTA) and starts a
-  // fresh conversation for it — see `conversationSlice.startNewConversation`.
+  // fresh thread for it — see `threadSlice.startNewThread`.
   addProject: (dir: string) => Promise<void>;
   // Forgets a project folder for good — including deleting every
-  // conversation it has, not just the folder entry, so removing a project
-  // doesn't leave orphaned conversation rows in the sidebar with no project
+  // thread it has, not just the folder entry, so removing a project
+  // doesn't leave orphaned thread rows in the nav panel with no project
   // name to show. Routes each deletion through
-  // `conversationSlice.deleteConversation` rather than calling
-  // `api.deleteConversation` directly, so the same
-  // localStorage/sub-agent-bookkeeping cleanup that a normal per-conversation
+  // `threadSlice.deleteThread` rather than calling
+  // `api.deleteThread` directly, so the same
+  // localStorage/sub-agent-bookkeeping cleanup that a normal per-thread
   // delete does can't drift out of sync with this bulk path. Reachable from the
-  // sidebar project group's ⋯ / right-click menu (`LeftBar.tsx`'s
+  // nav panel project group's ⋯ / right-click menu (`NavPanel.tsx`'s
   // `ProjectGroup`), behind `RemoveProjectDialog`.
   removeProject: (root: string) => Promise<void>;
   // `lines`: also scroll to and select those lines (1-based, inclusive) —
@@ -169,15 +169,15 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
       saveRecentProjects(recentProjects);
       return { recentProjects };
     });
-    await get().startNewConversation(dir);
+    await get().startNewThread(dir);
   },
 
   removeProject: async (root) => {
-    // Each `deleteConversation` call already removes its own row from the
-    // query cache (`removeConversation`), so by the time this resolves the
+    // Each `deleteThread` call already removes its own row from the
+    // query cache (`removeThread`), so by the time this resolves the
     // list needs no further filtering here — only this slice's own state.
-    const toDelete = getConversations().filter((c) => c.projectRoot === root);
-    await Promise.all(toDelete.map((c) => get().deleteConversation(c.id)));
+    const toDelete = getThreads().filter((c) => c.projectRoot === root);
+    await Promise.all(toDelete.map((c) => get().deleteThread(c.id)));
     await api.deleteProjectBoard(root);
     set((s) => {
       const recentProjects = s.recentProjects.filter((p) => p.path !== root);
@@ -193,15 +193,15 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
         rememberedDraftWorktree,
         projectRoot: null,
         projectId: null,
-        activeSessionId: null,
+        activeThreadId: null,
         draft: null,
         viewEpoch: s.viewEpoch + 1,
         openFiles: [],
         activePath: null,
         panelTabs: [],
         activePanelTabId: null,
-        chatTabs: [PRIMARY_CHAT_TAB],
-        activeChatTabId: "primary",
+        threadTabs: [PRIMARY_THREAD_TAB],
+        activeThreadTabId: "primary",
       };
     });
   },
@@ -224,12 +224,12 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   },
 
   openFile: async (path, name, lines) => {
-    // No session in a new thread — Rust then reads from the checkout it's
+    // A new thread has no id yet — Rust then reads from the checkout it's
     // showing (`set_view_root`).
-    const { activeSessionId: sessionId, draft } = get();
-    if (!sessionId && !draft) return;
+    const { activeThreadId: threadId, draft } = get();
+    if (!threadId && !draft) return;
     if (!get().openFiles.some((f) => f.path === path)) {
-      const file = await readOpenFile(sessionId, path, name);
+      const file = await readOpenFile(threadId, path, name);
       set((s) => ({
         openFiles: s.openFiles.some((f) => f.path === path)
           ? s.openFiles
@@ -255,18 +255,19 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
         };
       };
       const panelTabs = s.panelTabs.map(tab);
-      const chatTabs = s.chatTabs.map(tab);
+      const threadTabs = s.threadTabs.map(tab);
       return {
         panelTabs,
-        chatTabs,
+        threadTabs,
         activePanelTabId: s.panelTabs.some((t) => t.id === s.activePanelTabId)
           ? (panelTabs[
               s.panelTabs.findIndex((t) => t.id === s.activePanelTabId)
             ]?.id ?? s.activePanelTabId)
           : s.activePanelTabId,
-        activeChatTabId:
-          chatTabs[s.chatTabs.findIndex((t) => t.id === s.activeChatTabId)]
-            ?.id ?? s.activeChatTabId,
+        activeThreadTabId:
+          threadTabs[
+            s.threadTabs.findIndex((t) => t.id === s.activeThreadTabId)
+          ]?.id ?? s.activeThreadTabId,
         openFiles: s.openFiles.map((f) => {
           const path = move(f.path);
           return path ? { ...f, path, name: baseName(path) } : f;
@@ -277,7 +278,7 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
         ),
       };
     });
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
 
   handleDeletedPath: (path) => {
@@ -304,10 +305,10 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     })),
 
   saveFile: async (path) => {
-    const { openFiles, activeSessionId, draft } = get();
+    const { openFiles, activeThreadId, draft } = get();
     const file = openFiles.find((f) => f.path === path);
-    if (!file || (!activeSessionId && !draft)) return;
-    await api.writeFileText(activeSessionId, file.path, file.content);
+    if (!file || (!activeThreadId && !draft)) return;
+    await api.writeFileText(activeThreadId, file.path, file.content);
     set((s) => ({
       openFiles: s.openFiles.map((f) =>
         f.path === file.path ? { ...f, dirty: false, deleted: false } : f,
@@ -316,8 +317,8 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   },
 
   reloadChangedFiles: async (changedDirs) => {
-    const { openFiles, activeSessionId, draft } = get();
-    if (!activeSessionId && !draft) return;
+    const { openFiles, activeThreadId, draft } = get();
+    if (!activeThreadId && !draft) return;
     const changed = new Set(changedDirs);
     const stale = openFiles.filter(
       (f) =>
@@ -333,13 +334,13 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
       stale.map(async (file) => {
         let fresh: OpenFile;
         try {
-          fresh = await readOpenFile(activeSessionId, file.path, file.name);
+          fresh = await readOpenFile(activeThreadId, file.path, file.name);
         } catch {
           // Deleted or unreadable: keep what's open.
           return;
         }
-        // Still the same conversation, and not typed into meanwhile.
-        if (get().activeSessionId !== activeSessionId) return;
+        // Still the same thread, and not typed into meanwhile.
+        if (get().activeThreadId !== activeThreadId) return;
         set((s) => ({
           openFiles: s.openFiles.map((f) => {
             if (f.path !== file.path || f.dirty) return f;

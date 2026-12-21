@@ -1,4 +1,4 @@
-//! User-defined named background commands ("Actions" — e.g. `dev` ->
+//! User-defined named commands run in the background ("Actions" — e.g. `dev` ->
 //! `npm run dev`), persisted per-project in `.ai-leash/actions.json`
 //! (git-shareable, same convention as `context.rs`'s memory files) and
 //! runnable both from the UI and by an agent (native tools.rs arms, and via
@@ -128,7 +128,7 @@ fn find_def<'a>(defs: &'a [ActionDef], key: &str) -> Result<&'a ActionDef, Strin
 /// id, because `.ai-leash/actions.json` is a real tracked file: two
 /// worktrees of the same project can each have their own copy (same ids,
 /// until one diverges), and a run started in one must never show as running
-/// for a conversation pinned to the other.
+/// for a thread pinned to the other.
 fn run_key(root: &Path, action_id: &str) -> (String, String) {
     (root.display().to_string(), action_id.to_string())
 }
@@ -177,7 +177,7 @@ pub fn run_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, Str
                 // read — done with it now.
                 let pty_id = run.pty_id.clone();
                 drop(run);
-                let _ = pty::pty_kill(on_exit_app.state::<AppState>(), pty_id);
+                let _ = pty::terminal_kill(on_exit_app.state::<AppState>(), pty_id);
             }
         }),
     )?;
@@ -228,7 +228,7 @@ pub fn stop_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, St
         if run.finish_stopped(None) {
             emit_run_status(&app, &key, &run);
             drop(run);
-            let _ = pty::pty_kill(app.state::<AppState>(), pty_id);
+            let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
         }
     });
     Ok(format!("Stopped action `{}`.", def.name))
@@ -310,14 +310,14 @@ pub fn read_action_output(
 // --- Frontend-facing Tauri commands ---
 
 /// Actions and their run status are scoped to a checkout path directly
-/// (not a session id) — see `run_key`'s doc comment on why
+/// (not a thread id) — see `run_key`'s doc comment on why
 /// the checkout, not just the action id, has to be part of the key:
 /// `.ai-leash/actions.json` is a real tracked file, so two worktrees of the
 /// same project can each have their own copy. The frontend already has to
 /// resolve this same path itself (it's what these commands' React Query
 /// cache is keyed on — see `useActions.ts`), so these take it directly
-/// rather than a session id the backend would just re-resolve to the same
-/// path via `get_session_root`.
+/// rather than a thread id the backend would just re-resolve to the same
+/// path via `get_thread_cwd`.
 #[tauri::command]
 pub fn list_actions(
     state: State<AppState>,

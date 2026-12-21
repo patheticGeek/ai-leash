@@ -17,9 +17,9 @@ import { hoistXtermStyles } from "./xtermStyles";
 // `ActionTerminalTab` so it outlives the component — the same reason
 // `terminalSessions.ts` keeps interactive terminals. Creating an xterm
 // (`open` + the first `fit`) takes 400-600 ms in WebKitGTK, and the tab
-// unmounts on every conversation switch and every time it's hidden
+// unmounts on every thread switch and every time it's hidden
 // (`Pausable`), so building a fresh one on each mount made switching to a
-// chat with an Action tab open take that much longer. Coming back now
+// thread with an Action tab open take that much longer. Coming back now
 // re-attaches the same terminal, still following its run's output.
 //
 // Unlike a shell, an action's process doesn't belong to the terminal (it
@@ -79,7 +79,7 @@ function create(
     const size = `${term.cols}x${term.rows}`;
     if (livePtyId && size !== ptySize) {
       ptySize = size;
-      api.ptyResize(livePtyId, term.cols, term.rows);
+      api.terminalResize(livePtyId, term.cols, term.rows);
     }
   };
   const unwatchFonts = watchTerminalFonts(term, () => {
@@ -116,7 +116,7 @@ function create(
     },
   };
   const onData = term.onData((data) => {
-    if (livePtyId) api.ptyWrite(livePtyId, data);
+    if (livePtyId) api.terminalWrite(livePtyId, data);
   });
   return entry;
 }

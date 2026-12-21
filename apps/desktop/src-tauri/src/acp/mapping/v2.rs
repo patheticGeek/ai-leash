@@ -33,7 +33,7 @@ use super::{
     raw_output_text, summary_patch, wire_name, CompactionChange, CompactionState, Effect,
     SegmentRole, TurnMapper,
 };
-use crate::chat::events::{
+use crate::thread::events::{
     Plan, PlanApproval, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
 };
 use agent_client_protocol::v1::schema as v1;
@@ -549,7 +549,7 @@ pub(in crate::acp) fn summarize(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::events::CompactionEvent;
+    use crate::thread::events::CompactionEvent;
 
     /// The transcript rows a stream of v2 `session/update` payloads makes,
     /// as `(role, content)` — the same rows as the v1 tests.

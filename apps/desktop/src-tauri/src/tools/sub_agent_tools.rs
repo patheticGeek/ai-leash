@@ -15,27 +15,27 @@ use uuid::Uuid;
 pub(crate) fn spawn_sub_agent_def() -> Value {
     json!({
         "name": "spawn_sub_agent",
-        "description": "Delegate one or more self-contained subtasks to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `tasks` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result (its final reply) is appended to this conversation as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. A finished sub-agent keeps its context: to have one refine or extend its work, use message_sub_agent rather than spawning a new one. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting. Pick the agent, model and effort for the work rather than leaving them to defaults: call list_agent_options first, then choose a stronger model and higher effort for hard work (design, tricky bugs, reviews) and a faster, cheaper one for simple lookups or mechanical edits; split tasks that need different choices into separate calls. Sub-agents run on your own agent unless `agent` names another, and with your permission level (mapped onto that agent's levels, never more access than you have).",
+        "description": "Delegate one or more self-contained jobs to fresh sub-agents, each with its own isolated context and the same tools (except spawn_sub_agent itself, so they can't spawn further sub-agents). If the request has multiple independent parts, list them all in `jobs` — they run concurrently, which is faster than doing them one at a time. If it's a single simple thing, or its parts depend on each other's results, either pass just one entry or don't call this at all and handle it yourself. This call returns immediately once the sub-agent(s) are spawned, without waiting for any of them to finish — each one's result (its final reply) is appended to this thread as its own turn as soon as it's ready, and you'll automatically get a chance to react, without the user needing to say anything. A finished sub-agent keeps its context: to have one refine or extend its work, use message_sub_agent rather than spawning a new one. Use `list_sub_agents`/`read_sub_agent` if you need to check on one proactively instead of waiting. Pick the agent, model and effort for the work rather than leaving them to defaults: call list_agent_options first, then choose a stronger model and higher effort for hard work (design, tricky bugs, reviews) and a faster, cheaper one for simple lookups or mechanical edits; split jobs that need different choices into separate calls. Sub-agents run on your own agent unless `agent` names another, and with your permission level (mapped onto that agent's levels, never more access than you have).",
         "parameters": {
             "type": "object",
             "properties": {
-                "tasks": {
+                "jobs": {
                     "type": "array",
-                    "description": "One entry per independent subtask to run concurrently",
+                    "description": "One entry per independent sub-agent job to run concurrently",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "description": { "type": "string", "description": "Short (3-6 word) label for this subtask, shown to the user" },
+                            "description": { "type": "string", "description": "Short (3-6 word) label for this job, shown to the user" },
                             "prompt": { "type": "string", "description": "Full, self-contained instructions for the sub-agent" }
                         },
                         "required": ["description", "prompt"]
                     }
                 },
-                "agent": { "type": "string", "description": "Optional: WHICH BACKEND to run all subtasks through — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first to see exactly what's configured; do not guess. Omit to run on your own agent (or, when you're AI Leash's own native agent, on your own provider)." },
-                "model": { "type": "string", "description": "Optional: a real, concrete model id for all subtasks — call list_agent_options first and copy one of the exact names/ids it lists; do not guess. Without `agent`: one of the native provider's actual model ids (e.g. an Ollama tag like `llama3.1:8b`, or a real OpenAI-compatible model id) — NOT the provider's own name (never pass `\"ollama\"` here, that names the backend, not a model). With `agent` set: one of that specific agent's own listed models (e.g. `sonnet`, `opus`, `claude-opus-4-1`) — NOT the agent's own label (never pass `\"Claude Code\"` here, that goes in `agent`). Omit to reuse your current model (native), or the agent's default model." },
-                "effort": { "type": "string", "description": "Optional reasoning effort for all subtasks — call list_agent_options first to see valid values, do not guess. Without `agent`: exactly one of low/medium/high, forwarded as the native provider's reasoning effort. With `agent`: one of that agent's own listed effort/thought-level values instead. Omit for your current effort (native) or the agent's default." }
+                "agent": { "type": "string", "description": "Optional: WHICH AGENT to run all jobs on — the id or label of a configured external ACP agent (e.g. \"Claude Code\"), never a model name. Call list_agent_options first to see exactly what's configured; do not guess. Omit to run on your own agent (or, when you're AI Leash's own native agent, on your own provider)." },
+                "model": { "type": "string", "description": "Optional: a real, concrete model id for all jobs — call list_agent_options first and copy one of the exact names/ids it lists; do not guess. Without `agent`: one of the native agent's actual model ids (e.g. an Ollama tag like `llama3.1:8b`, or a real OpenAI-compatible model id) — NOT the provider's own name (never pass `\"ollama\"` here, that names the provider, not a model). With `agent` set: one of that specific agent's own listed models (e.g. `sonnet`, `opus`, `claude-opus-4-1`) — NOT the agent's own label (never pass `\"Claude Code\"` here, that goes in `agent`). Omit to reuse your current model (native), or the agent's default model." },
+                "effort": { "type": "string", "description": "Optional effort level for all jobs — call list_agent_options first to see valid values, do not guess. Without `agent`: exactly one of low/medium/high, forwarded as the native agent's effort level. With `agent`: one of that agent's own listed effort/thought-level values instead. Omit for your current effort (native) or the agent's default." }
             },
-            "required": ["tasks"]
+            "required": ["jobs"]
         }
     })
 }
@@ -43,14 +43,14 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
 pub(crate) fn message_sub_agent_def() -> Value {
     json!({
         "name": "message_sub_agent",
-        "description": "Continue a sub-agent you spawned that isn't running (finished, failed, or interrupted because the app quit while it ran — those show as error): it picks up with its whole earlier context, works on your message, and its new final reply comes back to this conversation on its own, like its first result. Use it to have one refine, fix or extend what it did, instead of spawning a fresh one that would start from nothing. Not while it's still running: wait for its result first. Returns immediately.",
+        "description": "Continue a sub-agent you spawned that isn't running (finished, failed, or interrupted because the app quit while it ran — those show as error): it picks up with its whole earlier context, works on your message, and its new final reply comes back to this thread on its own, like its first result. Use it to have one refine, fix or extend what it did, instead of spawning a fresh one that would start from nothing. Not while it's still running: wait for its result first. Returns immediately.",
         "parameters": {
             "type": "object",
             "properties": {
-                "sub_session_id": { "type": "string", "description": "The sub-agent's id, copied exactly from list_sub_agents or its result" },
+                "sub_agent": { "type": "string", "description": "The sub-agent's handle or id, from list_sub_agents or the spawn_sub_agent result" },
                 "message": { "type": "string", "description": "What to do next, self-contained enough to read alongside its earlier work" }
             },
-            "required": ["sub_session_id", "message"]
+            "required": ["sub_agent", "message"]
         }
     })
 }
@@ -66,15 +66,15 @@ pub(crate) fn list_sub_agents_def() -> Value {
 pub(crate) fn read_sub_agent_def() -> Value {
     json!({
         "name": "read_sub_agent",
-        "description": "Read the full prompt and transcript (including tool calls and the final result) of one sub-agent you spawned, by its sub_session_id. For long transcripts, prefer offset/limit over reading it all at once.",
+        "description": "Read the full prompt and transcript (including tool calls and the final result) of one sub-agent you spawned, by its handle or id. For long transcripts, prefer offset/limit over reading it all at once.",
         "parameters": {
             "type": "object",
             "properties": {
-                "sub_session_id": { "type": "string", "description": "The sub-agent's id, copied exactly from list_sub_agents" },
+                "sub_agent": { "type": "string", "description": "The sub-agent's handle or id, from list_sub_agents or the spawn_sub_agent result" },
                 "offset": { "type": "integer", "description": "1-based line number to start reading from. Omit to start at line 1." },
                 "limit": { "type": "integer", "description": "Maximum number of lines to return. Defaults to 2000." }
             },
-            "required": ["sub_session_id"]
+            "required": ["sub_agent"]
         }
     })
 }
@@ -88,7 +88,7 @@ pub(crate) fn list_agent_options_def() -> Value {
 }
 
 fn requested_effort(args: &Value) -> Result<Option<String>, String> {
-    let Some(effort) = args.get("effort") else {
+    let Some(effort) = super::board_tools::effort_arg(args) else {
         return Ok(None);
     };
     let effort = effort
@@ -105,7 +105,7 @@ fn requested_effort(args: &Value) -> Result<Option<String>, String> {
 }
 
 /// A `spawn_sub_agent` call's resolved "run this batch through an external
-/// ACP agent instead of the native provider" target — `None` unless the
+/// ACP agent instead of the native agent" target — `None` unless the
 /// call gave an `agent` argument matching an entry in
 /// `state.acp_agent_catalog` (see that type's doc comment).
 #[derive(Clone, Debug, PartialEq)]
@@ -178,7 +178,7 @@ fn resolve_acp_target(
         ),
         None => None,
     };
-    let effort_value = match args.get("effort").and_then(Value::as_str) {
+    let effort_value = match super::board_tools::effort_arg(args).and_then(Value::as_str) {
         Some(wanted) => Some(
             resolve_acp_option_value(entry.effort_options.as_ref(), wanted).ok_or_else(|| {
                 format!(
@@ -200,8 +200,8 @@ fn resolve_acp_target(
     }))
 }
 
-/// `args` with the parent chat's own agent filled in when the call names
-/// none: a chat on an ACP agent (`parent_launch`, its connection's launch
+/// `args` with the parent thread's own agent filled in when the call names
+/// none: a thread on an ACP agent (`parent_launch`, its connection's launch
 /// command) spawns sub-agents on that same agent, on its default model and
 /// effort unless the call picks them. A native parent changes nothing (its
 /// sub-agents run on its own provider and model).
@@ -224,27 +224,27 @@ fn with_parent_agent(
     args
 }
 
-/// `parent` is the conversation's own backend: its sub-agents run on the
-/// parent's own agent (`with_parent_agent`; its native provider for a native
-/// chat) unless `agent` names another, and each one's result
+/// `parent` is the thread's own backend: its sub-agents run on the
+/// parent's own agent (`with_parent_agent`; its native agent for a native
+/// thread) unless `agent` names another, and each one's result
 /// goes back through it (`Backend::deliver_background_result`).
 pub(super) fn spawn_sub_agent(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     call_id: Option<&str>,
     parent: &Arc<dyn Backend>,
     args: &Value,
 ) -> Result<String, String> {
-    const TASK_SHAPE_HINT: &str = "Each entry in `tasks` must be an object with exactly two string fields: `description` (a short label) and `prompt` (full self-contained instructions for the sub-agent). Example: {\"tasks\": [{\"description\": \"count rs files\", \"prompt\": \"Count how many .rs files exist in the project and report the number.\"}]}. Retry the `spawn_sub_agent` call with that exact shape.";
+    const JOB_SHAPE_HINT: &str = "Each entry in `jobs` must be an object with exactly two string fields: `description` (a short label) and `prompt` (full self-contained instructions for the sub-agent). Example: {\"jobs\": [{\"description\": \"count rs files\", \"prompt\": \"Count how many .rs files exist in the project and report the number.\"}]}. Retry the `spawn_sub_agent` call with that exact shape.";
 
-    let tasks = args
-        .get("tasks")
+    let jobs = args
+        .get("jobs")
         .and_then(|v| v.as_array())
         .filter(|a| !a.is_empty())
-        .ok_or_else(|| format!("missing or empty `tasks`. {TASK_SHAPE_HINT}"))?;
+        .ok_or_else(|| format!("missing or empty `jobs`. {JOB_SHAPE_HINT}"))?;
     // `agent` switches this whole batch to run through an external ACP
-    // agent instead of the native provider — `model`/`effort` mean
+    // agent instead of the native agent — `model`/`effort` mean
     // something different in that case (that agent's own config options,
     // validated inside `resolve_acp_target`), so the native-only enum
     // check below only applies when no `agent` was given.
@@ -253,7 +253,7 @@ pub(super) fn spawn_sub_agent(
         .acp_sessions
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .map(|s| s.launch_command.clone());
     let args = &with_parent_agent(args, &acp_catalog_snapshot, parent_launch.as_deref());
     let acp_target = resolve_acp_target(&acp_catalog_snapshot, args)?;
@@ -270,16 +270,16 @@ pub(super) fn spawn_sub_agent(
     };
     // The parent's permission level, as a position in its own list of
     // levels, which each sub-agent maps onto its agent's (`map_level`).
-    let parent_level = parent_level(state, session_id);
+    let parent_level = parent_level(state, thread_id);
     // AI Leash's own level for its sub-agents (its native tools, and an ACP
     // agent's own permission requests at Full access): the parent's, mapped
-    // onto the three levels. A sub-agent has no chat box of its own to
+    // onto the three levels. A sub-agent has no composer of its own to
     // answer a request in, so it runs as freely as its parent, never more.
     let sub_level = {
         let (index, count) = parent_level;
         PermissionLevel::ALL[map_level(index, count, PermissionLevel::ALL.len())]
     };
-    // What gets persisted/shown in the Sub Agents tab — distinct from
+    // What gets persisted/shown in the Sub-agents tab — distinct from
     // `requested_model`/`requested_effort` above (which drive the native
     // path only): an ACP-backed batch shows the agent's label (plus its
     // selected model, if any) instead of the parent's native model string.
@@ -341,8 +341,8 @@ pub(super) fn spawn_sub_agent(
     };
     let saved = serde_json::to_string(&saved).map_err(|e| e.to_string())?;
 
-    let mut specs = Vec::with_capacity(tasks.len());
-    for t in tasks {
+    let mut specs = Vec::with_capacity(jobs.len());
+    for t in jobs {
         // Small/local models calling this schema sometimes reach for
         // familiar chat-message field names (`content`/`text`/`role`)
         // instead of `prompt`/`description` — accept the common
@@ -360,10 +360,10 @@ pub(super) fn spawn_sub_agent(
             .or_else(|| t.get("instructions"))
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
-            .ok_or_else(|| format!("a `tasks` entry is missing `prompt`. {TASK_SHAPE_HINT}"))?;
+            .ok_or_else(|| format!("a `jobs` entry is missing `prompt`. {JOB_SHAPE_HINT}"))?;
         // If the model omitted a real description, derive a short,
         // distinguishable one from the prompt itself rather than
-        // labeling every subtask identically as "Subtask".
+        // labeling every job identically as "Sub-agent job".
         let description = description.unwrap_or_else(|| {
             let words: Vec<&str> = prompt.split_whitespace().take(6).collect();
             let mut label = words.join(" ");
@@ -371,48 +371,56 @@ pub(super) fn spawn_sub_agent(
                 label.truncate(40);
             }
             if label.is_empty() {
-                "Subtask".to_string()
+                "Sub-agent job".to_string()
             } else {
                 label
             }
         });
-        let sub_session_id = Uuid::new_v4().to_string();
-        set_level(state, &sub_session_id, sub_level);
+        let sub_thread_id = Uuid::new_v4().to_string();
+        set_level(state, &sub_thread_id, sub_level);
 
         // Registered before anything else can look this id up (its first
         // message write, its first tool call's root resolution) and moved
         // into the task below so it's dropped when the sub-agent ends.
-        let link = crate::commands::SubAgentLink::new(app, session_id, &sub_session_id);
+        let link = crate::commands::SubAgentLink::new(app, thread_id, &sub_thread_id);
         db::record_sub_agent_started(
             &state.db,
-            &sub_session_id,
-            session_id,
+            &sub_thread_id,
+            thread_id,
             &description,
             &display_model,
             display_effort.as_deref(),
         );
-        db::save_sub_agent_runtime(&state.db, &sub_session_id, &saved);
-        emit_agent_lifecycle(app, &sub_session_id, session_id, "running");
+        db::save_sub_agent_runtime(&state.db, &sub_thread_id, &saved);
+        emit_agent_lifecycle(app, &sub_thread_id, thread_id, "running");
         let _ = app.emit(
-            &format!("chat://{session_id}/subtask_start"),
+            &format!("thread://{thread_id}/sub_agent_start"),
             json!({
                 "callId": call_id,
-                "subSessionId": sub_session_id,
+                "subThreadId": sub_thread_id,
                 "description": description,
                 "prompt": prompt,
                 "model": display_model,
                 "effort": display_effort,
             }),
         );
-        specs.push((description, prompt, sub_session_id, link));
+        specs.push((description, prompt, sub_thread_id, link));
     }
 
     // Every sub-agent runs fully detached (`run_in_background`) — this call
     // never waits on any of them.
     let count = specs.len();
-    let labels: Vec<String> = specs.iter().map(|(d, _, _, _)| d.clone()).collect();
+    let labels: Vec<String> = specs
+        .iter()
+        .map(|(d, _, id, _)| {
+            format!(
+                "\"{d}\" (sub_agent \"{}\")",
+                crate::board::messaging::handle(id)
+            )
+        })
+        .collect();
 
-    for (description, prompt, sub_session_id, link) in specs {
+    for (description, prompt, sub_thread_id, link) in specs {
         let runtime = SubAgentRuntime {
             backend: task_backend.clone(),
             parent: parent.clone(),
@@ -421,11 +429,11 @@ pub(super) fn spawn_sub_agent(
             .sub_agent_backends
             .lock()
             .unwrap()
-            .insert(sub_session_id.clone(), runtime.clone());
+            .insert(sub_thread_id.clone(), runtime.clone());
         run_in_background(
             app,
-            session_id,
-            &sub_session_id,
+            thread_id,
+            &sub_thread_id,
             description,
             prompt,
             runtime,
@@ -434,7 +442,7 @@ pub(super) fn spawn_sub_agent(
     }
 
     Ok(format!(
-        "Spawned {count} sub-agent(s): {}. Results will be appended to this chat as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, use message_sub_agent with its id.",
+        "Spawned {count} sub-agent(s): {}. Results will be appended to this thread as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, pass its sub_agent to message_sub_agent.",
         labels.join(", ")
     ))
 }
@@ -449,21 +457,22 @@ pub(crate) struct SubAgentRuntime {
     parent: Arc<dyn Backend>,
 }
 
-/// What a sub-agent runs on, saved as JSON on its conversation row
-/// (`conversations.sub_agent_runtime`) when it's spawned, so
+/// What a sub-agent runs on, saved as JSON on its thread row
+/// (`threads.sub_agent_runtime`) when it's spawned, so
 /// `sub_agent_runtime` can rebuild it after the app restarts. Its checkout
 /// isn't in here: a sub-agent always works in its parent's
-/// (`commands::get_conversation_root`), and the parent's own backend is
+/// (`commands::get_thread_root`), and the parent's own backend is
 /// rebuilt from the parent's row.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SavedRuntime {
-    /// Its backend's registry id: the ACP agent, or the native provider.
+    /// Its backend's registry id: the ACP agent, or the native agent.
     backend_id: String,
     /// ACP: the agent's own model value; native: the model id. `None`: the
     /// agent's default.
     model: Option<String>,
     /// ACP: the agent's own effort value; native: low/medium/high.
+    #[serde(alias = "thinking")]
     effort: Option<String>,
     /// ACP: the agent's mode value the parent's level mapped to.
     mode: Option<String>,
@@ -502,27 +511,27 @@ fn rebuild_runtime(state: &AppState, id: &str) -> Result<SubAgentRuntime, String
     let backend = saved_backend(state, &saved)
         .map_err(|why| format!("Sub-agent {id} can't be continued: {why} {RESPAWN}"))?;
     let parent_row = db::sub_agent_parent(&state.db, id)
-        .and_then(|parent| db::get_conversation(&state.db, &parent))
-        .ok_or_else(|| format!("Sub-agent {id}'s chat no longer exists."))?;
+        .and_then(|parent| db::get_thread(&state.db, &parent))
+        .ok_or_else(|| format!("Sub-agent {id}'s thread no longer exists."))?;
     let (parent, _) = crate::board::messaging::row_backend(state, &parent_row).map_err(|why| {
-        format!("Sub-agent {id} can't be continued: its chat's own agent can't run. {why}")
+        format!("Sub-agent {id} can't be continued: its thread's own agent can't run. {why}")
     })?;
     // Its result is added to the parent's history when it comes back; a
     // native parent's must be whole first.
-    crate::chat::history::ensure_in_memory(state, &parent_row.id);
+    crate::thread::history::ensure_in_memory(state, &parent_row.id);
     if let Some(level) = PermissionLevel::parse(&saved.permission_level) {
         set_level(state, id, level);
     }
     Ok(SubAgentRuntime { backend, parent })
 }
 
-/// The backend `saved` names, through the registry as a chat's is
+/// The backend `saved` names, through the registry as a thread's is
 /// (`registry::resolve`), so it runs on the agent's current settings.
 fn saved_backend(state: &AppState, saved: &SavedRuntime) -> Result<Arc<dyn Backend>, String> {
-    // A native sub-agent spawned with no native provider configured ran on
+    // A native sub-agent spawned with no native agent configured ran on
     // `Registry::default_native`'s placeholder, which has no id.
     if saved.backend_id.is_empty() {
-        return Err("it ran on a native provider that isn't in Settings > Agents.".into());
+        return Err("it ran on a native agent that isn't in Settings > Agents.".into());
     }
     if state
         .backends
@@ -563,13 +572,13 @@ fn interrupted_result(id: &str) -> String {
 /// off isn't resumed either, and nothing should launch agents at startup.
 pub(crate) fn interrupt_orphaned_sub_agents(state: &AppState) {
     for sub in db::interrupt_running_sub_agents(&state.db, interrupted_result) {
-        let Some(parent) = db::get_conversation(&state.db, &sub.parent_session_id) else {
+        let Some(parent) = db::get_thread(&state.db, &sub.owner_thread_id) else {
             continue;
         };
         let result = interrupted_result(&sub.id);
-        let (_, call, output) = crate::chat::background_result_messages(
+        let (_, call, output) = crate::thread::background_result_messages(
             "sub_agent_result",
-            json!({ "sub_session_id": sub.id, "description": sub.description }),
+            json!({ "sub_thread_id": sub.id, "description": sub.description }),
             &result,
         );
         for message in [call, output] {
@@ -586,25 +595,25 @@ pub(crate) fn interrupt_orphaned_sub_agents(state: &AppState) {
     }
 }
 
-/// Runs one turn of sub-agent `sub_session_id` fully detached — nothing
+/// Runs one turn of sub-agent `sub_thread_id` fully detached — nothing
 /// waits on it. It records its own finish and hands its final reply back
-/// to `parent_session_id`, which reacts with a new turn nobody typed (see
+/// to `owner_thread_id`, which reacts with a new turn nobody typed (see
 /// `Backend::deliver_background_result`). It gets its own fresh cancel
-/// flag rather than sharing the parent's, so the Sub Agents tab's Stop
+/// flag rather than sharing the parent's, so the Sub-agents tab's Stop
 /// (`cancel_prompt`) can target it alone. `link` ties it to its parent
 /// until the turn ends.
 fn run_in_background(
     app: &AppHandle,
-    parent_session_id: &str,
-    sub_session_id: &str,
+    owner_thread_id: &str,
+    sub_thread_id: &str,
     description: String,
     prompt: String,
     runtime: SubAgentRuntime,
     link: crate::commands::SubAgentLink,
 ) {
     let app = app.clone();
-    let session_id = parent_session_id.to_string();
-    let sub_session_id = sub_session_id.to_string();
+    let thread_id = owner_thread_id.to_string();
+    let sub_thread_id = sub_thread_id.to_string();
     tokio::spawn(async move {
         let state = app.state::<AppState>();
         let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -612,21 +621,21 @@ fn run_in_background(
             .cancellations
             .lock()
             .unwrap()
-            .insert(sub_session_id.clone(), cancel_flag.clone());
+            .insert(sub_thread_id.clone(), cancel_flag.clone());
         let outcome = runtime
             .backend
-            .run_task(&app, &session_id, &sub_session_id, &prompt, &cancel_flag)
+            .run_task(&app, &thread_id, &sub_thread_id, &prompt, &cancel_flag)
             .await;
-        state.cancellations.lock().unwrap().remove(&sub_session_id);
+        state.cancellations.lock().unwrap().remove(&sub_thread_id);
         let (status, result) = match outcome {
             Ok(text) => ("done", text),
             Err(e) => ("error", format!("Error: {e}")),
         };
-        db::record_sub_agent_finished(&state.db, &sub_session_id, status);
+        db::record_sub_agent_finished(&state.db, &sub_thread_id, status);
         emit_agent_lifecycle(
             &app,
-            &sub_session_id,
-            &session_id,
+            &sub_thread_id,
+            &thread_id,
             if status == "error" {
                 "failed"
             } else {
@@ -641,12 +650,12 @@ fn run_in_background(
             .parent
             .deliver_background_result(
                 &app,
-                &session_id,
+                &thread_id,
                 BackgroundResult {
                     tool: "sub_agent_result",
-                    arguments: json!({ "sub_session_id": sub_session_id, "description": description }),
+                    arguments: json!({ "sub_thread_id": sub_thread_id, "description": description }),
                     header: format!(
-                        "[Sub-agent \"{description}\" finished (id {sub_session_id}; message_sub_agent continues it)]"
+                        "[Sub-agent \"{description}\" finished (id {sub_thread_id}; message_sub_agent continues it)]"
                     ),
                     result,
                 },
@@ -655,29 +664,46 @@ fn run_in_background(
     });
 }
 
+/// The full id of the sub-agent `args.sub_agent` names: its id, or the handle
+/// `list_sub_agents` and the spawn result give (`messaging::handle`), when
+/// `thread_id` spawned it.
+fn sub_agent_arg(state: &AppState, thread_id: &str, args: &Value) -> Result<String, String> {
+    let given = args
+        .get("sub_agent")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("missing `sub_agent`")?;
+    if db::get_sub_agent_for_parent(&state.db, thread_id, given).is_some() {
+        return Ok(given.to_string());
+    }
+    db::find_sub_agent_by_handle(&state.db, given)
+        .filter(|s| s.owner_thread_id == thread_id)
+        .map(|s| s.id)
+        .ok_or_else(|| {
+            format!("no sub-agent {given:?} in this thread. Use list_sub_agents and copy its handle or id.")
+        })
+}
+
 /// The `message_sub_agent` tool: continues a finished sub-agent of
-/// `session_id`'s with `message`, on what it ran on before. Its new final
+/// `thread_id`'s with `message`, on what it ran on before. Its new final
 /// reply comes back like its first result did.
 pub(super) fn message_sub_agent(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let given = args
-        .get("sub_session_id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .ok_or("missing `sub_session_id`")?;
+    let given = &sub_agent_arg(state, thread_id, args)?;
     let message = args
         .get("message")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|m| !m.is_empty())
         .ok_or("missing or empty `message`")?;
-    let meta = db::get_sub_agent_for_parent(&state.db, session_id, given).ok_or_else(|| {
+    let meta = db::get_sub_agent_for_parent(&state.db, thread_id, given).ok_or_else(|| {
         format!(
-            "no sub-agent with id {given:?} in this conversation. Use list_sub_agents and copy the id exactly."
+            "no sub-agent with id {given:?} in this thread. Use list_sub_agents and copy the id exactly."
         )
     })?;
     if meta.status == "running" {
@@ -686,16 +712,16 @@ pub(super) fn message_sub_agent(
         ));
     }
     let runtime = sub_agent_runtime(state, given)?;
-    let description = db::get_conversation(&state.db, given)
+    let description = db::get_thread(&state.db, given)
         .and_then(|c| c.title)
         .unwrap_or_else(|| "Sub-agent".into());
 
-    let link = crate::commands::SubAgentLink::new(app, session_id, given);
+    let link = crate::commands::SubAgentLink::new(app, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
-    emit_agent_lifecycle(app, given, session_id, "running");
+    emit_agent_lifecycle(app, given, thread_id, "running");
     run_in_background(
         app,
-        session_id,
+        thread_id,
         given,
         description.clone(),
         message.to_string(),
@@ -703,21 +729,21 @@ pub(super) fn message_sub_agent(
         link,
     );
     Ok(format!(
-        "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this chat on its own when it finishes."
+        "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this thread on its own when it finishes."
     ))
 }
 
 /// Tells the frontend a sub-agent's `lifecycle` changed — one global event
 /// with ids in the payload (see `src/data/subAgents.ts`'s listener, which
 /// refetches `ownerId`'s sub-agent list), rather than per-sub-agent
-/// `chat://{id}/done`/`error` listeners the frontend can only register after
-/// `subtask_start` arrives, and so can miss for a sub-agent that finishes
+/// `thread://{id}/done`/`error` listeners the frontend can only register after
+/// `sub_agent_start` arrives, and so can miss for a sub-agent that finishes
 /// near-instantly.
-fn emit_agent_lifecycle(app: &AppHandle, conversation_id: &str, owner_id: &str, lifecycle: &str) {
+fn emit_agent_lifecycle(app: &AppHandle, thread_id: &str, owner_id: &str, lifecycle: &str) {
     let _ = app.emit(
-        "agent://lifecycle",
+        "sub_agent://lifecycle",
         json!({
-            "conversationId": conversation_id,
+            "threadId": thread_id,
             "ownerId": owner_id,
             "lifecycle": lifecycle,
         }),
@@ -729,7 +755,7 @@ pub(super) async fn list_agent_options(
     native: &NativeBackend,
 ) -> Result<String, String> {
     let mut output = String::from(
-        "NATIVE PROVIDER — pass these to spawn_sub_agent WITHOUT an `agent` argument (omit `agent` entirely):\n",
+        "NATIVE AGENT — pass these to spawn_sub_agent WITHOUT an `agent` argument (omit `agent` entirely):\n",
     );
     let client = native.provider.client();
     let models = if client.capabilities().model_listing {
@@ -787,7 +813,7 @@ pub(super) async fn list_agent_options(
                     }
                 }
                 None => output.push_str(
-                    "\n  model: none cached yet — open a chat with this agent once to discover them",
+                    "\n  model: none cached yet — open a thread with this agent once to discover them",
                 ),
             }
             if let Some(options) = &entry.effort_options {
@@ -812,11 +838,11 @@ fn option_names(options: &Value) -> Option<Vec<&str>> {
 
 pub(super) fn list_sub_agents(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
 ) -> Result<String, String> {
-    let items = db::list_sub_agents_for_parent(&state.db, session_id, 50);
+    let items = db::list_sub_agents_for_parent(&state.db, thread_id, 50);
     if items.is_empty() {
-        return Ok("No sub-agents have been spawned by this session.".to_string());
+        return Ok("No sub-agents have been spawned by this thread.".to_string());
     }
     let lines: Vec<String> = items
         .iter()
@@ -833,16 +859,13 @@ pub(super) fn list_sub_agents(
 
 pub(super) fn read_sub_agent(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let given = args
-        .get("sub_session_id")
-        .and_then(|v| v.as_str())
-        .ok_or("missing `sub_session_id`")?;
-    let meta = db::get_sub_agent_for_parent(&state.db, session_id, given).ok_or_else(|| {
+    let given = &sub_agent_arg(state, thread_id, args)?;
+    let meta = db::get_sub_agent_for_parent(&state.db, thread_id, given).ok_or_else(|| {
         format!(
-            "no sub-agent with id {given:?} in this conversation. Use list_sub_agents and copy the id exactly."
+            "no sub-agent with id {given:?} in this thread. Use list_sub_agents and copy the id exactly."
         )
     })?;
     let messages = db::load_messages(&state.db, given);
@@ -869,20 +892,20 @@ pub(super) fn read_sub_agent(
     )))
 }
 
-/// The parent chat's permission level as `(position, count)` in its own
-/// list, least access first: an ACP chat's mode option (our adapters'
+/// The parent thread's permission level as `(position, count)` in its own
+/// list, least access first: an ACP thread's mode option (our adapters'
 /// permission levels, or a third-party agent's modes, taken in the order it
 /// lists them), else AI Leash's own three levels.
-fn parent_level(state: &AppState, session_id: &str) -> (usize, usize) {
+fn parent_level(state: &AppState, thread_id: &str) -> (usize, usize) {
     let acp = state
         .acp_sessions
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .and_then(|s| s.mode_options.as_ref().and_then(selected_position));
     acp.unwrap_or_else(|| {
         (
-            level_of(state, session_id).index(),
+            level_of(state, thread_id).index(),
             PermissionLevel::ALL.len(),
         )
     })
@@ -947,7 +970,7 @@ mod tests {
             })),
             effort_options: Some(json!({
                 "id": "effort-opt",
-                "name": "Thinking",
+                "name": "Effort",
                 "currentValue": "medium",
                 "options": [
                     { "value": "low", "name": "Low" },
@@ -1088,9 +1111,9 @@ mod tests {
     }
 
     /// An app state with an ACP agent ("claude-code") and an Ollama
-    /// connection ("ollama"), and parent chat `parent` on `parent_backend`.
+    /// connection ("ollama"), and parent thread `parent` on `parent_backend`.
     fn restarted_state(parent_backend: &str) -> AppState {
-        let state = crate::chat::tests::test_state();
+        let state = crate::thread::tests::test_state();
         {
             let mut registry = state.backends.lock().unwrap();
             registry.backends = vec![
@@ -1110,7 +1133,7 @@ mod tests {
             ];
             registry.default_backend_id = "claude-code".into();
         }
-        db::set_conversation_backend(
+        db::set_thread_backend(
             &state.db,
             "parent",
             "/proj",
@@ -1175,7 +1198,7 @@ mod tests {
 
         let acp = sub_agent_runtime(&state, "acp-sub").unwrap();
         assert!(acp.backend.capabilities().owns_agent_loop);
-        // Its parent is the chat's own backend, from the chat's row.
+        // Its parent is the thread's own backend, from the thread's row.
         assert_eq!(acp.parent.native().id, "ollama");
         assert_eq!(level_of(&state, "acp-sub"), PermissionLevel::FullAccess);
 
@@ -1236,7 +1259,7 @@ mod tests {
         };
         let call = &call.tool_calls.as_ref().unwrap()[0].function;
         assert_eq!(call.name, "sub_agent_result");
-        assert_eq!(call.arguments["sub_session_id"], "sub");
+        assert_eq!(call.arguments["sub_thread_id"], "sub");
         assert_eq!(result.role, "tool");
         assert!(result.content.starts_with("Error: Interrupted:"));
         // No note waits for a native parent's next prompt.

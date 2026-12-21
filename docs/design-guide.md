@@ -22,10 +22,10 @@ Ordered: when two conflict, the earlier one wins.
    agent did to save a click.
 2. **Speed is a feature.** The UI never waits on the agent. No spinner for
    a local operation; update optimistically. A feature that slows the core
-   loop (typing, switching chats, streaming a long transcript) waits until
+   loop (typing, switching threads, streaming a long transcript) waits until
    it can be fast.
-3. **The work is the centre; chrome recedes.** The chat (or board) gets the
-   space and the darkest surface. The sidebar, side panel, editor and
+3. **The work is the centre; chrome recedes.** The thread (or board) gets the
+   space and the darkest surface. The nav panel, side panel, editor and
    terminal support it and step back.
 4. **One good way, by default.** A strong default beats a setting. Add a
    preference only when no single default serves the user; remember state
@@ -38,7 +38,7 @@ Ordered: when two conflict, the earlier one wins.
 7. **Keyboard-first.** Every frequent action has a key and shows it;
    power is reachable without being on screen.
 8. **Integrated, not bolted on.** A feature works everywhere it applies:
-   native and ACP agents, chat and board, main checkout and worktrees,
+   native and ACP agents, thread and board, main checkout and worktrees,
    both tab areas.
 9. **Craft is the floor; cut scope, not quality.** A feature isn't done
    without its empty, loading and error states and its keyboard path.
@@ -49,16 +49,16 @@ Ordered: when two conflict, the earlier one wins.
 
 ### Layout
 
-- Three areas: sidebar (full height) | chat or board | side panel. The
-  side panel opens and closes (Ctrl+J), on a project's overview too: there
-  it holds the **Project chat** tab beside the usual tool tabs, and the
+- Three areas: nav panel (full height) | thread or board | side panel. The
+  side panel opens and closes (Ctrl+J), on a project's Board too: there
+  it holds the **Project thread** tab beside the usual tool tabs, and the
   centre band keeps the Actions and Open-in-editor buttons, acting on the
   project's main checkout.
 - No separate title bar. Each pane opens with a **top band**
   (`features/tabs/TopBand.tsx`): one fixed height, one divider, so the
-  chat's band and the panel's band read as one bar. Tabs sit at the
+  thread's band and the panel's band read as one bar. Tabs sit at the
   band's start, controls at its end; the **window controls** end the
-  rightmost band (the panel's, or the chat's when the panel is closed).
+  rightmost band (the panel's, or the thread's when the panel is closed).
   Empty band space drags the window.
 - New controls for a pane go in its band's end slot, not in a new row.
 - A view that can sit in either area (the board) keeps its own toolbar
@@ -86,23 +86,23 @@ Ordered: when two conflict, the earlier one wins.
     its container.
   - A row of buttons that can run out of width wraps (`wrap="wrap"`)
     rather than cutting them.
-- A task's saved chat overrides are stacked in its details rail:
-  Model, Thinking and Permission. **Settings default** inherits
-  Settings > Chat > Task chat; the model picker groups choices by provider,
-  just like the chat and Settings pickers. They're label | value rows
+- A task's saved thread overrides are stacked in its details rail:
+  Model, Effort and Permission. **Settings default** inherits
+  Settings > Thread > Task thread; the model picker groups choices by provider,
+  just like the thread and Settings pickers. They're label | value rows
   (`MetadataList`), as once the task has started and as its Checkout: each
   picker at its content width, its icon lined up with the other rows'
   values, a long model name truncating.
 
 ### Colour
 
-- Surfaces, darkest to lightest: chat/board `surface` (`#0f0f10`) →
-  sidebar and side panel `body`/`muted` (`#161617`) → cards, menus,
+- Surfaces, darkest to lightest: thread/board `surface` (`#0f0f10`) →
+  nav panel and side panel `body`/`muted` (`#161617`) → cards, menus,
   popovers `card` (`#1c1c1e`). Use the tokens, never the hex. Board
   columns (and swimlane cells, the Done strip) sit between the first two,
   a `color-mix` of `surface` and `muted` (`columnFill` in `BoardView.tsx`),
   so a column scrolled against the side panel doesn't merge into it.
-- Status colours mean one thing each, everywhere (sidebar, tabs, board
+- Status colours mean one thing each, everywhere (nav panel, tabs, board
   cards, Activity): **blue** = an agent is running, **amber** = waiting on
   the user (approval, question), **red** = failed, **green** = done.
   Nothing else gets those colours.
@@ -127,13 +127,13 @@ Ordered: when two conflict, the earlier one wins.
   (`RunIcon isStatusOnly`).
   A terminal tab does the same: its `SquareTerminal` icon is amber while a
   program runs in it, secondary at an idle prompt.
-  An agent's background command is agent work, so its output tab's
+  An agent's background terminal is agent work, so its output tab's
   `Terminal` icon uses the agent colours (`bgTerminalState`):
   blue while running, green after a clean exit, red after a failure,
   secondary once stopped.
 - Code has one palette, the theme's `--color-syntax-*` tokens (set in the
   theme editor, dark mode: raised `#161617` background, dimmed comments and
-  punctuation). Every code surface reads it: chat code blocks and tool
+  punctuation). Every code surface reads it: thread code blocks and tool
   calls (Astryx `CodeBlock`, always through `ui/CodeBlock`, which
   highlights with the editor's own parsers, `lib/codeHighlight.ts`), the
   file editor (CodeMirror, through `lib/codeTheme.ts`; both take their
@@ -147,7 +147,7 @@ Ordered: when two conflict, the earlier one wins.
   prop for it). Markdown source in the editor shows
   hierarchy the same way the app does: prose in `secondary`, headings and
   bold in `primary` (headings stepped by size, weight 500), marks dimmed.
-  Rendered Markdown (`ui/Markdown.tsx`, chat and file Preview) does the
+  Rendered Markdown (`ui/Markdown.tsx`, thread and file Preview) does the
   same: headings `primary`, 1.5/1.3/1.15em, weight 500, more space above
   than below; a `--spacing-3` gap between blocks; list items a step apart.
   A file's Preview adds document margins and a rule under h1/h2.
@@ -161,19 +161,19 @@ Ordered: when two conflict, the earlier one wins.
 - Weight 500 at most; the board has **no bold at all**, titles included.
   Emphasis is colour (`primary` vs `secondary` text) and size.
 
-### Sidebar rows
+### Nav panel rows
 
 - Text hierarchy by colour and size, never weight — three tones, two sizes:
-  1. **Title tone, 14px:** an open chat's or task's title at rest
+  1. **Title tone, 14px:** an open thread's or task's title at rest
      (`TITLE_TEXT`, most of the way from `disabled` to `primary`) — the
-     brightest thing at rest, since chats are what you came for, but short
+     brightest thing at rest, since threads are what you came for, but short
      of primary's near-white, which glares in a list and is kept for the
      hovered or selected row.
-  2. **Secondary, 14px:** navigation around them — project names, Overview,
+  2. **Secondary, 14px:** navigation around them — project names, Board,
      the menu rows, Settings, the Done header. **Secondary, 12px:** section
-     titles (Projects, Chats), labels over their lists, not rows.
+     titles (Projects, Threads), labels over their lists, not rows.
   3. **Muted, 12px:** metadata — reply ages, the Done count, the flat
-     rows' project · branch line, More projects / Show all. Done chats take
+     rows' project · branch line, More projects / Show all. Done threads take
      the muted tone at 14px: kept, not current. The muted tone is
      `MUTED_TEXT`, a third of the way from `disabled` to `primary`. Both are
      `color-mix`es of the theme's tokens, the theme having no such colours.
@@ -185,18 +185,18 @@ Ordered: when two conflict, the earlier one wins.
   `--color-text-secondary` and `--color-text-primary`) so a new release is
   noticed without shouting. It shows no version number while releases
   aren't versioned for users. No counts on navigation
-  rows: the Overview rows used to carry in-progress/review badges, which
-  competed with the chats for attention; the board shows them.
+  rows: the Board rows used to carry in-progress/review badges, which
+  competed with the threads for attention; the board shows them.
 - The theme sets the `secondary` tone for every `side-nav-item` and can't
-  target nested rows, so the chat rows, metadata and done chats set their
-  tone themselves with `xstyle` (`chatTitle`, `rowLabel`, `muted`,
-  `doneTitle` in `LeftBar.tsx`). On a `SideNavItem` that re-points
+  target nested rows, so the thread rows, metadata and done threads set their
+  tone themselves with `xstyle` (`threadTitle`, `rowLabel`, `muted`,
+  `doneTitle` in `NavPanel.tsx`). On a `SideNavItem` that re-points
   `--color-text-secondary` rather than setting `color`, as `xstyle` lands on
   the row's wrapper and the theme colours the button inside it. Don't add
   more per-row colours; a change to every row goes through the theme.
-- A chat row's end shows its status, one at a time: the blue working timer
+- A thread row's end shows its status, one at a time: the blue working timer
   while a turn runs; a small `Spinner` while only its sub-agents or
-  background commands still run (its hover card names them); otherwise how
+  background terminals still run (its hover card names them); otherwise how
   long ago the agent last replied (`5m`,
   `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in the
   muted tone. It always sits at the row's right edge: in the flat layout
@@ -204,8 +204,8 @@ Ordered: when two conflict, the earlier one wins.
   left. Relative ages tick on the one shared minute clock
   (`useMinuteClock`), never a timer per row; the hover card gives the exact
   time.
-- A Done row is the same `ConversationRow` as an open one: same title
-  (`conversationLabel`), hover card and status; only its tone and menu
+- A Done row is the same `ThreadRow` as an open one: same title
+  (`threadLabel`), hover card and status; only its tone and menu
   differ.
 
 ### Buttons
@@ -215,19 +215,19 @@ Use the stock variants only, by role:
 | Variant | Use for | Examples |
 |---|---|---|
 | `secondary` (frosted) | a chrome entry point the user reaches for often | the **Actions** split button |
-| `ghost` | icon tools, toggles and quiet chrome | sidebar **Search** / New thread / Add project (with a hairline outline), open in editor, panel toggle, tab **+**, window controls, row ⋯ |
+| `ghost` | icon tools, toggles and quiet chrome | nav panel **Search** / New thread / Add project (with a hairline outline), open in editor, panel toggle, tab **+**, window controls, row ⋯ |
 | `primary` | the one main action of a surface | board **New task**, a dialog's confirm |
 | `destructive` | deleting or discarding | delete task, force-delete worktree |
 
-- Neighbours line up: when a button sits among rows (e.g. sidebar
-  Search above the chat rows), give it the rows' inline padding so icons,
+- Neighbours line up: when a button sits among rows (e.g. nav panel
+  Search above the thread rows), give it the rows' inline padding so icons,
   labels and shortcut badges form straight columns.
 - Secondary actions beside a main one share its line as square ghost
   icon buttons with a tooltip (and shortcut), not rows of their own: the
-  sidebar's Search fills its line and New thread and Add project sit at
+  nav panel's Search fills its line and New thread and Add project sit at
   its end.
 - Optical alignment counts: an icon button's glyph, not its box, lines up
-  with the content edge (see the sidebar collapse button's
+  with the content edge (see the nav panel collapse button's
   negative margin).
 - Size controls to their text: a copy/retry button next to a 12px meta
   line is the smallest size, not the default.
@@ -240,7 +240,7 @@ Use the stock variants only, by role:
 - `lucide-react` only, default stroke, Astryx `Icon` sizes.
 - An icon names its action: fold/unfold (`FoldHorizontal`) for collapsing
   a column, a chevron pointing toward the edge it folds into for
-  collapsing a sidebar or panel (the sidebar and side panel use the same
+  collapsing a nav panel or panel (the nav panel and side panel use the same
   registry chevron, mirrored).
 - Every tab has its kind's icon at its start; hovering or keyboard-focusing
   a closable tab turns that icon into ×. The Agent tab never closes.
@@ -252,15 +252,15 @@ Use the stock variants only, by role:
   above it.
 - Both tab areas use the same `TabStrip`; a tab's decorations follow its
   kind, not the area it's in.
-- A view the chat can't do without is a pinned tab (`isPinnedTab`), never
+- A view the thread can't do without is a pinned tab (`isPinnedTab`), never
   a separate layout switch: the Agent tab, and on a board the Board tab
-  and the Project chat tab. Pinned tabs don't close; only a chat's Agent
+  and the Project thread tab. Pinned tabs don't close; only a thread's Agent
   tab is held to the centre.
 - A tab being dragged looks like the tab: the same icon and 12px title,
   in the tab's own box, lifted onto an elevated `Card` (`TabDnd.tsx`). Not
   a one-tab `TabList`: that overflows the box and grows a scroll arrow.
-- A chat in a side-panel tab (a side chat) is the whole `ChatPanel`,
-  compact, never a cut-down copy; only the main chat's box takes `/`.
+- A thread in a side-panel tab (a side thread) is the whole `ThreadView`,
+  compact, never a cut-down copy; only the main thread's box takes `/`.
 - A tab's title is at most 32 characters; a longer one is cut with … and
   shown in full in a tooltip below the tab.
 - A tab you can rename (terminals) opens a small rename `Dialog` on
@@ -288,7 +288,7 @@ Use the stock variants only, by role:
   while it's empty and unfocused (the message box's `/`), laid over the
   field so it doesn't move anything.
 - A key that only means something while a control is on screen (the
-  transcript's **Quote** and **Side chat** buttons: `R`, `S`, `Esc`) is still registered in
+  transcript's **Quote** and **Side thread** buttons: `R`, `S`, `Esc`) is still registered in
   `SHORTCUTS`; the control passes its handler to its own `useShortcuts`
   only while it shows, so the key is free the rest of the time.
 - Don't steal keys from the terminal or editor while they have focus
@@ -296,23 +296,23 @@ Use the stock variants only, by role:
 - Anything you can navigate to belongs in the command palette
   (`AppCommandPalette.tsx`); its matching is fuzzy (`lib/fuzzyMatch.ts`),
   so search by any word of a title or project.
-- Composer menus (`/` commands, `@` files and chats) and the `/help` list share the
+- Composer menus (`/` commands, `@` files and threads) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
   hint or `Kbd` at the end, palette group headings and footer. Build them
-  on `ComposerMenu`/`MenuRow` (`features/chat/components/popovers/`), not a
+  on `ComposerMenu`/`MenuRow` (`features/thread/components/popovers/`), not a
   new list.
 
 ### Prompts that need the user
 
 A permission ask, an agent's question, or any new "the agent is waiting on
-you" surface follows `PromptCard` (`features/chat/components/popovers/`):
+you" surface follows `PromptCard` (`features/thread/components/popovers/`):
 
 - It takes the composer's place as one compact card (`Card elevation=low
   padding={3}`, gap 2 inside) with the card's normal border — no amber
   edge or border; the amber icon and label mark it as waiting on you.
 - No heading. One small header line: the amber status icon (`ShieldAlert`
   for approval, `QuestionMark` for a question, `xsm`, the same marks the
-  sidebar row shows), a short amber label in `sm` ("Wants to run a
+  nav panel row shows), a short amber label in `sm` ("Wants to run a
   command", "Asked you a question"), a muted detail (who asks, "question 2
   of 3"), then at the end "1 of N" stepping, the muted `xsm` waiting time
   and any dismiss button.
@@ -369,11 +369,11 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 
 ### Transcript
 
-- Left is the agent's work; right is what comes into the chat. Your own
+- Left is the agent's work; right is what comes into the thread. Your own
   messages are filled bubbles there. Anything that arrives from elsewhere
-  (another chat's message or note, a sub-agent's result) goes on the right
-  too, as a `MessageLine` (`features/chat/components/messages/`); what the
-  agent sends elsewhere (a message to another chat, a sub-agent's task) is
+  (another thread's message or note, a sub-agent's result) goes on the right
+  too, as a `MessageLine` (`features/thread/components/messages/`); what the
+  agent sends elsewhere (a message to another thread, a sub-agent's task) is
   the same line on the left, in its turn, at the turn's text edge
   (`isOutgoing`), never folded into Worked for. Don't
   add a new centred line, card or bubble for it.
@@ -382,7 +382,7 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   becomes the open/close chevron in primary colour while the line is
   hovered or its toggle has keyboard focus (it is the expand control; no
   Show/Hide button), what it is ("Message from", "Sub-agent finished"),
-  then the chat or sub-agent it names as a `LineLink` (muted text, primary
+  then the thread or sub-agent it names as a `LineLink` (muted text, primary
   on hover, no arrow icon, no button) that opens it, then at most one
   small `Token` tag (Not sent). A sub-agent's lines say how it went in
   their label ("errored", "not started"), not in a tag. Clicking the
@@ -391,17 +391,17 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 - Something the user did that the agent is told about (a follow event:
   "You took over Task 70") is a single muted line on the right, with no card,
   and the agent's text in a tooltip.
-- Centred one-line `SystemNotice`s are only for the chat's own state (the
+- Centred one-line `SystemNotice`s are only for the thread's own state (the
   system prompt). Something that splits the conversation in two, a
   compaction, is a `SystemNotice` with `variant="divider"` ("Context
   compacted" between two rules, no icon), its summary behind Show.
 - One icon size down the transcript: a line's icon is the size of a
-  `ChatToolCalls` row's status icon — an `xsm` glyph in a `--spacing-4`
+  `ThreadToolCalls` row's status icon — an `xsm` glyph in a `--spacing-4`
   box, `--spacing-1-5` before the label (`rowIcon` in `turnInset.ts`) —
   so message lines, follow events and notices line up with the tool rows.
   An icon that is also a button (a message line's toggle) keeps its `sm`
   `IconButton` hit area, pulled in to that column (`rowIcon.button`).
-- Every `ChatToolCalls` row (tool steps, **Worked for**) spans the
+- Every `ThreadToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
 - A turn's figures (what it cost, permission denials, compactions) go in
@@ -416,21 +416,21 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   the agent reported, and never zero ones; amounts in different units
   (money, premium requests, AI credits) each stand on their own and are
   never added up or converted (`usageFigures.ts`).
-- A sent message's file mentions and chat references are small `sm`
-  Astryx `Token`s in its text (`MentionToken`, `ChatRefChip`), one chip per
-  thing referenced, with its full name in a tooltip. A chat's chip names it
-  as the rest of the app does (`useChatSource`: "Task 12 · title", "Project
-  chat", its title, then its project when it's another one) and opens it
-  through `openChat`; a sub-agent's has the sub-agent tab's `Bot` icon and
-  its description, and opens its transcript tab in the chat that spawned it;
-  one that's gone is the same chip disabled ("deleted chat"), never removed. Reuse them for anything else that points at a file
-  or chat in text. An agent's `@chat:<handle>` in its reply (bare, or a code
-  span of just the token) is the same `ChatRefChip`, via `ChatLinkChip`; a
-  handle that names no one chat stays exactly as the agent wrote it, never a
+- A sent message's file mentions and thread mentions are small `sm`
+  Astryx `Token`s in its text (`MentionToken`, `ThreadMentionChip`), one chip per
+  thing mentioned, with its full name in a tooltip. A thread's chip names it
+  as the rest of the app does (`useThreadSource`: "Task 12 · title", "Project
+  thread", its title, then its project when it's another one) and opens it
+  through `openThread`; a sub-agent's has the sub-agent tab's `Bot` icon and
+  its description, and opens its transcript tab in the thread that spawned it;
+  one that's gone is the same chip disabled ("deleted thread"), never removed. Reuse them for anything else that points at a file
+  or thread in text. An agent's `@thread:<handle>` in its reply (bare, or a code
+  span of just the token) is the same `ThreadMentionChip`, via `ThreadHandleChip`; a
+  handle that names no one thread stays exactly as the agent wrote it, never a
   disabled chip.
-- A message that starts with one of the chat's commands (built-in or the
+- A message that starts with one of the thread's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an
-  Astryx `ChatTokenizedText` token (a neutral Badge) once sent, through
+  Astryx `ThreadTokenizedText` token (a neutral Badge) once sent, through
   `Markdown`'s `command` prop, and on the same neutral fill in the message
   box while typed (`CommandHighlight`); don't hand-roll another highlight.
 
@@ -442,16 +442,16 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   colours (accent, warning from 75%, error from 90%), and one short
   figure: the context percentage, else the tokens in context. Its
   `HoverCard` has only the context numbers and bar. It never shows spend:
-  a chat's spend is on its sidebar row's hover card (a small supporting
-  **Cost** title over its own `MetadataList` of **Chat**, **Sub-agents**
-  and **Side chats**, parts that don't overlap, every unit on its own).
-  In the Sub agents tab a row's time sits beside its title and its spend
+  a thread's spend is on its nav panel row's hover card (a small supporting
+  **Cost** title over its own `MetadataList` of **Thread**, **Sub-agents**
+  and **Side threads**, parts that don't overlap, every unit on its own).
+  In the Sub-agents tab a row's time sits beside its title and its spend
   starts the second line, never both packed into the end content.
 
 ### Quota and spend
 
 - Quota is drawn from what the agent sent, never from what we know about a
-  vendor: the sidebar's bars are the meters the agent marked `primary`, in
+  vendor: the nav panel's bars are the meters the agent marked `primary`, in
   its order. A bar is accent at rest (the theme's monochrome accent:
   near-white in dark, near-black in light, so a full bar with no status
   is solid white or black), `warning` when the agent says `warning`,
@@ -461,15 +461,15 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   Fills use
   `ProgressBar`'s tokens (`--color-accent`, `--color-text-warning`,
   `--color-text-error`).
-- The sidebar's quota cards (`UsageSidebarCards`) sit in Settings' own
+- The nav panel's quota cards (`UsageNavPanelCards`) sit in Settings' own
   `SideNavSection`, just above Settings, so they take the list's spacing
   rather than a gap of their own:
   small outlined `Card`s side by side, each at most half the row so a
-  lone card doesn't span the sidebar, stretched to the tallest card's
+  lone card doesn't span the nav panel, stretched to the tallest card's
   height, each only the agent's name (supporting, secondary, one line) and
   a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made
   thin) per primary meter. No times, labels or percentages on the card.
-  Two cards at most: Limits' per-agent **Show in sidebar** is a `sm`
+  Two cards at most: Limits' per-agent **Show in nav panel** is a `sm`
   `CheckboxInput` beside the agent's heading, and once two are checked the
   rest are disabled with a `disabledMessage` saying why.
 - The full figures (`QuotaDetails`, in the card's `HoverCard` and in
@@ -490,7 +490,7 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 ### Composer drawers
 
 - What sits above the message box (attachments, review comments, queued
-  messages) is one Astryx `ChatComposerDrawer` each, with `count` and a
+  messages) is one Astryx `ThreadComposerDrawer` each, with `count` and a
   plural `label`, so it collapses to Astryx's own "N Label" summary and
   bar handle. Never a hand-made header or toggle. The state lives in the
   drawer's component, which mounts only while it has items, so a new batch
@@ -505,7 +505,7 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 
 ### Things running under X
 
-- What runs under something (a chat's sub-agents and background
+- What runs under something (a thread's sub-agents and background
   commands, and what each of those started) is a `RunningTree`
   (`features/running/`): an Astryx `TreeList`, `compact`, `noGuides`, so
   only indentation and the chevron show the hierarchy. What started
@@ -520,8 +520,8 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   (`presenceXstyle`, the leaving rows kept by `rowPresence.ts`). Feed it
   `RunningNode`s built from `groupRunning` (`runningItems.ts`), which also
   gives the counts for a summary line (`runningSummary`: "2 sub-agents and
-  1 background command running", only naming what there is).
-- In a chat it sits inside one banner above the composer (`RunningBanner`):
+  1 background terminal running", only naming what there is).
+- In a thread it sits inside one banner above the composer (`RunningBanner`):
   an `info` `Banner` with no elevation, a spinner, the summary as its title
   and the tree behind Banner's own expand toggle, collapsed at first; the
   banner and its content come and go with `usePresence`. Hidden while
@@ -530,7 +530,7 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
 ### Floating controls
 
 - An action on a text selection (the transcript's **Quote**, and **Side
-  chat** beside it) is a small `secondary` `sm` button with its key
+  thread** beside it) is a small `secondary` `sm` button with its key
   (`ButtonKbd`); several acting on the same thing join in one Astryx
   `ButtonGroup` (`size="sm"`, `elevation="low"` for its shadow and corners,
   a `label` naming what they act on) on an opaque `popover`-coloured
@@ -606,13 +606,13 @@ gives the file the whole tab and floats its few controls over it:
   issues, and the two appear in the same sentences. The label already
   says "Task", so don't put "task" in front of it ("Finish Task 12",
   not "Finish task Task 12").
-- A sidebar section whose way in is a row elsewhere can hide while empty
-  instead of showing an empty state: the **Chats** section (chats with no
-  project) shows only while it has chats, since **New thread** (with **No
+- A nav panel section whose way in is a row elsewhere can hide while empty
+  instead of showing an empty state: the **Threads** section (threads with no
+  project) shows only while it has threads, since **New thread** (with **No
   project** picked) starts one.
 
 - Leaving the app on a click the user may not expect (a Markdown link to a
-  file outside the chat's checkout, which opens in the OS's default app)
+  file outside the thread's checkout, which opens in the OS's default app)
   asks first in a toast that doesn't auto-hide: what will open and where,
   then `sm` **Open** (`primary`) and **Cancel** (`secondary`) in its
   `endContent` (`MarkdownLinkProvider`). One at a time (`uniqueID`), so a

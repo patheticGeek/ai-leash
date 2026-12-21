@@ -10,7 +10,7 @@ import TerminalRenameDialog from "../features/tabs/TerminalRenameDialog";
 import { useAppStore } from "../store";
 import CenterPanel from "./CenterPanel";
 import GlobalSubscriptions from "./GlobalSubscriptions";
-import { SidebarShell, SidePanelRegion } from "./ShellRegions";
+import { NavPanelShell, SidePanelRegion } from "./ShellRegions";
 
 // The shell's frame. It subscribes to as little as it can — what changes
 // here re-renders everything under it — so the app-wide listeners live in
@@ -18,13 +18,11 @@ import { SidebarShell, SidePanelRegion } from "./ShellRegions";
 // that draws the pane (`ShellRegions`).
 function App() {
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
-  const initializeStartupSession = useAppStore(
-    (s) => s.initializeStartupSession,
-  );
+  const initializeStartupThread = useAppStore((s) => s.initializeStartupThread);
 
   useEffect(() => {
-    initializeStartupSession();
-  }, [initializeStartupSession]);
+    initializeStartupThread();
+  }, [initializeStartupThread]);
 
   // webkit2gtk (the Linux webview) only wires Ctrl+Z/Y into its editing
   // engine via a native app menu's Undo/Redo accelerators — this app has no
@@ -56,13 +54,13 @@ function App() {
   }, []);
 
   // `MarkdownLinkProvider`: Markdown links to local files open in the app,
-  // wherever they're rendered (chat, file Preview, dialogs).
+  // wherever they're rendered (thread, file Preview, dialogs).
   return (
     <MarkdownLinkProvider>
       <GlobalSubscriptions />
-      <SidebarShell>
+      <NavPanelShell>
         {/* The shell-side-nav template's frame, without its pinned header:
-            the sidebar runs the full window height, and so do the centre and
+            the nav panel runs the full window height, and so do the centre and
             the side panel (the ide template's split: the centre fills, the
             side panel sits in the end slot behind a ResizeHandle that owns
             the divider). Each pane opens with its own top band — its tabs,
@@ -73,19 +71,19 @@ function App() {
             height="fill"
             content={
               <LayoutContent padding={0} isScrollable={false}>
-                {/* Not remounted per conversation: only its chat is
+                {/* Not remounted per thread: only its thread is
                     (`TabContentHost` keys that portal on `viewEpoch`), and
                     rebuilding the tab strip and band too cost every switch
                     a full restyle of them for nothing. */}
                 <CenterPanel />
               </LayoutContent>
             }
-            // Closed (Ctrl+J or the centre band's toggle), the chat takes
+            // Closed (Ctrl+J or the centre band's toggle), the thread takes
             // the full width.
             end={sidePanelOpen && <SidePanelRegion />}
           />
         </TabDndProvider>
-      </SidebarShell>
+      </NavPanelShell>
       <SettingsModal />
       <OnboardingDialog />
       <TerminalRenameDialog />

@@ -1,27 +1,27 @@
 //! The project board as tools, so an agent can plan and track work by
 //! chatting: list, read, create and update tasks, start them, and manage
 //! epics. Offered natively and over the MCP bridge, but not all of them to
-//! every chat: `board_tools_for` picks them by chat kind, and `refusal`
-//! turns down a call to one the chat wasn't offered.
+//! every thread: `board_tools_for` picks them by thread kind, and `refusal`
+//! turns down a call to one the thread wasn't offered.
 //!
-//! Tasks are named the way people name them — `Task 12` — and a task's own chat
+//! Tasks are named the way people name them — `Task 12` — and a task's own thread
 //! can leave the task out entirely: `update_task` and `read_task` default to
-//! the task the calling conversation was started for.
+//! the task the calling thread was started for.
 
-use crate::board::{emit_board_changed, lifecycle, messaging, read_chat};
-use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
+use crate::board::{emit_board_changed, lifecycle, messaging, read_thread};
 use crate::commands;
 use crate::db::{self, AgentDefaults, Epic, NewEpic, NewTask, Task, TaskPatch};
 use crate::state::AppState;
+use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 pub(crate) fn board_defs() -> Vec<Value> {
     let status = json!({ "type": "string", "enum": db::TASK_STATUSES });
     let priority = json!({ "type": "string", "enum": db::TASK_PRIORITIES });
-    let mut sizes: Vec<Value> = db::TASK_EFFORTS.iter().map(|e| json!(e)).collect();
+    let mut sizes: Vec<Value> = db::TASK_SIZES.iter().map(|e| json!(e)).collect();
     sizes.push(Value::Null);
-    let effort = json!({
+    let size = json!({
         "type": ["string", "null"],
         "enum": sizes,
         "description": "T-shirt size of the work; null clears it"
@@ -29,7 +29,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
     vec![
         json!({
             "name": "list_tasks",
-            "description": "List the tasks on this project's board (its Kanban board), one line each: number, status, priority, effort, epic, title, and whether its chat is working. Done tasks are left out unless `include_done` is set.",
+            "description": "List the tasks on this project's board (its Kanban board), one line each: number, status, priority, size, epic, title, and whether its thread is working. Done tasks are left out unless `include_done` is set.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -42,7 +42,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "read_task",
-            "description": "Read one task in full: description, status, priority, effort, epic, and its chat. Omit `task` to read the task this conversation was started for.",
+            "description": "Read one task in full: description, status, priority, size, epic, and its thread. Omit `task` to read the task this thread was started for.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -53,7 +53,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "create_tasks",
-            "description": "Add one or more tasks to this project's board. Use it to break work down into tasks the user can see, prioritise and start. New tasks go to Todo unless `status` says otherwise. Each can set a model, thinking level and permission for its chat; omit them to use Settings > Chat > Task chat values.",
+            "description": "Add one or more tasks to this project's board. Use it to break work down into tasks the user can see, prioritise and start. New tasks go to Todo unless `status` says otherwise. Each can set a model, effort level and permission for its thread; omit them to use Settings > Thread > Task thread values.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -66,9 +66,9 @@ pub(crate) fn board_defs() -> Vec<Value> {
                                 "description": { "type": "string", "description": "Markdown: context, acceptance criteria, pointers into the code" },
                                 "status": status.clone(),
                                 "priority": priority.clone(),
-                                "effort": { "type": "string", "enum": db::TASK_EFFORTS, "description": "T-shirt size of the work" },
-                                "model": { "type": "string", "description": "A model id offered by the task chat agent from Settings" },
-                                "thinking": { "type": "string", "description": "A reasoning effort offered by the task chat agent from Settings" },
+                                "size": { "type": "string", "enum": db::TASK_SIZES, "description": "T-shirt size of the work" },
+                                "model": { "type": "string", "description": "A model id offered by the task thread agent from Settings" },
+                                "effort": { "type": "string", "description": "An effort level offered by the task thread agent from Settings" },
                                 "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"], "description": "AI Leash's own tools' permission level: ask-first asks before every action, auto-review runs file edits in the project and asks about the rest, full-access never asks" },
                                 "agent_mode": { "type": "string", "description": "For agents with their own modes: one of those modes" },
                                 "epic": { "type": "string", "description": "Epic title to group it under; created if it doesn't exist yet" }
@@ -82,7 +82,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Change a task: any of its title, description, status, priority, effort, epic, model, thinking level or permission. Omit `task` to update the task this conversation was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked.",
+            "description": "Change a task: any of its title, description, status, priority, size, epic, model, effort level or permission. Omit `task` to update the task this thread was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -91,10 +91,10 @@ pub(crate) fn board_defs() -> Vec<Value> {
                     "description": { "type": "string" },
                     "status": status,
                     "priority": priority,
-                    "effort": effort,
+                    "size": size,
                     "epic": { "type": ["string", "null"], "description": "Epic title (created if new); null removes it from its epic" },
-                    "model": { "type": "string", "description": "Model override for the task chat agent from Settings" },
-                    "thinking": { "type": "string", "description": "Reasoning effort override" },
+                    "model": { "type": "string", "description": "Model override for the task thread agent from Settings" },
+                    "effort": { "type": "string", "description": "Effort level override" },
                     "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"] },
                     "agent_mode": { "type": "string" }
                 },
@@ -103,14 +103,14 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "start_task",
-            "description": "Start a task: it gets a chat of its own (in a new git worktree, in a git project) which immediately starts working on it, and moves to In progress. Its updates come back to you. Optional agent, model, effort, permission and agent_mode arguments override the task's saved settings and Settings > Chat > Task chat values. Omit them to inherit those values. Call list_agent_options first for valid agent, model, effort and mode values.",
+            "description": "Start a task: it gets a thread of its own (in a new git worktree, in a git project) which immediately starts working on it, and moves to In progress. Its updates come back to you. Optional agent, model, effort, permission and agent_mode arguments override the task's saved settings and Settings > Thread > Task thread values. Omit them to inherit those values. Call list_agent_options first for valid agent, model, effort and mode values.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" },
-                    "agent": { "type": "string", "description": "Which agent runs it: a backend's id or label from list_agent_options" },
+                    "agent": { "type": "string", "description": "Which agent runs it: an agent's id or label from list_agent_options" },
                     "model": { "type": "string", "description": "A model id that agent offers" },
-                    "effort": { "type": "string", "description": "A reasoning effort that agent offers" },
+                    "effort": { "type": "string", "description": "An effort level that agent offers" },
                     "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"], "description": "AI Leash's own tools' permission level: ask-first asks before every action, auto-review runs file edits in the project and asks about the rest, full-access never asks" },
                     "agent_mode": { "type": "string", "description": "A mode offered by the selected agent" }
                 },
@@ -119,38 +119,38 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Message another chat, which is woken up to act on it. Nothing is forwarded between chats on its own: the other chat only hears what you send, and you only hear back if it sends you something, so when a message from another chat asks for something, answer it with send_message, since your reply in this chat only reaches the user. Address it as \"project\" (your project chat), a task's number (\"Task 12\") for a started task's chat in your project, \"parent\" from a side chat (the chat it was opened from), or a handle or exact title from list_chats. A handle reaches any chat list_chats shows, in any scope, so a chat in another project or without one is addressed by its handle; titles only match chats in your own project and your side chats. Make the message self-contained, and don't repeat it in your own reply.",
+            "description": "Message another thread, which is woken up to act on it. Nothing is forwarded between threads on its own: the other thread only hears what you send, and you only hear back if it sends you something, so when a message from another thread asks for something, answer it with send_message, since your reply in this thread only reaches the user. Address it as \"project\" (your project thread), a task's number (\"Task 12\") for a started task's thread in your project, \"main\" from a side thread (its main thread, the one it was opened from), or a handle or exact title from list_threads. A handle reaches any thread list_threads shows, in any scope, so a thread in another project or without one is addressed by its handle; titles only match threads in your own project and your side threads. Make the message self-contained, and don't repeat it in your own reply.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope), or an exact title from your own project's chats" },
+                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"main\" (a side thread's main thread), a thread's handle from list_threads (any scope), or an exact title from your own project's threads" },
                     "message": { "type": "string", "description": "What to tell them, self-contained" }
                 },
                 "required": ["to", "message"]
             }
         }),
         json!({
-            "name": "list_chats",
-            "description": "List chats you can message with send_message: their handles, titles, project when it isn't yours, and what to pass as `to`. Lists one scope at a time: your current project's chats by default (without a project: the other chats without one). To link a chat in a reply, write @chat:<handle> as plain text, not in backticks: the app shows it as a chip.",
+            "name": "list_threads",
+            "description": "List threads you can message with send_message: their handles, titles, project when it isn't yours, and what to pass as `to`. Lists one scope at a time: your current project's threads by default (without a project: the other threads without one). To link a thread in a reply, write @thread:<handle> as plain text, not in backticks: the app shows it as a chip.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "scope": { "type": "string", "description": "Which chats: \"project\" (the default) for your current project's, \"no_project\" for chats without a project, \"side\" for your own side chats, or another project's name or root path for that project's chats" }
+                    "scope": { "type": "string", "description": "Which threads: \"project\" (the default) for your current project's, \"no_project\" for threads without a project, \"side\" for your own side threads, or another project's name or root path for that project's threads" }
                 },
                 "required": []
             }
         }),
         json!({
-            "name": "read_chat",
-            "description": "Read another chat's transcript: a header with its title, kind (project, task, side, sub-agent or plain chat), project, task status and last activity, then its messages: the user's, the agent's, and messages and notes from other chats, with each tool call summarised to one line (tool outputs and thinking are left out). Name the chat the way send_message's `to` does: \"project\", a task's number (\"Task 12\"), \"parent\" from a side chat, or a handle or exact title from list_chats; a handle reaches a chat in any project. A sub-agent's handle or id (from a reference the user dropped in) reads it too, though only its parent can message it, with message_sub_agent. Use it for another chat's context, not to check on a chat you just messaged: it answers with send_message. For long transcripts, page with offset/limit.",
+            "name": "read_thread",
+            "description": "Read another thread's transcript: a header with its title, kind (project, task, side, sub-agent or plain thread), project, task status and last activity, then its messages: the user's, the agent's, and messages and notes from other threads, with each tool call summarised to one line (tool outputs and thinking are left out). Name the thread the way send_message's `to` does: \"project\", a task's number (\"Task 12\"), \"main\" from a side thread, or a handle or exact title from list_threads; a handle reaches a thread in any project. A sub-agent's handle or id (from a mention the user dropped in) reads it too, though only the thread that spawned it can message it, with message_sub_agent. Use it for another thread's context, not to check on a thread you just messaged: it answers with send_message. For long transcripts, page with offset/limit.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "chat": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope) or a sub-agent's, or an exact title from your own project's chats" },
+                    "thread": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"main\" (a side thread's main thread), a thread's handle from list_threads (any scope) or a sub-agent's, or an exact title from your own project's threads" },
                     "offset": { "type": "integer", "description": "1-based line of the transcript to start reading from. Omit to start at line 1." },
                     "limit": { "type": "integer", "description": "Maximum number of transcript lines to return. Defaults to 2000." }
                 },
-                "required": ["chat"]
+                "required": ["thread"]
             }
         }),
         json!({
@@ -181,100 +181,100 @@ pub(crate) const BOARD_TOOLS: &[&str] = &[
     "update_task",
     "start_task",
     "send_message",
-    "list_chats",
-    "read_chat",
+    "list_threads",
+    "read_thread",
     "list_epics",
     "create_epic",
 ];
 
-/// The board tools a chat of this kind is offered, with messaging
-/// (`send_message`, `list_chats`, `read_chat`), which every chat but a
-/// sub-agent gets, project or not. Only the project chat starts tasks: a
-/// task chat it starts reports back to it, and any other chat asks it to.
-/// A side chat only
-/// reads the board, so it leaves its main chat's task as it is; a sub-agent
-/// only reads it too, and only answers the chat that spawned it.
-pub(crate) fn board_tools_for(chat: &ChatContext) -> &'static [&'static str] {
-    // No project, no board: a projectless chat and its side chats can only
-    // message other chats.
-    if !chat.has_project() {
-        return match &chat.kind {
-            ChatKind::SubAgent { .. } => &[],
-            _ => &["send_message", "list_chats", "read_chat"],
+/// The board tools a thread of this kind is offered, with messaging
+/// (`send_message`, `list_threads`, `read_thread`), which every thread but a
+/// sub-agent gets, project or not. Only the project thread starts tasks: a
+/// task thread it starts reports back to it, and any other thread asks it to.
+/// A side thread only
+/// reads the board, so it leaves its main thread's task as it is; a sub-agent
+/// only reads it too, and only answers the thread that spawned it.
+pub(crate) fn board_tools_for(thread: &ThreadContext) -> &'static [&'static str] {
+    // No project, no board: a projectless thread and its side threads can only
+    // message other threads.
+    if !thread.has_project() {
+        return match &thread.kind {
+            ThreadKind::SubAgent { .. } => &[],
+            _ => &["send_message", "list_threads", "read_thread"],
         };
     }
-    match &chat.kind {
-        ChatKind::Project => BOARD_TOOLS,
-        ChatKind::Task { .. } | ChatKind::Plain => &[
+    match &thread.kind {
+        ThreadKind::Project => BOARD_TOOLS,
+        ThreadKind::Task { .. } | ThreadKind::Plain => &[
             "list_tasks",
             "read_task",
             "create_tasks",
             "update_task",
             "send_message",
-            "list_chats",
-            "read_chat",
+            "list_threads",
+            "read_thread",
             "list_epics",
             "create_epic",
         ],
-        ChatKind::Side { .. } => &[
+        ThreadKind::Side { .. } => &[
             "list_tasks",
             "read_task",
             "send_message",
-            "list_chats",
-            "read_chat",
+            "list_threads",
+            "read_thread",
         ],
-        ChatKind::SubAgent { .. } => &["list_tasks", "read_task"],
-        ChatKind::Projectless => &["send_message", "list_chats", "read_chat"],
+        ThreadKind::SubAgent { .. } => &["list_tasks", "read_task"],
+        ThreadKind::Projectless => &["send_message", "list_threads", "read_thread"],
     }
 }
 
-/// `board_defs`, filtered to what `chat` is offered.
-pub(crate) fn board_defs_for(chat: &ChatContext) -> Vec<Value> {
-    let allowed = board_tools_for(chat);
+/// `board_defs`, filtered to what `thread` is offered.
+pub(crate) fn board_defs_for(thread: &ThreadContext) -> Vec<Value> {
+    let allowed = board_tools_for(thread);
     board_defs()
         .into_iter()
         .filter(|d| d["name"].as_str().is_some_and(|n| allowed.contains(&n)))
         .collect()
 }
 
-/// Why a chat of `kind` can't call the board tool `name`, or `None` if it
+/// Why a thread of `kind` can't call the board tool `name`, or `None` if it
 /// can. An agent may still call a tool it wasn't offered (a name it
 /// remembers from an earlier list), so the call is checked too.
-pub(crate) fn refusal(chat: &ChatContext, name: &str) -> Option<String> {
-    if board_tools_for(chat).contains(&name) {
+pub(crate) fn refusal(thread: &ThreadContext, name: &str) -> Option<String> {
+    if board_tools_for(thread).contains(&name) {
         return None;
     }
-    if matches!(chat.kind, ChatKind::SubAgent { .. }) && name == "read_chat" {
+    if matches!(thread.kind, ThreadKind::SubAgent { .. }) && name == "read_thread" {
         return Some(
-            "`read_chat` can't be used by a sub-agent: you only work for the chat that spawned you. If you need another chat's context, say so in your reply.".into(),
+            "`read_thread` can't be used by a sub-agent: you only work for the thread that spawned you. If you need another thread's context, say so in your reply.".into(),
         );
     }
-    if matches!(chat.kind, ChatKind::SubAgent { .. })
-        && matches!(name, "send_message" | "list_chats")
+    if matches!(thread.kind, ThreadKind::SubAgent { .. })
+        && matches!(name, "send_message" | "list_threads")
     {
         return Some(format!(
-            "`{name}` can't be used by a sub-agent: you only answer the chat that spawned you, and your final reply is what it gets. Put what you'd tell anyone else in that reply."
+            "`{name}` can't be used by a sub-agent: you only answer the thread that spawned you, and your final reply is what it gets. Put what you'd tell anyone else in that reply."
         ));
     }
-    if !chat.has_project() {
+    if !thread.has_project() {
         return Some(super::needs_project("board"));
     }
-    Some(match &chat.kind {
-        ChatKind::Task { .. } | ChatKind::Plain => format!(
-            "`{name}` can only be used from the project chat, which starts tasks and hears back from them. Ask the project chat to start it with `send_message` to \"project\"."
+    Some(match &thread.kind {
+        ThreadKind::Task { .. } | ThreadKind::Plain => format!(
+            "`{name}` can only be used from the project thread, which starts tasks and hears back from them. Ask the project thread to start it with `send_message` to \"project\"."
         ),
-        ChatKind::SubAgent { .. } => format!(
-            "`{name}` can't be used by a sub-agent: sub-agents only read the board (`list_tasks`, `read_task`). Put what you'd change in your result for the chat that spawned you."
+        ThreadKind::SubAgent { .. } => format!(
+            "`{name}` can't be used by a sub-agent: sub-agents only read the board (`list_tasks`, `read_task`). Put what you'd change in your result for the thread that spawned you."
         ),
-        ChatKind::Side { .. } => format!(
-            "`{name}` can't be used from a side chat: side chats only read the board (`list_tasks`, `read_task`), so they never change it or the main chat's task. Tell the user what you'd change, to do from the main chat."
+        ThreadKind::Side { .. } => format!(
+            "`{name}` can't be used from a side thread: side threads only read the board (`list_tasks`, `read_task`), so they never change it or the main thread's task. Tell the user what you'd change, to do from the main thread."
         ),
-        ChatKind::Project | ChatKind::Projectless => format!("unknown board tool `{name}`"),
+        ThreadKind::Project | ThreadKind::Projectless => format!("unknown board tool `{name}`"),
     })
 }
 
-fn project_root(state: &AppState, session_id: &str) -> Result<String, String> {
-    let root = commands::get_conversation_root(state, session_id)?.project_root;
+fn project_root(state: &AppState, thread_id: &str) -> Result<String, String> {
+    let root = commands::get_thread_root(state, thread_id)?.project_root;
     Ok(root.display().to_string())
 }
 
@@ -282,10 +282,16 @@ fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
-/// `args.task`, or the calling conversation's own task.
+/// `args.effort`, the reasoning effort, or `args.thinking`, what
+/// `create_tasks` and `update_task` called it before.
+pub(crate) fn effort_arg(args: &Value) -> Option<&Value> {
+    args.get("effort").or_else(|| args.get("thinking"))
+}
+
+/// `args.task`, or the calling thread's own task.
 fn resolve_task(
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     root: &str,
     args: &Value,
 ) -> Result<Task, String> {
@@ -299,9 +305,9 @@ fn resolve_task(
             }
         }),
         None => {
-            let own = commands::top_level_session_id(state, session_id);
-            db::task_for_conversation(&state.db, &own).ok_or_else(|| {
-                "This conversation isn't a task's chat, so say which task (e.g. \"Task 12\")."
+            let own = commands::top_level_thread_id(state, thread_id);
+            db::task_for_thread(&state.db, &own).ok_or_else(|| {
+                "This thread isn't a task's thread, so say which task (e.g. \"Task 12\")."
                     .into()
             })
         }
@@ -339,29 +345,29 @@ fn epic_title(epics: &[Epic], id: Option<&str>) -> Option<String> {
 }
 
 fn is_working(state: &AppState, task: &Task) -> bool {
-    task.conversation_id
+    task.thread_id
         .as_deref()
-        .is_some_and(|id| crate::chat::is_generating(state, id))
+        .is_some_and(|id| crate::thread::is_generating(state, id))
 }
 
 /// One line per task: `Task 12 [in_progress] high · M · Epic — Title (working)`.
 fn task_line(state: &AppState, task: &Task, epics: &[Epic]) -> String {
     let mut details = vec![task.priority.clone()];
-    if let Some(effort) = &task.effort {
-        details.push(effort.to_uppercase());
+    if let Some(size) = &task.size {
+        details.push(size.to_uppercase());
     }
     if let Some(epic) = epic_title(epics, task.epic_id.as_deref()) {
         details.push(epic);
     }
-    let chat = if is_working(state, task) {
+    let thread = if is_working(state, task) {
         " (working)"
-    } else if task.conversation_id.is_some() {
-        " (has a chat)"
+    } else if task.thread_id.is_some() {
+        " (has a thread)"
     } else {
         ""
     };
     format!(
-        "Task {} [{}] {} — {}{chat}",
+        "Task {} [{}] {} — {}{thread}",
         task.number,
         task.status,
         details.join(" · "),
@@ -410,19 +416,19 @@ fn list_tasks(state: &AppState, root: &str, args: &Value) -> Result<String, Stri
 
 fn read_task(
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     root: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let task = resolve_task(state, session_id, root, args)?;
+    let task = resolve_task(state, thread_id, root, args)?;
     let epics = db::list_epics(&state.db, root);
     let mut out = format!(
-        "Task {}: {}\nStatus: {}\nPriority: {}\nEffort: {}\nEpic: {}\n",
+        "Task {}: {}\nStatus: {}\nPriority: {}\nSize: {}\nEpic: {}\n",
         task.number,
         task.title,
         task.status,
         task.priority,
-        task.effort
+        task.size
             .as_deref()
             .map_or("unsized".into(), str::to_uppercase),
         epic_title(&epics, task.epic_id.as_deref()).unwrap_or_else(|| "none".into()),
@@ -432,7 +438,7 @@ fn read_task(
         let parts: Vec<String> = [
             agent.backend_id.as_deref().map(|b| format!("agent {b}")),
             agent.model.as_deref().map(|m| format!("model {m}")),
-            agent.thinking.as_deref().map(|t| format!("thinking {t}")),
+            agent.effort.as_deref().map(|t| format!("effort {t}")),
             agent
                 .permission_mode
                 .as_deref()
@@ -444,10 +450,10 @@ fn read_task(
         .collect();
         out.push_str(&format!("Starts with: {}\n", parts.join(", ")));
     }
-    out.push_str(match (&task.conversation_id, is_working(state, &task)) {
-        (Some(_), true) => "Chat: working\n",
-        (Some(_), false) => "Chat: idle\n",
-        (None, _) => "Chat: not started\n",
+    out.push_str(match (&task.thread_id, is_working(state, &task)) {
+        (Some(_), true) => "Thread: working\n",
+        (Some(_), false) => "Thread: idle\n",
+        (None, _) => "Thread: not started\n",
     });
     if !task.description.trim().is_empty() {
         out.push('\n');
@@ -467,7 +473,7 @@ fn backend_named(state: &AppState, agent: &str) -> Result<String, String> {
         .ok_or_else(|| format!("No agent `{agent}`; list_agent_options shows the configured ones."))
 }
 
-/// The task's saved model, thinking and permission overrides.
+/// The task's saved model, effort and permission overrides.
 fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
     if args.get("agent").is_some() {
         return Err(
@@ -475,7 +481,7 @@ fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
                 .into(),
         );
     }
-    let keys = ["model", "thinking", "permission", "agent_mode"];
+    let keys = ["model", "effort", "thinking", "permission", "agent_mode"];
     if !keys.iter().any(|k| args.get(k).is_some()) {
         return Ok(None);
     }
@@ -483,7 +489,7 @@ fn agent_args(args: &Value) -> Result<Option<AgentDefaults>, String> {
         backend_id: None,
         model_backend_id: None,
         model: str_arg(args, "model").map(str::to_string),
-        thinking: str_arg(args, "thinking").map(str::to_string),
+        effort: effort_arg(args).and_then(Value::as_str).map(str::to_string),
         permission_mode: str_arg(args, "permission").map(str::to_string),
         agent_mode: str_arg(args, "agent_mode").map(str::to_string),
     }))
@@ -530,7 +536,7 @@ fn create_tasks(
                 description: str_arg(item, "description").unwrap_or_default().to_string(),
                 status: str_arg(item, "status").map(str::to_string),
                 priority: str_arg(item, "priority").map(str::to_string),
-                effort: str_arg(item, "effort").map(str::to_string),
+                size: str_arg(item, "size").map(str::to_string),
                 epic_id,
                 agent: agent_args(item)?.unwrap_or_default(),
             },
@@ -544,22 +550,22 @@ fn create_tasks(
 async fn update_task(
     app: &AppHandle,
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     root: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let task = resolve_task(state, session_id, root, args)?;
+    let task = resolve_task(state, thread_id, root, args)?;
     let epic_id = match args.get("epic") {
         None => None,
         Some(Value::Null) => Some(None),
         Some(Value::String(title)) => Some(Some(epic_named(app, state, root, title)?.id)),
         Some(_) => return Err("`epic` must be an epic title or null".into()),
     };
-    let effort = match args.get("effort") {
+    let size = match args.get("size") {
         None => None,
         Some(Value::Null) => Some(None),
         Some(Value::String(size)) => Some(Some(size.clone())),
-        Some(_) => return Err("`effort` must be a size or null".into()),
+        Some(_) => return Err("`size` must be a size or null".into()),
     };
     let status = str_arg(args, "status");
     // Done goes through finishing, which removes the worktree.
@@ -570,8 +576,8 @@ async fn update_task(
         if args.get("model").is_none() {
             agent.model = task.agent.model.clone();
         }
-        if args.get("thinking").is_none() {
-            agent.thinking = task.agent.thinking.clone();
+        if effort_arg(args).is_none() {
+            agent.effort = task.agent.effort.clone();
         }
         if args.get("permission").is_none() {
             agent.permission_mode = task.agent.permission_mode.clone();
@@ -585,7 +591,7 @@ async fn update_task(
         description: str_arg(args, "description").map(str::to_string),
         status: status.filter(|_| !to_done).map(str::to_string),
         priority: str_arg(args, "priority").map(str::to_string),
-        effort,
+        size,
         epic_id,
         agent,
     };
@@ -614,17 +620,17 @@ async fn update_task(
 fn start_task(
     app: &AppHandle,
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     root: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let task = resolve_task(state, session_id, root, args)?;
+    let task = resolve_task(state, thread_id, root, args)?;
     let backend_id = str_arg(args, "agent")
         .map(|a| backend_named(state, a))
         .transpose()?;
     let permission_level = permission_arg(args)?;
-    let caller = commands::top_level_session_id(state, session_id);
-    let from_project_chat = db::list_all_conversations(&state.db)
+    let caller = commands::top_level_thread_id(state, thread_id);
+    let from_project_thread = db::list_all_threads(&state.db)
         .iter()
         .any(|c| c.id == caller && c.role.as_deref() == Some("project"));
     lifecycle::start(
@@ -633,14 +639,14 @@ fn start_task(
         lifecycle::StartOptions {
             backend_id,
             model: str_arg(args, "model").map(str::to_string),
-            effort: str_arg(args, "effort").map(str::to_string),
+            effort: effort_arg(args).and_then(Value::as_str).map(str::to_string),
             agent_mode: str_arg(args, "agent_mode").map(str::to_string),
             permission_level,
-            by_project_chat: from_project_chat,
+            by_project_thread: from_project_thread,
         },
     )?;
     Ok(format!(
-        "Started Task {} ({}): it has its own chat now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise.",
+        "Started Task {} ({}): it has its own thread now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise.",
         task.number, task.title
     ))
 }
@@ -686,33 +692,33 @@ fn create_epic(
 
 pub(crate) async fn execute(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
     let state = app.state::<AppState>();
-    let root = project_root(&state, session_id)?;
+    let root = project_root(&state, thread_id)?;
     // Only the kind matters here, so the backend is a placeholder.
-    let chat = ChatContext::load(
+    let thread = ThreadContext::load(
         &state.db,
-        session_id,
+        thread_id,
         std::path::Path::new(&root),
-        AgentBackend::Native,
+        BackendKind::Native,
     );
-    if let Some(why) = refusal(&chat, name) {
+    if let Some(why) = refusal(&thread, name) {
         return Err(why);
     }
     match name {
         "list_tasks" => list_tasks(&state, &root, args),
-        "read_task" => read_task(&state, session_id, &root, args),
+        "read_task" => read_task(&state, thread_id, &root, args),
         "create_tasks" => create_tasks(app, &state, &root, args),
-        "update_task" => update_task(app, &state, session_id, &root, args).await,
-        "start_task" => start_task(app, &state, session_id, &root, args),
-        "list_chats" => messaging::list_chats(&state, session_id, str_arg(args, "scope")),
-        "read_chat" => read_chat::read_chat(&state, session_id, args),
+        "update_task" => update_task(app, &state, thread_id, &root, args).await,
+        "start_task" => start_task(app, &state, thread_id, &root, args),
+        "list_threads" => messaging::list_threads(&state, thread_id, str_arg(args, "scope")),
+        "read_thread" => read_thread::read_thread(&state, thread_id, args),
         "send_message" => messaging::send_message(
             app,
-            session_id,
+            thread_id,
             str_arg(args, "to").ok_or("missing `to`")?,
             str_arg(args, "message").ok_or("missing `message`")?,
         ),
@@ -739,7 +745,7 @@ mod tests {
     fn task_settings_do_not_choose_a_backend_and_start_accepts_overrides() {
         let saved = agent_args(&json!({
             "model": "model-x",
-            "thinking": "high",
+            "effort": "high",
             "permission": "full-access"
         }))
         .unwrap()
@@ -792,25 +798,25 @@ mod tests {
         );
     }
 
-    fn task() -> ChatKind {
-        ChatKind::Task {
+    fn task() -> ThreadKind {
+        ThreadKind::Task {
             number: 1,
             title: "t".into(),
             started_by_project: false,
         }
     }
 
-    fn ctx(kind: &ChatKind) -> ChatContext {
-        ChatContext {
+    fn ctx(kind: &ThreadKind) -> ThreadContext {
+        ThreadContext {
             kind: kind.clone(),
-            backend: AgentBackend::Native,
+            backend: BackendKind::Native,
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             in_worktree: false,
         }
     }
 
-    fn names(kind: &ChatKind) -> Vec<String> {
+    fn names(kind: &ThreadKind) -> Vec<String> {
         board_defs_for(&ctx(kind))
             .iter()
             .map(|d| d["name"].as_str().unwrap().to_string())
@@ -819,25 +825,25 @@ mod tests {
 
     #[test]
     fn each_kind_gets_its_board_tools() {
-        assert_eq!(names(&ChatKind::Project), BOARD_TOOLS);
+        assert_eq!(names(&ThreadKind::Project), BOARD_TOOLS);
         let all_but_start_task = [
             "list_tasks",
             "read_task",
             "create_tasks",
             "update_task",
             "send_message",
-            "list_chats",
-            "read_chat",
+            "list_threads",
+            "read_thread",
             "list_epics",
             "create_epic",
         ];
-        assert_eq!(names(&ChatKind::Plain), all_but_start_task);
+        assert_eq!(names(&ThreadKind::Plain), all_but_start_task);
         assert_eq!(names(&task()), all_but_start_task);
-        let sub = ChatKind::SubAgent { parent: "p".into() };
+        let sub = ThreadKind::SubAgent { owner: "p".into() };
         assert_eq!(names(&sub), ["list_tasks", "read_task"]);
-        let side = ChatKind::Side {
+        let side = ThreadKind::Side {
             main: "m".into(),
-            main_label: "a chat".into(),
+            main_label: "a thread".into(),
         };
         assert_eq!(
             names(&side),
@@ -845,44 +851,44 @@ mod tests {
                 "list_tasks",
                 "read_task",
                 "send_message",
-                "list_chats",
-                "read_chat"
+                "list_threads",
+                "read_thread"
             ]
         );
     }
 
     #[test]
     fn refused_calls_say_who_can_make_them() {
-        assert_eq!(refusal(&ctx(&ChatKind::Project), "start_task"), None);
+        assert_eq!(refusal(&ctx(&ThreadKind::Project), "start_task"), None);
         assert_eq!(refusal(&ctx(&task()), "update_task"), None);
-        for kind in [task(), ChatKind::Plain] {
+        for kind in [task(), ThreadKind::Plain] {
             let why = refusal(&ctx(&kind), "start_task").unwrap();
             assert!(
-                why.contains("can only be used from the project chat"),
+                why.contains("can only be used from the project thread"),
                 "{why}"
             );
             assert!(why.contains("`send_message` to \"project\""), "{why}");
         }
-        let sub = ChatKind::SubAgent { parent: "p".into() };
+        let sub = ThreadKind::SubAgent { owner: "p".into() };
         assert_eq!(refusal(&ctx(&sub), "read_task"), None);
         let why = refusal(&ctx(&sub), "create_tasks").unwrap();
         assert!(
             why.contains("`create_tasks` can't be used by a sub-agent"),
             "{why}"
         );
-        assert!(why.contains("the chat that spawned you"), "{why}");
-        let why = refusal(&ctx(&sub), "read_chat").unwrap();
+        assert!(why.contains("the thread that spawned you"), "{why}");
+        let why = refusal(&ctx(&sub), "read_thread").unwrap();
         assert!(
-            why.contains("`read_chat` can't be used by a sub-agent"),
+            why.contains("`read_thread` can't be used by a sub-agent"),
             "{why}"
         );
     }
 
     #[test]
-    fn a_projectless_chat_has_no_board() {
-        let sub = ChatKind::SubAgent { parent: "p".into() };
-        for kind in [ChatKind::Projectless, sub.clone()] {
-            let loose = ChatContext {
+    fn a_projectless_thread_has_no_board() {
+        let sub = ThreadKind::SubAgent { owner: "p".into() };
+        for kind in [ThreadKind::Projectless, sub.clone()] {
+            let loose = ThreadContext {
                 project_name: String::new(),
                 project_root: String::new(),
                 ..ctx(&kind)
@@ -891,7 +897,7 @@ mod tests {
             let expected: &[&str] = if kind == sub {
                 &[]
             } else {
-                &["send_message", "list_chats", "read_chat"]
+                &["send_message", "list_threads", "read_thread"]
             };
             assert_eq!(board_tools_for(&loose), expected, "{kind:?}");
             let why = refusal(&loose, "list_tasks").unwrap();

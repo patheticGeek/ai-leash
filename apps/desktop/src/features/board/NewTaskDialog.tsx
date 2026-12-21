@@ -29,7 +29,7 @@ import {
 interface Draft extends TaskFields {
   title: string;
   description: string;
-  // Model, thinking and permission overrides; unset parts use Settings.
+  // Model, effort and permission overrides; unset parts use Settings.
   agent: TaskAgentSettings;
 }
 
@@ -38,7 +38,7 @@ const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
   description: "",
   status,
   priority: null,
-  effort: null,
+  size: null,
   epicId,
   agent: {},
 });
@@ -135,7 +135,7 @@ export default function NewTaskDialog({
               label="Description"
               isLabelHidden
               rows={12}
-              placeholder="What should the agent do? Markdown works. This becomes the first message in the task's chat."
+              placeholder="What should the agent do? Markdown works. This becomes the first message in the task's thread."
               value={draft.description}
               onChange={(description) => set({ description })}
             />
@@ -151,7 +151,7 @@ export default function NewTaskDialog({
       }
       rail={
         <>
-          <ModalSection title="Task chat">
+          <ModalSection title="Task thread">
             <AgentFields
               mode="task"
               value={draft.agent}
@@ -159,11 +159,11 @@ export default function NewTaskDialog({
               inheritLabel="Settings default"
             />
             <Text type="supporting" color="secondary">
-              Unset values use Settings &gt; Chat &gt; Task chat defaults.
+              Unset values use Settings &gt; Threads &gt; Task thread defaults.
             </Text>
           </ModalSection>
           <CheckoutSection
-            conversation={undefined}
+            thread={undefined}
             isStarted={false}
             projectRoot={projectRoot}
             sharedCheckout={sharedCheckout}

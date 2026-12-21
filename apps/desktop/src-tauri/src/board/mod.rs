@@ -4,10 +4,10 @@
 //! the UI or from an agent's tool call — goes through so open boards
 //! refresh.
 
-pub mod chat_refs;
 pub mod lifecycle;
 pub mod messaging;
-pub mod read_chat;
+pub mod read_thread;
+pub mod thread_mentions;
 
 use crate::db::{self, BoardSummary, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
 use crate::state::{off_main, AppState};
@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter};
 const RECENT_DONE_WINDOW_SECS: i64 = 30 * 24 * 60 * 60;
 
 /// Tells the frontend one project's board changed. Global with the project
-/// in the payload, like `conversation://changed`; the payload only names
+/// in the payload, like `thread://changed`; the payload only names
 /// what changed, so listeners refetch rather than patch.
 pub fn emit_board_changed(
     app: &AppHandle,
@@ -95,13 +95,13 @@ pub async fn list_board_summaries(app: AppHandle) -> Result<Vec<BoardSummary>, S
     off_main(&app, |_, state| Ok(db::board_summaries(&state.db))).await
 }
 
-/// The id of `project_root`'s board chat, created on first use — opening a
-/// project's board is opening this conversation.
+/// The id of `project_root`'s board thread, created on first use — opening a
+/// project's board is opening this thread.
 #[tauri::command]
-pub async fn open_project_chat(app: AppHandle, project_root: String) -> Result<String, String> {
+pub async fn open_project_thread(app: AppHandle, project_root: String) -> Result<String, String> {
     off_main(&app, move |app, state| {
-        let id = db::ensure_project_chat(&state.db, &project_root);
-        crate::chat::history::emit_conversation_changed(app, &id, "created");
+        let id = db::ensure_project_thread(&state.db, &project_root);
+        crate::thread::history::emit_thread_changed(app, &id, "created");
         Ok(id)
     })
     .await
@@ -152,8 +152,8 @@ pub async fn move_task(
     .await
 }
 
-/// Removes a task from the board. Its chat, if it was started, stays as an
-/// ordinary conversation.
+/// Removes a task from the board. Its thread, if it was started, stays as an
+/// ordinary thread.
 #[tauri::command]
 pub async fn delete_task(app: AppHandle, task_id: String) -> Result<(), String> {
     off_main(&app, move |app, state| {

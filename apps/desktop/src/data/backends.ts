@@ -11,11 +11,11 @@ import {
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-// Every kind of backend that can answer a chat, and what each one can do —
+// Every kind of backend that can answer a thread, and what each one can do —
 // the frontend counterpart of Rust's `Backend` trait and `Capabilities`
 // (`src-tauri/src/backend/mod.rs`). This table is the one place a kind's
-// abilities are written down: chat code asks `caps`, never which kind it
-// has (see `features/chat/chatBackend.ts` for the operations).
+// abilities are written down: thread code asks `caps`, never which kind it
+// has (see `features/thread/threadBackend.ts` for the operations).
 export type BackendKind = BackendConfig["kind"];
 
 export interface BackendCapabilities {
@@ -27,14 +27,14 @@ export interface BackendCapabilities {
   ownsAgentLoop: boolean;
   // "Retry" on the last message re-runs the turn.
   retry: boolean;
-  // "/compact" summarizes the conversation.
+  // "/compact" summarizes the thread.
   compaction: boolean;
   // Offers a reasoning-effort picker (options come from the agent itself).
   effortPicker: boolean;
   // Connects ahead of the first message, so a failed resume shows before
   // anything is typed.
   warmup: boolean;
-  // Checked for reachability while a conversation uses it.
+  // Checked for reachability while a thread uses it.
   healthCheck: boolean;
 }
 
@@ -110,15 +110,15 @@ export function useKeyStorageError(): string | null {
 }
 
 /**
- * Whether `config` can answer a chat: turned on, and (a built-in agent)
- * installed on this computer. What the chat bar, pickers and defaults offer.
+ * Whether `config` can answer a thread: turned on, and (a built-in agent)
+ * installed on this computer. What the thread bar, pickers and defaults offer.
  */
 export function isUsable(config: BackendConfig): boolean {
   return config.enabled && !config.unavailable;
 }
 
 /**
- * The backend a conversation starts on when nothing else picks one: the one
+ * The backend a thread starts on when nothing else picks one: the one
  * chosen in Settings while it can run, else the first usable external (ACP)
  * agent, else the first usable backend. Rust's `effective_default`.
  */
@@ -347,7 +347,7 @@ const NO_MODELS: ModelSummary[] = [];
  * without a model list, or that is unreachable, maps to `[]`). An ACP
  * agent's models come from the ACP catalog instead. Also called from
  * `App.tsx`, an always-mounted subscriber that keeps the cache warm across
- * `CenterPanel`'s per-conversation remounts.
+ * `CenterPanel`'s per-thread remounts.
  */
 export function useBackendModels(): Record<string, ModelSummary[]> {
   const backends = useBackends();
@@ -410,7 +410,7 @@ export function useModelVision(
 /**
  * Whether `config` currently answers its connection check: `null` until the
  * first check lands, or for a backend that isn't checked. Polled only while
- * something is observing it (the open conversation's backend).
+ * something is observing it (the open thread's backend).
  */
 export function useBackendHealth(
   config: BackendConfig | undefined,

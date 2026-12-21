@@ -26,18 +26,18 @@ import { usePreference } from "../../data/preferences";
 import { useAcpAgentCatalog } from "../../lib/acpCatalogQuery";
 import type {
   AgentDefaults,
-  ConversationSummary,
   TaskAgentSettings,
+  ThreadSummary,
 } from "../../lib/tauriApi";
 import { isPermissionMode } from "../../store";
-import EffortPickerPopover from "../chat/components/popovers/EffortPickerPopover";
+import EffortPickerPopover from "../thread/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
   type PickerDefault,
   type PickerOption,
-} from "../chat/components/popovers/ModelPickerPopover";
-import PermissionModePopover from "../chat/components/popovers/PermissionModePopover";
-import { PERMISSION_LEVEL_OPTIONS } from "../chat/components/popovers/permissionModes";
-import { optionKey, parseOptionKey } from "../chat/hooks/useChatSession";
+} from "../thread/components/popovers/ModelPickerPopover";
+import PermissionModePopover from "../thread/components/popovers/PermissionModePopover";
+import { PERMISSION_LEVEL_OPTIONS } from "../thread/components/popovers/permissionModes";
+import { optionKey, parseOptionKey } from "../thread/hooks/useThread";
 
 const styles = stylex.create({
   // A picker at its content width, pulled back by a ghost button's inline
@@ -58,7 +58,7 @@ const styles = stylex.create({
 // fallback shows by name instead of as an empty placeholder.
 const UNSET = "unset";
 const SETTINGS_DEFAULT = "__settings_default__";
-const NATIVE_THINKING = ["low", "medium", "high"];
+const NATIVE_EFFORT = ["low", "medium", "high"];
 const PERMISSION_LEVELS = PERMISSION_LEVEL_OPTIONS.map((o) => ({
   value: o.value,
   name: o.label,
@@ -122,13 +122,13 @@ export default function AgentFields(props: AgentFieldsProps) {
   const backends = useBackends();
   const modelsByBackend = useBackendModels();
   const catalog = useAcpAgentCatalog();
-  const taskChatBackendId = usePreference("taskChatDefaultBackend");
-  const taskChatModel = usePreference("taskChatDefaultModel");
+  const taskThreadBackendId = usePreference("taskThreadDefaultBackend");
+  const taskThreadModel = usePreference("taskThreadDefaultModel");
   const defaultBackendId = useDefaultBackendId();
   const [modelOpen, setModelOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
   const configuredBackend = backends.find(
-    (b) => b.id === taskChatBackendId && isUsable(b),
+    (b) => b.id === taskThreadBackendId && isUsable(b),
   );
   const taskDefaultBackendId = configuredBackend?.id ?? defaultBackendId;
   const backendId =
@@ -151,10 +151,10 @@ export default function AgentFields(props: AgentFieldsProps) {
           name: m.name,
         }))
       : (acp?.modelOptions?.options ?? []);
-  const thinkingOptions =
+  const effortOptions =
     backend?.kind === "acp"
       ? (acp?.effortOptions?.options ?? [])
-      : NATIVE_THINKING.map((t) => ({ value: t, name: t }));
+      : NATIVE_EFFORT.map((t) => ({ value: t, name: t }));
   const modes = acp?.modeOptions?.options;
 
   const set = (patch: Partial<TaskAgentSettings>) => {
@@ -164,7 +164,7 @@ export default function AgentFields(props: AgentFieldsProps) {
       props.onChange({
         modelBackendId: value.modelBackendId ?? null,
         model: value.model ?? null,
-        thinking: value.thinking ?? null,
+        effort: value.effort ?? null,
         agentMode: value.agentMode ?? null,
         permissionMode: value.permissionMode ?? null,
         ...patch,
@@ -204,12 +204,12 @@ export default function AgentFields(props: AgentFieldsProps) {
     : value.model
       ? optionKey(taskDefaultBackendId, value.model)
       : SETTINGS_DEFAULT;
-  // What Settings > Chat > Task chat resolves to, for the picker's
+  // What Settings > Threads > Task thread resolves to, for the picker's
   // Settings default row.
-  const settingsModel = taskChatModel
+  const settingsModel = taskThreadModel
     ? (taskModelOptions.find(
-        (o) => o.key === optionKey(taskDefaultBackendId, taskChatModel),
-      )?.label ?? taskChatModel)
+        (o) => o.key === optionKey(taskDefaultBackendId, taskThreadModel),
+      )?.label ?? taskThreadModel)
     : null;
   const settingsAgent =
     backends.find((b) => b.id === taskDefaultBackendId)?.label ?? "the agent";
@@ -217,8 +217,8 @@ export default function AgentFields(props: AgentFieldsProps) {
     key: SETTINGS_DEFAULT,
     label: "Settings default",
     description: configuredBackend
-      ? `Uses Settings > Chat > Task chat: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`
-      : `Settings > Chat > Task chat sets no agent, so tasks use the default agent: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`,
+      ? `Uses Settings > Threads > Task thread: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`
+      : `Settings > Threads > Task thread sets no agent, so tasks use the default agent: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`,
   };
   const taskModelLabel =
     (taskModelKey === SETTINGS_DEFAULT ? "Settings default" : undefined) ??
@@ -246,7 +246,7 @@ export default function AgentFields(props: AgentFieldsProps) {
                 modelBackendId: null,
                 model: null,
                 ...(backendId !== taskDefaultBackendId
-                  ? { thinking: null, agentMode: null }
+                  ? { effort: null, agentMode: null }
                   : {}),
               });
             } else {
@@ -254,9 +254,7 @@ export default function AgentFields(props: AgentFieldsProps) {
               set({
                 modelBackendId: id,
                 model,
-                ...(id !== backendId
-                  ? { thinking: null, agentMode: null }
-                  : {}),
+                ...(id !== backendId ? { effort: null, agentMode: null } : {}),
               });
             }
             setModelOpen(false);
@@ -289,29 +287,29 @@ export default function AgentFields(props: AgentFieldsProps) {
       ),
     ],
     [
-      "Thinking",
+      "Effort",
       mode === "task" ? (
         <EffortPickerPopover
-          key="Thinking"
+          key="Effort"
           options={[
             { value: SETTINGS_DEFAULT, name: "Settings default" },
-            ...thinkingOptions,
+            ...effortOptions,
           ]}
-          value={value.thinking ?? SETTINGS_DEFAULT}
-          onSelect={(thinking) =>
-            set({ thinking: thinking === SETTINGS_DEFAULT ? null : thinking })
+          value={value.effort ?? SETTINGS_DEFAULT}
+          onSelect={(effort) =>
+            set({ effort: effort === SETTINGS_DEFAULT ? null : effort })
           }
         />
       ) : (
         <OptionSelect
-          key="Thinking"
-          label="Thinking"
+          key="Effort"
+          label="Effort"
           icon={Lightbulb}
-          value={value.thinking}
+          value={value.effort}
           unsetLabel={!value.backendId ? inheritLabel : agentDefault}
-          options={thinkingOptions}
-          disabled={!backend || thinkingOptions.length === 0}
-          onChange={(thinking) => set({ thinking })}
+          options={effortOptions}
+          disabled={!backend || effortOptions.length === 0}
+          onChange={(effort) => set({ effort })}
         />
       ),
     ],
@@ -324,7 +322,7 @@ export default function AgentFields(props: AgentFieldsProps) {
             {
               value: SETTINGS_DEFAULT,
               label: "Settings default",
-              subtitle: "Uses Settings > Chat > Task chat",
+              subtitle: "Uses Settings > Threads > Task thread",
             },
             ...(modes
               ? modes.map((m) => ({
@@ -401,7 +399,7 @@ export default function AgentFields(props: AgentFieldsProps) {
                   ...value,
                   backendId,
                   model: null,
-                  thinking: null,
+                  effort: null,
                   agentMode: null,
                 })
               }
@@ -432,30 +430,29 @@ export default function AgentFields(props: AgentFieldsProps) {
   );
 }
 
-// What a started task's chat actually runs with — plain values in the same
-// rows, since the agent is the chat's to change from here on.
+// What a started task's thread actually runs with — plain values in the same
+// rows, since the agent is the thread's to change from here on.
 export function AgentSummary({
-  conversation,
+  thread,
 }: {
-  conversation: ConversationSummary | undefined;
+  thread: ThreadSummary | undefined;
 }) {
   const backends = useBackends();
   const catalog = useAcpAgentCatalog();
-  const backend = backends.find((b) => b.id === conversation?.backend);
+  const backend = backends.find((b) => b.id === thread?.backend);
   const acp = catalog.find((c) => c.id === backend?.id);
   const named = (
     value: string | null | undefined,
     options: { value: string; name: string }[] | undefined,
   ) => options?.find((o) => o.value === value)?.name ?? value;
-  const permission = conversation?.agentMode
-    ? named(conversation.agentMode, acp?.modeOptions?.options)
-    : (PERMISSION_LEVEL_OPTIONS.find(
-        (o) => o.value === conversation?.permissionMode,
-      )?.label ?? "Ask first");
+  const permission = thread?.agentMode
+    ? named(thread.agentMode, acp?.modeOptions?.options)
+    : (PERMISSION_LEVEL_OPTIONS.find((o) => o.value === thread?.permissionMode)
+        ?.label ?? "Ask first");
   const rows: [string, string | null | undefined][] = [
-    ["Agent", backend?.label ?? conversation?.backend],
-    ["Model", named(conversation?.model, acp?.modelOptions?.options)],
-    ["Thinking", named(conversation?.effort, acp?.effortOptions?.options)],
+    ["Agent", backend?.label ?? thread?.backend],
+    ["Model", named(thread?.model, acp?.modelOptions?.options)],
+    ["Effort", named(thread?.effort, acp?.effortOptions?.options)],
     ["Permission", permission],
   ];
   return (

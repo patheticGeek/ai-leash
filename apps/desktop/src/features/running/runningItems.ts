@@ -1,8 +1,8 @@
-import type { SubAgentTask } from "../../data/subAgents";
+import type { SubAgentJob } from "../../data/subAgents";
 import type { BgTerminalSummary } from "../../lib/tauriApi";
 
-// What runs under one chat, as a hierarchy: its sub-agents, each with the
-// background commands it started, then the chat's own background commands.
+// What runs under one thread, as a hierarchy: its sub-agents, each with the
+// background terminals it started, then the thread's own background terminals.
 // Pure, so the wording and the grouping are tested on their own
 // (`runningItems.test.ts`); `RunningTree` draws it.
 
@@ -29,7 +29,7 @@ export interface RunningNode {
 }
 
 export interface RunningGroup {
-  agent: SubAgentTask;
+  agent: SubAgentJob;
   // "waiting" when it is listed only for a command of its that still runs.
   status: RunningNode["status"];
   commands: BgTerminalSummary[];
@@ -37,7 +37,7 @@ export interface RunningGroup {
 
 export interface RunningItems {
   agents: RunningGroup[];
-  // Commands the chat itself started (or whose sub-agent is unknown).
+  // Commands the thread itself started (or whose sub-agent is unknown).
   own: BgTerminalSummary[];
   // What the summary line counts: running sub-agents, sub-agents stopped
   // on a usage limit (still limited, or one whose limit has since reset),
@@ -53,29 +53,29 @@ export interface RunningCounts {
   commands: number;
 }
 
-function agentStatus(a: SubAgentTask): RunningNode["status"] {
+function agentStatus(a: SubAgentJob): RunningNode["status"] {
   if (a.status === "running") return "running";
   return a.rateLimitResetAt != null ? "limited" : "waiting";
 }
 
-// Groups `sessionId`'s running (or rate-limited) sub-agents and running
-// background commands
+// Groups `threadId`'s running (or rate-limited) sub-agents and running
+// background terminals
 // (both lists as `useSubAgents`/`useBgTerminals` return them, finished ones
 // included) by who started each command, oldest first, so new rows join at
 // the end. `now` (epoch ms) tells a limit still in force from one that has
 // reset.
 export function groupRunning(
-  sessionId: string | null,
-  subAgents: SubAgentTask[],
+  threadId: string | null,
+  subAgents: SubAgentJob[],
   terminals: BgTerminalSummary[],
   now: number,
 ): RunningItems {
-  const byId = new Map(subAgents.map((a) => [a.subSessionId, a]));
+  const byId = new Map(subAgents.map((a) => [a.subThreadId, a]));
   const groups = new Map<string, RunningGroup>();
   for (const agent of subAgents) {
     const status = agentStatus(agent);
     if (status !== "waiting") {
-      groups.set(agent.subSessionId, { agent, status, commands: [] });
+      groups.set(agent.subThreadId, { agent, status, commands: [] });
     }
   }
   const own: BgTerminalSummary[] = [];
@@ -83,15 +83,15 @@ export function groupRunning(
     .filter((t) => t.status === "running")
     .sort((a, b) => a.startedAt - b.startedAt);
   for (const t of commands) {
-    const agent = t.sessionId === sessionId ? undefined : byId.get(t.sessionId);
+    const agent = t.threadId === threadId ? undefined : byId.get(t.threadId);
     if (!agent) {
       own.push(t);
       continue;
     }
-    let group = groups.get(agent.subSessionId);
+    let group = groups.get(agent.subThreadId);
     if (!group) {
       group = { agent, status: "waiting", commands: [] };
-      groups.set(agent.subSessionId, group);
+      groups.set(agent.subThreadId, group);
     }
     group.commands.push(t);
   }
@@ -115,14 +115,14 @@ export function groupRunning(
 }
 
 // A sub-agent's usage limit has reset: it could be continued now.
-function hasReset(a: SubAgentTask, now: number): boolean {
+function hasReset(a: SubAgentJob, now: number): boolean {
   return a.rateLimitResetAt != null && a.rateLimitResetAt <= now;
 }
 
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-// "2 sub-agents and 1 background command running", only naming what there
+// "2 sub-agents and 1 background terminal running", only naming what there
 // is, then "· 1 sub-agent rate limited" for those stopped on a usage limit
 // still in force and "· 1 sub-agent was rate limited" for those whose limit
 // has reset; "" when there's nothing. The command count includes the sub-agents' own
@@ -136,7 +136,9 @@ export function runningSummary({
   const running: string[] = [];
   if (subAgents > 0) running.push(count(subAgents, "sub-agent", "sub-agents"));
   if (commands > 0) {
-    running.push(count(commands, "background command", "background commands"));
+    running.push(
+      count(commands, "background terminal", "background terminals"),
+    );
   }
   const parts: string[] = [];
   if (running.length > 0) parts.push(`${running.join(" and ")} running`);

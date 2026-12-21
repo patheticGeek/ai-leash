@@ -72,17 +72,17 @@ import {
   useBoard,
 } from "../../data/board";
 import { useHasOpened } from "../../hooks/useHasOpened";
-import {
-  dragPointer,
-  endChatDrag,
-  moveChatDrag,
-  startChatDrag,
-} from "../../lib/chatDrop";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { api, type Epic, type Task, type TaskStatus } from "../../lib/tauriApi";
+import {
+  dragPointer,
+  endThreadDrag,
+  moveThreadDrag,
+  startThreadDrag,
+} from "../../lib/threadDrop";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
-import { useReferenceChat } from "../chat/hooks/useReferenceChat";
+import { useMentionThread } from "../thread/hooks/useMentionThread";
 import BoardSettingsDialog from "./BoardSettingsDialog";
 import { useBoardFit } from "./boardFit";
 import EpicsDialog from "./EpicsDialog";
@@ -97,7 +97,7 @@ import { useFinishTask } from "./useFinishTask";
 
 // A status column's minimum width, in px: the kanban-board template's
 // COLUMN_WIDTH (Astryx has no size token this large). Columns never go
-// narrower: a narrow board (the project chat docked beside it) scrolls
+// narrower: a narrow board (the project thread docked beside it) scrolls
 // sideways; a wider one shares the extra space between its columns.
 const COLUMN_MIN_WIDTH = 300;
 
@@ -230,7 +230,7 @@ const COLUMN_META: Record<
     emptyIcon: Inbox,
   },
   in_progress: {
-    tooltip: "Tasks whose chat is working or waiting on you.",
+    tooltip: "Tasks whose thread is working or waiting on you.",
     emptyTitle: "Nothing in progress",
     emptyIcon: RefreshCw,
   },
@@ -308,7 +308,7 @@ function ColumnHeader({
           {count}
         </Text>
         {/* Review and Done are where work ends up, not where it starts:
-            tasks reach them from a chat or a drag, so no + there. */}
+            tasks reach them from a thread or a drag, so no + there. */}
         {status !== "review" && status !== "done" && (
           <IconButton
             variant="ghost"
@@ -539,8 +539,8 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     title: string;
     message: string;
   } | null>(null);
-  const openConversation = useAppStore((s) => s.openConversation);
-  const referenceChat = useReferenceChat();
+  const openThread = useAppStore((s) => s.openThread);
+  const mentionThread = useMentionThread();
   const { finish, dialog: finishDialog } = useFinishTask();
   const board = useBoard(projectRoot, includeOlderDone);
   // No branch: not a git repository (or a detached HEAD), so tasks share the
@@ -643,25 +643,25 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     );
   }
 
-  // A card with a chat can also be dropped on a chat's composer, in either
-  // area, to reference its chat there (`@chat:<handle>`, `lib/chatDrop.ts`):
+  // A card with a thread can also be dropped on a thread's composer, in either
+  // area, to mention its thread there (`@thread:<handle>`, `lib/threadDrop.ts`):
   // the composer sits outside this `DndContext`, so the pointer is checked
   // against it on every move, and a drop on it leaves the card where it was.
   function onDragStart({ active }: DragStartEvent) {
     const task = tasks.find((t) => t.id === active.id) ?? null;
     setDragging(task);
-    if (task?.conversationId) startChatDrag(task.conversationId);
+    if (task?.threadId) startThreadDrag(task.threadId);
   }
 
   function onDragMove(e: DragMoveEvent) {
-    if (!dragging?.conversationId) return;
+    if (!dragging?.threadId) return;
     const p = dragPointer(e);
-    if (p) moveChatDrag(p.x, p.y);
+    if (p) moveThreadDrag(p.x, p.y);
   }
 
   function onDragCancel() {
     setDragging(null);
-    endChatDrag();
+    endThreadDrag();
   }
 
   // Works out the target column and the card to land before, then moves
@@ -670,7 +670,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     const { active, over } = e;
     setDragging(null);
     const p = dragPointer(e);
-    if (endChatDrag(p?.x, p?.y)) return;
+    if (endThreadDrag(p?.x, p?.y)) return;
     const task = tasks.find((t) => t.id === active.id);
     const data = over?.data.current as
       | { type: "column" | "task"; lane: string; status: TaskStatus }
@@ -718,15 +718,15 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     () => ({
       onOpen: (task) => setEditing({ kind: "details", taskId: task.id }),
       onStart: (task) => setStarting(task),
-      onOpenChat: (task) => {
-        if (task.conversationId) void openConversation(task.conversationId);
+      onOpenThread: (task) => {
+        if (task.threadId) void openThread(task.threadId);
       },
-      onReferenceChat: (task) => {
-        if (task.conversationId) referenceChat(task.conversationId);
+      onMentionThread: (task) => {
+        if (task.threadId) mentionThread(task.threadId);
       },
       onMove: (task, status) => moveRef.current(task, status, null),
     }),
-    [openConversation, referenceChat],
+    [openThread, mentionThread],
   );
 
   const newTask = () =>

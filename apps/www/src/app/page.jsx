@@ -8,30 +8,30 @@ export const metadata = {
 function WorkspacePreview() {
   return (
     <div className="laptop">
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-chat" defaultChecked aria-label="Show agent chat" />
+      <input className="carousel-input" type="radio" name="workspace-view" id="show-thread" defaultChecked aria-label="Show agent thread" />
       <input className="carousel-input" type="radio" name="workspace-view" id="show-board" aria-label="Show project board" />
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-sidechat" aria-label="Show side chat" />
+      <input className="carousel-input" type="radio" name="workspace-view" id="show-sidethread" aria-label="Show side thread" />
       <input className="carousel-input" type="radio" name="workspace-view" id="show-commands" aria-label="Show command palette" />
       <input className="carousel-input" type="radio" name="workspace-view" id="show-rate-limit" aria-label="Show automatic resume" />
       <div className="laptop-screen">
         <img
-          className="chat-shot"
+          className="thread-shot"
           src="/workspace.webp"
-          alt="AI Leash showing an active agent conversation, a running sub-agent and test command, and the project diff"
+          alt="AI Leash showing an active agent thread, a running sub-agent and test command, and the project diff"
           width={2160}
           height={1215}
         />
         <img
           className="board-shot"
           src="/board.webp"
-          alt="AI Leash project board alongside a project chat exchanging messages with two task chats"
+          alt="AI Leash project board alongside a project thread exchanging messages with two task threads"
           width={2160}
           height={1215}
         />
         <img
-          className="sidechat-shot"
-          src="/sidechat.webp"
-          alt="A working agent chat with selected text and controls to quote it into a side chat"
+          className="sidethread-shot"
+          src="/sidethread.webp"
+          alt="A working agent thread with selected text and controls to quote it into a side thread"
           width={2160}
           height={1215}
         />
@@ -45,16 +45,16 @@ function WorkspacePreview() {
         <img
           className="rate-limit-shot"
           src="/rate-limit.webp"
-          alt="An agent chat with automatic resume armed after a usage limit"
+          alt="An agent thread with automatic resume armed after a usage limit"
           width={2160}
           height={1215}
         />
       </div>
       <div className="laptop-base" aria-hidden="true" />
       <div className="carousel-controls" role="group" aria-label="Choose a workspace view">
-        <label htmlFor="show-chat">01 <span>Agent chat</span></label>
+        <label htmlFor="show-thread">01 <span>Agent thread</span></label>
         <label htmlFor="show-board">02 <span>Project board</span></label>
-        <label htmlFor="show-sidechat">03 <span>Side chat</span></label>
+        <label htmlFor="show-sidethread">03 <span>Side thread</span></label>
         <label htmlFor="show-commands">04 <span>Commands</span></label>
         <label htmlFor="show-rate-limit">05 <span>Auto resume</span></label>
       </div>
@@ -63,9 +63,9 @@ function WorkspacePreview() {
 }
 
 const features = [
-  { number: "01", title: "Bring your agent", description: "Use the built-in runtime with your model provider, or connect an ACP agent like Claude Code or GitHub Copilot CLI.", href: "/docs/features/agent-chat/", link: "Explore agent chat" },
-  { number: "02", title: "See the work happen", description: "Follow tool calls in the conversation, inspect the files, and approve destructive operations before they run.", href: "/docs/features/tools/", link: "Explore tools & permissions" },
-  { number: "03", title: "Give work room to grow", description: "Plan on a project board, delegate to sub-agents, and give tasks their own chats and git worktrees.", href: "/docs/features/", link: "Explore the features" },
+  { number: "01", title: "Bring your agent", description: "Use the native agent with your model provider, or connect an ACP agent like Claude Code or GitHub Copilot CLI.", href: "/docs/features/threads/", link: "Explore threads" },
+  { number: "02", title: "See the work happen", description: "Follow tool calls in the thread, inspect the files, and approve destructive operations before they run.", href: "/docs/features/tools/", link: "Explore tools & permissions" },
+  { number: "03", title: "Give work room to grow", description: "Plan on a project board, delegate to sub-agents, and give tasks their own threads and git worktrees.", href: "/docs/features/", link: "Explore the features" },
 ];
 
 export default function Home() {

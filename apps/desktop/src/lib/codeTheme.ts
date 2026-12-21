@@ -15,7 +15,7 @@ import { tags as t } from "@lezer/highlight";
 import { SYNTAX_ROLES } from "./syntaxRoles";
 
 // The app's one code palette is the Astryx theme's `--color-syntax-*`
-// tokens: Astryx `CodeBlock` (chat code blocks, tool calls) paints with them,
+// tokens: Astryx `CodeBlock` (thread code blocks, tool calls) paints with them,
 // the terminal resolves them for its ANSI colours (`terminalTheme.ts`), and
 // the editor colours CodeMirror's highlight tags with them through the one
 // tag-to-role map in `syntaxRoles.ts`, which code blocks use too. Change the colours in the theme (`astryx experimental theme editor`),
@@ -123,7 +123,7 @@ export const codeTheme: Extension = [chrome, syntaxHighlighting(highlight)];
 
 // A fenced code block's lines, from its opening fence to its closing one,
 // get a raised background — the source's version of the framed block the
-// chat and Preview draw.
+// thread and Preview draw.
 const fenceLine = Decoration.line({ class: "cm-md-fence" });
 
 function fencedLines(view: EditorView): DecorationSet {

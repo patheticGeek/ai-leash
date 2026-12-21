@@ -12,24 +12,24 @@ import {
 import { createPortal } from "react-dom";
 import { HtmlPreviewContext } from "@/ui/htmlPreviewContext";
 import { RunCommandContext } from "@/ui/markdownContexts";
-import { useConversations } from "../../data/conversations";
+import { useThreads } from "../../data/threads";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import {
-  type ConversationChatState,
-  type ConversationPanelState,
-  PRIMARY_CHAT_TAB,
+  PRIMARY_THREAD_TAB,
   type TabArea,
-  withProjectChatTab,
+  type ThreadPanelState,
+  type ThreadTabsState,
+  withProjectThreadTab,
 } from "../../store/panelSlice";
 import BoardTab from "../board/BoardTab";
-import { ProjectChat } from "../board/ProjectChatTab";
-import ChatStreamKeeper from "../chat/ChatStreamKeeper";
+import { ProjectThread } from "../board/ProjectThreadTab";
 import { useHtmlPreviewActions } from "../preview/useHtmlPreviewActions";
-import { KeptChat, TAB_KINDS } from "./tabKinds";
+import ThreadStreamKeeper from "../thread/ThreadStreamKeeper";
+import { KeptThread, TAB_KINDS } from "./tabKinds";
 
 // A "keep-mounted-per-tab" tab's content can't live under the panel showing
 // it: dragging the tab to the other area would unmount it there and mount it
-// afresh here, killing a terminal's shell or a chat's live stream. Instead
+// afresh here, killing a terminal's shell or a thread's live stream. Instead
 // `TabContentHost` (mounted once, in `App`) portals each such tab's content
 // into a detached element of its own, and whichever area holds the tab
 // adopts that element into a `TabSlot` — moving a tab just moves the DOM
@@ -90,64 +90,64 @@ const styles = stylex.create({
 const keepsMounted = (t: WorkspaceTab) =>
   TAB_KINDS[t.kind].mountMode === "keep-mounted-per-tab";
 
-// The tabs of a kept conversation (see `useKeptChats`) drawn from kept
-// slots: a chat's primary tab, and a board's primary tab (the Board) and its
-// project chat tab.
-type KeptPart = "primary" | "projectchat";
+// The tabs of a kept thread (see `useKeptThreads`) drawn from kept
+// slots: a thread's primary tab, and a board's primary tab (the Board) and its
+// project thread tab.
+type KeptPart = "primary" | "projectthread";
 
-// The element (and `Pausable`) id of a kept conversation's part.
-const keptSlotId = (sessionId: string, part: KeptPart) =>
-  `${part === "primary" ? "chat" : "projectchat"}:${sessionId}`;
+// The element (and `Pausable`) id of a kept thread's part.
+const keptSlotId = (threadId: string, part: KeptPart) =>
+  `${part === "primary" ? "thread" : "projectthread"}:${threadId}`;
 
-interface KeptConversation {
+interface KeptThreadParts {
   id: string;
   projectRoot: string | null;
   isBoard: boolean;
   /** Which area each of its parts sits in: the live tabs for the open
-   * conversation, its saved tabs for the others, so a hidden part stays in
+   * thread, its saved tabs for the others, so a hidden part stays in
    * the area it was last shown in and never moves in the DOM (a move
    * resets its scroll position). */
   areas: Record<KeptPart, TabArea | null>;
 }
 
 type TabState = Pick<
-  ConversationChatState & ConversationPanelState,
-  "chatTabs" | "panelTabs"
+  ThreadTabsState & ThreadPanelState,
+  "threadTabs" | "panelTabs"
 >;
 
-// The recently opened conversations kept mounted (the store's `keptChats`,
-// minus any since deleted), and the open conversation's id if it's one of
-// them. A kept conversation's content lives in elements of its own
+// The recently opened threads kept mounted (the store's `keptThreads`,
+// minus any since deleted), and the open thread's id if it's one of
+// them. A kept thread's content lives in elements of its own
 // (`keptSlotId`) instead of its tabs', so switching between kept
-// conversations only changes which elements are shown: nothing remounts,
-// and each keeps its scroll position. Any other conversation (a new thread,
+// threads only changes which elements are shown: nothing remounts,
+// and each keeps its scroll position. Any other thread (a new thread,
 // one not opened since its first message) uses its tabs' elements,
 // restarted per switch.
-function useKeptChats() {
-  const keptIds = useAppStore((s) => s.keptChats);
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const chatTabs = useAppStore((s) => s.chatTabs);
+function useKeptThreads() {
+  const keptIds = useAppStore((s) => s.keptThreads);
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
+  const threadTabs = useAppStore((s) => s.threadTabs);
   const panelTabs = useAppStore((s) => s.panelTabs);
-  const savedChat = useAppStore((s) => s.chatStateByConversation);
-  const savedPanel = useAppStore((s) => s.panelStateByConversation);
-  const conversations = useConversations();
-  const kept = keptIds.flatMap((id): KeptConversation[] => {
-    const conversation = conversations.find((c) => c.id === id);
-    if (!conversation) return [];
-    const isBoard = conversation.role === "project";
-    let tabs: TabState = { chatTabs, panelTabs };
-    if (id !== activeSessionId) {
-      const saved = { panel: savedPanel[id], chat: savedChat[id] };
+  const savedThread = useAppStore((s) => s.threadTabsByThread);
+  const savedPanel = useAppStore((s) => s.panelStateByThread);
+  const threads = useThreads();
+  const kept = keptIds.flatMap((id): KeptThreadParts[] => {
+    const thread = threads.find((c) => c.id === id);
+    if (!thread) return [];
+    const isBoard = thread.role === "project";
+    let tabs: TabState = { threadTabs, panelTabs };
+    if (id !== activeThreadId) {
+      const saved = { panel: savedPanel[id], thread: savedThread[id] };
       const restored = isBoard
-        ? withProjectChatTab(saved.panel, saved.chat)
+        ? withProjectThreadTab(saved.panel, saved.thread)
         : saved;
       tabs = {
-        chatTabs: restored.chat?.chatTabs ?? [PRIMARY_CHAT_TAB],
+        threadTabs: restored.thread?.threadTabs ?? [PRIMARY_THREAD_TAB],
         panelTabs: restored.panel?.panelTabs ?? [],
       };
     }
     const areaOf = (kind: KeptPart): TabArea | null =>
-      tabs.chatTabs.some((t) => t.kind === kind)
+      tabs.threadTabs.some((t) => t.kind === kind)
         ? "center"
         : tabs.panelTabs.some((t) => t.kind === kind)
           ? "side"
@@ -155,58 +155,58 @@ function useKeptChats() {
     return [
       {
         id,
-        projectRoot: conversation.projectRoot,
+        projectRoot: thread.projectRoot,
         isBoard,
         areas: {
           primary: areaOf("primary") ?? "center",
-          projectchat: isBoard ? areaOf("projectchat") : null,
+          projectthread: isBoard ? areaOf("projectthread") : null,
         },
       },
     ];
   });
   const activeKept =
-    activeSessionId && kept.some((c) => c.id === activeSessionId)
-      ? activeSessionId
+    activeThreadId && kept.some((c) => c.id === activeThreadId)
+      ? activeThreadId
       : null;
   return { kept, activeKept };
 }
 
-// Whether a tab's own element is set aside for its kept conversation's.
+// Whether a tab's own element is set aside for its kept thread's.
 const drawnByKept = (t: WorkspaceTab, activeKept: string | null) =>
-  !!activeKept && (t.kind === "primary" || t.kind === "projectchat");
+  !!activeKept && (t.kind === "primary" || t.kind === "projectthread");
 
-// The parts a kept conversation has: a chat's transcript; a board's board
-// and project chat.
-function keptParts(c: KeptConversation): KeptPart[] {
-  return c.isBoard ? ["primary", "projectchat"] : ["primary"];
+// The parts a kept thread has: a thread's transcript; a board's board
+// and project thread.
+function keptParts(c: KeptThreadParts): KeptPart[] {
+  return c.isBoard ? ["primary", "projectthread"] : ["primary"];
 }
 
 function KeptPartContent({
-  conversation: c,
+  thread: c,
   part,
 }: {
-  conversation: KeptConversation;
+  thread: KeptThreadParts;
   part: KeptPart;
 }) {
-  if (part === "projectchat" && c.projectRoot)
+  if (part === "projectthread" && c.projectRoot)
     return (
-      <ProjectChat
-        sessionId={c.id}
+      <ProjectThread
+        threadId={c.id}
         projectRoot={c.projectRoot}
-        compact={c.areas.projectchat === "side"}
+        compact={c.areas.projectthread === "side"}
       />
     );
   if (c.isBoard)
     return c.projectRoot && <BoardTab projectRoot={c.projectRoot} />;
-  return <KeptChat sessionId={c.id} projectRoot={c.projectRoot} />;
+  return <KeptThread threadId={c.id} projectRoot={c.projectRoot} />;
 }
 
 export function TabContentHost() {
-  const chatTabs = useAppStore((s) => s.chatTabs);
+  const threadTabs = useAppStore((s) => s.threadTabs);
   const panelTabs = useAppStore((s) => s.panelTabs);
   const viewEpoch = useAppStore((s) => s.viewEpoch);
   // Same gate as `CenterPanel`'s empty state — nothing to show tabs for.
-  const ready = useAppStore((s) => !!s.activeSessionId || s.draft !== null);
+  const ready = useAppStore((s) => !!s.activeThreadId || s.draft !== null);
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   // The run button on a transcript's shell code blocks: a new terminal tab
   // with the command typed at the prompt, waiting for Enter.
@@ -217,17 +217,17 @@ export function TabContentHost() {
   // A transcript's ```html previews: Open in a tab, Save as file.
   const previewActions = useHtmlPreviewActions();
 
-  const { kept, activeKept } = useKeptChats();
+  const { kept, activeKept } = useKeptThreads();
 
-  // A kept conversation's primary and project chat tabs are drawn by its
+  // A kept thread's primary and project thread tabs are drawn by its
   // kept parts below instead.
   const tabs = ready
-    ? [...chatTabs, ...panelTabs].filter(
+    ? [...threadTabs, ...panelTabs].filter(
         (t) => keepsMounted(t) && !drawnByKept(t, activeKept),
       )
     : [];
 
-  // Drop the elements of tabs (and kept chats) that have closed — their
+  // Drop the elements of tabs (and kept threads) that have closed — their
   // portals unmounted in this same commit.
   useEffect(() => {
     const open = new Set([
@@ -257,23 +257,23 @@ export function TabContentHost() {
               TAB_KINDS[tab.kind].render(tab)
             ),
             tabElement(tab.id),
-            // The primary chat restarts per conversation switch (bumping
+            // The primary thread restarts per thread switch (bumping
             // `viewEpoch`) — not per id, so a new
             // thread getting its id on its first message doesn't remount it.
-            // Same for a project's chat tab, whose id every board shares.
-            tab.kind === "primary" || tab.kind === "projectchat"
+            // Same for a project's thread tab, whose id every board shares.
+            tab.kind === "primary" || tab.kind === "projectthread"
               ? `${tab.id}:${viewEpoch}`
               : tab.id,
           ),
         )}
         {kept.map((c) => (
-          <ChatStreamKeeper key={c.id} sessionId={c.id} />
+          <ThreadStreamKeeper key={c.id} threadId={c.id} />
         ))}
         {kept.flatMap((c) =>
           keptParts(c).map((part) =>
             createPortal(
               <Pausable id={keptSlotId(c.id, part)}>
-                <KeptPartContent conversation={c} part={part} />
+                <KeptPartContent thread={c} part={part} />
               </Pausable>,
               tabElement(keptSlotId(c.id, part)),
               keptSlotId(c.id, part),
@@ -317,13 +317,13 @@ export function TabBody({
   tabs: WorkspaceTab[];
   activeId: string | null;
   /** Which area this is: it also holds the slots of the kept
-   * conversations' parts that sit in it (`useKeptChats`), all hidden but the
-   * open conversation's, while the matching tab is active. */
+   * threads' parts that sit in it (`useKeptThreads`), all hidden but the
+   * open thread's, while the matching tab is active. */
   area: TabArea;
   /** Hide every tab, e.g. while the side panel shows its tab picker. */
   hidden?: boolean;
 }) {
-  const { kept, activeKept } = useKeptChats();
+  const { kept, activeKept } = useKeptThreads();
   const active = tabs.find((t) => t.id === activeId) ?? null;
   const slots = tabs
     .filter((t) => keepsMounted(t) && !drawnByKept(t, activeKept))
@@ -339,7 +339,7 @@ export function TabBody({
   }
   return (
     <>
-      {/* Id order, not tab order: reordering tabs (or switching chats) then
+      {/* Id order, not tab order: reordering tabs (or switching threads) then
           never moves a slot in the DOM, which would detach the visible one
           and reset its scroll position. */}
       {slots

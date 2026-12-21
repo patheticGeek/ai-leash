@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { useConversations } from "../data/conversations";
 import { qk } from "../data/keys";
+import { useThreads } from "../data/threads";
 import { useAppStore } from "../store";
 import { api } from "./tauriApi";
 import { useTauriEvent } from "./useTauriEvent";
@@ -11,9 +11,9 @@ import { useTauriEvent } from "./useTauriEvent";
 // `git checkout`, a rebase, another tool), so this fetches fresh on mount
 // and again on every `git://branch_changed` event for this exact path. See
 // `git.rs`'s module doc and `watch_git_branch` for the backend half. Backed
-// by `useQuery` so every caller watching the same path (sidebar rows,
+// by `useQuery` so every caller watching the same path (nav panel rows,
 // `CheckoutBar`) shares one cache entry, and `useTauriEvent` so they share
-// one real `listen()` registration. `null` (a chat with no project, which
+// one real `listen()` registration. `null` (a thread with no project, which
 // has no checkout of its own) has no branch.
 export function useCurrentGitBranch(path: string | null): string | null {
   const queryClient = useQueryClient();
@@ -38,7 +38,7 @@ export function useCurrentGitBranch(path: string | null): string | null {
 }
 
 // Starts the backend `HEAD` watcher for every checkout the app knows about —
-// each recent project, and each conversation's project root and worktree —
+// each recent project, and each thread's project root and worktree —
 // not just the ones with a branch label currently mounted. Otherwise a
 // project only starts being watched once its row/`CheckoutBar` renders, and
 // any switch made before then is missed until the next 30s-stale refetch.
@@ -46,16 +46,16 @@ export function useCurrentGitBranch(path: string | null): string | null {
 // as the set grows is cheap. Mount once, near the app root.
 export function useGitBranchWatchers() {
   const recentProjects = useAppStore((s) => s.recentProjects);
-  const conversations = useConversations();
+  const threads = useThreads();
 
   const paths = useMemo(() => {
     const all = new Set<string>(recentProjects.map((p) => p.path));
-    for (const c of conversations) {
+    for (const c of threads) {
       if (c.projectRoot) all.add(c.projectRoot);
       if (c.worktreePath) all.add(c.worktreePath);
     }
     return [...all];
-  }, [recentProjects, conversations]);
+  }, [recentProjects, threads]);
 
   useEffect(() => {
     for (const path of paths) {

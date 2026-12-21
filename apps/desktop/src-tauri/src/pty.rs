@@ -24,17 +24,17 @@ impl PtyHandle {
 }
 
 /// Called with each raw output chunk as it's read — `actions.rs` uses this
-/// to buffer output for `read_action`/backlog replay; `pty_spawn`'s plain
+/// to buffer output for `read_action`/backlog replay; `terminal_spawn`'s plain
 /// interactive terminals pass `None`.
 pub(crate) type PtyDataCallback = Box<dyn Fn(&[u8]) + Send + 'static>;
 
 /// Called once when the pty's output ends, with the process's exit code if
-/// it could be read — `None` if it was killed through `pty_kill` (which
+/// it could be read — `None` if it was killed through `terminal_kill` (which
 /// removes the handle) or didn't report one in time. `actions.rs` uses this
 /// to record how a run ended.
 pub(crate) type PtyExitCallback = Box<dyn FnOnce(Option<u32>) + Send + 'static>;
 
-/// What `pty_spawn` hands back: the new pty's id and, for a tab that had
+/// What `terminal_spawn` hands back: the new pty's id and, for a tab that had
 /// saved output (see `terminals.rs`), that output plus a "restored from …"
 /// divider to write above the new shell, and the tab's last saved title.
 #[derive(serde::Serialize)]
@@ -49,19 +49,19 @@ pub struct PtySpawned {
     title: Option<String>,
 }
 
-/// Opens in whichever checkout `session_id`'s conversation is pinned to
+/// Opens in whichever checkout `thread_id`'s thread is pinned to
 /// (primary or worktree) — same resolution tools/shell/ACP and Actions
-/// already use, via `commands::get_session_root` — or, with no session (a
+/// already use, via `commands::get_thread_cwd` — or, with no thread (a
 /// still-unsent new thread), the checkout currently shown.
 ///
 /// `terminal_id` is the tab's own id: its output is kept under it (see
 /// `terminals.rs`), and a tab reopening over saved output (after a restart)
 /// gets it back.
 #[tauri::command]
-pub fn pty_spawn(
+pub fn terminal_spawn(
     app: AppHandle,
     state: State<AppState>,
-    session_id: Option<String>,
+    thread_id: Option<String>,
     cols: u16,
     rows: u16,
     terminal_id: Option<String>,
@@ -69,8 +69,8 @@ pub fn pty_spawn(
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
     let mut cmd = CommandBuilder::new(shell);
     cmd.env("TERM", "xterm-256color");
-    let dir = match &session_id {
-        Some(id) => commands::get_session_root(state.inner(), id),
+    let dir = match &thread_id {
+        Some(id) => commands::get_thread_cwd(state.inner(), id),
         None => commands::get_view_root(state.inner()),
     };
     if let Ok(dir) = dir {
@@ -87,7 +87,7 @@ pub fn pty_spawn(
     };
 
     let saved = db::load_terminal(&state.db, &terminal_id);
-    db::start_terminal(&state.db, &terminal_id, session_id.as_deref());
+    db::start_terminal(&state.db, &terminal_id, thread_id.as_deref());
     let live = terminals::LiveTerminal::new(terminal_id);
     let exit_live = live.clone();
     let exit_app = app.clone();
@@ -127,12 +127,12 @@ pub fn pty_spawn(
 }
 
 /// Spawns an arbitrary command in the project's shell (`$SHELL -c
-/// "{command}"`, matching `pty_spawn`'s own shell resolution) — used by
-/// `actions.rs` to run a user-defined Action, as opposed to `pty_spawn`'s
+/// "{command}"`, matching `terminal_spawn`'s own shell resolution) — used by
+/// `actions.rs` to run a user-defined Action, as opposed to `terminal_spawn`'s
 /// interactive `$SHELL` with no arguments. Not a terminal tab's doing until
 /// one is opened, so there's no real size yet — a fixed default is resized
 /// to the real value the same way any terminal already is, via
-/// `pty_resize`, once a tab actually mounts.
+/// `terminal_resize`, once a tab actually mounts.
 pub(crate) fn spawn_command_pty(
     app: &AppHandle,
     state: &State<AppState>,
@@ -197,7 +197,7 @@ pub(crate) fn spawn_agent_pty(
     spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
 }
 
-/// Shared by `pty_spawn` (interactive `$SHELL`) and `spawn_command_pty` (an
+/// Shared by `terminal_spawn` (interactive `$SHELL`) and `spawn_command_pty` (an
 /// Action's fixed command, with a callback that buffers output for
 /// `read_action`/backlog replay — see `actions.rs`). `on_data` takes the
 /// output instead of the `pty://{id}/data` event.
@@ -229,10 +229,10 @@ fn spawn_pty(
     let id = Uuid::new_v4().to_string();
     let data_event = format!("pty://{}/data", id);
     // Fires once the reader hits EOF/an error — either the process actually
-    // exited, or `pty_kill` closed the pty out from under it, since either
+    // exited, or `terminal_kill` closed the pty out from under it, since either
     // way there's nothing left to read. `lib/terminalSessions.ts` is the one
     // consumer that cares (an interactive shell going silent with no
-    // explanation); it unsubscribes before calling `pty_kill` itself when
+    // explanation); it unsubscribes before calling `terminal_kill` itself when
     // its tab is closed, same as its `data_event` listener, so a deliberate
     // close never shows a stray "process exited". `ActionTerminalTab.tsx` doesn't
     // listen to this — it gets running/stopped status from the Actions list,
@@ -354,8 +354,8 @@ fn batch_output(
 
 /// Once a pty's output has ended, its process has exited or is about to —
 /// polls briefly for the exit status rather than blocking in `wait()`, which
-/// would need the `ptys` lock held (and `pty_kill` needs it too). `None` if
-/// the handle is gone (killed via `pty_kill`) or nothing arrives in ~2s.
+/// would need the `ptys` lock held (and `terminal_kill` needs it too). `None` if
+/// the handle is gone (killed via `terminal_kill`) or nothing arrives in ~2s.
 fn wait_for_exit_code(app: &AppHandle, id: &str) -> Option<u32> {
     let state = app.state::<AppState>();
     for _ in 0..100 {
@@ -387,7 +387,7 @@ pub(crate) fn shell_and_foreground(
 }
 
 #[tauri::command]
-pub fn pty_write(state: State<AppState>, id: String, data: String) -> Result<(), String> {
+pub fn terminal_write(state: State<AppState>, id: String, data: String) -> Result<(), String> {
     let mut ptys = state.ptys.lock().unwrap();
     let handle = ptys.get_mut(&id).ok_or("no such pty")?;
     handle
@@ -398,7 +398,12 @@ pub fn pty_write(state: State<AppState>, id: String, data: String) -> Result<(),
 }
 
 #[tauri::command]
-pub fn pty_resize(state: State<AppState>, id: String, cols: u16, rows: u16) -> Result<(), String> {
+pub fn terminal_resize(
+    state: State<AppState>,
+    id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     let ptys = state.ptys.lock().unwrap();
     let handle = ptys.get(&id).ok_or("no such pty")?;
     handle
@@ -414,7 +419,7 @@ pub fn pty_resize(state: State<AppState>, id: String, cols: u16, rows: u16) -> R
 
 /// Kills a pty's process but keeps its handle, so whoever reads its output
 /// can still collect the exit status (`wait_for_exit_code`) once the reader
-/// ends. The caller removes the handle afterwards (`pty_kill`).
+/// ends. The caller removes the handle afterwards (`terminal_kill`).
 pub fn kill_child(state: &AppState, id: &str) {
     if let Some(handle) = state.ptys.lock().unwrap().get_mut(id) {
         let _ = handle.child.kill();
@@ -422,7 +427,7 @@ pub fn kill_child(state: &AppState, id: &str) {
 }
 
 #[tauri::command]
-pub fn pty_kill(state: State<AppState>, id: String) -> Result<(), String> {
+pub fn terminal_kill(state: State<AppState>, id: String) -> Result<(), String> {
     let mut ptys = state.ptys.lock().unwrap();
     if let Some(mut handle) = ptys.remove(&id) {
         let _ = handle.child.kill();
@@ -446,7 +451,7 @@ pub fn terminal_save_output(state: State<AppState>, terminal_id: String, output:
 }
 
 /// The user closed a terminal tab: its saved output is deleted, so it isn't
-/// restored (the tab kills its shell itself, through `pty_kill`).
+/// restored (the tab kills its shell itself, through `terminal_kill`).
 #[tauri::command]
 pub fn terminal_close(state: State<AppState>, terminal_id: String) {
     db::delete_terminal(&state.db, &terminal_id);

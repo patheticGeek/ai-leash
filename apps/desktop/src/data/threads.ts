@@ -1,0 +1,161 @@
+import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "../lib/queryClient";
+import { taskLabel } from "../lib/taskLabel";
+import { api, type ThreadSummary } from "../lib/tauriApi";
+import { useTauriEvent } from "../lib/useTauriEvent";
+import { qk } from "./keys";
+
+export type { ThreadSummary };
+
+// A thread's title, as its nav panel row shows it: a task thread's too,
+// without its number, which the row has no room for.
+export function threadTitle(thread: Pick<ThreadSummary, "title">): string {
+  return thread.title || "New thread";
+}
+
+// How a thread is named where there's room for which task it is
+// (the command palette, the nav panel row's hover card): a board task's thread
+// leads with its task number, `Task 42 · Fix app colours`.
+export function threadLabel(
+  thread: Pick<ThreadSummary, "title" | "taskNumber">,
+): string {
+  const title = threadTitle(thread);
+  return thread.taskNumber != null
+    ? `${taskLabel(thread.taskNumber)} · ${title}`
+    : title;
+}
+
+// Every top-level thread across every known project — the nav panel's
+// own scope. Kept live by `useThreadsListener` (mounted once in
+// `App.tsx`, like `useGeneratingListener`/`useFsChangeInvalidator`) reacting
+// to the backend's `thread://changed` event; nothing else invalidates
+// or refetches this query. Inherits the global 30s `staleTime`
+// (`queryClient.ts`) rather than `Infinity` — not every write path has a
+// live signal yet (a turn's own `save_message` upsert rides `thread://
+// generating`'s `active: true` as a proxy, not its own event; see
+// `PLAN.md`'s cache-lifetime note).
+export function useThreads(): ThreadSummary[] {
+  const { data } = useQuery({
+    queryKey: qk.threads,
+    queryFn: listThreads,
+  });
+  return data ?? [];
+}
+
+// Whether the list has loaded at least once, so a thread missing from
+// it is gone (deleted) rather than not fetched yet.
+export function useThreadsLoaded(): boolean {
+  const { isSuccess } = useQuery({
+    queryKey: qk.threads,
+    queryFn: listThreads,
+  });
+  return isSuccess;
+}
+
+// Selects one thread out of the same list query — never a second
+// fetch (see PLAN.md's Phase 3 note on why there's no separate
+// `["thread", id]` key yet).
+export function useThreadSummary(
+  id: string | null | undefined,
+): ThreadSummary | undefined {
+  const threads = useThreads();
+  return id ? threads.find((c) => c.id === id) : undefined;
+}
+
+// For code outside React (`threadSlice.ts`'s actions are plain
+// functions, not hooks) that needs the current list synchronously. Falls
+// back to `[]` rather than throwing (unlike `preferences.ts`'s
+// `getPreferences`) — this query isn't seeded before first render the way
+// preferences are, so reading it early is an expected, harmless case here.
+export function getThreads(): ThreadSummary[] {
+  return queryClient.getQueryData<ThreadSummary[]>(qk.threads) ?? [];
+}
+
+// Non-React equivalent of a mutation's optimistic `setQueryData` —
+// `threadSlice.ts`'s actions call this directly instead of Zustand's
+// `set()` for the fields that moved here.
+export function setThreads(
+  updater: (prev: ThreadSummary[]) => ThreadSummary[],
+): void {
+  queryClient.setQueryData<ThreadSummary[]>(qk.threads, (old) =>
+    updater(old ?? []),
+  );
+}
+
+// Awaits a real fetch and returns the resolved list — `threadSlice.ts`'s
+// `loadAllThreads`/`initializeStartupThread` need this synchronously
+// (deciding which project to restore, etc.), not just a query subscription.
+// Shares the in-flight request with anything else already fetching this key.
+export function fetchThreads(): Promise<ThreadSummary[]> {
+  return queryClient.fetchQuery({
+    queryKey: qk.threads,
+    queryFn: listThreads,
+  });
+}
+
+// Like `fetchThreads`, but always goes to the backend — for a caller
+// that just created a row there and needs to see it.
+export function refreshThreads(): Promise<ThreadSummary[]> {
+  return queryClient.fetchQuery({
+    queryKey: qk.threads,
+    queryFn: listThreads,
+    staleTime: 0,
+  });
+}
+
+// Rows inserted client-side ahead of the backend having them
+// (`insertThread`, for a thread's first send). A refetch — any
+// `thread://changed` invalidation — can land between that insert and
+// the first `save_message` creating the real row; without this the new
+// thread would drop out of the nav panel until the next refetch. Each entry is
+// dropped as soon as a fetch returns its id (or it's deleted). Merging here
+// rather than `cancelQueries` before the insert: a cancelled fetch reverts
+// the cache asynchronously, which would wipe the insert anyway.
+const pendingInserts = new Map<string, ThreadSummary>();
+
+async function listThreads(): Promise<ThreadSummary[]> {
+  const rows = await api.listThreads();
+  for (const row of rows) pendingInserts.delete(row.id);
+  return pendingInserts.size ? [...pendingInserts.values(), ...rows] : rows;
+}
+
+// Adds a thread the backend doesn't have yet — see `pendingInserts`.
+export function insertThread(row: ThreadSummary): void {
+  pendingInserts.set(row.id, row);
+  setThreads((prev) =>
+    prev.some((c) => c.id === row.id) ? prev : [row, ...prev],
+  );
+}
+
+export function removeThread(id: string): void {
+  pendingInserts.delete(id);
+  setThreads((prev) => prev.filter((c) => c.id !== id));
+}
+
+// The one way to change a single listed thread in place.
+export function patchThread(
+  id: string,
+  patch: (c: ThreadSummary) => ThreadSummary,
+): void {
+  setThreads((prev) =>
+    prev.some((c) => c.id === id)
+      ? prev.map((c) => (c.id === id ? patch(c) : c))
+      : prev,
+  );
+}
+
+// One shared `thread://changed` listener for the whole app — see
+// `useGeneratingListener`'s doc comment (`generatingQuery.ts`) for why one
+// always-mounted listener beats a per-thread one (the exact bug class
+// the thread stream's two old sub-agent fixes were about). `reason` isn't
+// consulted yet: every reason invalidates the whole list, since the payload
+// carries no new value to `setQueryData` with — Phase 3b starts patching
+// specific fields once mutations go through one shared helper.
+export function useThreadsListener() {
+  useTauriEvent<{ threadId: string; reason: string }>(
+    "thread://changed",
+    () => {
+      void queryClient.invalidateQueries({ queryKey: qk.threads });
+    },
+  );
+}

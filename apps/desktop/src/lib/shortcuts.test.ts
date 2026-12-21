@@ -258,7 +258,7 @@ describe("shortcutForEvent", () => {
         key("b", { ctrlKey: true, target: targetIn(false) }),
         false,
       )?.id,
-    ).toBe("toggleSidebar");
+    ).toBe("toggleNavPanel");
   });
 });
 

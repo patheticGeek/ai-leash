@@ -16,7 +16,7 @@ pub const MIN_COMPOSER_ROWS: u32 = 3;
 pub const MAX_COMPOSER_ROWS: u32 = 12;
 pub const MIN_TERMINAL_SCROLLBACK: u32 = 100;
 pub const MAX_TERMINAL_SCROLLBACK: u32 = 100_000;
-/// The sidebar's quota cards fit two side by side.
+/// The nav panel's quota cards fit two side by side.
 pub const MAX_SIDEBAR_USAGE_AGENTS: usize = 2;
 
 /// Every field has a serde default, so a file written by an older build
@@ -25,9 +25,9 @@ pub const MAX_SIDEBAR_USAGE_AGENTS: usize = 2;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
-    /// Enter inserts a newline in the chat box and Ctrl+Enter sends.
+    /// Enter inserts a newline in the composer and Ctrl+Enter sends.
     pub compose_mode: bool,
-    /// Most lines the chat box grows to before it scrolls.
+    /// Most lines the composer grows to before it scrolls.
     pub composer_max_rows: u32,
     /// Maximum width of the transcript column.
     pub transcript_width: String,
@@ -42,7 +42,7 @@ pub struct Preferences {
     pub ide_command: String,
     /// Gates ACP event capture and the floating devtools icon.
     pub debug_mode_enabled: bool,
-    /// Shows project/conversation/session ids in the title bar.
+    /// Shows project/thread/ACP session ids in the title bar.
     pub debug_show_ids: bool,
     /// CSS `font-family` lists put ahead of the built-in stacks ("" = only
     /// the built-in stack). Sizes are px.
@@ -50,41 +50,57 @@ pub struct Preferences {
     pub ui_font_size: f64,
     pub code_font_family: String,
     pub code_font_size: f64,
-    /// Where board task chats go in the sidebar's chat list: `"all"` mixed
+    /// Where board task threads go in the nav panel's thread list: `"all"` mixed
     /// in by recency, `"top"` grouped above the rest, or `"hide"`.
-    pub sidebar_task_chats: String,
-    /// How the sidebar lists chats: `"project"` grouped under their
+    #[serde(alias = "sidebarTaskChats")]
+    pub sidebar_task_threads: String,
+    /// How the nav panel lists threads: `"project"` grouped under their
     /// project, or `"flat"` one list across projects with the boards in
     /// their own section above it.
     pub sidebar_layout: String,
     /// Lines a terminal tab keeps above its screen, also the most it saves
     /// to restore after a restart (`lib/terminalSessions.ts`).
     pub terminal_scrollback_lines: u32,
-    /// Global model defaults by chat role. An empty value means to use the
+    /// Global model defaults by thread role. An empty value means to use the
     /// selected backend's own default.
-    pub side_chat_default_backend: String,
-    pub side_chat_default_model: String,
-    pub side_chat_default_agent_mode: String,
-    pub side_chat_default_effort: String,
-    pub side_chat_default_permission: String,
-    pub project_chat_default_backend: String,
-    pub project_chat_default_model: String,
-    pub project_chat_default_agent_mode: String,
-    pub project_chat_default_effort: String,
-    pub project_chat_default_permission: String,
-    pub task_chat_default_backend: String,
-    pub task_chat_default_model: String,
-    pub task_chat_default_agent_mode: String,
-    pub task_chat_default_effort: String,
-    pub task_chat_default_permission: String,
-    /// Arms a chat's auto-resume as soon as it hits an agent's usage limit,
+    #[serde(alias = "sideChatDefaultBackend")]
+    pub side_thread_default_backend: String,
+    #[serde(alias = "sideChatDefaultModel")]
+    pub side_thread_default_model: String,
+    #[serde(alias = "sideChatDefaultAgentMode")]
+    pub side_thread_default_agent_mode: String,
+    #[serde(alias = "sideChatDefaultEffort")]
+    pub side_thread_default_effort: String,
+    #[serde(alias = "sideChatDefaultPermission")]
+    pub side_thread_default_permission: String,
+    #[serde(alias = "projectChatDefaultBackend")]
+    pub project_thread_default_backend: String,
+    #[serde(alias = "projectChatDefaultModel")]
+    pub project_thread_default_model: String,
+    #[serde(alias = "projectChatDefaultAgentMode")]
+    pub project_thread_default_agent_mode: String,
+    #[serde(alias = "projectChatDefaultEffort")]
+    pub project_thread_default_effort: String,
+    #[serde(alias = "projectChatDefaultPermission")]
+    pub project_thread_default_permission: String,
+    #[serde(alias = "taskChatDefaultBackend")]
+    pub task_thread_default_backend: String,
+    #[serde(alias = "taskChatDefaultModel")]
+    pub task_thread_default_model: String,
+    #[serde(alias = "taskChatDefaultAgentMode")]
+    pub task_thread_default_agent_mode: String,
+    #[serde(alias = "taskChatDefaultEffort")]
+    pub task_thread_default_effort: String,
+    #[serde(alias = "taskChatDefaultPermission")]
+    pub task_thread_default_permission: String,
+    /// Arms a thread's auto-resume as soon as it hits an agent's usage limit,
     /// instead of asking in the banner first (`acp/rate_limit.rs`).
     pub auto_resume_on_limit: bool,
-    /// Settings > Usage: the agents' quota bars at the foot of the sidebar,
+    /// Settings > Usage: the agents' quota bars at the foot of the nav panel,
     /// above Settings.
     pub show_usage_in_sidebar: bool,
     /// Settings > Usage > Limits' "Show in sidebar": the agents (registry
-    /// ids) whose quota card the sidebar shows, at most
+    /// ids) whose quota card the nav panel shows, at most
     /// `MAX_SIDEBAR_USAGE_AGENTS`. `None` until chosen: the first agents
     /// with a snapshot. An id with no snapshot is ignored by the frontend.
     pub sidebar_usage_agents: Option<Vec<String>>,
@@ -92,7 +108,7 @@ pub struct Preferences {
     /// `commands::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
     pub watcher_exclude: Vec<String>,
-    /// Settings > Chat > Notifications (`notifications.rs`): the master
+    /// Settings > Thread > Notifications (`notifications.rs`): the master
     /// switch, then one per trigger.
     pub notifications_enabled: bool,
     pub notify_on_complete: bool,
@@ -115,7 +131,7 @@ pub const DEFAULT_WATCHER_EXCLUDE: &[&str] = &[
     "*/.hg/store/**",
 ];
 
-pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
+pub const SIDEBAR_TASK_THREADS: &[&str] = &["all", "top", "hide"];
 pub const SIDEBAR_LAYOUTS: &[&str] = &["project", "flat"];
 pub const TRANSCRIPT_WIDTHS: &[&str] = &["sm", "md", "lg", "xl", "full"];
 
@@ -135,24 +151,24 @@ impl Default for Preferences {
             ui_font_size: 14.0,
             code_font_family: String::new(),
             code_font_size: 12.0,
-            sidebar_task_chats: "all".to_string(),
+            sidebar_task_threads: "all".to_string(),
             sidebar_layout: "project".to_string(),
             terminal_scrollback_lines: 5000,
-            side_chat_default_backend: String::new(),
-            side_chat_default_model: String::new(),
-            side_chat_default_agent_mode: String::new(),
-            side_chat_default_effort: String::new(),
-            side_chat_default_permission: "ask-first".to_string(),
-            project_chat_default_backend: String::new(),
-            project_chat_default_model: String::new(),
-            project_chat_default_agent_mode: String::new(),
-            project_chat_default_effort: String::new(),
-            project_chat_default_permission: "ask-first".to_string(),
-            task_chat_default_backend: String::new(),
-            task_chat_default_model: String::new(),
-            task_chat_default_agent_mode: String::new(),
-            task_chat_default_effort: String::new(),
-            task_chat_default_permission: "ask-first".to_string(),
+            side_thread_default_backend: String::new(),
+            side_thread_default_model: String::new(),
+            side_thread_default_agent_mode: String::new(),
+            side_thread_default_effort: String::new(),
+            side_thread_default_permission: "ask-first".to_string(),
+            project_thread_default_backend: String::new(),
+            project_thread_default_model: String::new(),
+            project_thread_default_agent_mode: String::new(),
+            project_thread_default_effort: String::new(),
+            project_thread_default_permission: "ask-first".to_string(),
+            task_thread_default_backend: String::new(),
+            task_thread_default_model: String::new(),
+            task_thread_default_agent_mode: String::new(),
+            task_thread_default_effort: String::new(),
+            task_thread_default_permission: "ask-first".to_string(),
             auto_resume_on_limit: true,
             show_usage_in_sidebar: true,
             sidebar_usage_agents: None,
@@ -174,18 +190,18 @@ impl Default for Preferences {
 impl Preferences {
     pub fn default_backend(&self, role: &str) -> &str {
         match role {
-            "side" => &self.side_chat_default_backend,
-            "project" => &self.project_chat_default_backend,
-            _ => &self.task_chat_default_backend,
+            "side" => &self.side_thread_default_backend,
+            "project" => &self.project_thread_default_backend,
+            _ => &self.task_thread_default_backend,
         }
     }
 
     /// An ACP agent's own mode (its "permission" picker) for a role.
     pub fn default_agent_mode(&self, role: &str) -> &str {
         match role {
-            "side" => &self.side_chat_default_agent_mode,
-            "project" => &self.project_chat_default_agent_mode,
-            _ => &self.task_chat_default_agent_mode,
+            "side" => &self.side_thread_default_agent_mode,
+            "project" => &self.project_thread_default_agent_mode,
+            _ => &self.task_thread_default_agent_mode,
         }
     }
 
@@ -198,25 +214,25 @@ impl Preferences {
 
     pub fn default_model(&self, role: &str) -> &str {
         match role {
-            "side" => &self.side_chat_default_model,
-            "project" => &self.project_chat_default_model,
-            _ => &self.task_chat_default_model,
+            "side" => &self.side_thread_default_model,
+            "project" => &self.project_thread_default_model,
+            _ => &self.task_thread_default_model,
         }
     }
 
     pub fn default_effort(&self, role: &str) -> &str {
         match role {
-            "side" => &self.side_chat_default_effort,
-            "project" => &self.project_chat_default_effort,
-            _ => &self.task_chat_default_effort,
+            "side" => &self.side_thread_default_effort,
+            "project" => &self.project_thread_default_effort,
+            _ => &self.task_thread_default_effort,
         }
     }
 
     pub fn default_permission(&self, role: &str) -> &str {
         match role {
-            "side" => &self.side_chat_default_permission,
-            "project" => &self.project_chat_default_permission,
-            _ => &self.task_chat_default_permission,
+            "side" => &self.side_thread_default_permission,
+            "project" => &self.project_thread_default_permission,
+            _ => &self.task_thread_default_permission,
         }
     }
 
@@ -239,8 +255,8 @@ impl Preferences {
         self.terminal_scrollback_lines = self
             .terminal_scrollback_lines
             .clamp(MIN_TERMINAL_SCROLLBACK, MAX_TERMINAL_SCROLLBACK);
-        if !SIDEBAR_TASK_CHATS.contains(&self.sidebar_task_chats.as_str()) {
-            self.sidebar_task_chats = defaults.sidebar_task_chats;
+        if !SIDEBAR_TASK_THREADS.contains(&self.sidebar_task_threads.as_str()) {
+            self.sidebar_task_threads = defaults.sidebar_task_threads;
         }
         if !SIDEBAR_LAYOUTS.contains(&self.sidebar_layout.as_str()) {
             self.sidebar_layout = defaults.sidebar_layout;
@@ -269,9 +285,9 @@ impl Preferences {
             );
         }
         for permission in [
-            &mut self.side_chat_default_permission,
-            &mut self.project_chat_default_permission,
-            &mut self.task_chat_default_permission,
+            &mut self.side_thread_default_permission,
+            &mut self.project_thread_default_permission,
+            &mut self.task_thread_default_permission,
         ] {
             // Ask/Bypass, before the three levels (`tools::PermissionLevel`).
             *permission = match permission.as_str() {
@@ -418,14 +434,30 @@ mod tests {
     #[test]
     fn an_unknown_sidebar_option_falls_back_to_its_default() {
         let next = Preferences::default()
-            .merged(json!({ "sidebarLayout": "tree", "sidebarTaskChats": "nope" }))
+            .merged(json!({ "sidebarLayout": "tree", "sidebarTaskThreads": "nope" }))
             .unwrap();
         assert_eq!(next.sidebar_layout, "project");
-        assert_eq!(next.sidebar_task_chats, "all");
+        assert_eq!(next.sidebar_task_threads, "all");
         let flat = Preferences::default()
             .merged(json!({ "sidebarLayout": "flat" }))
             .unwrap();
         assert_eq!(flat.sidebar_layout, "flat");
+    }
+
+    #[test]
+    fn a_file_with_the_old_chat_names_still_loads() {
+        let old_file: Preferences = serde_json::from_str(
+            r#"{"sidebarTaskChats": "top", "sideChatDefaultModel": "side",
+                "projectChatDefaultEffort": "high", "taskChatDefaultPermission": "full-access"}"#,
+        )
+        .unwrap();
+        assert_eq!(old_file.sidebar_task_threads, "top");
+        assert_eq!(old_file.side_thread_default_model, "side");
+        assert_eq!(old_file.project_thread_default_effort, "high");
+        assert_eq!(old_file.task_thread_default_permission, "full-access");
+        let saved = serde_json::to_value(&old_file).unwrap();
+        assert_eq!(saved["sideThreadDefaultModel"], "side");
+        assert!(saved.get("sideChatDefaultModel").is_none());
     }
 
     #[test]
@@ -475,10 +507,10 @@ mod tests {
     fn default_models_are_global_and_role_specific() {
         let preferences = Preferences::default()
             .merged(json!({
-                "sideChatDefaultBackend": "b1",
-                "sideChatDefaultModel": "side",
-                "projectChatDefaultModel": "project",
-                "taskChatDefaultModel": "task"
+                "sideThreadDefaultBackend": "b1",
+                "sideThreadDefaultModel": "side",
+                "projectThreadDefaultModel": "project",
+                "taskThreadDefaultModel": "task"
             }))
             .unwrap();
         assert_eq!(preferences.default_model("side"), "side");

@@ -1,13 +1,13 @@
 pub(crate) mod action_tools;
 pub(crate) mod attach_project;
 pub(crate) mod board_tools;
-pub(crate) mod chat_info;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
-pub(crate) mod main_chat;
+pub(crate) mod main_thread;
 pub(crate) mod memory_tools;
 pub(crate) mod open_file;
+pub(crate) mod thread_info;
 // `pub(crate)` (not private): `lib.rs`'s `tauri::generate_handler!` list needs
 // to name `respond_permission`/`set_permission_mode`/`run_shell_command` by
 // their defining module path — the command macro's hidden per-command
@@ -20,9 +20,9 @@ pub(crate) mod sub_agent_tools;
 pub(crate) mod terminal_tools;
 
 use crate::backend::Backend;
-use crate::chat_context::AgentBackend;
 use crate::commands;
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use similar::{ChangeTag, TextDiff};
@@ -56,12 +56,12 @@ pub struct ToolCallFunction {
     pub arguments: Value,
 }
 
-/// What a tool that needs a project says in a projectless chat (see
-/// `ChatKind::Projectless`), instead of failing on the home directory it
+/// What a tool that needs a project says in a projectless thread (see
+/// `ThreadKind::Projectless`), instead of failing on the home directory it
 /// runs in. `what` is what it would have worked on: "board", "Actions", …
 pub(crate) fn needs_project(what: &str) -> String {
     format!(
-        "This chat isn't in a project, so it has no {what}. A projectless chat can be tied to a project with `attach_to_project`; then it gets the project's {what} from the next turn."
+        "This thread isn't in a project, so it has no {what}. A projectless thread can be tied to a project with `attach_to_project`; then it gets the project's {what} from the next turn."
     )
 }
 
@@ -145,22 +145,22 @@ pub(crate) fn diff_text(old: &str, new: &str) -> String {
 
 /// `caller` says which loop is asking: the native agent loop, or an ACP agent
 /// through the MCP bridge (`mcp_bridge::server::dispatch`). An ACP agent's
-/// own permission mode already gated the call, so `request_permission`
+/// own permission level already gated the call, so `request_permission`
 /// approves it without a second prompt.
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_tool(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     call_id: Option<&str>,
     backend: &Arc<dyn Backend>,
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let root = commands::get_session_root(state.inner(), session_id)?;
+    let root = commands::get_thread_cwd(state.inner(), thread_id)?;
 
-    // Not offered to a side chat (`ChatContext::allows_sub_agents`), but an
+    // Not offered to a side thread (`ThreadContext::allows_sub_agents`), but an
     // agent may still call a name it remembers.
     if matches!(
         name,
@@ -169,55 +169,56 @@ pub async fn execute_tool(
             | "list_sub_agents"
             | "read_sub_agent"
             | "list_agent_options"
-    ) && crate::db::side_chat_main(&state.db, session_id).is_some()
+    ) && crate::db::side_thread_main(&state.db, thread_id).is_some()
     {
-        return Err("A side chat can't spawn or manage sub-agents.".into());
+        return Err("A side thread can't spawn or manage sub-agents.".into());
     }
 
-    // A projectless chat runs in the home directory, which has no Actions.
-    if ACTION_TOOLS.contains(&name) && !commands::session_has_project(state.inner(), session_id) {
+    // A projectless thread runs in the home directory, which has no Actions.
+    if ACTION_TOOLS.contains(&name) && !commands::thread_has_project(state.inner(), thread_id) {
         return Err(needs_project("Actions"));
     }
 
     match name {
-        "read_file" => fs_tools::read_file(state, session_id, &root, args),
-        "list_dir" => fs_tools::list_dir(state, session_id, &root, args),
-        "grep" => fs_tools::grep(state, session_id, &root, args),
-        "edit_file" => fs_tools::edit_file(app, state, caller, session_id, &root, args).await,
-        "write_file" => fs_tools::write_file(app, state, caller, session_id, &root, args).await,
+        "read_file" => fs_tools::read_file(state, thread_id, &root, args),
+        "list_dir" => fs_tools::list_dir(state, thread_id, &root, args),
+        "grep" => fs_tools::grep(state, thread_id, &root, args),
+        "edit_file" => fs_tools::edit_file(app, state, caller, thread_id, &root, args).await,
+        "write_file" => fs_tools::write_file(app, state, caller, thread_id, &root, args).await,
         "update_memory" => {
-            memory_tools::update_memory(app, state, caller, session_id, &root, args).await
+            memory_tools::update_memory(app, state, caller, thread_id, &root, args).await
         }
         term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
-            terminal_tools::execute(app, state, caller, session_id, &root, backend, term, args)
-                .await
+            terminal_tools::execute(app, state, caller, thread_id, &root, backend, term, args).await
         }
         "spawn_sub_agent" => {
-            sub_agent_tools::spawn_sub_agent(app, state, session_id, call_id, backend, args)
+            sub_agent_tools::spawn_sub_agent(app, state, thread_id, call_id, backend, args)
         }
-        "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, session_id, args),
-        "list_sub_agents" => sub_agent_tools::list_sub_agents(state, session_id),
-        "read_sub_agent" => sub_agent_tools::read_sub_agent(state, session_id, args),
+        "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, thread_id, args),
+        "list_sub_agents" => sub_agent_tools::list_sub_agents(state, thread_id),
+        "read_sub_agent" => sub_agent_tools::read_sub_agent(state, thread_id, args),
         "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,
-        "load_skill" => memory_tools::load_skill(state, session_id, &root, args),
+        "load_skill" => memory_tools::load_skill(state, thread_id, &root, args),
         "read_guide" => guides::read_guide(args),
-        "open_file" => open_file::open_file(app, state.inner(), session_id, &root, args),
+        "open_file" => open_file::open_file(app, state.inner(), thread_id, &root, args),
         "attach_to_project" => {
-            attach_project::attach_to_project(app, state.inner(), session_id, args)
+            attach_project::attach_to_project(app, state.inner(), thread_id, args)
         }
-        "chat_info" => Ok(chat_info::chat_info(&state.db, session_id, &root, caller)),
+        "thread_info" => Ok(thread_info::thread_info(
+            &state.db, thread_id, &root, caller,
+        )),
         "create_action" => {
-            action_tools::create_action(app, state, caller, session_id, &root, args).await
+            action_tools::create_action(app, state, caller, thread_id, &root, args).await
         }
         "run_action" => action_tools::run_action(app, &root, args),
         "stop_action" => action_tools::stop_action(app, &root, args),
         "list_actions" => action_tools::list_actions(app, &root),
         "read_action" => action_tools::read_action(app, &root, args),
-        main if main_chat::MAIN_CHAT_TOOLS.contains(&main) => {
-            main_chat::execute(state.inner(), session_id, main, args)
+        main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
+            main_thread::execute(state.inner(), thread_id, main, args)
         }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
-            board_tools::execute(app, session_id, board, args).await
+            board_tools::execute(app, thread_id, board, args).await
         }
         other => Err(format!("unknown tool `{other}`")),
     }

@@ -15,7 +15,7 @@
 //!
 //! The composer stops image attachments to an agent that doesn't take
 //! images (`imagesUnsupportedReason` on the frontend), so the image
-//! fallback is only for a chat whose connection hadn't said yet.
+//! fallback is only for a thread whose connection hadn't said yet.
 //!
 //! **In** (`stage_agent_image`): an `image` block the agent sends back in
 //! its message is staged like a pasted one and shown on the assistant

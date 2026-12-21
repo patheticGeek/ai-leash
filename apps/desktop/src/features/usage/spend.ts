@@ -1,4 +1,4 @@
-import type { SpendRow, UsageAmount } from "@/lib/generated/chatEvents";
+import type { SpendRow, UsageAmount } from "@/lib/generated/threadEvents";
 
 // Settings > Usage's spend: the ledger's turn totals in a period
 // (`db::usage_report`), added up per unit. Units are never added to one

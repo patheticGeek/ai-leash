@@ -1,8 +1,8 @@
 //! `queued_messages` table access — the messages a user queued in a
-//! conversation while its turn was running, sent one per turn by
-//! `chat::queue`. Each row keeps the files attached to it and the agent,
+//! thread while its turn was running, sent one per turn by
+//! `thread::queue`. Each row keeps the files attached to it and the agent,
 //! model, effort and mode it was queued with, so it can be sent without the
-//! chat being open, and after a restart. Order is `position`, lowest first
+//! thread being open, and after a restart. Order is `position`, lowest first
 //! (ties by id); the head is the next to go.
 
 use super::{now, Db};
@@ -13,7 +13,7 @@ use serde::Serialize;
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS queued_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        conversation_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
         position INTEGER NOT NULL,
         text TEXT NOT NULL,
         attachments TEXT,
@@ -24,8 +24,8 @@ pub(super) const SCHEMA: &str = "
         error TEXT,
         created_at INTEGER NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS idx_queued_messages_conversation
-        ON queued_messages(conversation_id, position, id);
+    CREATE INDEX IF NOT EXISTS idx_queued_messages_thread
+        ON queued_messages(thread_id, position, id);
 ";
 
 /// One queued message, as stored and as the frontend gets it.
@@ -33,7 +33,7 @@ pub(super) const SCHEMA: &str = "
 #[serde(rename_all = "camelCase")]
 pub struct QueuedMessage {
     pub id: i64,
-    pub conversation_id: String,
+    pub thread_id: String,
     pub text: String,
     pub attachments: Vec<Attachment>,
     pub backend_id: String,
@@ -55,13 +55,13 @@ pub struct NewQueuedMessage<'a> {
 }
 
 const COLUMNS: &str =
-    "id, conversation_id, text, attachments, backend_id, model, effort, agent_mode, error";
+    "id, thread_id, text, attachments, backend_id, model, effort, agent_mode, error";
 
 fn from_row(row: &rusqlite::Row) -> rusqlite::Result<QueuedMessage> {
     let attachments: Option<String> = row.get(3)?;
     Ok(QueuedMessage {
         id: row.get(0)?,
-        conversation_id: row.get(1)?,
+        thread_id: row.get(1)?,
         text: row.get(2)?,
         attachments: attachments
             .and_then(|json| serde_json::from_str(&json).ok())
@@ -74,31 +74,28 @@ fn from_row(row: &rusqlite::Row) -> rusqlite::Result<QueuedMessage> {
     })
 }
 
-fn list_conn(conn: &Connection, conversation_id: &str) -> Vec<QueuedMessage> {
+fn list_conn(conn: &Connection, thread_id: &str) -> Vec<QueuedMessage> {
     conn.prepare(&format!(
-        "SELECT {COLUMNS} FROM queued_messages WHERE conversation_id = ?1 ORDER BY position, id"
+        "SELECT {COLUMNS} FROM queued_messages WHERE thread_id = ?1 ORDER BY position, id"
     ))
-    .and_then(|mut stmt| {
-        stmt.query_map(params![conversation_id], from_row)?
-            .collect()
-    })
+    .and_then(|mut stmt| stmt.query_map(params![thread_id], from_row)?.collect())
     .unwrap_or_default()
 }
 
-fn edge_position(conn: &Connection, conversation_id: &str, max: bool) -> Option<i64> {
+fn edge_position(conn: &Connection, thread_id: &str, max: bool) -> Option<i64> {
     let sql = if max {
-        "SELECT max(position) FROM queued_messages WHERE conversation_id = ?1"
+        "SELECT max(position) FROM queued_messages WHERE thread_id = ?1"
     } else {
-        "SELECT min(position) FROM queued_messages WHERE conversation_id = ?1"
+        "SELECT min(position) FROM queued_messages WHERE thread_id = ?1"
     };
-    conn.query_row(sql, params![conversation_id], |row| row.get(0))
+    conn.query_row(sql, params![thread_id], |row| row.get(0))
         .ok()
         .flatten()
 }
 
-fn conversation_of(conn: &Connection, id: i64) -> Option<String> {
+fn thread_of(conn: &Connection, id: i64) -> Option<String> {
     conn.query_row(
-        "SELECT conversation_id FROM queued_messages WHERE id = ?1",
+        "SELECT thread_id FROM queued_messages WHERE id = ?1",
         params![id],
         |row| row.get(0),
     )
@@ -107,24 +104,24 @@ fn conversation_of(conn: &Connection, id: i64) -> Option<String> {
     .flatten()
 }
 
-/// `conversation_id`'s queue, head first.
-pub fn list_queued_messages(db: &Db, conversation_id: &str) -> Vec<QueuedMessage> {
-    list_conn(&db.0.lock().unwrap(), conversation_id)
+/// `thread_id`'s queue, head first.
+pub fn list_queued_messages(db: &Db, thread_id: &str) -> Vec<QueuedMessage> {
+    list_conn(&db.0.lock().unwrap(), thread_id)
 }
 
-/// Appends a message to the back of `conversation_id`'s queue.
-pub fn enqueue_message(db: &Db, conversation_id: &str, message: NewQueuedMessage) -> i64 {
+/// Appends a message to the back of `thread_id`'s queue.
+pub fn enqueue_message(db: &Db, thread_id: &str, message: NewQueuedMessage) -> i64 {
     let conn = db.0.lock().unwrap();
-    let position = edge_position(&conn, conversation_id, true).map_or(0, |p| p + 1);
+    let position = edge_position(&conn, thread_id, true).map_or(0, |p| p + 1);
     let attachments = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(message.attachments).ok())
         .flatten();
     let _ = conn.execute(
         "INSERT INTO queued_messages
-         (conversation_id, position, text, attachments, backend_id, model, effort, agent_mode, created_at)
+         (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
-            conversation_id,
+            thread_id,
             position,
             message.text,
             attachments,
@@ -138,31 +135,31 @@ pub fn enqueue_message(db: &Db, conversation_id: &str, message: NewQueuedMessage
     conn.last_insert_rowid()
 }
 
-/// Changes a queued message's text. Returns its conversation.
+/// Changes a queued message's text. Returns its thread.
 pub fn edit_queued_message(db: &Db, id: i64, text: &str) -> Option<String> {
     let conn = db.0.lock().unwrap();
-    let conversation = conversation_of(&conn, id)?;
+    let thread = thread_of(&conn, id)?;
     let _ = conn.execute(
         "UPDATE queued_messages SET text = ?2 WHERE id = ?1",
         params![id, text],
     );
-    Some(conversation)
+    Some(thread)
 }
 
-/// Drops a queued message. Returns its conversation.
+/// Drops a queued message. Returns its thread.
 pub fn remove_queued_message(db: &Db, id: i64) -> Option<String> {
     let conn = db.0.lock().unwrap();
-    let conversation = conversation_of(&conn, id)?;
+    let thread = thread_of(&conn, id)?;
     let _ = conn.execute("DELETE FROM queued_messages WHERE id = ?1", params![id]);
-    Some(conversation)
+    Some(thread)
 }
 
 /// Moves a queued message to `index` in its queue (0 = the head; past the
-/// end = the back). Returns its conversation.
+/// end = the back). Returns its thread.
 pub fn move_queued_message(db: &Db, id: i64, index: usize) -> Option<String> {
     let conn = db.0.lock().unwrap();
-    let conversation = conversation_of(&conn, id)?;
-    let mut ids: Vec<i64> = list_conn(&conn, &conversation)
+    let thread = thread_of(&conn, id)?;
+    let mut ids: Vec<i64> = list_conn(&conn, &thread)
         .into_iter()
         .map(|m| m.id)
         .filter(|&other| other != id)
@@ -174,14 +171,14 @@ pub fn move_queued_message(db: &Db, id: i64, index: usize) -> Option<String> {
             params![id, position as i64],
         );
     }
-    Some(conversation)
+    Some(thread)
 }
 
-/// Takes the head off `conversation_id`'s queue, in one step under the
+/// Takes the head off `thread_id`'s queue, in one step under the
 /// connection lock — so a message can only ever be taken, and sent, once.
-pub fn take_queued_message(db: &Db, conversation_id: &str) -> Option<QueuedMessage> {
+pub fn take_queued_message(db: &Db, thread_id: &str) -> Option<QueuedMessage> {
     let conn = db.0.lock().unwrap();
-    let head = list_conn(&conn, conversation_id).into_iter().next()?;
+    let head = list_conn(&conn, thread_id).into_iter().next()?;
     let _ = conn.execute(
         "DELETE FROM queued_messages WHERE id = ?1",
         params![head.id],
@@ -193,16 +190,16 @@ pub fn take_queued_message(db: &Db, conversation_id: &str) -> Option<QueuedMessa
 /// why.
 pub fn requeue_at_head(db: &Db, message: &QueuedMessage, error: &str) {
     let conn = db.0.lock().unwrap();
-    let position = edge_position(&conn, &message.conversation_id, false).map_or(0, |p| p - 1);
+    let position = edge_position(&conn, &message.thread_id, false).map_or(0, |p| p - 1);
     let attachments = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(&message.attachments).ok())
         .flatten();
     let _ = conn.execute(
         "INSERT INTO queued_messages
-         (conversation_id, position, text, attachments, backend_id, model, effort, agent_mode, error, created_at)
+         (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, error, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
-            message.conversation_id,
+            message.thread_id,
             position,
             message.text,
             attachments,
@@ -232,10 +229,10 @@ pub(super) fn queued_attachment_ids(conn: &Connection) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn delete_conversation_queue(conn: &Connection, conversation_id: &str) {
+pub(super) fn delete_thread_queue(conn: &Connection, thread_id: &str) {
     let _ = conn.execute(
-        "DELETE FROM queued_messages WHERE conversation_id = ?1",
-        params![conversation_id],
+        "DELETE FROM queued_messages WHERE thread_id = ?1",
+        params![thread_id],
     );
 }
 
@@ -248,10 +245,10 @@ mod tests {
         Db::open(path)
     }
 
-    fn queue(db: &Db, conversation: &str, text: &str) -> i64 {
+    fn queue(db: &Db, thread: &str, text: &str) -> i64 {
         enqueue_message(
             db,
-            conversation,
+            thread,
             NewQueuedMessage {
                 text,
                 attachments: &[],
@@ -263,15 +260,15 @@ mod tests {
         )
     }
 
-    fn texts(db: &Db, conversation: &str) -> Vec<String> {
-        list_queued_messages(db, conversation)
+    fn texts(db: &Db, thread: &str) -> Vec<String> {
+        list_queued_messages(db, thread)
             .into_iter()
             .map(|m| m.text)
             .collect()
     }
 
     #[test]
-    fn queues_per_conversation_in_order_with_the_agent_it_was_queued_with() {
+    fn queues_per_thread_in_order_with_the_agent_it_was_queued_with() {
         let db = temp_db();
         queue(&db, "a", "one");
         queue(&db, "b", "other");

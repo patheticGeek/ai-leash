@@ -24,7 +24,7 @@ describe("isFileHref", () => {
     "https://example.com/a.md",
     "http://localhost:3000",
     "mailto:a@b.c",
-    "leash://chat/1",
+    "leash://thread/1",
     "#heading",
     "?q=1",
     "//cdn.example.com/x.js",
@@ -71,20 +71,20 @@ describe("folderOf", () => {
 });
 
 describe("routeLink", () => {
-  const chat = { base: "/p", root: "/p" };
+  const thread = { base: "/p", root: "/p" };
 
   it("leaves external links alone", () => {
-    expect(routeLink("https://x.dev", chat)).toEqual({ kind: "external" });
-    expect(routeLink("mailto:a@b.c", chat)).toEqual({ kind: "external" });
-    expect(routeLink("#top", chat)).toEqual({ kind: "external" });
+    expect(routeLink("https://x.dev", thread)).toEqual({ kind: "external" });
+    expect(routeLink("mailto:a@b.c", thread)).toEqual({ kind: "external" });
+    expect(routeLink("#top", thread)).toEqual({ kind: "external" });
   });
 
-  it("opens files relative to the chat's checkout", () => {
-    expect(routeLink("src/main.ts", chat)).toEqual({
+  it("opens files relative to the thread's checkout", () => {
+    expect(routeLink("src/main.ts", thread)).toEqual({
       kind: "file",
       path: "/p/src/main.ts",
     });
-    expect(routeLink("./a%20b.md", chat)).toEqual({
+    expect(routeLink("./a%20b.md", thread)).toEqual({
       kind: "file",
       path: "/p/a b.md",
     });
@@ -104,27 +104,27 @@ describe("routeLink", () => {
   });
 
   it("carries line anchors and drops other fragments and queries", () => {
-    expect(routeLink("a.ts#L3-L9", chat)).toEqual({
+    expect(routeLink("a.ts#L3-L9", thread)).toEqual({
       kind: "file",
       path: "/p/a.ts",
       lines: { startLine: 3, endLine: 9 },
     });
-    expect(routeLink("a.md?plain=1#usage", chat)).toEqual({
+    expect(routeLink("a.md?plain=1#usage", thread)).toEqual({
       kind: "file",
       path: "/p/a.md",
     });
   });
 
   it("takes absolute paths and file:// URLs inside the checkout", () => {
-    expect(routeLink("/p/a.png", chat)).toEqual({
+    expect(routeLink("/p/a.png", thread)).toEqual({
       kind: "file",
       path: "/p/a.png",
     });
-    expect(routeLink("file:///p/b.pdf", chat)).toEqual({
+    expect(routeLink("file:///p/b.pdf", thread)).toEqual({
       kind: "file",
       path: "/p/b.pdf",
     });
-    expect(routeLink("file://localhost/p/c.md#L2", chat)).toEqual({
+    expect(routeLink("file://localhost/p/c.md#L2", thread)).toEqual({
       kind: "file",
       path: "/p/c.md",
       lines: { startLine: 2, endLine: 2 },
@@ -132,31 +132,31 @@ describe("routeLink", () => {
   });
 
   it("opens HTML in the preview", () => {
-    expect(routeLink("site/index.html", chat)).toEqual({
+    expect(routeLink("site/index.html", thread)).toEqual({
       kind: "preview",
       path: "/p/site/index.html",
     });
-    expect(routeLink("file:///p/A.HTM", chat)).toEqual({
+    expect(routeLink("file:///p/A.HTM", thread)).toEqual({
       kind: "preview",
       path: "/p/A.HTM",
     });
   });
 
   it("never opens paths outside the checkout", () => {
-    expect(routeLink("../other/a.md", chat)).toEqual({
+    expect(routeLink("../other/a.md", thread)).toEqual({
       kind: "outside",
       path: "/other/a.md",
     });
-    expect(routeLink("/etc/passwd", chat)).toEqual({
+    expect(routeLink("/etc/passwd", thread)).toEqual({
       kind: "outside",
       path: "/etc/passwd",
     });
     // A sibling whose name starts with the root's isn't inside it.
-    expect(routeLink("/p2/a.md", chat)).toEqual({
+    expect(routeLink("/p2/a.md", thread)).toEqual({
       kind: "outside",
       path: "/p2/a.md",
     });
-    expect(routeLink("../x.html", chat)).toEqual({
+    expect(routeLink("../x.html", thread)).toEqual({
       kind: "outside",
       path: "/x.html",
     });

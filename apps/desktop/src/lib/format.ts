@@ -58,7 +58,7 @@ export function formatBytes(bytes: number): string {
 // "now", "5m", "2h", "3d", "2w", "1y" — how long ago something happened,
 // given in seconds, rounded down to its largest whole unit. Under a minute is
 // "now"; no seconds, so a label built on a minute clock never shows a stale
-// one. The sidebar's reply age on idle chat rows.
+// one. The nav panel's reply age on idle thread rows.
 export function formatRelativeAge(seconds: number): string {
   const minutes = Math.floor(Math.max(0, seconds) / 60);
   if (minutes < 1) return "now";

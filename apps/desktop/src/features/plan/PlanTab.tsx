@@ -1,30 +1,30 @@
-import { NO_PLANS, shownProposal } from "../../lib/chatPlans";
+import { NO_PLANS, shownProposal } from "../../lib/threadPlans";
 import { planRequestFor, useAppStore } from "../../store";
-import { setChatStreamError } from "../chat/chatStreams";
-import { useChatStreamField } from "../chat/hooks/useChatStream";
+import { useThreadStreamField } from "../thread/hooks/useThreadStream";
+import { setThreadStreamError } from "../thread/threadStreams";
 import PlanView from "./PlanView";
 
-// The side panel's Plan tab: the active chat's plan-mode proposal, from its
-// stream (`plans.proposal`, `lib/chatPlans.ts`), with Approve / Reject on it
+// The side panel's Plan tab: the active thread's plan-mode proposal, from its
+// stream (`plans.proposal`, `lib/threadPlans.ts`), with Approve / Reject on it
 // while the agent waits (`planRequestFor`). It opens by itself when a plan
 // arrives for approval (`addPendingPermission` → `openPlanTab`), and a
-// plan's transcript row opens it too. Per chat: the panel's tabs are the
-// chat's own, and this reads whichever chat is on screen. An answer that
-// doesn't reach the agent shows in the chat's error banner, as a
+// plan's transcript row opens it too. Per thread: the panel's tabs are the
+// thread's own, and this reads whichever thread is on screen. An answer that
+// doesn't reach the agent shows in the thread's error banner, as a
 // permission prompt's does.
 export default function PlanTab() {
-  const sessionId = useAppStore((s) => s.activeSessionId);
-  const plans = useChatStreamField(sessionId, "plans") ?? NO_PLANS;
-  const request = useAppStore((s) => planRequestFor(s, sessionId));
+  const threadId = useAppStore((s) => s.activeThreadId);
+  const plans = useThreadStreamField(threadId, "plans") ?? NO_PLANS;
+  const request = useAppStore((s) => planRequestFor(s, threadId));
   const answerPermission = useAppStore((s) => s.answerPermission);
   return (
     <PlanView
       proposal={shownProposal(plans, request)}
       requestId={request?.id ?? null}
       onAnswer={(approved, feedback) => {
-        if (!request || !sessionId) return;
+        if (!request || !threadId) return;
         answerPermission(request.id, approved, feedback).catch((e: unknown) =>
-          setChatStreamError(sessionId, String(e)),
+          setThreadStreamError(threadId, String(e)),
         );
       }}
     />
