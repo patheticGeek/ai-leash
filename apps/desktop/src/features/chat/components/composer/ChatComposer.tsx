@@ -289,6 +289,7 @@ export default function ChatComposer({
     setInputValue,
     textareaRef,
     useActiveCheckoutPath(),
+    sessionId,
   );
   // A chat dragged onto the dock (or "Reference in chat") is written in as
   // `@chat:<handle> `; `chatDrop` is the hint shown while one is over it.

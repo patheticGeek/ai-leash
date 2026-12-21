@@ -40,7 +40,7 @@ import type {
   TurnReport,
 } from "../../lib/generated/chatEvents";
 import type { GeneratingState } from "../../lib/generatingQuery";
-import { pickedMentionsIn } from "../../lib/mentions";
+import { pickedChatsIn, pickedMentionsIn } from "../../lib/mentions";
 import { queryClient } from "../../lib/queryClient";
 import {
   type Attachment,
@@ -585,6 +585,7 @@ function startStream(stream: ChatStream) {
           content,
           time: Date.now(),
           mentions: pickedMentionsIn(content),
+          chats: pickedChatsIn(content),
           ...(attachments.length > 0 ? { attachments } : {}),
         },
       ]);

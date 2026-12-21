@@ -296,7 +296,7 @@ Use the stock variants only, by role:
 - Anything you can navigate to belongs in the command palette
   (`AppCommandPalette.tsx`); its matching is fuzzy (`lib/fuzzyMatch.ts`),
   so search by any word of a title or project.
-- Composer menus (`/` commands, `@` files) and the `/help` list share the
+- Composer menus (`/` commands, `@` files and chats) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
   hint or `Kbd` at the end, palette group headings and footer. Build them
   on `ComposerMenu`/`MenuRow` (`features/chat/components/popovers/`), not a
@@ -416,6 +416,14 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   the agent reported, and never zero ones; amounts in different units
   (money, premium requests, AI credits) each stand on their own and are
   never added up or converted (`usageFigures.ts`).
+- A sent message's file mentions and chat references are small `sm`
+  Astryx `Token`s in its text (`MentionToken`, `ChatRefChip`), one chip per
+  thing referenced, with its full name in a tooltip. A chat's chip names it
+  as the rest of the app does (`useChatSource`: "Task 12 · title", "Project
+  chat", its title, then its project when it's another one) and opens it
+  through `openChat`; one that's gone is the same chip disabled ("deleted
+  chat"), never removed. Reuse them for anything else that points at a file
+  or chat in text.
 - A message that starts with one of the chat's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an
   Astryx `ChatTokenizedText` token (a neutral Badge) once sent, through

@@ -1,0 +1,51 @@
+import { Token } from "@astryxdesign/core/Token";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import * as stylex from "@stylexjs/stylex";
+import { MessageSquare, MessageSquareOff } from "lucide-react";
+import { chatSourceText, useChatSource } from "../../hooks/useChatSource";
+import { openChat } from "../../openChat";
+
+const styles = stylex.create({
+  // A long title truncates (Token cuts its label with an ellipsis) rather
+  // than running past the bubble.
+  chip: { maxWidth: "100%" },
+  // Sits in a line of message text, centred on it rather than on its
+  // baseline, like a file mention's chip.
+  inline: { verticalAlign: "middle" },
+});
+
+// A referenced chat (`@chat:<handle>` in a sent message, `InlineChatRef`):
+// a small chip with its name, "Task 12 · title", "Project chat" or its
+// title, and its project when that isn't this chat's; clicking it opens
+// the chat (`openChat`). A deleted chat is a muted, disabled "deleted chat"
+// chip. The one chip for a chat, to be reused by Markdown chat links
+// (Task 147).
+export default function ChatRefChip({
+  id,
+  isInline = false,
+}: {
+  /** The chat's full conversation id. */
+  id: string;
+  isInline?: boolean;
+}) {
+  const source = useChatSource(id);
+  const text = chatSourceText(source);
+  const isGone = source.status === "deleted";
+  // Until the chat list has loaded (just at startup), a plain chip.
+  const canOpen = source.status === "found";
+  return (
+    <Tooltip content={isGone ? "This chat was deleted" : text} delay={400}>
+      <Token
+        size="sm"
+        label={text}
+        icon={
+          isGone ? <MessageSquareOff size={12} /> : <MessageSquare size={12} />
+        }
+        description={canOpen ? `Open ${text}` : undefined}
+        isDisabled={isGone}
+        onClick={canOpen ? () => openChat(id) : undefined}
+        xstyle={[styles.chip, isInline && styles.inline]}
+      />
+    </Tooltip>
+  );
+}

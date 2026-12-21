@@ -2,11 +2,16 @@ import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
 import { memo, useContext } from "react";
 import type { TurnReport } from "@/lib/generated/chatEvents";
 import {
+  type InlineChatRef,
   type InlineMention,
+  isInlineChatRef,
   splitInlineMentions,
 } from "../../../../lib/mentions";
 import Markdown from "../../../../ui/Markdown";
-import { MentionBadgeContext } from "../../../../ui/markdownContexts";
+import {
+  ChatRefBadgeContext,
+  MentionBadgeContext,
+} from "../../../../ui/markdownContexts";
 import type { PanelEntry } from "../../chatStreams";
 import {
   isOutgoingMessage,
@@ -17,6 +22,7 @@ import {
 import { leadingCommand, SlashCommandsContext } from "../../slashCommands";
 import { turnFigures } from "../../usageFigures";
 import AttachmentChips from "./AttachmentChips";
+import ChatRefChip from "./ChatRefChip";
 import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
 import MessageFooter from "./MessageFooter";
@@ -63,27 +69,34 @@ function renderMentionBadge(mention: InlineMention) {
   return <MentionToken mention={mention} isInline />;
 }
 
-// The mentions a user message's text doesn't tag outside code (where
-// `Markdown` draws them as inline badges), for the chip row under it.
-function mentionsNotInline(content: string, mentions: string[]) {
+function renderChatRefBadge(ref: InlineChatRef) {
+  return <ChatRefChip id={ref.chat} isInline />;
+}
+
+// The mentions and chat references a user message's text doesn't tag
+// outside code (where `Markdown` draws them as inline badges), for the chip
+// row under it.
+function notInline(content: string, mentions: string[], chats: string[]) {
   const prose = content
     .replace(/(`{3,})[\s\S]*?\1/g, "")
     .replace(/`[^`\n]*`/g, "");
-  const inline = new Set(
-    splitInlineMentions(prose, mentions)
-      .filter((part) => typeof part !== "string")
-      .map((part) => part.path),
-  );
+  const inline = new Set<string>();
+  for (const part of splitInlineMentions(prose, mentions, chats)) {
+    if (typeof part === "string") continue;
+    inline.add(isInlineChatRef(part) ? part.chat : part.path);
+  }
   // Lines from wherever else the text tagged it (inside code, say).
   const tagged = new Map<string, InlineMention>();
   for (const part of splitInlineMentions(content, mentions)) {
-    if (typeof part !== "string" && !tagged.has(part.path)) {
-      tagged.set(part.path, part);
-    }
+    if (typeof part === "string" || isInlineChatRef(part)) continue;
+    if (!tagged.has(part.path)) tagged.set(part.path, part);
   }
-  return mentions
-    .filter((p) => !inline.has(p))
-    .map((path) => tagged.get(path) ?? { path });
+  return {
+    mentions: mentions
+      .filter((p) => !inline.has(p))
+      .map((path) => tagged.get(path) ?? { path }),
+    chats: chats.filter((id) => !inline.has(id)),
+  };
 }
 
 // Renders one transcript entry as its Astryx chat part — the counterpart to
@@ -168,19 +181,25 @@ function ChatEntryRenderer({
       />
     ) : undefined;
     if (isUser) {
-      const chips = entry.mentions
-        ? mentionsNotInline(entry.content, entry.mentions)
-        : [];
+      const chips =
+        entry.mentions || entry.chats
+          ? notInline(entry.content, entry.mentions ?? [], entry.chats ?? [])
+          : null;
       return (
         <ChatMessageBubble metadata={footer}>
           <MentionBadgeContext.Provider value={renderMentionBadge}>
-            <Markdown
-              content={entry.content}
-              mentions={entry.mentions}
-              command={leadingCommand(entry.content, commands) ?? undefined}
-            />
+            <ChatRefBadgeContext.Provider value={renderChatRefBadge}>
+              <Markdown
+                content={entry.content}
+                mentions={entry.mentions}
+                chats={entry.chats}
+                command={leadingCommand(entry.content, commands) ?? undefined}
+              />
+            </ChatRefBadgeContext.Provider>
           </MentionBadgeContext.Provider>
-          {chips.length > 0 && <MentionChips mentions={chips} />}
+          {chips && chips.mentions.length + chips.chats.length > 0 && (
+            <MentionChips mentions={chips.mentions} chats={chips.chats} />
+          )}
           {entry.attachments && entry.attachments.length > 0 && (
             <AttachmentChips attachments={entry.attachments} />
           )}

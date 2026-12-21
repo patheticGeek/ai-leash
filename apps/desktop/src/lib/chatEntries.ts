@@ -28,6 +28,9 @@ export interface TextEntry {
   // Files/folders the message `@`-mentioned (user messages only) — shown as
   // chips under it. See `lib/mentions.ts`.
   mentions?: string[];
+  // The chats it referenced (`@chat:<handle>`, user messages only), by full
+  // id — shown as chips where the text names them. See `lib/mentions.ts`.
+  chats?: string[];
   // Files the user attached to it, or images an ACP agent sent in its reply
   // — see `AttachmentChips`.
   attachments?: Attachment[];
@@ -417,12 +420,13 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
   const entries: Entry[] = [];
   for (const message of messages) {
     if (message.role === "user") {
-      const { text, mentions } = splitMentions(message.content);
+      const { text, mentions, chats } = splitMentions(message.content);
       entries.push({
         kind: "text",
         role: "user",
         content: text,
         ...(mentions.length > 0 ? { mentions } : {}),
+        ...(chats.length > 0 ? { chats } : {}),
         ...(message.attachments?.length
           ? { attachments: message.attachments }
           : {}),

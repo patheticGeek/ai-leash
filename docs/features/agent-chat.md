@@ -288,7 +288,8 @@ left these lines line up with the tool rows around them. It turns into a
 white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
 on its next turn without one being started) and the sender, **Task 42 ·
-*title*** or **Project chat**. The sender is a link in the same muted
+*title*** or **Project chat**, followed by the sender's project (**Task 42 ·
+*title* · *project***) when it isn't this chat's. The sender is a link in the same muted
 colour as the rest of the line, brightening when you hover it, with no
 arrow. Clicking it opens that chat;
 clicking anywhere else on the line opens the message
@@ -1643,7 +1644,8 @@ palette's own parts (`CommandPaletteItem`, `CommandPaletteGroup`,
 popover above the input, so their rows, highlight and footer match the
 palette's. A file row shows the file's tab icon (`features/tabs/fileIcon.ts`:
 code or text; a folder for a directory), its name, then its folder muted and
-truncating.
+truncating. The same menu lists chats after the files (see [Reference a
+chat](#reference-a-chat)).
 
 ## Reference a chat
 
@@ -1667,6 +1669,18 @@ on each source's menu as **Reference in chat** (a sidebar row's ⋯ or
 right-click menu, the flat layout's project row, a chat tab's right-click
 menu, a task card's ⋯): it goes into the message box you used last that isn't
 the chat's own, or says to open another chat when there's none.
+
+Or pick it from the `@` menu: after the files, the menu lists the chats
+whose title matches what you typed after the `@`, under a **Chats** heading
+(the files then get a **Files** one). A chat's row has the chat icon, its name
+(**Task 12 · *title***, **Project chat** or its title) and its project, muted.
+Any chat the sidebar lists counts, from any project or none, but not the
+chat you're typing in; done chats too. Type `@chat:` to list only chats,
+filtered by what follows. The chats are matched with the command palette's
+fuzzy matcher (`lib/fuzzyMatch.ts`) on their name, most recent first among
+equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
+`mentions.rs`). Picking one writes its `@chat:<handle> `, which **Backspace**
+then removes whole too.
 
 You can also type the token yourself, `@chat:` and a chat's handle:
 `compare this with @chat:1a2b3c4d`. The chat can be in any project, or in
@@ -1715,6 +1729,19 @@ first prompt's "This chat" block), the first one headed by the preamble. The sam
 versions. A token for this chat itself, or for an unknown or deleted chat,
 stays plain text and nothing is attached.
 
+In the sent message, each `@chat:<handle>` token naming one of the chats it
+referenced shows in place as a small chip instead of the token text: the
+chat's icon and its name, **Task 12 · *title***, **Project chat** or the
+chat's title, then its project (**Project chat · *project***) when it isn't
+this chat's (a projectless chat's says **No project**). The tooltip has the
+full name, and a long one truncates. Selecting the chip opens that chat: a
+side chat open in a tab is brought forward there, any other chat is switched
+to. A chat deleted since shows as a muted, disabled **deleted chat** chip. A
+token the backend didn't resolve (this chat itself, an unknown chat) stays as
+typed, and one that only appears inside code shows as a chip under the
+message, like a file mentioned there. The message box itself is a plain text
+field with no chips, for files or chats, so there the token stays as text.
+
 Under the hood, the stored message gets an `<ai-leash-chat-refs>` trailer
 right after the text, before any `<ai-leash-mentions>` one:
 `<ai-leash-chat-refs ids='["<full id>", …]'>…</ai-leash-chat-refs>`. It
@@ -1748,6 +1775,27 @@ its pointer there:
 The token comes from `chatMentionToken` in `apps/desktop/src/lib/mentions.ts`
 (its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s
 `insertChat` writes it in.
+
+The chips: `splitInlineMentions` (`lib/mentions.ts`) takes the message's
+`chats` ids besides its file `mentions` and cuts out each `@chat:<handle>`
+token whose handle is a whole id or the start of one (six characters at least,
+like `messaging::looks_like_handle`; any case), checked before a file's
+`:12` lines so an all-digit handle isn't taken for one. `Markdown` turns
+those into `chatref` elements, drawn through `ChatRefBadgeContext`
+(`ui/markdownContexts.ts`) by `ChatRefChip`
+(`features/chat/components/messages/ChatRefChip.tsx`). The chip names the
+chat with `useChatSource` (`features/chat/hooks/useChatSource.ts`, over the
+pure `chatSourceLabel`/`projectName` in `lib/chatSource.ts`), the same hook
+the **Message from** line's sender (`FromChat`) uses. It looks the chat up
+in the chat list, or among the open side chat tabs, whose rows are hidden,
+and calls it deleted only once the list has loaded
+(`useConversationsLoaded`). "This chat's project" is the transcript's
+(`TranscriptProjectContext`, provided by `ChatPanel`), else the open chat's.
+Opening goes through `openChat` (`features/chat/openChat.ts`). The chip and
+`openChat` are meant to be reused by Markdown chat links (Task 147). A
+just-sent message shows its chips at once for the chats you dropped or
+picked (`pickedChatsIn`), before the stored copy with the backend's own list
+is read back.
 
 ## Attach images and files
 

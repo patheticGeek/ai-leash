@@ -4,43 +4,26 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Hand, Inbox, Play, Undo2 } from "lucide-react";
-import { useConversation } from "../../../../data/conversations";
-import { taskLabel } from "../../../../lib/taskLabel";
 import type { FollowNotice } from "../../../../lib/tauriApi";
-import { useAppStore } from "../../../../store";
+import { chatSourceText, useChatSource } from "../../hooks/useChatSource";
+import { openChat } from "../../openChat";
 import MessageLine, { LineLink } from "./MessageLine";
 import { rowIcon } from "./turnInset";
 
-interface ChatSource {
-  /** The whole name: "Task 42 · Fix login", "Project chat", a chat's title. */
-  label: string;
-}
-
-// How a message from another conversation names its sender: the project
-// chat, a task by number and title ("Task 42 · Fix login"), or a chat by title.
-function useChatSource(id: string | null | undefined): ChatSource {
-  const conversation = useConversation(id);
-  if (!conversation) return { label: "another chat" };
-  if (conversation.role === "project") return { label: "Project chat" };
-  if (conversation.taskNumber != null) {
-    const title = conversation.title || undefined;
-    const number = taskLabel(conversation.taskNumber);
-    return { label: title ? `${number} · ${title}` : number };
-  }
-  return { label: conversation.title ?? "Untitled chat" };
-}
-
-// The chat a message came from or went to, as a muted link that opens it:
-// a task as "Task 42 · title", the project chat, or a chat's name, truncating
-// when the line runs out of room. The tooltip has the full name.
+// The chat a message came from or went to, as a muted link that opens it
+// (`openChat`): a task as "Task 42 · title", the project chat, or a chat's
+// name (`useChatSource`), then its project when it's another one's,
+// truncating when the line runs out of room. The tooltip has the full name.
+// One it can't name (gone, or not listed) is "another chat".
 export default function FromChat({ id }: { id: string }) {
-  const { label } = useChatSource(id);
-  const openConversation = useAppStore((s) => s.openConversation);
+  const source = useChatSource(id);
+  const label =
+    source.status === "found" ? chatSourceText(source) : "another chat";
   return (
     <LineLink
       label={label}
       tooltip={`Open ${label}`}
-      onClick={() => void openConversation(id)}
+      onClick={() => openChat(id)}
     />
   );
 }
@@ -61,12 +44,11 @@ export function InterChatMessage({
   content: string;
   time: number;
 }) {
-  const { label } = useChatSource(from);
   const prefix = kind === "note" ? "Note from" : "Message from";
   return (
     <MessageLine
       icon={Inbox}
-      label={from ? prefix : `${prefix} ${label}`}
+      label={from ? prefix : `${prefix} another chat`}
       sender={from ? <FromChat id={from} /> : undefined}
       content={content}
       persistKey={`${kind}:${from}:${time}`}
