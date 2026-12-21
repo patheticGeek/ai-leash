@@ -1,4 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type {
   OwnerUsage,
   QuotaSnapshot,
@@ -29,21 +33,33 @@ export function useQuotaSnapshots(): QuotaSnapshot[] {
   return query.data ?? NO_SNAPSHOTS;
 }
 
-// Refetches what adds up more than one chat whenever a chat's totals change
-// (`usage://changed`: a turn ended, a chat or sub-agent was cleared or
-// deleted).
-function useRefetchOnUsageChange() {
+// Marks what adds up chats' usage (a chat's hover card, its sub-agents,
+// Settings > Usage) out of date, so it's read again: now if it's showing,
+// else the next time it is.
+export function invalidateUsage(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[0] === "usage" &&
+      (queryKey[1] === "owner" || queryKey[1] === "report"),
+  });
+}
+
+// Always on (`GlobalSubscriptions`): a chat's usage changed
+// (`usage://changed`: a turn of it, a side chat or a sub-agent ended; it was
+// cleared or deleted). Not left to the views that read it: the sidebar's
+// hover card is mounted only while it's open, so a side chat's turn ending
+// while it was closed went unheard, and the card showed its cached figures
+// on the next hover.
+export function useUsageListener() {
   const queryClient = useQueryClient();
   useTauriEvent<string>("usage://changed", () => {
-    void queryClient.invalidateQueries({ queryKey: ["usage", "owner"] });
-    void queryClient.invalidateQueries({ queryKey: ["usage", "report"] });
+    void invalidateUsage(queryClient);
   });
 }
 
 // A chat's own spend, each of its sub-agents' and theirs added up
 // (`db::owner_usage`); null until read, or with no chat.
 export function useOwnerUsage(ownerId: string | null): OwnerUsage | null {
-  useRefetchOnUsageChange();
   const query = useQuery({
     queryKey: qk.ownerUsage(ownerId ?? ""),
     queryFn: () => api.getOwnerUsage(ownerId ?? ""),
@@ -57,7 +73,6 @@ export function useUsageReport(
   from: number,
   to: number,
 ): { rows: SpendRow[]; isLoading: boolean; error: unknown } {
-  useRefetchOnUsageChange();
   const query = useQuery({
     queryKey: qk.usageReport(from, to),
     queryFn: () => api.getUsageReport(from, to),

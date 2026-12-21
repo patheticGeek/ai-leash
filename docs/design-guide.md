@@ -407,17 +407,22 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   `sm` Button: a `ProgressRing` (`src/ui`, Astryx has no determinate
   circle) for how full the context window is, in `ProgressBar`'s variant
   colours (accent, warning from 75%, error from 90%), and one short
-  figure. The figure is the chat's spend in its first reported unit, else
-  the context percentage, else the tokens in context. Everything else
-  (context numbers, tokens by dimension, each cost unit on its own line)
-  is in its `HoverCard`, never on the bar itself.
+  figure: the context percentage, else the tokens in context. Its
+  `HoverCard` has only the context numbers and bar. It never shows spend:
+  a chat's spend is on its sidebar row's hover card (**Cost**, then
+  **Side chats** and **Sub-agents**, each a `MetadataListItem` line,
+  every unit on its own).
 
 ### Quota and spend
 
 - Quota is drawn from what the agent sent, never from what we know about a
   vendor: the sidebar's bars are the meters the agent marked `primary`, in
-  its order. A bar is accent at rest, `warning` when the agent says
-  `warning`, `error` once it says `exceeded`; never a threshold of ours.
+  its order. A bar is accent at rest (the theme's monochrome accent:
+  near-white in dark, near-black in light, so a full bar with no status
+  is solid white or black), `warning` when the agent says `warning`,
+  `error` once it says `exceeded`; never a threshold of ours. Fills use
+  `ProgressBar`'s tokens (`--color-accent`, `--color-text-warning`,
+  `--color-text-error`).
 - The sidebar's quota cards (`UsageSidebarCards`) sit between the rule
   above Settings and Settings (a smaller gap below them than above):
   small outlined `Card`s side by side, stretched to the tallest card's

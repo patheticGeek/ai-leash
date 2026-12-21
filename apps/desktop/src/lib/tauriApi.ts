@@ -8,7 +8,6 @@ import type {
   RateLimitResume,
   SpendRow,
   TurnReport,
-  UsageTotals,
 } from "./generated/chatEvents";
 
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
@@ -947,10 +946,6 @@ export const api = {
   // app's lifetime (`chat::usage`); null until a turn has reported one.
   getContextUsage: (sessionId: string) =>
     invoke<ContextUsagePayload | null>("get_context_usage", { sessionId }),
-  // The chat's usage totals from the ledger (`db::usage_ledger`); null until
-  // an agent reported a turn's usage.
-  getUsageTotals: (sessionId: string) =>
-    invoke<UsageTotals | null>("get_usage_totals", { sessionId }),
   // Every turn total recorded in [from, to) (Unix seconds), deleted and
   // cleared chats' too (`db::usage_report`), for Settings > Usage.
   getUsageReport: (from: number, to: number) =>

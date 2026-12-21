@@ -5,7 +5,10 @@ import * as stylex from "@stylexjs/stylex";
 // fill from the start. Hand-written because Astryx's `ProgressBar` has a
 // fixed 8px track that `xstyle` can't reach (it styles the wrapper), and the
 // sidebar's quota cards need bars a few pixels high. Colours are the ones
-// `ProgressBar`'s variants use, the track its border colour, as `ProgressRing`.
+// `ProgressBar`'s variants use (`--color-accent`, `--color-text-warning`,
+// `--color-text-error`), the track its border colour, as `ProgressRing`. The
+// theme's accent is monochrome: a bar without a status is near-white in the
+// dark theme and near-black in the light one, a full one solid.
 
 export type MeterBarVariant = "accent" | "warning" | "error";
 
@@ -31,8 +34,8 @@ const styles = stylex.create({
 
 const variants = stylex.create({
   accent: { fill: colorVars["--color-accent"] },
-  warning: { fill: colorVars["--color-warning"] },
-  error: { fill: colorVars["--color-error"] },
+  warning: { fill: colorVars["--color-text-warning"] },
+  error: { fill: colorVars["--color-text-error"] },
 });
 
 export default function MeterBar({

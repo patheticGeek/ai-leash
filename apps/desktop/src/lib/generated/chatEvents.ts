@@ -111,8 +111,7 @@ export type UsageAmount = { amount: number, unit: string, };
 export type TurnReport = { tokens: TokenCounts, costs: Array<UsageAmount>, permissionDenials?: number, compactions: number, };
 
 /**
- * `chat://{id}/usage_totals` (and `get_usage_totals`): a chat's turns
- * added up, each dimension and unit on its own.
+ * Turns added up (`get_owner_usage`), each dimension and unit on its own.
  */
 export type UsageTotals = { tokens: TokenCounts, costs: Array<UsageAmount>, 
 /**

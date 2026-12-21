@@ -1726,14 +1726,11 @@ AI Leash does not offer truncate-and-regenerate for those sessions.
 
 When usage information is available, the message box's footer, just left of
 the send button, shows a small ring of how much of the selected model or
-agent's context window the latest turn used, and one short figure next to
-it: what the chat has spent so far, when the agent reports a cost ("$1.24",
-"3 premium requests"), else the percentage ("62%"), else the tokens used.
-Hover or focus it to see the used tokens, total context size and a bar of
-the percentage, and the chat's totals: its tokens by dimension (input,
-cache read and write, output, reasoning) and each unit it was charged in,
-on its own line. Amounts in different units are never added together or
-converted, and only what was reported shows.
+agent's context window the latest turn used, and the percentage next to it
+("62%"), or the tokens used when the window's size is unknown. Hover or
+focus it to see the used tokens, total context size and a bar of the
+percentage. It shows only context: what the chat has spent is on its row's
+hover card in the sidebar ([Usage reporting](#usage-reporting)).
 
 This is a snapshot for the latest request, not a lifetime token counter.
 Because the conversation is included in later requests, the prompt portion
@@ -1881,9 +1878,9 @@ does) and put the turn's permission denials on the idle state's
 `_meta["sh.pgd.ai-leash"].permissionDenials`. Every ledger notification
 also shows in the ACP Events panel.
 
-When a turn ends, its figures go out as `chat://{id}/turn_report` and the
-chat's new totals as `chat://{id}/usage_totals` (`get_usage_totals` reads
-them on mount). The report shows in the footer of the turn's last reply,
+When a turn ends, its figures go out as `chat://{id}/turn_report`, and
+`usage://changed` tells the views that add chats up to read again. The
+report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
 and shows it there instead (on the turn's last such row, when a compaction
@@ -1896,7 +1893,7 @@ side chat that of the task chat owning it), the owning conversation (a
 sub-agent's parent) and the agent's registry id (migration 17, which
 fills these in for older rows from their chat as it is now). Clearing or
 deleting a chat doesn't delete its rows; it marks them `detached_at`.
-A chat's own figures — its turn reports and the composer's totals — count
+A chat's own figures — its turn reports and its hover card's spend — count
 only its rows that aren't detached, so a cleared chat starts from nothing,
 and a row of a turn in flight when the chat was cleared never joins the
 next turn. Settings > Usage counts every row, detached or not
@@ -1908,15 +1905,18 @@ breakdown groups by; an agent without our ledger records leaves it empty.
 `get_owner_usage` adds up a chat with its side chats and sub-agents
 (`db::owner_usage`): the chat's own totals, which include its side chats'
 (rows recorded with the chat as their owner by a `role = 'side'`
-conversation), the side chats' alone (`sideChats`, so a client can split
-them out; nothing shows it yet), each sub-agent's by its conversation id,
+conversation), the side chats' alone (`sideChats`), each sub-agent's by its conversation id,
 and the sub-agents' added up — rows recorded with the chat as their owner
 by a sub-agent conversation. Like the chat's own figures it counts only
 rows that aren't detached. The Sub agents tab shows each sub-agent's, the
-sidebar's chat hover card the chat's own (side chats included) and its
-sub-agents' total ([ui-shell.md](ui-shell.md)). Every change to a chat's
-totals also sends `usage://changed`, as does deleting a sub-agent, so
-those views (and Settings > Usage) read again.
+sidebar's chat hover card the chat's own (side chats included), its side
+chats' and its sub-agents' total ([ui-shell.md](ui-shell.md)). A turn's end
+(a side chat's or sub-agent's too), clearing or deleting a chat and deleting
+a sub-agent send `usage://changed`. One listener for the whole app
+(`useUsageListener`) marks those views (and Settings > Usage) out of date,
+so they read again now if showing, else the next time they open: the
+hover card isn't mounted while it's closed, and would otherwise show what
+it read before the side chat's turn.
 
 ## Account quota
 

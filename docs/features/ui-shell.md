@@ -217,12 +217,14 @@ conversation's latest assistant message (`lastReplyAt`, computed by
 messages), is refetched when a turn ends, and every row's label ticks on one
 shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
 exact time as **Last reply** in its hover card. The card also shows what the
-chat has spent as **Cost** (its side chats included), and what its
-sub-agents have spent, added up, as **Sub-agents** on a line of its own: each unit the agents reported on its
+chat has spent as **Cost** (its side chats included), then what its side
+chats have spent as **Side chats** and its sub-agents, added up, as
+**Sub-agents**, each on a line of its own: each unit the agents reported on its
 own, in the turn footers' short form (`$1.24 · 3 premium requests`), never
 added together, and only the chat's current rows (not those of before it was
 cleared, nor of sub-agents deleted since). A line with nothing reported is
-left out. It's read when the card opens (`get_owner_usage`). An
+left out. It's read when the card opens (`get_owner_usage`), and again
+once any of those turns ends. An
 amber icon at the start of the row means that conversation is waiting for
 you: a shield to approve a requested action, or a question mark when the
 agent has asked you a question. When chats are grouped by project it sits in the

@@ -1,7 +1,8 @@
 //! The usage ledger, ACP side: what an agent reports about usage and cost
 //! during a turn goes into `db::usage_ledger` as reported, and when the
 //! turn ends its total is worked out, stored, and sent to the chat
-//! (`chat://{id}/turn_report`, `chat://{id}/usage_totals`).
+//! (`chat://{id}/turn_report`, and `usage://changed` for the views that
+//! add chats up).
 //!
 //! Standard ACP first, our extension only where ACP has no field:
 //! - money: `usage_update.cost`, the session's cumulative cost; the turn's
@@ -390,11 +391,7 @@ pub(super) fn end_turn(
         compactions: total.compactions.unwrap_or(0),
     };
     let _ = app.emit(&format!("chat://{session_id}/turn_report"), &report);
-    crate::chat::usage::emit_totals(
-        app,
-        session_id,
-        db::usage_totals(&state.db, session_id).as_ref(),
-    );
+    crate::chat::usage::emit_usage_changed(app, session_id);
 }
 
 /// What our `initialize` says under `capabilities._meta`: we take ledger

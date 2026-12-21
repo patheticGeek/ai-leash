@@ -214,7 +214,6 @@ pub fn run() {
             chat::history::set_conversation_backend,
             chat::clear_conversation,
             chat::usage::get_context_usage,
-            chat::usage::get_usage_totals,
             chat::usage::get_usage_report,
             chat::usage::get_owner_usage,
             acp::quota::get_quota_snapshots,

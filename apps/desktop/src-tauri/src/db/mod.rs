@@ -78,8 +78,8 @@ pub use terminals::{
     set_terminal_title, start_terminal,
 };
 pub use usage_ledger::{
-    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, usage_totals, LedgerRow,
-    OwnerUsage, SpendRow, AI_CREDITS, PREMIUM_REQUESTS,
+    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
+    SpendRow, AI_CREDITS, PREMIUM_REQUESTS,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s

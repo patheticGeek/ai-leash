@@ -1,14 +1,13 @@
-import { formatTokenCount } from "@/lib/format";
 import type {
-  TokenCounts,
+  OwnerUsage,
   TurnReport,
   UsageAmount,
   UsageTotals,
 } from "@/lib/generated/chatEvents";
 
 // Words for what the usage ledger reported (`chat/usage.rs`): a turn's
-// figures for its footer and a chat's totals for the composer's context
-// meter. Every amount stays in its own unit: money in its currency, premium
+// figures for its footer and a chat's spend for the sidebar's hover card.
+// Every amount stays in its own unit: money in its currency, premium
 // requests and AI credits counted as themselves, never converted or added
 // to one another. Only what was reported (and isn't zero) gets a figure.
 
@@ -61,13 +60,6 @@ export function turnFigures(report: TurnReport | null | undefined): string[] {
   return figures;
 }
 
-// What the chat has spent, shortest first: its first reported unit
-// ("$1.24", "3 premium requests"), or null when nothing was charged.
-export function shortSpend(totals: UsageTotals | null): string | null {
-  const first = totals?.costs.find((cost) => cost.amount !== 0);
-  return first ? formatAmount(first) : null;
-}
-
 // Every unit the chat was charged in, each on its own.
 export function spendFigures(totals: UsageTotals | null): string[] {
   return (totals?.costs ?? [])
@@ -75,21 +67,20 @@ export function spendFigures(totals: UsageTotals | null): string[] {
     .map(formatAmount);
 }
 
-const TOKEN_LABELS: [keyof TokenCounts, string][] = [
-  ["input", "Input"],
-  ["cacheRead", "Cache read"],
-  ["cacheWrite", "Cache write"],
-  ["output", "Output"],
-  ["reasoning", "Reasoning"],
-];
-
-// The token dimensions that were reported, as [label, "1.2k"] rows. Input
-// includes the cached tokens (ACP counts them in it); the cache rows say how
-// much of it was.
-export function tokenRows(tokens: TokenCounts | undefined): [string, string][] {
-  if (!tokens) return [];
-  return TOKEN_LABELS.flatMap(([key, label]) => {
-    const value = tokens[key];
-    return value == null ? [] : [[label, formatTokenCount(value)]];
-  });
+// A chat's spend for its sidebar hover card (`db::owner_usage`): **Cost**,
+// the chat's own with its side chats' included, then what its side chats
+// and its sub-agents spent, each on a line of its own so the side chats'
+// share can be told apart. "" for a line with nothing reported.
+export function ownerSpendLines(usage: OwnerUsage | null): {
+  cost: string;
+  sideChats: string;
+  subAgents: string;
+} {
+  const line = (totals: UsageTotals | null | undefined) =>
+    spendFigures(totals ?? null).join(" · ");
+  return {
+    cost: line(usage?.own),
+    sideChats: line(usage?.sideChats),
+    subAgents: line(usage?.subAgentTotal),
+  };
 }

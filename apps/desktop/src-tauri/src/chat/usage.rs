@@ -9,8 +9,8 @@
 //! Also the shapes of what the usage ledger (`db::usage_ledger`, filled by
 //! `acp::ledger`) reports: a turn's figures (`TurnReport`, on
 //! `chat://{id}/turn_report` and with the turn's opening message on load)
-//! and a chat's totals (`UsageTotals`, `get_usage_totals` and
-//! `chat://{id}/usage_totals`).
+//! and what a chat and its side chats and sub-agents add up to
+//! (`UsageTotals`, in `get_owner_usage`).
 
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
@@ -99,8 +99,7 @@ pub struct TurnReport {
     pub compactions: u64,
 }
 
-/// `chat://{id}/usage_totals` (and `get_usage_totals`): a chat's turns
-/// added up, each dimension and unit on its own.
+/// Turns added up (`get_owner_usage`), each dimension and unit on its own.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -111,24 +110,10 @@ pub struct UsageTotals {
     pub turns: u64,
 }
 
-/// Tells `session_id`'s chat its totals changed (`None`: it has none now).
-pub fn emit_totals(app: &AppHandle, session_id: &str, totals: Option<&UsageTotals>) {
-    let _ = app.emit(&format!("chat://{session_id}/usage_totals"), totals);
-    // For views that add up more than one chat (a chat's sub-agents,
-    // Settings > Usage): something they count may have changed.
+/// Tells the views that add up chats' usage (a chat's hover card, its
+/// sub-agents, Settings > Usage) that `session_id`'s may have changed.
+pub fn emit_usage_changed(app: &AppHandle, session_id: &str) {
     let _ = app.emit("usage://changed", session_id);
-}
-
-/// `session_id`'s totals, if any turn reported usage.
-#[tauri::command]
-pub async fn get_usage_totals(
-    app: AppHandle,
-    session_id: String,
-) -> Result<Option<UsageTotals>, String> {
-    crate::state::off_main(&app, move |_, state| {
-        Ok(crate::db::usage_totals(&state.db, &session_id))
-    })
-    .await
 }
 
 /// A chat's own totals with its side chats', each of its sub-agents' and
@@ -187,7 +172,7 @@ pub fn forget(app: &AppHandle, state: &AppState, session_id: &str) {
     }
     // Its ledger rows no longer count as the chat's
     // (`db::clear_conversation`).
-    emit_totals(app, session_id, None);
+    emit_usage_changed(app, session_id);
 }
 
 /// After a model switch the used-token count still holds, but the window it

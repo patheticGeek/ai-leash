@@ -72,7 +72,7 @@ import {
   useState,
 } from "react";
 import { useOwnerUsage } from "@/data/usage";
-import { spendFigures } from "@/features/chat/usageFigures";
+import { ownerSpendLines } from "@/features/chat/usageFigures";
 import UsageSidebarCards from "@/features/usage/UsageSidebarCards";
 import { STATUS_LABELS, useBoard } from "../data/board";
 import {
@@ -557,12 +557,10 @@ function ConversationHoverCard({
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
   const runningUnder = useRunningUnder(conversation.id);
-  // Read while the card is open: the chat's own spend (its side chats
-  // included), and its sub-agents' on a line of their own, each unit apart;
-  // nothing until reported.
-  const usage = useOwnerUsage(conversation.id);
-  const ownSpend = spendFigures(usage?.own ?? null).join(" · ");
-  const subAgentSpend = spendFigures(usage?.subAgentTotal ?? null).join(" · ");
+  // Read while the card is open: the chat's spend (its side chats
+  // included), then its side chats' and its sub-agents' on lines of their
+  // own, each unit apart; nothing until reported.
+  const spend = ownerSpendLines(useOwnerUsage(conversation.id));
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
@@ -607,14 +605,19 @@ function ConversationHoverCard({
             <Text>{formatDateTime(conversation.lastReplyAt * 1000)}</Text>
           </MetadataListItem>
         )}
-        {ownSpend && (
+        {spend.cost && (
           <MetadataListItem label="Cost">
-            <Text hasTabularNumbers>{ownSpend}</Text>
+            <Text hasTabularNumbers>{spend.cost}</Text>
           </MetadataListItem>
         )}
-        {subAgentSpend && (
+        {spend.sideChats && (
+          <MetadataListItem label="Side chats">
+            <Text hasTabularNumbers>{spend.sideChats}</Text>
+          </MetadataListItem>
+        )}
+        {spend.subAgents && (
           <MetadataListItem label="Sub-agents">
-            <Text hasTabularNumbers>{subAgentSpend}</Text>
+            <Text hasTabularNumbers>{spend.subAgents}</Text>
           </MetadataListItem>
         )}
       </MetadataList>

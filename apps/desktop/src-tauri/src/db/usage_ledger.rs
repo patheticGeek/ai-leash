@@ -27,7 +27,7 @@
 //! so the spend of a period or a project stays whole after its chats are
 //! cleared or deleted (Settings > Usage, `usage_report`). Clearing or
 //! deleting a chat only marks its rows `detached_at`: a chat's own figures
-//! (`turn_reports`, `usage_totals`) count only its rows that aren't
+//! (`turn_reports`, `owner_usage`) count only its rows that aren't
 //! detached, so a cleared chat starts again from nothing.
 
 use super::{now, Db};
@@ -369,12 +369,6 @@ fn totals_where(conn: &Connection, filter: &str, param: &str) -> Option<UsageTot
     })
 }
 
-/// `conversation_id`'s turns added up (`None` until one reported anything):
-/// each token dimension and each unit on its own.
-pub fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
-    totals_where(&db.reader(), "conversation_id = ?1", conversation_id)
-}
-
 /// The rows of `owner_id`'s sub-agents: recorded with it as their owner, by
 /// a conversation that is a sub-agent (not a side chat).
 const SUB_AGENT_ROWS: &str = "owner_conversation_id = ?1 AND conversation_id IN
@@ -518,6 +512,11 @@ pub fn usage_report(db: &Db, from: i64, to: i64) -> Vec<SpendRow> {
 mod tests {
     use super::*;
     use crate::chat::ChatMessage;
+
+    /// `conversation_id`'s own turns added up.
+    fn usage_totals(db: &Db, conversation_id: &str) -> Option<UsageTotals> {
+        totals_where(&db.reader(), "conversation_id = ?1", conversation_id)
+    }
 
     fn temp_db() -> Db {
         let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
@@ -686,6 +685,47 @@ mod tests {
         let usage = owner_usage(&db, "c");
         assert!(!usage.sub_agents.contains_key("s1"));
         assert_eq!(usage.sub_agent_total.unwrap().turns, 1);
+    }
+
+    #[test]
+    fn a_side_chats_premium_requests_count_in_its_owners_cost_and_apart() {
+        // The dev app's Copilot chat: its own turns in dollars and premium
+        // requests, a side chat's turn of one premium request, a sub-agent's
+        // in dollars.
+        let db = temp_db();
+        say(&db, "user");
+        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        say(&db, "user");
+        close_ledger_turn(&db, "c", Some(&total(10, None, Some(1.0))));
+        for (id, role) in [("side", "side"), ("sub", "sub-agent")] {
+            db.0.lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO conversations
+                     (id, project_root, created_at, updated_at, owner_conversation_id, role)
+                     VALUES (?1, '/proj', 0, 0, 'c', ?2)",
+                    params![id, role],
+                )
+                .unwrap();
+        }
+        close_ledger_turn(&db, "side", Some(&total(1, None, Some(1.0))));
+        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+
+        let usage = owner_usage(&db, "c");
+        let usd = |amount| UsageAmount {
+            amount,
+            unit: "USD".into(),
+        };
+        let premium = |amount| UsageAmount {
+            amount,
+            unit: PREMIUM_REQUESTS.into(),
+        };
+        let own = usage.own.unwrap();
+        assert_eq!(own.turns, 3);
+        assert_eq!(own.costs, vec![usd(0.5), premium(2.0)]);
+        assert_eq!(usage.side_chats.unwrap().costs, vec![premium(1.0)]);
+        assert_eq!(usage.sub_agent_total.unwrap().costs, vec![usd(0.25)]);
+        assert!(!usage.sub_agents.contains_key("side"));
     }
 
     #[test]

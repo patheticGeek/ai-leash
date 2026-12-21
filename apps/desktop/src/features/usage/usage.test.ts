@@ -111,6 +111,20 @@ describe("quota", () => {
     expect(meterPercent(five)).toBe(40);
     expect(meterPercent(week)).toBeNull();
     expect(meterTone(week)).toBe("warning");
+    // Copilot's used-up allowance while additional usage goes on: no status,
+    // so a full accent bar, never an unstyled one.
+    const allowance = {
+      meterId: "allowance",
+      label: "Premium requests",
+      usedPercent: 100,
+      used: 1500,
+      limit: 1500,
+      unit: "requests",
+      resetsAt: "2027-01-01T00:00:00.000Z",
+      primary: true,
+    };
+    expect(meterPercent(allowance)).toBe(100);
+    expect(meterTone(allowance)).toBe("accent");
     expect(
       meterPercent({ meterId: "m", used: 30, limit: 300, primary: false }),
     ).toBe(10);
