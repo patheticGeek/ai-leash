@@ -6,7 +6,8 @@
 //   - a local file: opened in the side panel (`openFile`), at its lines for
 //     a `#L12` / `#L12-L20` anchor;
 //   - a local `.html`/`.htm` file: opened in the in-app preview tab.
-// A file link outside the checkout is `outside`: never opened.
+// A file link outside the checkout is `outside`: never read into the app (the
+// opener offers it to the OS's default app instead).
 
 export interface LineRange {
   startLine: number;

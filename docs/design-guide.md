@@ -599,6 +599,13 @@ gives the file the whole tab and floats its few controls over it:
   project) shows only while it has chats, since **New thread** (with **No
   project** picked) starts one.
 
+- Leaving the app on a click the user may not expect (a Markdown link to a
+  file outside the chat's checkout, which opens in the OS's default app)
+  asks first in a toast that doesn't auto-hide: what will open and where,
+  then `sm` **Open** (`primary`) and **Cancel** (`secondary`) in its
+  `endContent` (`MarkdownLinkProvider`). One at a time (`uniqueID`), so a
+  second click replaces it.
+
 ## Before you finish a UI change
 
 1. Re-read the files: no `className`, `style={{}}`, raw `<div>`/`<span>`,

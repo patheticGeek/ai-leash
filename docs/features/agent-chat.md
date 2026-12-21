@@ -362,9 +362,13 @@ instead of the browser:
   preview tab, the same one a tool call's **Preview** button opens. A
   `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
   other anchor is ignored.
-- **What isn't opened**: a path outside the checkout never opens, and a
-  file that can't be read (missing, a folder) doesn't either; both show a
-  quiet toast instead of falling back to the browser. A file that isn't text
+- **Outside the checkout**: a path outside it isn't read into the app. A
+  toast names the file and says it will open in another app, with
+  **Cancel** and **Open**; it stays until you pick, and **Open** hands the
+  file to the OS's default app (`open_path_externally`, an existing
+  absolute path only).
+- **What isn't opened**: a file that can't be read (missing, a folder)
+  shows a quiet toast instead of falling back to the browser. A file that isn't text
   opens to the editor's usual "Binary file" note, and a missing HTML file to
   the preview tab's "Couldn't read" line.
 

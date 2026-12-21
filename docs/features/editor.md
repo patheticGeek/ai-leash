@@ -149,7 +149,7 @@ for instance from an `@path:12-18` mention, switches to Source to show them.
 Links in the preview to other files open them in the app: a relative link
 resolves against the Markdown file's own folder, an `.html` file opens in
 the HTML preview tab, and a `#L12-L20` anchor opens at those lines. Links
-outside the checkout aren't opened. See [Links to
+outside the checkout open in another app only once you confirm. See [Links to
 files](./agent-chat.md#links-to-files).
 
 The agent can open a file here for you, too, typically a spec or plan it
