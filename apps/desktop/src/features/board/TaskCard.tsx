@@ -66,6 +66,8 @@ export interface TaskCardHandlers {
   onOpen: (task: Task) => void;
   onStart: (task: Task) => void;
   onOpenChat: (task: Task) => void;
+  // "Reference in chat": its chat's `@chat:` token into the message box.
+  onReferenceChat: (task: Task) => void;
   onMove: (task: Task, status: TaskStatus) => void;
 }
 
@@ -176,6 +178,10 @@ export const TaskCardBody = memo(function TaskCardBody({
                     {
                       label: "Open its chat",
                       onClick: () => handlers?.onOpenChat(task),
+                    },
+                    {
+                      label: "Reference in chat",
+                      onClick: () => handlers?.onReferenceChat(task),
                     },
                   ]
                 : []),

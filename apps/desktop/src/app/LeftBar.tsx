@@ -45,6 +45,7 @@ import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Archive,
+  AtSign,
   Check,
   Download,
   Folder,
@@ -91,8 +92,10 @@ import { useRunningUnder } from "../data/runningUnder";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
+import { useReferenceChat } from "../features/chat/hooks/useReferenceChat";
 import { useMinuteClock, useSecondClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
+import { chatDragSource } from "../lib/chatDrop";
 import {
   formatDateTime,
   formatDuration,
@@ -651,20 +654,26 @@ function ConversationHoverCard({
 // sooner. `isRevealed` tells the row the ⋯ is showing (the flat chat row
 // reserves its room in the title line). The hover/focus state is tracked here
 // (not left to the hook's CSS) so the ⋯ and that room change together.
+// `dragChatId` makes the whole row drag that chat onto a composer
+// (`lib/chatDrop.ts`); while anything in the row is dragged (that, or the
+// flat layout's board row) its hover card stays shut.
 function RevealRow({
   menuLabel,
   items,
   hoverCard,
+  dragChatId,
   children,
 }: {
   menuLabel: string;
   items: DropdownMenuOption[];
   hoverCard?: ReactNode;
+  dragChatId?: string;
   children: (slots: { actions: ReactNode; isRevealed: boolean }) => ReactNode;
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const isActive = isMenuOpen || isHovered || isFocused;
   const row = (
     <ContextMenu label={menuLabel} menuWidth="auto" items={items}>
@@ -674,6 +683,9 @@ function RevealRow({
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
+        onDragStart={() => setIsDragging(true)}
+        onDragEnd={() => setIsDragging(false)}
+        {...(dragChatId && chatDragSource(dragChatId, setIsDragging))}
       >
         {children({
           actions: (
@@ -700,7 +712,7 @@ function RevealRow({
       alignment="start"
       delay={600}
       focusTrigger="never"
-      isEnabled={!isMenuOpen}
+      isEnabled={!isMenuOpen && !isDragging}
       hasHoverIndication={false}
       xstyle={styles.hoverCard}
     >
@@ -727,6 +739,7 @@ const ConversationRow = memo(function ConversationRow({
   onOpen,
   onDelete,
   onToggleDone,
+  onReference,
 }: {
   conversation: ConversationSummary;
   projectName: string;
@@ -737,6 +750,8 @@ const ConversationRow = memo(function ConversationRow({
   onDelete: (conversation: ConversationSummary) => void;
   // Mark as done, or (`isDone`) as not done.
   onToggleDone: (id: string) => void;
+  // "Reference in chat": its `@chat:` token into the message box.
+  onReference: (id: string) => void;
 }) {
   const onClick = () => onOpen(conversation.id);
   // Start reading the transcript on press, ahead of the click (see
@@ -769,6 +784,7 @@ const ConversationRow = memo(function ConversationRow({
   return (
     <RevealRow
       menuLabel="Conversation options"
+      dragChatId={conversation.id}
       hoverCard={
         <ConversationHoverCard
           conversation={conversation}
@@ -789,6 +805,11 @@ const ConversationRow = memo(function ConversationRow({
               icon: <Check size={14} />,
               onClick: () => onToggleDone(conversation.id),
             },
+        {
+          label: "Reference in chat",
+          icon: <AtSign size={14} />,
+          onClick: () => onReference(conversation.id),
+        },
         { type: "divider" },
         {
           label: "Delete conversation",
@@ -893,7 +914,8 @@ const ConversationRow = memo(function ConversationRow({
 // (`chatId`, once it exists), so the row shows that chat's working status
 // (`WorkingStatus`: its timer, or a spinner for its sub-agents and
 // commands) before the ⋯ (SideNavItem puts `actions` last). No task counts: they competed with
-// the chat rows' status for attention; the board itself shows them.
+// the chat rows' status for attention; the board itself shows them. Once
+// that chat exists the row drags it onto a composer (`lib/chatDrop.ts`).
 function BoardRow({
   label = "Overview",
   chatId,
@@ -922,6 +944,7 @@ function BoardRow({
       isSelected={isSelected}
       onClick={onClick}
       actions={actions}
+      {...(chatId && chatDragSource(chatId))}
       endContent={
         chatId && isWorking ? (
           <WorkingStatus conversationId={chatId} />
@@ -1368,6 +1391,7 @@ export default function LeftBar({
     (id: string) => setConversationDone(id, false),
     [setConversationDone],
   );
+  const referenceChat = useReferenceChat();
 
   const conversationRow = (c: ConversationSummary) => (
     <ConversationRow
@@ -1379,6 +1403,7 @@ export default function LeftBar({
       onOpen={openRow}
       onDelete={setPendingDelete}
       onToggleDone={finishRow}
+      onReference={referenceChat}
     />
   );
 
@@ -1461,6 +1486,7 @@ export default function LeftBar({
                           onOpen={openRow}
                           onDelete={setPendingDelete}
                           onToggleDone={reopenRow}
+                          onReference={referenceChat}
                         />
                       ))}
                       {doneConversations.length > DEFAULT_VISIBLE_DONE && (
@@ -1659,6 +1685,16 @@ export default function LeftBar({
                       </VStack>
                     }
                     items={[
+                      ...(boardChat
+                        ? [
+                            {
+                              label: "Reference in chat",
+                              icon: <AtSign size={14} />,
+                              onClick: () => referenceChat(boardChat.id),
+                            },
+                            { type: "divider" as const },
+                          ]
+                        : []),
                       {
                         label: "Remove project",
                         icon: <FolderMinus size={14} />,
