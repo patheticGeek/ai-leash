@@ -394,6 +394,21 @@ pub async fn list_sub_agents(
     .await
 }
 
+/// One sub-agent by its own id, whoever spawned it (`db::get_sub_agent`):
+/// sub-agents aren't in `list_conversations`, so a chip for a referenced
+/// one (`useChatSource`) gets its title and parent here, and `openChat`
+/// opens its tab in that parent. `None` once it's deleted.
+#[tauri::command]
+pub async fn get_sub_agent(
+    app: AppHandle,
+    sub_session_id: String,
+) -> Result<Option<db::SubAgentSummary>, String> {
+    off_main(&app, move |_, state| {
+        Ok(db::get_sub_agent(&state.db, &sub_session_id))
+    })
+    .await
+}
+
 /// What runs under one chat while it may be idle itself: its running
 /// sub-agents and the background commands it or they started.
 #[derive(Serialize, Default)]

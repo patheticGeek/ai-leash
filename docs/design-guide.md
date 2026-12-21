@@ -421,8 +421,9 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   thing referenced, with its full name in a tooltip. A chat's chip names it
   as the rest of the app does (`useChatSource`: "Task 12 · title", "Project
   chat", its title, then its project when it's another one) and opens it
-  through `openChat`; one that's gone is the same chip disabled ("deleted
-  chat"), never removed. Reuse them for anything else that points at a file
+  through `openChat`; a sub-agent's has the sub-agent tab's `Bot` icon and
+  its description, and opens its transcript tab in the chat that spawned it;
+  one that's gone is the same chip disabled ("deleted chat"), never removed. Reuse them for anything else that points at a file
   or chat in text.
 - A message that starts with one of the chat's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an

@@ -63,7 +63,7 @@ pub use rate_limit::{
 };
 pub use side_chats::{ensure_side_chat, side_chat_main, side_chats_of};
 pub use sub_agents::{
-    delete_sub_agent, get_sub_agent_for_parent, get_sub_agent_runtime,
+    delete_sub_agent, get_sub_agent, get_sub_agent_for_parent, get_sub_agent_runtime,
     interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
     running_sub_agent_counts, save_sub_agent_runtime, sub_agent_parent, SubAgentSummary,

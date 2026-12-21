@@ -1107,6 +1107,9 @@ export const api = {
     invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
   listSubAgents: (sessionId: string) =>
     invoke<SubAgentSummary[]>("list_sub_agents", { sessionId }),
+  // One sub-agent by its own id, whoever spawned it; null once it's gone.
+  getSubAgent: (subSessionId: string) =>
+    invoke<SubAgentSummary | null>("get_sub_agent", { subSessionId }),
   deleteSubAgent: (subSessionId: string) =>
     invoke<void>("delete_sub_agent", { subSessionId }),
   listConversations: () => invoke<ConversationSummary[]>("list_conversations"),

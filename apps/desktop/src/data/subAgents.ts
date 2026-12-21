@@ -64,6 +64,36 @@ export function useSubAgentsQuery(ownerId: string | null) {
   };
 }
 
+async function getSubAgent(subSessionId: string): Promise<SubAgentTask | null> {
+  const row = await api.getSubAgent(subSessionId);
+  return row ? toTask(row) : null;
+}
+
+// One sub-agent by its own id, whoever spawned it: `undefined` until it has
+// loaded, `null` when no sub-agent has that id. Only fetched when `enabled`
+// (a chat reference's chip asks for an id that isn't a listed chat).
+export function useSubAgent(
+  subSessionId: string | null | undefined,
+  enabled: boolean,
+): SubAgentTask | null | undefined {
+  const { data } = useQuery({
+    queryKey: qk.subAgent(subSessionId ?? ""),
+    queryFn: () => getSubAgent(subSessionId ?? ""),
+    enabled: enabled && !!subSessionId,
+  });
+  return data;
+}
+
+// The same, outside React (`openChat`), from the cache when it's there.
+export function fetchSubAgent(
+  subSessionId: string,
+): Promise<SubAgentTask | null> {
+  return queryClient.fetchQuery({
+    queryKey: qk.subAgent(subSessionId),
+    queryFn: () => getSubAgent(subSessionId),
+  });
+}
+
 export function getSubAgents(ownerId: string): SubAgentTask[] {
   return queryClient.getQueryData<SubAgentTask[]>(qk.subAgents(ownerId)) ?? [];
 }
@@ -90,6 +120,9 @@ export function useSubAgentsListener() {
       void queryClient.invalidateQueries({
         queryKey: qk.subAgents(payload.ownerId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: qk.subAgent(payload.conversationId),
+      });
       void queryClient.invalidateQueries({ queryKey: qk.runningUnderChats });
     },
   );
@@ -100,6 +133,8 @@ export function useSubAgentsListener() {
       void queryClient.invalidateQueries({
         queryKey: qk.subAgents(payload.conversationId),
       });
+      // Its sub-agents went with it; a chip naming one says so.
+      void queryClient.invalidateQueries({ queryKey: qk.subAgentAll });
     },
   );
 }

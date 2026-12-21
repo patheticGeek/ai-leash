@@ -23,7 +23,7 @@ export default function FromChat({ id }: { id: string }) {
     <LineLink
       label={label}
       tooltip={`Open ${label}`}
-      onClick={() => openChat(id)}
+      onClick={() => void openChat(id)}
     />
   );
 }

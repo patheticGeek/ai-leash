@@ -1736,7 +1736,12 @@ chat's title, then its project (**Project chat · *project***) when it isn't
 this chat's (a projectless chat's says **No project**). The tooltip has the
 full name, and a long one truncates. Selecting the chip opens that chat: a
 side chat open in a tab is brought forward there, any other chat is switched
-to. A chat deleted since shows as a muted, disabled **deleted chat** chip. A
+to. A sub-agent's chip has the sub-agent icon and its description (its tab's
+title), and its tooltip says **Sub-agent of** the chat that spawned it.
+Selecting it switches to that chat, unless it's the one on screen, and opens
+the sub-agent's transcript tab there, as the **Sub agents** tab does (or
+brings it forward if it's already open). A chat deleted since shows as a
+muted, disabled **deleted chat** chip. A
 token the backend didn't resolve (this chat itself, an unknown chat) stays as
 typed, and one that only appears inside code shows as a chip under the
 message, like a file mentioned there. The message box itself is a plain text
@@ -1787,11 +1792,18 @@ those into `chatref` elements, drawn through `ChatRefBadgeContext`
 chat with `useChatSource` (`features/chat/hooks/useChatSource.ts`, over the
 pure `chatSourceLabel`/`projectName` in `lib/chatSource.ts`), the same hook
 the **Message from** line's sender (`FromChat`) uses. It looks the chat up
-in the chat list, or among the open side chat tabs, whose rows are hidden,
-and calls it deleted only once the list has loaded
-(`useConversationsLoaded`). "This chat's project" is the transcript's
+in the chat list, or among the open side chat tabs, whose rows are hidden.
+Sub-agents are hidden too, so an id that's in neither, once the list has
+loaded, is looked up as a sub-agent with `get_sub_agent` (`useSubAgent` in
+`data/subAgents.ts`, `db::get_sub_agent`), which gives its description and
+its parent; the parent's project is the sub-agent's. It calls the chat
+deleted only once the list has loaded (`useConversationsLoaded`) and that
+lookup found nothing. The lookup is refreshed when a sub-agent starts or
+finishes, is deleted, or its parent is cleared or deleted. "This chat's project" is the transcript's
 (`TranscriptProjectContext`, provided by `ChatPanel`), else the open chat's.
-Opening goes through `openChat` (`features/chat/openChat.ts`). The chip and
+Opening goes through `openChat` (`features/chat/openChat.ts`), which for a
+sub-agent waits for `openConversation` on its parent and then calls
+`openChatTab`, the Sub agents tab's own call. The chip and
 `openChat` are meant to be reused by Markdown chat links (Task 147). A
 just-sent message shows its chips at once for the chats you dropped or
 picked (`pickedChatsIn`), before the stored copy with the backend's own list
