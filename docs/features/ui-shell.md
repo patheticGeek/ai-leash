@@ -552,10 +552,14 @@ bottom terminal drawer. See [Terminal](./terminal.md).
 
 The **Sub agents** tab lists the sub-agent tasks created for the current
 conversation, newest first. Each row starts with a status dot (pulsing while
-the sub-agent runs, then finished or failed; point at it for the word), then
-the task's description with how long it has run beside it, and on the
-second line what it has spent, its model and when it started, so a long
-title or long figures don't crowd each other. The spend is the sub-agent's own (its
+the sub-agent runs, then finished or failed, amber while it is stopped on a
+usage limit), then the task's description with how long it has run beside
+it, and on the second line its status in words ("Running", "Finished",
+"Failed", or "Rate limited · resets 3:05 PM", which becomes "Was rate
+limited · reset 3:05 PM" once the limit has reset), what it has spent, its
+model and when it started, so a long title or long figures don't crowd each
+other. A sub-agent cut off by quitting the app reads "Failed"; its last
+message says it was interrupted. The spend is the sub-agent's own (its
 conversation's usage ledger rows), each reported unit on its own in the turn
 footers' short form, and is left out until it reports any; the tab shows no
 total (the chat's hover card in the sidebar has it). It updates when a turn

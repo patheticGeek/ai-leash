@@ -4,7 +4,7 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import type * as stylex from "@stylexjs/stylex";
-import { Bot, Square, SquareTerminal } from "lucide-react";
+import { Bot, Square, SquareTerminal, X } from "lucide-react";
 import type { AnimationEvent } from "react";
 import { presenceXstyle } from "../../hooks/usePresence";
 import { formatClockTime, formatDuration } from "../../lib/format";
@@ -16,8 +16,9 @@ import type { RunningNode } from "./runningItems";
 // `TreeList` with no guide lines, so indentation and the chevron carry the
 // hierarchy. A row: its kind's icon, its name on one line (the full text on
 // hover), how long it has run ("Rate limited · resets 3:05 PM" for one
-// stopped on a usage limit, "Waiting" when only what it started still runs)
-// and a stop icon;
+// stopped on a usage limit, "Was rate limited · reset 3:05 PM" once that
+// limit has reset, "Waiting" when only what it started still runs), a stop
+// icon, and an X that takes a rate-limited one off the list;
 // selecting it opens it. A row with children starts expanded. Rows arrive
 // and leave with `usePresence`'s motion. `now` (epoch ms) is the caller's
 // 1s tick, so the times advance without anything here polling.
@@ -89,9 +90,11 @@ function RowEnd({ node, now }: { node: PresentNode; now: number }) {
     <HStack gap={1} vAlign="center">
       {node.status === "limited" && (
         <Text type="supporting" color="secondary" maxLines={1}>
-          {node.resetsAt
-            ? `Rate limited · ${node.resetsAt > now ? "resets" : "reset"} ${formatClockTime(node.resetsAt)}`
-            : "Rate limited"}
+          {!node.resetsAt
+            ? "Rate limited"
+            : node.resetsAt > now
+              ? `Rate limited · resets ${formatClockTime(node.resetsAt)}`
+              : `Was rate limited · reset ${formatClockTime(node.resetsAt)}`}
         </Text>
       )}
       {node.status === "waiting" && (
@@ -117,6 +120,19 @@ function RowEnd({ node, now }: { node: PresentNode; now: number }) {
             // In a row, don't also open it.
             e.stopPropagation();
             node.onStop?.();
+          }}
+        />
+      )}
+      {node.onDismiss && (
+        <IconButton
+          variant="ghost"
+          size="sm"
+          label="Remove from the list"
+          tooltip="Remove from the list"
+          icon={<Icon icon={X} size="sm" />}
+          onClick={(e) => {
+            e.stopPropagation();
+            node.onDismiss?.();
           }}
         />
       )}

@@ -34,7 +34,8 @@ const styles = stylex.create({
 // The last row of the banner stack, right above the composer, while any of
 // this chat's sub-agents or background commands runs, or a sub-agent is
 // stopped on a usage limit: one line, "2 sub-agents and 1 background command
-// running · 1 sub-agent rate limited" (the command count includes the
+// running · 1 sub-agent rate limited" ("was rate limited" once its limit
+// has reset; its X takes it off the list) (the command count includes the
 // sub-agents' own), that expands to a `RunningTree` of them. Sub-agents
 // first, each with the commands it started nested beneath it, then the
 // chat's own commands. Selecting a sub-agent opens its transcript, a command
@@ -53,7 +54,7 @@ export default function RunningBanner({
   const openChatTab = useAppStore((s) => s.openChatTab);
   const [now, setNow] = useState(Date.now());
 
-  const items = groupRunning(sessionId, subAgents, terminals);
+  const items = groupRunning(sessionId, subAgents, terminals, now);
   const summary = runningSummary(items.counts);
   const isRunning = summary !== "";
   useEffect(() => {
@@ -92,6 +93,12 @@ export default function RunningBanner({
     onStop:
       status === "running"
         ? () => void api.cancelPrompt(agent.subSessionId)
+        : undefined,
+    // Its limit forgotten, it leaves the list (and stays where it stopped,
+    // to be continued like any finished sub-agent).
+    onDismiss:
+      status === "limited"
+        ? () => void api.clearRateLimit(agent.subSessionId)
         : undefined,
     children: commands.map(command),
   });

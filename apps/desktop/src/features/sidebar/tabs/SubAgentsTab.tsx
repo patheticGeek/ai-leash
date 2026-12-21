@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { type SubAgentTask, useSubAgentsQuery } from "@/data/subAgents";
 import { useOwnerUsage } from "@/data/usage";
 import { spendFigures } from "@/features/chat/usageFigures";
-import { formatDuration, formatTime } from "@/lib/format";
+import { formatClockTime, formatDuration, formatTime } from "@/lib/format";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 import {
@@ -33,14 +33,41 @@ const STATUS_DOT = {
   error: { variant: "error", label: "Failed" },
 } as const;
 
-function SubAgentDot({ status }: { status: SubAgentTask["status"] }) {
-  const dot = STATUS_DOT[status];
+// Where a sub-agent is: running, or how it ended: "Finished", "Failed", or
+// stopped on a usage limit, "Rate limited · resets 3:05 PM" while it is in
+// force and "Was rate limited · reset 3:05 PM" once it has reset (until
+// it's continued, or its X in the running banner clears it).
+function subAgentStatus(
+  task: SubAgentTask,
+  now: number,
+): { variant: "accent" | "success" | "warning" | "error"; label: string } {
+  const resetAt = task.status === "running" ? null : task.rateLimitResetAt;
+  if (resetAt != null) {
+    const at = formatClockTime(resetAt);
+    return {
+      variant: "warning",
+      label:
+        resetAt > now
+          ? `Rate limited · resets ${at}`
+          : `Was rate limited · reset ${at}`,
+    };
+  }
+  return STATUS_DOT[task.status];
+}
+
+function SubAgentDot({
+  status,
+  isRunning,
+}: {
+  status: ReturnType<typeof subAgentStatus>;
+  isRunning: boolean;
+}) {
   return (
     <StatusDot
-      variant={dot.variant}
-      label={dot.label}
-      tooltip={dot.label}
-      isPulsing={status === "running"}
+      variant={status.variant}
+      label={status.label}
+      tooltip={status.label}
+      isPulsing={isRunning}
     />
   );
 }
@@ -55,9 +82,12 @@ function SubAgentsContent() {
   const usage = useOwnerUsage(activeSessionId);
 
   // Ticks once a second so a running task's "running for" duration keeps
-  // advancing — only while something is actually running, since otherwise
-  // every finished duration is fixed and nothing needs to re-render.
-  const hasRunning = tasks.some((t) => t.status === "running");
+  // advancing, and a rate limit's "resets" turns to "reset" — only while
+  // something runs or is rate limited, since otherwise every finished row
+  // is fixed and nothing needs to re-render.
+  const hasRunning = tasks.some(
+    (t) => t.status === "running" || t.rateLimitResetAt != null,
+  );
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!hasRunning) return;
@@ -100,13 +130,14 @@ function SubAgentsContent() {
         const spend = spendFigures(
           usage?.subAgents[task.subSessionId] ?? null,
         ).join(" · ");
+        const status = subAgentStatus(task, now);
         return (
           <ListItem
             key={task.subSessionId}
             onClick={open}
-            startContent={<SubAgentDot status={task.status} />}
-            // Its title with how long it ran on the first line, its spend
-            // with its model on the second, so neither crowds the other
+            startContent={<SubAgentDot status={status} isRunning={running} />}
+            // Its title with how long it ran on the first line; its status,
+            // spend and model on the second, so neither crowds the other
             // when the title or the figures run long.
             label={
               <HStack gap={2} vAlign="center">
@@ -119,6 +150,7 @@ function SubAgentsContent() {
               </HStack>
             }
             description={[
+              status.label,
               spend,
               `${task.model}${task.effort ? ` (${task.effort})` : ""}`,
               `started ${formatTime(task.startedAt)}`,

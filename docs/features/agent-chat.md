@@ -1208,7 +1208,12 @@ and how long it has run. A sub-agent that stopped on a usage limit stays
 listed until it is continued, as "Rate limited · resets 3:05 PM" (its
 pending limit, the one a chat's usage-limit banner shows, from
 `list_sub_agents`' `rateLimitResetAt`), and the line adds "· 1 sub-agent
-rate limited"; with only those left, the banner shows an hourglass instead
+rate limited"; once the reset time passes it reads "Was rate limited ·
+reset 3:05 PM" and the line "· 1 sub-agent was rate limited". Either way
+its row has an X that takes it off the list, for one that isn't needed any
+more: `clear_rate_limit` forgets its pending limit (and stops any resume
+timer), and it stays a finished sub-agent that can still be continued.
+With only rate-limited ones left, the banner shows an hourglass instead
 of the spinner. Recording or clearing a sub-agent's limit refetches the
 list (`rate_limit::publish` emits `agent://lifecycle` for its parent). Selecting one opens its transcript in a tab, and its stop icon
 stops it (`cancel_prompt` on its session, as the Sub Agents view does). A
