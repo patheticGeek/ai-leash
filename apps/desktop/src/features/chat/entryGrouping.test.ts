@@ -5,10 +5,12 @@ import {
   groupActivity,
   groupEntries,
   hiddenSteps,
+  isBackgroundResult,
   isOutgoing,
   isOutgoingMessage,
   isSubAgentEntry,
   isSubAgentResult,
+  isTerminalExit,
   toRows,
   turnReportPlacement,
   visibleFinalChunks,
@@ -293,6 +295,83 @@ describe("a turn the agent started on its own", () => {
       { kind: "activitygroup", indices: [4] },
     ]);
     expect([...visibleFinalChunks(entries, true)]).toEqual([2]);
+  });
+});
+
+describe("a turn a background result starts", () => {
+  const turnStart = (): PanelEntry => ({ kind: "turn_start", time: 0 });
+  const exited = (name = "terminal_exited"): PanelEntry => ({
+    kind: "tool",
+    callId: "exit",
+    name,
+    args: { id: "t1", command: "pnpm build" },
+    result: "Terminal `t1` (`pnpm build`): exited with code 0",
+  });
+
+  it("are a sub-agent's result or a terminal's exit, under any agent's name", () => {
+    for (const name of [
+      "terminal_exited",
+      "mcp__ai-leash__terminal_exited",
+      "sub_agent_result",
+    ]) {
+      expect(isBackgroundResult(exited(name))).toBe(true);
+    }
+    expect(isTerminalExit(exited())).toBe(true);
+    expect(isTerminalExit(exited("sub_agent_result"))).toBe(false);
+    expect(isBackgroundResult(tool("shell"))).toBe(false);
+  });
+
+  // you · [shell] started it · (it exits) [read] it built
+  const entries = [
+    user(),
+    tool("shell"),
+    reply("started"),
+    turnStart(),
+    exited(),
+    tool(),
+    reply("it built"),
+  ];
+
+  it("folds apart from the turn before, the exit on show between them", () => {
+    expect(groupEntries(entries, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: 2 },
+      { kind: "single", index: 2 },
+      { kind: "single", index: 3 },
+      { kind: "single", index: 4 },
+      { kind: "work", indices: [5], replyIndex: 6 },
+      { kind: "single", index: 6 },
+    ]);
+    // the reply before it keeps its footer
+    expect([...visibleFinalChunks(entries, false)].sort()).toEqual([2, 6]);
+  });
+
+  it("keeps the reply before it on show while its turn runs", () => {
+    const running = entries.slice(0, 6);
+    expect(groupEntries(running, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: 2 },
+      { kind: "single", index: 2 },
+      { kind: "single", index: 3 },
+      { kind: "single", index: 4 },
+      { kind: "activitygroup", indices: [5] },
+    ]);
+    expect([...visibleFinalChunks(running, true)]).toEqual([2]);
+  });
+
+  it("shows the exit as an incoming row, never grouped", () => {
+    const items = groupEntries(entries, false, true);
+    expect(toRows(entries, items).map((row) => row.kind)).toEqual([
+      "user",
+      "assistant",
+      "incoming",
+      "assistant",
+    ]);
+    expect(groupActivity([tool(), exited(), tool()])).toEqual([
+      { kind: "activitygroup", indices: [0] },
+      { kind: "single", index: 1 },
+      { kind: "activitygroup", indices: [2] },
+    ]);
   });
 });
 

@@ -388,6 +388,14 @@ function isPendingTool(e: Entry): e is Extract<Entry, { kind: "tool" }> {
   return e.kind === "tool" && e.result === undefined;
 }
 
+// The tool calls a background result is saved as
+// (`chat::open_background_turn`): a sub-agent's result, a background
+// terminal's exit.
+const BACKGROUND_RESULT_TOOLS = new Set([
+  "sub_agent_result",
+  "terminal_exited",
+]);
+
 // Rebuilds a display `Entry[]` from persisted, whole (non-streamed) messages
 // loaded from disk — used once, on mount, to hydrate a conversation's
 // history rather than replaying it live event-by-event. Rows come back
@@ -458,6 +466,18 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         });
       }
     } else if (message.role === "assistant") {
+      // A background result opens the turn reacting to it, after a
+      // `turn_start` (`chat::open_background_turn`); a chat saved before
+      // those were written gets one here, so that turn still shows, folds
+      // and is timed apart from the one before.
+      if (
+        message.toolCalls?.some((call) =>
+          BACKGROUND_RESULT_TOOLS.has(call.function.name),
+        ) &&
+        entries[entries.length - 1]?.kind !== "turn_start"
+      ) {
+        entries.push({ kind: "turn_start", time: message.createdAt * 1000 });
+      }
       if (message.content || message.attachments?.length) {
         entries.push({
           kind: "text",

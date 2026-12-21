@@ -51,6 +51,29 @@ pub(crate) enum AcpCommand {
     /// Unlike `SetConfig`, a kind the agent doesn't expose is skipped
     /// silently: these weren't asked for one by one.
     ApplyPicks(Vec<(ConfigKind, String)>),
+    /// A background result (a sub-agent's, a background terminal's exit)
+    /// for the agent to react to: when the loop gets to it, it opens the
+    /// turn in our transcript and becomes that turn's `Prompt`
+    /// (`open_background_turn`).
+    Background(crate::backend::BackgroundResult),
+}
+
+/// Opens the turn a background result starts — its `turn_start` and result
+/// rows (`chat::open_background_turn`) — and returns the prompt that runs
+/// it: the result's header, then the result. Called by the connection loop
+/// when it gets to the `AcpCommand::Background`, so nothing else is running.
+pub(super) fn open_background_turn(
+    app: &AppHandle,
+    session_id: &str,
+    result: crate::backend::BackgroundResult,
+) -> AcpCommand {
+    crate::chat::open_background_turn(app, session_id, &result);
+    AcpCommand::Prompt(
+        format!("{}\n\n{}", result.header, result.result),
+        vec![],
+        vec![],
+        None,
+    )
 }
 
 /// A prompt's content blocks: the message text, then the chat's context

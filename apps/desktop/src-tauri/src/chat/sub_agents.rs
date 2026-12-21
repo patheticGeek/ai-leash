@@ -1,11 +1,11 @@
 use super::agent_loop::{push_message, run_agent_loop};
 use super::ChatMessage;
-use crate::backend::NativeBackend;
+use crate::backend::{BackgroundResult, NativeBackend};
 use crate::state::AppState;
 use crate::tools::{ToolCall, ToolCallFunction};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 /// Runs one turn of an isolated sub-agent, for `spawn_sub_agent` and
@@ -131,6 +131,49 @@ pub(crate) fn run_sub_agent<'a>(
     })
 }
 
+/// The `turn_start` row and its live event alone, for a turn that opens
+/// with no message of the user's: an ACP agent's own
+/// (`acp::events::push_turn_start`), or one a background result starts
+/// (`open_background_turn`). The transcript shows that turn apart from the
+/// one before it, live (`chat://{session_id}/turn_start`) and after a
+/// reload; its time (`db::set_message_duration`) and figures
+/// (`db::close_ledger_turn`) land on it, so they don't replace the turn
+/// before's. Never sent to a model as history (`chat::history`).
+pub(crate) fn save_turn_start(app: &AppHandle, session_id: &str) {
+    let state = app.state::<AppState>();
+    if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
+        crate::db::save_message(
+            &state.db,
+            session_id,
+            &root.project_root.to_string_lossy(),
+            &ChatMessage {
+                role: "turn_start".into(),
+                content: String::new(),
+                tool_calls: None,
+                attachments: Vec::new(),
+            },
+        );
+    }
+    let _ = app.emit(&format!("chat://{session_id}/turn_start"), ());
+}
+
+/// A background result (a sub-agent's, a background terminal's exit)
+/// starts the turn that reacts to it, for both backends: a `turn_start`,
+/// then the result. Call it only once the chat is idle and that turn is
+/// about to run, so the marker can't land inside another turn.
+pub(crate) fn open_background_turn(app: &AppHandle, session_id: &str, result: &BackgroundResult) {
+    save_turn_start(app, session_id);
+    let state = app.state::<AppState>();
+    record_background_result(
+        app,
+        &state,
+        session_id,
+        result.tool,
+        result.arguments.clone(),
+        &result.result,
+    );
+}
+
 /// Persists and emits the `sub_agent_result` tool-call/tool-result pair a
 /// finished sub-agent's result is represented as in `session_id`'s own
 /// transcript — a real pair, not a bare injected message, so it renders in
@@ -139,13 +182,13 @@ pub(crate) fn run_sub_agent<'a>(
 /// pairing) instead of being an invisible, dangling `tool`-role message with
 /// nothing to attach it to.
 ///
-/// Shared by both backends' `deliver_background_result` — native
-/// (`backend/native.rs`) and ACP (`acp/backend.rs`). For the ACP case this is
+/// Shared by both backends, through `open_background_turn` — native
+/// (`backend/native.rs`) and ACP (`acp::process::open_background_turn`). For the ACP case this is
 /// *purely* AI Leash's own UI/history — ACP has no way to inject a synthetic
 /// historical tool call into the agent's own context, so what's actually
 /// sent to that subprocess is still a plain-text prompt; without this call,
 /// that prompt would have no visible transcript entry in AI Leash at all.
-pub(crate) fn record_background_result(
+fn record_background_result(
     app: &AppHandle,
     state: &State<'_, AppState>,
     session_id: &str,

@@ -97,7 +97,7 @@ export type ActivityItem =
 export type RenderItem =
   | ActivityItem
   // `replyIndex` is the reply text that closes the folded work, where
-  // `turnDurations` keys the turn's time; null for work a sub-agent result
+  // `turnDurations` keys the turn's time; null for work a background result
   // cut short before any reply (see `groupEntries`).
   | { kind: "work"; indices: number[]; replyIndex: number | null };
 
@@ -110,6 +110,12 @@ export type RenderItem =
 // live `spawn_sub_agent` also carries the `subtasks` it started.
 const SUB_AGENT_TOOL = ourTool("spawn_sub_agent|sub_agent_result");
 const SUB_AGENT_RESULT = ourTool("sub_agent_result");
+// What a chat hears back about work it left running in the background: a
+// sub-agent's result, or a background terminal's exit
+// (`tools::terminal_tools::exit_notice`). Each opens the turn that reacts
+// to it (after a `turn_start`, `chat::open_background_turn`).
+const BACKGROUND_RESULT = ourTool("sub_agent_result|terminal_exited");
+const TERMINAL_EXIT = ourTool("terminal_exited");
 
 // A tool name that is one of `tools` (a regex alternation), bare or as an
 // external agent names our MCP tool: a server prefix (`mcp__ai-leash__`,
@@ -134,6 +140,18 @@ export function isSubAgentEntry(entry: PanelEntry): boolean {
 // as its own block (`SubAgentResult`), never inside a group or a fold.
 export function isSubAgentResult(entry: PanelEntry): boolean {
   return entry.kind === "tool" && SUB_AGENT_RESULT.test(entry.name);
+}
+
+// A background result (`BACKGROUND_RESULT`): rendered as its own incoming
+// line (`SubAgentResult`, `TerminalExit`), never inside a group or a fold.
+export function isBackgroundResult(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && BACKGROUND_RESULT.test(entry.name);
+}
+
+// A background terminal's exit, as its chat is told
+// (`tools::terminal_tools::exit_notice`).
+export function isTerminalExit(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && TERMINAL_EXIT.test(entry.name);
 }
 
 // A message this chat's agent sent another chat (`send_message`, under its
@@ -161,10 +179,12 @@ export function isOutgoing(entry: PanelEntry): boolean {
 // every individual step — a multi-step agent turn can otherwise bury the
 // actual conversation. Every run is a group, even of one step, so a run
 // keeps its item (and its `ActivityGroup`) as it grows; only a run of
-// `GROUP_MIN` or more steps hides any of them (`hiddenSteps`). Sub-agent entries (`isSubAgentEntry`) are never
-// grouped: each is its own `single` item and ends the run before it, so a
-// sub-agent's start and result always show as rows of their own (a start
-// can still sit inside a finished turn's `work` fold; a result never does).
+// `GROUP_MIN` or more steps hides any of them (`hiddenSteps`). Sub-agent
+// entries (`isSubAgentEntry`) and background results (`isBackgroundResult`)
+// are never grouped: each is its own `single` item and ends the run before
+// it, so a sub-agent's start and result, and a terminal's exit, always show
+// as rows of their own (a start can still sit inside a finished turn's
+// `work` fold; a result never does).
 // `indices` restricts grouping to those entries (used for the inside of a
 // collapsed `work` item); defaults to all of them.
 export function groupActivity(
@@ -179,7 +199,12 @@ export function groupActivity(
       entry.kind === "tool" ||
       entry.kind === "status" ||
       entry.kind === "plan";
-    if (isActivity && !isSubAgentEntry(entry) && !isOutgoing(entry)) {
+    if (
+      isActivity &&
+      !isSubAgentEntry(entry) &&
+      !isBackgroundResult(entry) &&
+      !isOutgoing(entry)
+    ) {
       const last = items[items.length - 1];
       if (last && last.kind === "activitygroup") {
         last.indices.push(i);
@@ -229,7 +254,8 @@ export function firstIndex(item: RenderItem): number {
 // follow it as `single` items, before the reply. A turn that ends on one
 // (a task chat reporting back, say) counts as finished, reply or not.
 //
-// A sub-agent result is a boundary, like a user message or a note: it is a
+// A background result (`isBackgroundResult`: a sub-agent's result, a
+// terminal's exit) is a boundary, like a user message or a note: it is a
 // `single` item of its own and never inside a fold, and the stretch before
 // it is a segment of its own. So is a compaction (an agent can compact in
 // the middle of a turn), which must stay on show. A segment that ends on reply text folds as
@@ -253,7 +279,7 @@ export function groupEntries(
     e.kind === "note" ||
     e.kind === "turn_start";
   const isBoundary = (e: PanelEntry) =>
-    isUserText(e) || isSubAgentResult(e) || e.kind === "compaction";
+    isUserText(e) || isBackgroundResult(e) || e.kind === "compaction";
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
   let lastUser = -1;
@@ -335,7 +361,7 @@ export function hasTurnActivity(entries: PanelEntry[]): boolean {
 
 // How the grouped items become `ChatMessageList` rows: a user message is
 // its own `ChatMessage`; whatever came in from elsewhere (another chat's
-// message, a note, a follow event, a sub-agent's result) its own incoming
+// message, a note, a follow event, a background result) its own incoming
 // row, on the right with the user's; a compaction its own system row;
 // and everything the agent did in
 // between (activity, folded work, reply text) one assistant `ChatMessage`,
@@ -355,12 +381,12 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
         rows.push({ kind: "user", key: String(item.index), item });
         continue;
       }
-      // Another chat's message or note, or a sub-agent's result: a row of
+      // Another chat's message or note, or a background result: a row of
       // its own on the right, outside any agent turn.
       if (
         (entry.kind === "text" && entry.role === "user") ||
         entry.kind === "note" ||
-        isSubAgentResult(entry)
+        isBackgroundResult(entry)
       ) {
         rows.push({ kind: "incoming", key: String(item.index), item });
         continue;

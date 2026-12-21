@@ -313,6 +313,45 @@ describe("a turn's saved time", () => {
     expect(entries[0]).toMatchObject({ role: "user", durationSeconds: 42 });
   });
 
+  it("opens a background result's turn in a chat saved without its turn_start", () => {
+    const result = (name: string) =>
+      [
+        { id: "r", function: { name, arguments: "{}" } },
+      ] as PersistedMessage["toolCalls"];
+    const entries = messagesToEntries([
+      row("user", "hi", null),
+      row("assistant", "started", 3),
+      row("assistant", "", null, result("terminal_exited")),
+      row("tool", "exited with code 0", null),
+      row("assistant", "it built", 5),
+    ]);
+    expect(entries.map((e) => e.kind)).toEqual([
+      "text",
+      "text",
+      "turn_start",
+      "tool",
+      "text",
+    ]);
+    expect(entries[1]).toMatchObject({ durationSeconds: 3 });
+  });
+
+  it("doesn't add a second turn_start where one was saved", () => {
+    const entries = messagesToEntries([
+      row("user", "hi", null),
+      row("assistant", "started", null),
+      row("turn_start", "", null),
+      row("assistant", "", null, [
+        { id: "r", function: { name: "sub_agent_result", arguments: "{}" } },
+      ] as PersistedMessage["toolCalls"]),
+    ]);
+    expect(entries.map((e) => e.kind)).toEqual([
+      "text",
+      "text",
+      "turn_start",
+      "tool",
+    ]);
+  });
+
   it("goes on the turn's last reply text when it has one", () => {
     const entries = messagesToEntries([
       row("user", "hi", null),

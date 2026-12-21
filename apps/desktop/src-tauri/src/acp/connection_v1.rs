@@ -13,8 +13,9 @@ use super::events::{
 };
 use super::permissions::bridge_acp_permission;
 use super::process::{
-    apply_configs, begin_turn, end_turn, mcp_servers_debug, prompt_blocks, publish_ready,
-    set_prompt_cancel, AcpCommand, Commands, Connection, FirstPromptContext, TurnEnd,
+    apply_configs, begin_turn, end_turn, mcp_servers_debug, open_background_turn, prompt_blocks,
+    publish_ready, set_prompt_cancel, AcpCommand, Commands, Connection, FirstPromptContext,
+    TurnEnd,
 };
 use crate::chat_context::{AgentBackend, ChatContext};
 use crate::db;
@@ -475,6 +476,12 @@ pub(super) async fn drive(
                         cancel_pending_elicitations(&app, &session_id);
                         let _ = connection
                             .send_notification(CancelNotification::new(acp_session_id.clone()));
+                        continue;
+                    }
+                    // Opens its turn now that nothing else runs, and runs
+                    // the prompt that reacts to it next.
+                    AcpCommand::Background(result) => {
+                        commands.push_front(open_background_turn(&app, &session_id, result));
                         continue;
                     }
                     AcpCommand::SetConfig(kind, value) => vec![(kind, value, true)],

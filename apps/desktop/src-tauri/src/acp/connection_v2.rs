@@ -42,8 +42,8 @@ use super::extension;
 use super::mapping::same_shape;
 use super::permissions::bridge_acp_permission_v2;
 use super::process::{
-    apply_configs, begin_turn, cache_acp_config, end_turn, mcp_servers_debug, prompt_blocks,
-    publish_ready, retry_as_v1, set_prompt_cancel, AcpCommand, Commands, Connection,
+    apply_configs, begin_turn, cache_acp_config, end_turn, mcp_servers_debug, open_background_turn,
+    prompt_blocks, publish_ready, retry_as_v1, set_prompt_cancel, AcpCommand, Commands, Connection,
     FirstPromptContext, TurnEnd,
 };
 use crate::chat_context::{AgentBackend, ChatContext};
@@ -779,6 +779,12 @@ pub(super) async fn drive(
                         let _ = connection.send_notification(v2::CancelSessionNotification::new(
                             acp_session_id.clone(),
                         ));
+                        continue;
+                    }
+                    // Opens its turn now that nothing else runs, and runs
+                    // the prompt that reacts to it next.
+                    AcpCommand::Background(result) => {
+                        commands.push_front(open_background_turn(&app, &session_id, result));
                         continue;
                     }
                     AcpCommand::SetConfig(kind, value) => vec![(kind, value, true)],
