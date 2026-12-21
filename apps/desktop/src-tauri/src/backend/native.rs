@@ -131,14 +131,7 @@ impl Backend for NativeBackend {
         Box::pin(async move {
             let state = app.state::<AppState>();
             chat::await_idle(&state, session_id).await;
-            chat::record_background_result(
-                app,
-                &state,
-                session_id,
-                result.tool,
-                result.arguments,
-                &result.result,
-            );
+            chat::open_background_turn(app, session_id, &result);
             // Nobody typed this turn — the model reacting to the result on
             // its own — so it's `autonomous`, and a failure has already been
             // shown on the conversation's error event.

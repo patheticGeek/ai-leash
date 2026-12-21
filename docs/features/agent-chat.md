@@ -211,8 +211,13 @@ or one that ends on a sub-agent's start or a message (a task chat
 reporting back with no closing text). The row shows
 the turn's own time when it is known (a turn finished live, or one saved
 with its time) and its figures (see [Usage reporting](#usage-reporting)).
-A sub-agent result does end the fold, like a message does: the steps before
-it fold into their own **Worked** row (once the turn is over, and without a
+A background result (a sub-agent's result, or a background command's exit)
+does end the fold, like a message does, since it starts the turn that
+reacts to it: the reply before it keeps its own footer and **Worked for**
+time, and its line sits on the right, outside any fold, like an incoming
+message (**Sub-agent finished**, or **Terminal finished**, **failed** or
+**stopped** with the command's title; open it for the status and the last
+of the output). The steps before it fold into their own **Worked** row (once the turn is over, and without a
 time if no reply came before the result), the result sits after it, and the
 steps after it fold into the next one. For example, a finished turn
 `[you, thought, read, spawn, grep, result, edit, reply]` shows as *you ·
@@ -817,9 +822,15 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   before, with its own **Worked for** time, after a reload too. A turn that
   one of our own background results starts (a sub-agent's result, a
   background command's exit, `deliver_background_result`) opens the same
-  way: once the turn running then has ended, a `turn_start` row goes in
-  before the result, so its figures and time are its own rather than
-  replacing the turn before's.
+  way, on both backends (`chat::open_background_turn`): a `turn_start` row
+  goes in before the result, so its figures and time are its own rather
+  than replacing the turn before's, and the reply before it stays on show
+  instead of folding into the new turn's work. On ACP the result goes on
+  the connection's command queue (`AcpCommand::Background`) and its turn
+  opens when the loop gets to it, after the turn running then and anything
+  queued before it, so two results that come in together each open their
+  own turn. A chat saved before these rows were written gets one when it
+  loads (`messagesToEntries`), before each background result.
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
@@ -1918,7 +1929,7 @@ report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
 and shows it there instead (on the turn's last such row, when a compaction
-or sub-agent result split it). The saved transcript brings the reports back. The built-in agent
+or background result split it). The saved transcript brings the reports back. The built-in agent
 and ACP v1 connections don't report to the ledger.
 
 Rows outlive their chat. Each keeps what it belonged to when it was

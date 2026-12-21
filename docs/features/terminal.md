@@ -169,7 +169,10 @@ clean exit, red after a failure and grey once stopped.
 When the command ends on its own, or you stop it, the agent is told in a
 new turn, as when a sub-agent finishes: the transcript gets a
 `terminal_exited` entry with the command's status and the last part of its
-output, and the agent reacts to it. It doesn't need to poll. If the agent
+output, and the agent reacts to it. The entry shows on the right like a
+sub-agent's result, **Terminal finished** (or **failed**, **stopped**) and
+the command's title, never folded into a turn's work; open it for the
+status and output. The turn it starts folds apart from the one before. It doesn't need to poll. If the agent
 stopped the command itself, or the chat was cleared or deleted, nothing is
 sent; a sub-agent's commands end quietly too, since a sub-agent is a
 one-shot job. The agent can also read the output at any time with
@@ -300,9 +303,12 @@ another one.
   the last 4,000 characters of its plain output) to the chat's backend as a
   `BackgroundResult` (`Backend::deliver_background_result`, which sub-agent
   results use too). The native backend waits for any turn in flight
-  (`chat::await_idle`), records a `terminal_exited` tool entry and runs a
-  turn nobody typed; the ACP backend records the same entry and sends the
-  agent a prompt. `stop_terminal`, `backend::close` and app exit
+  (`chat::await_idle`), opens a turn with a `turn_start` row and the
+  `terminal_exited` tool entry (`chat::open_background_turn`) and runs it,
+  nobody having typed it; the ACP backend queues it on the connection
+  (`AcpCommand::Background`), which opens the turn the same way when it
+  gets to it and sends the agent a prompt. The frontend shows the entry as
+  `chat/components/messages/TerminalExit.tsx`. `stop_terminal`, `backend::close` and app exit
   `silence()` a terminal first, so it ends without a notice. The frontend
   banner is `chat/components/banners/RunningBanner.tsx`, which groups the
   commands by `BgTerminalSummary.sessionId` (the chat or sub-agent that

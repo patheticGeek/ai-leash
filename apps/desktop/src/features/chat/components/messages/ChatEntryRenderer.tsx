@@ -12,6 +12,7 @@ import {
   isOutgoingMessage,
   isSubAgentResult,
   isSubAgentSpawn,
+  isTerminalExit,
 } from "../../entryGrouping";
 import { leadingCommand, SlashCommandsContext } from "../../slashCommands";
 import { turnFigures } from "../../usageFigures";
@@ -22,6 +23,7 @@ import MessageFooter from "./MessageFooter";
 import { OutgoingMessage, SpawnedSubAgents } from "./Outgoing";
 import SubAgentResult from "./SubAgentResult";
 import SystemNotice from "./SystemNotice";
+import TerminalExit from "./TerminalExit";
 import { toolCallFor } from "./toolCalls";
 import { turnInset } from "./turnInset";
 
@@ -203,6 +205,10 @@ function ChatEntryRenderer({
 
   if (isSubAgentResult(entry) && entry.kind === "tool") {
     return <SubAgentResult entry={entry} />;
+  }
+
+  if (isTerminalExit(entry) && entry.kind === "tool") {
+    return <TerminalExit entry={entry} />;
   }
 
   if (isOutgoingMessage(entry) && entry.kind === "tool") {

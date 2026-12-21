@@ -319,11 +319,13 @@ impl Backend for AcpBackend {
     /// The agent is a subprocess waiting on its own command channel, so the
     /// result reaches it the way a typed message does — as a plain-text
     /// prompt, since ACP can't inject a tool-call/result pair into the
-    /// agent's own context. `record_sub_agent_result` gives our transcript
-    /// the tool-call-shaped entry the native path gets, so the result shows
-    /// as its own block before the agent's reaction streams in (otherwise
-    /// the reaction is appended to the previous assistant bubble). If the
-    /// connection was dropped meanwhile, this reconnects, like sending does.
+    /// agent's own context. It goes on that channel as it is
+    /// (`AcpCommand::Background`): the connection opens its turn
+    /// (`process::open_background_turn`) only once it gets to it, after the
+    /// turn running now and anything queued before it, so its `turn_start`
+    /// and result rows can't land inside another turn, and two results that
+    /// come in together each open their own turn. If the connection was
+    /// dropped meanwhile, this reconnects, like sending does.
     fn deliver_background_result<'a>(
         &'a self,
         app: &'a AppHandle,
@@ -331,28 +333,9 @@ impl Backend for AcpBackend {
         result: BackgroundResult,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let state = app.state::<AppState>();
-            // The result starts a turn of its own: once the one running now
-            // has ended, it opens with a `turn_start` row, so this turn's
-            // figures and time don't land on (and replace) the turn before's.
-            while chat::is_generating(&state, session_id) {
-                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-            }
-            super::events::save_turn_start(app, session_id);
-            chat::record_background_result(
-                app,
-                &state,
-                session_id,
-                result.tool,
-                result.arguments,
-                &result.result,
-            );
-            let _ = self.connect(app, session_id).send(AcpCommand::Prompt(
-                format!("{}\n\n{}", result.header, result.result),
-                vec![],
-                vec![],
-                None,
-            ));
+            let _ = self
+                .connect(app, session_id)
+                .send(AcpCommand::Background(result));
         })
     }
 }
