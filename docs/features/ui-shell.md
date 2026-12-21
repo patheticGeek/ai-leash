@@ -324,9 +324,13 @@ list and **Enter** to choose an entry. The current entry is checked.
   name comes prefilled with a random, unused adjective-animal name
   (`brave-otter`, from `unique-names-generator`), so **Create** works
   straight away; type over it or clear it to choose your own. The form opens
-  in the picker itself; **Cancel** returns to the list. The worktree is fixed
-  once you send the conversation's first message; after that the worktree
-  button is disabled, and its tooltip says why.
+  in the picker itself; **Cancel** returns to the list. For a worktree in
+  one click, the **New worktree** icon button beside the picker makes one
+  straight away on a new branch with such a generated name, based on the
+  checked-out branch, and switches the conversation to it (if git refuses,
+  its reason shows in a toast). The worktree is fixed once you send the
+  conversation's first message; after that the worktree button is disabled,
+  its tooltip says why, and the quick-create button is gone.
 - **Branch** lists the branches of the current worktree, the checked-out one
   first and the rest by when they were last checked out in that worktree
   (most recent first; never-checked-out branches last). Choose one to switch
