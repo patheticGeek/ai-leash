@@ -154,6 +154,15 @@ impl BgTerminals {
         list
     }
 
+    /// The owner of each running terminal, once per terminal.
+    pub fn running_owners(&self) -> Vec<String> {
+        self.all()
+            .into_iter()
+            .filter(|t| t.run.lock().unwrap().is_running())
+            .map(|t| t.owner_id.clone())
+            .collect()
+    }
+
     /// The terminals `session_id` itself started, oldest first.
     pub fn for_session(&self, session_id: &str) -> Vec<Arc<BgTerminal>> {
         let mut list: Vec<_> = self

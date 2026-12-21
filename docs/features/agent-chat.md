@@ -1103,16 +1103,36 @@ end and following new output. A line pinned at its top, above the
 scrolling transcript, shows its model and whether it is running, finished
 or failed.
 
-While any sub-agent of the conversation is running, a compact banner sits
-just above the message box, as the last row of the banner stack: a spinner,
-"3 sub-agents running" and how long the longest has been going, with a
-"View" button that reveals the Sub Agents view in the side panel. It's gone
-as soon as none is running. Starting a sub-agent doesn't switch the side
-panel to the Sub Agents view on its own: the banner is the cue, and its
-"View" button the way there. It reads the same live list as the Sub Agents
-view (updated by each sub-agent's start/finish event, no polling), so it
-works the same for local and ACP conversations. It's
-`banners/SubAgentsBanner.tsx`.
+While any sub-agent or background command of the conversation is running,
+one banner sits just above the message box, as the last row of the banner
+stack: a spinner and one line, "2 sub-agents and 1 background command
+running" (naming only what runs; the command count includes commands the
+sub-agents started). It starts collapsed each time it appears (and in each chat); its expand button opens a tree of them. Sub-agents
+come first, each with its title cut to one line (the full text on hover)
+and how long it has run. A sub-agent that stopped on a usage limit stays
+listed until it is continued, as "Rate limited · resets 3:05 PM" (its
+pending limit, the one a chat's usage-limit banner shows, from
+`list_sub_agents`' `rateLimitResetAt`), and the line adds "· 1 sub-agent
+rate limited"; with only those left, the banner shows an hourglass instead
+of the spinner. Recording or clearing a sub-agent's limit refetches the
+list (`rate_limit::publish` emits `agent://lifecycle` for its parent). Selecting one opens its transcript in a tab, and its stop icon
+stops it (`cancel_prompt` on its session, as the Sub Agents view does). A
+sub-agent that has background commands of its own has a chevron and shows
+them nested beneath it, expanded at first. A sub-agent whose own turn is
+over but whose command still runs stays listed as "Waiting" (it isn't
+finished while what it started runs), until the command ends.
+Then the chat's own background commands, as in [the terminal
+guide](./terminal.md). Rows arrive and leave with a short motion, and so do
+the expanded list and the banner itself; the banner is gone as soon as
+nothing runs. Starting a sub-agent doesn't switch the side panel to the
+Sub Agents view on its own: the banner is the cue. It reads the same live
+lists as the Sub Agents view and the commands' output tabs (`useSubAgents`,
+`useBgTerminals`, updated by start/finish events, no polling; a 1s tick
+only advances the times), so it works the same for local and ACP
+conversations. Each command's owner is its `BgTerminalSummary.sessionId`,
+the chat or sub-agent that started it. It's `banners/RunningBanner.tsx`, which draws the
+reusable `features/running/RunningTree.tsx`; the grouping and the summary
+wording are `features/running/runningItems.ts`.
 
 The main conversation may briefly show a background activity indicator again
 when a sub-agent finishes and the main agent processes its result. This is an
@@ -1759,7 +1779,10 @@ session. Built-in commands take precedence when they have the same name.
 When an agent's turn fails because you've hit a usage limit (Claude Code's
 5-hour or weekly limit, say), the chat shows a warning banner — "Usage limit
 reached" — with the agent's own message (which names the limit) and the time
-it resets. The banner is the same for every agent. By default the
+it resets. The banner is the same for every agent, and it is the only
+notice: a turn that failed on a usage limit ends without the generic
+**Error** banner (`end_turn` in `acp/process.rs` sends `done` instead of
+`error` when `on_prompt_error` recorded a limit). By default the
 automatic resume is armed straight away: AI Leash sends a resume message for
 you once the limit has reset, the banner counts down to it ("resuming in
 1:42:07"), and **Don't resume** turns it off for that limit.

@@ -145,18 +145,19 @@ terminal support) land here too. ACP v2 dropped the client-side terminal
 methods, so a v2 agent runs its commands itself and its output shows in the
 tool call instead.
 
-While a background command runs in the chat (or one of its sub-agents), a
-banner sits right above the message box, under the running sub-agents one:
-the command and how long it has run, with **View** and a stop button. When
-the agent gave the command a short title (`shell`'s `title`, like "Dev
-server"), the banner and the output tab show that instead of the command.
-A long title or command is cut to one line, with the full text on hover.
-With several running, the banner says how many and expands to one compact
-row each: the name, how long it has run and a stop icon. Select a row to
-open its output.
-It goes away once none is running; there's no list of finished ones.
+While a background command runs in the chat (or one of its sub-agents), the
+banner right above the message box counts it ("1 background command
+running", joined with the running sub-agents' count; see [Sub-agents in
+the agent chat guide](./agent-chat.md)). Expanded, the banner lists each
+command on its own row: its name, how long it has run and a stop icon. A
+sub-agent's commands are nested under that sub-agent's row, and the
+chat's own come after the sub-agents. When the agent gave the command a
+short title (`shell`'s `title`, like "Dev server"), the row and the output
+tab show that instead of the command. A long title or command is cut to
+one line, with the full text on hover. Select a row to open its output.
+It goes away once nothing is running; there's no list of finished ones.
 
-**View** opens the command's output in a terminal tab of its own in the
+Selecting a row opens the command's output in a terminal tab of its own in the
 side panel. Its first line is the command that was run, after a dimmed `$`,
 as a shell echoes it at its prompt (written by the tab, `RunTerminal`'s
 `command`, not into the output, so `read_terminal` still returns the output
@@ -303,7 +304,9 @@ another one.
   turn nobody typed; the ACP backend records the same entry and sends the
   agent a prompt. `stop_terminal`, `backend::close` and app exit
   `silence()` a terminal first, so it ends without a notice. The frontend
-  banner is `chat/components/banners/BackgroundCommandsBanner.tsx`.
+  banner is `chat/components/banners/RunningBanner.tsx`, which groups the
+  commands by `BgTerminalSummary.sessionId` (the chat or sub-agent that
+  started each one).
 - The agent-facing tools are in `tools/terminal_tools.rs`, shared by the
   native agent and the MCP bridge. `read_terminal`'s text is
   `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a

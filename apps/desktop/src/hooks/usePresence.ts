@@ -86,6 +86,17 @@ const MOTION = {
 
 export type PresenceFrom = keyof typeof MOTION;
 
+// The same motion for one item of a list that keeps its own leaving items
+// (`features/running/rowPresence.ts`): it enters on mount, and leaves while
+// `isLeaving`, after which the caller drops it on its `animationend`.
+export function presenceXstyle(
+  isLeaving: boolean,
+  from: PresenceFrom = "below",
+): stylex.StyleXStyles {
+  const motion = MOTION[from];
+  return isLeaving ? [styles.exit, motion.exit] : [styles.enter, motion.enter];
+}
+
 export interface Presence<T> {
   // What to show: the value, or the one it last had while it leaves; null
   // once it's gone.
@@ -105,13 +116,10 @@ export function usePresence<T>(
   // kept so it can still be shown while it leaves.
   if (current !== null && current !== kept) setKept(current);
   const isLeaving = current === null && kept !== null;
-  const motion = MOTION[from];
   return {
     value: current ?? kept,
     isLeaving,
-    xstyle: isLeaving
-      ? [styles.exit, motion.exit]
-      : [styles.enter, motion.enter],
+    xstyle: presenceXstyle(isLeaving, from),
     onAnimationEnd: (e) => {
       // Not a child's own animation, bubbling up.
       if (e.target === e.currentTarget && isLeaving) setKept(null);

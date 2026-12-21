@@ -471,6 +471,9 @@ export interface SubAgentSummary {
   finishedAt: number | null;
   model: string;
   effort: string | null;
+  // When the usage limit it stopped on resets (epoch ms), while that limit
+  // is pending; null while it runs or once it's over.
+  rateLimitResetAt: number | null;
 }
 
 // One row of `list_conversations` — every top-level conversation across
@@ -559,6 +562,13 @@ export interface BgTerminalSummary {
   endedAt: number | null;
   // The live process's pty, for typing and resizes; null once it ended.
   ptyId: string | null;
+}
+
+// What runs under one chat (`list_running_under_chats`): its running
+// sub-agents and the background commands it or they started.
+export interface RunningUnder {
+  subAgents: number;
+  commands: number;
 }
 
 export interface ActionSummary {
@@ -1112,4 +1122,7 @@ export const api = {
   listBgTerminals: (ownerId: string) =>
     invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
   stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
+  // Keyed by chat id; only chats with something running.
+  listRunningUnderChats: () =>
+    invoke<Record<string, RunningUnder>>("list_running_under_chats"),
 };

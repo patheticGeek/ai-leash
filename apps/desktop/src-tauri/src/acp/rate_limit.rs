@@ -264,6 +264,23 @@ pub(crate) fn publish(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
     let payload = detect(&state.db, session_id).map(RateLimitResume::from);
     let _ = app.emit(&format!("chat://{session_id}/rate_limit"), payload);
+    refresh_sub_agent_list(app, &state.db, session_id);
+}
+
+/// A sub-agent's pending limit shows in its parent's running banner
+/// (`list_sub_agents`' `rateLimitResetAt`), so its parent's list is
+/// refetched whenever the limit is recorded or cleared.
+fn refresh_sub_agent_list(app: &AppHandle, db: &db::Db, session_id: &str) {
+    if let Some(owner) = db::sub_agent_parent(db, session_id) {
+        let _ = app.emit(
+            "agent://lifecycle",
+            serde_json::json!({
+                "conversationId": session_id,
+                "ownerId": owner,
+                "lifecycle": "rate_limit",
+            }),
+        );
+    }
 }
 
 pub(crate) fn cancel_timer(state: &AppState, session_id: &str) {
@@ -342,6 +359,7 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
         &format!("chat://{session_id}/rate_limit"),
         Option::<RateLimitResume>::None,
     );
+    refresh_sub_agent_list(app, &state.db, session_id);
 }
 
 /// Re-arms every resume the user had armed before the app last closed.
@@ -375,21 +393,24 @@ pub(super) fn on_turn_completed(app: &AppHandle, session_id: &str) {
 }
 
 /// A `session/prompt` request failed: records the limit if its JSON-RPC
-/// error says it was one.
+/// error says it was one. `true` when it was, so the caller shows only the
+/// usage-limit banner, not a generic error as well.
 pub(super) fn on_prompt_error(
     app: &AppHandle,
     session_id: &str,
     error: &agent_client_protocol::Error,
-) {
+) -> bool {
     let state = app.state::<AppState>();
-    if record_error(&state.db, session_id, error, now_ms() / 1000) {
-        cancel_timer(&state, session_id);
-        let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
-        if auto {
-            arm(app, &state, session_id);
-        }
-        publish(app, session_id);
+    if !record_error(&state.db, session_id, error, now_ms() / 1000) {
+        return false;
     }
+    cancel_timer(&state, session_id);
+    let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
+    if auto {
+        arm(app, &state, session_id);
+    }
+    publish(app, session_id);
+    true
 }
 
 /// Arms the pending limit's resume, if there is one this chat owns

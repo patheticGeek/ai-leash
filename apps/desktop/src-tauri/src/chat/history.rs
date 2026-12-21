@@ -394,6 +394,36 @@ pub async fn list_sub_agents(
     .await
 }
 
+/// What runs under one chat while it may be idle itself: its running
+/// sub-agents and the background commands it or they started.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningUnder {
+    sub_agents: usize,
+    commands: usize,
+}
+
+/// Every chat that has sub-agents or background commands running, by id —
+/// the sidebar shows those chats as still working when no turn of their
+/// own runs. One call for every row; the frontend refetches it on
+/// `agent://lifecycle` and `bg-terminal://changed`.
+#[tauri::command]
+pub async fn list_running_under_chats(
+    app: AppHandle,
+) -> Result<std::collections::HashMap<String, RunningUnder>, String> {
+    off_main(&app, move |_, state| {
+        let mut out = std::collections::HashMap::<String, RunningUnder>::new();
+        for (owner, n) in db::running_sub_agent_counts(&state.db) {
+            out.entry(owner).or_default().sub_agents = n;
+        }
+        for owner in state.bg_terminals.running_owners() {
+            out.entry(owner).or_default().commands += 1;
+        }
+        Ok(out)
+    })
+    .await
+}
+
 /// Removes one entry from the Sub Agents sidebar for good — see
 /// `db::delete_sub_agent`. The frontend only offers this for sub-agents that
 /// are no longer `running`, so there's no live turn that could still be

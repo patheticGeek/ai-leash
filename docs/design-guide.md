@@ -174,7 +174,9 @@ Ordered: when two conflict, the earlier one wins.
   the row's wrapper and the theme colours the button inside it. Don't add
   more per-row colours; a change to every row goes through the theme.
 - A chat row's end shows its status, one at a time: the blue working timer
-  while a turn runs, otherwise how long ago the agent last replied (`5m`,
+  while a turn runs; a small `Spinner` while only its sub-agents or
+  background commands still run (its hover card names them); otherwise how
+  long ago the agent last replied (`5m`,
   `2h`, `3d`, `2w`, `formatRelativeAge`), at the timer's size in the
   muted tone. It always sits at the row's right edge: in the flat layout
   the title takes the line's spare width, so a short title doesn't pull it
@@ -402,6 +404,30 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   in primary with tabular numbers, the current item in secondary, cut to
   one line) and it sits on top of the other drawers. Expanded, it's the
   same checklist as the transcript's Plan row.
+
+### Things running under X
+
+- What runs under something (a chat's sub-agents and background
+  commands, and what each of those started) is a `RunningTree`
+  (`features/running/`): an Astryx `TreeList`, `compact`, `noGuides`, so
+  only indentation and the chevron show the hierarchy. What started
+  something is a row with its children nested beneath it, expanded at
+  first; a row without children has no chevron. A row is its kind's muted
+  icon (`Bot` for a sub-agent, `SquareTerminal` for a command), its name
+  on one line (`Text maxLines={1}`, the full text on hover), its time in
+  tabular numbers ("Rate limited · resets 3:05 PM" for one stopped on a
+  usage limit, "Waiting" for one whose own turn is over while what it started runs) and a
+  ghost stop icon; selecting it opens it (a transcript tab, an output
+  tab). Rows arrive and leave with `usePresence`'s motion
+  (`presenceXstyle`, the leaving rows kept by `rowPresence.ts`). Feed it
+  `RunningNode`s built from `groupRunning` (`runningItems.ts`), which also
+  gives the counts for a summary line (`runningSummary`: "2 sub-agents and
+  1 background command running", only naming what there is).
+- In a chat it sits inside one banner above the composer (`RunningBanner`):
+  an `info` `Banner` with no elevation, a spinner, the summary as its title
+  and the tree behind Banner's own expand toggle, collapsed at first; the
+  banner and its content come and go with `usePresence`. Hidden while
+  nothing runs.
 
 ### Floating controls
 
