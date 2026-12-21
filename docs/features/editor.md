@@ -42,7 +42,8 @@ multi-select).
   asked whether to **Replace** it (the old one goes to the trash), as in
   VS Code. Dragging onto the message box still adds an `@` mention.
 - **Open containing folder:** right-click a file or folder to reveal it in
-  the operating system's file manager.
+  the operating system's file manager. Right-click empty tree space and choose
+  **Open folder** to open the checkout root.
 
 Search results have the same right-click actions. Creating at the root clears
 the search so the new row can be named. The list and git status refresh

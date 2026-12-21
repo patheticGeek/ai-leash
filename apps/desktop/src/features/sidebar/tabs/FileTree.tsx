@@ -403,6 +403,16 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
       icon: <FolderPlus size={14} />,
       onClick: () => createAtRoot(true),
     },
+    { type: "divider" },
+    {
+      label: "Open folder",
+      icon: <FolderOpen size={14} />,
+      onClick: () => {
+        void api
+          .openCheckoutFolder(checkoutPath)
+          .catch((e) => fail("open the folder", e));
+      },
+    },
   ];
 
   function menuItems(entry: DirEntryInfo, rel: string): ContextMenuOption[] {

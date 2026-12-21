@@ -154,6 +154,15 @@ fn resolve_reveal_target(root: &Path, path: &str) -> Result<PathBuf, String> {
     Ok(resolved)
 }
 
+/// Opens the checkout root in the OS file manager.
+#[tauri::command]
+pub async fn open_checkout_folder(app: AppHandle, checkout_path: String) -> Result<(), String> {
+    let resolved = blocking(move || resolve_dir(Path::new(&checkout_path), "")).await?;
+    app.opener()
+        .open_path(resolved.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// Shows a checkout entry in its containing folder in the OS file manager.
 #[tauri::command]
 pub async fn reveal_checkout_entry(
@@ -229,6 +238,17 @@ mod tests {
 
     fn s(p: &Path) -> String {
         p.to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn checkout_folder_must_be_a_directory() {
+        let d = root();
+        let file = create_entry(d.path(), "", "file.txt", false).unwrap();
+        assert_eq!(
+            resolve_dir(d.path(), "").unwrap(),
+            d.path().canonicalize().unwrap()
+        );
+        assert!(resolve_dir(&file, "").is_err());
     }
 
     #[test]
