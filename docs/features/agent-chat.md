@@ -198,11 +198,14 @@ and the chat it went to, named like an incoming sender (**Task 123 ·
 (tagged **Not sent** if it failed), and one **Sub-agent started · *task*** line per sub-agent a
 `spawn_sub_agent` call started, the task linking to the sub-agent's
 transcript tab (**Sub-agent not started** if the call failed), opening to
-the task it was given; how it went is its result's line. Each splits the
+the task it was given; how it went is its result's line. A
+`message_sub_agent` continuing one is a **Messaged sub agent *task*** line,
+the task linking to its transcript tab, opening to the message (tagged
+**Not sent** if it failed); its new result is a line of its own later. Each splits the
 steps around it into separate groups while the turn runs; once it's over,
 they come after the turn's **Worked for** row instead (see below). Only the
 tools themselves count: a shell command or search that merely mentions
-`send_message` or `spawn_sub_agent` is an ordinary step.
+`send_message`, `spawn_sub_agent` or `message_sub_agent` is an ordinary step.
 
 A sub-agent's result, when it comes back, is a block of its own rather than
 a tool row: an incoming line on the right (see below), **Sub-agent finished

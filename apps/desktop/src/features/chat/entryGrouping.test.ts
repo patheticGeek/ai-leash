@@ -9,6 +9,7 @@ import {
   isOutgoing,
   isOutgoingMessage,
   isSubAgentEntry,
+  isSubAgentMessage,
   isSubAgentResult,
   isTerminalExit,
   toRows,
@@ -200,6 +201,26 @@ describe("outgoing messages", () => {
     ]);
     const silent = [user(), tool(), tool("ai-leash: send_message")];
     expect(groupEntries(silent, false, true)).toEqual([
+      { kind: "single", index: 0 },
+      { kind: "work", indices: [1], replyIndex: null },
+      { kind: "single", index: 2 },
+    ]);
+  });
+
+  it("include a message continuing a sub-agent, outside the fold", () => {
+    for (const name of [
+      "message_sub_agent",
+      "mcp__ai-leash__message_sub_agent",
+      "ai-leash: message_sub_agent",
+    ]) {
+      expect(isSubAgentMessage(tool(name)), name).toBe(true);
+      expect(isOutgoing(tool(name)), name).toBe(true);
+    }
+    expect(
+      isSubAgentMessage(tool("Load mcp__ai-leash__message_sub_agent")),
+    ).toBe(false);
+    const entries = [user(), tool(), tool("message_sub_agent")];
+    expect(groupEntries(entries, false, true)).toEqual([
       { kind: "single", index: 0 },
       { kind: "work", indices: [1], replyIndex: null },
       { kind: "single", index: 2 },

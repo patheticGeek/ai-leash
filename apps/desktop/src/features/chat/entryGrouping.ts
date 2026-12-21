@@ -162,16 +162,28 @@ export function isOutgoingMessage(entry: PanelEntry): boolean {
   return entry.kind === "tool" && SEND_MESSAGE.test(entry.name);
 }
 
+// A message this chat's agent sent one of its sub-agents to continue it
+// (`message_sub_agent`, under any of its names).
+const SUB_AGENT_MESSAGE = ourTool("message_sub_agent");
+
+export function isSubAgentMessage(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && SUB_AGENT_MESSAGE.test(entry.name);
+}
+
 // The `spawn_sub_agent` call that starts sub-agents (not their results).
 export function isSubAgentSpawn(entry: PanelEntry): boolean {
   return isSubAgentEntry(entry) && !isSubAgentResult(entry);
 }
 
 // What this chat sends elsewhere — a message to another chat, sub-agents'
-// tasks — shown as lines of their own on the left (`Outgoing.tsx`), never
+// tasks, a message continuing a sub-agent — shown as lines of their own on the left (`Outgoing.tsx`), never
 // inside a group or a fold.
 export function isOutgoing(entry: PanelEntry): boolean {
-  return isOutgoingMessage(entry) || isSubAgentSpawn(entry);
+  return (
+    isOutgoingMessage(entry) ||
+    isSubAgentSpawn(entry) ||
+    isSubAgentMessage(entry)
+  );
 }
 
 // Groups runs of consecutive thinking/tool entries so the transcript can
