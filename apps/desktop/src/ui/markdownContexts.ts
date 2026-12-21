@@ -14,3 +14,17 @@ export const RunCommandContext = createContext<
 export const MentionBadgeContext = createContext<
   ((mention: InlineMention) => ReactNode) | null
 >(null);
+
+// The folder a link's relative path resolves against: a Markdown file's own
+// folder when its Preview is showing (`FileEditorTab`), else none — the
+// chat's checkout, which the opener knows.
+export const LinkBaseContext = createContext<string | null>(null);
+
+// What clicking a link does, given its `href` and the `LinkBaseContext`
+// folder: true when it was handled in the app (a local file opened in the
+// side panel or the preview), so the click's default is stopped. Supplied
+// by the app (`useMarkdownLinkOpener`; `Markdown` doesn't know about files
+// or tabs); with none, every link opens as an ordinary link.
+export const LinkOpenerContext = createContext<
+  ((href: string, base: string | null) => boolean) | null
+>(null);

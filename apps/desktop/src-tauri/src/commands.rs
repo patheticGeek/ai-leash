@@ -791,6 +791,25 @@ fn looks_like_text(head: &[u8]) -> bool {
     }
 }
 
+/// Opens a local file with the OS's default app: a Markdown link to a file
+/// outside the chat's checkout, after the user confirmed it
+/// (`MarkdownLinkProvider`). Only an existing absolute path; nothing is read
+/// into the app.
+#[tauri::command]
+pub fn open_path_externally(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let requested = PathBuf::from(&path);
+    if !requested.is_absolute() {
+        return Err("not an absolute path".into());
+    }
+    if !requested.exists() {
+        return Err("no such file".into());
+    }
+    app.opener()
+        .open_path(requested.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// A file's raw bytes, for the side panel's image and PDF viewers. The same
 /// checkout confinement as `read_file_text`; sent as a raw IPC body rather
 /// than a JSON number array.

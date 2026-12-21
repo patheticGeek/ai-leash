@@ -1058,6 +1058,10 @@ export const api = {
   // Opens it with the OS's default app, or shows it in the file manager.
   openAttachment: (id: string, reveal: boolean) =>
     invoke<void>("open_attachment", { id, reveal }),
+  // Opens a local file (an existing absolute path) with the OS's default
+  // app: a Markdown link outside the chat's checkout, once confirmed.
+  openPathExternally: (path: string) =>
+    invoke<void>("open_path_externally", { path }),
   retryLast: (
     sessionId: string,
     backendId: string,

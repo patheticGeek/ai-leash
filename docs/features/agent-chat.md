@@ -344,6 +344,42 @@ reopening one lays it out at its real size from the first frame.
 two spacers so the list's own gap still spaces them; following the end
 stays `useStickToEnd`'s.)
 
+### Links to files
+
+A link in rendered Markdown (a chat reply, a task's description, a Markdown
+file's Preview) that points at a local file opens that file in the app
+instead of the browser:
+
+- **Which links**: relative paths (`docs/a.md`, `./a.md`, `../a.md`),
+  absolute paths and `file://` URLs. `http(s)://`, `mailto:`, any other
+  scheme and a bare `#anchor` open as before (web links in the system
+  browser).
+- **Resolved against** the chat's checkout (the task's worktree in a task
+  chat, the project root otherwise); in a Markdown file's Preview, against
+  that file's own folder.
+- **Where they open**: a file opens in the side panel like a click in the
+  file tree (code and text in the editor, Markdown in Preview, images and
+  PDFs in their viewers); an `.html`/`.htm` file opens in the in-app HTML
+  preview tab, the same one a tool call's **Preview** button opens. A
+  `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
+  other anchor is ignored.
+- **Outside the checkout**: a path outside it isn't read into the app. A
+  toast names the file and says it will open in another app, with
+  **Cancel** and **Open**; it stays until you pick, and **Open** hands the
+  file to the OS's default app (`open_path_externally`, an existing
+  absolute path only).
+- **What isn't opened**: a file that can't be read (missing, a folder)
+  shows a quiet toast instead of falling back to the browser. A file that isn't text
+  opens to the editor's usual "Binary file" note, and a missing HTML file to
+  the preview tab's "Couldn't read" line.
+
+The routing is one function, `routeLink` in `lib/markdownLinks.ts`
+(external, file, preview or outside), called by `MarkdownLinkProvider`
+(`features/links/`, at the app root) through `LinkOpenerContext`; a
+Markdown file's Preview sets the base folder with `LinkBaseContext`
+(`ui/markdownContexts.ts`). `Markdown` keeps `file://` URLs, which
+react-markdown's default URL filter would blank.
+
 ## Choose who answers
 
 The picker in the chat bar combines all available ways to answer the
