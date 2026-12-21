@@ -17,6 +17,7 @@ import {
 import type { Preferences } from "../../../lib/tauriApi";
 import EffortPickerPopover from "../../chat/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
+  type PickerDefault,
   type PickerOption,
 } from "../../chat/components/popovers/ModelPickerPopover";
 import PermissionModePopover from "../../chat/components/popovers/PermissionModePopover";
@@ -86,13 +87,16 @@ export default function ChatDefaultsCard({
     backends.find((b) => b.id === defaultBackendId)?.label ?? "Agent"
   }'s default`;
   // Grouped by backend like the chat's model picker, from cached lists only.
+  // The picker's first row: no agent of its own, so the chat starts with
+  // the default agent on its default model.
+  const defaultOption: PickerDefault = {
+    key: DEFAULT_VALUE,
+    label: "Default agent",
+    description: `Starts with the default agent, ${
+      backends.find((b) => b.id === defaultBackendId)?.label ?? "none set"
+    }, on its default model.`,
+  };
   const modelOptions: PickerOption[] = [
-    {
-      key: DEFAULT_VALUE,
-      label: defaultLabel,
-      subtitle: "Whichever agent and model the chat starts with",
-      section: "Default",
-    },
     ...backends.filter(isUsable).flatMap((b) => {
       const models =
         b.kind === "acp"
@@ -184,6 +188,7 @@ export default function ChatDefaultsCard({
             <HStack gap={1}>
               <ModelPickerPopover
                 options={modelOptions}
+                defaultOption={defaultOption}
                 activeKey={activeKey}
                 onSelect={selectModel}
                 triggerLabel={

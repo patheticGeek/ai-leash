@@ -32,6 +32,7 @@ import type {
 import { isPermissionMode } from "../../store";
 import EffortPickerPopover from "../chat/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
+  type PickerDefault,
   type PickerOption,
 } from "../chat/components/popovers/ModelPickerPopover";
 import PermissionModePopover from "../chat/components/popovers/PermissionModePopover";
@@ -122,6 +123,7 @@ export default function AgentFields(props: AgentFieldsProps) {
   const modelsByBackend = useBackendModels();
   const catalog = useAcpAgentCatalog();
   const taskChatBackendId = usePreference("taskChatDefaultBackend");
+  const taskChatModel = usePreference("taskChatDefaultModel");
   const defaultBackendId = useDefaultBackendId();
   const [modelOpen, setModelOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
@@ -171,12 +173,6 @@ export default function AgentFields(props: AgentFieldsProps) {
   };
 
   const taskModelOptions: PickerOption[] = [
-    {
-      key: SETTINGS_DEFAULT,
-      label: "Settings default",
-      subtitle: "Uses Settings > Chat > Task chat",
-      section: "Default",
-    },
     ...backends.filter(isUsable).flatMap((b) => {
       const models =
         b.kind === "acp"
@@ -208,7 +204,24 @@ export default function AgentFields(props: AgentFieldsProps) {
     : value.model
       ? optionKey(taskDefaultBackendId, value.model)
       : SETTINGS_DEFAULT;
+  // What Settings > Chat > Task chat resolves to, for the picker's
+  // Settings default row.
+  const settingsModel = taskChatModel
+    ? (taskModelOptions.find(
+        (o) => o.key === optionKey(taskDefaultBackendId, taskChatModel),
+      )?.label ?? taskChatModel)
+    : null;
+  const settingsAgent =
+    backends.find((b) => b.id === taskDefaultBackendId)?.label ?? "the agent";
+  const settingsDefault: PickerDefault = {
+    key: SETTINGS_DEFAULT,
+    label: "Settings default",
+    description: configuredBackend
+      ? `Uses Settings > Chat > Task chat: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`
+      : `Settings > Chat > Task chat sets no agent, so tasks use the default agent: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`,
+  };
   const taskModelLabel =
+    (taskModelKey === SETTINGS_DEFAULT ? "Settings default" : undefined) ??
     taskModelOptions.find((o) => o.key === taskModelKey)?.label ??
     value.model ??
     backends.find((b) => b.id === value.modelBackendId)?.label ??
@@ -222,6 +235,7 @@ export default function AgentFields(props: AgentFieldsProps) {
         <ModelPickerPopover
           key="Model"
           options={taskModelOptions}
+          defaultOption={settingsDefault}
           activeKey={taskModelKey}
           triggerLabel={taskModelLabel}
           open={modelOpen}

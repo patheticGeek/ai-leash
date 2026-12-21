@@ -89,6 +89,18 @@ the thinking and permission pickers follow it without choosing a model.
 While Rust is still discovering an added ACP agent's models (it runs from the
 home directory when no project is open yet), the chat-type rows show
 "Loading models…" and the welcome dialog's Next stays disabled.
+Every model picker (the composer's, Settings → Agents' chat types, a task's)
+is one popover (`ModelPickerPopover`) with two columns that are always both
+shown: providers on the left (each with its model count), the browsed
+provider's models on the right. It opens on the picked model's provider;
+clicking or arrowing onto a provider browses it, clicking a model picks it
+and closes. Where a "use what's set elsewhere" choice exists (a task's
+**Settings default**, a chat type's **Default agent**) it's the first
+provider row, with no models: picking it leaves the popover open on a note
+saying what it resolves to. A search box on top filters both columns (a
+provider whose name matches keeps all its models); arrows move between
+rows and across columns, Up from a column's first row returns to the
+search box, Enter in it picks the first model shown.
 Any model picker's tooltip reads "Provider > Model".
 
 Settings → Agents owns these defaults, below its agent list (Settings → Chat

@@ -77,8 +77,10 @@ progress column's header, to add a task. A task has:
 - an optional **epic**;
 - optionally, **model**, **thinking level** and **permission** overrides
   for its chat. Anything left at **Settings default** uses Settings >
-  Chat > Task chat. The model picker lists enabled providers and their
-  available models; choosing one also chooses its provider for this task.
+  Chat > Task chat. The model picker lists **Settings default** (with a
+  note saying what Settings picks) and the enabled providers on the left,
+  the browsed provider's models on the right; choosing a model also
+  chooses its provider for this task.
 
 Each task also gets a short number, such as **Task 12**, that stays with it.
 Numbers aren't reused, even after a task is deleted. Writing them as plain
