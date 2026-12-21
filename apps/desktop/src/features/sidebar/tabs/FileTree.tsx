@@ -720,13 +720,13 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
         <HStack gap={1} vAlign="center">
           <StackItem size="fill">
             <TextInput
-              label="Search files"
+              label="Search"
               isLabelHidden
               size="sm"
               width="100%"
               value={query}
               onChange={setQuery}
-              placeholder="Search files"
+              placeholder="Search"
               startIcon={Search}
             />
           </StackItem>
