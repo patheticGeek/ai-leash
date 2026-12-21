@@ -77,8 +77,10 @@ progress column's header, to add a task. A task has:
 - an optional **epic**;
 - optionally, **model**, **thinking level** and **permission** overrides
   for its chat. Anything left at **Settings default** uses Settings >
-  Chat > Task chat. The model picker lists enabled providers and their
-  available models; choosing one also chooses its provider for this task.
+  Chat > Task chat. The model picker lists **Settings default** (with a
+  note saying what Settings picks) and the enabled providers on the left,
+  the browsed provider's models on the right; choosing a model also
+  chooses its provider for this task.
 
 Each task also gets a short number, such as **Task 12**, that stays with it.
 Numbers aren't reused, even after a task is deleted. Writing them as plain
@@ -404,8 +406,12 @@ assistant message from `load_conversation_history` (its own
 
 `AgentFields.tsx` renders start-time agent pickers as a `MetadataList` of
 label-less ghost `Selector`s. In the task window, its model, thinking and
-permission overrides appear in three columns; **Settings default** uses
-the task-chat values from Settings. `AgentSummary` is the read-only
+permission overrides are the composer's three pickers in the same
+`MetadataList` rows as the read-only `AgentSummary` and the Checkout:
+each at its content width, pulled back by the ghost button's padding so
+its icon lines up with the other rows' values, in a shrinkable grid track
+so a long model name truncates; **Settings default** uses the task-chat
+values from Settings. `AgentSummary` is the read-only
 version a started task shows. Board settings only cover parallel tasks
 in a shared checkout. The finish confirm (`useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.

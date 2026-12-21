@@ -3,9 +3,11 @@ import {
   MetadataListItem,
 } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import {
   Cpu,
   Lightbulb,
@@ -30,11 +32,27 @@ import type {
 import { isPermissionMode } from "../../store";
 import EffortPickerPopover from "../chat/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
+  type PickerDefault,
   type PickerOption,
 } from "../chat/components/popovers/ModelPickerPopover";
 import PermissionModePopover from "../chat/components/popovers/PermissionModePopover";
 import { PERMISSION_LEVEL_OPTIONS } from "../chat/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../chat/hooks/useChatSession";
+
+const styles = stylex.create({
+  // A picker at its content width, pulled back by a ghost button's inline
+  // padding (Astryx Button: `--spacing-3`) so its icon lines up with the
+  // values in the rows around it. A grid track that sizes to the content
+  // but may shrink: the model picker's popover wraps its trigger in an
+  // element that can't be styled, and only a stretched grid item makes it
+  // fit the rail, so a long model name truncates instead of running out.
+  picker: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, max-content)",
+    minWidth: 0,
+    marginInlineStart: `calc(-1 * ${spacingVars["--spacing-3"]})`,
+  },
+});
 
 // Stands for "unset: fall back to `inheritLabel`" as a real option, so the
 // fallback shows by name instead of as an empty placeholder.
@@ -105,6 +123,7 @@ export default function AgentFields(props: AgentFieldsProps) {
   const modelsByBackend = useBackendModels();
   const catalog = useAcpAgentCatalog();
   const taskChatBackendId = usePreference("taskChatDefaultBackend");
+  const taskChatModel = usePreference("taskChatDefaultModel");
   const defaultBackendId = useDefaultBackendId();
   const [modelOpen, setModelOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
@@ -154,12 +173,6 @@ export default function AgentFields(props: AgentFieldsProps) {
   };
 
   const taskModelOptions: PickerOption[] = [
-    {
-      key: SETTINGS_DEFAULT,
-      label: "Settings default",
-      subtitle: "Uses Settings > Chat > Task chat",
-      section: "Default",
-    },
     ...backends.filter(isUsable).flatMap((b) => {
       const models =
         b.kind === "acp"
@@ -191,7 +204,24 @@ export default function AgentFields(props: AgentFieldsProps) {
     : value.model
       ? optionKey(taskDefaultBackendId, value.model)
       : SETTINGS_DEFAULT;
+  // What Settings > Chat > Task chat resolves to, for the picker's
+  // Settings default row.
+  const settingsModel = taskChatModel
+    ? (taskModelOptions.find(
+        (o) => o.key === optionKey(taskDefaultBackendId, taskChatModel),
+      )?.label ?? taskChatModel)
+    : null;
+  const settingsAgent =
+    backends.find((b) => b.id === taskDefaultBackendId)?.label ?? "the agent";
+  const settingsDefault: PickerDefault = {
+    key: SETTINGS_DEFAULT,
+    label: "Settings default",
+    description: configuredBackend
+      ? `Uses Settings > Chat > Task chat: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`
+      : `Settings > Chat > Task chat sets no agent, so tasks use the default agent: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`,
+  };
   const taskModelLabel =
+    (taskModelKey === SETTINGS_DEFAULT ? "Settings default" : undefined) ??
     taskModelOptions.find((o) => o.key === taskModelKey)?.label ??
     value.model ??
     backends.find((b) => b.id === value.modelBackendId)?.label ??
@@ -205,6 +235,7 @@ export default function AgentFields(props: AgentFieldsProps) {
         <ModelPickerPopover
           key="Model"
           options={taskModelOptions}
+          defaultOption={settingsDefault}
           activeKey={taskModelKey}
           triggerLabel={taskModelLabel}
           open={modelOpen}
@@ -383,17 +414,19 @@ export default function AgentFields(props: AgentFieldsProps) {
           ))}
         </MetadataList>
       )}
+      {/* The same label | value rows as the started task's `AgentSummary`
+          and the rail's Checkout. The pickers are the composer's ghost
+          buttons: each sized to its content (not stretched, which centred
+          some and not others), pulled back by the button's own padding so
+          its icon lines up with the other rows' values. */}
       {mode === "task" && (
-        <VStack gap={2} width="100%">
+        <MetadataList>
           {fields.map(([label, control]) => (
-            <VStack key={label} gap={1} width="100%">
-              <Text type="supporting" color="secondary">
-                {label}
-              </Text>
-              {control}
-            </VStack>
+            <MetadataListItem key={label} label={label}>
+              <HStack xstyle={styles.picker}>{control}</HStack>
+            </MetadataListItem>
           ))}
-        </VStack>
+        </MetadataList>
       )}
     </>
   );

@@ -242,10 +242,17 @@ function SpendCard() {
           {[...summary.units, TURNS].map((unit) => (
             <Card key={unit} padding={3}>
               <VStack gap={0.5}>
-                <Text type="supporting" color="secondary">
+                {/* One line each; a tile too narrow truncates (with a
+                    tooltip) rather than wrapping the figure. */}
+                <Text type="supporting" color="secondary" maxLines={1}>
                   {unitName(unit)}
                 </Text>
-                <Text size="xl" weight="medium" xstyle={styles.tileValue}>
+                <Text
+                  size="xl"
+                  weight="medium"
+                  maxLines={1}
+                  xstyle={styles.tileValue}
+                >
                   {unit === TURNS
                     ? summary.turns.toLocaleString()
                     : unitValue(unit, summary.totals[unit])}

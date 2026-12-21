@@ -105,7 +105,8 @@ export function SettingsRow({
                   <Text type="label" color={titleColor}>
                     {title}
                   </Text>
-                  {titleAccessory}
+                  {/* A long title wraps; the badge after it keeps its width. */}
+                  <StackItem>{titleAccessory}</StackItem>
                 </HStack>
               )}
               {description != null && (

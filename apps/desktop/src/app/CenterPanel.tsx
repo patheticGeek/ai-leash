@@ -64,7 +64,7 @@ function NoProjectState() {
           conversation that stays with the project. Or start a chat with no
           project, for a general question.
         </Text>
-        <HStack gap={2} paddingBlock={3} hAlign="center">
+        <HStack gap={2} paddingBlock={3} hAlign="center" wrap="wrap">
           <Button
             variant="primary"
             label="Open a project folder"

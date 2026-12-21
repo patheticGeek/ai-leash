@@ -20,7 +20,7 @@ import {
   MetadataListItem,
 } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
@@ -54,6 +54,7 @@ const styles = stylex.create({
   // The form wraps the dialog's whole Layout so Enter / Ctrl+Enter submit
   // from any field; it has to fill the dialog like the Layout would.
   form: { flex: 1, minHeight: 0, height: "100%" },
+  copyableValue: { overflowWrap: "anywhere" },
 });
 
 export function TaskModalFrame({
@@ -280,16 +281,22 @@ export function TaskFieldRow({
 function Copyable({ text, children }: { text: string; children: ReactNode }) {
   const { copy, copied } = useCopyToClipboard();
   return (
+    // A long value (a branch name has no spaces) breaks anywhere inside the
+    // rail rather than running past it; the copy button keeps its place.
     <HStack gap={1} vAlign="center">
-      {children}
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label={copied ? "Copied" : `Copy ${text}`}
-        tooltip={copied ? "Copied" : "Copy"}
-        icon={<Icon icon={copied ? Check : Copy} size="sm" />}
-        onClick={() => void copy(text)}
-      />
+      <StackItem size="fill" xstyle={styles.copyableValue}>
+        {children}
+      </StackItem>
+      <StackItem>
+        <IconButton
+          variant="ghost"
+          size="sm"
+          label={copied ? "Copied" : `Copy ${text}`}
+          tooltip={copied ? "Copied" : "Copy"}
+          icon={<Icon icon={copied ? Check : Copy} size="sm" />}
+          onClick={() => void copy(text)}
+        />
+      </StackItem>
     </HStack>
   );
 }

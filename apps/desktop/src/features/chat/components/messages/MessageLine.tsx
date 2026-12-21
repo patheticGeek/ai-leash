@@ -4,6 +4,7 @@ import { useClickableContainer } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
+import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -136,7 +137,9 @@ export default function MessageLine({
           {label}
         </Text>
         {sender}
-        {tag}
+        {/* The sender's name gives way; the tag ("Not sent", "Failed") is
+            never cut. */}
+        {tag && <StackItem>{tag}</StackItem>}
         {actions}
       </HStack>
       {isOpen && (

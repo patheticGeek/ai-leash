@@ -16,6 +16,7 @@ import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { MessageSquare, Play } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
+import MetaText from "@/ui/MetaText";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
 import { useGenerating } from "../../lib/generatingQuery";
 import { taskLabel } from "../../lib/taskLabel";
@@ -58,11 +59,7 @@ const styles = stylex.create({
 });
 
 function Elapsed({ startedAtMs }: { startedAtMs: number }) {
-  return (
-    <Text type="supporting" color="secondary" hasTabularNumbers>
-      {useElapsed(startedAtMs)}
-    </Text>
-  );
+  return <MetaText color="secondary">{useElapsed(startedAtMs)}</MetaText>;
 }
 
 export interface TaskCardHandlers {
@@ -160,10 +157,10 @@ export const TaskCardBody = memo(function TaskCardBody({
     <VStack gap={2}>
       <HStack hAlign="between" vAlign="center">
         <HStack gap={2} vAlign="center">
-          <Text type="supporting" color="secondary" hasTabularNumbers>
+          <MetaText color="secondary">
             {taskLabel(task.number)}
             {task.effort ? ` · ${task.effort.toUpperCase()}` : ""}
-          </Text>
+          </MetaText>
           <PriorityBadge priority={task.priority} />
         </HStack>
         {!isLive && <MenuTrigger />}
@@ -199,8 +196,12 @@ export const TaskCardBody = memo(function TaskCardBody({
         {task.title}
       </Text>
       <HStack hAlign="between" vAlign="center" gap={2}>
+        {/* A long epic's token shrinks and truncates; the action keeps its
+            width, so its timer stays on one line and Start isn't cut. */}
         {showEpic && epic ? <EpicToken epic={epic} /> : <StackItem />}
-        <CardAction task={task} handlers={handlers} isLive={isLive} />
+        <StackItem>
+          <CardAction task={task} handlers={handlers} isLive={isLive} />
+        </StackItem>
       </HStack>
     </VStack>
   );

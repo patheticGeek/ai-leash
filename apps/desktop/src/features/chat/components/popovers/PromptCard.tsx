@@ -4,6 +4,7 @@ import { useAnnounce } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Kbd } from "@astryxdesign/core/Kbd";
+import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -16,6 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
+import MetaText from "@/ui/MetaText";
 import { formatDuration } from "../../../../lib/format";
 import {
   isTextEntryTarget,
@@ -38,6 +40,7 @@ const styles = stylex.create({
     outlineStyle: "none",
   },
   heading: { color: colorVars["--color-text-warning"] },
+  headerEnd: { flexShrink: 0 },
   // A `Kbd` inside a `Button` (`endContent`). Kbd paints its own light text
   // on a light-tinted key, which vanishes on a `primary` button's light
   // fill; this re-points its tokens at the button's own foreground, dimmed,
@@ -212,18 +215,22 @@ export default function PromptCard({
     >
       <VStack gap={2}>
         <HStack gap={2} align="center" justify="between">
-          <HStack gap={2} align="center">
-            <Icon icon={icon} size="xsm" color="warning" />
-            <Text size="sm" maxLines={1} xstyle={styles.heading}>
-              {heading}
-            </Text>
-            {detail && (
-              <Text size="sm" color="secondary" maxLines={1}>
-                {detail}
+          {/* The heading and detail give way (truncate); the queue and the
+              waiting time keep their width on one line. */}
+          <StackItem size="fill">
+            <HStack gap={2} align="center">
+              <Icon icon={icon} size="xsm" color="warning" />
+              <Text size="sm" maxLines={1} xstyle={styles.heading}>
+                {heading}
               </Text>
-            )}
-          </HStack>
-          <HStack gap={1} align="center">
+              {detail && (
+                <Text size="sm" color="secondary" maxLines={1}>
+                  {detail}
+                </Text>
+              )}
+            </HStack>
+          </StackItem>
+          <HStack gap={1} align="center" xstyle={styles.headerEnd}>
             {queue && queue.count > 1 && (
               <>
                 <IconButton
@@ -234,9 +241,9 @@ export default function PromptCard({
                   icon={<ChevronLeft size={14} />}
                   onClick={() => queue.onStep(-1)}
                 />
-                <Text size="xsm" color="secondary" hasTabularNumbers>
+                <MetaText type="body" size="xsm" color="secondary">
                   {`${queue.index + 1} of ${queue.count}`}
-                </Text>
+                </MetaText>
                 <IconButton
                   variant="ghost"
                   size="sm"
@@ -248,9 +255,9 @@ export default function PromptCard({
               </>
             )}
             {waited && (
-              <Text size="xsm" color="secondary" hasTabularNumbers>
+              <MetaText type="body" size="xsm" color="secondary">
                 {waited}
-              </Text>
+              </MetaText>
             )}
             {headerEnd}
           </HStack>

@@ -68,10 +68,31 @@ Ordered: when two conflict, the earlier one wins.
   width (`features/board/boardFit.ts`): when it runs short, fold the icon
   tools into one ⋯ `MoreMenu`, then drop labels; never wrap onto a second
   line.
+- **Rows that mix long and short text** (a title, name, path or branch
+  beside a time, count, figure, tag or button) never break the short part.
+  - Short metadata — a duration ("1h 24m"), time, "2 of 5", "12 files", a
+    figure — is `MetaText` (`ui/MetaText.tsx`): one line at its own width,
+    never wrapping at its space or shrinking. A plain `Text` in a flex row
+    shrinks along with a long neighbour and then wraps ("1h" over "24m").
+  - Buttons, tags and tokens that must stay whole sit in a static
+    `<StackItem>` (it never shrinks), or take `flexShrink: 0`; otherwise
+    Astryx cuts their label ("Open ch…").
+  - The long text is what gives way: `maxLines={1}` (it truncates with a
+    tooltip) plus `minWidth: 0`, or it sits in a `StackItem size="fill"`.
+    A nested `HStack` holding it needs that too: an `HStack` never sets
+    `minWidth: 0`, so without it the title never truncates.
+  - Text with no spaces (a branch, a path) that's shown in full gets
+    `overflowWrap: "anywhere"` in a box with `minWidth: 0`, or it runs past
+    its container.
+  - A row of buttons that can run out of width wraps (`wrap="wrap"`)
+    rather than cutting them.
 - A task's saved chat overrides are stacked in its details rail:
   Model, Thinking and Permission. **Settings default** inherits
   Settings > Chat > Task chat; the model picker groups choices by provider,
-  just like the chat and Settings pickers.
+  just like the chat and Settings pickers. They're label | value rows
+  (`MetadataList`), as once the task has started and as its Checkout: each
+  picker at its content width, its icon lined up with the other rows'
+  values, a long model name truncating.
 
 ### Colour
 
@@ -587,6 +608,9 @@ gives the file the whole tab and floats its few controls over it:
 3. Check alignment against neighbours — icon columns, text baselines,
    badge edges, underline on the divider.
 4. Empty, loading, error and keyboard paths exist.
+   Try it narrow, with a long title, path or branch: short metadata stays
+   on one line and buttons stay whole (see **Rows that mix long and short
+   text** under Layout).
 5. `pnpm typecheck`, `pnpm exec biome check <files>`, `pnpm test`, **and**
    `pnpm --filter @ai-leash/desktop build` — StyleX errors (e.g. importing
    a non-`.stylex.ts` constant into `stylex.create`) only show up in a real

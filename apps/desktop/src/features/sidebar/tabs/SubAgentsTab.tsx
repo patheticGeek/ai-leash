@@ -13,6 +13,7 @@ import { type SubAgentTask, useSubAgentsQuery } from "@/data/subAgents";
 import { useOwnerUsage } from "@/data/usage";
 import { spendFigures } from "@/features/chat/usageFigures";
 import { formatClockTime, formatDuration, formatTime } from "@/lib/format";
+import MetaText from "@/ui/MetaText";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 import {
@@ -22,7 +23,7 @@ import {
 } from "./PanelListState";
 
 // The title gives way to the time beside it: it shrinks and truncates,
-// the time keeps its width.
+// the time (`MetaText`) keeps its width and stays on one line.
 const styles = stylex.create({
   title: { minWidth: 0, flexShrink: 1 },
 });
@@ -144,9 +145,7 @@ function SubAgentsContent() {
                 <Text maxLines={1} xstyle={styles.title}>
                   {task.description}
                 </Text>
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {duration}
-                </Text>
+                <MetaText color="secondary">{duration}</MetaText>
               </HStack>
             }
             description={[

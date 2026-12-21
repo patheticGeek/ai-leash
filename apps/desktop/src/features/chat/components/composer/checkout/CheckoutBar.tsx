@@ -1,10 +1,24 @@
 import { HStack } from "@astryxdesign/core/HStack";
+import { StackItem } from "@astryxdesign/core/Stack";
+import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useState } from "react";
 import { api, type GitWorktree } from "@/lib/tauriApi";
 import { useCurrentGitBranch } from "@/lib/useCurrentGitBranch";
 import BranchPicker from "./BranchPicker";
 import WorktreePicker from "./WorktreePicker";
 import { worktreeLabel } from "./worktreeLabel";
+
+const styles = stylex.create({
+  // Shrinks (to its trigger's truncated name) but never grows. The
+  // popover's anchor wrapper around the trigger is sized to the whole
+  // button and can't be styled; a one-column grid with a `minmax(0, 1fr)`
+  // track stretches it to this box instead, so the name truncates.
+  picker: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    flexShrink: 1,
+  },
+});
 
 export interface CheckoutBarProps {
   projectRoot: string;
@@ -105,24 +119,31 @@ export default function CheckoutBar({
       gap={3}
       paddingInline={1}
     >
-      <WorktreePicker
-        worktrees={worktrees}
-        activePath={cwd}
-        projectRoot={projectRoot}
-        label={active ? worktreeLabel(active) : "primary"}
-        editable={editable}
-        onRefresh={refreshWorktrees}
-        onSelect={selectWorktree}
-        onCreate={createWorktree}
-        onDelete={deleteWorktree}
-      />
-      <BranchPicker
-        cwd={cwd}
-        branch={branch}
-        onSelect={selectBranch}
-        onCreate={createBranch}
-        onDelete={(name, force) => api.deleteGitBranch(cwd, name, force)}
-      />
+      {/* Each picker's popover wraps its trigger in an element that can't
+          shrink, so in a narrow pane the names never truncated and the
+          branch ran past the edge. These let them give way. */}
+      <StackItem xstyle={styles.picker}>
+        <WorktreePicker
+          worktrees={worktrees}
+          activePath={cwd}
+          projectRoot={projectRoot}
+          label={active ? worktreeLabel(active) : "primary"}
+          editable={editable}
+          onRefresh={refreshWorktrees}
+          onSelect={selectWorktree}
+          onCreate={createWorktree}
+          onDelete={deleteWorktree}
+        />
+      </StackItem>
+      <StackItem xstyle={styles.picker}>
+        <BranchPicker
+          cwd={cwd}
+          branch={branch}
+          onSelect={selectBranch}
+          onCreate={createBranch}
+          onDelete={(name, force) => api.deleteGitBranch(cwd, name, force)}
+        />
+      </StackItem>
     </HStack>
   );
 }

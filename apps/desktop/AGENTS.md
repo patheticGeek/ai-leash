@@ -136,6 +136,9 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   indicator: Astryx has only the bar and the indeterminate `Spinner`),
   `MeterBar` (a thin determinate bar, the sidebar's quota cards: Astryx's
   `ProgressBar` has a fixed 8px track `xstyle` can't reach),
+  `MetaText` (short metadata beside variable text, such as a duration,
+  count or figure, kept on one line at its own width: a plain Astryx
+  `Text` shrinks and wraps in a flex row),
   `UiBlock` (the ```` ```ui ```` rich-reply
   renderer, spec in `lib/uiSpec.ts`), `HtmlPreview` (the sandboxed
   frame for agent-written HTML), the file viewers `ImageView`,
