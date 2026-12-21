@@ -27,6 +27,7 @@ import {
   closestCorners,
   DndContext,
   type DragEndEvent,
+  type DragMoveEvent,
   DragOverlay,
   type DragStartEvent,
   PointerSensor,
@@ -71,10 +72,17 @@ import {
   useBoard,
 } from "../../data/board";
 import { useHasOpened } from "../../hooks/useHasOpened";
+import {
+  dragPointer,
+  endChatDrag,
+  moveChatDrag,
+  startChatDrag,
+} from "../../lib/chatDrop";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { api, type Epic, type Task, type TaskStatus } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
+import { useReferenceChat } from "../chat/hooks/useReferenceChat";
 import BoardSettingsDialog from "./BoardSettingsDialog";
 import { useBoardFit } from "./boardFit";
 import EpicsDialog from "./EpicsDialog";
@@ -532,6 +540,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     message: string;
   } | null>(null);
   const openConversation = useAppStore((s) => s.openConversation);
+  const referenceChat = useReferenceChat();
   const { finish, dialog: finishDialog } = useFinishTask();
   const board = useBoard(projectRoot, includeOlderDone);
   // No branch: not a git repository (or a detached HEAD), so tasks share the
@@ -634,14 +643,34 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     );
   }
 
+  // A card with a chat can also be dropped on a chat's composer, in either
+  // area, to reference its chat there (`@chat:<handle>`, `lib/chatDrop.ts`):
+  // the composer sits outside this `DndContext`, so the pointer is checked
+  // against it on every move, and a drop on it leaves the card where it was.
   function onDragStart({ active }: DragStartEvent) {
-    setDragging(tasks.find((t) => t.id === active.id) ?? null);
+    const task = tasks.find((t) => t.id === active.id) ?? null;
+    setDragging(task);
+    if (task?.conversationId) startChatDrag(task.conversationId);
+  }
+
+  function onDragMove(e: DragMoveEvent) {
+    if (!dragging?.conversationId) return;
+    const p = dragPointer(e);
+    if (p) moveChatDrag(p.x, p.y);
+  }
+
+  function onDragCancel() {
+    setDragging(null);
+    endChatDrag();
   }
 
   // Works out the target column and the card to land before, then moves
   // (and re-epics, when dropped into another swimlane).
-  function onDragEnd({ active, over }: DragEndEvent) {
+  function onDragEnd(e: DragEndEvent) {
+    const { active, over } = e;
     setDragging(null);
+    const p = dragPointer(e);
+    if (endChatDrag(p?.x, p?.y)) return;
     const task = tasks.find((t) => t.id === active.id);
     const data = over?.data.current as
       | { type: "column" | "task"; lane: string; status: TaskStatus }
@@ -692,9 +721,12 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
       onOpenChat: (task) => {
         if (task.conversationId) void openConversation(task.conversationId);
       },
+      onReferenceChat: (task) => {
+        if (task.conversationId) referenceChat(task.conversationId);
+      },
       onMove: (task, status) => moveRef.current(task, status, null),
     }),
-    [openConversation],
+    [openConversation, referenceChat],
   );
 
   const newTask = () =>
@@ -1029,8 +1061,9 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                   sensors={sensors}
                   collisionDetection={closestCorners}
                   onDragStart={onDragStart}
+                  onDragMove={onDragMove}
                   onDragEnd={onDragEnd}
-                  onDragCancel={() => setDragging(null)}
+                  onDragCancel={onDragCancel}
                 >
                   {groupByEpic && lanes.length > 0 ? swimlanes : columns}
                   <DragOverlay dropAnimation={null}>

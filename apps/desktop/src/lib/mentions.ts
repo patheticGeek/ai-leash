@@ -111,6 +111,40 @@ export function requestMention(path: string) {
 // What a file-tree row puts on a drag, read by the composer on drop.
 export const MENTION_DRAG_TYPE = "application/x-ai-leash-path";
 
+// What a dragged chat carries (a sidebar row's HTML5 drag): its full
+// conversation id. Tabs and board cards drag with dnd-kit instead and reach
+// the composer through `lib/chatDrop.ts`, which also handles this one.
+export const CHAT_DRAG_TYPE = "application/x-ai-leash-chat";
+
+// Must match `messaging::HANDLE_LEN` in Rust (`board/messaging.rs`).
+const CHAT_HANDLE_LEN = 8;
+
+// A chat's handle: the start of its id, as `messaging::handle` cuts it (by
+// characters), which `list_chats` shows and `read_chat`/`send_message` take.
+export function chatHandle(conversationId: string): string {
+  return Array.from(conversationId).slice(0, CHAT_HANDLE_LEN).join("");
+}
+
+// How a referenced chat is written into a message: `@chat:<handle>`, which
+// the backend resolves on send (Task 152).
+export function chatMentionToken(conversationId: string): string {
+  return `@chat:${chatHandle(conversationId)}`;
+}
+
+// Chat tokens put in a composer this session (dropped or from "Reference in
+// chat"), by the path `mentionSpans` reads them as (`chat:<handle>`), so
+// Backspace takes one out whole like a picked file. Kept apart from the
+// picked paths: they aren't files, so no file chip for them.
+const pickedChats = new Set<string>();
+
+export function rememberChatMention(conversationId: string) {
+  pickedChats.add(chatMentionToken(conversationId).slice(1));
+}
+
+export function isPickedChatMention(path: string): boolean {
+  return pickedChats.has(path);
+}
+
 // One `@path` / `@path:12` / `@path:12-18` token in a sent message that
 // names one of its attached `mentions`; `startLine`/`endLine` are its
 // lines, when it had them.

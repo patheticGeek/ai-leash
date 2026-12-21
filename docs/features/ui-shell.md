@@ -282,6 +282,13 @@ pointer looks like the tab itself (its icon and title), lifted off the
 strip; the strip's scroll arrows hide so they don't read as part of the
 preview.
 
+A chat tab (the **Agent** tab, **Project chat**, a side chat or a
+sub-agent's conversation) can also be dropped on a chat's message box to
+[reference it there](./agent-chat.md#reference-a-chat), which leaves the tab
+where it was. So that the box you're aiming for stays put, a chat tab dragged
+into the other area moves there when you drop it, not as soon as it crosses
+over.
+
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent conversation keeps streaming.
 

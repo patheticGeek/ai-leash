@@ -19,6 +19,7 @@ import {
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
 import {
+  AtSign,
   ClipboardList,
   Pencil,
   Play,
@@ -30,6 +31,7 @@ import {
 import { type ReactNode, useRef, useState, type WheelEvent } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
+import { useReferenceChat } from "@/features/chat/hooks/useReferenceChat";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
 import {
@@ -44,6 +46,7 @@ import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { bgTerminalState } from "../sidebar/tabs/bgTerminalState";
 import TopBand from "./TopBand";
+import { tabChatId } from "./tabChat";
 import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
 import { useSortableTab } from "./useTabDnd";
 
@@ -214,6 +217,9 @@ function StripTab({
   const { isDragging, ref: sortableRef, ...sortable } = useSortableTab(tab.id);
   const setRenamingTabId = useAppStore((s) => s.setRenamingTabId);
   const renameTab = useAppStore((s) => s.renameTab);
+  // A chat tab's chat, for its "Reference in chat".
+  const chatId = useAppStore((s) => tabChatId(tab, s.activeSessionId, isBoard));
+  const referenceChat = useReferenceChat();
   const title = tabTitle(tab, isBoard);
   // A side chat's own turn (its session isn't the strip's).
   const sideRunning = useGenerating(
@@ -318,6 +324,28 @@ function StripTab({
   ) : (
     strip
   );
+  // A chat tab's menu has "Reference in chat" (its `@chat:` token into the
+  // message box used last, `useReferenceChat`), the menu path beside
+  // dragging it onto a composer.
+  if (chatId) {
+    return (
+      <ContextMenu
+        label={`${title} actions`}
+        menuWidth="auto"
+        triggerAs="span"
+        triggerXstyle={styles.menuTrigger}
+        items={[
+          {
+            label: "Reference in chat",
+            icon: <AtSign size={14} />,
+            onClick: () => referenceChat(chatId),
+          },
+        ]}
+      >
+        {withTooltip}
+      </ContextMenu>
+    );
+  }
   if (!isTerminal) return withTooltip;
   return (
     <ContextMenu

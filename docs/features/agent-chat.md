@@ -1647,8 +1647,28 @@ truncating.
 
 ## Reference a chat
 
-Write `@chat:` and a chat's handle (the first 8 characters of its id, as
-`list_chats` shows it) to point the agent at another chat:
+To point the agent at another chat, drag the chat onto any chat's message
+box: the main chat, a task chat, a project chat or a side chat, with or
+without a project. It's written in at the caret as `@chat:<handle> `, the
+chat's handle being the first 8 characters of its id (the one `list_chats`
+shows and `read_chat` and `send_message` take). **Backspace** right after it
+removes the whole token, like a picked file. You can drag:
+
+- **A sidebar row**: any chat, task chat or projectless chat, from any
+  project, and a project's Overview row (its project chat).
+- **A chat tab**: the Agent tab, the Project chat tab, a side chat or a
+  sub-agent's transcript tab.
+- **A board task card** that has a chat.
+
+While a chat is over a message box, the box shows a **Drop to reference this
+chat** target in its drawer. Over the dragged chat's own box it says **A chat
+can't reference itself** instead, and dropping there does nothing. The same is
+on each source's menu as **Reference in chat** (a sidebar row's ⋯ or
+right-click menu, the flat layout's project row, a chat tab's right-click
+menu, a task card's ⋯): it goes into the message box you used last that isn't
+the chat's own, or says to open another chat when there's none.
+
+You can also type the token yourself, `@chat:` and a chat's handle:
 `compare this with @chat:1a2b3c4d`. The chat can be in any project, or in
 none. As with `@path`, the token starts at the beginning of the message or
 after a space (`mail@chat:…` isn't one), and punctuation after it is
@@ -1706,6 +1726,28 @@ summary line that starts with `<ai-leash-` is indented by a space, so a
 reply quoting a trailer can't be taken for one. The code is
 `apps/desktop/src-tauri/src/board/chat_refs.rs`, which shares
 `read_chat`'s header (`board/read_chat.rs`).
+
+Dragging works like this: every mounted composer registers its dock as a drop target in
+`apps/desktop/src/lib/chatDrop.ts` (`useChatDropTarget`), and each drag reports
+its pointer there:
+
+- A sidebar row is an HTML5 drag carrying `CHAT_DRAG_TYPE`
+  (`application/x-ai-leash-chat`, the full conversation id) and the token as
+  `text/plain` (`chatDragSource`). Window `dragover`/`drop` listeners, added
+  for that drag only, find the composer under the pointer, so the drop lands
+  there rather than as the textarea's own text drop.
+- Tabs and task cards drag with dnd-kit, and the board has a `DndContext` of
+  its own that the composers aren't in, so the composer is not a dnd-kit
+  droppable. `TabDndProvider` and `BoardView` call `moveChatDrag`/`endChatDrag`
+  from `onDragMove`/`onDragEnd` with the pointer; a drop on a composer skips the
+  tab's or card's own move. A chat tab dragged into the other area moves
+  there on drop instead of as soon as it crosses over, as other tabs do:
+  moving it at once would make it that area's selected tab and put its own
+  composer under the pointer.
+
+The token comes from `chatMentionToken` in `apps/desktop/src/lib/mentions.ts`
+(its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s
+`insertChat` writes it in.
 
 ## Attach images and files
 
