@@ -18,9 +18,11 @@ export function formatQuote(text: string): string {
 }
 
 // `value` with the quote of `text` replacing `start`..`end` (the caret or
-// the selection in the box), plus where the caret goes: just after it.
-// Text before the caret that doesn't end in a newline gets one first, so
-// the quote starts on its own line.
+// the selection in the box), plus where the caret goes: at the start of the
+// paragraph after it. Wherever it lands, the quote is its own paragraph: one
+// empty line before it (none at the very start of the box) and one after,
+// counting the newlines already there, so a caret in the middle of a line
+// splits it around the quote and an existing blank line isn't doubled.
 export function insertQuote(
   value: string,
   start: number,
@@ -28,10 +30,20 @@ export function insertQuote(
   text: string,
 ): { value: string; caret: number } {
   const before = value.slice(0, start);
-  const lead = before !== "" && !before.endsWith("\n") ? "\n" : "";
-  const inserted = `${lead}${formatQuote(text)}`;
+  const after = value.slice(end);
+  const lead =
+    before === "" || before.endsWith("\n\n")
+      ? ""
+      : before.endsWith("\n")
+        ? "\n"
+        : "\n\n";
+  // `formatQuote` ends in "\n\n"; drop as many of those as `after` already
+  // starts with, so there's exactly one empty line between them.
+  const quote = formatQuote(text);
+  const existing = /^\n{0,2}/.exec(after)?.[0].length ?? 0;
+  const inserted = `${lead}${quote.slice(0, quote.length - existing)}`;
   return {
-    value: `${before}${inserted}${value.slice(end)}`,
-    caret: before.length + inserted.length,
+    value: `${before}${inserted}${after}`,
+    caret: before.length + lead.length + quote.length,
   };
 }
