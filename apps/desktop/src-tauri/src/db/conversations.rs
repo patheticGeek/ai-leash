@@ -86,9 +86,21 @@ fn empty_as_null<S: serde::Serializer>(value: &str, serializer: S) -> Result<S::
 /// `tools::sub_agent_tools`) are hidden, and have their own dedicated Sub
 /// Agents sidebar (`list_sub_agents_for_parent`, scoped to the active
 /// conversation) instead.
+///
+/// A project lists one project chat: the one `ensure_project_chat` opens
+/// (its oldest). A database can hold more (an old race made them), and
+/// listing those would let the sidebar's Overview row, `list_chats` or a
+/// `"project"` link name a project chat other than the one that opens.
 pub fn list_all_conversations(db: &Db) -> Vec<ConversationSummary> {
     let conn = db.reader();
-    query_conversations(&conn, "c.hidden = 0", params![])
+    query_conversations(
+        &conn,
+        "c.hidden = 0 AND (c.role IS NOT 'project' OR c.id = ( \
+             SELECT p.id FROM conversations p \
+             WHERE p.project_id = c.project_id AND p.role = 'project' \
+             ORDER BY p.created_at LIMIT 1))",
+        params![],
+    )
 }
 
 /// One conversation's row, hidden or not.
@@ -817,6 +829,39 @@ mod tests {
             get_acp_agent_session_id(&db, "/other", "claude-code"),
             Some(AgentSessionId::new("agent-sess-2"))
         );
+    }
+
+    #[test]
+    fn list_all_conversations_lists_only_the_project_chat_that_opens() {
+        let db = temp_db();
+        let first = ensure_project_chat(&db, "/proj");
+        let project_id: String = {
+            let conn = db.0.lock().unwrap();
+            let id = conn
+                .query_row(
+                    "SELECT project_id FROM conversations WHERE id = ?1",
+                    params![first],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            // A second project chat, newer, as an old race left some.
+            conn.execute(
+                "INSERT INTO conversations (id, project_root, project_id, title, role, \
+                 created_at, updated_at) \
+                 VALUES ('dup', '/proj', ?1, 'Board', 'project', 9999999999, 9999999999)",
+                params![id],
+            )
+            .unwrap();
+            id
+        };
+        assert!(!project_id.is_empty());
+        assert_eq!(ensure_project_chat(&db, "/proj"), first);
+        let project_chats: Vec<String> = list_all_conversations(&db)
+            .into_iter()
+            .filter(|c| c.role.as_deref() == Some("project"))
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(project_chats, vec![first]);
     }
 
     #[test]
