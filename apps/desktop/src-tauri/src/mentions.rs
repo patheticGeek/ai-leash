@@ -7,7 +7,9 @@
 //!
 //! Either way the stored message ends in a trailer (`MENTIONS_OPEN`) naming
 //! the mentioned paths, which the transcript strips and shows as chips
-//! (`src/lib/mentions.ts`) and `title_from_message` ignores.
+//! (`src/lib/mentions.ts`) and `title_from_message` ignores. `@chat:`
+//! references (`crate::board::chat_refs`) work the same way, with a trailer
+//! of their own that `strip_trailer` strips too.
 
 use crate::commands::IGNORED_NAMES;
 use crate::file_context::{self, rel_string, Budget, FileContext};
@@ -204,11 +206,14 @@ pub fn with_paths_only(message: &str, mentions: &[FileContext]) -> String {
     format!("{message}{}", trailer(mentions, ""))
 }
 
-/// `content` without its mentions trailer, if it has one.
+/// `content` without its trailers, if it has any: this file mentions one,
+/// and the chat references one before it (`board::chat_refs`).
 pub fn strip_trailer(content: &str) -> &str {
-    content
-        .find(MENTIONS_OPEN)
-        .map_or(content, |i| &content[..i])
+    let end = [MENTIONS_OPEN, crate::board::chat_refs::CHAT_REFS_OPEN]
+        .iter()
+        .filter_map(|open| content.find(open))
+        .min();
+    end.map_or(content, |i| &content[..i])
 }
 
 #[cfg(test)]

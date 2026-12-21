@@ -41,14 +41,17 @@ impl Backend for NativeBackend {
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let state = app.state::<AppState>();
-            // `@path` mentions ride along inside the message (see `mentions`).
-            let content = match crate::commands::get_session_root(&state, session_id) {
-                Ok(root) => crate::mentions::attach_contents(
-                    &message,
-                    &crate::mentions::resolve(&root, &message),
-                ),
-                Err(_) => message,
-            };
+            // `@chat:` references and `@path` mentions ride along inside
+            // the message (see `board::chat_refs` and `mentions`).
+            let from = crate::commands::top_level_session_id(&state, session_id);
+            let refs = crate::board::chat_refs::resolve(&state, &from, &message);
+            let files = crate::commands::get_session_root(&state, session_id)
+                .map(|root| crate::mentions::resolve(&root, &message))
+                .unwrap_or_default();
+            let content = crate::mentions::attach_contents(
+                &crate::board::chat_refs::attach_context(&message, &refs),
+                &files,
+            );
             chat::push_message(
                 &state,
                 session_id,

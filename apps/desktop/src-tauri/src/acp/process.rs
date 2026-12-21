@@ -30,12 +30,14 @@ pub(crate) enum AcpCommand {
     /// `AcpBackend::send` call, which has no one to notify beyond those
     /// events.
     /// The first `Vec` is files attached as context (`crate::file_context`
-    /// — `@path` mentions, say), the second the files the user attached to
-    /// the message (`crate::attachments`); both go as content blocks after
-    /// the text, and are empty for most prompts.
+    /// — `@path` mentions, say), the second the summaries of the chats the
+    /// message references (`crate::board::chat_refs`), the third the files
+    /// the user attached to the message (`crate::attachments`); all go as
+    /// content blocks after the text, and are empty for most prompts.
     Prompt(
         String,
         Vec<crate::file_context::FileContext>,
+        Vec<String>,
         Vec<crate::attachments::Attachment>,
         Option<oneshot::Sender<Result<(), String>>>,
     ),
@@ -72,19 +74,23 @@ pub(super) fn open_background_turn(
         format!("{}\n\n{}", result.header, result.result),
         vec![],
         vec![],
+        vec![],
         None,
     )
 }
 
 /// A prompt's content blocks: the message text, then the chat's context
-/// block if this is the connection's first prompt (`FirstPromptContext`), its
-/// `@path` files (`crate::file_context::acp_blocks`), then the files the
-/// user attached (`super::attachments::prompt_blocks`) — each in the
-/// richest form `caps` allows. The text block is left out when it's empty
-/// and there are files to send instead.
+/// block if this is the connection's first prompt (`FirstPromptContext`), a
+/// text block per `@chat:` reference (`chat_refs`, from
+/// `crate::board::chat_refs`), its `@path` files
+/// (`crate::file_context::acp_blocks`), then the files the user attached
+/// (`super::attachments::prompt_blocks`) — each in the richest form `caps`
+/// allows. The text block is left out when it's empty and there are files
+/// to send instead.
 pub(super) fn prompt_blocks(
     context: Option<String>,
     text: String,
+    chat_refs: &[String],
     files: &[crate::file_context::FileContext],
     attachments: &[crate::attachments::Attachment],
     caps: PromptCaps,
@@ -100,6 +106,11 @@ pub(super) fn prompt_blocks(
     // After the user's text, not before: agents such as Copilot CLI title
     // the chat from the start of the first prompt (`session_info_update`).
     blocks.extend(context.map(|c| ContentBlock::Text(TextContent::new(c))));
+    blocks.extend(
+        chat_refs
+            .iter()
+            .map(|r| ContentBlock::Text(TextContent::new(r.clone()))),
+    );
     blocks.extend(file_blocks);
     blocks
 }
@@ -828,6 +839,7 @@ mod tests {
                     p.to_string(),
                     &[],
                     &[],
+                    &[],
                     PromptCaps {
                         image: true,
                         embedded_context: true,
@@ -873,12 +885,41 @@ mod tests {
             image: true,
             embedded_context: true,
         };
-        let blocks = prompt_blocks(None, String::new(), &[], &[a], caps);
+        let blocks = prompt_blocks(None, String::new(), &[], &[], &[a], caps);
         assert_eq!(blocks.len(), 1);
         assert!(matches!(blocks[0], ContentBlock::Resource(_)));
         // Nothing to send but the (empty) text: it still goes.
-        let blocks = prompt_blocks(None, String::new(), &[], &[], caps);
+        let blocks = prompt_blocks(None, String::new(), &[], &[], &[], caps);
         assert!(matches!(blocks[..], [ContentBlock::Text(_)]));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn chat_references_go_as_text_blocks_after_the_context() {
+        let caps = PromptCaps {
+            image: true,
+            embedded_context: true,
+        };
+        let refs = [
+            "<chat-reference handle=\"a\">…".to_string(),
+            "b".to_string(),
+        ];
+        let blocks = prompt_blocks(
+            Some("context".into()),
+            "see @chat:a and @chat:b".into(),
+            &refs,
+            &[],
+            &[],
+            caps,
+        );
+        assert_eq!(
+            texts(&blocks),
+            vec![
+                "see @chat:a and @chat:b".to_string(),
+                "context".to_string(),
+                refs[0].clone(),
+                refs[1].clone(),
+            ]
+        );
     }
 }

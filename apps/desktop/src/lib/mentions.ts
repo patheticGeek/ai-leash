@@ -6,24 +6,42 @@
 
 // Must match `mentions::MENTIONS_OPEN` in Rust.
 const MENTIONS_OPEN = "\n\n<ai-leash-mentions paths='";
+// Must match `board::chat_refs::CHAT_REFS_OPEN` in Rust: the `@chat:`
+// references' trailer, naming the chats' full ids. It comes before the
+// mentions trailer when a message has both.
+const CHAT_REFS_OPEN = "\n\n<ai-leash-chat-refs ids='";
 
-// A stored user message split into what was typed and the mentioned paths.
-export function splitMentions(content: string): {
-  text: string;
-  mentions: string[];
-} {
-  const at = content.indexOf(MENTIONS_OPEN);
-  if (at < 0) return { text: content, mentions: [] };
-  const rest = content.slice(at + MENTIONS_OPEN.length);
-  const end = rest.indexOf("'>");
-  let mentions: string[] = [];
+// The JSON list of strings right after `open` in `content`, or [] without
+// one.
+function trailerList(content: string, open: string): string[] {
+  const at = content.indexOf(open);
+  if (at < 0) return [];
+  const rest = content.slice(at + open.length);
   try {
-    const parsed: unknown = JSON.parse(rest.slice(0, end));
-    if (Array.isArray(parsed)) mentions = parsed.map(String);
+    const parsed: unknown = JSON.parse(rest.slice(0, rest.indexOf("'>")));
+    if (Array.isArray(parsed)) return parsed.map(String);
   } catch {
     // A malformed trailer still gets hidden; just no chips.
   }
-  return { text: content.slice(0, at), mentions };
+  return [];
+}
+
+// A stored user message split into what was typed, the mentioned paths and
+// the referenced chats' ids.
+export function splitMentions(content: string): {
+  text: string;
+  mentions: string[];
+  chats: string[];
+} {
+  const ats = [MENTIONS_OPEN, CHAT_REFS_OPEN]
+    .map((open) => content.indexOf(open))
+    .filter((at) => at >= 0);
+  if (ats.length === 0) return { text: content, mentions: [], chats: [] };
+  return {
+    text: content.slice(0, Math.min(...ats)),
+    mentions: trailerList(content, MENTIONS_OPEN),
+    chats: trailerList(content, CHAT_REFS_OPEN),
+  };
 }
 
 // How a picked path is written into the message: `@path`, quoted when it

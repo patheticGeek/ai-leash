@@ -75,33 +75,14 @@ fn read(db: &Db, from: &str, chat: &str, page: Page) -> Result<String, String> {
     let messages = db::load_messages(db, chat);
     let handle = messaging::handle(chat);
 
-    let mut out = format!(
-        "Chat `{handle}`: \"{}\"\n",
-        row.title.as_deref().unwrap_or("Untitled")
+    let mut out = header(db, &row, &messages, &viewer_root, page.running, page.now);
+    // How to link it, under the title line; a chat reference's summary
+    // shares `header` but says this once for all its chats.
+    let title_end = out.find('\n').map_or(0, |i| i + 1);
+    out.insert_str(
+        title_end,
+        &format!("Link it in a reply as @chat:{handle} (plain text, shown as a chip).\n"),
     );
-    out.push_str(&format!(
-        "Link it in a reply as @chat:{handle} (plain text, shown as a chip).\n"
-    ));
-    out.push_str(&format!("Kind: {}\n", kind(db, &row, &viewer_root)));
-    out.push_str(&format!(
-        "Project: {}\n",
-        if row.project_root.is_empty() {
-            "none".to_string()
-        } else {
-            format!(
-                "\"{}\" ({})",
-                messaging::project_name(db, &row.project_root),
-                row.project_root
-            )
-        }
-    ));
-    let last = messages
-        .last()
-        .map_or(row.updated_at, |m| m.created_at.max(row.updated_at));
-    out.push_str(&format!("Last activity: {}\n", when(last, page.now)));
-    if page.running {
-        out.push_str("It's working on a turn right now, so the end may still change.\n");
-    }
     out.push_str(&reach(db, from, &row, &viewer_root));
 
     // A sub-agent's user messages are its parent's prompts.
@@ -126,9 +107,56 @@ fn read(db: &Db, from: &str, chat: &str, page: Page) -> Result<String, String> {
     Ok(out)
 }
 
+/// The lines a chat is introduced by, each ending in a newline: its handle
+/// and title, kind (a task's number and status), project and last
+/// activity, and whether it's mid-turn (`running`; `now` is epoch seconds),
+/// as a chat in `viewer_root` sees them. `read_chat`'s output starts with
+/// them, and so does each chat reference (`chat_refs`).
+pub(super) fn header(
+    db: &Db,
+    row: &db::ConversationSummary,
+    messages: &[PersistedMessage],
+    viewer_root: &str,
+    running: bool,
+    now: i64,
+) -> String {
+    let mut out = format!(
+        "Chat `{}`: \"{}\"\n",
+        messaging::handle(&row.id),
+        row.title.as_deref().unwrap_or("Untitled")
+    );
+    out.push_str(&format!("Kind: {}\n", kind(db, row, viewer_root)));
+    out.push_str(&format!(
+        "Project: {}\n",
+        if row.project_root.is_empty() {
+            "none".to_string()
+        } else {
+            format!(
+                "\"{}\" ({})",
+                messaging::project_name(db, &row.project_root),
+                row.project_root
+            )
+        }
+    ));
+    let last = messages
+        .last()
+        .map_or(row.updated_at, |m| m.created_at.max(row.updated_at));
+    out.push_str(&format!("Last activity: {}\n", when(last, now)));
+    if running {
+        out.push_str("It's working on a turn right now, so the end may still change.\n");
+    }
+    out
+}
+
 /// The header's last line: how `from` (in `viewer_root`) messages `row`.
 /// A sub-agent only takes messages from its parent, by `message_sub_agent`.
-fn reach(db: &Db, from: &str, row: &db::ConversationSummary, viewer_root: &str) -> String {
+/// A chat reference ends with it for a sub-agent too (`chat_refs`).
+pub(super) fn reach(
+    db: &Db,
+    from: &str,
+    row: &db::ConversationSummary,
+    viewer_root: &str,
+) -> String {
     match db::sub_agent_parent(db, &row.id) {
         Some(parent) if parent == from => format!(
             "You spawned it: continue it with message_sub_agent (sub_session_id \"{}\").\n",

@@ -1645,6 +1645,68 @@ palette's. A file row shows the file's tab icon (`features/tabs/fileIcon.ts`:
 code or text; a folder for a directory), its name, then its folder muted and
 truncating.
 
+## Reference a chat
+
+Write `@chat:` and a chat's handle (the first 8 characters of its id, as
+`list_chats` shows it) to point the agent at another chat:
+`compare this with @chat:1a2b3c4d`. The chat can be in any project, or in
+none. As with `@path`, the token starts at the beginning of the message or
+after a space (`mail@chat:…` isn't one), and punctuation after it is
+ignored (`@chat:1a2b3c4d.`).
+
+When you send, each token naming a chat other than this one is resolved the
+way `read_chat`'s `chat` is (`messaging::readable`): what `send_message`'s
+`to` reaches, or else a sub-agent by its handle. The agent gets a short
+summary of that chat, not its transcript, which can be huge:
+
+- a first line, "The user referenced this chat as @chat:1a2b3c4d.";
+- `read_chat`'s header: the handle and title, its kind (a task chat's task
+  number and status, the project chat, a side chat, a sub-agent and the
+  chat that spawned it, a plain chat), its project, its last activity, and
+  whether it's mid-turn;
+- the text of its latest agent reply. All the replies in one message share
+  one budget, the size limit of one tool output (20 KB): a reply past what's
+  left is cut with a note, and once the budget is spent, later references
+  get no reply;
+- a line saying to call `read_chat` with the handle for the full transcript,
+  and `send_message` (to "Task 12", "project" or the handle) to talk to it.
+  `send_message` can't reach a sub-agent, so for one the line says instead
+  that only its parent can message it, with `message_sub_agent`; when the
+  parent itself sends the reference, it's given the `sub_session_id` to
+  continue it with.
+
+The summaries come after one shared preamble, which also says how to link a
+chat in a reply:
+
+```
+The user referenced these chats; a summary of each is attached. To point the user at a chat in your reply, write @chat:<handle> as plain text, not in backticks: the app shows it as a chip.
+<chat-reference handle="1a2b3c4d">
+The user referenced this chat as @chat:1a2b3c4d.
+Chat `1a2b3c4d`: "Notes"
+Kind: plain chat
+…
+</chat-reference>
+```
+
+The built-in agent gets the summaries appended to your message, inside the
+trailer below, so the history and a retry keep the same snapshot. An ACP
+agent gets one text content block per chat, after your text (and the
+first prompt's "This chat" block), the first one headed by the preamble. The same path serves both ACP protocol
+versions. A token for this chat itself, or for an unknown or deleted chat,
+stays plain text and nothing is attached.
+
+Under the hood, the stored message gets an `<ai-leash-chat-refs>` trailer
+right after the text, before any `<ai-leash-mentions>` one:
+`<ai-leash-chat-refs ids='["<full id>", …]'>…</ai-leash-chat-refs>`. It
+names the chats' full ids and, for the built-in agent, holds the summaries.
+The transcript hides it (`splitMentions` in `apps/desktop/src/lib/mentions.ts`
+returns the ids as `chats`), and so do the chat title, `read_chat` and a side
+chat's `read_main_chat` (`mentions::strip_trailer` strips both trailers). A
+summary line that starts with `<ai-leash-` is indented by a space, so a
+reply quoting a trailer can't be taken for one. The code is
+`apps/desktop/src-tauri/src/board/chat_refs.rs`, which shares
+`read_chat`'s header (`board/read_chat.rs`).
+
 ## Attach images and files
 
 `@` mentions only reach files inside the working directory. To add anything
