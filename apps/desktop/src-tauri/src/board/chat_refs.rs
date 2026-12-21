@@ -2,10 +2,12 @@
 //! counterpart of `@path` file mentions (`crate::mentions`). The composer
 //! writes a chat as `@chat:` and its handle (`messaging::handle`, the first
 //! characters of its id). On send, every such token naming a chat other than
-//! the sender, in any project or none, is resolved the way `send_message`'s
-//! `to` is (`messaging::recipient`), and the agent gets a short summary of
-//! each (`summary`): `read_chat`'s header, the chat's latest agent reply cut
-//! to a budget, and how to read or message the chat. Not its transcript,
+//! the sender, in any project or none, is resolved the way `read_chat`'s
+//! `chat` is (`messaging::readable`: `send_message`'s `to`, or a
+//! sub-agent's handle), and the agent gets a short summary of each
+//! (`summary`): `read_chat`'s header, the chat's latest agent reply cut to a
+//! budget, and how to read or message the chat (a sub-agent: that only its
+//! parent can message it). Not its transcript,
 //! which can be huge; `read_chat` pages through that. Our own loop gets the
 //! summaries appended to the user message (`attach_context`); an ACP agent
 //! gets one text content block each (`AcpCommand::Prompt`).
@@ -83,9 +85,9 @@ fn resolve_in(
     let mut budget = MAX_TOOL_OUTPUT;
     let mut out: Vec<ChatRef> = vec![];
     for handle in tokens(message) {
-        // The sender and unknown chats don't resolve (`recipient` never
+        // The sender and unknown chats don't resolve (`readable` never
         // returns `from`); a deleted chat has no row.
-        let Ok(target) = messaging::recipient(db, from, handle) else {
+        let Ok(target) = messaging::readable(db, from, handle) else {
             continue;
         };
         let id = target.conversation_id;
@@ -99,11 +101,19 @@ fn resolve_in(
         let mut summary = read_chat::header(db, &row, &messages, &viewer_root, running(&id), now);
         summary.push_str(&latest_reply(&messages, &mut budget));
         let handle = messaging::handle(&id);
-        summary.push_str(&format!(
-            "For its full transcript, call read_chat with chat \"{handle}\"; to talk to it, \
-             call send_message to \"{}\".\n",
-            messaging::address(db, &id, &viewer_root)
-        ));
+        if db::is_sub_agent(db, &id) {
+            // send_message can't reach a sub-agent; only its parent can.
+            summary.push_str(&format!(
+                "For its full transcript, call read_chat with chat \"{handle}\". {}",
+                read_chat::reach(db, from, &row, &viewer_root)
+            ));
+        } else {
+            summary.push_str(&format!(
+                "For its full transcript, call read_chat with chat \"{handle}\"; to talk to it, \
+                 call send_message to \"{}\".\n",
+                messaging::address(db, &id, &viewer_root)
+            ));
+        }
         out.push(ChatRef {
             summary: format!(
                 "<chat-reference handle=\"{handle}\">\n\
@@ -303,6 +313,50 @@ mod tests {
         // A chat that was deleted is just text.
         db::delete_conversation(&db, NOTES);
         assert!(resolve_as(&db, ME, "@chat:aaaaaaaa").is_empty());
+    }
+
+    #[test]
+    fn a_sub_agent_is_summarised_without_send_message() {
+        let db = chats();
+        let sub = "5ab5ab5a-6666-4000-8000-000000000000";
+        db::record_sub_agent_started(&db, sub, NOTES, "Check the tests", "model", None);
+        db::save_message(&db, sub, "/proj", &message("user", "Run the tests."));
+        db::save_message(&db, sub, "/proj", &message("assistant", "They pass."));
+        db::record_sub_agent_finished(&db, sub, "done");
+
+        let refs = resolve_as(&db, ME, "what did @chat:5ab5ab5a find?");
+        let ids: Vec<&str> = refs.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec![sub]);
+        let summary = &refs[0].summary;
+        assert!(
+            summary.starts_with(
+                "<chat-reference handle=\"5ab5ab5a\">\nThe user referenced this chat as \
+                 `@chat:5ab5ab5a`.\nChat `5ab5ab5a`: \"Check the tests\"\n\
+                 Kind: sub-agent of the chat \"Notes\"\nProject: \"proj\" (/proj)\n"
+            ),
+            "{summary}"
+        );
+        assert!(
+            summary.ends_with(
+                "\nIts latest reply:\nThey pass.\n\n\
+                 For its full transcript, call read_chat with chat \"5ab5ab5a\". Only its parent \
+                 can message it, with message_sub_agent; send_message can't reach a \
+                 sub-agent.\n</chat-reference>"
+            ),
+            "{summary}"
+        );
+        assert!(!summary.contains("send_message to"), "{summary}");
+
+        // Its parent is told how to continue it instead.
+        let refs = resolve_as(&db, NOTES, "@chat:5ab5ab5a");
+        assert!(
+            refs[0].summary.contains(&format!(
+                "\"5ab5ab5a\". You spawned it: continue it with message_sub_agent \
+                 (sub_session_id \"{sub}\").\n</chat-reference>"
+            )),
+            "{}",
+            refs[0].summary
+        );
     }
 
     #[test]

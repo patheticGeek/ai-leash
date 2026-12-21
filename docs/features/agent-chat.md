@@ -1655,18 +1655,24 @@ after a space (`mail@chat:…` isn't one), and punctuation after it is
 ignored (`@chat:1a2b3c4d.`).
 
 When you send, each token naming a chat other than this one is resolved the
-way `send_message`'s `to` is, and the agent gets a short summary of that
-chat, not its transcript, which can be huge:
+way `read_chat`'s `chat` is (`messaging::readable`): what `send_message`'s
+`to` reaches, or else a sub-agent by its handle. The agent gets a short
+summary of that chat, not its transcript, which can be huge:
 
 - `read_chat`'s header: the handle and title, its kind (a task chat's task
-  number and status, the project chat, a side chat, a plain chat), its
-  project, its last activity, and whether it's mid-turn;
+  number and status, the project chat, a side chat, a sub-agent and the
+  chat that spawned it, a plain chat), its project, its last activity, and
+  whether it's mid-turn;
 - the text of its latest agent reply. All the replies in one message share
   one budget, the size limit of one tool output (20 KB): a reply past what's
   left is cut with a note, and once the budget is spent, later references
   get no reply;
 - a line saying to call `read_chat` with the handle for the full transcript,
   and `send_message` (to "Task 12", "project" or the handle) to talk to it.
+  `send_message` can't reach a sub-agent, so for one the line says instead
+  that only its parent can message it, with `message_sub_agent`; when the
+  parent itself sends the reference, it's given the `sub_session_id` to
+  continue it with.
 
 The built-in agent gets the summaries appended to your message, inside the
 trailer below, so the history and a retry keep the same snapshot. An ACP

@@ -150,7 +150,13 @@ pub(super) fn header(
 
 /// The header's last line: how `from` (in `viewer_root`) messages `row`.
 /// A sub-agent only takes messages from its parent, by `message_sub_agent`.
-fn reach(db: &Db, from: &str, row: &db::ConversationSummary, viewer_root: &str) -> String {
+/// A chat reference ends with it for a sub-agent too (`chat_refs`).
+pub(super) fn reach(
+    db: &Db,
+    from: &str,
+    row: &db::ConversationSummary,
+    viewer_root: &str,
+) -> String {
     match db::sub_agent_parent(db, &row.id) {
         Some(parent) if parent == from => format!(
             "You spawned it: continue it with message_sub_agent (sub_session_id \"{}\").\n",
