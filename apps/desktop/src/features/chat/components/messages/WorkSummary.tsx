@@ -27,6 +27,11 @@ interface WorkSummaryProps {
   firstIndex: number;
   /** How long the turn took, if known (older history may not have it). */
   turnDuration: number | undefined;
+  /**
+   * The turn's figures (`usageFigures.turnFigures`), when it has no closing
+   * reply to show them in its footer: added after the activity summary.
+   */
+  figures?: string[];
   /** Renders the work itself once expanded, grouped as usual. */
   children: ReactNode;
 }
@@ -34,7 +39,9 @@ interface WorkSummaryProps {
 // A finished turn's thinking, tool calls and intermediate text, folded into
 // one "Worked for <time> · 1 thought · 4 tools used · 2 messages"
 // `ChatToolCalls` row so the transcript shows just the user's message and
-// the reply's closing text (its summary/result). Its detail is the work itself, grouped as it was
+// the reply's closing text (its summary/result). A turn with no closing
+// reply adds its figures to the row ("· $0.42 · 1 permission denial"),
+// since there's no footer for them. Its detail is the work itself, grouped as it was
 // while running (`ActivityGroup`s and intermediate replies). The row owns
 // its open state; its parent keys it on the work's first index, which
 // stays stable as long as `entries` only ever grows (it does).
@@ -42,9 +49,12 @@ export default function WorkSummary({
   steps,
   firstIndex,
   turnDuration,
+  figures = [],
   children,
 }: WorkSummaryProps) {
-  const summary = activitySummary(steps);
+  const summary = [activitySummary(steps), ...figures]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <ChatToolCalls
       xstyle={[turnInset.inset, turnInset.fullWidth]}

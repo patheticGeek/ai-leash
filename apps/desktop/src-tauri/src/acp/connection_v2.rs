@@ -168,6 +168,14 @@ pub(super) async fn drive(
     let elicit_session_id = session_id.clone();
     let quota_app = app.clone();
     let quota_session_id = session_id.clone();
+    // What the turn in flight reported about usage (`ledger.rs`).
+    let tally: super::ledger::SharedTally = Arc::default();
+    let notif_tally = tally.clone();
+    let perm_tally = tally.clone();
+    let ledger_app = app.clone();
+    let ledger_session_id = session_id.clone();
+    let ledger_tally = tally.clone();
+    let ledger_ours = our_session.clone();
 
     Client
         .v2()
@@ -203,6 +211,7 @@ pub(super) async fn drive(
                     &notif_segment,
                     &notif_mapper,
                     &notif_suppress,
+                    &notif_tally,
                     notification.update,
                 );
                 Ok(())
@@ -223,8 +232,13 @@ pub(super) async fn drive(
                 // `state_update`s and a `$/cancel_request` for this very
                 // request keep arriving while the user decides.
                 let (app, session_id) = (perm_app.clone(), perm_session_id.clone());
+                let tally = perm_tally.clone();
                 tauri::async_runtime::spawn(async move {
-                    let outcome = bridge_acp_permission_v2(&app, &session_id, &request).await;
+                    let (outcome, refused) =
+                        bridge_acp_permission_v2(&app, &session_id, &request).await;
+                    if refused {
+                        tally.lock().unwrap().refused();
+                    }
                     emit_acp_debug(
                         &app,
                         &session_id,
@@ -279,14 +293,36 @@ pub(super) async fn drive(
             },
             agent_client_protocol::on_receive_notification!(),
         )
+        .on_receive_notification(
+            // Our extension's usage records, sent because our `initialize`
+            // opts in (`ledger::client_meta`).
+            async move |notification: super::ledger::LedgerNotification, _cx| {
+                let ours = ledger_ours.lock().unwrap().clone();
+                if ours.is_none_or(|id| id == notification.session_id) {
+                    super::ledger::on_record(
+                        &ledger_app,
+                        &ledger_session_id,
+                        &ledger_tally,
+                        &notification,
+                    );
+                }
+                Ok(())
+            },
+            agent_client_protocol::on_receive_notification!(),
+        )
         .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
             let request = v2::InitializeRequest::new(
                 ProtocolVersion::V2,
                 v2::Implementation::new("ai-leash", env!("CARGO_PKG_VERSION")),
             )
-            .capabilities(v2::ClientCapabilities::new().elicitation(
-                v2::ElicitationCapabilities::new().form(v2::ElicitationFormCapabilities::new()),
-            ));
+            .capabilities(
+                v2::ClientCapabilities::new()
+                    .elicitation(
+                        v2::ElicitationCapabilities::new()
+                            .form(v2::ElicitationFormCapabilities::new()),
+                    )
+                    .meta(super::ledger::client_meta()),
+            );
             emit_acp_debug(
                 &app,
                 &session_id,
@@ -308,6 +344,7 @@ pub(super) async fn drive(
                 "initialize/response",
                 debug_json(&init),
             );
+            tally.lock().unwrap().engine = Some(init.info.name.clone());
 
             let session_caps = init.capabilities.session.clone().unwrap_or_default();
             // Whether `@path` mentions and attached files can go as
@@ -570,6 +607,7 @@ pub(super) async fn drive(
                         Some(StateSignal::Active) => {
                             push_turn_start(&app, &session_id, &current_segment);
                             begin_turn(&app, &session_id, &current_segment, &mapper);
+                            tally.lock().unwrap().begin_turn();
                             let cancel_notify = Arc::new(Notify::new());
                             set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));
                             let result =
@@ -587,6 +625,12 @@ pub(super) async fn drive(
                                     );
                                 })
                                 .await;
+                            super::ledger::end_turn(
+                                &app,
+                                &session_id,
+                                &tally,
+                                result.as_ref().ok().map(|idle| &**idle),
+                            );
                             let end = match result {
                                 Ok(idle) => turn_end(&idle),
                                 Err(e) => TurnEnd::Failed(e),
@@ -618,6 +662,7 @@ pub(super) async fn drive(
                             );
                         }
                         begin_turn(&app, &session_id, &current_segment, &mapper);
+                        tally.lock().unwrap().begin_turn();
                         // Only states from here on belong to this turn.
                         while state_rx.try_recv().is_ok() {}
                         let cancel_notify = Arc::new(Notify::new());
@@ -661,11 +706,15 @@ pub(super) async fn drive(
                             },
                         )
                         .await;
+                        // The turn's usage, with the idle state's
+                        // end-of-turn figures when it reached one.
+                        super::ledger::end_turn(
+                            &app,
+                            &session_id,
+                            &tally,
+                            result.as_ref().ok().map(|idle| &**idle),
+                        );
                         let end = match result {
-                            // The idle state, with its end-of-turn token
-                            // usage when the agent reports one (unstable),
-                            // is in the ACP Events tab; per-turn reporting
-                            // comes later.
                             Ok(idle) => turn_end(&idle),
                             // `-32800`: cancelled before it was inserted.
                             Err(e) if i32::from(e.code) == -32800 => TurnEnd::Cancelled,

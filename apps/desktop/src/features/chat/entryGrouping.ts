@@ -1,3 +1,4 @@
+import type { TurnReport } from "@/lib/generated/chatEvents";
 import type { PanelEntry } from "./chatStreams";
 
 // The assistant text entries that are the last chunk of their reply group,
@@ -34,6 +35,59 @@ export function visibleFinalChunks(
     }
   }
   return finals;
+}
+
+// Where each finished turn's figures (`TurnReport`: cost, permission
+// denials, compactions) show: kept on the entry that opened the turn (a user
+// message or an agent-started `turn_start`), shown in the footer of the
+// turn's last text chunk (`finalChunks`), keyed by its index in `footers`.
+// A turn with no closing text has its last "Worked for" row stand in, in
+// `works`, keyed by that row's first index: the row gets the turn's figures
+// and, since there's no reply to key it on, the turn's time, which
+// `useTurnDurations` keys on the turn's opener (`opener`). A turn with
+// neither shows no figures.
+export function turnReportPlacement(
+  entries: PanelEntry[],
+  finalChunks: Set<number>,
+  items: RenderItem[],
+): {
+  footers: Map<number, TurnReport>;
+  works: Map<number, { opener: number; report: TurnReport | undefined }>;
+} {
+  const footers = new Map<number, TurnReport>();
+  const works = new Map<
+    number,
+    { opener: number; report: TurnReport | undefined }
+  >();
+  const openers: number[] = [];
+  entries.forEach((e, i) => {
+    if (e.kind === "turn_start" || (e.kind === "text" && e.role === "user"))
+      openers.push(i);
+  });
+  openers.forEach((start, n) => {
+    const opener = entries[start];
+    const report =
+      opener.kind === "turn_start" || opener.kind === "text"
+        ? opener.report
+        : undefined;
+    const end = openers[n + 1] ?? entries.length;
+    for (let i = end - 1; i > start; i--) {
+      if (finalChunks.has(i)) {
+        if (report) footers.set(i, report);
+        return;
+      }
+    }
+    for (let k = items.length - 1; k >= 0; k--) {
+      const item = items[k];
+      if (item.kind !== "work") continue;
+      const first = item.indices[0];
+      if (first > start && first < end) {
+        works.set(first, { opener: start, report });
+        return;
+      }
+    }
+  });
+  return { footers, works };
 }
 
 export type ActivityItem =
@@ -163,9 +217,11 @@ export function firstIndex(item: RenderItem): number {
 // `work` item (see `WorkSummary`), leaving only that final text, which is
 // where the agent's summary/result lives, on show. The turn still in flight
 // (`sending`) is left alone so its progress stays visible, as is a turn
-// with no tool/thinking activity or one that didn't end on assistant text
-// (cancelled, failed mid-tool). With `collapse` off (the "Collapse finished
-// turns" preference) this is just `groupActivity`.
+// with no tool/thinking activity. A finished turn that didn't end on
+// assistant text (cancelled, stopped at a refused tool call, failed
+// mid-tool) folds whole, with `replyIndex` null: its "Worked for" row is
+// all it shows. With `collapse` off (the "Collapse finished turns"
+// preference) this is just `groupActivity`.
 //
 // What the agent sends elsewhere (`isOutgoing`: a `send_message`, a
 // `spawn_sub_agent`) stays on show in a finished turn, but doesn't split it:
@@ -177,10 +233,11 @@ export function firstIndex(item: RenderItem): number {
 // `single` item of its own and never inside a fold, and the stretch before
 // it is a segment of its own. So is a compaction (an agent can compact in
 // the middle of a turn), which must stay on show. A segment that ends on reply text folds as
-// above (the result usually starts the agent's next turn). One the result
-// cut into mid-work (no reply yet) folds too, with `replyIndex` null, once
-// the turn is no longer running — i.e. unless it is part of the in-flight
-// turn (no user message or note after it while `sending`).
+// above (the result usually starts the agent's next turn). One with no
+// reply (the result or compaction cut into mid-work, or the turn ended
+// without one) folds too, with `replyIndex` null, once the turn is no
+// longer running — i.e. unless it is part of the in-flight turn (no user
+// message or note after it while `sending`).
 export function groupEntries(
   entries: PanelEntry[],
   sending: boolean,
@@ -240,13 +297,10 @@ export function groupEntries(
     );
     const replies = tail.filter((i) => isReplyText(entries[i]));
     const hasReply = replies.length > 0;
-    const endsOnOutgoing =
-      !hasReply && tail.some((i) => isOutgoing(entries[i]));
-    const cutByResult = end < entries.length;
     const inFlight = sending && (end === entries.length || start > lastUser);
     const fold = hasReply
       ? hasWork && !(sending && end === entries.length)
-      : hasWork && (cutByResult || endsOnOutgoing) && !inFlight;
+      : hasWork && !inFlight;
     if (fold) {
       items.push({
         kind: "work",

@@ -25,6 +25,7 @@ mod side_chats;
 mod sub_agents;
 mod tasks;
 mod terminals;
+mod usage_ledger;
 
 pub use acp_sessions::{
     copy_acp_agent_sessions, delete_acp_agent_session_id, get_acp_agent_session_id,
@@ -73,6 +74,9 @@ pub use tasks::{
 pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
     set_terminal_title, start_terminal,
+};
+pub use usage_ledger::{
+    close_ledger_turn, insert_ledger_row, usage_totals, LedgerRow, AI_CREDITS, PREMIUM_REQUESTS,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s
@@ -169,6 +173,8 @@ impl Db {
             .expect("failed to initialize terminals table");
         conn.execute_batch(queued_messages::SCHEMA)
             .expect("failed to initialize queued_messages table");
+        conn.execute_batch(usage_ledger::SCHEMA)
+            .expect("failed to initialize usage_ledger table");
         // Legacy table `v1_legacy_columns`/`v2_conversation_graph` still
         // need to see — only created for a database that hasn't reached v3
         // yet (which drops it for good); see `DROPS_SUB_AGENTS_AT_VERSION`.

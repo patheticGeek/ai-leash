@@ -32,6 +32,7 @@ const MIGRATIONS: &[Migration] = &[
     v13_projectless_chats,
     v14_permission_levels,
     v15_started_by_project,
+    v16_usage_ledger,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -482,6 +483,15 @@ fn v15_started_by_project(conn: &Connection) {
         )
         .expect("failed to rename tasks.engaged_with_project");
     }
+}
+
+/// The usage ledger (Wave 9): what agents report about usage and cost, per
+/// call, turn and session, and each turn's total — see `db::usage_ledger`.
+/// The baseline schema creates the table too; this covers a database that
+/// was opened before it existed.
+fn v16_usage_ledger(conn: &Connection) {
+    conn.execute_batch(super::usage_ledger::SCHEMA)
+        .expect("failed to create usage_ledger");
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {

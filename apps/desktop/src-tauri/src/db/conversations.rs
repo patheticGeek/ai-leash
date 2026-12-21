@@ -482,6 +482,9 @@ fn wipe_rows(conn: &Connection, id: &str, include_row: bool) {
         super::terminals::delete_conversation_terminals(conn, id);
         super::queued_messages::delete_conversation_queue(conn, id);
     }
+    // Cleared or deleted, a chat's ledger goes with its transcript: its
+    // turns, and so its totals, are gone.
+    super::usage_ledger::delete_conversation_ledger(conn, id);
 }
 
 /// The side chats `conversation_id` owns, and anything they own in turn.

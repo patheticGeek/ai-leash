@@ -214,6 +214,15 @@ fn push_status(app: &AppHandle, session_id: &str, current: &CurrentSegment, text
 /// lands on its own reply (`db::set_message_duration`).
 pub(super) fn push_turn_start(app: &AppHandle, session_id: &str, current: &CurrentSegment) {
     close_segment(app, session_id, current);
+    save_turn_start(app, session_id);
+}
+
+/// The `turn_start` row and its live event alone, for a turn that opens
+/// with no message of the user's: the agent's own (`push_turn_start`), or
+/// one a background result starts (`AcpBackend::deliver_background_result`).
+/// The turn's figures land on it (`db::close_ledger_turn`), so they don't
+/// replace the turn before's.
+pub(super) fn save_turn_start(app: &AppHandle, session_id: &str) {
     let state = app.state::<AppState>();
     if let Ok(root) = crate::commands::get_conversation_root(state.inner(), session_id) {
         db::save_message(
@@ -422,6 +431,7 @@ pub(super) fn handle_session_update_v2(
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
     suppress_replay: &SuppressReplay,
+    tally: &super::ledger::SharedTally,
     update: v2::SessionUpdate,
 ) {
     if debug_capture_enabled() {
@@ -445,16 +455,29 @@ pub(super) fn handle_session_update_v2(
             session_id,
             &ConfigOption::from_v2(&update.config_options),
         ),
-        v2::SessionUpdate::UsageUpdate(update) => record_usage(
-            app,
-            session_id,
-            update.used.value().copied(),
-            update.size.value().copied(),
-            update.cost.value().map(|c| crate::chat::usage::UsageCost {
-                amount: c.amount,
-                currency: c.currency.clone(),
-            }),
-        ),
+        v2::SessionUpdate::UsageUpdate(update) => {
+            // The cumulative cost, for the ledger (`null` clears it).
+            if !update.cost.is_undefined() {
+                let cost = update
+                    .cost
+                    .value()
+                    .map(|c| crate::chat::usage::UsageAmount {
+                        amount: c.amount,
+                        unit: c.currency.clone(),
+                    });
+                super::ledger::on_cost(app, session_id, tally, cost);
+            }
+            record_usage(
+                app,
+                session_id,
+                update.used.value().copied(),
+                update.size.value().copied(),
+                update.cost.value().map(|c| crate::chat::usage::UsageCost {
+                    amount: c.amount,
+                    currency: c.currency.clone(),
+                }),
+            )
+        }
         v2::SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
             set_agent_title(app, session_id, update.title.value())
         }
@@ -464,6 +487,14 @@ pub(super) fn handle_session_update_v2(
         update => {
             if suppress_replay.load(Ordering::Acquire) {
                 return;
+            }
+            if let v2::SessionUpdate::CompactionUpdate(c) = &update {
+                if matches!(c.status.value(), Some(v2::CompactionStatus::Completed)) {
+                    tally
+                        .lock()
+                        .unwrap()
+                        .compaction(&c.compaction_id.to_string());
+                }
             }
             let effects = mapper.lock().unwrap().map_v2(&update);
             for effect in effects {

@@ -21,6 +21,7 @@ import {
   type SessionHost,
   type SessionSetup,
   type TurnEnd,
+  type TurnReport,
 } from "./engine.js";
 import {
   CONFIG_PREVIEW_METHOD,
@@ -263,6 +264,7 @@ class LiveSession {
         state: "idle",
         stopReason: "end_turn",
         ...(usage ? { usage } : {}),
+        ...reportMeta(event.report),
       } as acp2.SessionUpdate);
       return;
     }
@@ -275,7 +277,18 @@ class LiveSession {
       if (this.ledger)
         await this.peer.notify(LEDGER_NOTIFICATION, {
           sessionId: this.sessionId,
+          scope: "call",
           ...event.usage,
+        });
+      return;
+    }
+    if (event.type === "charge") {
+      const { type: _, ...charge } = event;
+      if (this.ledger)
+        await this.peer.notify(LEDGER_NOTIFICATION, {
+          sessionId: this.sessionId,
+          scope: "turn",
+          ...charge,
         });
       return;
     }
@@ -441,16 +454,10 @@ class LiveSession {
           sessionUpdate: "state_update",
           state: "idle",
           ...(end.stopReason === "error"
-            ? {
-                stopReason: "error",
-                error: {
-                  code: -32603,
-                  message: end.message,
-                  ...(end.data ? { data: end.data } : {}),
-                },
-              }
+            ? { stopReason: "error", error: v2Error(end.message, end.data) }
             : { stopReason: end.stopReason }),
           ...(usage ? { usage } : {}),
+          ...reportMeta(end.report),
         } as acp2.SessionUpdate);
       });
       this.accepted = undefined;
@@ -598,6 +605,42 @@ function initialPicks(
       );
   }
   return { level, picks };
+}
+
+/** A turn's report as the idle state's `_meta`, when it says anything. */
+function reportMeta(report: TurnReport | undefined): {
+  _meta?: Record<string, unknown>;
+} {
+  if (!report || Object.keys(report).length === 0) return {};
+  return { _meta: { [EXT_NAMESPACE]: report } };
+}
+
+/** ACP v2's quota-exceeded error code (unstable `quota`). */
+export const QUOTA_EXCEEDED = -32003;
+
+/**
+ * A failed turn's v2 error. A usage limit (`errorKind: "rate_limit"`) is
+ * ACP's standard quota-exceeded error, `-32003`, whose data's `resetsAt` is
+ * the reset as RFC 3339; the `errorKind`/`rateLimit` fields stay next to it
+ * for clients that read Claude Code's adapter's shape. Anything else is an
+ * internal error.
+ */
+export function v2Error(
+  message: string,
+  data: Record<string, unknown> | undefined,
+): { code: number; message: string; data?: Record<string, unknown> } {
+  if (data?.errorKind !== "rate_limit")
+    return { code: -32603, message, ...(data ? { data } : {}) };
+  const limit = data.rateLimit as { resetsAt?: unknown } | undefined;
+  const resetsAt =
+    typeof limit?.resetsAt === "number"
+      ? new Date(limit.resetsAt * 1000).toISOString()
+      : undefined;
+  return {
+    code: QUOTA_EXCEEDED,
+    message,
+    data: { ...(resetsAt ? { resetsAt } : {}), ...data },
+  };
 }
 
 /** Our `session/new` `_meta` fields as `SessionSetup` fields. */

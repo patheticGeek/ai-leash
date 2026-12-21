@@ -14,7 +14,12 @@ import type {
   SessionMetadata,
 } from "@microsoft/copilot-sdk";
 import type { CommandInfo, CommandResult } from "../src/commands.js";
-import type { CopilotClientLike, CopilotSessionLike } from "../src/engine.js";
+import type {
+  CopilotClientLike,
+  CopilotSessionLike,
+  QuotaSnapshot,
+  UsageMetrics,
+} from "../src/engine.js";
 import { CopilotEngine } from "../src/engine.js";
 import type { PolicyEntry } from "../src/models.js";
 import type { CopilotSettings } from "../src/settings.js";
@@ -52,6 +57,10 @@ export interface CommandReplay {
   commands: CommandInfo[];
   /** By `name`, or `name:input`; `@error` is thrown. */
   commandResults: Record<string, CommandResult | { "@error": string }>;
+  /** What `rpc.usage.getMetrics` returns, read by read; empty: it fails. */
+  metrics?: UsageMetrics[];
+  /** What `rpc.quota.get` returns. */
+  quota?: Record<string, QuotaSnapshot>;
 }
 
 export function loadFixture(name: string): Fixture {
@@ -164,6 +173,18 @@ export class ReplaySession implements CopilotSessionLike {
         if ("@error" in r) throw new Error(r["@error"]);
         return r;
       },
+    },
+    usage: {
+      // Each read returns the next totals (the last ones again once used up).
+      getMetrics: async () => {
+        const reads = this.replayed.metrics ?? [];
+        const m = reads.length > 1 ? reads.shift() : reads[0];
+        if (!m) throw new Error("no usage metrics");
+        return m;
+      },
+    },
+    quota: {
+      get: async () => ({ snapshots: this.replayed.quota ?? {} }),
     },
     mode: {
       get: async () => this.agentMode,
@@ -295,6 +316,8 @@ export class ReplayClient implements CopilotClientLike, CommandReplay {
   readonly sessions: ReplaySession[] = [];
   commands: CommandInfo[] = [];
   commandResults: CommandReplay["commandResults"] = {};
+  metrics: UsageMetrics[] = [];
+  quota: Record<string, QuotaSnapshot> = {};
   readonly created: CreateSessionOptions[] = [];
   readonly resumed: { id: string; options: ResumeSessionOptions }[] = [];
   /** The catalog `listModels()` returns (recorded, trimmed). */

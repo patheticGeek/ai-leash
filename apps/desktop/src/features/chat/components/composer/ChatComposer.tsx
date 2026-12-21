@@ -13,6 +13,7 @@ import { usePreference } from "@/data/preferences";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import { usePresence } from "@/hooks/usePresence";
 import { showsTodoList } from "@/lib/chatPlans";
+import type { UsageTotals } from "@/lib/generated/chatEvents";
 import { rememberMention } from "@/lib/mentions";
 import { insertQuote } from "@/lib/quote";
 import { formatShortcut } from "@/lib/shortcuts";
@@ -134,6 +135,9 @@ interface ChatComposerProps {
   session: ChatSession;
   sending: boolean;
   usage: { prompt: number; completion: number; contextLength?: number } | null;
+  // What the chat has used so far (the usage ledger), for the context
+  // meter's short figure and popover.
+  totals: UsageTotals | null;
   rateLimit: {
     rateLimit: RateLimit | null;
     autoResumeArmed: boolean;
@@ -194,6 +198,7 @@ export default function ChatComposer({
   session,
   sending,
   usage,
+  totals,
   rateLimit,
   checkout,
   notices,
@@ -644,14 +649,15 @@ export default function ChatComposer({
             // nothing on its left, so the text started a whole row lower than
             // the footer sits above the bottom edge.
             sendActions={
-              usedTokens !== null || showQueue || hasReview ? (
+              usedTokens !== null || totals || showQueue || hasReview ? (
                 <>
-                  {usedTokens !== null && (
+                  {(usedTokens !== null || totals) && (
                     <ContextUsage
                       usedTokens={usedTokens}
                       contextLength={
                         usage?.contextLength ?? session.contextLength
                       }
+                      totals={totals}
                     />
                   )}
                   {hasReview && (

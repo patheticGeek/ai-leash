@@ -23,6 +23,7 @@ vi.mock("../../lib/tauriApi", () => ({
     loadConversationHistory,
     getRateLimitResume: vi.fn(() => Promise.resolve(null)),
     getContextUsage: vi.fn(() => Promise.resolve(null)),
+    getUsageTotals: vi.fn(() => Promise.resolve(null)),
   },
 }));
 vi.mock("../../data/conversationHistory", () => ({

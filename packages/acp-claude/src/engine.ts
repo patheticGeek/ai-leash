@@ -10,6 +10,7 @@ import {
   isExecutable,
   type LeashEvent,
   type McpServerSpec,
+  type ModelCallUsage,
   type PermissionLevel,
   type PlanApproval,
   type PlanEntry,
@@ -21,6 +22,7 @@ import {
   type SubagentEvent,
   TODO_PRIORITY,
   type TurnEnd,
+  type TurnReport,
 } from "@ai-leash/acp-core";
 import type {
   CanUseTool,
@@ -598,6 +600,12 @@ export class ClaudeEngineSession implements EngineSession {
   private modelTotals = new Map<string, ModelUsage>();
   /** The last root API call's usage, for the context gauge. */
   private lastCall?: { model: string; used: number };
+  /** Each agent's API call being streamed (`message_start` on): its usage so far. */
+  private readonly calls = new Map<string, { model: string; usage: Usage }>();
+  /** Denied tool calls already counted (`result.permission_denials`), by id. */
+  private readonly denied = new Set<string>();
+  /** New denials the results reported since the last turn ended; undefined: no result. */
+  private denials?: number;
   private contextWindows = new Map<string, number>();
 
   constructor(
@@ -1163,6 +1171,20 @@ export class ClaudeEngineSession implements EngineSession {
   private onStream(agent: string, e: StreamEvent): void {
     if (e.type === "message_start") {
       if (e.message?.id) this.streaming.set(agent, e.message.id);
+      if (e.message?.model && e.message.model !== "<synthetic>")
+        this.calls.set(agent, {
+          model: e.message.model,
+          usage: { ...e.message.usage },
+        });
+      return;
+    }
+    if (e.type === "message_delta" || e.type === "message_stop") {
+      const call = this.calls.get(agent);
+      if (call && e.usage) call.usage = { ...call.usage, ...e.usage };
+      if (call && e.type === "message_stop") {
+        this.calls.delete(agent);
+        this.emit({ type: "usage", usage: callUsage(call, agent) });
+      }
       return;
     }
     const apiId = this.streaming.get(agent);
@@ -1611,6 +1633,14 @@ export class ClaudeEngineSession implements EngineSession {
     const turn = this.turn;
     // A summary after this is no longer the last boundary's.
     this.compacted = undefined;
+    // Denials the result lists that no earlier one did: counted once each,
+    // whether the list is per run or for the whole query.
+    this.denials ??= 0;
+    for (const d of r.permission_denials ?? [])
+      if (!this.denied.has(d.tool_use_id)) {
+        this.denied.add(d.tool_use_id);
+        this.denials++;
+      }
     // Cost, per model usage and the context gauge (estimates, from the
     // query's cumulative figures: `claude-config.md` §1).
     this.queryCost = r.total_cost_usd;
@@ -1645,14 +1675,17 @@ export class ClaudeEngineSession implements EngineSession {
       const cost = d("costUSD");
       if (!input && !output && !cost) continue;
       const basis = (total as { costBasis?: string }).costBasis;
+      const cacheRead = d("cacheReadInputTokens");
+      const cacheWrite = d("cacheCreationInputTokens");
       this.emit({
         type: "usage",
         usage: {
           model,
-          inputTokens: input,
+          // ACP's input counts the cached tokens too; Claude's doesn't.
+          inputTokens: input + cacheRead + cacheWrite,
           outputTokens: output,
-          cacheReadTokens: d("cacheReadInputTokens"),
-          cacheWriteTokens: d("cacheCreationInputTokens"),
+          cacheReadTokens: cacheRead,
+          cacheWriteTokens: cacheWrite,
           ...(total.thinkingTokens !== undefined
             ? { reasoningTokens: d("thinkingTokens") }
             : {}),
@@ -1690,14 +1723,27 @@ export class ClaudeEngineSession implements EngineSession {
   }
 
   private endTurn(turn: Turn, end: TurnEnd): void {
-    turn.finish(end);
+    const report = this.takeReport();
+    turn.finish(report ? { ...end, report } : end);
     this.closeOrphans();
   }
 
   private endOwnRun(): void {
     this.ownRun = false;
     this.closeOrphans();
-    this.emit({ type: "own_turn", state: "idle" });
+    const report = this.takeReport();
+    this.emit({
+      type: "own_turn",
+      state: "idle",
+      ...(report ? { report } : {}),
+    });
+  }
+
+  /** The ending turn's report: its denials, when a result counted them. */
+  private takeReport(): TurnReport | undefined {
+    const n = this.denials;
+    this.denials = undefined;
+    return n === undefined ? undefined : { permissionDenials: n };
   }
 
   /** How the turn ended, from its result (rules quoted in `resultEnd`). */
@@ -1875,6 +1921,30 @@ function blockId(
 }
 
 /** Tokens in the context window after a call (what the next call re-reads). */
+/**
+ * One API call's measured usage, from its stream (`message_start` and the
+ * last `message_delta`), in ACP's terms: input counts the cached tokens
+ * too. No cost: Claude Code prices only per result (`modelUsage`).
+ */
+export function callUsage(
+  call: { model: string; usage: Usage },
+  agent: string,
+): ModelCallUsage {
+  const u = call.usage;
+  const cacheRead = u.cache_read_input_tokens;
+  const cacheWrite = u.cache_creation_input_tokens;
+  return {
+    model: call.model,
+    inputTokens: (u.input_tokens ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0),
+    outputTokens: u.output_tokens ?? 0,
+    ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
+    ...(agent ? { subagentId: agent } : {}),
+    scope: "call",
+    source: "claude:stream_event",
+  };
+}
+
 function contextUsed(u: Usage): number {
   return (
     (u.input_tokens ?? 0) +
@@ -1950,7 +2020,9 @@ function mcpServers(
 interface StreamEvent {
   type: string;
   index?: number;
-  message?: { id?: string };
+  message?: { id?: string; model?: string; usage?: Usage };
+  /** `message_delta`: the message's usage so far (output tokens grow). */
+  usage?: Usage;
   content_block?: { type?: string };
   delta?: { type?: string; text?: string; thinking?: string };
 }

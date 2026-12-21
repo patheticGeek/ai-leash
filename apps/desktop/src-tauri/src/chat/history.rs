@@ -452,6 +452,7 @@ mod tests {
             from_conversation_id: None,
             attachments: Vec::new(),
             notice: None,
+            turn_report: None,
         }
     }
 

@@ -6,6 +6,7 @@ import type {
   ToolCallUpdateEvent,
   ToolOutputEvent,
   ToolResultEvent,
+  TurnReport,
 } from "./generated/chatEvents";
 import { splitMentions } from "./mentions";
 import type { Attachment, FollowNotice, PersistedMessage } from "./tauriApi";
@@ -15,9 +16,11 @@ export interface TextEntry {
   role: "user" | "assistant";
   content: string;
   time: number;
-  // Only ever set on assistant entries rehydrated from disk (see
-  // `messagesToEntries`) — a turn just-finished live gets its duration from
-  // `ChatPanel`'s own timer instead (see `turnDurations` there).
+  // Only ever set on entries rehydrated from disk (see `messagesToEntries`):
+  // on the turn's last reply text, or on the user message that opened a
+  // turn which ended without one. A turn just-finished live gets its
+  // duration from `ChatPanel`'s own timer instead (see `turnDurations`
+  // there).
   durationSeconds?: number;
   // A user-role message another conversation sent (a task's chat or the
   // project chat), rather than one the user typed.
@@ -32,6 +35,10 @@ export interface TextEntry {
   // `messageId`, `chat://{id}/message_break`), so the next chunk doesn't
   // extend it. Live only: on reload each message is its own row anyway.
   isClosed?: boolean;
+  // On a message that opened a turn (user role): what the agent reported
+  // the turn added up to (`chat://{id}/turn_report`, or the saved
+  // `turnReport`). Shown at the turn's end, not here (`turnReportPlacement`).
+  report?: TurnReport;
 }
 
 // A note another conversation left without waking this one — a task's
@@ -90,6 +97,11 @@ export interface PlanEntry {
 export interface TurnStartEntry {
   kind: "turn_start";
   time: number;
+  // What that turn added up to, as on a user message (`TextEntry.report`).
+  report?: TurnReport;
+  // How long that turn took, when it ended without a reply (as on a user
+  // message, `TextEntry.durationSeconds`).
+  durationSeconds?: number;
 }
 
 // The context was compacted (`chat://{id}/compaction`): the agent's own
@@ -175,6 +187,21 @@ export function appendCompaction(
       time,
     },
   ];
+}
+
+// The turn that just ended reported its figures: they go on the entry that
+// opened it, the latest user message or `turn_start` (the backend links
+// them to the same row, `db::close_ledger_turn`).
+export function attachTurnReport(prev: Entry[], report: TurnReport): Entry[] {
+  for (let i = prev.length - 1; i >= 0; i--) {
+    const e = prev[i];
+    if ((e.kind === "text" && e.role === "user") || e.kind === "turn_start") {
+      const next = prev.slice();
+      next[i] = { ...e, report };
+      return next;
+    }
+  }
+  return prev;
 }
 
 export function appendStatus(prev: Entry[], payload: string): Entry[] {
@@ -395,6 +422,7 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         ...(message.fromConversationId
           ? { from: message.fromConversationId }
           : {}),
+        ...(message.turnReport ? { report: message.turnReport } : {}),
       });
     } else if (message.role === "event") {
       entries.push({
@@ -407,7 +435,11 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
     } else if (message.role === "status") {
       entries.push({ kind: "status", content: message.content });
     } else if (message.role === "turn_start") {
-      entries.push({ kind: "turn_start", time: message.createdAt * 1000 });
+      entries.push({
+        kind: "turn_start",
+        time: message.createdAt * 1000,
+        ...(message.turnReport ? { report: message.turnReport } : {}),
+      });
     } else if (message.role === "compaction") {
       entries.push({
         kind: "compaction",
@@ -437,6 +469,8 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
             ? { attachments: message.attachments }
             : {}),
         });
+      } else if (message.durationSeconds != null) {
+        timeTurn(entries, message.durationSeconds);
       }
       for (const call of message.toolCalls ?? []) {
         entries.push(
@@ -455,6 +489,25 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
     }
   }
   return entries;
+}
+
+// A turn's time saved on a row that shows no text (the backend times the
+// turn's last assistant row, which is a tool call's when the turn ended on
+// one): it goes on the turn's last reply text, or, when the turn has none,
+// on the message that opened it, where `useTurnDurations` looks for it.
+function timeTurn(entries: Entry[], seconds: number) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (
+      (e.kind === "text" && e.role === "assistant") ||
+      (e.kind === "text" && e.role === "user") ||
+      e.kind === "turn_start"
+    ) {
+      if (e.durationSeconds == null)
+        entries[i] = { ...e, durationSeconds: seconds };
+      return;
+    }
+  }
 }
 
 // Folds a sub-agent's persisted transcript into whatever live events have

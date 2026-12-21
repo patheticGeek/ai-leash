@@ -55,6 +55,10 @@ pub struct PersistedMessage {
     /// gone (`migrations::v14_started_by_project`); old transcripts keep
     /// these.
     pub notice: Option<String>,
+    /// On a message that opened a turn (the user's, or a `turn_start`): what
+    /// that turn added up to, when the agent reported it
+    /// (`db::usage_ledger`).
+    pub turn_report: Option<crate::chat::usage::TurnReport>,
 }
 
 /// Appends one message to `conversation_id`'s history on disk. No-op for
@@ -359,14 +363,17 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
             from_conversation_id,
             attachments,
             notice,
+            turn_report: None,
         })
     });
     let Ok(iter) = rows else { return vec![] };
+    let mut reports = super::usage_ledger::turn_reports(&conn, conversation_id);
     iter.filter_map(Result::ok)
         .map(|mut m| {
             if let Some(content) = unsaved.get(&m.id).filter(|c| c.len() > m.content.len()) {
                 m.content.clone_from(content);
             }
+            m.turn_report = reports.remove(&m.id);
             m
         })
         .collect()

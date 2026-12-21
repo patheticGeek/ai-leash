@@ -203,8 +203,14 @@ while the agent worked, indented a little from the turn's edge (about half
 the **Worked for** label's indent) so they read as nested.
 A sub-agent's start and a message the agent sends don't split the fold:
 they're lifted out of it and listed right after the **Worked for** row,
-before the reply, in the order they happened. A turn that ends on one (a
-task chat reporting back with no closing text) folds too, without a time.
+before the reply, in the order they happened.
+A finished turn with no closing reply folds whole into its **Worked for**
+row, with only the sub-agents it started and messages it sent listed after
+it: a turn you stopped, one that ended on a refused or failed tool call,
+or one that ends on a sub-agent's start or a message (a task chat
+reporting back with no closing text). The row shows
+the turn's own time when it is known (a turn finished live, or one saved
+with its time) and its figures (see [Usage reporting](#usage-reporting)).
 A sub-agent result does end the fold, like a message does: the steps before
 it fold into their own **Worked** row (once the turn is over, and without a
 time if no reply came before the result), the result sits after it, and the
@@ -231,8 +237,12 @@ Every message has a timestamp and a copy button, lined up with the
 message's text: under an agent reply they start where the reply's text
 starts, under your bubble they end where its text ends. The final assistant message
 also shows how long the agent spent working once the reply is complete, when
-there is no **Worked for** row above it already showing that. The line's
-items are joined by dots, *10:42 · Worked for 2m 10s · copy*, and the copy
+there is no **Worked for** row above it already showing that. Before that
+time it shows what the turn added up to, when the agent reported it: what
+it cost, how many permission requests were refused, how often the context
+was compacted (see [Usage reporting](#usage-reporting)). The line's
+items are joined by dots, *10:42 · $0.42 · 1 permission denial · Worked
+for 2m 10s · copy*, and the copy
 (and retry) buttons are small, sized to the line's text. While the agent
 works, the end of its reply shows a spinner with **Working for** and the
 elapsed time (**Waiting** until it produces anything). The timing stays
@@ -604,9 +614,21 @@ noted; the full comparison is in
   after the abort stays out of the next turn.
 - **A denied permission** ends the turn as cancelled, with the call closed
   once as rejected.
-- **Usage limits** end the turn with `errorKind: "rate_limit"` error data,
-  which drives the usage-limit banner (with a reset time only when Copilot
-  says when to retry).
+- **Usage limits** end the turn with ACP's quota-exceeded error (`-32003`)
+  and `errorKind: "rate_limit"` error data, which drives the usage-limit
+  banner. Both Copilot's rate limits and its quota errors (`errorType:
+  "quota"`) count; the reset time is Copilot's retry-after, or for a quota
+  the latest reset of the exhausted quotas (`rpc.quota.get()`), and
+  otherwise left out.
+- **Usage**: each model call's tokens, latency, time to first token and
+  initiator (`assistant.usage`), with its AI credits (`copilotUsage.
+  totalNanoAiu` / 10⁹) and the sub-agent that made it, go on the ledger as
+  `call` records; Copilot's premium-request multiplier is kept as a detail,
+  never as a cost. What a turn charged is the growth of the session's
+  `rpc.usage.getMetrics()` totals (`totalPremiumRequestCost`,
+  `totalNanoAiu`) over the turn, a `turn` record; the baseline is read when
+  the session is attached, so a resumed session's earlier spend isn't
+  counted again.
 - **Images** as attachments, and the chat context and `AGENTS.md` in the
   system prompt (see [What the agent is told about its
   chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
@@ -700,10 +722,15 @@ What it sends (all standard ACP v2 unless noted; the comparison with
   tool preset, which doesn't offer them, so through it Claude has no
   to-do list.
 - **Cost** as an estimate on `usage_update.cost`, per-model token usage on
-  the ledger, the context gauge, and Claude Code's usage limits as
-  `quota/status_update`. A refused turn carries `errorKind: "rate_limit"`
-  error data with the limit's type and reset time, which drives the
-  usage-limit banner and auto-resume.
+  the ledger (a `turn` record per model from the result's `modelUsage`,
+  and a `call` record per API message from its `message_start` /
+  `message_delta` stream events, tokens only), the context gauge, and
+  Claude Code's usage limits as `quota/status_update`. The turn's
+  permission denials (the result's `permission_denials`) go on the idle
+  state's `_meta`. A refused turn ends with ACP's quota-exceeded error
+  (`-32003`, `resetsAt`) and `errorKind: "rate_limit"` error data with the
+  limit's type and reset time, which drives the usage-limit banner and
+  auto-resume.
 - **Claude Code's slash commands**, without the ones that don't work over
   ACP (`/clear`, `/doctor`, …); `/compact` and `/context` work.
 - **The system prompt**: Claude Code's own plus AI Leash's (chat context
@@ -752,7 +779,12 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   **Stop** cancels it, and it ends on the next idle. A message you send
   meanwhile goes to the agent once it ends. A `turn_start` row (not shown)
   marks where it began, so once finished it folds apart from the turn
-  before, with its own **Worked for** time, after a reload too.
+  before, with its own **Worked for** time, after a reload too. A turn that
+  one of our own background results starts (a sub-agent's result, a
+  background command's exit, `deliver_background_result`) opens the same
+  way: once the turn running then has ended, a `turn_start` row goes in
+  before the result, so its figures and time are its own rather than
+  replacing the turn before's.
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
@@ -776,8 +808,9 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
 Unstable parts of the draft are used only when the agent advertises them:
 `session/options` (`capabilities.session.options`) and quota updates
 (`quota/status_update`, shown in the ACP Events panel only). End-of-turn
-token usage on the idle state is read when present and shown in the ACP
-Events panel; per-turn reporting comes later. Nothing in the Rust ACP code
+token usage on the idle state is read when present, and goes on the usage
+ledger as the turn's tokens (see [Usage reporting](#usage-reporting)).
+Nothing in the Rust ACP code
 is specific to one agent: vendor ids stay in `acp/process.rs` and
 `db/acp_sessions.rs`.
 
@@ -1659,9 +1692,15 @@ AI Leash does not offer truncate-and-regenerate for those sessions.
 ## Context and token usage
 
 When usage information is available, the message box's footer, just left of
-the send button, shows how much of the selected model or agent's context window was used by
-the latest turn ("62% of context"). Hover or focus it to see the used tokens,
-total context size, and a bar of the percentage.
+the send button, shows a small ring of how much of the selected model or
+agent's context window the latest turn used, and one short figure next to
+it: what the chat has spent so far, when the agent reports a cost ("$1.24",
+"3 premium requests"), else the percentage ("62%"), else the tokens used.
+Hover or focus it to see the used tokens, total context size and a bar of
+the percentage, and the chat's totals: its tokens by dimension (input,
+cache read and write, output, reasoning) and each unit it was charged in,
+on its own line. Amounts in different units are never added together or
+converted, and only what was reported shows.
 
 This is a snapshot for the latest request, not a lifetime token counter.
 Because the conversation is included in later requests, the prompt portion
@@ -1676,8 +1715,8 @@ and never writes it to disk. Both backends record it there: the built-in loop
 after each model response, and ACP on the agent's `usage_update` (on v2 a
 field it leaves out keeps its last value). An ACP v2 agent's
 `usage_update.cost`, the session's cumulative cost as the agent estimates
-it, rides along on the same record as `cost` (`{ amount, currency }`); it
-isn't shown yet. Each record
+it, rides along on the same record as `cost` (`{ amount, currency }`), and
+feeds the usage ledger (below). Each record
 also goes out live as `chat://{id}/usage`. Because the figure lives in Rust,
 a chat that reported usage while it was off screen (a background task chat,
 a queued send) shows it as soon as it's opened. The composer reads it with
@@ -1774,6 +1813,51 @@ the agent's own command, if it offers one, and goes to it as a prompt.)
 The available list can change when an external agent connects or updates its
 session. Built-in commands take precedence when they have the same name.
 
+## Usage reporting
+
+ACP turns are added up on a usage ledger (`usage_ledger`, `db/usage_ledger.rs`,
+migration 16), linked to the conversation and the turn's opening message.
+It keeps two kinds of rows:
+
+- **Reported records**, as the agent sent them: `call` (one model call),
+  `turn` (the turn as a whole, e.g. Claude Code's per-model `modelUsage`,
+  or the idle state's end-of-turn usage) and `session`. Each has the
+  engine, model, sub-agent when known, the token dimensions (input,
+  output, reasoning, cache read, cache write), a cost in its unit, premium
+  requests, AI credits, duration and time to first token, all optional,
+  plus a `details` JSON for what has no column (Copilot's premium-request
+  multiplier, the call's initiator, the basis of an estimate).
+- **One `turn_total` per turn**, which AI Leash works out when the turn
+  ends (`acp/ledger.rs`) and the chat's totals add up. Each figure comes
+  from one source, so nothing is counted twice: tokens from the standard
+  end-of-turn usage, else the turn's records, else its call records,
+  per dimension; money from the growth of the standard cumulative
+  `usage_update.cost` over the turn, else the records' estimates; premium
+  requests and AI credits from the turn's records, else its calls'.
+  Permission denials come from the idle state's `_meta` (the agent's own
+  count), else AI Leash counts the permission requests refused in the
+  turn. Compactions are the completed `compaction_update`s. A turn that
+  reported nothing gets no total. Nothing is filled in that the agent
+  didn't report: no price tables, no default rates.
+
+Standard ACP is used wherever it has a field. Where it has none, AI Leash's
+adapters send a `_sh.pgd.ai-leash/ledger` notification (`{sessionId,
+scope, model, inputTokens, …}`; only to a client that advertises
+`_meta["sh.pgd.ai-leash"].ledger` in its capabilities, which AI Leash
+does) and put the turn's permission denials on the idle state's
+`_meta["sh.pgd.ai-leash"].permissionDenials`. Every ledger notification
+also shows in the ACP Events panel.
+
+When a turn ends, its figures go out as `chat://{id}/turn_report` and the
+chat's new totals as `chat://{id}/usage_totals` (`get_usage_totals` reads
+them on mount). The report shows in the footer of the turn's last reply,
+before **Worked for**; a turn with no reply (stopped, or ended on a
+refused or failed tool call) is folded whole into its **Worked for** row,
+and shows it there instead (on the turn's last such row, when a compaction
+or sub-agent result split it). The saved transcript brings the reports back. Clearing or deleting
+a conversation deletes its ledger. The built-in agent and ACP v1
+connections don't report to the ledger.
+
 ## Usage limits
 
 When an agent's turn fails because you've hit a usage limit (Claude Code's
@@ -1805,9 +1889,10 @@ so it should continue them with `message_sub_agent`, or spawn new ones,
 for unfinished work.
 
 The limit is read from the failed prompt's ACP (JSON-RPC) error rather than
-from the wording of the message: error data with `errorKind: "rate_limit"`
-marks it, and `rateLimit.resetsAt` gives the reset time. If an agent leaves
-`resetsAt` out, the time printed after "resets" in the message is used
+from the wording of the message: ACP's quota-exceeded error (`-32003`) or
+error data with `errorKind: "rate_limit"` marks it. The reset time is the
+standard `resetsAt` (RFC 3339), else `rateLimit.resetsAt` (epoch seconds).
+If an agent leaves both out, the time printed after "resets" in the message is used
 instead ("12:40pm", "1am", "13:05", "Sep 17, 3:30am"). AI Leash saves the
 pending limit with the conversation, so an armed resume keeps waiting if you
 switch conversations or quit and reopen the app, and later rows in the

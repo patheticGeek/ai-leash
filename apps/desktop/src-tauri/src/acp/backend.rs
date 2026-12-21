@@ -311,6 +311,13 @@ impl Backend for AcpBackend {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let state = app.state::<AppState>();
+            // The result starts a turn of its own: once the one running now
+            // has ended, it opens with a `turn_start` row, so this turn's
+            // figures and time don't land on (and replace) the turn before's.
+            while chat::is_generating(&state, session_id) {
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+            super::events::save_turn_start(app, session_id);
             chat::record_background_result(
                 app,
                 &state,

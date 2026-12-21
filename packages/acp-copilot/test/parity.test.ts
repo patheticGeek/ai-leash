@@ -763,8 +763,9 @@ describe("sub-agents", () => {
         state: "idle",
         stopReason: "end_turn",
       });
-      // its model call counts for the turn
+      // its model call counts for the turn, as the sub-agent's
       await until(() => h.ledger.length === 1);
+      expect(h.ledger[0]?.subagentId).toBeTruthy();
       h.close();
     });
 
@@ -1198,7 +1199,136 @@ describe("rate limits", () => {
         1_000_000,
       ),
     ).toEqual({ errorKind: "rate_limit", rateLimit: { resetsAt: 1060 } });
-    expect(limitData({ errorType: "quota", message: "out" })).toBeUndefined();
+    // a quota: limited, dated from the quota snapshot when it has one
+    expect(limitData({ errorType: "quota", message: "out" })).toEqual({
+      errorKind: "rate_limit",
+    });
+    expect(
+      limitData(
+        { errorType: "quota", errorCode: "quota_exceeded", message: "out" },
+        0,
+        2000,
+      ),
+    ).toEqual({
+      errorKind: "rate_limit",
+      rateLimit: { rateLimitType: "quota_exceeded", resetsAt: 2000 },
+    });
+    expect(
+      limitData({ errorType: "capacity", message: "busy" }),
+    ).toBeUndefined();
+  });
+
+  it("dates a quota error from the exhausted quota's reset", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          {
+            type: "session.error",
+            data: { errorType: "quota", message: "Out of premium requests." },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+    );
+    h.client.quota = {
+      chat: {
+        isUnlimitedEntitlement: false,
+        remainingPercentage: 40,
+        resetDateEpochMs: 5_000_000,
+      },
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        remainingPercentage: 0,
+        resetDateEpochMs: 1_800_000_000_000,
+      },
+    };
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn.at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "error",
+      error: {
+        code: -32003,
+        data: {
+          resetsAt: "2027-01-15T08:00:00.000Z",
+          errorKind: "rate_limit",
+          rateLimit: { resetsAt: 1_800_000_000 },
+        },
+      },
+    });
+    h.close();
+  });
+});
+
+describe("charges", () => {
+  it("are each turn's growth in the session metrics, apart from the calls", async () => {
+    const turn = (id: string): FixtureEvent[] => [
+      { type: "user.message", data: { messageId: id, content: "go" } },
+      {
+        type: "assistant.usage",
+        data: {
+          model: "m",
+          inputTokens: 10,
+          outputTokens: 2,
+          cost: 1,
+          initiator: "user",
+          copilotUsage: { totalNanoAiu: 250_000_000 },
+        },
+      } as FixtureEvent,
+      { type: "session.idle", data: {} },
+    ];
+    const h = harness(fixture([turn("u1"), turn("u2")]), { ledger: true });
+    // resumed with 3 premium requests already spent
+    h.client.metrics = [
+      { totalPremiumRequestCost: 3, totalNanoAiu: 0 },
+      { totalPremiumRequestCost: 4, totalNanoAiu: 250_000_000 },
+      { totalPremiumRequestCost: 4.5, totalNanoAiu: 500_000_000 },
+    ];
+    const sessionId = await openV2(h, { ledger: true });
+    await promptV2(h, sessionId);
+    await promptV2(h, sessionId);
+    await until(() => h.ledger.length === 4);
+    expect(h.ledger[0]).toMatchObject({
+      scope: "call",
+      aiCredits: 0.25,
+      initiator: "user",
+      billing: { kind: "premium_request_multiplier", value: 1 },
+    });
+    expect(h.ledger.filter((r) => r.scope === "turn")).toEqual([
+      {
+        sessionId,
+        scope: "turn",
+        premiumRequests: 1,
+        aiCredits: 0.25,
+        source: "copilot:usage.getMetrics",
+      },
+      {
+        sessionId,
+        scope: "turn",
+        premiumRequests: 0.5,
+        aiCredits: 0.25,
+        source: "copilot:usage.getMetrics",
+      },
+    ]);
+    h.close();
+  });
+
+  it("are left out when the metrics can't be read", async () => {
+    const h = harness(
+      fixture([
+        [
+          { type: "user.message", data: { messageId: "u1", content: "go" } },
+          { type: "session.idle", data: {} },
+        ],
+      ]),
+      { ledger: true },
+    );
+    const sessionId = await openV2(h, { ledger: true });
+    const { turn } = await promptV2(h, sessionId);
+    expect(turn.at(-1)).toMatchObject({ state: "idle" });
+    expect(h.ledger).toEqual([]);
+    h.close();
   });
 });
 

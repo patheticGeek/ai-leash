@@ -7,6 +7,7 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, RotateCcw } from "lucide-react";
+import { Fragment } from "react";
 import { formatDuration } from "@/lib/format";
 import { turnInset } from "./turnInset";
 
@@ -19,6 +20,12 @@ interface MessageFooterProps {
   /** "Worked for <time>" — assistant replies only. */
   turnDuration: number | undefined;
   /**
+   * The turn's figures ("$0.42", "2 permission denials", "Compacted
+   * once"; `usageFigures.turnFigures`), shown before its time — on the
+   * reply that closes the turn only.
+   */
+  figures?: string[];
+  /**
    * Under a ghost (assistant) bubble: start at its text, not its edge (see
    * `turnInset`). Not the bubble's own `metadata` slot: that pulls the row
    * up by --spacing-1-5 to sit snug under a filled bubble, which crowds a
@@ -28,8 +35,10 @@ interface MessageFooterProps {
 }
 
 // The metadata line under a text message (Astryx `ChatMessageMetadata`):
-// its time and, for a finished assistant reply whose turn isn't folded into
-// a `WorkSummary`, how long the turn took; then copy and optional retry.
+// its time; for the reply that closes a finished turn, what the turn cost
+// and anything else it reported (permission denials, compactions), then,
+// unless the turn is folded into a `WorkSummary`, how long it took; then
+// copy and optional retry.
 export default function MessageFooter({
   time,
   copied,
@@ -37,6 +46,7 @@ export default function MessageFooter({
   showRetry,
   onRetry,
   turnDuration,
+  figures = [],
   isInset = false,
 }: MessageFooterProps) {
   return (
@@ -48,6 +58,16 @@ export default function MessageFooter({
       // row puts after the timestamp.
       footer={
         <>
+          {figures.map((figure) => (
+            <Fragment key={figure}>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {figure}
+              </Text>
+              <Text type="supporting" color="secondary" aria-hidden>
+                ·
+              </Text>
+            </Fragment>
+          ))}
           {turnDuration !== undefined && (
             <>
               <Text type="supporting" color="secondary" hasTabularNumbers>

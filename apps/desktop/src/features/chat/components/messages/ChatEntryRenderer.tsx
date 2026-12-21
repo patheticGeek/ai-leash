@@ -1,5 +1,6 @@
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
 import { memo, useContext } from "react";
+import type { TurnReport } from "@/lib/generated/chatEvents";
 import {
   type InlineMention,
   splitInlineMentions,
@@ -13,6 +14,7 @@ import {
   isSubAgentSpawn,
 } from "../../entryGrouping";
 import { leadingCommand, SlashCommandsContext } from "../../slashCommands";
+import { turnFigures } from "../../usageFigures";
 import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
@@ -35,6 +37,8 @@ export interface ChatEntryRendererProps {
   onCopy: (text: string, index: number) => void;
   onRetry: () => void;
   turnDuration: number | undefined;
+  /** The turn's figures, when this reply's footer is where they show. */
+  report: TurnReport | undefined;
   showFooter: boolean;
   // Whether the last reply's footer may show a Retry button at all — false
   // when the backend can't re-run a turn (`caps.retry`, e.g. an ACP agent)
@@ -104,6 +108,7 @@ function ChatEntryRenderer({
   onCopy,
   onRetry,
   turnDuration,
+  report,
   showFooter,
   allowRetry,
 }: ChatEntryRendererProps) {
@@ -156,6 +161,7 @@ function ChatEntryRenderer({
         showRetry={!isUser && !sending && isLast && allowRetry}
         onRetry={onRetry}
         turnDuration={isUser ? undefined : turnDuration}
+        figures={isUser ? [] : turnFigures(report)}
         isInset={!isUser}
       />
     ) : undefined;

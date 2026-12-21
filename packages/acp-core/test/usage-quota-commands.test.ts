@@ -129,6 +129,109 @@ describe("turn-scoped ledger records", () => {
   });
 });
 
+describe("turn reports", () => {
+  it("count per-turn records instead of the calls they cover, never both", async () => {
+    const engine = new FakeEngine([
+      async (host) => {
+        host.emit({ type: "user_message", messageId: "u1" });
+        for (const scope of ["call", "turn"] as const)
+          host.emit({
+            type: "usage",
+            usage: {
+              model: "m",
+              inputTokens: 10,
+              outputTokens: 5,
+              scope,
+              source: "fake",
+            },
+          });
+        return { stopReason: "end_turn" };
+      },
+    ]);
+    const c = connectV2(engine);
+    await c.init();
+    const { sessionId } = await c.agent.request("session/new", { cwd: CWD });
+    await c.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "hi" }],
+    });
+    await until(() => idle(c.seen));
+    const end = c.seen.updates.find((u) => u.update.state === "idle")?.update;
+    expect(end?.usage).toMatchObject({ totalTokens: 15 });
+    c.close();
+  });
+
+  it("send charges as turn records and denials in the idle state's _meta", async () => {
+    const engine = new FakeEngine([
+      async (host) => {
+        host.emit({ type: "user_message", messageId: "u1" });
+        host.emit({
+          type: "charge",
+          premiumRequests: 1.5,
+          aiCredits: 0.2,
+          source: "fake:metrics",
+        });
+        return { stopReason: "end_turn", report: { permissionDenials: 2 } };
+      },
+    ]);
+    const c = connectV2(engine, { ledger: true });
+    await c.init();
+    const { sessionId } = await c.agent.request("session/new", { cwd: CWD });
+    await c.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "hi" }],
+    });
+    await until(() => idle(c.seen) && c.seen.ledger.length === 1);
+    expect(c.seen.ledger[0]).toEqual({
+      sessionId,
+      scope: "turn",
+      premiumRequests: 1.5,
+      aiCredits: 0.2,
+      source: "fake:metrics",
+    });
+    const end = c.seen.updates.find((u) => u.update.state === "idle")?.update;
+    expect(end?._meta).toEqual({
+      "sh.pgd.ai-leash": { permissionDenials: 2 },
+    });
+    c.close();
+  });
+
+  it("send a usage limit as ACP's quota-exceeded error with an RFC 3339 reset", async () => {
+    const engine = new FakeEngine([
+      async (host) => {
+        host.emit({ type: "user_message", messageId: "u1" });
+        return {
+          stopReason: "error",
+          message: "Limit reached",
+          data: {
+            errorKind: "rate_limit",
+            rateLimit: { rateLimitType: "five_hour", resetsAt: 1_800_000_000 },
+          },
+        };
+      },
+    ]);
+    const c = connectV2(engine);
+    await c.init();
+    const { sessionId } = await c.agent.request("session/new", { cwd: CWD });
+    await c.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "hi" }],
+    });
+    await until(() => idle(c.seen));
+    const end = c.seen.updates.find((u) => u.update.state === "idle")?.update;
+    expect(end?.error).toEqual({
+      code: -32003,
+      message: "Limit reached",
+      data: {
+        resetsAt: "2027-01-15T08:00:00.000Z",
+        errorKind: "rate_limit",
+        rateLimit: { rateLimitType: "five_hour", resetsAt: 1_800_000_000 },
+      },
+    });
+    c.close();
+  });
+});
+
 describe("quota", () => {
   it("is advertised, pushed once per change and answered by quota/status", async () => {
     const engine = new FakeEngine([

@@ -307,7 +307,7 @@ export type StopReason =
   | "refusal"
   | "cancelled";
 
-export type TurnEnd =
+export type TurnEnd = (
   | { stopReason: StopReason }
   | {
       stopReason: "error";
@@ -316,10 +316,31 @@ export type TurnEnd =
        * JSON-RPC error `data` for the client. A usage limit goes as
        * `{errorKind: "rate_limit", rateLimit?: {rateLimitType?, resetsAt?}}`
        * (`resetsAt` in Unix seconds), the shape ACP clients such as AI Leash
-       * already read from Claude Code's adapter.
+       * already read from Claude Code's adapter. On v2, acp-core sends a
+       * limit as ACP's standard `-32003` (quota exceeded) error, with its
+       * reset as the standard RFC 3339 `resetsAt` next to these fields.
        */
       data?: Record<string, unknown>;
-    };
+    }
+) & {
+  /** What the turn adds up to beyond usage (see `TurnReport`). */
+  report?: TurnReport;
+};
+
+/**
+ * Turn figures ACP has no standard field for, sent under our namespace in
+ * the idle `state_update`'s `_meta` (v2). Only what the engine knows: a
+ * client counts what it can see itself (the permission requests it
+ * answered no to) when a figure is missing.
+ */
+export interface TurnReport {
+  /**
+   * Tool calls the vendor refused this turn, asked about or not (a rule,
+   * Auto-review's classifier, the user's no). Covers the client's own
+   * refusals too, so a client uses it instead of its count, not on top.
+   */
+  permissionDenials?: number;
+}
 
 /** A prompt, already reduced from ACP content blocks. */
 export type PromptPart =
@@ -376,6 +397,15 @@ export interface ModelCallUsage {
    * ACP `usage_update.cost`, which is USD (or another currency) only.
    */
   billing?: BillingUnit;
+  /**
+   * AI credits the vendor charged for the call, when it says (Copilot's
+   * `copilotUsage.totalNanoAiu` / 1e9). A charge, not an estimate.
+   */
+  aiCredits?: number;
+  /** The engine's id of the sub-agent that made the call, when not the main agent. */
+  subagentId?: string;
+  /** What started the call, in the vendor's words (Copilot `initiator`). */
+  initiator?: string;
   /** Where the record came from, e.g. `copilot:assistant.usage`. */
   source: string;
   /**
@@ -450,7 +480,7 @@ export type LeashEvent =
    * and `idle` states, so the client can show it working. Never sent while a
    * prompt's turn is open; a prompt ends one still running first.
    */
-  | { type: "own_turn"; state: "running" | "idle" }
+  | { type: "own_turn"; state: "running" | "idle"; report?: TurnReport }
   /** Reply text. A new `messageId` starts a new message. */
   | { type: "text"; messageId: string; text: string }
   /** Reasoning text. */
@@ -484,6 +514,18 @@ export type LeashEvent =
     }
   /** One model call's measured usage. */
   | { type: "usage"; usage: ModelCallUsage }
+  /**
+   * What the turn was charged, when the vendor reports it per turn rather
+   * than per call (Copilot's premium requests, from its session metrics):
+   * a ledger record of scope `turn` with no tokens. An engine sends a unit
+   * per call or per turn, never both, so totals never count it twice.
+   */
+  | {
+      type: "charge";
+      premiumRequests?: number;
+      aiCredits?: number;
+      source: string;
+    }
   /** How full the context window is. */
   | { type: "context"; used: number; size: number }
   /**
