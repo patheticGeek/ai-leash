@@ -119,11 +119,11 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Message another chat, which is woken up to act on it. Nothing is forwarded between chats on its own: the other chat only hears what you send, and you only hear back if it sends you something, so when a message from another chat asks for something, answer it with send_message, since your reply in this chat only reaches the user. Address it as \"project\" (the project chat), a task's number (\"Task 12\") for a started task's chat, \"parent\" from a side chat (the chat it was opened from), or a handle or exact title from list_chats. Make the message self-contained, and don't repeat it in your own reply.",
+            "description": "Message another chat, which is woken up to act on it. Nothing is forwarded between chats on its own: the other chat only hears what you send, and you only hear back if it sends you something, so when a message from another chat asks for something, answer it with send_message, since your reply in this chat only reaches the user. Address it as \"project\" (your project chat), a task's number (\"Task 12\") for a started task's chat in your project, \"parent\" from a side chat (the chat it was opened from), or a handle or exact title from list_chats. A handle reaches any chat list_chats shows, in any scope, so a chat in another project or without one is addressed by its handle; titles only match chats in your own project and your side chats. Make the message self-contained, and don't repeat it in your own reply.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", or a chat's handle or exact title from list_chats" },
+                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope), or an exact title from your own project's chats" },
                     "message": { "type": "string", "description": "What to tell them, self-contained" }
                 },
                 "required": ["to", "message"]
@@ -131,8 +131,14 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "list_chats",
-            "description": "List the chats you can message with send_message: their handles, titles, and what to pass as `to`.",
-            "parameters": { "type": "object", "properties": {}, "required": [] }
+            "description": "List chats you can message with send_message: their handles, titles, project when it isn't yours, and what to pass as `to`. Lists one scope at a time: your current project's chats by default (without a project: the other chats without one).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "scope": { "type": "string", "description": "Which chats: \"project\" (the default) for your current project's, \"no_project\" for chats without a project, \"side\" for your own side chats, or another project's name or root path for that project's chats" }
+                },
+                "required": []
+            }
         }),
         json!({
             "name": "list_epics",
@@ -675,7 +681,7 @@ pub(crate) async fn execute(
         "create_tasks" => create_tasks(app, &state, &root, args),
         "update_task" => update_task(app, &state, session_id, &root, args).await,
         "start_task" => start_task(app, &state, session_id, &root, args),
-        "list_chats" => messaging::list_chats(&state, session_id),
+        "list_chats" => messaging::list_chats(&state, session_id, str_arg(args, "scope")),
         "send_message" => messaging::send_message(
             app,
             session_id,

@@ -279,7 +279,8 @@ transcript once, to fill in anything that streamed while it was opening.
 Whatever comes into a chat from elsewhere sits on the right, with your own
 messages, since it's input to this chat's agent as well: messages from
 other chats (a task chat's message to the project chat or the other way
-round), notes another chat left, and sub-agents' results. Each is one line
+round, or a message from a chat in another project, see [Messaging between
+chats](./project-board.md#messaging-between-chats)), notes another chat left, and sub-agents' results. Each is one line
 with no card or background, and none of its text shows until you open it:
 its icon in the muted text colour (an inbox, or a bot for a sub-agent),
 the same size as a tool row's status icon and in the same column, so on the
