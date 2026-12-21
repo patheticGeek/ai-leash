@@ -1474,10 +1474,11 @@ export default function LeftBar({
               <Divider />
             </>
           )}
-          {/* The agents' quota, between that rule and Settings (Settings >
-              Usage turns it off); too narrow for the collapsed rail. */}
-          {!collapse.isCollapsed && <UsageSidebarCards />}
           <SideNavSection title="App" isHeaderHidden>
+            {/* The agents' quota, in the same list as Settings so it takes
+                the list's own spacing (Settings > Usage turns it off); too
+                narrow for the collapsed rail. */}
+            {!collapse.isCollapsed && <UsageSidebarCards />}
             {update && (
               // A green icon and label, so a new release is noticed without
               // shouting; green is the "good news" role. No version number:

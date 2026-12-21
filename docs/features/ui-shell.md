@@ -812,8 +812,8 @@ holds something you haven't saved, when it asks **Discard changes?** first.
   (see [Usage reporting](./agent-chat.md#usage-reporting)). Loading shows
   placeholders; a period with nothing in it says so.
 
-With the setting on, the foot of the sidebar, between the rule above
-**Settings** and **Settings** itself, holds one small outlined card per
+With the setting on, the foot of the sidebar, in the same list as
+**Settings** and just above it, holds one small outlined card per
 agent that has sent a quota snapshot, side by side in one row
 (`features/usage/UsageSidebarCards.tsx`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:

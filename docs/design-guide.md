@@ -426,8 +426,9 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   Fills use
   `ProgressBar`'s tokens (`--color-accent`, `--color-text-warning`,
   `--color-text-error`).
-- The sidebar's quota cards (`UsageSidebarCards`) sit between the rule
-  above Settings and Settings (a smaller gap below them than above):
+- The sidebar's quota cards (`UsageSidebarCards`) sit in Settings' own
+  `SideNavSection`, just above Settings, so they take the list's spacing
+  rather than a gap of their own:
   small outlined `Card`s side by side, stretched to the tallest card's
   height, each only the agent's name (supporting, secondary, one line) and
   a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made

@@ -19,7 +19,7 @@ const styles = stylex.create({
   card: { width: "20rem" },
 });
 
-// The foot of the sidebar, above Settings (Settings > Usage's "Show usage in
+// The foot of the sidebar, in Settings' own list just above it (Settings > Usage's "Show usage in
 // the sidebar"): one small outlined card per agent that has sent a quota
 // snapshot, side by side. A card holds only the agent's name and one thin
 // bar per meter the agent marked primary, in its order — no times, labels
@@ -36,13 +36,7 @@ export default function UsageSidebarCards() {
     .filter((c) => c.meters.length > 0);
   if (!isShown || cards.length === 0) return null;
   return (
-    <HStack
-      gap={2}
-      align="stretch"
-      paddingInline={2}
-      paddingBlockStart={2}
-      paddingBlockEnd={1}
-    >
+    <HStack gap={2} align="stretch" paddingInline={2}>
       {cards.map(({ snapshot, meters }) => {
         const name = agentName(snapshot.agentId, snapshot.agentLabel);
         return (
