@@ -20,8 +20,9 @@ const styles = stylex.create({
 // the chat (`openChat`). A sub-agent's chip has its description and the
 // sub-agent tab's icon, and opens its transcript tab in the chat that
 // spawned it, which its tooltip names. A deleted chat is a muted, disabled
-// "deleted chat" chip. The one chip for a chat, to be reused by Markdown chat links
-// (Task 147).
+// "deleted chat" chip. The one chip for a chat: an agent's `@chat:<handle>`
+// in its reply is drawn with it too (`ChatLinkChip`), as Markdown chat
+// links (Task 147) should be.
 export default function ChatRefChip({
   id,
   isInline = false,

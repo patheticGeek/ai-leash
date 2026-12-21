@@ -409,6 +409,22 @@ pub async fn get_sub_agent(
     .await
 }
 
+/// The one sub-agent whose id starts with `handle`
+/// (`db::find_sub_agent_by_handle`): an agent reply names a chat as
+/// `@chat:<handle>`, and a sub-agent isn't in `list_conversations` to match
+/// it against, so its chip looks it up here. `None` when no sub-agent, or
+/// more than one, matches.
+#[tauri::command]
+pub async fn find_sub_agent(
+    app: AppHandle,
+    handle: String,
+) -> Result<Option<db::SubAgentSummary>, String> {
+    off_main(&app, move |_, state| {
+        Ok(db::find_sub_agent_by_handle(&state.db, &handle))
+    })
+    .await
+}
+
 /// What runs under one chat while it may be idle itself: its running
 /// sub-agents and the background commands it or they started.
 #[derive(Serialize, Default)]

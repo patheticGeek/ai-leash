@@ -424,7 +424,10 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   through `openChat`; a sub-agent's has the sub-agent tab's `Bot` icon and
   its description, and opens its transcript tab in the chat that spawned it;
   one that's gone is the same chip disabled ("deleted chat"), never removed. Reuse them for anything else that points at a file
-  or chat in text.
+  or chat in text. An agent's `@chat:<handle>` in its reply (bare, or a code
+  span of just the token) is the same `ChatRefChip`, via `ChatLinkChip`; a
+  handle that names no one chat stays exactly as the agent wrote it, never a
+  disabled chip.
 - A message that starts with one of the chat's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an
   Astryx `ChatTokenizedText` token (a neutral Badge) once sent, through

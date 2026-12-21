@@ -1809,6 +1809,34 @@ just-sent message shows its chips at once for the chats you dropped or
 picked (`pickedChatsIn`), before the stored copy with the backend's own list
 is read back.
 
+### Chats an agent names
+
+The agent can point you at a chat the same way. The summary of a reference
+and `read_chat`'s header tell it to write `@chat:<handle>` as plain text, and
+in its reply (a sub-agent's transcript and a message from another chat too)
+each such token shows as the same chip, which opens the chat. The token rules
+are the ones above: at the start or after a space, a hex handle of at least
+6 characters, trailing punctuation left as text. Agents often put ids in
+backticks, so an inline code span that holds exactly the token
+(`` `@chat:1a2b3c4d` ``) becomes a chip too. Fenced code blocks, a code span
+with anything else in it, and link text are never touched.
+
+Nothing lists the chats a reply names, so the app resolves each handle itself
+(`useChatHandle`), the way the backend does: a chat in the conversation list
+(any project's) or a side chat open in a tab whose id starts with the handle,
+or else a sub-agent, looked up by its id's start (`find_sub_agent`,
+`db::find_sub_agent_by_handle`). That lookup is cached per handle with React
+Query, so a streamed reply re-rendering its chips asks once. A handle that
+matches no chat, or more than one, stays exactly as written, as text or as
+code. Only agent-written text gets this: your own message's chips are still
+just the chats its trailer lists.
+
+Under the hood, a remark step (`remarkChatLinks`,
+`apps/desktop/src/lib/chatLinks.ts`) marks each candidate token, and
+`Markdown` draws it through `ChatLinkContext`, which the transcript
+(`ChatEntryList`) supplies and a user message's bubble turns off. Without a
+provider (a file's Preview, the task dialog) tokens aren't looked for.
+
 ## Attach images and files
 
 `@` mentions only reach files inside the working directory. To add anything

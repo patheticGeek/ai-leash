@@ -231,6 +231,7 @@ pub fn run() {
             acp::quota::get_quota_snapshots,
             chat::history::list_sub_agents,
             chat::history::get_sub_agent,
+            chat::history::find_sub_agent,
             chat::history::list_running_under_chats,
             chat::history::delete_sub_agent,
             chat::history::list_conversations,

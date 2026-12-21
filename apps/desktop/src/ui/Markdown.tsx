@@ -25,6 +25,7 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { type InlineChatLink, remarkChatLinks } from "@/lib/chatLinks";
 import {
   type InlineChatRef,
   type InlineMention,
@@ -39,6 +40,7 @@ import {
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
 import {
+  ChatLinkContext,
   ChatRefBadgeContext,
   LinkBaseContext,
   LinkOpenerContext,
@@ -446,6 +448,9 @@ const remarkPlugins = [remarkGfm, remarkBreaks];
 // A Markdown file, not a chat message: its soft-wrapped lines join up, as
 // CommonMark has them, instead of each becoming a line break.
 const documentPlugins = [remarkGfm];
+// Agent-written text in a transcript (`ChatLinkContext`), whose
+// `@chat:<handle>` tokens may name chats.
+const linkPlugins = [...remarkPlugins, remarkChatLinks];
 const NONE: readonly string[] = [];
 
 interface MdNode {
@@ -496,6 +501,22 @@ function ChatRefBadge({ node }: { node?: { properties?: unknown } }) {
   return ref && render ? render(ref) : null;
 }
 
+// An `@chat:<handle>` token in an agent's text (`remarkChatLinks`), drawn by
+// the transcript (`ChatLinkContext`): a chip for a chat it knows, else the
+// token as it was written, as text or inline code.
+function ChatLinkBadge({ node }: { node?: { properties?: unknown } }) {
+  const render = useContext(ChatLinkContext);
+  const link = node?.properties as InlineChatLink | undefined;
+  if (!link) return null;
+  const fallback =
+    link.kind === "code" ? (
+      <code {...stylex.props(styles.inlineCode)}>{link.text}</code>
+    ) : (
+      link.text
+    );
+  return render ? render(link, fallback) : fallback;
+}
+
 // Remark step: a message that opens with a slash command (`command`, e.g.
 // "/compact") gets that command as a `command` element, drawn by
 // `CommandToken`; only where the first paragraph's text starts with it, so
@@ -539,6 +560,7 @@ const tokenComponents = {
   ...components,
   mention: MentionBadge,
   chatref: ChatRefBadge,
+  chatlink: ChatLinkBadge,
   command: CommandToken,
 } as Components;
 
@@ -549,6 +571,9 @@ const tokenComponents = {
 // badges (via `MentionBadgeContext`) where the text tags them.
 // `chats`: the chats it references (`@chat:<handle>`), likewise drawn inline
 // as chips (via `ChatRefBadgeContext`).
+// Agent-written text, under a `ChatLinkContext` provider: its
+// `@chat:<handle>` tokens, bare or as a code span of their own, are drawn
+// through it (`remarkChatLinks`), as chips for the chats it resolves.
 // `command`: the slash command a sent user message opens with ("/compact"),
 // highlighted as a token (`CommandToken`).
 // `isDocument`: a Markdown file's contents (the file viewer's Preview),
@@ -574,6 +599,7 @@ function Markdown({
   );
   // Memoized on `mentions`, `chats` and `command` by the React Compiler (a
   // sent message's lists are stable while it's on screen).
+  const hasChatLinks = useContext(ChatLinkContext) !== null;
   const hasMentions =
     (mentions !== undefined && mentions.length > 0) ||
     (chats !== undefined && chats.length > 0);
@@ -586,8 +612,11 @@ function Markdown({
             ? [remarkMentions(mentions ?? NONE, chats ?? NONE)]
             : []),
           ...(command ? [remarkLeadingCommand(command)] : []),
+          ...(hasChatLinks ? [remarkChatLinks] : []),
         ]
-      : remarkPlugins;
+      : hasChatLinks
+        ? linkPlugins
+        : remarkPlugins;
   return (
     <div {...stylex.props(styles.root)}>
       <DocumentContext.Provider value={isDocument}>

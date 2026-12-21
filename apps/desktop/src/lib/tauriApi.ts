@@ -1110,6 +1110,10 @@ export const api = {
   // One sub-agent by its own id, whoever spawned it; null once it's gone.
   getSubAgent: (subSessionId: string) =>
     invoke<SubAgentSummary | null>("get_sub_agent", { subSessionId }),
+  // The one sub-agent whose id starts with `handle` (an agent reply's
+  // `@chat:<handle>`); null for none, or more than one.
+  findSubAgent: (handle: string) =>
+    invoke<SubAgentSummary | null>("find_sub_agent", { handle }),
   deleteSubAgent: (subSessionId: string) =>
     invoke<void>("delete_sub_agent", { subSessionId }),
   listConversations: () => invoke<ConversationSummary[]>("list_conversations"),

@@ -84,6 +84,29 @@ export function useSubAgent(
   return data;
 }
 
+// The one sub-agent whose id starts with `handle` (an agent reply's
+// `@chat:<handle>` that names no listed chat), whoever spawned it:
+// `undefined` until it has loaded, `null` for none or more than one. Cached
+// per handle, so a streamed reply re-rendering its chips asks once; the
+// match also fills `useSubAgent`'s cache for the chip it becomes.
+export function useSubAgentByHandle(
+  handle: string,
+  enabled: boolean,
+): SubAgentTask | null | undefined {
+  const { data } = useQuery({
+    queryKey: qk.subAgentByHandle(handle),
+    queryFn: async () => {
+      const row = await api.findSubAgent(handle);
+      if (!row) return null;
+      const task = toTask(row);
+      queryClient.setQueryData(qk.subAgent(task.subSessionId), task);
+      return task;
+    },
+    enabled,
+  });
+  return data;
+}
+
 // The same, outside React (`openChat`), from the cache when it's there.
 export function fetchSubAgent(
   subSessionId: string,

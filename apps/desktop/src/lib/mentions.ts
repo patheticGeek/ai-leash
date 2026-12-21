@@ -157,9 +157,13 @@ export function pickedChatsIn(text: string): string[] {
   return [...seen];
 }
 
+// What a token's trailing punctuation is ("see @chat:1a2b3c4d."): text,
+// not part of the token.
+export const TRAILING_PUNCTUATION = /[,.;:!?)'"]+$/;
+
 // Whether `handle` could name a chat by its id's start: hex digits and
 // dashes, at least six of them, as `messaging::looks_like_handle` has it.
-function looksLikeHandle(handle: string): boolean {
+export function looksLikeHandle(handle: string): boolean {
   return handle.length >= 6 && /^[0-9a-f-]+$/i.test(handle);
 }
 
@@ -228,7 +232,7 @@ export function splitInlineMentions(
         length = 1 + m[2].length + 2 + (lines?.[0].length ?? 0);
       }
     } else {
-      const token = m[4].replace(/[,.;:!?)'"]+$/, "");
+      const token = m[4].replace(TRAILING_PUNCTUATION, "");
       // Before the file's `:12` lines, which an all-digit handle would
       // pass for.
       const handle = token.startsWith("chat:") ? token.slice(5) : null;

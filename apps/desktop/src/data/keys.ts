@@ -32,6 +32,11 @@ export const qk = {
   // own prefix, so every one can be invalidated at once.
   subAgent: (subSessionId: string) => ["sub-agent", subSessionId] as const,
   subAgentAll: ["sub-agent"] as const,
+  // The one sub-agent an agent reply's `@chat:<handle>` names, by its id's
+  // start (`useSubAgentByHandle`). Under `subAgentAll`, so deleting chats
+  // refreshes it too.
+  subAgentByHandle: (handle: string) =>
+    ["sub-agent", "handle", handle.toLowerCase()] as const,
   // The agents' background terminals listed under a chat (`bg_terminals.rs`).
   bgTerminals: (ownerId: string) =>
     ["conversation", ownerId, "bg-terminals"] as const,

@@ -9,6 +9,7 @@ import {
 } from "../../../../lib/mentions";
 import Markdown from "../../../../ui/Markdown";
 import {
+  ChatLinkContext,
   ChatRefBadgeContext,
   MentionBadgeContext,
 } from "../../../../ui/markdownContexts";
@@ -189,12 +190,16 @@ function ChatEntryRenderer({
         <ChatMessageBubble metadata={footer}>
           <MentionBadgeContext.Provider value={renderMentionBadge}>
             <ChatRefBadgeContext.Provider value={renderChatRefBadge}>
-              <Markdown
-                content={entry.content}
-                mentions={entry.mentions}
-                chats={entry.chats}
-                command={leadingCommand(entry.content, commands) ?? undefined}
-              />
+              {/* Only the chats its trailer lists are chips (`chats`); a
+                  token typed for anything else stays text. */}
+              <ChatLinkContext.Provider value={null}>
+                <Markdown
+                  content={entry.content}
+                  mentions={entry.mentions}
+                  chats={entry.chats}
+                  command={leadingCommand(entry.content, commands) ?? undefined}
+                />
+              </ChatLinkContext.Provider>
             </ChatRefBadgeContext.Provider>
           </MentionBadgeContext.Provider>
           {chips && chips.mentions.length + chips.chats.length > 0 && (
