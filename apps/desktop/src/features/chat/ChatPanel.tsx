@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { pickedMentionsIn } from "@/lib/mentions";
+import { pickedChatsIn, pickedMentionsIn } from "@/lib/mentions";
 import { useConversations } from "../../data/conversations";
 import { usePreference } from "../../data/preferences";
 import { getChatsRoot } from "../../lib/chatsRoot";
@@ -31,6 +31,7 @@ import QuoteSelection from "./components/messages/QuoteSelection";
 import { COMPOSER_INSET_VAR } from "./composerInset";
 import { useBackendWarmup } from "./hooks/useBackendWarmup";
 import { useChatSession } from "./hooks/useChatSession";
+import { TranscriptProjectContext } from "./hooks/useChatSource";
 import { useChatStream } from "./hooks/useChatStream";
 import { useTurnDurations } from "./hooks/useTurnDurations";
 import { availableCommands, SlashCommandsContext } from "./slashCommands";
@@ -332,6 +333,7 @@ export default function ChatPanel({
           content: text,
           time: Date.now(),
           mentions: pickedMentionsIn(text),
+          chats: pickedChatsIn(text),
           ...(attachments.length > 0 ? { attachments } : {}),
         },
       ]);
@@ -372,6 +374,7 @@ export default function ChatPanel({
           content: text,
           time: Date.now(),
           mentions: pickedMentionsIn(text),
+          chats: pickedChatsIn(text),
           ...(attachments.length > 0 ? { attachments } : {}),
         },
       ]);
@@ -453,26 +456,28 @@ export default function ChatPanel({
           />
         ) : (
           <VStack ref={transcriptRef} xstyle={styles.transcript}>
-            <UiSendContext.Provider value={uiSend}>
-              <SlashCommandsContext.Provider value={slashCommands}>
-                <ChatEntryList
-                  cacheKey={sessionId ?? undefined}
-                  entries={entries}
-                  leading={leading}
-                  emptyState={emptyState}
-                  systemPrompt={systemPrompt}
-                  historyLoaded={historyLoaded}
-                  historyError={historyError}
-                  onReloadHistory={reloadHistory}
-                  sending={sending}
-                  allowRetry={backend.caps.retry}
-                  turnDurations={turnDurations}
-                  replyStartedAt={replyStartedAt}
-                  onRetry={retry}
-                  isCompact={compact}
-                />
-              </SlashCommandsContext.Provider>
-            </UiSendContext.Provider>
+            <TranscriptProjectContext.Provider value={projectRoot}>
+              <UiSendContext.Provider value={uiSend}>
+                <SlashCommandsContext.Provider value={slashCommands}>
+                  <ChatEntryList
+                    cacheKey={sessionId ?? undefined}
+                    entries={entries}
+                    leading={leading}
+                    emptyState={emptyState}
+                    systemPrompt={systemPrompt}
+                    historyLoaded={historyLoaded}
+                    historyError={historyError}
+                    onReloadHistory={reloadHistory}
+                    sending={sending}
+                    allowRetry={backend.caps.retry}
+                    turnDurations={turnDurations}
+                    replyStartedAt={replyStartedAt}
+                    onRetry={retry}
+                    isCompact={compact}
+                  />
+                </SlashCommandsContext.Provider>
+              </UiSendContext.Provider>
+            </TranscriptProjectContext.Provider>
             <QuoteSelection
               root={transcriptRef}
               onQuote={(text) => setQuote({ text })}

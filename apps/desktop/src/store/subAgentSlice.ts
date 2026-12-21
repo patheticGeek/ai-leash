@@ -106,6 +106,9 @@ export const subAgentSlice: StateCreator<AppStore, [], [], SubAgentSlice> = (
       void queryClient.invalidateQueries({
         queryKey: qk.subAgents(parentSessionId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: qk.subAgent(subSessionId),
+      });
       forgetPending((id) => id === subSessionId);
       set((s) => {
         const subAgentThreads = { ...s.subAgentThreads };

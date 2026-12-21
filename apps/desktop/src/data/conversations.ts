@@ -44,6 +44,16 @@ export function useConversations(): ConversationSummary[] {
   return data ?? [];
 }
 
+// Whether the list has loaded at least once, so a conversation missing from
+// it is gone (deleted) rather than not fetched yet.
+export function useConversationsLoaded(): boolean {
+  const { isSuccess } = useQuery({
+    queryKey: qk.conversations,
+    queryFn: listConversations,
+  });
+  return isSuccess;
+}
+
 // Selects one conversation out of the same list query — never a second
 // fetch (see PLAN.md's Phase 3 note on why there's no separate
 // `["conversation", id]` key yet).

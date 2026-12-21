@@ -1,5 +1,6 @@
 import { createContext, type ReactNode } from "react";
-import type { InlineMention } from "@/lib/mentions";
+import type { InlineChatLink } from "@/lib/chatLinks";
+import type { InlineChatRef, InlineMention } from "@/lib/mentions";
 
 // What the run button on a shell code block does with its command. Provided by
 // whoever hosts the transcript (`Markdown` doesn't know about terminals); with
@@ -27,4 +28,21 @@ export const LinkBaseContext = createContext<string | null>(null);
 // or tabs); with none, every link opens as an ordinary link.
 export const LinkOpenerContext = createContext<
   ((href: string, base: string | null) => boolean) | null
+>(null);
+
+// How an inline `@chat:<handle>` reference (`splitInlineMentions`'s
+// `InlineChatRef`) is drawn — a chip that opens the chat, supplied by the
+// transcript (`Markdown` doesn't know about chats). Only used when
+// `Markdown` is given `chats`.
+export const ChatRefBadgeContext = createContext<
+  ((ref: InlineChatRef) => ReactNode) | null
+>(null);
+
+// How an `@chat:<handle>` token in an agent's text (`remarkChatLinks`) is
+// drawn: a chip for a chat the transcript can resolve the handle to, else
+// `fallback`, the token as written (text, or inline code). Supplied by the
+// transcript for agent-written text; with no provider (a user's own
+// message, a file's Preview), tokens aren't looked for at all.
+export const ChatLinkContext = createContext<
+  ((link: InlineChatLink, fallback: ReactNode) => ReactNode) | null
 >(null);

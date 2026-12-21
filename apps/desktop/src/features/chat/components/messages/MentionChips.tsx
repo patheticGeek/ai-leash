@@ -7,6 +7,7 @@ import { FileText, Folder } from "lucide-react";
 import type { InlineMention } from "../../../../lib/mentions";
 import { useActiveCheckoutPath } from "../../../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../../../store";
+import ChatRefChip from "./ChatRefChip";
 
 const styles = stylex.create({
   // Sits in a line of message text (a review's `### 1. @path:12-18`
@@ -58,18 +59,24 @@ export function MentionToken({
   );
 }
 
-// The files a sent message `@`-mentioned (`TextEntry.mentions`) that its
-// text doesn't show inline as a badge (`ChatEntryRenderer`), as chips
-// under it — normally none.
+// The files a sent message `@`-mentioned (`TextEntry.mentions`) and the
+// chats it referenced (`chats`, full ids) that its text doesn't show inline
+// as a badge (`ChatEntryRenderer`; a token inside code, say), as chips under
+// it — normally none.
 export default function MentionChips({
   mentions,
+  chats = [],
 }: {
   mentions: InlineMention[];
+  chats?: string[];
 }) {
   return (
     <HStack gap={1} wrap="wrap" xstyle={styles.row}>
       {mentions.map((mention) => (
         <MentionToken key={mention.path} mention={mention} />
+      ))}
+      {chats.map((id) => (
+        <ChatRefChip key={id} id={id} />
       ))}
     </HStack>
   );

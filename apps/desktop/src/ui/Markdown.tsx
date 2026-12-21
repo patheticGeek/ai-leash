@@ -25,7 +25,13 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { type InlineMention, splitInlineMentions } from "@/lib/mentions";
+import { type InlineChatLink, remarkChatLinks } from "@/lib/chatLinks";
+import {
+  type InlineChatRef,
+  type InlineMention,
+  isInlineChatRef,
+  splitInlineMentions,
+} from "@/lib/mentions";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import { CodeBlock as HighlightedCode } from "./CodeBlock";
 import {
@@ -34,6 +40,8 @@ import {
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
 import {
+  ChatLinkContext,
+  ChatRefBadgeContext,
   LinkBaseContext,
   LinkOpenerContext,
   MentionBadgeContext,
@@ -440,17 +448,26 @@ const remarkPlugins = [remarkGfm, remarkBreaks];
 // A Markdown file, not a chat message: its soft-wrapped lines join up, as
 // CommonMark has them, instead of each becoming a line break.
 const documentPlugins = [remarkGfm];
+// Agent-written text in a transcript (`ChatLinkContext`), whose
+// `@chat:<handle>` tokens may name chats.
+const linkPlugins = [...remarkPlugins, remarkChatLinks];
+const NONE: readonly string[] = [];
 
 interface MdNode {
   type: string;
   value?: string;
   children?: MdNode[];
-  data?: { hName: string; hProperties: InlineMention | { command: string } };
+  data?: {
+    hName: string;
+    hProperties: InlineMention | InlineChatRef | { command: string };
+  };
 }
 
 // Remark step: the `@path` tokens in plain text (not code) that name one
-// of `mentions` become `mention` elements, drawn by `MentionBadge`.
-function remarkMentions(mentions: readonly string[]) {
+// of `mentions` become `mention` elements, drawn by `MentionBadge`, and the
+// `@chat:<handle>` ones naming one of `chats` become `chatref` elements,
+// drawn by `ChatRefBadge`.
+function remarkMentions(mentions: readonly string[], chats: readonly string[]) {
   function walk(node: MdNode) {
     if (!node.children) return;
     node.children = node.children.flatMap((child): MdNode[] => {
@@ -458,15 +475,15 @@ function remarkMentions(mentions: readonly string[]) {
         walk(child);
         return [child];
       }
-      return splitInlineMentions(child.value, mentions).map((part) =>
-        typeof part === "string"
-          ? { type: "text", value: part }
-          : {
-              type: "mention",
-              children: [],
-              data: { hName: "mention", hProperties: part },
-            },
-      );
+      return splitInlineMentions(child.value, mentions, chats).map((part) => {
+        if (typeof part === "string") return { type: "text", value: part };
+        const name = isInlineChatRef(part) ? "chatref" : "mention";
+        return {
+          type: name,
+          children: [],
+          data: { hName: name, hProperties: part },
+        };
+      });
     });
   }
   return () => walk;
@@ -476,6 +493,28 @@ function MentionBadge({ node }: { node?: { properties?: unknown } }) {
   const render = useContext(MentionBadgeContext);
   const mention = node?.properties as InlineMention | undefined;
   return mention && render ? render(mention) : null;
+}
+
+function ChatRefBadge({ node }: { node?: { properties?: unknown } }) {
+  const render = useContext(ChatRefBadgeContext);
+  const ref = node?.properties as InlineChatRef | undefined;
+  return ref && render ? render(ref) : null;
+}
+
+// An `@chat:<handle>` token in an agent's text (`remarkChatLinks`), drawn by
+// the transcript (`ChatLinkContext`): a chip for a chat it knows, else the
+// token as it was written, as text or inline code.
+function ChatLinkBadge({ node }: { node?: { properties?: unknown } }) {
+  const render = useContext(ChatLinkContext);
+  const link = node?.properties as InlineChatLink | undefined;
+  if (!link) return null;
+  const fallback =
+    link.kind === "code" ? (
+      <code {...stylex.props(styles.inlineCode)}>{link.text}</code>
+    ) : (
+      link.text
+    );
+  return render ? render(link, fallback) : fallback;
 }
 
 // Remark step: a message that opens with a slash command (`command`, e.g.
@@ -515,11 +554,13 @@ function CommandToken({ node }: { node?: { properties?: unknown } }) {
   );
 }
 
-// `mention` and `command` aren't HTML tags, so they're outside
+// `mention`, `chatref` and `command` aren't HTML tags, so they're outside
 // `Components`' keys.
 const tokenComponents = {
   ...components,
   mention: MentionBadge,
+  chatref: ChatRefBadge,
+  chatlink: ChatLinkBadge,
   command: CommandToken,
 } as Components;
 
@@ -528,6 +569,11 @@ const tokenComponents = {
 // unclosed ```ui block shows a placeholder instead of its partial JSON.
 // `mentions`: a sent user message's attached paths, drawn inline as
 // badges (via `MentionBadgeContext`) where the text tags them.
+// `chats`: the chats it references (`@chat:<handle>`), likewise drawn inline
+// as chips (via `ChatRefBadgeContext`).
+// Agent-written text, under a `ChatLinkContext` provider: its
+// `@chat:<handle>` tokens, bare or as a code span of their own, are drawn
+// through it (`remarkChatLinks`), as chips for the chats it resolves.
 // `command`: the slash command a sent user message opens with ("/compact"),
 // highlighted as a token (`CommandToken`).
 // `isDocument`: a Markdown file's contents (the file viewer's Preview),
@@ -536,12 +582,14 @@ function Markdown({
   content,
   isStreaming = false,
   mentions,
+  chats,
   command,
   isDocument = false,
 }: {
   content: string;
   isStreaming?: boolean;
   mentions?: readonly string[];
+  chats?: readonly string[];
   command?: string;
   isDocument?: boolean;
 }) {
@@ -549,18 +597,26 @@ function Markdown({
     () => ({ content, isStreaming }),
     [content, isStreaming],
   );
-  // Memoized on `mentions` and `command` by the React Compiler (a sent
-  // message's list is stable while it's on screen).
-  const hasMentions = mentions !== undefined && mentions.length > 0;
+  // Memoized on `mentions`, `chats` and `command` by the React Compiler (a
+  // sent message's lists are stable while it's on screen).
+  const hasChatLinks = useContext(ChatLinkContext) !== null;
+  const hasMentions =
+    (mentions !== undefined && mentions.length > 0) ||
+    (chats !== undefined && chats.length > 0);
   const plugins = isDocument
     ? documentPlugins
     : hasMentions || command
       ? [
           ...remarkPlugins,
-          ...(hasMentions ? [remarkMentions(mentions)] : []),
+          ...(hasMentions
+            ? [remarkMentions(mentions ?? NONE, chats ?? NONE)]
+            : []),
           ...(command ? [remarkLeadingCommand(command)] : []),
+          ...(hasChatLinks ? [remarkChatLinks] : []),
         ]
-      : remarkPlugins;
+      : hasChatLinks
+        ? linkPlugins
+        : remarkPlugins;
   return (
     <div {...stylex.props(styles.root)}>
       <DocumentContext.Provider value={isDocument}>

@@ -270,6 +270,39 @@ pub fn list_sub_agents_for_parent(
     items
 }
 
+/// One sub-agent by its own id, whoever spawned it: a chat reference's chip
+/// names it and opens it in its parent (`get_sub_agent`). `None` if `id`
+/// isn't a sub-agent.
+pub fn get_sub_agent(db: &Db, id: &str) -> Option<SubAgentSummary> {
+    let conn = db.reader();
+    query_sub_agents(
+        &conn,
+        "WHERE c.id = ?1 AND c.role = 'sub-agent'",
+        params![id],
+    )
+    .into_iter()
+    .next()
+}
+
+/// The one sub-agent whose id starts with `handle` (hex digits and dashes,
+/// at least six, as `@chat:` tokens and `list_chats` handles are), whoever
+/// spawned it: an agent reply's `@chat:<handle>` chip names it
+/// (`find_sub_agent`). `None` for anything else, no match, or a handle more
+/// than one sub-agent's id starts with.
+pub fn find_sub_agent_by_handle(db: &Db, handle: &str) -> Option<SubAgentSummary> {
+    let handle = handle.to_ascii_lowercase();
+    if handle.len() < 6 || !handle.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return None;
+    }
+    let conn = db.reader();
+    let mut found = query_sub_agents(
+        &conn,
+        "WHERE substr(c.id, 1, length(?1)) = ?1 AND c.role = 'sub-agent'",
+        params![handle],
+    );
+    (found.len() == 1).then(|| found.remove(0))
+}
+
 /// How many sub-agents are running under each conversation that has any,
 /// for the sidebar's "still working" status (`list_running_under_chats`).
 pub fn running_sub_agent_counts(db: &Db) -> Vec<(String, usize)> {
@@ -413,6 +446,43 @@ mod tests {
         assert_eq!(meta.prompt, "the prompt");
         assert!(get_sub_agent_for_parent(&db, "/proj-b", "sub-1").is_none());
         assert!(get_sub_agent_for_parent(&db, "/proj-a", "sub-").is_none());
+    }
+
+    #[test]
+    fn get_sub_agent_finds_one_by_its_own_id_only() {
+        let db = temp_db();
+        record_sub_agent_started(&db, "sub-1", "parent", "Check the tests", "m", None);
+        push(&db, "parent", "user", "hi");
+
+        let sub = get_sub_agent(&db, "sub-1").expect("a sub-agent");
+        assert_eq!(
+            (sub.parent_session_id.as_str(), sub.description.as_str()),
+            ("parent", "Check the tests")
+        );
+        assert_eq!(sub.status, "running");
+        // Not a top-level chat, and not by a prefix.
+        assert!(get_sub_agent(&db, "parent").is_none());
+        assert!(get_sub_agent(&db, "sub-").is_none());
+    }
+
+    #[test]
+    fn find_sub_agent_by_handle_takes_a_unique_prefix_only() {
+        let db = temp_db();
+        let a = "5ab5ab5a-6666-4000-8000-000000000000";
+        let b = "5ab5ab5b-7777-4000-8000-000000000000";
+        record_sub_agent_started(&db, a, "parent", "Check the tests", "m", None);
+        record_sub_agent_started(&db, b, "parent", "Read the docs", "m", None);
+        push(&db, "parent", "user", "hi");
+
+        let found = |h: &str| find_sub_agent_by_handle(&db, h).map(|s| s.id);
+        assert_eq!(found("5ab5ab5a").as_deref(), Some(a));
+        assert_eq!(found("5AB5AB5B").as_deref(), Some(b));
+        assert_eq!(found(a).as_deref(), Some(a));
+        // Both start with it, it's too short, not a handle, or not a sub-agent.
+        assert_eq!(found("5ab5ab5"), None);
+        assert_eq!(found("5ab5a"), None);
+        assert_eq!(found("5ab5ab%"), None);
+        assert_eq!(found("parent"), None);
     }
 
     #[test]
