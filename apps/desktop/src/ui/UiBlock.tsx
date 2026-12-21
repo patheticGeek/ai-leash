@@ -47,7 +47,10 @@ import { UiSendContext } from "./uiBlockContext";
 
 const styles = stylex.create({
   block: { marginBlock: spacingVars["--spacing-2"], minWidth: 0 },
-  scrollX: { overflowX: "auto", minWidth: 0 },
+  // `overflowWrap: normal` undoes the Markdown root's `break-word`, which
+  // WebKit counts towards table cells' min-content width (columns squeezed
+  // to a letter per line); the table scrolls instead.
+  scrollX: { overflowX: "auto", minWidth: 0, overflowWrap: "normal" },
   text: { whiteSpace: "pre-wrap", marginBlock: 0 },
   error: { color: colorVars["--color-text-error"] },
   statValue: { fontVariantNumeric: "tabular-nums" },

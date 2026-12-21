@@ -207,6 +207,10 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: colorVars["--color-border"],
     textAlign: "start",
+    // Undo the root's `break-word`: WebKit (WebKitGTK) counts it towards a
+    // cell's min-content width, so the table squeezed short columns down to
+    // a letter per line ("Ta/sk/15/0"). The wrapper scrolls instead.
+    overflowWrap: "normal",
   },
   th: {
     backgroundColor: colorVars["--color-background-card"],
