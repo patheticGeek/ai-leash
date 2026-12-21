@@ -807,8 +807,12 @@ export const api = {
     invoke<string>("create_file", { checkoutPath, parent, name }),
   createDir: (checkoutPath: string, parent: string, name: string) =>
     invoke<string>("create_dir", { checkoutPath, parent, name }),
-  renamePath: (checkoutPath: string, path: string, newName: string) =>
-    invoke<string>("rename_path", { checkoutPath, path, newName }),
+  renamePath: (
+    checkoutPath: string,
+    path: string,
+    newName: string,
+    replace = false,
+  ) => invoke<string>("rename_path", { checkoutPath, path, newName, replace }),
   // `replace`: on a clash, trash what's there and take its place.
   movePath: (
     checkoutPath: string,

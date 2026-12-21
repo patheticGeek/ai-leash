@@ -95,21 +95,56 @@ fn create_entry(root: &Path, parent: &str, name: &str, dir: bool) -> Result<Path
     Ok(target)
 }
 
-fn rename_entry(root: &Path, path: &str, new_name: &str) -> Result<PathBuf, String> {
+fn is_case_only_rename(from: &Path, target: &Path) -> Result<bool, String> {
+    let from_name = from.file_name().ok_or("invalid path")?;
+    let target_name = target.file_name().ok_or("invalid path")?;
+    if from_name.to_string_lossy().to_lowercase() != target_name.to_string_lossy().to_lowercase() {
+        return Ok(false);
+    }
+
+    // On a case-insensitive filesystem the destination can resolve to the
+    // source even though no directory entry has the destination's spelling.
+    let mut source_exists = false;
+    for entry in
+        std::fs::read_dir(from.parent().ok_or("invalid path")?).map_err(|e| e.to_string())?
+    {
+        let name = entry.map_err(|e| e.to_string())?.file_name();
+        if name == target_name {
+            return Ok(false);
+        }
+        source_exists |= name == from_name;
+    }
+    Ok(source_exists)
+}
+
+fn rename_entry_with(
+    root: &Path,
+    path: &str,
+    new_name: &str,
+    replace: bool,
+    trash_target: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
     let new_name = validate_name(new_name)?;
     let from = resolve_entry(root, path)?;
     let target = from.parent().ok_or("invalid path")?.join(new_name);
     if target == from {
         return Ok(from);
     }
-    // A case-only rename on a case-insensitive disk is the same entry.
-    let same_entry =
-        target.to_string_lossy().to_lowercase() == from.to_string_lossy().to_lowercase();
-    if exists(&target) && !same_entry {
-        return Err(taken(new_name));
+    if exists(&target) && !is_case_only_rename(&from, &target)? {
+        if !replace {
+            return Err(taken(new_name));
+        }
+        resolve_entry(root, &target.to_string_lossy())?;
+        trash_target(&target)?;
     }
     std::fs::rename(&from, &target).map_err(|e| e.to_string())?;
     Ok(target)
+}
+
+fn rename_entry(root: &Path, path: &str, new_name: &str, replace: bool) -> Result<PathBuf, String> {
+    rename_entry_with(root, path, new_name, replace, |target| {
+        trash::delete(target).map_err(|e| e.to_string())
+    })
 }
 
 fn move_entry(root: &Path, path: &str, dest_dir: &str, replace: bool) -> Result<PathBuf, String> {
@@ -127,6 +162,7 @@ fn move_entry(root: &Path, path: &str, dest_dir: &str, replace: bool) -> Result<
         if !replace {
             return Err(taken(&name.to_string_lossy()));
         }
+        resolve_entry(root, &target.to_string_lossy())?;
         trash::delete(&target).map_err(|e| e.to_string())?;
     }
     std::fs::rename(&from, &target).map_err(|e| e.to_string())?;
@@ -199,14 +235,19 @@ pub async fn create_dir(
         .await
 }
 
-/// Renames a file or folder within its folder; returns its new path.
+/// Renames a file or folder within its folder; a confirmed replacement goes
+/// to the trash first.
 #[tauri::command]
 pub async fn rename_path(
     checkout_path: String,
     path: String,
     new_name: String,
+    replace: bool,
 ) -> Result<String, String> {
-    blocking(move || rename_entry(Path::new(&checkout_path), &path, &new_name).map(display)).await
+    blocking(move || {
+        rename_entry(Path::new(&checkout_path), &path, &new_name, replace).map(display)
+    })
+    .await
 }
 
 /// Moves a file or folder into `dest_dir`; returns its new path. A name
@@ -310,12 +351,72 @@ mod tests {
         let d = root();
         let a = create_entry(d.path(), "", "a.txt", false).unwrap();
         create_entry(d.path(), "", "b.txt", false).unwrap();
-        assert!(rename_entry(d.path(), &s(&a), "b.txt")
+        assert!(rename_entry(d.path(), &s(&a), "b.txt", false)
             .unwrap_err()
             .starts_with(EXISTS_ERROR));
-        let c = rename_entry(d.path(), &s(&a), "c.txt").unwrap();
+        let c = rename_entry(d.path(), &s(&a), "c.txt", false).unwrap();
         assert!(c.is_file() && !a.exists());
-        assert!(rename_entry(d.path(), &s(&c), "x/y").is_err());
+        assert!(rename_entry(d.path(), &s(&c), "x/y", false).is_err());
+    }
+
+    #[test]
+    fn case_only_rename_never_overwrites_a_distinct_entry() {
+        let d = root();
+        let source = create_entry(d.path(), "", "name.txt", false).unwrap();
+        std::fs::write(&source, "source").unwrap();
+        let target = d.path().join("NAME.txt");
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(_) => {
+                std::fs::write(&target, "destination").unwrap();
+                assert!(rename_entry(d.path(), &s(&source), "NAME.txt", false)
+                    .unwrap_err()
+                    .starts_with(EXISTS_ERROR));
+                assert_eq!(std::fs::read_to_string(&source).unwrap(), "source");
+                assert_eq!(std::fs::read_to_string(&target).unwrap(), "destination");
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                rename_entry(d.path(), &s(&source), "NAME.txt", false).unwrap();
+                assert_eq!(std::fs::read_to_string(&target).unwrap(), "source");
+            }
+            Err(e) => panic!("couldn't create target: {e}"),
+        }
+    }
+
+    #[test]
+    fn confirmed_rename_trashes_the_existing_target_first() {
+        let d = root();
+        let source = create_entry(d.path(), "", "source", false).unwrap();
+        let target = create_entry(d.path(), "", "target", false).unwrap();
+        std::fs::write(&source, "source").unwrap();
+        std::fs::write(&target, "destination").unwrap();
+        let moved = rename_entry_with(d.path(), &s(&source), "target", true, |path| {
+            assert_eq!(path, target);
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "destination");
+            std::fs::remove_file(path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(moved).unwrap(), "source");
+        assert!(!source.exists());
+    }
+
+    #[test]
+    fn rename_keeps_both_files_if_trash_fails() {
+        let d = root();
+        let source = create_entry(d.path(), "", "source", false).unwrap();
+        let target = create_entry(d.path(), "", "target", false).unwrap();
+        std::fs::write(&source, "source").unwrap();
+        std::fs::write(&target, "destination").unwrap();
+        let error = rename_entry_with(d.path(), &s(&source), "target", true, |_| {
+            Err("trash failed".into())
+        })
+        .unwrap_err();
+        assert_eq!(error, "trash failed");
+        assert_eq!(std::fs::read_to_string(source).unwrap(), "source");
+        assert_eq!(std::fs::read_to_string(target).unwrap(), "destination");
     }
 
     #[test]
@@ -324,8 +425,8 @@ mod tests {
         let outside = root();
         let f = outside.path().join("f");
         std::fs::write(&f, "").unwrap();
-        assert!(rename_entry(d.path(), &s(d.path()), "x").is_err());
-        assert!(rename_entry(d.path(), &s(&f), "x").is_err());
+        assert!(rename_entry(d.path(), &s(d.path()), "x", false).is_err());
+        assert!(rename_entry(d.path(), &s(&f), "x", false).is_err());
         assert!(delete_entries(d.path(), &[s(d.path())]).is_err());
         assert!(delete_entries(d.path(), &[s(&f)]).is_err());
         assert!(f.exists());
@@ -365,9 +466,22 @@ mod tests {
         let outside = root();
         let link = d.path().join("link");
         std::os::unix::fs::symlink(outside.path(), &link).unwrap();
-        assert!(rename_entry(d.path(), &s(&link), "x").is_err());
+        assert!(rename_entry(d.path(), &s(&link), "x", false).is_err());
         assert!(delete_entries(d.path(), &[s(&link)]).is_err());
         assert!(create_entry(d.path(), &s(&link), "x", false).is_err());
         assert!(outside.path().exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn confirmed_rename_refuses_to_replace_an_outside_symlink() {
+        let d = root();
+        let outside = root();
+        let source = create_entry(d.path(), "", "source", false).unwrap();
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+        assert!(rename_entry(d.path(), &s(&source), "link", true).is_err());
+        assert!(source.exists());
+        assert!(link.is_symlink());
     }
 }

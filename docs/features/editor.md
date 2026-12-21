@@ -31,7 +31,8 @@ multi-select).
   creates it, Esc cancels. A new file opens in the editor.
 - **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
   cancels, and leaving the field saves. Open tabs of the file, or of files in
-  a renamed folder, follow the new path.
+  a renamed folder, follow the new path. If the name is taken, confirm before
+  replacing it; the existing item goes to the trash.
 - **Delete:** right-click **Delete** or press Delete/Backspace. Items go to
   the OS trash, never deleted for good. A file goes straight away; a folder
   asks first. Tabs of deleted files close; one with unsaved edits stays open
@@ -41,6 +42,8 @@ multi-select).
   highlighted. A folder can't go into itself. If the name is taken you're
   asked whether to **Replace** it (the old one goes to the trash), as in
   VS Code. Dragging onto the message box still adds an `@` mention.
+- Replacing an item with unsaved edits open is refused until those edits are
+  saved or the tab is closed.
 - **Open containing folder:** right-click a file or folder to reveal it in
   the operating system's file manager. Right-click empty tree space and choose
   **Open folder** to open the checkout root.

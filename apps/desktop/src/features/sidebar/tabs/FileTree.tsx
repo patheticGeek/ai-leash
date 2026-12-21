@@ -46,6 +46,7 @@ import {
 } from "../../../lib/rebasePath";
 import { api, type DirEntryInfo, FS_EXISTS_ERROR } from "../../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
+import { withCleanup } from "../../../lib/withCleanup";
 import { useAppStore } from "../../../store";
 import {
   type GitStatusIndex,
@@ -282,10 +283,12 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   // The folder a drag is over (`checkoutPath` for the root).
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [pendingReplace, setPendingReplace] = useState<{
-    path: string;
-    dest: string;
-  } | null>(null);
+  const [pendingReplace, setPendingReplace] = useState<
+    | { kind: "move"; path: string; dest: string }
+    | { kind: "rename"; path: string; name: string }
+    | null
+  >(null);
+  const [replacing, setReplacing] = useState(false);
   const [contextEntry, setContextEntry] = useState<DirEntryInfo | null>(null);
   const dragged = useRef<string | null>(null);
 
@@ -328,12 +331,38 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     refresh();
   }
 
-  async function rename(path: string, name: string): Promise<boolean> {
+  function canReplace(target: string): boolean {
+    const hasUnsaved = useAppStore
+      .getState()
+      .openFiles.some((file) => file.dirty && isSameOrUnder(file.path, target));
+    if (hasUnsaved) {
+      fail(
+        "replace",
+        "The destination has unsaved changes. Save or close it first.",
+      );
+    }
+    return !hasUnsaved;
+  }
+
+  async function rename(
+    path: string,
+    name: string,
+    replace = false,
+  ): Promise<boolean> {
+    const target = `${path.slice(0, path.length - baseName(path).length)}${name}`;
+    if (replace && !canReplace(target)) return false;
     try {
-      afterMove(path, await api.renamePath(checkoutPath, path, name));
+      const newPath = await api.renamePath(checkoutPath, path, name, replace);
+      if (replace) handleDeletedPath(target);
+      afterMove(path, newPath);
       setEditing(null);
       return true;
     } catch (e) {
+      if (String(e).startsWith(FS_EXISTS_ERROR) && !replace) {
+        setEditing(null);
+        setPendingReplace({ kind: "rename", path, name });
+        return true;
+      }
       fail("rename", e);
       return false;
     }
@@ -359,15 +388,39 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   }
 
   async function move(path: string, dest: string, replace = false) {
+    const separator = dest.includes("\\") && !dest.includes("/") ? "\\" : "/";
+    const target = `${dest}${dest.endsWith("/") || dest.endsWith("\\") ? "" : separator}${baseName(path)}`;
+    if (replace && !canReplace(target)) return;
     try {
-      afterMove(path, await api.movePath(checkoutPath, path, dest, replace));
+      const newPath = await api.movePath(checkoutPath, path, dest, replace);
+      if (replace) handleDeletedPath(target);
+      afterMove(path, newPath);
     } catch (e) {
       if (String(e).startsWith(FS_EXISTS_ERROR) && !replace) {
-        setPendingReplace({ path, dest });
+        setPendingReplace({ kind: "move", path, dest });
       } else {
         fail("move", e);
       }
     }
+  }
+
+  async function confirmReplace() {
+    const pending = pendingReplace;
+    if (!pending || replacing) return;
+    setReplacing(true);
+    await withCleanup(
+      async () => {
+        if (pending.kind === "move") {
+          await move(pending.path, pending.dest, true);
+        } else {
+          await rename(pending.path, pending.name, true);
+        }
+      },
+      () => {
+        setReplacing(false);
+        setPendingReplace(null);
+      },
+    );
   }
 
   async function trash(path: string) {
@@ -699,7 +752,11 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   }
 
   const pendingName = pendingDelete ? baseName(pendingDelete) : "";
-  const replaceName = pendingReplace ? baseName(pendingReplace.path) : "";
+  const replaceName = pendingReplace
+    ? pendingReplace.kind === "rename"
+      ? pendingReplace.name
+      : baseName(pendingReplace.path)
+    : "";
 
   return (
     <ContextMenu
@@ -782,16 +839,13 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
         <AlertDialog
           isOpen={pendingReplace !== null}
           onOpenChange={(open) => {
-            if (!open) setPendingReplace(null);
+            if (!open && !replacing) setPendingReplace(null);
           }}
           title={`Replace “${replaceName}”?`}
           description="A file or folder with this name is already in the destination folder. The one there goes to the trash."
           actionLabel="Replace"
-          onAction={() => {
-            const pending = pendingReplace;
-            setPendingReplace(null);
-            if (pending) void move(pending.path, pending.dest, true);
-          }}
+          isActionLoading={replacing}
+          onAction={() => void confirmReplace()}
         />
       </VStack>
     </ContextMenu>
