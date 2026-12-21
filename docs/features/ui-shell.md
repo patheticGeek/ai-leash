@@ -340,7 +340,13 @@ list and **Enter** to choose an entry. The current entry is checked.
   checked-out branch, and switches the conversation to it (if git refuses,
   its reason shows in a toast). The worktree is fixed once you send the
   conversation's first message; after that the worktree button is disabled,
-  its tooltip says why, and the quick-create button is gone.
+  its tooltip says why, and the quick-create button is gone. Until then
+  the pick is remembered: leave the new thread (to copy something from
+  another chat, say) and press **New thread** again in the same project,
+  and it starts in that worktree, not the primary checkout. Opening a chat
+  in another project (or a chat with no project), sending the thread, or
+  the worktree being deleted forgets it (`rememberedDraftWorktree` in
+  `store/conversationSlice.ts`).
 - **Branch** lists the branches of the current worktree, the checked-out one
   first and the rest by when they were last checked out in that worktree
   (most recent first; never-checked-out branches last). Choose one to switch
@@ -878,9 +884,10 @@ survive a restart and are not tied to the window.
   the message box and **Ctrl+Enter** (**Command+Enter** on macOS) send the message. It is off by
   default, when **Enter** sends and **Shift+Enter** adds a new line. **Max chat
   box height** sets how many lines the message box grows to before it
-  scrolls (3 to 12, default 6). **Max transcript width** sets the transcript
-  and message box to Default (800 px), LG (1024 px), XL (1280 px), or Full
-  (the default new-thread landing remains 720 px). **Collapse finished turns** folds a finished
+  scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
+  transcript and message box to SM (800 px), MD (912 px, the default), LG
+  (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
+  SM and MD). **Collapse finished turns** folds a finished
   turn's thinking, tool calls and earlier messages into one "Worked for" row.
   One card under a single heading, with one row per chat type (side chat, project chat, sub-agent, task and normal
   chat) sets the global agent/model, thinking effort, and permission (or the

@@ -117,14 +117,14 @@ pub const DEFAULT_WATCHER_EXCLUDE: &[&str] = &[
 
 pub const SIDEBAR_TASK_CHATS: &[&str] = &["all", "top", "hide"];
 pub const SIDEBAR_LAYOUTS: &[&str] = &["project", "flat"];
-pub const TRANSCRIPT_WIDTHS: &[&str] = &["default", "lg", "xl", "full"];
+pub const TRANSCRIPT_WIDTHS: &[&str] = &["sm", "md", "lg", "xl", "full"];
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             compose_mode: false,
             composer_max_rows: 6,
-            transcript_width: "default".to_string(),
+            transcript_width: "md".to_string(),
             collapse_finished_turns: true,
             show_new_thread_hints: true,
             onboarding_done: false,
@@ -245,6 +245,8 @@ impl Preferences {
         if !SIDEBAR_LAYOUTS.contains(&self.sidebar_layout.as_str()) {
             self.sidebar_layout = defaults.sidebar_layout;
         }
+        // An unknown width, or the old "default" (800 px, which is SM now),
+        // falls back to the default, MD.
         if !TRANSCRIPT_WIDTHS.contains(&self.transcript_width.as_str()) {
             self.transcript_width = defaults.transcript_width;
         }
@@ -429,7 +431,7 @@ mod tests {
     #[test]
     fn transcript_width_defaults_and_round_trips_supported_choices() {
         let old_file: Preferences = serde_json::from_str("{}").unwrap();
-        assert_eq!(old_file.transcript_width, "default");
+        assert_eq!(old_file.transcript_width, "md");
         for width in TRANSCRIPT_WIDTHS {
             let next = old_file
                 .merged(json!({ "transcriptWidth": width }))
@@ -441,7 +443,11 @@ mod tests {
         let invalid = old_file
             .merged(json!({ "transcriptWidth": "extra" }))
             .unwrap();
-        assert_eq!(invalid.transcript_width, "default");
+        assert_eq!(invalid.transcript_width, "md");
+        let old_default = old_file
+            .merged(json!({ "transcriptWidth": "default" }))
+            .unwrap();
+        assert_eq!(old_default.transcript_width, "md");
         assert!(old_file.merged(json!({ "transcriptWidth": 1024 })).is_err());
     }
 

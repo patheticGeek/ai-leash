@@ -103,6 +103,16 @@ export interface ConversationSlice {
   // The new thread being shown, if that's what's shown — see
   // `NewThreadDraft`.
   draft: NewThreadDraft | null;
+  // The worktree an unsent new thread picked (`setDraftWorktree`), so
+  // leaving it (to copy something from another chat, say) and pressing New
+  // thread again in the same project starts in that worktree, not the
+  // primary checkout. Dropped when a chat in another project (or no
+  // project) is opened, when the thread is sent, or if the worktree is gone
+  // by the next new thread.
+  rememberedDraftWorktree: {
+    projectRoot: string;
+    worktreePath: string;
+  } | null;
   // Bumped by every switch (`openConversation`/`startNewConversation`) but
   // not by `promoteDraft` — `TabContentHost` keys the primary chat on it, so
   // a new thread turning into a real conversation keeps the same mounted
@@ -165,6 +175,7 @@ export const conversationSlice: StateCreator<
 > = (set, get) => ({
   activeSessionId: null,
   draft: null,
+  rememberedDraftWorktree: null,
   viewEpoch: 0,
   switchingTo: null,
   keptChats: [],
@@ -318,6 +329,10 @@ export const conversationSlice: StateCreator<
         projectRoot,
         projectId,
         activeSessionId: id,
+        rememberedDraftWorktree:
+          s.rememberedDraftWorktree?.projectRoot === projectRoot
+            ? s.rememberedDraftWorktree
+            : null,
         switchingTo: null,
         keptChats: [id, ...s.keptChats.filter((k) => k !== id)].slice(
           0,
@@ -396,19 +411,32 @@ export const conversationSlice: StateCreator<
         agentMode: p.taskChatDefaultAgentMode || carried.agentMode,
       };
     }
-    const draft: NewThreadDraft = {
-      projectRoot,
-      worktreePath: null,
-      selection,
-      permissionMode: null,
-    };
-
     const token = ++latestSwitchToken;
     const projectId =
       projectRoot === null ? null : await api.setProjectRoot(projectRoot);
     // Opening stamps the project's `last_opened_at` — the sidebar's recency.
     if (projectRoot !== null) invalidateProjects();
-    await api.setViewRoot(projectRoot ?? (await loadChatsRoot()));
+    // The worktree the last unsent new thread in this project picked, if
+    // it still exists (see `rememberedDraftWorktree`).
+    const remembered = get().rememberedDraftWorktree;
+    const worktreePath =
+      projectRoot !== null &&
+      remembered?.projectRoot === projectRoot &&
+      (await api
+        .listGitWorktrees(projectRoot)
+        .then((ws) => ws.some((w) => w.path === remembered.worktreePath))
+        .catch(() => false))
+        ? remembered.worktreePath
+        : null;
+    const draft: NewThreadDraft = {
+      projectRoot,
+      worktreePath,
+      selection,
+      permissionMode: null,
+    };
+    await api.setViewRoot(
+      worktreePath ?? projectRoot ?? (await loadChatsRoot()),
+    );
     // See `openConversation`'s identical guard — a newer switch already won.
     if (token !== latestSwitchToken) return;
 
@@ -442,6 +470,10 @@ export const conversationSlice: StateCreator<
         activeSessionId: null,
         switchingTo: null,
         draft,
+        rememberedDraftWorktree:
+          worktreePath && projectRoot !== null
+            ? { projectRoot, worktreePath }
+            : null,
         viewEpoch: s.viewEpoch + 1,
         openFiles: [],
         activePath: null,
@@ -502,7 +534,17 @@ export const conversationSlice: StateCreator<
     set((s) => (s.draft ? { draft: { ...s.draft, permissionMode } } : s)),
 
   setDraftWorktree: (worktreePath) =>
-    set((s) => (s.draft ? { draft: { ...s.draft, worktreePath } } : s)),
+    set((s) => {
+      if (!s.draft) return s;
+      const { projectRoot } = s.draft;
+      return {
+        draft: { ...s.draft, worktreePath },
+        rememberedDraftWorktree:
+          worktreePath && projectRoot !== null
+            ? { projectRoot, worktreePath }
+            : null,
+      };
+    }),
 
   promoteDraft: () => {
     const { draft } = get();
@@ -511,6 +553,7 @@ export const conversationSlice: StateCreator<
     set((s) => ({
       activeSessionId: id,
       draft: null,
+      rememberedDraftWorktree: null,
       conversationBackend: draft.selection
         ? { ...s.conversationBackend, [id]: draft.selection }
         : s.conversationBackend,

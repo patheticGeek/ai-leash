@@ -95,6 +95,9 @@ export default function ChatPanel({
 }) {
   const conversations = useConversations();
   const transcriptWidth = usePreference("transcriptWidth");
+  // At SM and MD a new thread keeps its 720 px landing column; wider
+  // widths widen it to match.
+  const isNarrowWidth = transcriptWidth === "sm" || transcriptWidth === "md";
   const promoteDraft = useAppStore((s) => s.promoteDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
   const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
@@ -434,16 +437,12 @@ export default function ChatPanel({
     >
       <VStack
         gap={isNewThread ? 8 : undefined}
-        maxWidth={
-          isNewThread && (compact || transcriptWidth === "default")
-            ? 720
-            : undefined
-        }
+        maxWidth={isNewThread && (compact || isNarrowWidth) ? 720 : undefined}
         xstyle={[
           isNewThread ? styles.column : styles.contents,
           isNewThread &&
             !compact &&
-            transcriptWidth !== "default" &&
+            !isNarrowWidth &&
             chatWidthStyles[transcriptWidth],
         ]}
       >
