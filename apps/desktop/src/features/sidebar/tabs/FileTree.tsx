@@ -18,6 +18,7 @@ import {
   FilePlus,
   FileText,
   Folder,
+  FolderOpen,
   FolderPlus,
   Pencil,
   Search,
@@ -74,6 +75,7 @@ const dropStyles = stylex.create({
   },
   fill: { flexGrow: 1, minWidth: 0 },
   root: { minHeight: "100%", paddingBottom: spacingVars["--spacing-8"] },
+  rootTrigger: { width: "100%", minHeight: "100%" },
 });
 
 // A tree row dragged onto a folder moves it there. Separate from
@@ -192,49 +194,38 @@ function NameInput({
   );
 }
 
-// A row's label: right-click menu (`items`), and draggable onto the
-// chat composer (`useMentionPicker` reads `MENTION_DRAG_TYPE` on drop) —
-// both put `@path` into the message (#24). `rel` is checkout-relative,
-// folders ending in "/". The same drag moves the row onto a folder
-// (`Files`' drag handlers).
+// A row's label is draggable onto the chat composer (`useMentionPicker`
+// reads `MENTION_DRAG_TYPE` on drop). `rel` is checkout-relative, folders
+// ending in "/". The same drag moves the row onto a folder.
 // `tone`: see `rowTone` (ignored paths stay browsable, just greyed out).
 function RowLabel({
   text,
   rel,
   tone,
-  items,
 }: {
   text: string;
   rel: string;
   tone?: RowTone;
-  items: ContextMenuOption[];
 }) {
   return (
-    <ContextMenu
-      label={`${text} actions`}
-      menuWidth="auto"
-      triggerAs="span"
-      items={items}
+    <HStack
+      as="span"
+      draggable
+      xstyle={dropStyles.fill}
+      onDragStart={(e: DragEvent) => {
+        e.dataTransfer.setData(MENTION_DRAG_TYPE, rel);
+        e.dataTransfer.setData("text/plain", mentionToken(rel));
+        e.dataTransfer.effectAllowed = "copy";
+      }}
     >
-      <HStack
-        as="span"
-        draggable
-        xstyle={dropStyles.fill}
-        onDragStart={(e: DragEvent) => {
-          e.dataTransfer.setData(MENTION_DRAG_TYPE, rel);
-          e.dataTransfer.setData("text/plain", mentionToken(rel));
-          e.dataTransfer.effectAllowed = "copy";
-        }}
+      <Text
+        maxLines={1}
+        color={tone === "disabled" ? "disabled" : undefined}
+        xstyle={tone && tone !== "disabled" ? TONES[tone] : undefined}
       >
-        <Text
-          maxLines={1}
-          color={tone === "disabled" ? "disabled" : undefined}
-          xstyle={tone && tone !== "disabled" ? TONES[tone] : undefined}
-        >
-          {text}
-        </Text>
-      </HStack>
-    </ContextMenu>
+        {text}
+      </Text>
+    </HStack>
   );
 }
 
@@ -294,6 +285,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     path: string;
     dest: string;
   } | null>(null);
+  const [contextEntry, setContextEntry] = useState<DirEntryInfo | null>(null);
   const dragged = useRef<string | null>(null);
 
   useEffect(() => {
@@ -393,6 +385,25 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     else void trash(path);
   }
 
+  function createAtRoot(isDir: boolean) {
+    setQuery("");
+    setDebounced("");
+    setEditing({ kind: "new", parent: checkoutPath, isDir });
+  }
+
+  const rootCreateItems: ContextMenuOption[] = [
+    {
+      label: "New file at root",
+      icon: <FilePlus size={14} />,
+      onClick: () => createAtRoot(false),
+    },
+    {
+      label: "New folder at root",
+      icon: <FolderPlus size={14} />,
+      onClick: () => createAtRoot(true),
+    },
+  ];
+
   function menuItems(entry: DirEntryInfo, rel: string): ContextMenuOption[] {
     const create = (isDir: boolean) => () =>
       setEditing({ kind: "new", parent: entry.path, isDir });
@@ -412,6 +423,17 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
             { type: "divider" as const },
           ]
         : []),
+      ...rootCreateItems,
+      { type: "divider" as const },
+      {
+        label: "Open containing folder",
+        icon: <FolderOpen size={14} />,
+        onClick: () => {
+          void api
+            .revealCheckoutEntry(checkoutPath, entry.path)
+            .catch((e) => fail("open the containing folder", e));
+        },
+      },
       {
         label: "Mention in chat",
         icon: <AtSign size={14} />,
@@ -536,6 +558,16 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
     enabled: debounced !== "",
   });
 
+  function selectContextEntry(target: EventTarget) {
+    const id = rowOf(target)?.dataset.treeId;
+    const entries = [
+      ...(rootEntries ?? []),
+      ...[...loaded.values()].flat(),
+      ...(search.data ?? []),
+    ];
+    setContextEntry(entries.find((entry) => entry.path === id) ?? null);
+  }
+
   function labelFor(entry: DirEntryInfo, rel: string, tone?: RowTone) {
     if (editing?.kind === "rename" && editing.path === entry.path) {
       return (
@@ -547,14 +579,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
         />
       );
     }
-    return (
-      <RowLabel
-        text={entry.name}
-        rel={rel}
-        tone={tone}
-        items={menuItems(entry, rel)}
-      />
-    );
+    return <RowLabel text={entry.name} rel={rel} tone={tone} />;
   }
 
   function newItem(parent: string): TreeListItemData[] {
@@ -668,83 +693,95 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   const replaceName = pendingReplace ? baseName(pendingReplace.path) : "";
 
   return (
-    <VStack
-      padding={4}
-      gap={2}
-      xstyle={[
-        dropStyles.root,
-        dropTarget === checkoutPath && dropStyles.target,
-      ]}
-      {...dragProps}
+    <ContextMenu
+      label="Files actions"
+      items={
+        contextEntry
+          ? menuItems(
+              contextEntry,
+              `${relativePath(checkoutPath, contextEntry.path)}${contextEntry.isDir ? "/" : ""}`,
+            )
+          : rootCreateItems
+      }
+      menuWidth="auto"
+      triggerXstyle={dropStyles.rootTrigger}
+      onContextMenuCapture={(e) => selectContextEntry(e.target)}
+      onTouchStartCapture={(e) => selectContextEntry(e.target)}
     >
-      <HStack gap={1} vAlign="center">
-        <StackItem size="fill">
-          <TextInput
-            label="Search files"
-            isLabelHidden
-            size="sm"
-            width="100%"
-            value={query}
-            onChange={setQuery}
-            placeholder="Search files"
-            startIcon={Search}
-          />
-        </StackItem>
-        <StackItem>
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="New file"
-            tooltip="New file"
-            icon={<Icon icon={FilePlus} size="sm" />}
-            onClick={() =>
-              setEditing({ kind: "new", parent: checkoutPath, isDir: false })
-            }
-          />
-        </StackItem>
-        <StackItem>
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="New folder"
-            tooltip="New folder"
-            icon={<Icon icon={FolderPlus} size="sm" />}
-            onClick={() =>
-              setEditing({ kind: "new", parent: checkoutPath, isDir: true })
-            }
-          />
-        </StackItem>
-      </HStack>
-      {tree}
-      <AlertDialog
-        isOpen={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingDelete(null);
-        }}
-        title={`Move “${pendingName}” to the trash?`}
-        description="The folder and everything in it goes to the trash. You can restore it from there."
-        actionLabel="Move to trash"
-        onAction={() => {
-          const path = pendingDelete;
-          setPendingDelete(null);
-          if (path) void trash(path);
-        }}
-      />
-      <AlertDialog
-        isOpen={pendingReplace !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingReplace(null);
-        }}
-        title={`Replace “${replaceName}”?`}
-        description="A file or folder with this name is already in the destination folder. The one there goes to the trash."
-        actionLabel="Replace"
-        onAction={() => {
-          const pending = pendingReplace;
-          setPendingReplace(null);
-          if (pending) void move(pending.path, pending.dest, true);
-        }}
-      />
-    </VStack>
+      <VStack
+        padding={4}
+        gap={2}
+        xstyle={[
+          dropStyles.root,
+          dropTarget === checkoutPath && dropStyles.target,
+        ]}
+        {...dragProps}
+      >
+        <HStack gap={1} vAlign="center">
+          <StackItem size="fill">
+            <TextInput
+              label="Search files"
+              isLabelHidden
+              size="sm"
+              width="100%"
+              value={query}
+              onChange={setQuery}
+              placeholder="Search files"
+              startIcon={Search}
+            />
+          </StackItem>
+          <StackItem>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="New file"
+              tooltip="New file"
+              icon={<Icon icon={FilePlus} size="sm" />}
+              onClick={() => createAtRoot(false)}
+            />
+          </StackItem>
+          <StackItem>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="New folder"
+              tooltip="New folder"
+              icon={<Icon icon={FolderPlus} size="sm" />}
+              onClick={() => createAtRoot(true)}
+            />
+          </StackItem>
+        </HStack>
+        {tree}
+        <AlertDialog
+          isOpen={pendingDelete !== null}
+          onOpenChange={(open) => {
+            if (!open) setPendingDelete(null);
+          }}
+          title={`Move “${pendingName}” to the trash?`}
+          description="The folder and everything in it goes to the trash. You can restore it from there."
+          actionLabel="Move to trash"
+          onAction={() => {
+            const path = pendingDelete;
+            setPendingDelete(null);
+            if (path) void trash(path);
+          }}
+        />
+        <AlertDialog
+          isOpen={pendingReplace !== null}
+          onOpenChange={(open) => {
+            if (!open) setPendingReplace(null);
+          }}
+          title={`Replace “${replaceName}”?`}
+          description="A file or folder with this name is already in the destination folder. The one there goes to the trash."
+          actionLabel="Replace"
+          onAction={() => {
+            const pending = pendingReplace;
+            setPendingReplace(null);
+            if (pending) void move(pending.path, pending.dest, true);
+          }}
+        />
+      </VStack>
+    </ContextMenu>
   );
 }
 

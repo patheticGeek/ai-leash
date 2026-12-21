@@ -25,9 +25,10 @@ modified files appear without requiring you to restart the app.
 The Files tab edits the checkout too, one item at a time (the tree has no
 multi-select).
 
-- **New file / New folder:** the buttons beside the search box create at the
-  top level; a folder's right-click menu creates inside it. Type the name in
-  the new row: Enter creates it, Esc cancels. A new file opens in the editor.
+- **New file / New folder:** the buttons beside the search box and the
+  right-click menu create at the top level; a folder's right-click menu can
+  also create inside it. Type the name in the new row: Enter creates it, Esc
+  cancels. A new file opens in the editor.
 - **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
   cancels, and leaving the field saves. Open tabs of the file, or of files in
   a renamed folder, follow the new path.
@@ -40,9 +41,12 @@ multi-select).
   highlighted. A folder can't go into itself. If the name is taken you're
   asked whether to **Replace** it (the old one goes to the trash), as in
   VS Code. Dragging onto the message box still adds an `@` mention.
+- **Open containing folder:** right-click a file or folder to reveal it in
+  the operating system's file manager.
 
-Search results are read-only: edit from the tree. The list and git status
-refresh through the file watcher.
+Search results have the same right-click actions. Creating at the root clears
+the search so the new row can be named. The list and git status refresh
+through the file watcher.
 
 Under the hood, `fs_ops.rs` has `create_file`, `create_dir`, `rename_path`,
 `move_path` and `delete_paths`. Every path must resolve inside the checkout:

@@ -155,6 +155,7 @@ pub fn run() {
             commands::set_view_root,
             commands::get_chats_root,
             commands::list_dir,
+            fs_ops::reveal_checkout_entry,
             fs_ops::create_file,
             fs_ops::create_dir,
             fs_ops::rename_path,

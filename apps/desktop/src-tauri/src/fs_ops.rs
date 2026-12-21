@@ -8,6 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
+use tauri::AppHandle;
+use tauri_plugin_opener::OpenerExt;
+
 use crate::commands::resolve_within_root;
 use crate::state::blocking;
 
@@ -145,6 +148,26 @@ fn display(path: PathBuf) -> String {
     path.display().to_string()
 }
 
+fn resolve_reveal_target(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let resolved = resolve_within_root(root, path)?;
+    std::fs::metadata(&resolved).map_err(|e| e.to_string())?;
+    Ok(resolved)
+}
+
+/// Shows a checkout entry in its containing folder in the OS file manager.
+#[tauri::command]
+pub async fn reveal_checkout_entry(
+    app: AppHandle,
+    checkout_path: String,
+    path: String,
+) -> Result<(), String> {
+    let resolved =
+        blocking(move || resolve_reveal_target(Path::new(&checkout_path), &path)).await?;
+    app.opener()
+        .reveal_item_in_dir(resolved)
+        .map_err(|e| e.to_string())
+}
+
 /// Creates an empty file `name` in `parent`; returns its path.
 #[tauri::command]
 pub async fn create_file(
@@ -206,6 +229,30 @@ mod tests {
 
     fn s(p: &Path) -> String {
         p.to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn reveal_requires_an_existing_entry_inside_the_root() {
+        let d = root();
+        let outside = root();
+        let file = create_entry(d.path(), "", "file.txt", false).unwrap();
+        let external = outside.path().join("external.txt");
+        std::fs::write(&external, "").unwrap();
+
+        assert_eq!(resolve_reveal_target(d.path(), &s(&file)).unwrap(), file);
+        assert!(resolve_reveal_target(d.path(), &s(&external)).is_err());
+        assert!(resolve_reveal_target(d.path(), "../missing").is_err());
+        assert!(resolve_reveal_target(d.path(), "missing").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reveal_refuses_symlinks_outside_the_root() {
+        let d = root();
+        let outside = root();
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+        assert!(resolve_reveal_target(d.path(), &s(&link)).is_err());
     }
 
     #[test]

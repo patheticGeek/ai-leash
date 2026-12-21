@@ -796,6 +796,8 @@ export const api = {
   // `commands.rs`'s `list_dir` doc comment.
   listDir: (checkoutPath: string, path?: string) =>
     invoke<DirEntryInfo[]>("list_dir", { checkoutPath, path }),
+  revealCheckoutEntry: (checkoutPath: string, path: string) =>
+    invoke<void>("reveal_checkout_entry", { checkoutPath, path }),
   // The Files tab's edits (`fs_ops.rs`), each scoped to the checkout and
   // resolving to the new path. A name clash rejects with a message starting
   // `FS_EXISTS_ERROR`.
