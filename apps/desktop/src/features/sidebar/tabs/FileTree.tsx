@@ -169,6 +169,7 @@ function NameInput({
       as="span"
       xstyle={dropStyles.fill}
       onClick={(e: React.MouseEvent) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
     >
       <TextInput
         ref={inputRef}
@@ -423,8 +424,6 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
             { type: "divider" as const },
           ]
         : []),
-      ...rootCreateItems,
-      { type: "divider" as const },
       {
         label: "Open containing folder",
         icon: <FolderOpen size={14} />,
@@ -717,7 +716,11 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
         ]}
         {...dragProps}
       >
-        <HStack gap={1} vAlign="center">
+        <HStack
+          gap={1}
+          vAlign="center"
+          onContextMenu={(e) => e.stopPropagation()}
+        >
           <StackItem size="fill">
             <TextInput
               label="Search"

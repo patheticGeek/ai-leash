@@ -26,9 +26,9 @@ The Files tab edits the checkout too, one item at a time (the tree has no
 multi-select).
 
 - **New file / New folder:** the buttons beside the search box and the
-  right-click menu create at the top level; a folder's right-click menu can
-  also create inside it. Type the name in the new row: Enter creates it, Esc
-  cancels. A new file opens in the editor.
+  right-click menu on empty tree space create at the top level; a folder's
+  right-click menu creates inside it. Type the name in the new row: Enter
+  creates it, Esc cancels. A new file opens in the editor.
 - **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
   cancels, and leaving the field saves. Open tabs of the file, or of files in
   a renamed folder, follow the new path.
