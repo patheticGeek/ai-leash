@@ -20,6 +20,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import MetaText from "@/ui/MetaText";
 import { STATUS_LABELS } from "../../data/board";
 import { useConversation } from "../../data/conversations";
 import { qk } from "../../data/keys";
@@ -72,7 +73,12 @@ function useLastReply(conversationId: string | null, isWorking: boolean) {
 }
 
 function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
-  return <Text hasTabularNumbers>Working for {useElapsed(startedAtMs)}</Text>;
+  // The duration never splits ("1h" over "24m"); the words before it may wrap.
+  return (
+    <Text>
+      Working for <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
+    </Text>
+  );
 }
 
 // "Its chat": Start (not started), or the chat's live state — a pulsing
@@ -114,14 +120,17 @@ function ChatState({
               </Text>
             </VStack>
           </StackItem>
+          {/* The buttons keep their width; the text beside them wraps. */}
           {canStart && (
-            <Button
-              variant="primary"
-              label={isStarting ? "Starting…" : "Start"}
-              icon={<Icon icon={Play} size="sm" />}
-              isDisabled={isStarting}
-              onClick={onStart}
-            />
+            <StackItem>
+              <Button
+                variant="primary"
+                label={isStarting ? "Starting…" : "Start"}
+                icon={<Icon icon={Play} size="sm" />}
+                isDisabled={isStarting}
+                onClick={onStart}
+              />
+            </StackItem>
           )}
         </HStack>
       </Card>
@@ -159,19 +168,24 @@ function ChatState({
               )}
             </VStack>
           </StackItem>
-          {active && (
-            <Button
-              label="Stop"
-              icon={<Icon icon={Square} size="sm" />}
-              onClick={() => void api.cancelPrompt(id)}
-            />
-          )}
-          <Button
-            variant="primary"
-            label="Open chat"
-            icon={<Icon icon={ExternalLink} size="sm" />}
-            onClick={onOpenChat}
-          />
+          {/* The buttons keep their width; a long chat title wraps. */}
+          <StackItem>
+            <HStack gap={3} vAlign="center">
+              {active && (
+                <Button
+                  label="Stop"
+                  icon={<Icon icon={Square} size="sm" />}
+                  onClick={() => void api.cancelPrompt(id)}
+                />
+              )}
+              <Button
+                variant="primary"
+                label="Open chat"
+                icon={<Icon icon={ExternalLink} size="sm" />}
+                onClick={onOpenChat}
+              />
+            </HStack>
+          </StackItem>
         </HStack>
         {lastReply && (
           <>

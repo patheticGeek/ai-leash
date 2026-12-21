@@ -1,14 +1,19 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import * as stylex from "@stylexjs/stylex";
 import { Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { formatShortcut } from "@/lib/shortcuts";
 import Markdown from "../../ui/Markdown";
 import { lineLabel } from "./reviewComments";
+
+const styles = stylex.create({
+  actions: { flexShrink: 0 },
+});
 
 // The box for writing a comment: a new one under the picked lines, or an
 // existing one being edited. Ctrl/Cmd+Enter saves, Escape cancels.
@@ -95,11 +100,15 @@ export default function ReviewThread({
     <Card padding={2} variant="muted">
       <VStack gap={1.5}>
         <HStack gap={2} hAlign="between" vAlign="center">
-          <Text type="supporting" color="secondary">
-            {heading}
-          </Text>
+          {/* The heading wraps in a narrow panel; the buttons keep their
+              width. */}
+          <StackItem size="fill">
+            <Text type="supporting" color="secondary">
+              {heading}
+            </Text>
+          </StackItem>
           {body !== undefined && !isEditing && (
-            <HStack gap={0.5}>
+            <HStack gap={0.5} xstyle={styles.actions}>
               <IconButton
                 variant="ghost"
                 size="sm"

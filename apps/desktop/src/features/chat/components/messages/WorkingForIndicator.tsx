@@ -1,9 +1,9 @@
 import { ChatMessageMetadata } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import { formatDuration } from "@/lib/format";
+import MetaText from "@/ui/MetaText";
 import { turnInset } from "./turnInset";
 
 interface WorkingForIndicatorProps {
@@ -44,9 +44,7 @@ export default function WorkingForIndicator({
       footer={
         <HStack gap={2} vAlign="center">
           <Spinner size="sm" aria-label="Working" />
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            {label}
-          </Text>
+          <MetaText color="secondary">{label}</MetaText>
         </HStack>
       }
     />

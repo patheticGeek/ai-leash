@@ -114,14 +114,17 @@ export default function AgentSetupCard({
                   </Text>
                 </VStack>
               </StackItem>
-              <Button
-                size="sm"
-                variant={added ? "ghost" : "secondary"}
-                label={added ? "Added" : "Add"}
-                icon={<Icon icon={added ? Check : Plus} size="sm" />}
-                isDisabled={added}
-                onClick={() => add(cli)}
-              />
+              {/* A long CLI path wraps; the button keeps its width. */}
+              <StackItem>
+                <Button
+                  size="sm"
+                  variant={added ? "ghost" : "secondary"}
+                  label={added ? "Added" : "Add"}
+                  icon={<Icon icon={added ? Check : Plus} size="sm" />}
+                  isDisabled={added}
+                  onClick={() => add(cli)}
+                />
+              </StackItem>
             </HStack>
           );
         })}

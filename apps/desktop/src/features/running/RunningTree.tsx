@@ -6,6 +6,7 @@ import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import type * as stylex from "@stylexjs/stylex";
 import { Bot, Square, SquareTerminal, X } from "lucide-react";
 import type { AnimationEvent } from "react";
+import MetaText from "@/ui/MetaText";
 import { presenceXstyle } from "../../hooks/usePresence";
 import { formatClockTime, formatDuration } from "../../lib/format";
 import { type PresentNode, useRowPresence } from "./rowPresence";
@@ -98,14 +99,12 @@ function RowEnd({ node, now }: { node: PresentNode; now: number }) {
         </Text>
       )}
       {node.status === "waiting" && (
-        <Text type="supporting" color="secondary">
-          Waiting
-        </Text>
+        <MetaText color="secondary">Waiting</MetaText>
       )}
       {node.status === "running" && (
-        <Text type="supporting" color="secondary" hasTabularNumbers>
+        <MetaText color="secondary">
           {formatDuration((now - node.startedAt) / 1000)}
-        </Text>
+        </MetaText>
       )}
       {node.onStop && (
         <IconButton

@@ -21,6 +21,7 @@ import {
   FolderX,
 } from "lucide-react";
 import { type ReactNode, useDeferredValue, useState } from "react";
+import MetaText from "@/ui/MetaText";
 import { qk } from "../../data/keys";
 import { mediaTypeFor } from "../../lib/fileKinds";
 import { LS_KEYS } from "../../lib/localStorageKeys";
@@ -43,6 +44,12 @@ import {
 } from "./diffModel";
 
 const styles = stylex.create({
+  // The toolbar sizes its end lane to its controls' full width, so a long
+  // base branch would push the counts and the expand button out of the
+  // panel. The base takes no width of its own (`width: 0`) and grows into
+  // what's left, truncating with a tooltip; the lane fills its line.
+  toolbarEnd: { flexGrow: 1, minWidth: 0 },
+  base: { width: 0, flexGrow: 1 },
   success: { color: colorVars["--color-text-success"] },
   warning: { color: colorVars["--color-text-warning"] },
   error: { color: colorVars["--color-text-error"] },
@@ -330,15 +337,23 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
             }
             endContent={
               files.length > 0 && (
-                <HStack gap={2} vAlign="center">
+                // A long base branch truncates; the file count stays on one
+                // line and the counts and button stay in the panel.
+                <HStack gap={2} vAlign="center" xstyle={styles.toolbarEnd}>
                   {diff.data?.base && (
-                    <Text type="supporting" color="secondary" maxLines={1}>
+                    <Text
+                      type="supporting"
+                      color="secondary"
+                      maxLines={1}
+                      justify="end"
+                      xstyle={styles.base}
+                    >
                       vs {diff.data.base}
                     </Text>
                   )}
-                  <Text type="supporting" color="secondary">
+                  <MetaText color="secondary">
                     {files.length === 1 ? "1 file" : `${files.length} files`}
-                  </Text>
+                  </MetaText>
                   <Counts additions={additions} deletions={deletions} />
                   <IconButton
                     variant="ghost"

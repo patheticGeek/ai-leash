@@ -101,9 +101,11 @@ export default function NewThreadHero({
   const [hint] = useState(() => pickHint());
   return (
     <VStack gap={1}>
-      <HStack gap={1} vAlign="center">
+      {/* In a narrow pane the picker drops to its own line rather than
+          squeezing "New thread in" onto two. */}
+      <HStack gap={1} vAlign="center" wrap="wrap">
         <Icon icon={Sparkles} size="md" color="accent" />
-        <Text type="large" as="h2">
+        <Text type="large" as="h2" textWrap="nowrap">
           New thread in
         </Text>
         <ProjectPicker projectRoot={projectRoot} />

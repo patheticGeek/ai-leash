@@ -182,7 +182,14 @@ function StatsNode({ node }: { node: Extract<UiNode, { type: "stats" }> }) {
             <Text type="supporting" color="secondary">
               {s.label}
             </Text>
-            <Text size="xl" weight="semibold" xstyle={styles.statValue}>
+            {/* The figure stays on one line; too long for the tile, it
+                truncates with a tooltip. */}
+            <Text
+              size="xl"
+              weight="semibold"
+              maxLines={1}
+              xstyle={styles.statValue}
+            >
               {s.value}
             </Text>
             {s.change && (

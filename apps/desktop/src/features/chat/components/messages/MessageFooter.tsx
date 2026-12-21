@@ -9,6 +9,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { Fragment } from "react";
 import { formatDuration } from "@/lib/format";
+import MetaText from "@/ui/MetaText";
 import { turnInset } from "./turnInset";
 
 interface MessageFooterProps {
@@ -70,9 +71,9 @@ export default function MessageFooter({
           ))}
           {turnDuration !== undefined && (
             <>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
+              <MetaText color="secondary">
                 Worked for {formatDuration(turnDuration)}
-              </Text>
+              </MetaText>
               <Text type="supporting" color="secondary" aria-hidden>
                 ·
               </Text>

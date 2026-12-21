@@ -15,6 +15,9 @@ const styles = stylex.create({
   // Keeps the check's box on every row so labels line up.
   hidden: { visibility: "hidden" },
   noShrink: { flexShrink: 0 },
+  // A long branch or worktree name has no spaces: it breaks anywhere inside
+  // the card rather than running past the popover.
+  message: { minWidth: 0, overflowWrap: "anywhere" },
   // The sm IconButton is taller than a compact row's text line; pulled into
   // the row's own block padding so it never sets the row height.
   rowAction: { marginBlock: `calc(-1 * ${spacingVars["--spacing-1"]})` },
@@ -80,7 +83,7 @@ export default function DeletableRow({
                   <Icon icon={TriangleAlert} size="sm" color="warning" />
                 </HStack>
               )}
-              <VStack gap={0.5}>
+              <VStack gap={0.5} xstyle={styles.message}>
                 <Text weight="semibold">Delete {label}?</Text>
                 <Text type="supporting" color="secondary">
                   {isForce
