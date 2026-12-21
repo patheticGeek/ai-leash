@@ -407,10 +407,52 @@ you" surface follows `PromptCard` (`features/chat/components/popovers/`):
   `sm` Button: a `ProgressRing` (`src/ui`, Astryx has no determinate
   circle) for how full the context window is, in `ProgressBar`'s variant
   colours (accent, warning from 75%, error from 90%), and one short
-  figure. The figure is the chat's spend in its first reported unit, else
-  the context percentage, else the tokens in context. Everything else
-  (context numbers, tokens by dimension, each cost unit on its own line)
-  is in its `HoverCard`, never on the bar itself.
+  figure: the context percentage, else the tokens in context. Its
+  `HoverCard` has only the context numbers and bar. It never shows spend:
+  a chat's spend is on its sidebar row's hover card (a small supporting
+  **Cost** title over its own `MetadataList` of **Chat**, **Sub-agents**
+  and **Side chats**, parts that don't overlap, every unit on its own).
+  In the Sub agents tab a row's time sits beside its title and its spend
+  starts the second line, never both packed into the end content.
+
+### Quota and spend
+
+- Quota is drawn from what the agent sent, never from what we know about a
+  vendor: the sidebar's bars are the meters the agent marked `primary`, in
+  its order. A bar is accent at rest (the theme's monochrome accent:
+  near-white in dark, near-black in light, so a full bar with no status
+  is solid white or black), `warning` when the agent says `warning`,
+  `error` once it says `exceeded`; never a threshold of ours (Copilot's
+  used-up allowance is amber because its adapter sends `warning` while
+  additional usage is billed, not because the desktop knows Copilot).
+  Fills use
+  `ProgressBar`'s tokens (`--color-accent`, `--color-text-warning`,
+  `--color-text-error`).
+- The sidebar's quota cards (`UsageSidebarCards`) sit in Settings' own
+  `SideNavSection`, just above Settings, so they take the list's spacing
+  rather than a gap of their own:
+  small outlined `Card`s side by side, each at most half the row so a
+  lone card doesn't span the sidebar, stretched to the tallest card's
+  height, each only the agent's name (supporting, secondary, one line) and
+  a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made
+  thin) per primary meter. No times, labels or percentages on the card.
+  Two cards at most: Limits' per-agent **Show in sidebar** is a `sm`
+  `CheckboxInput` beside the agent's heading, and once two are checked the
+  rest are disabled with a `disabledMessage` saying why.
+- The full figures (`QuotaDetails`, in the card's `HoverCard` and in
+  Settings > Usage's Limits) are compact: supporting text throughout, a
+  supporting medium heading per agent and per pool that needs one, and one
+  row per meter on a `Grid` whose columns line up — name (truncates),
+  `MeterBar`, figure (tabular, used / limit or %), short reset. Nothing
+  wraps to a second line; the status is the bar's colour (and its
+  accessible name), not a line of text.
+- Spend never adds units together: one tile per unit (money per currency,
+  premium requests, AI credits) plus turns, a chart of one unit at a time,
+  and a column per unit in the breakdown. Tiles follow `UiBlock`'s stats
+  (a `Grid` of `Card`s, supporting label over an `xl` value at weight 500).
+  Its filters sit on one wrapping row with the period switch: `sm`
+  `secondary` `Selector`s with hidden labels, "All …" first (as the
+  board's epic filter), applying to tiles, chart and table together.
 
 ### Composer drawers
 

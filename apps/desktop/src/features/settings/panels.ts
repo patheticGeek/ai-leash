@@ -14,6 +14,7 @@ import {
   EyeOff,
   Fingerprint,
   FolderTree,
+  Gauge,
   Info,
   Keyboard,
   Lightbulb,
@@ -33,6 +34,7 @@ import { formatShortcut } from "@/lib/shortcuts";
 export type PanelId =
   | "agents"
   | "chat"
+  | "usage"
   | "fonts"
   | "editor"
   | "files"
@@ -70,6 +72,13 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         icon: MessagesSquare,
         description:
           "The message box, how turns fold, usage limits and the sidebar.",
+      },
+      {
+        id: "usage",
+        label: "Usage",
+        icon: Gauge,
+        description:
+          "Your agents' limits, what they spent, and the usage cards in the sidebar.",
       },
       {
         id: "fonts",
@@ -209,6 +218,29 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "chat",
     icon: TimerReset,
     keywords: "rate limit usage limit auto resume continue reset claude quota",
+  },
+  {
+    title: "Show usage in the sidebar",
+    description: "A card per agent with its main limits, above Settings",
+    panel: "usage",
+    icon: Gauge,
+    keywords: "quota limits rate limit bars sidebar cards claude copilot",
+  },
+  {
+    title: "Limits",
+    description: "Every limit each agent reported, with reset times",
+    panel: "usage",
+    icon: Gauge,
+    keywords:
+      "quota rate limit usage 5-hour weekly monthly premium requests reset",
+  },
+  {
+    title: "Spend",
+    description: "Cost, premium requests and AI credits by day, week or month",
+    panel: "usage",
+    icon: Gauge,
+    keywords:
+      "usage cost money dollars tokens turns premium requests ai credits chart breakdown project model agent ledger",
   },
   {
     title: "Desktop notifications",

@@ -38,7 +38,6 @@ import type {
   ToolOutputEvent,
   ToolResultEvent,
   TurnReport,
-  UsageTotals,
 } from "../../lib/generated/chatEvents";
 import type { GeneratingState } from "../../lib/generatingQuery";
 import { pickedMentionsIn } from "../../lib/mentions";
@@ -108,10 +107,6 @@ export interface ChatStreamState {
   // transcript shows it with a Try again (`reloadChatHistory`).
   historyError: string | null;
   usage: ContextUsage | null;
-  // What this chat has used so far, from the usage ledger
-  // (`chat://{id}/usage_totals`): tokens by dimension and each reported
-  // cost unit. `null` until the agent reports any.
-  totals: UsageTotals | null;
   systemPrompt: string | null;
   // The error banner: a turn's `chat://{id}/error`, or whatever `ChatPanel`
   // reports (a failed send, `/clear`, …). Kept here so one that arrives
@@ -147,7 +142,6 @@ const EMPTY_STATE: ChatStreamState = {
   historyLoaded: false,
   historyError: null,
   usage: null,
-  totals: null,
   systemPrompt: null,
   error: null,
   acpRestoreFailed: null,
@@ -545,18 +539,6 @@ function startStream(stream: ChatStream) {
     .getContextUsage(id)
     .then((u) => {
       if (!usageHeard && u) set({ usage: toUsage(u) });
-    })
-    .catch(() => {});
-  // The chat's ledger totals, seeded and followed the same way.
-  let totalsHeard = false;
-  on<UsageTotals | null>("usage_totals", (totals) => {
-    totalsHeard = true;
-    set({ totals });
-  });
-  api
-    .getUsageTotals(id)
-    .then((totals) => {
-      if (!totalsHeard && totals) set({ totals });
     })
     .catch(() => {});
   // A finished turn's figures (cost, denials, compactions), shown in its

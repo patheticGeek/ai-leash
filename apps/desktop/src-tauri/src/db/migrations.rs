@@ -33,6 +33,9 @@ const MIGRATIONS: &[Migration] = &[
     v14_permission_levels,
     v15_started_by_project,
     v16_usage_ledger,
+    v17_ledger_links,
+    v18_quota_snapshots,
+    v19_ledger_roles,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -492,6 +495,37 @@ fn v15_started_by_project(conn: &Connection) {
 fn v16_usage_ledger(conn: &Connection) {
     conn.execute_batch(super::usage_ledger::SCHEMA)
         .expect("failed to create usage_ledger");
+}
+
+/// Ledger rows outlive their chat (Wave 10): each keeps its project, task,
+/// owner and agent, and a cleared or deleted chat's rows are marked
+/// `detached_at` instead of deleted — see `db::usage_ledger`. Rows from
+/// before get their conversation's links as they are now. Idempotent, so it
+/// can run on a database another branch's migration already touched.
+fn v17_ledger_links(conn: &Connection) {
+    for column in super::usage_ledger::LINK_COLUMNS {
+        let (name, definition) = column.split_once(' ').expect("column and type");
+        add_column_if_missing(conn, "usage_ledger", name, definition);
+    }
+    conn.execute_batch(super::usage_ledger::SCHEMA)
+        .expect("failed to index usage_ledger");
+    super::usage_ledger::backfill_links(conn);
+}
+
+/// Each agent's last account-quota snapshot (Wave 10), see `db::quota`.
+/// The baseline schema creates it too; this covers a database opened
+/// before it existed.
+fn v18_quota_snapshots(conn: &Connection) {
+    conn.execute_batch(super::quota::SCHEMA)
+        .expect("failed to create quota_snapshots");
+}
+
+/// What each ledger row's conversation was to its owner (sub-agent or side
+/// chat), kept on the row so a side chat's spend still counts for its main
+/// chat after the side chat is deleted, see `db::usage_ledger`.
+fn v19_ledger_roles(conn: &Connection) {
+    add_column_if_missing(conn, "usage_ledger", "conversation_role", "TEXT");
+    super::usage_ledger::backfill_roles(conn);
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {

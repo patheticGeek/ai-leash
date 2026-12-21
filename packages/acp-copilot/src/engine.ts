@@ -9,6 +9,7 @@ import {
   type McpServerSpec,
   type PermissionLevel,
   type PromptPart,
+  type QuotaPool,
   type SessionHost,
   type SessionSetup,
   type SessionSummary,
@@ -74,6 +75,11 @@ import {
   judgeApproves,
   toAsk,
 } from "./permissions.js";
+import {
+  type QuotaSnapshot,
+  type QuotaSnapshots,
+  quotaPools,
+} from "./quota.js";
 import { protocolMismatchMessage } from "./runtime.js";
 import { type CopilotSettings, DEFAULT_SETTINGS } from "./settings.js";
 import {
@@ -147,16 +153,16 @@ export interface UsageMetrics {
   aiCreditsStatus?: "complete" | "partial" | "unavailable";
 }
 
-/** The parts of a `quota.get()` snapshot a limit's reset is read from. */
-export interface QuotaSnapshot {
-  isUnlimitedEntitlement: boolean;
-  remainingPercentage: number;
-  hasQuota?: boolean;
-  resetDateEpochMs?: number;
-}
-
 /** The parts of `CopilotClient` the engine uses. */
 export interface CopilotClientLike extends HistoryClient {
+  /** The account's quota (experimental; a network call). */
+  rpc: HistoryClient["rpc"] & {
+    account?: {
+      getQuota(params: Record<string, never>): Promise<{
+        quotaSnapshots: QuotaSnapshots;
+      }>;
+    };
+  };
   start(): Promise<void>;
   stop(): Promise<unknown>;
   createSession(options: CreateSessionOptions): Promise<CopilotSessionLike>;
@@ -290,6 +296,8 @@ export class CopilotEngine implements Engine {
   readonly history;
   /** Images go to the SDK as `blob` attachments (`MessageOptions.attachments`). */
   readonly images = true;
+  /** The account's quota snapshots become quota pools (`quota.ts`). */
+  readonly quota = true;
   readonly settings: CopilotSettings;
   private client?: Promise<CopilotClientLike>;
 
@@ -434,6 +442,23 @@ export class CopilotEngine implements Engine {
             },
           ],
     };
+  }
+
+  /**
+   * `quota/status`: the account's quota, read afresh (`account.getQuota`).
+   * A failed read keeps the last snapshot the sessions reported.
+   */
+  async quotaStatus(): Promise<QuotaPool[] | undefined> {
+    const client = await this.client?.catch(() => undefined);
+    const read = await client?.rpc.account
+      ?.getQuota({})
+      .catch((err: unknown) => {
+        this.log(
+          `acp-copilot: couldn't read the account's quota: ${String(err)}`,
+        );
+        return undefined;
+      });
+    return read ? quotaPools(read.quotaSnapshots) : undefined;
   }
 
   async dispose(): Promise<void> {
@@ -596,6 +621,20 @@ export class CopilotEngineSession implements EngineSession {
     // A resumed session's metrics already hold its earlier turns: the
     // first turn's charge is what it adds to them.
     this.metrics = await this.readMetrics();
+    void this.readQuota();
+  }
+
+  /**
+   * The account's quota as the session knows it (`quota.get()`, no network
+   * call), sent as a snapshot; read at setup, after each turn and when the
+   * runtime observes a new quota state.
+   */
+  private async readQuota(): Promise<void> {
+    const q = await this.session.rpc.quota?.get().catch((err: unknown) => {
+      this.log(`acp-copilot: quota unavailable: ${String(err)}`);
+      return undefined;
+    });
+    if (q) this.emit({ type: "quota", pools: quotaPools(q.snapshots) });
   }
 
   /** The session's premium requests and AI credits so far, if readable. */
@@ -1250,6 +1289,11 @@ export class CopilotEngineSession implements EngineSession {
       case "assistant.usage": {
         // A sub-agent's model calls belong to this turn too: they count.
         const d = e.data;
+        // Runtimes that send the account's quota with the call (the
+        // `quotaSnapshots` field 2.0.15's types no longer list).
+        const snapshots = (d as { quotaSnapshots?: unknown }).quotaSnapshots;
+        const pools = quotaPools(snapshots);
+        if (pools.length) this.emit({ type: "quota", pools });
         const nanoAiu =
           d.aiCreditsStatus === "unavailable"
             ? undefined
@@ -1428,6 +1472,9 @@ export class CopilotEngineSession implements EngineSession {
         if (agent) break;
         this.endTurn(turn, e.data.aborted);
         break;
+      case "session.quota_observation":
+        void this.readQuota();
+        break;
     }
   }
 
@@ -1450,7 +1497,10 @@ export class CopilotEngineSession implements EngineSession {
     // turn's charge go out before the turn ends.
     void Promise.all([this.todoRead, turn.limitRead])
       .then(() => this.charge())
-      .then(() => turn.finish(end()));
+      .then(() => {
+        void this.readQuota();
+        turn.finish(end());
+      });
     return true;
   }
 

@@ -4,6 +4,7 @@ import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { useConversationsListener } from "../data/conversations";
 import { useSubAgentsListener } from "../data/subAgents";
+import { useUsageListener } from "../data/usage";
 import { useActionEvents } from "../features/actions/useActions";
 import { useNotifications } from "../features/notifications/useNotifications";
 import { useGitStatusInvalidator } from "../features/sidebar/tabs/gitStatus";
@@ -51,6 +52,9 @@ export default function GlobalSubscriptions() {
   useBoardListener();
   // Always on — keeps every open sub-agent list live off `agent://lifecycle`.
   useSubAgentsListener();
+  // Always on — keeps every chat's spend (hover card, Sub agents tab) and
+  // Settings > Usage live off `usage://changed`, open or not.
+  useUsageListener();
   useBgTerminalsListener();
   // Always on — keeps each conversation's ACP connection options live off
   // `acp://session-options`.

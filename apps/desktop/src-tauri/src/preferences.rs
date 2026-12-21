@@ -16,6 +16,8 @@ pub const MIN_COMPOSER_ROWS: u32 = 3;
 pub const MAX_COMPOSER_ROWS: u32 = 12;
 pub const MIN_TERMINAL_SCROLLBACK: u32 = 100;
 pub const MAX_TERMINAL_SCROLLBACK: u32 = 100_000;
+/// The sidebar's quota cards fit two side by side.
+pub const MAX_SIDEBAR_USAGE_AGENTS: usize = 2;
 
 /// Every field has a serde default, so a file written by an older build
 /// (fewer fields) still loads, and later fields can be added without a
@@ -78,6 +80,14 @@ pub struct Preferences {
     /// Arms a chat's auto-resume as soon as it hits an agent's usage limit,
     /// instead of asking in the banner first (`acp/rate_limit.rs`).
     pub auto_resume_on_limit: bool,
+    /// Settings > Usage: the agents' quota bars at the foot of the sidebar,
+    /// above Settings.
+    pub show_usage_in_sidebar: bool,
+    /// Settings > Usage > Limits' "Show in sidebar": the agents (registry
+    /// ids) whose quota card the sidebar shows, at most
+    /// `MAX_SIDEBAR_USAGE_AGENTS`. `None` until chosen: the first agents
+    /// with a snapshot. An id with no snapshot is ignored by the frontend.
+    pub sidebar_usage_agents: Option<Vec<String>>,
     /// Settings > Files: glob patterns the file-tree watcher ignores (see
     /// `commands::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
@@ -144,6 +154,8 @@ impl Default for Preferences {
             task_chat_default_effort: String::new(),
             task_chat_default_permission: "ask-first".to_string(),
             auto_resume_on_limit: true,
+            show_usage_in_sidebar: true,
+            sidebar_usage_agents: None,
             watcher_exclude: DEFAULT_WATCHER_EXCLUDE
                 .iter()
                 .map(|p| p.to_string())
@@ -243,6 +255,17 @@ impl Preferences {
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty() && seen.insert(p.clone()))
             .collect();
+        // Each agent once, at most the cap.
+        if let Some(agents) = self.sidebar_usage_agents.take() {
+            let mut seen = std::collections::HashSet::new();
+            self.sidebar_usage_agents = Some(
+                agents
+                    .into_iter()
+                    .filter(|id| !id.is_empty() && seen.insert(id.clone()))
+                    .take(MAX_SIDEBAR_USAGE_AGENTS)
+                    .collect(),
+            );
+        }
         for permission in [
             &mut self.side_chat_default_permission,
             &mut self.project_chat_default_permission,
@@ -374,6 +397,20 @@ mod tests {
         assert_eq!(next.ui_font_size, MAX_FONT_SIZE);
         assert_eq!(next.code_font_size, MIN_FONT_SIZE);
         assert_eq!(next.composer_max_rows, MAX_COMPOSER_ROWS);
+    }
+
+    #[test]
+    fn sidebar_usage_agents_are_unchosen_then_at_most_two() {
+        assert_eq!(Preferences::default().sidebar_usage_agents, None);
+        let p = Preferences::default()
+            .merged(json!({ "sidebarUsageAgents": ["a", "", "a", "b", "c"] }))
+            .unwrap();
+        assert_eq!(
+            p.sidebar_usage_agents,
+            Some(vec!["a".to_string(), "b".to_string()])
+        );
+        let none = p.merged(json!({ "sidebarUsageAgents": [] })).unwrap();
+        assert_eq!(none.sidebar_usage_agents, Some(Vec::new()));
     }
 
     #[test]

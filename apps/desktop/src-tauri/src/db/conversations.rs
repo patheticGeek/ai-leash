@@ -460,15 +460,37 @@ pub fn clear_conversation(db: &Db, conversation_id: &str) {
 /// Shared by `delete_conversation` (removed from the sidebar for good) and
 /// `sub_agents::delete_sub_agent`; `clear_conversation` walks the same tree
 /// but keeps the root's own row.
+///
+/// A side chat or sub-agent deleted on its own (closing its tab, Delete in
+/// the Sub agents tab) keeps its ledger rows attached: what it spent stays
+/// part of its main chat's cost (`usage_ledger::owner_usage`). Anything it
+/// owns is detached as usual, and so is every row the deleted conversation
+/// owned, a side chat or sub-agent deleted earlier included.
 pub(super) fn wipe_conversation_and_sub_agents(conn: &Connection, conversation_id: &str) {
+    let is_owned = conn
+        .query_row(
+            "SELECT role IN ('side', 'sub-agent') FROM conversations WHERE id = ?1",
+            params![conversation_id],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false);
     for id in owned_tree(conn, conversation_id) {
-        wipe_rows(conn, &id, true);
+        let keep_ledger = is_owned && id == conversation_id;
+        wipe_rows_keeping_ledger(conn, &id, true, keep_ledger);
     }
+    // Rows it owns whose conversation is already gone (a side chat deleted
+    // earlier) stop counting with it too.
+    super::usage_ledger::detach_owned_ledger(conn, conversation_id);
 }
 
 /// Every row keyed by one conversation id; `include_row` also drops the
 /// `conversations` row itself.
 fn wipe_rows(conn: &Connection, id: &str, include_row: bool) {
+    wipe_rows_keeping_ledger(conn, id, include_row, false);
+}
+
+/// `wipe_rows`, leaving its ledger rows attached when `keep_ledger`.
+fn wipe_rows_keeping_ledger(conn: &Connection, id: &str, include_row: bool, keep_ledger: bool) {
     for sql in [
         "DELETE FROM messages WHERE conversation_id = ?1",
         "DELETE FROM acp_agent_sessions WHERE conversation_id = ?1",
@@ -482,9 +504,11 @@ fn wipe_rows(conn: &Connection, id: &str, include_row: bool) {
         super::terminals::delete_conversation_terminals(conn, id);
         super::queued_messages::delete_conversation_queue(conn, id);
     }
-    // Cleared or deleted, a chat's ledger goes with its transcript: its
-    // turns, and so its totals, are gone.
-    super::usage_ledger::delete_conversation_ledger(conn, id);
+    // Cleared or deleted, a chat's ledger rows stay for the period and
+    // project totals (Settings > Usage), but no longer count as the chat's.
+    if !keep_ledger {
+        super::usage_ledger::detach_conversation_ledger(conn, id);
+    }
 }
 
 /// The side chats `conversation_id` owns, and anything they own in turn.

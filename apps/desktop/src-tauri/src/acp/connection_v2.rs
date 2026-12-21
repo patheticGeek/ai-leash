@@ -168,6 +168,10 @@ pub(super) async fn drive(
     let elicit_session_id = session_id.clone();
     let quota_app = app.clone();
     let quota_session_id = session_id.clone();
+    // Which agent this is, once `initialize` says (`quota::agent_for`):
+    // its quota snapshots are kept under it.
+    let quota_agent: Arc<StdMutex<Option<super::quota::AgentRef>>> = Arc::default();
+    let push_agent = quota_agent.clone();
     // What the turn in flight reported about usage (`ledger.rs`).
     let tally: super::ledger::SharedTally = Arc::default();
     let notif_tally = tally.clone();
@@ -279,8 +283,9 @@ pub(super) async fn drive(
         )
         .on_receive_notification(
             // Only sent by an agent that advertised `quota` (unstable):
-            // shown in the ACP Events tab; the rate-limit banner still comes
-            // from prompt errors (`rate_limit.rs`).
+            // the account's limits, kept per agent (`quota.rs`). The
+            // rate-limit banner still comes from prompt errors
+            // (`rate_limit.rs`).
             async move |notification: v2::QuotaStatusUpdateNotification, _cx| {
                 emit_acp_debug(
                     &quota_app,
@@ -289,6 +294,10 @@ pub(super) async fn drive(
                     "quota/status_update",
                     debug_json(&notification),
                 );
+                let agent = push_agent.lock().unwrap().clone();
+                if let Some(agent) = agent {
+                    super::quota::on_snapshot(&quota_app, &agent, &notification.pools);
+                }
                 Ok(())
             },
             agent_client_protocol::on_receive_notification!(),
@@ -344,7 +353,14 @@ pub(super) async fn drive(
                 "initialize/response",
                 debug_json(&init),
             );
-            tally.lock().unwrap().engine = Some(init.info.name.clone());
+            let agent = super::quota::agent_for(&app, &launch_command, &init.info);
+            {
+                let mut t = tally.lock().unwrap();
+                t.engine = Some(init.info.name.clone());
+                t.backend_id = Some(agent.id.clone());
+            }
+            *quota_agent.lock().unwrap() = Some(agent.clone());
+            let has_quota = init.capabilities.quota.is_some();
 
             let session_caps = init.capabilities.session.clone().unwrap_or_default();
             // Whether `@path` mentions and attached files can go as
@@ -585,6 +601,40 @@ pub(super) async fn drive(
                 Some(available_commands_payload_v2(&available_commands)),
                 caps.image,
             );
+            // The agent's quota now that a session is open (an agent may
+            // read it through one): answered off the loop, since a fresh
+            // read can take a few seconds.
+            if has_quota {
+                let (connection, app, session_id) =
+                    (connection.clone(), app.clone(), session_id.clone());
+                let agent = agent.clone();
+                tauri::async_runtime::spawn(async move {
+                    emit_acp_debug(&app, &session_id, "sent", "quota/status", json!({}));
+                    match connection
+                        .send_request(v2::QuotaStatusRequest::new())
+                        .block_task()
+                        .await
+                    {
+                        Ok(status) => {
+                            emit_acp_debug(
+                                &app,
+                                &session_id,
+                                "received",
+                                "quota/status_response",
+                                debug_json(&status),
+                            );
+                            super::quota::on_snapshot(&app, &agent, &status.pools);
+                        }
+                        Err(e) => emit_acp_debug(
+                            &app,
+                            &session_id,
+                            "received",
+                            "quota/status_error",
+                            debug_json(&e),
+                        ),
+                    }
+                });
+            }
             let mut first_prompt_context = if system_prompt.is_some() {
                 FirstPromptContext::none()
             } else {

@@ -2,10 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ContextUsage,
   ElicitationRequest,
+  OwnerUsage,
   PermissionRequest,
+  QuotaSnapshot,
   RateLimitResume,
+  SpendRow,
   TurnReport,
-  UsageTotals,
 } from "./generated/chatEvents";
 
 // A file attached to a user message (#73) — Rust's `attachments::Attachment`.
@@ -192,6 +194,13 @@ export interface Preferences {
   // Arms a chat's auto-resume as soon as it hits a usage limit, instead of
   // asking in the banner. On by default.
   autoResumeOnLimit: boolean;
+  // Settings > Usage: the agents' quota bars at the foot of the sidebar.
+  // On by default.
+  showUsageInSidebar: boolean;
+  // Settings > Usage > Limits' "Show in sidebar": the agents (registry ids)
+  // whose card the sidebar shows, at most two; null until chosen (the first
+  // two with a snapshot, `sidebarAgentIds`).
+  sidebarUsageAgents: string[] | null;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
   // Desktop notifications (Settings > Chat > Notifications): the master
@@ -941,10 +950,16 @@ export const api = {
   // app's lifetime (`chat::usage`); null until a turn has reported one.
   getContextUsage: (sessionId: string) =>
     invoke<ContextUsagePayload | null>("get_context_usage", { sessionId }),
-  // The chat's usage totals from the ledger (`db::usage_ledger`); null until
-  // an agent reported a turn's usage.
-  getUsageTotals: (sessionId: string) =>
-    invoke<UsageTotals | null>("get_usage_totals", { sessionId }),
+  // Every turn total recorded in [from, to) (Unix seconds), deleted and
+  // cleared chats' too (`db::usage_report`), for Settings > Usage.
+  getUsageReport: (from: number, to: number) =>
+    invoke<SpendRow[]>("get_usage_report", { from, to }),
+  // Each agent's last account-quota snapshot (`acp::quota`).
+  getQuotaSnapshots: () => invoke<QuotaSnapshot[]>("get_quota_snapshots"),
+  // A chat's own totals, each sub-agent's and theirs added up, from rows
+  // that aren't detached (`db::owner_usage`).
+  getOwnerUsage: (sessionId: string) =>
+    invoke<OwnerUsage>("get_owner_usage", { sessionId }),
   clearConversation: (sessionId: string) =>
     invoke<void>("clear_conversation", { sessionId }),
   // Every chat operation names the backend by id; Rust resolves it.

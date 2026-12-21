@@ -71,6 +71,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOwnerUsage } from "@/data/usage";
+import { ownerSpendLines } from "@/features/chat/usageFigures";
+import UsageSidebarCards from "@/features/usage/UsageSidebarCards";
 import { STATUS_LABELS, useBoard } from "../data/board";
 import {
   needsHistoryPrefetch,
@@ -554,6 +557,11 @@ function ConversationHoverCard({
     (s) => !!elicitationForSession(s.pendingElicitations, conversation.id),
   );
   const runningUnder = useRunningUnder(conversation.id);
+  // Read while the card is open: a small "Cost" title over the chat's own
+  // spend, its sub-agents' and its side chats', each unit apart; a line only
+  // once something was reported for it, the section only with one.
+  const spend = ownerSpendLines(useOwnerUsage(conversation.id));
+  const hasSpend = !!(spend.chat || spend.subAgents || spend.sideChats);
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
@@ -599,6 +607,30 @@ function ConversationHoverCard({
           </MetadataListItem>
         )}
       </MetadataList>
+      {hasSpend && (
+        <VStack gap={1.5}>
+          <Text type="supporting" color="secondary" weight="medium">
+            Cost
+          </Text>
+          <MetadataList>
+            {spend.chat && (
+              <MetadataListItem label="Chat">
+                <Text hasTabularNumbers>{spend.chat}</Text>
+              </MetadataListItem>
+            )}
+            {spend.subAgents && (
+              <MetadataListItem label="Sub-agents">
+                <Text hasTabularNumbers>{spend.subAgents}</Text>
+              </MetadataListItem>
+            )}
+            {spend.sideChats && (
+              <MetadataListItem label="Side chats">
+                <Text hasTabularNumbers>{spend.sideChats}</Text>
+              </MetadataListItem>
+            )}
+          </MetadataList>
+        </VStack>
+      )}
       {conversation.taskId && conversation.projectRoot && (
         <HoverCardTask
           projectRoot={conversation.projectRoot}
@@ -1453,6 +1485,10 @@ export default function LeftBar({
             </>
           )}
           <SideNavSection title="App" isHeaderHidden>
+            {/* The agents' quota, in the same list as Settings so it takes
+                the list's own spacing (Settings > Usage turns it off); too
+                narrow for the collapsed rail. */}
+            {!collapse.isCollapsed && <UsageSidebarCards />}
             {update && (
               // A green icon and label, so a new release is noticed without
               // shouting; green is the "good news" role. No version number:

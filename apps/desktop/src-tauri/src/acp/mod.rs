@@ -12,6 +12,7 @@ mod ledger;
 mod mapping;
 mod permissions;
 mod process;
+pub mod quota;
 pub mod rate_limit;
 mod terminals;
 

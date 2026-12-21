@@ -20,6 +20,7 @@ mod messages;
 mod migrations;
 mod projects;
 mod queued_messages;
+mod quota;
 mod rate_limit;
 mod side_chats;
 mod sub_agents;
@@ -54,6 +55,7 @@ pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
     remove_queued_message, requeue_at_head, take_queued_message, NewQueuedMessage, QueuedMessage,
 };
+pub use quota::{quota_snapshots, save_quota_snapshot};
 pub use rate_limit::{
     armed_rate_limit_conversations, clear_pending_rate_limit, get_pending_rate_limit,
     set_pending_rate_limit, set_rate_limit_choice,
@@ -76,7 +78,8 @@ pub use terminals::{
     set_terminal_title, start_terminal,
 };
 pub use usage_ledger::{
-    close_ledger_turn, insert_ledger_row, usage_totals, LedgerRow, AI_CREDITS, PREMIUM_REQUESTS,
+    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
+    SpendRow, AI_CREDITS, PREMIUM_REQUESTS,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s
@@ -175,6 +178,8 @@ impl Db {
             .expect("failed to initialize queued_messages table");
         conn.execute_batch(usage_ledger::SCHEMA)
             .expect("failed to initialize usage_ledger table");
+        conn.execute_batch(quota::SCHEMA)
+            .expect("failed to initialize quota_snapshots table");
         // Legacy table `v1_legacy_columns`/`v2_conversation_graph` still
         // need to see — only created for a database that hasn't reached v3
         // yet (which drops it for good); see `DROPS_SUB_AGENTS_AT_VERSION`.

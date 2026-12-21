@@ -6,6 +6,7 @@ export {
   type CopilotSessionLike,
 } from "./engine.js";
 export { COPILOT_MODE, judgeApproves, toAsk } from "./permissions.js";
+export { type QuotaSnapshot, quotaPools } from "./quota.js";
 export { copilotExecutable, protocolMismatchMessage } from "./runtime.js";
 export {
   type CopilotSettings,

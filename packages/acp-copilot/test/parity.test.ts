@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { limitData } from "../src/engine.js";
+import { quotaPools } from "../src/quota.js";
 import { DEFAULT_SETTINGS, parseSettings } from "../src/settings.js";
 import {
   type Fixture,
@@ -1257,6 +1258,254 @@ describe("rate limits", () => {
         },
       },
     });
+    h.close();
+  });
+});
+
+describe("quota", () => {
+  it("maps the snapshots, premium requests first and primary", () => {
+    const pools = quotaPools({
+      chat: {
+        isUnlimitedEntitlement: true,
+        entitlementRequests: -1,
+        usedRequests: 12,
+        remainingPercentage: 100,
+      },
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 300,
+        usedRequests: 300,
+        remainingPercentage: 0,
+        usageAllowedWithExhaustedQuota: false,
+        resetDateEpochMs: 1_800_000_000_000,
+      },
+      broken: { remainingPercentage: "x" },
+    });
+    expect(pools).toEqual([
+      {
+        poolId: "premium_interactions",
+        label: "Premium requests",
+        state: "exhausted",
+        meters: [
+          {
+            meterId: "allowance",
+            label: "Premium requests",
+            usedPercent: 100,
+            used: 300,
+            limit: 300,
+            unit: "requests",
+            resetsAt: "2027-01-15T08:00:00.000Z",
+            status: "exceeded",
+            meta: { primary: true },
+          },
+        ],
+      },
+      {
+        poolId: "chat",
+        label: "Chat",
+        description: "Unlimited",
+        state: "available",
+        meters: [
+          { meterId: "allowance", label: "Chat", used: 12, unit: "requests" },
+        ],
+      },
+    ]);
+  });
+
+  it("sends additional usage as its own meter, the allowance as warning", () => {
+    // As a recorded run's `assistant.usage` carried them.
+    const reset = "2027-01-01T00:00:00Z";
+    const pools = quotaPools({
+      cfi_overage: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 1000,
+        usedRequests: 503,
+        usageAllowedWithExhaustedQuota: true,
+        overage: 502.7,
+        overageAllowedWithExhaustedQuota: true,
+        remainingPercentage: 49.7,
+        resetDate: reset,
+      },
+      chat: {
+        isUnlimitedEntitlement: true,
+        entitlementRequests: -1,
+        usedRequests: 0,
+        usageAllowedWithExhaustedQuota: false,
+        overage: 0,
+        overageAllowedWithExhaustedQuota: false,
+        remainingPercentage: 100,
+        resetDate: reset,
+      },
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 1500,
+        usedRequests: 1500,
+        usageAllowedWithExhaustedQuota: true,
+        overage: 502.7,
+        overageAllowedWithExhaustedQuota: true,
+        remainingPercentage: 0,
+        overageEntitlement: 1000,
+        resetDate: reset,
+      },
+    });
+    const resetsAt = "2027-01-01T00:00:00.000Z";
+    expect(pools).toEqual([
+      {
+        poolId: "premium_interactions",
+        label: "Premium requests",
+        description: "Using additional usage",
+        state: "available",
+        meters: [
+          {
+            meterId: "allowance",
+            label: "Premium requests",
+            usedPercent: 100,
+            used: 1500,
+            limit: 1500,
+            unit: "requests",
+            resetsAt,
+            status: "warning",
+            meta: { primary: true },
+          },
+          {
+            meterId: "additional_usage",
+            label: "Additional usage",
+            usedPercent: 50.3,
+            used: 502.7,
+            limit: 1000,
+            unit: "requests",
+            resetsAt,
+            meta: { primary: true },
+          },
+        ],
+      },
+      {
+        poolId: "chat",
+        label: "Chat",
+        description: "Unlimited",
+        state: "available",
+        meters: [
+          {
+            meterId: "allowance",
+            label: "Chat",
+            used: 0,
+            unit: "requests",
+            resetsAt,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("is warning while requests go on past the allowance, else exceeded", () => {
+    const usedUp = {
+      isUnlimitedEntitlement: false,
+      entitlementRequests: 300,
+      usedRequests: 300,
+      remainingPercentage: 0,
+    };
+    const allowance = (snapshot: object) =>
+      quotaPools({ premium_interactions: snapshot })[0];
+    // billed past the allowance, by either of the runtime's flags
+    for (const flags of [
+      { overageAllowedWithExhaustedQuota: true, overage: 12 },
+      { overage_permitted: true },
+      { usageAllowedWithExhaustedQuota: true },
+    ]) {
+      const pool = allowance({ ...usedUp, ...flags });
+      expect(pool?.meters[0]?.status).toBe("warning");
+      expect(pool?.state).toBe("available");
+      expect(pool?.description).toBe("Using additional usage");
+    }
+    // no additional usage: used up
+    const pool = allowance({ ...usedUp, overage_permitted: false });
+    expect(pool?.meters[0]?.status).toBe("exceeded");
+    expect(pool?.state).toBe("exhausted");
+    // not used up: no status
+    expect(
+      allowance({ ...usedUp, usedRequests: 10, remainingPercentage: 96 })
+        ?.meters[0]?.status,
+    ).toBeUndefined();
+  });
+
+  it("takes the budget from cfi_overage, or shows it alone", () => {
+    const budget = {
+      isUnlimitedEntitlement: false,
+      entitlementRequests: 50,
+      usedRequests: 50,
+      remainingPercentage: 0,
+    };
+    const premium = {
+      isUnlimitedEntitlement: false,
+      entitlementRequests: 300,
+      usedRequests: 120,
+      remainingPercentage: 60,
+      overage_permitted: true,
+      overage_count: 0,
+    };
+    const [pool] = quotaPools({
+      premium_interactions: premium,
+      cfi_overage: budget,
+    });
+    expect(pool?.meters[1]).toEqual({
+      meterId: "additional_usage",
+      label: "Additional usage",
+      usedPercent: 0,
+      used: 0,
+      limit: 50,
+      unit: "requests",
+    });
+    expect(
+      quotaPools({
+        premium_interactions: { ...premium, overage_permitted: false },
+        cfi_overage: budget,
+      }).map((p) => [p.poolId, p.label, p.meters.at(-1)?.status]),
+    ).toEqual([
+      ["premium_interactions", "Premium requests", undefined],
+      ["cfi_overage", "Additional usage", "exceeded"],
+    ]);
+  });
+
+  it("is pushed after setup and answered afresh by quota/status", async () => {
+    const h = harness(fixture([]));
+    h.client.quota = {
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 300,
+        usedRequests: 30,
+        remainingPercentage: 90,
+      },
+    };
+    await openV2(h);
+    await until(() => h.quota.length === 1);
+    expect(h.quota[0]).toMatchObject({
+      pools: [
+        {
+          poolId: "premium_interactions",
+          meters: [
+            {
+              usedPercent: 10,
+              _meta: { "sh.pgd.ai-leash": { primary: true } },
+            },
+          ],
+        },
+      ],
+    });
+    h.client.accountQuota = {
+      premium_interactions: {
+        isUnlimitedEntitlement: false,
+        entitlementRequests: 300,
+        usedRequests: 60,
+        remainingPercentage: 80,
+      },
+    };
+    const fresh = (await h.agent.request("quota/status", {} as never)) as {
+      pools: { meters: { usedPercent?: number }[] }[];
+    };
+    expect(fresh.pools[0]?.meters[0]?.usedPercent).toBe(20);
+    // a failed read answers the last snapshot
+    h.client.accountQuota = undefined;
+    expect(await h.agent.request("quota/status", {} as never)).toEqual(fresh);
     h.close();
   });
 });

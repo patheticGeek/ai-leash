@@ -134,6 +134,8 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   for**: `Logo`, `json-viewer`, `Markdown`, `ErrorBoundary`, `Chart`
   (SVG bar/line chart), `ProgressRing` (a determinate circular progress
   indicator: Astryx has only the bar and the indeterminate `Spinner`),
+  `MeterBar` (a thin determinate bar, the sidebar's quota cards: Astryx's
+  `ProgressBar` has a fixed 8px track `xstyle` can't reach),
   `UiBlock` (the ```` ```ui ```` rich-reply
   renderer, spec in `lib/uiSpec.ts`), `HtmlPreview` (the sandboxed
   frame for agent-written HTML), the file viewers `ImageView`,

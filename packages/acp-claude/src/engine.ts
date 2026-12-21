@@ -15,6 +15,7 @@ import {
   type PlanApproval,
   type PlanEntry,
   type PromptPart,
+  type QuotaPool,
   type SessionHost,
   type SessionSetup,
   type SessionSummary,
@@ -64,7 +65,7 @@ import {
 } from "./modes.js";
 import { type CanUseToolOptions, toAsk } from "./permissions.js";
 import { parseQuestions, questionForm, questionResult } from "./questions.js";
-import { quotaPools, type RateWindows, rateWindows } from "./quota.js";
+import { ClaudeQuota, type UsageReader } from "./quota.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "./settings.js";
 import {
   isShellTool,
@@ -84,7 +85,7 @@ import {
 } from "./tools.js";
 
 /** The parts of the SDK's `Query` the engine uses (a fake stands in for tests). */
-export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
+export interface ClaudeQuery extends AsyncIterable<SDKMessage>, UsageReader {
   interrupt(): Promise<unknown>;
   setPermissionMode(
     mode: PermissionMode,
@@ -202,8 +203,12 @@ export class ClaudeEngine implements Engine {
   readonly history;
   /** Images go to Claude as base64 `image` blocks. */
   readonly images = true;
-  /** `rate_limit_event`s become quota snapshots. */
+  /**
+   * `rate_limit_event`s and the usage read become quota snapshots, one for
+   * the login across every session (`quota.ts`).
+   */
   readonly quota = true;
+  readonly limits: ClaudeQuota;
   readonly settings: ClaudeSettings;
   /** Folders of the sessions this process knows, for the history calls. */
   private readonly dirs = new Map<string, string>();
@@ -225,6 +230,18 @@ export class ClaudeEngine implements Engine {
     };
     this.settings = options.settings ?? DEFAULT_SETTINGS;
     this.history = claudeHistory(options.sdk, (id) => this.dirs.get(id));
+    this.limits = new ClaudeQuota(
+      () => [...this.sessions].find((s) => s.openQuery)?.openQuery,
+      (line) => this.log(line),
+    );
+  }
+
+  watchQuota(listener: (pools: QuotaPool[]) => void): void {
+    this.limits.watch(listener);
+  }
+
+  quotaStatus(): Promise<QuotaPool[]> {
+    return this.limits.status();
   }
 
   private readonly log = (line: string) => this.options.log?.(line);
@@ -592,7 +609,6 @@ export class ClaudeEngineSession implements EngineSession {
    */
   private compactSummary?: string;
   private compacted?: string;
-  private windows: RateWindows = new Map();
   private lastLimit?: SDKRateLimitInfo;
   /** Cumulative per-query figures, for per-turn deltas. */
   private queryCost = 0;
@@ -729,6 +745,11 @@ export class ClaudeEngineSession implements EngineSession {
         "Claude Code started with permissions bypassed, which only Full access allows; refusing the session.",
       );
     }
+  }
+
+  /** The SDK query while one runs, for the usage read (`quota.ts`). */
+  get openQuery(): ClaudeQuery | undefined {
+    return this.query;
   }
 
   private stop(): void {
@@ -1625,8 +1646,7 @@ export class ClaudeEngineSession implements EngineSession {
   private onRateLimit(info: SDKRateLimitInfo): void {
     this.lastLimit = info;
     if (info.status === "rejected" && this.turn) this.turn.limited = info;
-    this.windows = rateWindows(this.windows, info);
-    this.emit({ type: "quota", pools: quotaPools(this.windows) });
+    void this.engine.limits.noteRateLimit(info);
   }
 
   private onResult(r: SDKResultMessage): void {

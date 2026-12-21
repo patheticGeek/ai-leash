@@ -49,6 +49,14 @@ export const HISTORY_FORK_METHOD = extMethod("history/fork");
 export const PLAN_APPROVAL_FIELD = "planApproval";
 
 /**
+ * `primary: true` under `_meta["sh.pgd.ai-leash"]` on a `quota/status`
+ * meter: one of the few meters that sum up the account's quota at a glance
+ * (a client with room for only a bar or two shows these, in snapshot order).
+ * Standard ACP has no such field; the other meters are details.
+ */
+export const QUOTA_PRIMARY_FIELD = "primary";
+
+/**
  * A field a client may set under `_meta["sh.pgd.ai-leash"]` on the selected
  * outcome of a `session/request_permission` response: `feedback`, the
  * user's words with their answer (why a plan was rejected, what to change).

@@ -38,8 +38,8 @@ const styles = stylex.create({
 
 const variants = stylex.create({
   accent: { stroke: colorVars["--color-accent"] },
-  warning: { stroke: colorVars["--color-warning"] },
-  error: { stroke: colorVars["--color-error"] },
+  warning: { stroke: colorVars["--color-text-warning"] },
+  error: { stroke: colorVars["--color-text-error"] },
 });
 
 export default function ProgressRing({

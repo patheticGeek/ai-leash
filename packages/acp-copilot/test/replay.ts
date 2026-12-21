@@ -17,11 +17,11 @@ import type { CommandInfo, CommandResult } from "../src/commands.js";
 import type {
   CopilotClientLike,
   CopilotSessionLike,
-  QuotaSnapshot,
   UsageMetrics,
 } from "../src/engine.js";
 import { CopilotEngine } from "../src/engine.js";
 import type { PolicyEntry } from "../src/models.js";
+import type { QuotaSnapshot } from "../src/quota.js";
 import type { CopilotSettings } from "../src/settings.js";
 
 /** One recorded event, or `@abort`: where the probe called `abort()`. */
@@ -318,6 +318,8 @@ export class ReplayClient implements CopilotClientLike, CommandReplay {
   commandResults: CommandReplay["commandResults"] = {};
   metrics: UsageMetrics[] = [];
   quota: Record<string, QuotaSnapshot> = {};
+  /** What `rpc.account.getQuota` returns; undefined: it fails. */
+  accountQuota?: Record<string, QuotaSnapshot>;
   readonly created: CreateSessionOptions[] = [];
   readonly resumed: { id: string; options: ResumeSessionOptions }[] = [];
   /** The catalog `listModels()` returns (recorded, trimmed). */
@@ -344,6 +346,12 @@ export class ReplayClient implements CopilotClientLike, CommandReplay {
   }
 
   readonly rpc = {
+    account: {
+      getQuota: async () => {
+        if (!this.accountQuota) throw new Error("offline");
+        return { quotaSnapshots: this.accountQuota };
+      },
+    },
     sessions: {
       readPersistedEvents: async (p: {
         sessionId: string;
@@ -409,6 +417,8 @@ export interface Harness {
   updates: Update[];
   permissions: Record<string, unknown>[];
   ledger: Record<string, unknown>[];
+  /** `quota/status_update`s, in order. */
+  quota: Record<string, unknown>[];
   agent: acp2.ClientConnection["agent"];
   v1?: acp1.ClientConnection["agent"];
   close(): void;
@@ -442,6 +452,7 @@ export function harness(
   const elicitations: Record<string, unknown>[] = [];
   const permissions: Record<string, unknown>[] = [];
   const ledger: Record<string, unknown>[] = [];
+  const quota: Record<string, unknown>[] = [];
   const answer = async (params: unknown) => {
     permissions.push(params as Record<string, unknown>);
     return {
@@ -467,6 +478,7 @@ export function harness(
       updates,
       permissions,
       ledger,
+      quota,
       agent: undefined as never,
       v1: conn.agent,
       close: () => conn.close(),
@@ -496,6 +508,9 @@ export function harness(
         ledger.push(params);
       },
     )
+    .onNotification("quota/status_update", ({ params }) => {
+      quota.push(params as unknown as Record<string, unknown>);
+    })
     .onRequest("session/request_permission", ({ params }) => answer(params))
     .connect(pair.client);
   return {
@@ -506,6 +521,7 @@ export function harness(
     updates,
     permissions,
     ledger,
+    quota,
     agent: conn.agent,
     close: () => conn.close(),
   };

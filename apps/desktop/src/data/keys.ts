@@ -7,6 +7,13 @@
 // keys here when their queries land (see PLAN.md).
 export const qk = {
   acpCatalog: ["acp-agent-catalog"] as const,
+  // Each agent's last account-quota snapshot (`data/usage.ts`).
+  quotaSnapshots: ["usage", "quota"] as const,
+  // Turn totals in a period, for Settings > Usage (`data/usage.ts`).
+  usageReport: (from: number, to: number) =>
+    ["usage", "report", from, to] as const,
+  // A chat's own spend, each sub-agent's and theirs (`data/usage.ts`).
+  ownerUsage: (ownerId: string) => ["usage", "owner", ownerId] as const,
   actions: (checkoutPath: string | null) => ["actions", checkoutPath] as const,
   // What a fresh thread in this checkout starts with (AGENTS.md, memory,
   // skills, Actions) — the new-thread screen's "starts with" row.

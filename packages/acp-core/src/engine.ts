@@ -68,6 +68,19 @@ export interface Engine {
    * as `quota/status_update` to v2 clients.
    */
   readonly quota?: boolean;
+  /**
+   * A fresh snapshot for `quota/status` (a read the engine can only do on
+   * request, such as a network call); `undefined` keeps the last one.
+   * Without it, `quota/status` answers the last snapshot reported.
+   */
+  quotaStatus?(): Promise<QuotaPool[] | undefined>;
+  /**
+   * Takes the listener for snapshots the engine reports on its own, apart
+   * from any session (a read that finished after the session that started
+   * it). acp-core calls it once per connection; the engine's sessions can
+   * still report through their `quota` events.
+   */
+  watchQuota?(listener: (pools: QuotaPool[]) => void): void;
   /** Release the SDK (called when the process shuts down). */
   dispose?(): Promise<void>;
 }
@@ -428,7 +441,10 @@ export interface SlashCommand {
 
 /**
  * One quota pool, protocol-neutral (ACP's unstable `QuotaPool`): a limit
- * the account shares, with one meter per window it is measured over.
+ * the account shares, with one meter per window it is measured over. Only
+ * what the vendor reported: a value it didn't report stays out. `meta` goes
+ * out under our namespace in the pool's or meter's `_meta`
+ * (`QUOTA_PRIMARY_FIELD`).
  */
 export interface QuotaPool {
   poolId: string;
@@ -436,17 +452,28 @@ export interface QuotaPool {
   description?: string;
   url?: string;
   state?: "available" | "exhausted" | "unavailable";
-  meters: {
-    meterId: string;
-    label?: string;
-    /** 0–100. */
-    usedPercent?: number;
-    /** ISO 8601 duration (`PT5H`, `P7D`). */
-    window?: string;
-    /** RFC 3339. */
-    resetsAt?: string;
-    status?: "ok" | "warning" | "exceeded";
-  }[];
+  meters: QuotaMeter[];
+  meta?: Record<string, unknown>;
+}
+
+/** One measurement of a quota pool (ACP's unstable `QuotaMeter`). */
+export interface QuotaMeter {
+  meterId: string;
+  label?: string;
+  /** 0–100 (above 100 when the vendor reports usage over the limit). */
+  usedPercent?: number;
+  /** In `unit`. */
+  used?: number;
+  limit?: number;
+  remaining?: number;
+  /** An ISO 4217 code, or a lowercase unit (`requests`, `credits`). */
+  unit?: string;
+  /** ISO 8601 duration (`PT5H`, `P7D`). */
+  window?: string;
+  /** RFC 3339. */
+  resetsAt?: string;
+  status?: "ok" | "warning" | "exceeded";
+  meta?: Record<string, unknown>;
 }
 
 export type BillingUnit =

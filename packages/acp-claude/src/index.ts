@@ -14,7 +14,7 @@ export {
 export { claudeHistory, listSessions, type SessionApi } from "./history.js";
 export { REJECTED, toAsk } from "./permissions.js";
 export { questionForm, questionResult } from "./questions.js";
-export { quotaPools, rateWindows, WINDOWS } from "./quota.js";
+export { ClaudeQuota, parseUsageRead, WINDOWS } from "./quota.js";
 export {
   type ClaudeSettings,
   DEFAULT_SETTINGS,

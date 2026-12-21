@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type Fixture,
   harness,
@@ -138,20 +138,42 @@ describe("text streaming", () => {
   });
 
   it("sends the rate-limit snapshot as quota/status_update", async () => {
-    const f = loadFixture("text-streaming");
-    const h = harness(f);
-    const sessionId = await openV2(h);
-    await promptV2(h, sessionId);
-    await until(() => h.quota.length === 1);
-    expect(h.quota[0]).toMatchObject({
-      pools: [
-        {
-          poolId: "plan",
-          meters: [{ meterId: "five_hour", window: "PT5H", status: "ok" }],
-        },
-      ],
+    // Before the recorded windows reset (a window that reset is dropped).
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-18T06:00:00Z"),
     });
-    h.close();
+    try {
+      const f = loadFixture("text-streaming");
+      const h = harness(f);
+      const sessionId = await openV2(h);
+      await promptV2(h, sessionId);
+      await until(() => h.quota.length === 1);
+      expect(h.quota[0]).toMatchObject({
+        pools: [
+          {
+            poolId: "plan",
+            meters: [
+              // the named window, its usage from `unifiedWindows`
+              {
+                meterId: "five_hour",
+                window: "PT5H",
+                status: "ok",
+                usedPercent: 63,
+                _meta: { "sh.pgd.ai-leash": { primary: true } },
+              },
+              // only in `unifiedWindows`: no status of its own
+              { meterId: "seven_day", usedPercent: 14 },
+            ],
+          },
+          // `overageDisabledReason`
+          { poolId: "extra_usage", state: "unavailable", meters: [] },
+        ],
+      });
+      h.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

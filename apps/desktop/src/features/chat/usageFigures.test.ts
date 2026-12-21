@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { OwnerUsage } from "@/lib/generated/chatEvents";
 import {
   formatAmount,
-  shortSpend,
+  ownerSpendLines,
   spendFigures,
-  tokenRows,
   turnFigures,
 } from "./usageFigures";
 
@@ -69,7 +69,7 @@ describe("turnFigures", () => {
   });
 });
 
-describe("totals", () => {
+describe("spendFigures", () => {
   const totals = {
     tokens: { input: 1200, output: 300, cacheRead: 800 },
     costs: [
@@ -80,20 +80,58 @@ describe("totals", () => {
   };
 
   it("never adds units together", () => {
-    expect(shortSpend(totals)).toBe("3 premium requests");
     expect(spendFigures(totals)).toEqual([
       "3 premium requests",
       "4.25 AI credits",
     ]);
-    expect(shortSpend({ tokens: {}, costs: [], turns: 1 })).toBeNull();
-    expect(shortSpend(null)).toBeNull();
+    expect(spendFigures({ tokens: {}, costs: [], turns: 1 })).toEqual([]);
+    expect(spendFigures(null)).toEqual([]);
+  });
+});
+
+describe("ownerSpendLines", () => {
+  // A Copilot chat of the dev app's: its own turns ($ and 2 premium
+  // requests), a side chat's turn (1 premium request) and a sub-agent's.
+  const usage: OwnerUsage = {
+    own: {
+      tokens: {},
+      costs: [
+        { amount: 0.0065, unit: "USD" },
+        { amount: 2, unit: "premium_requests" },
+      ],
+      turns: 5,
+    },
+    sideChats: {
+      tokens: {},
+      costs: [{ amount: 1, unit: "premium_requests" }],
+      turns: 1,
+    },
+    subAgents: {
+      sub: { tokens: {}, costs: [{ amount: 0.11, unit: "USD" }], turns: 1 },
+    },
+    subAgentTotal: {
+      tokens: {},
+      costs: [{ amount: 0.11, unit: "USD" }],
+      turns: 1,
+    },
+  };
+
+  it("shows the chat's, its sub-agents' and its side chats' spend apart", () => {
+    expect(ownerSpendLines(usage)).toEqual({
+      chat: "$0.0065 · 2 premium requests",
+      subAgents: "$0.11",
+      sideChats: "1 premium request",
+    });
   });
 
-  it("shows the token dimensions that were reported", () => {
-    expect(tokenRows(totals.tokens)).toEqual([
-      ["Input", "1.2k"],
-      ["Cache read", "800"],
-      ["Output", "300"],
-    ]);
+  it("leaves out a line nothing was reported for", () => {
+    expect(ownerSpendLines({ ...usage, sideChats: undefined })).toMatchObject({
+      sideChats: "",
+    });
+    expect(ownerSpendLines(null)).toEqual({
+      chat: "",
+      subAgents: "",
+      sideChats: "",
+    });
   });
 });

@@ -216,7 +216,17 @@ conversation's latest assistant message (`lastReplyAt`, computed by
 `db::conversations::query_conversations`; `updatedAt` also moves on your own
 messages), is refetched when a turn ends, and every row's label ticks on one
 shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
-exact time as **Last reply** in its hover card. An
+exact time as **Last reply** in its hover card. Under a small **Cost**
+title the card also shows what was spent, in three parts that don't
+overlap: **Chat** (the chat's own turns), **Sub-agents** (its sub-agents',
+added up) and **Side chats** (its side chats', added up): each unit the
+agents reported on its own, in the turn footers' short form (`$1.24 · 3 premium requests`), never
+added together, and only the chat's current rows (not those of before it was
+cleared). A side chat you've closed or a sub-agent you've deleted still
+counts under **Side chats** or **Sub-agents**: what it spent stays part of
+the chat's cost. A line with nothing reported is
+left out, and the whole section until any is. It's read when the card opens (`get_owner_usage`), and again
+once any of those turns ends. An
 amber icon at the start of the row means that conversation is waiting for
 you: a shield to approve a requested action, or a question mark when the
 agent has asked you a question. When chats are grouped by project it sits in the
@@ -543,8 +553,13 @@ bottom terminal drawer. See [Terminal](./terminal.md).
 The **Sub agents** tab lists the sub-agent tasks created for the current
 conversation, newest first. Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed; point at it for the word), then
-the task's description, its model and when it started, and on the right how
-long it has run. The list scrolls when it exceeds the tab's height. Select a
+the task's description with how long it has run beside it, and on the
+second line what it has spent, its model and when it started, so a long
+title or long figures don't crowd each other. The spend is the sub-agent's own (its
+conversation's usage ledger rows), each reported unit on its own in the turn
+footers' short form, and is left out until it reports any; the tab shows no
+total (the chat's hover card in the sidebar has it). It updates when a turn
+ends. The list scrolls when it exceeds the tab's height. Select a
 row to open its conversation in the center area.
 
 A running sub-agent has a stop button on its row. A finished one has a **⋯**
@@ -755,8 +770,8 @@ button pinned to the panel's top corner. The nav has three groups:
 
 - **Agents**: the agents the chat bar can pick from; see
   [Agent chat](./agent-chat.md#built-in-providers).
-- **Preferences**: **Chat**, **Fonts**, **External editor** and **Debug**
-  (below).
+- **Preferences**: **Chat**, **Usage** (see [Usage](#usage)), **Fonts**,
+  **External editor**, **Files**, **Terminal** and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
   website).
@@ -771,6 +786,63 @@ first, then closes the dialog. The searchable list lives in
 Clicking outside the dialog closes it too. Settings save as you change
 them, so it just closes — except while an agent's **Add** / **Edit** form
 holds something you haven't saved, when it asks **Discard changes?** first.
+
+## Usage
+
+**Settings > Usage** is one page with everything about usage
+(`features/settings/tabs/UsageSettingsTab.tsx`):
+
+- **Show usage in the sidebar** (on by default): the quota cards below,
+  on or off for all of them.
+- **Limits**: every agent that has reported its account's quota, compact:
+  the agent's name as a small heading, then one tight row per meter as it
+  sent them — its name, a thin bar for the percent used (amber on a
+  warning, red once the limit is reached), the figure (used / limit, or
+  the percent when there's no amount) and when it resets ("resets in 3h",
+  "resets 1 Jan"). Beside the agent's name, **Show in sidebar** picks
+  whose card the sidebar shows: two at most, so once two are checked the
+  others' checkboxes are disabled and say why on hover or focus. Until you
+  pick, the first two agents with a snapshot are shown; the choice is the
+  `sidebarUsageAgents` preference (agent ids; one with no snapshot any
+  more is ignored). A pool gets a small heading of its own when it has more
+  to say than its one meter's row: several meters (Copilot's premium
+  requests and its additional usage), a description ("Using additional
+  usage", "Unlimited") or a state (used up, unavailable). Under it, when
+  the snapshot came in. The last snapshot is kept across restarts. An empty state says limits show up once a chat with an
+  agent that reports them starts.
+- **Spend**, for the last 24 hours, 7 days or 30 days (**Day** / **Week** /
+  **Month**, in whole local hours and days), narrowed by **Project** (All
+  projects, each project with spend in the period, then **No project**)
+  and **Agent** (All agents, then each agent with spend), which apply
+  together to the tiles, the chart and the table. They filter on the
+  ledger's own project and agent links (the registry id, else the agent's
+  own name), on the period's rows as read, and reset when the page
+  closes. Then a tile per unit the agents
+  reported — money in each currency (Claude Code's is an estimate),
+  premium requests, AI credits — and one for turns, never added together;
+  a bar chart over the period (hourly for a day, daily otherwise) of one
+  unit at a time, picked above it when there's more than one; and a
+  breakdown table by project, agent and model, with turns and a column per
+  unit. It counts the turns of chats that were cleared or deleted since
+  (see [Usage reporting](./agent-chat.md#usage-reporting)). Loading shows
+  placeholders; a period with nothing in it says so.
+
+With the setting on, the foot of the sidebar, in the same list as
+**Settings** and just above it, holds one small outlined card for each of the agents picked under Limits
+(the first two until you pick) that has sent a quota snapshot, side by
+side in one row in Limits' order
+(`features/usage/UsageSidebarCards.tsx`). A card shows only the agent's
+name and a thin bar for each meter the agent marked primary, in its order:
+Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
+requests (and its additional usage while that's being used). A bar turns
+amber when the agent reports a warning and red once the limit is reached.
+The cards in the row are all as tall as the tallest, so a one-bar card
+lines up with a two-bar one. Hover a card for everything, in the same
+compact rows as Settings > Usage's Limits: one line per meter, with every
+pool, the reset times and the snapshot's time. The cards hide while the sidebar is
+collapsed and until an agent has reported a snapshot. See
+[Account quota](./agent-chat.md#account-quota) for where the figures come
+from.
 
 ## Dialogs
 
