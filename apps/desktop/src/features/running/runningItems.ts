@@ -47,25 +47,32 @@ export interface RunningCounts {
   commands: number;
 }
 
-function agentStatus(a: SubAgentTask): RunningNode["status"] {
+// A sub-agent stopped on a limit is listed until the limit resets: then
+// its parent is told to continue it (or not), and the banner has nothing
+// left to wait for. The backend leaves out the limit of one that can't be
+// continued, from before the app restarted.
+function agentStatus(a: SubAgentTask, now: number): RunningNode["status"] {
   if (a.status === "running") return "running";
-  return a.rateLimitResetAt != null ? "limited" : "waiting";
+  return a.rateLimitResetAt != null && a.rateLimitResetAt > now
+    ? "limited"
+    : "waiting";
 }
 
 // Groups `sessionId`'s running (or rate-limited) sub-agents and running
 // background commands
 // (both lists as `useSubAgents`/`useBgTerminals` return them, finished ones
 // included) by who started each command, oldest first, so new rows join at
-// the end.
+// the end. `now` (epoch ms) decides which limits have reset.
 export function groupRunning(
   sessionId: string | null,
   subAgents: SubAgentTask[],
   terminals: BgTerminalSummary[],
+  now: number,
 ): RunningItems {
   const byId = new Map(subAgents.map((a) => [a.subSessionId, a]));
   const groups = new Map<string, RunningGroup>();
   for (const agent of subAgents) {
-    const status = agentStatus(agent);
+    const status = agentStatus(agent, now);
     if (status !== "waiting") {
       groups.set(agent.subSessionId, { agent, status, commands: [] });
     }

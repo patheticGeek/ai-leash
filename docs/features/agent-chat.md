@@ -1110,11 +1110,14 @@ running" (naming only what runs; the command count includes commands the
 sub-agents started). It starts collapsed each time it appears (and in each chat); its expand button opens a tree of them. Sub-agents
 come first, each with its title cut to one line (the full text on hover)
 and how long it has run. A sub-agent that stopped on a usage limit stays
-listed until it is continued, as "Rate limited · resets 3:05 PM" (its
+listed until it is continued or the limit resets (then its parent is told
+it can continue it, and whether to is the parent's call), as "Rate limited
+· resets 3:05 PM" (its
 pending limit, the one a chat's usage-limit banner shows, from
 `list_sub_agents`' `rateLimitResetAt`), and the line adds "· 1 sub-agent
 rate limited"; with only those left, the banner shows an hourglass instead
-of the spinner. Recording or clearing a sub-agent's limit refetches the
+of the spinner. One spawned before the app restarted can't be continued,
+so `list_sub_agents` leaves its limit out and it isn't listed. Recording or clearing a sub-agent's limit refetches the
 list (`rate_limit::publish` emits `agent://lifecycle` for its parent). Selecting one opens its transcript in a tab, and its stop icon
 stops it (`cancel_prompt` on its session, as the Sub Agents view does). A
 sub-agent that has background commands of its own has a chevron and shows

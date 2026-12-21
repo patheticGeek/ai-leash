@@ -385,11 +385,17 @@ pub async fn list_sub_agents(
     session_id: String,
 ) -> Result<Vec<db::SubAgentSummary>, String> {
     off_main(&app, move |_, state| {
-        Ok(db::list_sub_agents_for_parent(
-            &state.db,
-            &session_id,
-            usize::MAX,
-        ))
+        let mut list = db::list_sub_agents_for_parent(&state.db, &session_id, usize::MAX);
+        // One spawned before the app restarted can't be continued, so its
+        // limit has nothing left to wait for: it shows as failed, not as
+        // rate limited for good.
+        let live = state.sub_agent_backends.lock().unwrap();
+        for sub in &mut list {
+            if !live.contains_key(&sub.id) {
+                sub.rate_limit_reset_at = None;
+            }
+        }
+        Ok(list)
     })
     .await
 }

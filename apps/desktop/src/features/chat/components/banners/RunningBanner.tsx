@@ -41,7 +41,8 @@ const styles = stylex.create({
 // its output in the side panel; each has a stop icon. Starts collapsed each time it appears; the
 // banner, its content and its rows arrive and leave with `usePresence`'s
 // motion. Reads the lifecycle-driven `useSubAgents` and `useBgTerminals`, so
-// nothing polls; the 1s tick only advances the times.
+// nothing polls; the 1s tick advances the times, and drops a rate-limited
+// sub-agent once its limit has reset.
 export default function RunningBanner({
   sessionId,
 }: {
@@ -53,7 +54,7 @@ export default function RunningBanner({
   const openChatTab = useAppStore((s) => s.openChatTab);
   const [now, setNow] = useState(Date.now());
 
-  const items = groupRunning(sessionId, subAgents, terminals);
+  const items = groupRunning(sessionId, subAgents, terminals, now);
   const summary = runningSummary(items.counts);
   const isRunning = summary !== "";
   useEffect(() => {

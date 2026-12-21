@@ -79,6 +79,7 @@ describe("groupRunning", () => {
       // Newest first, as `useSubAgents` returns them.
       [agent("b", 2000), agent("a", 1000)],
       [term("t1", "a", 3), term("t2", "chat", 1), term("t3", "b", 2)],
+      0,
     );
     expect(r.agents.map((g) => g.agent.subSessionId)).toEqual(["a", "b"]);
     expect(r.agents[0].commands.map((t) => t.id)).toEqual(["t1"]);
@@ -92,6 +93,7 @@ describe("groupRunning", () => {
       "chat",
       [agent("a", 1000, "done"), agent("b", 2000, "error")],
       [term("t1", "chat", 1, "exited"), term("t2", "a", 2, "stopped")],
+      0,
     );
     expect(r.agents).toEqual([]);
     expect(r.own).toEqual([]);
@@ -103,6 +105,7 @@ describe("groupRunning", () => {
       "chat",
       [agent("a", 1000, "done")],
       [term("t1", "a", 1)],
+      0,
     );
     expect(r.agents).toHaveLength(1);
     expect(r.agents[0].status).toBe("waiting");
@@ -115,6 +118,7 @@ describe("groupRunning", () => {
       "chat",
       [agent("a", 1000, "error", 5000), agent("b", 2000, "error")],
       [],
+      4000,
     );
     expect(r.agents.map((g) => [g.agent.subSessionId, g.status])).toEqual([
       ["a", "limited"],
@@ -122,8 +126,14 @@ describe("groupRunning", () => {
     expect(r.counts).toEqual({ subAgents: 0, limited: 1, commands: 0 });
   });
 
+  it("drops a rate-limited sub-agent once its limit has reset", () => {
+    const r = groupRunning("chat", [agent("a", 1000, "error", 5000)], [], 5000);
+    expect(r.agents).toEqual([]);
+    expect(runningSummary(r.counts)).toBe("");
+  });
+
   it("lists a command of an unknown session as the chat's own", () => {
-    const r = groupRunning("chat", [], [term("t1", "gone", 1)]);
+    const r = groupRunning("chat", [], [term("t1", "gone", 1)], 0);
     expect(r.own.map((t) => t.id)).toEqual(["t1"]);
   });
 });
