@@ -207,10 +207,11 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: colorVars["--color-border"],
     textAlign: "start",
-    // Undo the root's `break-word`: WebKit (WebKitGTK) counts it towards a
-    // cell's min-content width, so the table squeezed short columns down to
-    // a letter per line ("Ta/sk/15/0"). The wrapper scrolls instead.
-    overflowWrap: "normal",
+    // `ChatMessageBubble` sets `word-break: break-word`, which (unlike
+    // `overflow-wrap`) lets a word break anywhere when sizing columns, so
+    // short columns got squeezed to a letter or two per line ("Ta/sk/15/0").
+    // The wrapper scrolls instead.
+    wordBreak: "normal",
   },
   th: {
     backgroundColor: colorVars["--color-background-card"],
