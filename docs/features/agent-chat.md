@@ -90,17 +90,21 @@ While Rust is still discovering an added ACP agent's models (it runs from the
 home directory when no project is open yet), the chat-type rows show
 "Loading models…" and the welcome dialog's Next stays disabled.
 Every model picker (the composer's, Settings → Agents' chat types, a task's)
-is one popover (`ModelPickerPopover`) with two columns that are always both
-shown: providers on the left (each with its model count), the browsed
-provider's models on the right. It opens on the picked model's provider;
-clicking or arrowing onto a provider browses it, clicking a model picks it
-and closes. Where a "use what's set elsewhere" choice exists (a task's
-**Settings default**, a chat type's **Default agent**) it's the first
-provider row, with no models: picking it leaves the popover open on a note
-saying what it resolves to. A search box on top filters both columns (a
-provider whose name matches keeps all its models); arrows move between
-rows and across columns, Up from a column's first row returns to the
-search box, Enter in it picks the first model shown.
+is one popover (`ModelPickerPopover`) that works like the Ctrl+K palette:
+Astryx's `CommandPaletteList`/`CommandPaletteItem` rows driven by the same
+`useCombobox`, so focus stays in the search box at the top. Below it, two
+columns are always both shown: providers on the left (each with its model
+count), models on the right; a footer lists the keys. Up/Down move through
+the models, Enter picks, Escape closes; Left/Right (with an empty search)
+or Tab/Shift+Tab move between providers, wrapping. It opens on the picked
+model's provider with that model highlighted; a click on a provider
+browses it, on a model picks it. With a search, the right column is every
+match grouped by provider (a provider whose name matches keeps all its
+models), the left lists the providers with matches and follows the
+highlighted one, and Tab jumps between groups. Where a "use what's set
+elsewhere" choice exists (a task's **Settings default**, a chat type's
+**Default agent**) it's the first provider row, with no models: the right
+column says what it resolves to, and Enter or a click picks it.
 Any model picker's tooltip reads "Provider > Model".
 
 Settings → Agents owns these defaults, below its agent list (Settings → Chat

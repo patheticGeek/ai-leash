@@ -1,8 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
+import {
+  CommandPaletteFooter,
+  CommandPaletteGroup,
+  CommandPaletteItem,
+  CommandPaletteList,
+} from "@astryxdesign/core/CommandPalette";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { Kbd } from "@astryxdesign/core/Kbd";
 import { Popover } from "@astryxdesign/core/Popover";
+import { useCombobox } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +17,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Bot, Check, ChevronRight, Search } from "lucide-react";
-import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useState } from "react";
 
 export interface PickerOption {
   key: string;
@@ -60,8 +67,13 @@ const styles = stylex.create({
   search: { padding: spacingVars["--spacing-2"] },
   // Both columns always show, each scrolling on its own.
   columns: { height: "20rem" },
-  providers: { width: "12rem" },
-  note: { padding: spacingVars["--spacing-4"] },
+  providers: { width: "13rem" },
+  note: { padding: spacingVars["--spacing-3"] },
+  // A row's text takes the row and truncates; its check or chevron keeps
+  // its size at the end (as the Ctrl+K palette's rows).
+  rowText: { flex: 1, minWidth: 0 },
+  rowEnd: { flexShrink: 0 },
+  hint: { gap: spacingVars["--spacing-1"] },
 });
 
 // The default row's place in the browsed-provider state (no provider is
@@ -113,41 +125,17 @@ function filterProviders(providers: Provider[], query: string): Provider[] {
   });
 }
 
-// Moves focus between the rows of one column (Up/Down) or across to the
-// other column (Left/Right); Up from a column's first row goes back to the
-// search box.
-function moveFocus(
-  e: KeyboardEvent,
-  columns: (HTMLElement | null)[],
-  search: HTMLElement | null,
-) {
-  const active = document.activeElement;
-  const col = columns.findIndex((c) => c?.contains(active));
-  if (col === -1) return;
-  const rows = (c: HTMLElement | null) =>
-    c ? [...c.querySelectorAll<HTMLElement>("button")] : [];
-  const here = rows(columns[col]);
-  const i = here.indexOf(active as HTMLElement);
-  if (e.key === "ArrowDown" && i < here.length - 1) here[i + 1].focus();
-  else if (e.key === "ArrowUp")
-    i > 0 ? here[i - 1].focus() : search?.querySelector("input")?.focus();
-  else if (e.key === "ArrowRight" && col === 0) rows(columns[1])[0]?.focus();
-  else if (e.key === "ArrowLeft" && col === 1) {
-    const providers = rows(columns[0]);
-    (
-      providers.find((b) => b.closest("[aria-current=true]")) ?? providers[0]
-    )?.focus();
-  } else return;
-  e.preventDefault();
-}
-
 // Picks "which brain answers" in two columns that are always both shown:
 // providers on the left (with `defaultOption` first, where there is one),
-// the browsed provider's models on the right. Clicking a provider browses
-// it; clicking a model picks it and closes. The default row has no models:
-// clicking it picks it and the right column says what it resolves to. A
-// search box above filters both columns; arrows move between rows and
-// columns.
+// models on the right, under a search box. It works like the Ctrl+K
+// palette (Astryx's own `CommandPalette` rows and keys, through the same
+// `useCombobox`): focus stays in the search box, Up/Down move through the
+// models, Enter picks; Left/Right (or Tab/Shift+Tab) move between
+// providers. With no search the right column is the browsed provider's
+// models; with one it's every match, grouped by provider, and the left
+// column follows the highlighted match. The default row has no models:
+// the right column says what it resolves to, and Enter or a click picks
+// it.
 export default function ModelPickerPopover({
   options,
   defaultOption,
@@ -160,42 +148,113 @@ export default function ModelPickerPopover({
   open,
   onOpenChange,
 }: ModelPickerPopoverProps) {
+  const listboxId = useId();
   const [query, setQuery] = useState("");
-  const all = groupByProvider(options);
-  const providers = filterProviders(all, query);
+  const [browsed, setBrowsed] = useState<string | null>(null);
+  const isSearching = query.trim() !== "";
+  const providers = filterProviders(groupByProvider(options), query);
   const active = options.find((o) => o.key === activeKey);
   const activeIsDefault =
     defaultOption !== undefined && activeKey === defaultOption.key;
-  const showDefault = defaultOption !== undefined && !query.trim();
+  const showDefault = defaultOption !== undefined && !isSearching;
 
-  // The provider browsed in the right column: the one the user clicked,
-  // else the active model's (or the default row, when that's what's
-  // picked), else the first. Reset each time it opens.
-  const [browsed, setBrowsed] = useState<string | null>(null);
-  const isShown = (name: string | null | undefined) =>
-    name === DEFAULT ? showDefault : providers.some((p) => p.name === name);
+  // The provider column's rows, top to bottom.
+  const rows = [
+    ...(showDefault ? [DEFAULT] : []),
+    ...providers.map((p) => p.name),
+  ];
+  // Without a search, the provider browsed: the one moved to, else the
+  // picked model's (or the default row, when that's what's picked), else
+  // the first.
   const browsedName = [
     browsed,
     activeIsDefault ? DEFAULT : active?.section,
-    showDefault ? DEFAULT : undefined,
-    providers[0]?.name,
-  ].find(isShown);
-  const current = providers.find((p) => p.name === browsedName);
+    rows[0],
+  ].find((name) => name != null && rows.includes(name));
 
-  const searchRef = useRef<HTMLElement>(null);
-  const providersRef = useRef<HTMLElement>(null);
-  const modelsRef = useRef<HTMLElement>(null);
+  // The right column's models, in the order they render.
+  const models = isSearching
+    ? providers.flatMap((p) => p.models)
+    : (providers.find((p) => p.name === browsedName)?.models ?? []);
+  const items = models.map((m) => ({ value: m.key }));
 
-  function setOpen(next: boolean) {
-    if (!next) {
-      setQuery("");
-      setBrowsed(null);
-    }
-    onOpenChange(next);
+  function close() {
+    setQuery("");
+    setBrowsed(null);
+    onOpenChange(false);
   }
   function pick(key: string) {
     onSelect(key);
-    setOpen(false);
+    close();
+  }
+
+  const combobox = useCombobox({
+    selectableItems: items,
+    isOpen: open,
+    onOpen: () => true,
+    onClose: close,
+    listboxId,
+    value: activeKey ?? undefined,
+    onSelect: pick,
+    hasSearch: true,
+  });
+  const { setHighlightedIndex } = combobox;
+  // Highlights the picked model (else the first) in a new list of models.
+  const highlightIn = (list: PickerOption[]) =>
+    setHighlightedIndex(
+      list.length === 0
+        ? -1
+        : Math.max(
+            0,
+            list.findIndex((m) => m.key === activeKey),
+          ),
+    );
+  // On opening, the picked model is the highlighted one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on opening
+  useEffect(() => {
+    if (open) highlightIn(models);
+  }, [open]);
+
+  const highlighted = models[combobox.highlightedIndex];
+  // The provider row shown as current: the browsed one, or with a search,
+  // the highlighted match's.
+  const currentRow = isSearching ? highlighted?.section : browsedName;
+
+  function browse(name: string) {
+    if (isSearching) {
+      // Jump to that provider's first match.
+      const i = models.findIndex((m) => m.section === name);
+      if (i >= 0) setHighlightedIndex(i);
+      return;
+    }
+    setBrowsed(name);
+    highlightIn(providers.find((p) => p.name === name)?.models ?? []);
+  }
+  function step(by: 1 | -1) {
+    const i = rows.indexOf(currentRow ?? "");
+    const next = rows[(i + by + rows.length) % rows.length];
+    if (next !== undefined) browse(next);
+  }
+
+  function onSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const caretFree = query === "";
+    if (
+      (e.key === "ArrowRight" && caretFree) ||
+      (e.key === "Tab" && !e.shiftKey)
+    ) {
+      e.preventDefault();
+      step(1);
+    } else if (
+      (e.key === "ArrowLeft" && caretFree) ||
+      (e.key === "Tab" && e.shiftKey)
+    ) {
+      e.preventDefault();
+      step(-1);
+    } else if (e.key === "Enter" && browsedName === DEFAULT && defaultOption) {
+      // The default row has no model to highlight: Enter picks it.
+      e.preventDefault();
+      pick(defaultOption.key);
+    }
   }
 
   // "Provider > Model", so the same model name from two providers is told apart.
@@ -203,117 +262,110 @@ export default function ModelPickerPopover({
     dangerMessage ??
     (active ? `${active.section} > ${triggerLabel}` : undefined);
 
+  const modelRow = (m: PickerOption, i: number) => (
+    <CommandPaletteItem
+      key={m.key}
+      value={m.key}
+      id={combobox.getItemId(i)}
+      isHighlighted={i === combobox.highlightedIndex}
+      isSelected={m.key === activeKey}
+      onMouseEnter={() => combobox.onItemMouseEnter(items[i], i)}
+      onSelect={() => pick(m.key)}
+    >
+      <Text maxLines={1} xstyle={styles.rowText}>
+        {m.label}
+      </Text>
+      {m.key === activeKey && (
+        <Icon icon={Check} size="sm" xstyle={styles.rowEnd} />
+      )}
+    </CommandPaletteItem>
+  );
+
   return (
     <Popover
       isOpen={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => (next ? onOpenChange(true) : close())}
       isEnabled={!disabled}
       label="Models"
       placement="above"
       alignment="start"
-      width="34rem"
+      width="36rem"
       padding={0}
       content={
         <VStack gap={0}>
-          <StackItem ref={searchRef} xstyle={styles.search}>
+          <StackItem xstyle={styles.search}>
             <TextInput
               label="Search models"
               isLabelHidden
               size="sm"
               width="100%"
-              type="search"
               startIcon={Search}
               placeholder="Search models..."
               value={query}
-              onChange={setQuery}
-              onEnter={() => {
-                const first = current?.models[0];
-                if (first) pick(first.key);
+              onChange={(next) => {
+                setQuery(next);
+                // A new search highlights its first match.
+                const nextModels = next.trim()
+                  ? filterProviders(groupByProvider(options), next).flatMap(
+                      (p) => p.models,
+                    )
+                  : [];
+                setHighlightedIndex(nextModels.length ? 0 : -1);
               }}
-              onKeyDown={(e) => {
-                if (e.key !== "ArrowDown") return;
-                e.preventDefault();
-                const target = current ? modelsRef : providersRef;
-                target.current?.querySelector<HTMLElement>("button")?.focus();
-              }}
+              {...combobox.getFieldProps({ onKeyDown: onSearchKeyDown })}
             />
           </StackItem>
           <Divider />
-          <HStack
-            gap={0}
-            xstyle={styles.columns}
-            // Moving focus onto a provider row (arrows, Tab) browses it,
-            // as a click does; the default row isn't picked by focus.
-            onFocus={(e: FocusEvent) => {
-              const rows = [
-                ...(providersRef.current?.querySelectorAll("button") ?? []),
-              ];
-              const i = rows.indexOf(e.target as HTMLButtonElement);
-              if (i === -1) return;
-              const names = [
-                ...(showDefault ? [DEFAULT] : []),
-                ...providers.map((p) => p.name),
-              ];
-              setBrowsed(names[i] ?? null);
-            }}
-            onKeyDown={(e: KeyboardEvent) =>
-              moveFocus(
-                e,
-                [providersRef.current, modelsRef.current],
-                searchRef.current,
-              )
-            }
-          >
-            <StackItem
-              ref={providersRef}
-              isScrollable
-              xstyle={styles.providers}
-            >
-              <List density="compact" edge="padded">
+          <HStack gap={0} xstyle={styles.columns}>
+            <StackItem xstyle={styles.providers}>
+              <CommandPaletteList label="Providers">
                 {showDefault && defaultOption && (
-                  <ListItem
-                    label={defaultOption.label}
-                    isSelected={browsedName === DEFAULT}
-                    endContent={
-                      activeIsDefault ? (
-                        <Icon icon={Check} size="sm" />
-                      ) : undefined
-                    }
-                    // Picks it, and stays open on the note saying what it
-                    // resolves to.
-                    onClick={() => {
+                  <CommandPaletteItem
+                    value={DEFAULT}
+                    isHighlighted={false}
+                    isSelected={currentRow === DEFAULT}
+                    onSelect={() => {
                       setBrowsed(DEFAULT);
-                      onSelect(defaultOption.key);
+                      pick(defaultOption.key);
                     }}
-                  />
+                  >
+                    <Text maxLines={1} xstyle={styles.rowText}>
+                      {defaultOption.label}
+                    </Text>
+                    {activeIsDefault && (
+                      <Icon icon={Check} size="sm" xstyle={styles.rowEnd} />
+                    )}
+                  </CommandPaletteItem>
                 )}
                 {providers.map((p) => (
-                  <ListItem
+                  <CommandPaletteItem
                     key={p.name}
-                    label={p.name}
-                    description={providerNote(p)}
-                    isSelected={browsedName === p.name}
-                    endContent={
-                      <Icon icon={ChevronRight} size="sm" color="secondary" />
-                    }
-                    onClick={() => setBrowsed(p.name)}
-                  />
+                    value={p.name}
+                    isHighlighted={false}
+                    isSelected={currentRow === p.name}
+                    onSelect={() => browse(p.name)}
+                  >
+                    <VStack gap={0} xstyle={styles.rowText}>
+                      <Text maxLines={1}>{p.name}</Text>
+                      <Text type="supporting" size="xsm" color="secondary">
+                        {isSearching
+                          ? `${p.models.length} ${p.models.length === 1 ? "match" : "matches"}`
+                          : providerNote(p)}
+                      </Text>
+                    </VStack>
+                    <Icon
+                      icon={ChevronRight}
+                      size="sm"
+                      color="secondary"
+                      xstyle={styles.rowEnd}
+                    />
+                  </CommandPaletteItem>
                 ))}
-              </List>
-              {providers.length === 0 && !showDefault && (
-                <Text
-                  type="supporting"
-                  color="secondary"
-                  display="block"
-                  xstyle={styles.note}
-                >
-                  No matches.
-                </Text>
-              )}
+              </CommandPaletteList>
             </StackItem>
             <Divider orientation="vertical" />
-            <StackItem ref={modelsRef} size="fill" isScrollable>
-              {browsedName === DEFAULT && defaultOption ? (
+            <StackItem size="fill">
+              {!isSearching && browsedName === DEFAULT && defaultOption ? (
                 <Text
                   type="supporting"
                   color="secondary"
@@ -322,25 +374,54 @@ export default function ModelPickerPopover({
                 >
                   {defaultOption.description}
                 </Text>
+              ) : models.length === 0 ? (
+                <Text
+                  type="supporting"
+                  color="secondary"
+                  display="block"
+                  xstyle={styles.note}
+                >
+                  No matches.
+                </Text>
               ) : (
-                <List density="compact" edge="padded">
-                  {(current?.models ?? []).map((m) => (
-                    <ListItem
-                      key={m.key}
-                      label={m.label}
-                      isSelected={m.key === activeKey}
-                      endContent={
-                        m.key === activeKey ? (
-                          <Icon icon={Check} size="sm" />
-                        ) : undefined
-                      }
-                      onClick={() => pick(m.key)}
-                    />
-                  ))}
-                </List>
+                <CommandPaletteList
+                  label="Models"
+                  {...combobox.getListboxProps()}
+                >
+                  {isSearching
+                    ? providers.map((p) => (
+                        <CommandPaletteGroup key={p.name} heading={p.name}>
+                          {p.models.map((m) => modelRow(m, models.indexOf(m)))}
+                        </CommandPaletteGroup>
+                      ))
+                    : models.map(modelRow)}
+                </CommandPaletteList>
               )}
             </StackItem>
           </HStack>
+          <Divider />
+          <CommandPaletteFooter>
+            <HStack gap={4} vAlign="center">
+              <HStack vAlign="center" xstyle={styles.hint}>
+                <Kbd keys="up" />
+                <Kbd keys="down" />
+                Model
+              </HStack>
+              <HStack vAlign="center" xstyle={styles.hint}>
+                <Kbd keys="left" />
+                <Kbd keys="right" />
+                Provider
+              </HStack>
+              <HStack vAlign="center" xstyle={styles.hint}>
+                <Kbd keys="enter" />
+                Select
+              </HStack>
+              <HStack vAlign="center" xstyle={styles.hint}>
+                <Kbd keys="escape" />
+                Close
+              </HStack>
+            </HStack>
+          </CommandPaletteFooter>
         </VStack>
       }
     >
