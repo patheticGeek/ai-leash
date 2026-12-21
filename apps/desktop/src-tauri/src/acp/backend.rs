@@ -123,7 +123,7 @@ impl Backend for AcpBackend {
                 &crate::board::chat_refs::with_ids_only(&message, &refs),
                 &mentions,
             );
-            let chat_refs = refs.into_iter().map(|r| r.summary).collect();
+            let chat_refs = crate::board::chat_refs::acp_blocks(refs);
             // Board notes that arrived since its last turn ride along with
             // this prompt; the transcript keeps them as their own rows.
             let prompt = crate::board::messaging::with_pending_notes(

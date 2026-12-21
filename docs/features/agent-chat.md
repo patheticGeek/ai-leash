@@ -1659,6 +1659,7 @@ way `read_chat`'s `chat` is (`messaging::readable`): what `send_message`'s
 `to` reaches, or else a sub-agent by its handle. The agent gets a short
 summary of that chat, not its transcript, which can be huge:
 
+- a first line, "The user referenced this chat as @chat:1a2b3c4d.";
 - `read_chat`'s header: the handle and title, its kind (a task chat's task
   number and status, the project chat, a side chat, a sub-agent and the
   chat that spawned it, a plain chat), its project, its last activity, and
@@ -1674,10 +1675,23 @@ summary of that chat, not its transcript, which can be huge:
   parent itself sends the reference, it's given the `sub_session_id` to
   continue it with.
 
+The summaries come after one shared preamble, which also says how to link a
+chat in a reply:
+
+```
+The user referenced these chats; a summary of each is attached. To point the user at a chat in your reply, write @chat:<handle> as plain text, not in backticks: the app shows it as a chip.
+<chat-reference handle="1a2b3c4d">
+The user referenced this chat as @chat:1a2b3c4d.
+Chat `1a2b3c4d`: "Notes"
+Kind: plain chat
+…
+</chat-reference>
+```
+
 The built-in agent gets the summaries appended to your message, inside the
 trailer below, so the history and a retry keep the same snapshot. An ACP
 agent gets one text content block per chat, after your text (and the
-first prompt's "This chat" block). The same path serves both ACP protocol
+first prompt's "This chat" block), the first one headed by the preamble. The same path serves both ACP protocol
 versions. A token for this chat itself, or for an unknown or deleted chat,
 stays plain text and nothing is attached.
 

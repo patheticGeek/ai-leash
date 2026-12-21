@@ -10,7 +10,10 @@
 //! parent can message it). Not its transcript,
 //! which can be huge; `read_chat` pages through that. Our own loop gets the
 //! summaries appended to the user message (`attach_context`); an ACP agent
-//! gets one text content block each (`AcpCommand::Prompt`).
+//! gets one text content block each (`acp_blocks`, `AcpCommand::Prompt`).
+//! Either way a preamble (`PREAMBLE`) heads them once, telling the agent to
+//! point the user at a chat with a plain `@chat:` token, the transcript's
+//! chip.
 //!
 //! Either way the stored message gets a trailer (`CHAT_REFS_OPEN`) naming
 //! the referenced chats' full ids, for the transcript's chips
@@ -27,6 +30,12 @@ use crate::tools::MAX_TOOL_OUTPUT;
 pub const CHAT_REFS_OPEN: &str = "\n\n<ai-leash-chat-refs ids='";
 const CHAT_REFS_CLOSE: &str = "</ai-leash-chat-refs>";
 const TOKEN_PREFIX: &str = "chat:";
+/// Heads a message's summaries, once for all of them: what they are, and
+/// how to point the user at a chat (a plain `@chat:` token, which the
+/// transcript shows as a chip; in backticks it'd stay code).
+const PREAMBLE: &str = "The user referenced these chats; a summary of each is attached. To point \
+                        the user at a chat in your reply, write @chat:<handle> as plain text, \
+                        not in backticks: the app shows it as a chip.";
 
 /// One referenced chat, resolved.
 #[derive(Debug, Clone, PartialEq)]
@@ -117,7 +126,7 @@ fn resolve_in(
         out.push(ChatRef {
             summary: format!(
                 "<chat-reference handle=\"{handle}\">\n\
-                 The user referenced this chat as `@chat:{handle}`.\n{summary}</chat-reference>"
+                 The user referenced this chat as @chat:{handle}.\n{summary}</chat-reference>"
             ),
             id,
         });
@@ -193,11 +202,23 @@ pub fn attach_context(message: &str, refs: &[ChatRef]) -> String {
         return message.to_string();
     }
     let summaries: Vec<&str> = refs.iter().map(|r| r.summary.as_str()).collect();
-    let inner = format!(
-        "\nThe user referenced these chats; a summary of each is attached.\n{}\n",
-        summaries.join("\n")
-    );
+    let inner = format!("\n{PREAMBLE}\n{}\n", summaries.join("\n"));
     format!("{message}{}", trailer(refs, &inner))
+}
+
+/// The references as an ACP agent gets them: a text block each, the first
+/// headed by the preamble our own loop's trailer starts with.
+pub fn acp_blocks(refs: Vec<ChatRef>) -> Vec<String> {
+    refs.into_iter()
+        .enumerate()
+        .map(|(i, r)| {
+            if i == 0 {
+                format!("{PREAMBLE}\n{}", r.summary)
+            } else {
+                r.summary
+            }
+        })
+        .collect()
 }
 
 /// `message` as stored for an ACP chat: the agent got the summaries as
@@ -292,7 +313,7 @@ mod tests {
         assert!(
             notes.starts_with(
                 "<chat-reference handle=\"aaaaaaaa\">\nThe user referenced this chat as \
-                 `@chat:aaaaaaaa`.\nChat `aaaaaaaa`: \"Notes\"\nKind: plain chat\n\
+                 @chat:aaaaaaaa.\nChat `aaaaaaaa`: \"Notes\"\nKind: plain chat\n\
                  Project: \"proj\" (/proj)\nLast activity: "
             ),
             "{notes}"
@@ -331,7 +352,7 @@ mod tests {
         assert!(
             summary.starts_with(
                 "<chat-reference handle=\"5ab5ab5a\">\nThe user referenced this chat as \
-                 `@chat:5ab5ab5a`.\nChat `5ab5ab5a`: \"Check the tests\"\n\
+                 @chat:5ab5ab5a.\nChat `5ab5ab5a`: \"Check the tests\"\n\
                  Kind: sub-agent of the chat \"Notes\"\nProject: \"proj\" (/proj)\n"
             ),
             "{summary}"
@@ -395,6 +416,11 @@ mod tests {
         let native = crate::mentions::attach_contents(&attach_context(text, &refs), &[file]);
         assert_eq!(ids(&native), vec![NOTES.to_string(), FAR.to_string()]);
         assert!(native.contains("Its latest reply:\nReading it."));
+        // The link hint comes once, before the summaries, not per chat.
+        assert_eq!(native.matches("not in backticks").count(), 1);
+        assert!(native.contains(&format!(
+            "'>\n{PREAMBLE}\n<chat-reference handle=\"aaaaaaaa\">"
+        )));
         assert!(native.contains("<file path=\"a.txt\">\nhello\n</file>"));
         assert_eq!(crate::mentions::strip_trailer(&native), text);
 
@@ -406,6 +432,10 @@ mod tests {
             )
         );
         assert_eq!(crate::mentions::strip_trailer(&acp), text);
+        // An ACP agent gets the same preamble, on the first block only.
+        let blocks = acp_blocks(refs.clone());
+        assert_eq!(blocks[0], format!("{PREAMBLE}\n{}", refs[0].summary));
+        assert_eq!(blocks[1], refs[1].summary);
         // The chat title is taken from the text, not the trailer.
         let new = "ffffffff-6666-4000-8000-000000000000";
         db::save_message(&db, new, "/proj", &message("user", &acp));
