@@ -21,6 +21,7 @@ pub mod mcp_bridge;
 mod mentions;
 mod notifications;
 mod paths;
+mod platform;
 mod preferences;
 mod provider;
 mod pty;

@@ -1,5 +1,6 @@
 use super::{truncate, ToolCall, ToolCallFunction};
 use crate::commands;
+use crate::platform::NoWindow;
 use crate::state::AppState;
 use crate::thread;
 use serde_json::json;
@@ -8,7 +9,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
-/// Runs `command` to completion through `sh -c` in `cwd`, killed after
+/// Runs `command` to completion through `sh -c` (PowerShell on Windows,
+/// `platform::shell_command`) in `cwd`, killed after
 /// `timeout` — the foreground half of the `shell` tool
 /// (`terminal_tools.rs`) and the `!command` thread escape. Its stdin is
 /// closed, so a command waiting for input fails instead of hanging.
@@ -17,11 +19,12 @@ pub(super) async fn run_shell(
     cwd: &Path,
     timeout: Duration,
 ) -> Result<String, String> {
+    let (shell, args) = crate::platform::shell_command(command, false);
     let output = tokio::time::timeout(
         timeout,
-        tokio::process::Command::new("sh")
-            .arg("-c")
-            .arg(command)
+        tokio::process::Command::new(shell)
+            .args(args)
+            .no_window()
             .current_dir(cwd)
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true)

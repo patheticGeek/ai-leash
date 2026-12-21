@@ -1,5 +1,6 @@
 use crate::backend::presets;
 use crate::db;
+use crate::platform::NoWindow;
 use crate::state::FsWatcher;
 use crate::state::{blocking, off_main, AppState, ThreadRoot};
 use notify::RecursiveMode;
@@ -884,7 +885,9 @@ pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
     let program = parts
         .next()
         .ok_or_else(|| "no IDE command configured".to_string())?;
-    let mut child = std::process::Command::new(&program)
+    let exe = crate::platform::resolve_program(std::path::Path::new(&program));
+    let mut child = std::process::Command::new(exe)
+        .no_window()
         .args(parts)
         .arg(&path)
         .current_dir(&path)

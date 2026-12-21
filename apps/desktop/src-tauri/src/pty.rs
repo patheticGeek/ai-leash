@@ -66,8 +66,7 @@ pub fn terminal_spawn(
     rows: u16,
     terminal_id: Option<String>,
 ) -> Result<PtySpawned, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
-    let mut cmd = CommandBuilder::new(shell);
+    let mut cmd = CommandBuilder::new(crate::platform::interactive_shell());
     cmd.env("TERM", "xterm-256color");
     let dir = match &thread_id {
         Some(id) => commands::get_thread_cwd(state.inner(), id),
@@ -141,11 +140,10 @@ pub(crate) fn spawn_command_pty(
     on_data: PtyDataCallback,
     on_exit: PtyExitCallback,
 ) -> Result<String, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
+    let (shell, args) = crate::platform::shell_command(command, true);
     let mut cmd = CommandBuilder::new(shell);
+    cmd.args(args);
     cmd.env("TERM", "xterm-256color");
-    cmd.arg("-c");
-    cmd.arg(command);
     if let Some(dir) = cwd {
         cmd.cwd(dir);
     }
@@ -175,13 +173,13 @@ pub(crate) fn spawn_agent_pty(
 ) -> Result<String, String> {
     let mut cmd = match command {
         PtyCommand::Shell(line) => {
-            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
+            let (shell, args) = crate::platform::shell_command(line, true);
             let mut cmd = CommandBuilder::new(shell);
-            cmd.arg("-c");
-            cmd.arg(line);
+            cmd.args(args);
             cmd
         }
         PtyCommand::Exec { program, args } => {
+            let program = crate::platform::resolve_program(std::path::Path::new(program));
             let mut cmd = CommandBuilder::new(program);
             cmd.args(args);
             cmd

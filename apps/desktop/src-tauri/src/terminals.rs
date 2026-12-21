@@ -23,10 +23,13 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::System;
+#[cfg(unix)]
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
 use tauri::{AppHandle, Emitter, Manager};
 
 const TICK: Duration = Duration::from_secs(1);
+#[cfg_attr(not(unix), allow(dead_code))]
 const MAX_PROGRAM_LEN: usize = 120;
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -206,8 +209,8 @@ fn read_status(state: &AppState, pty_id: &str, sys: Option<&mut System>) -> Opti
     })
 }
 
-/// Windows isn't a build target (`tauri.conf.json` bundles deb and dmg), and
-/// its pseudo-console has no foreground process group to read.
+/// Windows' pseudo-console has no foreground process group to read, so a
+/// tab there is never marked running or titled from its program.
 #[cfg(not(unix))]
 fn read_status(
     _state: &AppState,
@@ -219,6 +222,7 @@ fn read_status(
 
 /// `npm run dev` from `["/usr/bin/npm", "run", "dev"]`: the program's file
 /// name, then its arguments, cut to `MAX_PROGRAM_LEN`.
+#[cfg_attr(not(unix), allow(dead_code))]
 fn program_line(cmd: &[std::ffi::OsString]) -> Option<String> {
     let mut args = cmd
         .iter()
@@ -239,6 +243,7 @@ fn program_line(cmd: &[std::ffi::OsString]) -> Option<String> {
     Some(line)
 }
 
+#[cfg(unix)]
 fn tilde(path: &str) -> String {
     match dirs::home_dir() {
         Some(home) => {

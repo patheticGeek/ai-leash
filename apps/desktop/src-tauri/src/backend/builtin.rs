@@ -21,6 +21,7 @@
 
 use super::presets::{self, BuiltinAgent};
 use super::registry::{BackendConfig, BackendKind};
+use crate::platform::NoWindow;
 use agent_client_protocol::{AcpAgent, AcpAgentConfig};
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -210,6 +211,7 @@ impl Probe for System {
             .get_or_init(|| {
                 let node = find_on_path("node", &std::env::var_os("PATH")?)?;
                 let out = std::process::Command::new(node)
+                    .no_window()
                     .arg("--version")
                     .output()
                     .ok()?;
@@ -336,7 +338,15 @@ pub fn agent(launch_command: &str) -> Result<AcpAgent, agent_client_protocol::Er
                 AcpAgentConfig::new("node").arg(script.to_string_lossy()),
             ))
         }
-        None => AcpAgent::from_str(launch_command),
+        None => {
+            let config = AcpAgent::from_str(launch_command)?.into_config();
+            let command = crate::platform::resolve_program(config.command());
+            Ok(AcpAgent::new(
+                AcpAgentConfig::new(command)
+                    .args(config.arguments().iter().cloned())
+                    .envs(config.environment().clone()),
+            ))
+        }
     }
 }
 

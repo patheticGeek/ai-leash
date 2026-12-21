@@ -12,6 +12,7 @@
 //! relevant git dir for `HEAD` moving, live, so the frontend can always show
 //! the true current branch.
 
+use crate::platform::NoWindow;
 use notify::RecursiveMode;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,7 @@ use crate::state::{blocking, off_main, AppState, GitWatcher};
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
+        .no_window()
         .arg("-C")
         .arg(root)
         .args(args)
