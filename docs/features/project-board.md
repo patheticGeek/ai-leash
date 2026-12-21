@@ -404,8 +404,12 @@ assistant message from `load_conversation_history` (its own
 
 `AgentFields.tsx` renders start-time agent pickers as a `MetadataList` of
 label-less ghost `Selector`s. In the task window, its model, thinking and
-permission overrides appear in three columns; **Settings default** uses
-the task-chat values from Settings. `AgentSummary` is the read-only
+permission overrides are the composer's three pickers in the same
+`MetadataList` rows as the read-only `AgentSummary` and the Checkout:
+each at its content width, pulled back by the ghost button's padding so
+its icon lines up with the other rows' values, in a shrinkable grid track
+so a long model name truncates; **Settings default** uses the task-chat
+values from Settings. `AgentSummary` is the read-only
 version a started task shows. Board settings only cover parallel tasks
 in a shared checkout. The finish confirm (`useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.

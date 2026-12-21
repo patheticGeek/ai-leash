@@ -89,7 +89,10 @@ Ordered: when two conflict, the earlier one wins.
 - A task's saved chat overrides are stacked in its details rail:
   Model, Thinking and Permission. **Settings default** inherits
   Settings > Chat > Task chat; the model picker groups choices by provider,
-  just like the chat and Settings pickers.
+  just like the chat and Settings pickers. They're label | value rows
+  (`MetadataList`), as once the task has started and as its Checkout: each
+  picker at its content width, its icon lined up with the other rows'
+  values, a long model name truncating.
 
 ### Colour
 
