@@ -17,7 +17,8 @@
 //! `list_chats` lists one `Scope` at a time: the caller's project by
 //! default, chats without a project, the caller's side chats, or another
 //! project, named by its name or root path. `read_chat`
-//! (`super::read_chat`) reads any chat `to` can name.
+//! (`super::read_chat`) reads any chat `to` can name, and a sub-agent too,
+//! by its handle or id (`readable`); `send_message` still can't reach one.
 //!
 //! Every delivery lands in the receiver's transcript, tagged with the
 //! sending conversation (`messages.from_conversation_id`), and says how to
@@ -123,6 +124,14 @@ pub(super) fn who(db: &db::Db, conversation_id: &str) -> String {
         Some(c) if c.role.as_deref() == Some("side") => {
             let main = db::side_chat_main(db, conversation_id).unwrap_or_default();
             format!("a side chat of {}", who(db, &main))
+        }
+        Some(c) if c.role.as_deref() == Some("sub-agent") => {
+            let parent = db::sub_agent_parent(db, conversation_id).unwrap_or_default();
+            format!(
+                "the sub-agent \"{}\" of {}",
+                c.title.as_deref().unwrap_or("Sub-agent"),
+                who(db, &parent)
+            )
         }
         Some(c) => format!("the chat \"{}\"", c.title.as_deref().unwrap_or("Untitled")),
         None => "another chat".into(),
@@ -543,6 +552,47 @@ pub(super) fn recipient(db: &db::Db, from: &str, to: &str) -> Result<Recipient, 
     resolve(db, from, &project_root, to)
 }
 
+/// The chat top-level conversation `from` can read by `chat`: whatever
+/// `recipient` resolves, else a sub-agent's conversation, named by its
+/// handle or id. Sub-agents are hidden, so `recipient` never reaches one:
+/// only its parent messages it (`message_sub_agent`), but any chat can read
+/// it (`read_chat`, an `@chat:` reference). Never use this for sending.
+pub(super) fn readable(db: &db::Db, from: &str, chat: &str) -> Result<Recipient, String> {
+    let err = match recipient(db, from, chat) {
+        Ok(found) => return Ok(found),
+        Err(err) => err,
+    };
+    let to = chat.trim().trim_matches('"').trim();
+    let viewer_root = db::get_conversation(db, from)
+        .map(|c| c.project_root)
+        .unwrap_or_default();
+    let subs = db::list_sub_agent_conversations(db);
+    match by_handle(&subs, to).as_slice() {
+        [one] => Ok(Recipient {
+            conversation_id: one.id.clone(),
+            label: label(db, &one.id, &viewer_root),
+        }),
+        [] => Err(err),
+        _ => Err(format!(
+            "`{to}` matches more than one sub-agent; use its full id instead."
+        )),
+    }
+}
+
+/// `send_message`'s recipient for `to`: `recipient`'s, with a sub-agent
+/// refused by name rather than as a chat nobody has.
+fn message_recipient(db: &db::Db, from: &str, to: &str) -> Result<Recipient, String> {
+    recipient(db, from, to).map_err(|err| match readable(db, from, to) {
+        Ok(sub) if db::is_sub_agent(db, &sub.conversation_id) => format!(
+            "`{}` is {}. send_message can't reach a sub-agent: only the chat that spawned it \
+             can, with message_sub_agent. read_chat can still read it.",
+            to.trim(),
+            sub.label
+        ),
+        _ => err,
+    })
+}
+
 /// Resolves `to` for a message from `from` (in `project_root`, empty when
 /// it has no project): in `from`'s own scope first, then by handle among
 /// every chat `list_chats` lists.
@@ -774,7 +824,7 @@ pub(crate) fn send_message(
     }
     let state = app.state::<AppState>();
     let from = commands::top_level_session_id(&state, session_id);
-    let recipient = recipient(&state.db, &from, to)?;
+    let recipient = message_recipient(&state.db, &from, to)?;
     let to_root = db::get_conversation(&state.db, &recipient.conversation_id)
         .map(|c| c.project_root)
         .unwrap_or_default();
@@ -1126,6 +1176,42 @@ mod tests {
         assert!(to_loose.starts_with("Message from the chat \"Notes\" in project \"proj\":"));
         // Within a project it's still the short name.
         assert!(framed(&db, OTHER_TASK, "/other", "x").contains("send_message to \"Task 1\""));
+    }
+
+    #[test]
+    fn a_sub_agent_is_readable_but_send_message_refuses_it() {
+        let (db, project_chat) = board();
+        chat(&db, "aaaaaaaa-1111", "/proj", "Notes");
+        let sub = "5ab5ab5a-6666-4000-8000-000000000000";
+        db::record_sub_agent_started(&db, sub, "aaaaaaaa-1111", "Check the tests", "model", None);
+
+        assert!(recipient(&db, &project_chat, "5ab5ab5a").is_err());
+        for chat in ["5ab5ab5a", sub, "\"5AB5AB5A\""] {
+            let found = readable(&db, &project_chat, chat).unwrap();
+            assert_eq!(found.conversation_id, sub);
+            assert_eq!(
+                found.label,
+                "the sub-agent \"Check the tests\" of the chat \"Notes\""
+            );
+        }
+        // A chat send_message reaches still resolves the same way.
+        assert_eq!(
+            readable(&db, &project_chat, "Notes").unwrap(),
+            recipient(&db, &project_chat, "Notes").unwrap()
+        );
+        assert!(readable(&db, &project_chat, "Check the tests").is_err());
+
+        let err = message_recipient(&db, &project_chat, "5ab5ab5a").unwrap_err();
+        assert!(
+            err.starts_with(
+                "`5ab5ab5a` is the sub-agent \"Check the tests\" of the chat \"Notes\". \
+                 send_message can't reach a sub-agent: only the chat that spawned it can, with \
+                 message_sub_agent."
+            ),
+            "{err}"
+        );
+        let unknown = message_recipient(&db, &project_chat, "ffffffff").unwrap_err();
+        assert!(unknown.starts_with("No chat matches"), "{unknown}");
     }
 
     #[test]

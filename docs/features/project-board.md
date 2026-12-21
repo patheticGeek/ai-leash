@@ -268,6 +268,16 @@ thinking are left out. The transcript is paged by lines like
 repeats on every page (`board/read_chat.rs`). It's read-only, so it never
 needs approval.
 
+`read_chat` also reads a sub-agent, which `to` never reaches: when nothing
+else matches, `messaging::readable` looks for a sub-agent's conversation by
+its handle or full id (not its title; a sub-agent isn't on any list). Its
+header gives its kind as **sub-agent of** its parent chat, named the way
+that chat's messages are labelled, and its user messages read **From its
+parent**. In place of the `to` line it says only its parent can message it,
+with `message_sub_agent`; to the parent itself, it gives the
+`sub_session_id` to continue it with. `send_message` still refuses a
+sub-agent, saying so by name rather than as a chat nobody has.
+
 Sub-agents get none of these tools: a sub-agent only answers the chat that
 spawned it, with its final reply (see [Sub-agents](./agent-chat.md#sub-agents)).
 

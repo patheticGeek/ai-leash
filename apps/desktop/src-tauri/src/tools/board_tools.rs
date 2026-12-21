@@ -142,11 +142,11 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "read_chat",
-            "description": "Read another chat's transcript: a header with its title, kind (project, task, side or plain chat), project, task status and last activity, then its messages: the user's, the agent's, and messages and notes from other chats, with each tool call summarised to one line (tool outputs and thinking are left out). Name the chat the way send_message's `to` does: \"project\", a task's number (\"Task 12\"), \"parent\" from a side chat, or a handle or exact title from list_chats; a handle reaches a chat in any project. Use it for another chat's context, not to check on a chat you just messaged: it answers with send_message. For long transcripts, page with offset/limit.",
+            "description": "Read another chat's transcript: a header with its title, kind (project, task, side, sub-agent or plain chat), project, task status and last activity, then its messages: the user's, the agent's, and messages and notes from other chats, with each tool call summarised to one line (tool outputs and thinking are left out). Name the chat the way send_message's `to` does: \"project\", a task's number (\"Task 12\"), \"parent\" from a side chat, or a handle or exact title from list_chats; a handle reaches a chat in any project. A sub-agent's handle or id (from a reference the user dropped in) reads it too, though only its parent can message it, with message_sub_agent. Use it for another chat's context, not to check on a chat you just messaged: it answers with send_message. For long transcripts, page with offset/limit.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "chat": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope), or an exact title from your own project's chats" },
+                    "chat": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"parent\", a chat's handle from list_chats (any scope) or a sub-agent's, or an exact title from your own project's chats" },
                     "offset": { "type": "integer", "description": "1-based line of the transcript to start reading from. Omit to start at line 1." },
                     "limit": { "type": "integer", "description": "Maximum number of transcript lines to return. Defaults to 2000." }
                 },

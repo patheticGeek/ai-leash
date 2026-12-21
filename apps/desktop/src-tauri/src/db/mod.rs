@@ -36,8 +36,9 @@ pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_r
 pub use conversations::{
     attach_conversation_to_project, clear_conversation, conversation_worktree, delete_conversation,
     ensure_project_chat, get_conversation, get_conversation_title, list_all_conversations,
-    set_conversation_backend, set_conversation_done, set_conversation_permission_mode,
-    set_conversation_title, set_conversation_worktree, ConversationSummary,
+    list_sub_agent_conversations, set_conversation_backend, set_conversation_done,
+    set_conversation_permission_mode, set_conversation_title, set_conversation_worktree,
+    ConversationSummary,
 };
 pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,

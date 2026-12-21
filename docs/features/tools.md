@@ -132,7 +132,10 @@ lines (`offset`, and `limit`, which defaults to 2,000) like
 database, so the chat doesn't need to be open. Any chat a handle reaches
 can be read: you can already see every chat, and the agent only gets
 handles from `list_chats` or from a chat you point it at. It only reads,
-so it never needs approval.
+so it never needs approval. It reads a sub-agent too, by its handle or id
+(say, from a sub-agent tab you dragged into the message box): the header
+names it a sub-agent of the chat that spawned it, and says only that chat
+can message it, with `message_sub_agent`. `send_message` can't.
 
 ### Check what its chat is right now
 

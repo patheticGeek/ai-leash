@@ -103,6 +103,14 @@ pub fn list_all_conversations(db: &Db) -> Vec<ConversationSummary> {
     )
 }
 
+/// Every sub-agent's conversation (hidden, `role = 'sub-agent'`), which
+/// `list_all_conversations` leaves out: `read_chat` and `@chat:`
+/// references still read one by its handle (`board::messaging::readable`).
+pub fn list_sub_agent_conversations(db: &Db) -> Vec<ConversationSummary> {
+    let conn = db.reader();
+    query_conversations(&conn, "c.role = 'sub-agent'", params![])
+}
+
 /// One conversation's row, hidden or not.
 pub fn get_conversation(db: &Db, conversation_id: &str) -> Option<ConversationSummary> {
     let conn = db.0.lock().unwrap();
