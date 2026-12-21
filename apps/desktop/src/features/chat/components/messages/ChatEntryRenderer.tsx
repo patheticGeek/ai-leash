@@ -10,6 +10,7 @@ import { MentionBadgeContext } from "../../../../ui/markdownContexts";
 import type { PanelEntry } from "../../chatStreams";
 import {
   isOutgoingMessage,
+  isSubAgentMessage,
   isSubAgentResult,
   isSubAgentSpawn,
   isTerminalExit,
@@ -20,7 +21,11 @@ import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterChatMessage } from "./FromChat";
 import MentionChips, { MentionToken } from "./MentionChips";
 import MessageFooter from "./MessageFooter";
-import { OutgoingMessage, SpawnedSubAgents } from "./Outgoing";
+import {
+  MessagedSubAgent,
+  OutgoingMessage,
+  SpawnedSubAgents,
+} from "./Outgoing";
 import SubAgentResult from "./SubAgentResult";
 import SystemNotice from "./SystemNotice";
 import TerminalExit from "./TerminalExit";
@@ -213,6 +218,10 @@ function ChatEntryRenderer({
 
   if (isOutgoingMessage(entry) && entry.kind === "tool") {
     return <OutgoingMessage entry={entry} />;
+  }
+
+  if (isSubAgentMessage(entry) && entry.kind === "tool") {
+    return <MessagedSubAgent entry={entry} />;
   }
 
   if (isSubAgentSpawn(entry) && entry.kind === "tool") {

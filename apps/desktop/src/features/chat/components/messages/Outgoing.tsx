@@ -63,6 +63,36 @@ export function OutgoingMessage({ entry }: { entry: ToolEntry }) {
   );
 }
 
+// A `message_sub_agent` this chat's agent made, as a `MessageLine` on the
+// left: "Messaged sub agent" and the sub-agent's task, linking to its
+// transcript tab, the message hidden until the line is opened. A failed
+// send is tagged. Its new result comes back as a line of its own later.
+export function MessagedSubAgent({ entry }: { entry: ToolEntry }) {
+  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const subAgents = useSubAgents(activeSessionId);
+  const given = argString(entry.args, "sub_session_id")?.trim();
+  const subAgent = subAgents.find((s) => s.subSessionId === given);
+  const failed = isToolError(entry.result);
+  return (
+    <MessageLine
+      isOutgoing
+      icon={Send}
+      label="Messaged sub agent"
+      sender={
+        <SubAgentName
+          id={subAgent?.subSessionId}
+          description={subAgent?.description ?? given ?? "Sub-agent"}
+        />
+      }
+      tag={
+        failed ? <Token label="Not sent" size="sm" color="red" /> : undefined
+      }
+      content={argString(entry.args, "message") ?? ""}
+      persistKey={`messaged-sub-agent:${entry.callId}`}
+    />
+  );
+}
+
 interface SpawnedTask {
   description: string;
   prompt: string;
