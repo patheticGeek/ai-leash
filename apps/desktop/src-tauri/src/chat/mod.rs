@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 // plain re-export is enough here since nothing needs to name these through
 // `generate_handler!`.
 pub(crate) use agent_loop::{push_message, remember_in_memory, start_streaming_message};
-pub(crate) use sub_agents::{record_background_result, run_sub_agent};
+pub(crate) use sub_agents::{background_result_messages, record_background_result, run_sub_agent};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ChatMessage {

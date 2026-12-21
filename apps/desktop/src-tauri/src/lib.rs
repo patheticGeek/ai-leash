@@ -102,6 +102,9 @@ pub fn run() {
             ..Default::default()
         })
         .setup(|app| {
+            // Sub-agents the last run quit in the middle of: marked
+            // interrupted (and their parents told) before anything reads them.
+            tools::sub_agent_tools::interrupt_orphaned_sub_agents(&app.state::<AppState>());
             // Loopback listener external ACP agent subprocesses relay a
             // handful of tool calls through — see `mcp_bridge` and
             // `acp::connection_v1`/`connection_v2`, which attaches it to each ACP

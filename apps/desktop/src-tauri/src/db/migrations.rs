@@ -36,6 +36,7 @@ const MIGRATIONS: &[Migration] = &[
     v17_ledger_links,
     v18_quota_snapshots,
     v19_ledger_roles,
+    v20_sub_agent_runtime,
 ];
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
@@ -528,6 +529,14 @@ fn v19_ledger_roles(conn: &Connection) {
     super::usage_ledger::backfill_roles(conn);
 }
 
+/// What a sub-agent runs on (its agent, model, effort, mode and permission
+/// level), saved as JSON on its conversation row so `message_sub_agent` can
+/// continue it after the app restarts (`tools::sub_agent_tools::SavedRuntime`).
+/// Guarded by `add_column_if_missing` so it stays safe to renumber.
+fn v20_sub_agent_runtime(conn: &Connection) {
+    add_column_if_missing(conn, "conversations", "sub_agent_runtime", "TEXT");
+}
+
 fn has_table(conn: &Connection, table: &str) -> bool {
     conn.query_row(
         "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
@@ -623,6 +632,19 @@ mod tests {
             .query_row("SELECT count(*) FROM conversations", [], |r| r.get(0))
             .unwrap();
         assert_eq!(kept, 1);
+    }
+
+    #[test]
+    fn v16_adds_the_sub_agent_runtime_column_once() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE conversations (id TEXT PRIMARY KEY, project_root TEXT NOT NULL);",
+        )
+        .unwrap();
+        v20_sub_agent_runtime(&conn);
+        // Already there (a renumbered migration running again): no error.
+        v20_sub_agent_runtime(&conn);
+        assert!(has_column(&conn, "conversations", "sub_agent_runtime"));
     }
 
     #[test]

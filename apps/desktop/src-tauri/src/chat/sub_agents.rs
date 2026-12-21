@@ -153,42 +153,47 @@ pub(crate) fn record_background_result(
     arguments: serde_json::Value,
     result: &str,
 ) {
-    let call_id = Uuid::new_v4().to_string();
-
-    push_message(
-        state,
-        session_id,
-        ChatMessage {
-            role: "assistant".into(),
-            content: String::new(),
-            tool_calls: Some(vec![ToolCall {
-                id: Some(call_id.clone()),
-                function: ToolCallFunction {
-                    name: tool.into(),
-                    arguments: arguments.clone(),
-                },
-                ..Default::default()
-            }]),
-            attachments: Vec::new(),
-        },
-    );
+    let (call_id, call, output) = background_result_messages(tool, arguments.clone(), result);
+    push_message(state, session_id, call);
     let _ = app.emit(
         &format!("chat://{session_id}/tool_call"),
         crate::chat::events::ToolCallEvent::native(&call_id, tool, arguments),
     );
-
-    push_message(
-        state,
-        session_id,
-        ChatMessage {
-            role: "tool".into(),
-            content: result.to_string(),
-            tool_calls: None,
-            attachments: Vec::new(),
-        },
-    );
+    push_message(state, session_id, output);
     let _ = app.emit(
         &format!("chat://{session_id}/tool_result"),
         crate::chat::events::ToolResultEvent::new(&call_id, result),
     );
+}
+
+/// The tool-call/tool-result pair `record_background_result` records, with
+/// its call id: also written straight to the database at startup for a
+/// sub-agent the app quit in the middle of
+/// (`tools::sub_agent_tools::interrupt_orphaned_sub_agents`).
+pub(crate) fn background_result_messages(
+    tool: &str,
+    arguments: serde_json::Value,
+    result: &str,
+) -> (String, ChatMessage, ChatMessage) {
+    let call_id = Uuid::new_v4().to_string();
+    let call = ChatMessage {
+        role: "assistant".into(),
+        content: String::new(),
+        tool_calls: Some(vec![ToolCall {
+            id: Some(call_id.clone()),
+            function: ToolCallFunction {
+                name: tool.into(),
+                arguments,
+            },
+            ..Default::default()
+        }]),
+        attachments: Vec::new(),
+    };
+    let output = ChatMessage {
+        role: "tool".into(),
+        content: result.to_string(),
+        tool_calls: None,
+        attachments: Vec::new(),
+    };
+    (call_id, call, output)
 }

@@ -158,10 +158,12 @@ pub struct AppState {
     /// survive a restart. It's how a sub-agent id is turned back into its
     /// parent — ids themselves are opaque and never parsed.
     pub sub_agent_parents: Mutex<HashMap<String, String>>,
-    /// Each sub-agent spawned in this run → what it runs on (and the backend
-    /// of the parent its results go to), so `message_sub_agent` can continue
-    /// it with the same agent and model. In memory only: after a restart a
-    /// sub-agent's transcript is still readable, but it can't be continued.
+    /// Each sub-agent spawned or continued in this run → what it runs on
+    /// (and the backend of the parent its results go to), so
+    /// `message_sub_agent` can continue it with the same agent and model. A
+    /// cache: what it runs on is also saved on its row, and
+    /// `sub_agent_tools::sub_agent_runtime` rebuilds an entry from that after
+    /// a restart.
     pub sub_agent_backends: Mutex<HashMap<String, crate::tools::sub_agent_tools::SubAgentRuntime>>,
     /// Window focus, the chats on screen and recent notifications — see
     /// `notifications.rs`.
