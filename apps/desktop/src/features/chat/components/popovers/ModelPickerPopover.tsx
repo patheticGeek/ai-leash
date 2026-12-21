@@ -17,7 +17,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Bot, Check, ChevronRight, Search } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 export interface PickerOption {
   key: string;
@@ -75,6 +75,11 @@ const styles = stylex.create({
   rowEnd: { flexShrink: 0 },
   hint: { gap: spacingVars["--spacing-1"] },
 });
+
+// How long the pointer rests on a provider row before it's browsed. macOS
+// opens a submenu after about this long; long enough to cross a row or two
+// on the way to the models, short enough to feel like hover.
+const HOVER_DELAY_MS = 150;
 
 // The default row's place in the browsed-provider state (no provider is
 // named this).
@@ -230,6 +235,21 @@ export default function ModelPickerPopover({
     setBrowsed(name);
     highlightIn(providers.find((p) => p.name === name)?.models ?? []);
   }
+  // Hovering a provider row browses it, after a short pause: a pointer
+  // crossing other rows on its way to the models column doesn't flip
+  // through them (a menu's submenu delay).
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  function hoverProvider(name: string) {
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => browse(name), HOVER_DELAY_MS);
+  }
+  function leaveProvider() {
+    clearTimeout(hoverTimer.current);
+  }
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
   function step(by: 1 | -1) {
     const i = rows.indexOf(currentRow ?? "");
     const next = rows[(i + by + rows.length) % rows.length];
@@ -324,6 +344,8 @@ export default function ModelPickerPopover({
                     value={DEFAULT}
                     isHighlighted={false}
                     isSelected={currentRow === DEFAULT}
+                    onMouseEnter={() => hoverProvider(DEFAULT)}
+                    onMouseLeave={leaveProvider}
                     onSelect={() => {
                       setBrowsed(DEFAULT);
                       pick(defaultOption.key);
@@ -343,6 +365,8 @@ export default function ModelPickerPopover({
                     value={p.name}
                     isHighlighted={false}
                     isSelected={currentRow === p.name}
+                    onMouseEnter={() => hoverProvider(p.name)}
+                    onMouseLeave={leaveProvider}
                     onSelect={() => browse(p.name)}
                   >
                     <VStack gap={0} xstyle={styles.rowText}>

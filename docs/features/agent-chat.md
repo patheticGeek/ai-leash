@@ -97,8 +97,10 @@ columns are always both shown: providers on the left (each with its model
 count), models on the right; a footer lists the keys. Up/Down move through
 the models, Enter picks, Escape closes; Left/Right (with an empty search)
 or Tab/Shift+Tab move between providers, wrapping. It opens on the picked
-model's provider with that model highlighted; a click on a provider
-browses it, on a model picks it. With a search, the right column is every
+model's provider with that model highlighted; hovering a provider (after
+a 150 ms pause, so a pointer crossing rows on its way to the models doesn't
+flip through them) or clicking it browses it, and a click on a model picks
+it. With a search, the right column is every
 match grouped by provider (a provider whose name matches keeps all its
 models), the left lists the providers with matches and follows the
 highlighted one, and Tab jumps between groups. Where a "use what's set
