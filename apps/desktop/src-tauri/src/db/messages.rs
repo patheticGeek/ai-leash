@@ -485,7 +485,8 @@ mod tests {
     use crate::tools::ToolCallFunction;
 
     fn temp_db() -> Db {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         Db::open(path)
     }
 
@@ -630,7 +631,8 @@ mod tests {
     #[test]
     fn round_trips_attachments_and_titles_by_them() {
         let db = temp_db();
-        let root = std::env::temp_dir().join(format!("al-msg-attach-{}", uuid::Uuid::new_v4()));
+        let root = crate::test_support::scratch_dir()
+            .join(format!("al-msg-attach-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let attachment =
             crate::attachments::stage_bytes(&root, "notes.md", b"# hi".to_vec()).unwrap();

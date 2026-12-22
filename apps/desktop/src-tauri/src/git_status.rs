@@ -355,7 +355,8 @@ mod tests {
     /// End to end against a real repo, from its top level and a subfolder.
     #[test]
     fn reads_a_real_repo_from_a_subfolder() {
-        let root = std::env::temp_dir().join(format!("ai-leash-status-{}", uuid::Uuid::new_v4()));
+        let root = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-status-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(root.join("sub")).unwrap();
         let run = |args: &[&str]| {
             assert!(git(&root, args).is_some(), "git {args:?} failed");
@@ -414,7 +415,8 @@ mod tests {
         assert!(sub.ignored.is_empty());
 
         // Not a repo: no status at all.
-        let plain = std::env::temp_dir().join(format!("ai-leash-plain-{}", uuid::Uuid::new_v4()));
+        let plain = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-plain-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&plain).unwrap();
         assert!(read_status(&plain).is_none());
         let _ = std::fs::remove_dir_all(&root);

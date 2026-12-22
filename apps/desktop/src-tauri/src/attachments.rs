@@ -608,7 +608,8 @@ mod tests {
     use super::*;
 
     fn temp_root() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("al-attach-{}", uuid::Uuid::new_v4()));
+        let dir =
+            crate::test_support::scratch_dir().join(format!("al-attach-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

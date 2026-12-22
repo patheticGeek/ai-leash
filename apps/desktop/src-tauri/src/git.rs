@@ -598,7 +598,8 @@ mod tests {
     /// the first — must still be seen.
     #[test]
     fn repeated_branch_switches_are_each_observed() {
-        let root = std::env::temp_dir().join(format!("ai-leash-git-test-{}", uuid::Uuid::new_v4()));
+        let root = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-git-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         for args in [
             &["init", "-q"][..],
@@ -643,7 +644,7 @@ mod tests {
 
     /// A throwaway repo with one commit on `main`.
     fn temp_repo() -> PathBuf {
-        let root = std::env::temp_dir()
+        let root = crate::test_support::scratch_dir()
             .join(format!("ai-leash-git-{}", uuid::Uuid::new_v4()))
             .join("repo");
         std::fs::create_dir_all(&root).unwrap();
@@ -672,7 +673,8 @@ mod tests {
         let worktree = create_task_worktree(&root, "task/2-memory").unwrap();
         assert_eq!(main_checkout(&worktree), Some(main));
 
-        let outside = std::env::temp_dir().join(format!("ai-leash-nogit-{}", uuid::Uuid::new_v4()));
+        let outside = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-nogit-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&outside).unwrap();
         assert_eq!(main_checkout(&outside), None);
         let _ = std::fs::remove_dir_all(&outside);

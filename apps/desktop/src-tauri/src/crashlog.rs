@@ -114,7 +114,7 @@ mod tests {
     use super::*;
 
     fn temp_log_path() -> PathBuf {
-        std::env::temp_dir().join(format!(
+        crate::test_support::scratch_dir().join(format!(
             "ai-leash-test-crashlog-{}.log",
             uuid::Uuid::new_v4()
         ))

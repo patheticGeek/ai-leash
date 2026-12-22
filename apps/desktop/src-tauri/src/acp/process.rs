@@ -1100,7 +1100,8 @@ mod tests {
 
     #[test]
     fn an_attachments_only_message_sends_no_empty_text_block() {
-        let root = std::env::temp_dir().join(format!("al-pb-{}", uuid::Uuid::new_v4()));
+        let root =
+            crate::test_support::scratch_dir().join(format!("al-pb-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let a = crate::attachments::stage_bytes(&root, "notes.md", b"# hi".to_vec()).unwrap();
         let caps = PromptCaps {

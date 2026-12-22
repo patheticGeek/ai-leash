@@ -272,7 +272,10 @@ mod tests {
     const ME: &str = "cccccccc-3333-4000-8000-000000000000";
 
     fn temp_db() -> Db {
-        Db::open(std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())))
+        Db::open(
+            crate::test_support::scratch_dir()
+                .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())),
+        )
     }
 
     fn message(role: &str, content: &str) -> ChatMessage {

@@ -864,7 +864,10 @@ mod tests {
     use db::{Db, NewTask};
 
     fn temp_db() -> Db {
-        Db::open(std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())))
+        Db::open(
+            crate::test_support::scratch_dir()
+                .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())),
+        )
     }
 
     /// A started Task 1 in "/proj" with thread "task-thread"; and the project
