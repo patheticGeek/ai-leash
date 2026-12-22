@@ -47,6 +47,12 @@ export interface VirtualRows {
   after: number;
   /** A ref callback for each rendered row's element. */
   measureRow: (el: HTMLElement | null) => void;
+  /** Scrolls row `index` into view, rendering it (keyboard moves to it). */
+  scrollToIndex: (index: number, align: "start" | "end") => void;
+  /** The row at `offset` px from the list's top. */
+  indexAtOffset: (offset: number) => number | undefined;
+  /** Where row `index` starts, in px from the list's top. */
+  startOf: (index: number) => number | undefined;
 }
 
 // How many rows past the view are rendered either way, so a scroll doesn't
@@ -152,5 +158,13 @@ export function useVirtualRows(
     instance._willUpdate();
   });
 
-  return { items, before, after, measureRow: instance.measureElement };
+  return {
+    items,
+    before,
+    after,
+    measureRow: instance.measureElement,
+    scrollToIndex: (index, align) => instance.scrollToIndex(index, { align }),
+    indexAtOffset: (offset) => instance.getVirtualItemForOffset(offset)?.index,
+    startOf: (index) => instance.measurementsCache[index]?.start,
+  };
 }

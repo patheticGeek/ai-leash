@@ -65,33 +65,57 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The transcript's own controls that Tab stops at.
+// What Tab stops at in the transcript: rows, and any control left in the
+// tab order (none should be).
 function tabStops(root: HTMLElement): Element[] {
   return Array.from(
     root.querySelectorAll(
-      '[data-transcript-control], [data-transcript-tool-rows] > div > [role="button"]',
+      '[data-transcript-row], [data-transcript-control], [data-transcript-tool-rows] > div > [role="button"]',
     ),
   ).filter((el) => el.getAttribute("tabindex") === "0");
 }
 
-// One tab stop for every row's controls, however many messages: the latest
-// first, ↑ and ↓ between them, and Tab comes back to the one left.
+function focused(root: HTMLElement): Element | null {
+  return root.ownerDocument.activeElement;
+}
+
+// One tab stop, however many messages: Tab enters at the latest, ↑ ↓ move
+// between messages, → steps into a message's controls (Copy, Retry) and ←
+// back out, and the stop follows to the message left.
 export const Thread: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(
       canvas.getByText(/the layout no longer redirects/),
     ).toBeVisible();
-    const copies = canvas.getAllByRole("button", { name: "Copy" });
     await waitFor(() => expect(tabStops(canvasElement)).toHaveLength(1));
     const [latest] = tabStops(canvasElement);
+    await expect(latest).toHaveAttribute("data-transcript-row");
     (latest as HTMLElement).focus();
     await userEvent.keyboard("{ArrowUp}");
-    const above = canvasElement.ownerDocument.activeElement;
+    const above = focused(canvasElement);
     await expect(above).not.toBe(latest);
+    await expect(above).toHaveAttribute("data-transcript-row");
     await expect(tabStops(canvasElement)).toEqual([above]);
     await userEvent.keyboard("{ArrowDown}");
     await expect(latest).toHaveFocus();
-    await expect(copies.length).toBeGreaterThan(1);
+    // Into the latest reply's controls, along them, and back out.
+    await userEvent.keyboard("{ArrowRight}");
+    const first = focused(canvasElement);
+    await expect(first).not.toBe(latest);
+    await expect(latest.contains(first)).toBe(true);
+    await userEvent.keyboard("{End}");
+    await expect(
+      canvas.getAllByRole("button", { name: "Retry" })[0],
+    ).toHaveFocus();
+    await expect(tabStops(canvasElement)).toEqual([latest]);
+    await userEvent.keyboard("{Escape}");
+    await expect(latest).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await waitFor(() =>
+      expect(focused(canvasElement)).toBe(
+        canvasElement.querySelector("[data-transcript-row]"),
+      ),
+    );
   },
 };
 
@@ -250,9 +274,33 @@ export const WithAttachments: Story = {
 // A side thread's narrow column.
 export const Compact: Story = { args: { isCompact: true } };
 
+// Only the rows near the view are rendered; Home still reaches the first
+// message (scrolled to, then focused).
 export const LongTranscript: Story = {
   args: {
     entries: Array.from({ length: 200 }, () => thread).flat(),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const rows = () =>
+      canvasElement.querySelectorAll<HTMLElement>("[data-transcript-row]");
+    await waitFor(() => expect(tabStops(canvasElement)).toHaveLength(1));
+    const [latest] = tabStops(canvasElement);
+    await expect(rows()[0]).not.toHaveAttribute("data-transcript-row", "0");
+    (latest as HTMLElement).focus();
+    await userEvent.keyboard("{Home}");
+    // happy-dom scrolls without a `scroll` event; the virtualizer reads the
+    // new position from one.
+    const viewport = canvasElement.querySelector('[aria-label="Transcript"]');
+    viewport?.dispatchEvent(new Event("scroll"));
+    await waitFor(() =>
+      expect(focused(canvasElement)).toHaveAttribute(
+        "data-transcript-row",
+        "0",
+      ),
+    );
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(focused(canvasElement)).toBe(rows()[1]);
+    await expect(tabStops(canvasElement)).toEqual([rows()[1]]);
   },
 };
 

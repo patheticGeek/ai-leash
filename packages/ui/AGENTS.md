@@ -234,9 +234,11 @@ makes one from a list), the thread's sub-agents, the checkout mentions are
 relative to, and what opening each thing does. Leave a callback out and its
 control isn't there. It's per transcript, so it isn't the `UiHost`'s.
 
-A row's own button or link spreads `transcriptControl`, and an Astryx
-`ChatToolCalls` `transcriptToolRows`, so the transcript stays one tab stop
-(`useTranscriptFocus`; design guide, "Lists and keyboard").
+Each virtual row (a message) spreads `rowProps(key)` from
+`useTranscriptKeys`; a message's own button or link spreads
+`transcriptControl`, and an Astryx `ChatToolCalls` `transcriptToolRows`, so
+the transcript stays one tab stop with → into a message's controls (design
+guide, "Lists and keyboard").
 
 `useVirtualRows` uses `@tanstack/virtual-core`, the one `@tanstack` import
 allowed here: it positions DOM rows and fetches nothing.

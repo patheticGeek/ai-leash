@@ -11,7 +11,7 @@ import { Check, Copy, RotateCcw } from "lucide-react";
 import { Fragment } from "react";
 import { MetaText } from "../primitives";
 import { turnInset } from "./turnInset";
-import { transcriptControl } from "./useTranscriptFocus";
+import { transcriptControl } from "./useTranscriptKeys";
 
 interface MessageFooterProps {
   time: number;

@@ -18,7 +18,11 @@ import {
   ChatMessage,
   ChatMessageList,
 } from "@astryxdesign/core/Chat";
-import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import {
+  colorVars,
+  radiusVars,
+  spacingVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -31,7 +35,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { ThreadMentionTokenContext, useCopyToClipboard } from "../primitives";
+import {
+  rowFocusStyles,
+  ThreadMentionTokenContext,
+  useCopyToClipboard,
+} from "../primitives";
 import ActivityGroup from "./ActivityGroup";
 import SystemPromptRow from "./SystemPromptRow";
 import ThreadEntry from "./ThreadEntry";
@@ -45,7 +53,7 @@ import {
 } from "./threadSurface";
 import { transcriptWidthStyles } from "./transcriptWidth.stylex";
 import { type Flag, useAtEnd, useStickToEnd } from "./useStickToEnd";
-import { useTranscriptFocus } from "./useTranscriptFocus";
+import { useTranscriptKeys } from "./useTranscriptKeys";
 import { useVirtualRows } from "./useVirtualRows";
 import WorkingForIndicator from "./WorkingForIndicator";
 import WorkSummary from "./WorkSummary";
@@ -193,6 +201,8 @@ const styles = stylex.create({
     pointerEvents: "none",
   },
   latestAt: { bottom: "var(--al-composer-inset, 0)" },
+  // A focused message's ring (`rowFocusStyles`) follows its corners.
+  row: { borderRadius: radiusVars["--radius-container"] },
 });
 
 // The default `onRetry`/`onReloadHistory`: one function, not a new closure
@@ -351,8 +361,9 @@ const NO_COMMANDS: readonly AcpCommandInfo[] = [];
 // (`TranscriptState`). The notices (provider error, failed restore, history
 // not shared) aren't here: they're `TranscriptNotices`, in the banner stack
 // above the composer. Owns the copy feedback; the expand/collapse state of
-// each row lives in its `ChatToolCalls` / `SystemNotice`. Its rows' own
-// controls are one tab stop, ↑↓ between them (`useTranscriptFocus`).
+// each row lives in its `ChatToolCalls` / `SystemNotice`. The transcript is
+// one tab stop: ↑↓ between messages, → into a message's own controls
+// (`useTranscriptKeys`).
 //
 // Everything it shows comes from its props: a `ThreadState`'s `entries`,
 // `historyLoaded` and the rest, live or from the demo player.
@@ -382,11 +393,6 @@ export default function ThreadTranscript({
   );
   const replyStartedAt =
     givenStart === undefined ? turnOpenedAt(entries) : givenStart;
-  const {
-    ref: rootRef,
-    onKeyDown,
-    onFocus,
-  } = useTranscriptFocus<HTMLDivElement>();
   const { copy, copiedKey: copiedIndex } = useCopyToClipboard<number>();
   // Stable callbacks for the `memo`'d rows (`ThreadEntry`): a new
   // closure per render would re-render every row on every streamed chunk.
@@ -523,6 +529,9 @@ export default function ThreadTranscript({
     before,
     after,
     measureRow,
+    scrollToIndex,
+    indexAtOffset,
+    startOf,
   } = useVirtualRows(viewportRef, {
     count: slots.length,
     getItemKey: (i) => `${widthKey}:${slots[i].key}`,
@@ -532,6 +541,16 @@ export default function ThreadTranscript({
     gap,
     onMeasured: (key, size) => heights.set(key, size),
   });
+  const slotKeys = useMemo(() => slots.map((slot) => slot.key), [slots]);
+  const { rootProps, rowProps } = useTranscriptKeys({
+    keys: slotKeys,
+    viewportRef,
+    scrollToIndex,
+    indexAtOffset,
+    startOf,
+  });
+  const rowStyle = [rowFocusStyles.ring, styles.row];
+
   // The list's real gap, once it's on screen (see `listGaps`).
   useLayoutEffect(() => {
     const list = contentRef.current?.querySelector('[role="log"] > *');
@@ -546,13 +565,25 @@ export default function ThreadTranscript({
     switch (slot.kind) {
       case "leading":
         return (
-          <VStack key={slot.key} data-index={index} ref={measureRow}>
+          <VStack
+            key={slot.key}
+            data-index={index}
+            ref={measureRow}
+            {...rowProps(slot.key)}
+            xstyle={rowStyle}
+          >
             {leading}
           </VStack>
         );
       case "prompt":
         return (
-          <VStack key={slot.key} data-index={index} ref={measureRow}>
+          <VStack
+            key={slot.key}
+            data-index={index}
+            ref={measureRow}
+            {...rowProps(slot.key)}
+            xstyle={rowStyle}
+          >
             {systemPrompt && <SystemPromptRow systemPrompt={systemPrompt} />}
           </VStack>
         );
@@ -563,6 +594,8 @@ export default function ThreadTranscript({
             sender="assistant"
             data-index={index}
             ref={measureRow}
+            {...rowProps(slot.key)}
+            xstyle={rowStyle}
           >
             {working}
           </ChatMessage>
@@ -581,6 +614,8 @@ export default function ThreadTranscript({
             sender={sender}
             data-index={index}
             ref={measureRow}
+            {...rowProps(row.key)}
+            xstyle={rowStyle}
           >
             {row.kind === "assistant" ? (
               <>
@@ -624,12 +659,7 @@ export default function ThreadTranscript({
     <ThreadSurfaceContext.Provider value={surface}>
       <ThreadCommandsContext.Provider value={commands}>
         <ThreadMentionTokenContext.Provider value={renderThreadMentionToken}>
-          <VStack
-            ref={rootRef}
-            onKeyDown={onKeyDown}
-            onFocus={onFocus}
-            xstyle={styles.root}
-          >
+          <VStack {...rootProps} xstyle={styles.root}>
             <VStack
               aria-hidden
               xstyle={[

@@ -353,13 +353,19 @@ and grid patterns, the way VS Code's lists and Linear behave.
   row the user is in is `aria-current` in navigation (the nav panel) and
   `aria-selected` in a picker. Rows carry `aria-keyshortcuts="Shift+F10"`
   when they have a menu.
-- **A transcript is one tab stop too**, though its rows aren't a list. Its
-  own controls (tool-call rows, a message line's toggle and link, Show more,
-  a footer's Copy and Retry, Preview / Open) take one stop between them:
-  Tab lands on the one focused last, else the latest, and ↑ ↓ move from one
-  to the next (`useTranscriptFocus`). Links, chips and code blocks inside a
-  message are its content and keep their own stops. A new control in a row
-  spreads `transcriptControl`.
+- **A transcript is one tab stop too**, and its messages are its rows
+  (`useTranscriptKeys`). Tab enters at the message focused last if it's in
+  view, else the latest one in view, so scrolling up and tabbing in starts
+  where you are. ↑ ↓ move between messages, Home / End to the first and
+  the latest, PgUp / PgDn a screenful; moves go by index, so a message the
+  virtualizer hasn't rendered is scrolled to and then focused. → or Enter
+  steps into the message's own controls (tool-call rows, "Worked for", a
+  message line's toggle and link, Show more, a footer's Copy and Retry,
+  Preview / Open): ↑ ↓ along them (past the last, on to the next message),
+  ← or Esc back to the message. None of them is a tab stop. Links, chips
+  and code blocks inside a message are its content and keep their own
+  stops; Esc from one goes back to its message. A new control in a message
+  spreads `transcriptControl`, so a future Branch button is one → away.
 - **The message box has one stop per part**: each drawer's rows, the text,
   its controls, Send. The controls (attach, the pickers, context usage, Send
   review, Queue) are a toolbar, ← → Home End inside (`useComposerToolbar`; a

@@ -13,7 +13,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { memo, useState } from "react";
 import { toolCallFor } from "./toolCalls";
 import { turnInset } from "./turnInset";
-import { transcriptControl, transcriptToolRows } from "./useTranscriptFocus";
+import { transcriptControl, transcriptToolRows } from "./useTranscriptKeys";
 
 const styles = stylex.create({
   // The rows stack like `ChatToolCalls`' own expanded list: no gap between
