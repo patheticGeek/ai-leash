@@ -95,8 +95,12 @@ impl Default for NotificationState {
 }
 
 impl NotificationState {
+    fn focused(&self) -> bool {
+        self.focused.load(Ordering::Relaxed)
+    }
+
     fn on_screen(&self, thread_id: &str) -> bool {
-        self.focused.load(Ordering::Relaxed) && self.visible.lock().unwrap().contains(thread_id)
+        self.focused() && self.visible.lock().unwrap().contains(thread_id)
     }
 
     /// Records a notification for `key` at `now`, or `false` if one went
@@ -117,6 +121,17 @@ impl NotificationState {
 #[tauri::command]
 pub fn set_visible_threads(state: State<AppState>, ids: Vec<String>) {
     *state.notifications.visible.lock().unwrap() = ids.into_iter().collect();
+}
+
+/// Reads the window's focus at startup rather than assuming it: an app
+/// started behind another window may get no `Focused(false)` to say so.
+pub fn init_focus(app: &AppHandle) {
+    if let Some(focused) = main_window(app).and_then(|w| w.is_focused().ok()) {
+        app.state::<AppState>()
+            .notifications
+            .focused
+            .store(focused, Ordering::Relaxed);
+    }
 }
 
 /// The window gained or lost focus. Gaining it ends any taskbar attention
@@ -202,11 +217,18 @@ fn top_level(state: &AppState, thread_id: &str) -> String {
 fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
     let state = app.state::<AppState>();
     let prefs = state.preferences.lock().unwrap().clone();
-    if !trigger.enabled(&prefs) {
-        return;
-    }
     let target = top_level(&state, thread_id);
     if state.notifications.on_screen(&target) {
+        return;
+    }
+    // Its own switch: not gated by the pop-up's switches or coalescing, so
+    // every waiting question or approval flags the taskbar.
+    if wants_attention(&prefs, trigger, state.notifications.focused()) {
+        if let Some(window) = main_window(app) {
+            let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+        }
+    }
+    if !trigger.enabled(&prefs) {
         return;
     }
     if !state
@@ -216,13 +238,16 @@ fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
         return;
     }
     let title = thread_title(&state, &target);
-    if prefs.notify_attention && trigger.blocks() {
-        if let Some(window) = main_window(app) {
-            let _ = window.request_user_attention(Some(UserAttentionType::Informational));
-        }
-    }
     let sound = prefs.notification_sound.then(|| sound_name(trigger));
     show(app, target, title, body, sound);
+}
+
+/// Whether `trigger` flags the taskbar/dock icon: a question or approval,
+/// with the switch on, while the window is in the background. Never while
+/// it's focused, where nothing would end the request until focus left and
+/// came back.
+fn wants_attention(prefs: &Preferences, trigger: Trigger, focused: bool) -> bool {
+    prefs.notify_attention && trigger.blocks() && !focused
 }
 
 /// "Task 12: Fix the build" for a task thread, else the thread's title, else
@@ -412,6 +437,21 @@ mod tests {
         assert_eq!(sound_name(Trigger::Ask), sound_name(Trigger::Permission));
         assert_eq!(sound_name(Trigger::Complete), sound_name(Trigger::Error));
         assert_ne!(sound_name(Trigger::Ask), sound_name(Trigger::Complete));
+    }
+
+    #[test]
+    fn attention_is_for_blocking_requests_in_the_background_only() {
+        let mut prefs = Preferences::default();
+        assert!(wants_attention(&prefs, Trigger::Permission, false));
+        assert!(wants_attention(&prefs, Trigger::Ask, false));
+        assert!(!wants_attention(&prefs, Trigger::Permission, true));
+        assert!(!wants_attention(&prefs, Trigger::Complete, false));
+        // Independent of the pop-ups' switches.
+        prefs.notifications_enabled = false;
+        prefs.notify_on_permission = false;
+        assert!(wants_attention(&prefs, Trigger::Permission, false));
+        prefs.notify_attention = false;
+        assert!(!wants_attention(&prefs, Trigger::Permission, false));
     }
 
     #[test]

@@ -278,12 +278,11 @@ function NotificationsCard() {
       <SettingsRow
         title="Flash the taskbar icon"
         icon={BellRing}
-        description="While a question or approval waits, the taskbar or dock icon asks for attention until you come back."
+        description="While a question or approval waits and the window is in the background, the taskbar or dock icon asks for attention until you come back. Works with notifications off."
         control={
           <Switch
             label="Flash the taskbar icon"
             isLabelHidden
-            isDisabled={!enabled}
             value={attention}
             onChange={(notifyAttention) => setPreferences({ notifyAttention })}
           />

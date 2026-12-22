@@ -57,9 +57,11 @@ the thread whose side panel holds it, on its tab.
   `dialog-warning` vs `message-new-instant` from the sound theme on Linux,
   Glass vs the default sound on macOS, and Windows' Reminder vs Default
   toast sound.
-- **Flash the taskbar icon**: while a question or approval waits in a
-  background thread, the taskbar or dock icon asks for attention until you
-  come back to the window (on by default).
+- **Flash the taskbar icon**: while a question or approval waits and the
+  window is in the background, the taskbar or dock icon asks for attention
+  until you come back to the window (on by default). It has its own switch:
+  it works with notifications off, and for every request, even one whose
+  notification was merged into the one before.
 
 ## How it works
 
@@ -82,7 +84,8 @@ not a thread is mounted in the UI:
 The frontend tells the backend which threads are on screen
 (`set_visible_threads`, from `features/notifications/useNotifications.ts`)
 whenever the open thread, tab or side panel changes. The backend tracks window
-focus itself from Tauri's window events. Bursts are coalesced per thread and
+focus itself from Tauri's window events, reading it from the window at
+startup. Bursts are coalesced per thread and
 event over 5 seconds. Clicking a notification emits `notification://open`,
 which the frontend answers by opening the thread.
 
