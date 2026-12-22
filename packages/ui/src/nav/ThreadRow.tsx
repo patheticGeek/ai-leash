@@ -119,12 +119,17 @@ export const ThreadRow = memo(function ThreadRow({
       icon: isDone ? Undo2 : Check,
       onSelect: () => onDoneChange(thread.id, !isDone),
     },
-    {
-      id: "mention",
-      label: "Mention in thread",
-      icon: AtSign,
-      onSelect: () => onMention(thread.id),
-    },
+    // Not on the open thread: a thread can't mention itself.
+    ...(isSelected
+      ? []
+      : [
+          {
+            id: "mention",
+            label: "Mention in thread",
+            icon: AtSign,
+            onSelect: () => onMention(thread.id),
+          },
+        ]),
     ...(moreActions?.(thread) ?? []),
     {
       id: "delete",

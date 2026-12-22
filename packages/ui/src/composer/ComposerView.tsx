@@ -25,6 +25,7 @@ import ComposerInput from "./ComposerInput";
 import ComposerToolbar, { type ComposerToolbarProps } from "./ComposerToolbar";
 import ContextUsage, { type ContextUsageProps } from "./ContextUsage";
 import { composerControl } from "./composerControl";
+import EmojiMenu from "./EmojiMenu";
 import MentionMenu, { type MentionMenuState } from "./MentionMenu";
 import QueuedDrawer from "./QueuedDrawer";
 import SlashCommandMenu from "./SlashCommandMenu";
@@ -32,6 +33,7 @@ import ThreadDropDrawer, { type ThreadDrop } from "./ThreadDropDrawer";
 import TodoDrawer from "./TodoDrawer";
 import { useComposerToolbar } from "./useComposerToolbar";
 import { useElementHeight } from "./useElementHeight";
+import { useEmojiPicker } from "./useEmojiPicker";
 import { useSlashCommands } from "./useSlashCommands";
 
 const styles = stylex.create({
@@ -201,8 +203,8 @@ export interface ComposerViewProps {
 }
 
 // The whole bottom dock of a thread, top to bottom: the banners, the Astryx
-// `ChatComposer` — our textarea in its input slot, with the `/` and `@` menus
-// above it; the to-do list, attachments, review comments and queued messages
+// `ChatComposer` — our textarea in its input slot, with the `/`, `@` and `:` (emoji)
+// menus above it; the to-do list, attachments, review comments and queued messages
 // in its drawers; attach and the pickers in its footer, context usage beside
 // Send — or, while the agent asks something, the prompt in its place; and
 // the checkout bar beneath.
@@ -253,6 +255,7 @@ export default function ComposerView({
 
   const controls = useComposerToolbar();
   const slash = useSlashCommands(value, commands);
+  const emoji = useEmojiPicker(value, onChange, textarea);
   // A dismissed menu is remembered by the query it was dismissed for — that
   // goes stale when the agent (and so its command list) changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: commandSource is a trigger-only dep — `slash.resetDismissed` is a fresh function every render and must not re-run this
@@ -292,7 +295,15 @@ export default function ComposerView({
             },
             dismiss: slash.dismiss,
           }
-        : null;
+        : emoji.showPopover
+          ? {
+              count: emoji.matches.length,
+              activeIndex: emoji.activeIndex,
+              setActiveIndex: emoji.setActiveIndex,
+              accept: () => emoji.accept(emoji.matches[emoji.activeIndex]),
+              dismiss: emoji.dismiss,
+            }
+          : null;
     if (!menu) return false;
     switch (e.key) {
       case "ArrowDown":
@@ -391,7 +402,10 @@ export default function ComposerView({
       input={
         <ComposerInput
           value={value}
-          onChange={onChange}
+          onChange={(next) => {
+            onChange(next);
+            emoji.syncCaret(next);
+          }}
           onKeyDown={onKeyDown}
           onPaste={attachments?.onPaste}
           textareaRef={textarea}
@@ -503,6 +517,15 @@ export default function ComposerView({
             activeIndex={slash.activeIndex}
             onSelect={acceptCommand}
             onActiveIndexChange={slash.setActiveIndex}
+            anchorRef={controls.ref}
+          />
+        )}
+        {emoji.showPopover && !mentions && !slash.showPopover && !prompt && (
+          <EmojiMenu
+            matches={emoji.matches}
+            activeIndex={emoji.activeIndex}
+            onSelect={emoji.accept}
+            onActiveIndexChange={emoji.setActiveIndex}
             anchorRef={controls.ref}
           />
         )}

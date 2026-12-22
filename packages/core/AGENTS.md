@@ -40,7 +40,7 @@ src/transcript/   a thread's transcript as data: the event/message reducer
                   (entryGrouping), PanelEntry, usage figures
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
-                  fuzzy matching
+                  emoji shortcodes, fuzzy matching
 src/board/        a board's columns, labels, order, where a moved task lands, and
                   what a task's settings start it with
 src/workspace/    what the side panel, Settings and the bars show, as data:
@@ -143,7 +143,7 @@ Check it with Node directly: `node -e 'import("./src/text/index.ts").then((m) =>
 |---|---|
 | No DOM and no Node APIs (`window`, `document`, `localStorage`, `console`, `process`, `fs`…) | `tsconfig.json`: `lib: ["ES2024"]`, `types: []`. They don't type-check here at all. |
 | No React, Astryx, StyleX, Tauri, zustand, React Query, `node:*`, and no `@ai-leash/desktop` or `@ai-leash/ui` | Biome `noRestrictedImports` (the `packages/core/**` override in the root `biome.jsonc`), and pnpm's strict `node_modules`: a package not in this `package.json` doesn't resolve |
-| Only declared runtime dependencies | `package.json` `dependencies` is just `fzf` (for `fuzzyMatch`); add one only if it is itself pure |
+| Only declared runtime dependencies | `package.json` `dependencies` is just `fzf` (for `fuzzyMatch`) and `emojibase-data` (the emoji list, for `emoji`); add one only if it is itself pure |
 | Consumers use the public entries | the `exports` map |
 | Runs under Node type stripping | `erasableSyntaxOnly`, `verbatimModuleSyntax`, `.ts` relative imports (Biome `useImportExtensions`) |
 

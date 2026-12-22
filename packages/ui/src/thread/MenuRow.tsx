@@ -15,7 +15,7 @@ const styles = stylex.create({
 });
 
 // One row's content, shared by the composer's menus and the "/help" banner
-// (the command palette's row): icon, label in primary text, muted secondary
+// (the command palette's row): icon (if any), label in primary text, muted secondary
 // text, then an optional end slot (a hint or `Kbd`). `isWrapping` lets the
 // secondary text wrap instead of truncating, for rows meant to be read (the
 // help list).
@@ -26,7 +26,7 @@ export default function MenuRow({
   end,
   isWrapping = false,
 }: {
-  icon: IconType;
+  icon?: IconType;
   label: ReactNode;
   detail?: ReactNode;
   end?: ReactNode;
@@ -34,7 +34,7 @@ export default function MenuRow({
 }) {
   return (
     <HStack gap={2} align={isWrapping ? "start" : "center"} width="100%">
-      <Icon icon={icon} size="sm" color="secondary" />
+      {icon && <Icon icon={icon} size="sm" color="secondary" />}
       <Text maxLines={1} xstyle={detail ? styles.label : styles.labelFill}>
         {label}
       </Text>

@@ -94,7 +94,8 @@ chevron. From the keyboard, focus the row (the chevron shows then too) and
 press **Right arrow** to unfold or **Left arrow** to fold.
 
 A project row's **⋯** menu (point at it, or right-click it) has **Mention in
-thread**, once its project thread exists, and **Remove project**. To remove a
+thread**, once its project thread exists and while its board isn't the one
+open, and **Remove project**. To remove a
 project, choose **Remove project**. After you confirm, the
 project is removed from AI Leash and its board and threads are
 deleted. The project's files on disk aren't touched; add the folder again
@@ -217,7 +218,7 @@ row alike, so the thread rows and metadata set their tone themselves
 (`threadTitle`, `rowLabel`, `muted`, `doneTitle` in `packages/ui/src/nav/tones.ts`). Each thread has a **⋯**
 menu that appears when you point at it (or right-click it), with **Mark as
 done**, **Mention in thread** (puts a mention of it into the message box you
-used last) and **Delete thread**. Titles use the whole row; while you
+used last; not on the thread you have open) and **Delete thread**. Titles use the whole row; while you
 point at a thread, its **⋯** appears after its timer, which stays whole and
 clear of the button; only the title gets shorter. **Settings** sits at the bottom of the
 nav panel, with **Done** pinned just above it. The **Projects** and **Threads**
