@@ -380,7 +380,8 @@ instead of the browser:
 
 The routing is one function, `routeLink` in `lib/markdownLinks.ts`
 (external, file, preview or outside), called by `MarkdownLinkProvider`
-(`features/links/`, at the app root) through `LinkOpenerContext`; a
+(`features/links/`, at the app root) as the `UiHost`'s `openLink`
+(`@ai-leash/ui/host`); a
 Markdown file's Preview sets the base folder with `LinkBaseContext`
 (`packages/ui/src/primitives/markdownContexts.ts`). `Markdown` keeps `file://` URLs, which
 react-markdown's default URL filter would blank.

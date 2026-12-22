@@ -11,6 +11,7 @@ import * as stylex from "@stylexjs/stylex";
 import { RotateCcw } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { defaultThemeSlug, themes } from "../astryx-themes";
+import { type UiHost, UiHostContext } from "../host/uiHost";
 
 const styles = stylex.create({
   screen: {
@@ -34,9 +35,6 @@ const styles = stylex.create({
 
 interface Props {
   children: ReactNode;
-  /** Called once per caught crash, to log it (the desktop app sends it to
-   * its crash log). */
-  onError?: (error: Error, info: ErrorInfo) => void;
 }
 
 interface State {
@@ -45,11 +43,15 @@ interface State {
 
 // A render-time crash anywhere in the tree would otherwise just white-screen
 // the whole app with nothing on screen to explain why. This catches it,
-// hands it to `onError` (the desktop app reports it to the same backend
-// crash log a panic writes to, see its `crashReporting.ts`/`crashlog.rs`),
-// and shows a fallback with a way to get back to a working state instead of
-// a blank window.
+// hands it to the host's `reportError` (the desktop app reports it to the
+// same backend crash log a panic writes to, see its
+// `crashReporting.ts`/`crashlog.rs`), and shows a fallback with a way to get
+// back to a working state instead of a blank window.
 export default class ErrorBoundary extends Component<Props, State> {
+  // A class reads context this way, not through `useUiHost`.
+  static contextType = UiHostContext;
+  declare context: UiHost | null;
+
   state: State = { error: null };
 
   static getDerivedStateFromError(error: Error): State {
@@ -57,7 +59,10 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    this.props.onError?.(error, info);
+    // The last line of defence doesn't throw for a missing provider (that
+    // would hide the crash it caught); it logs to the console instead.
+    if (this.context) this.context.reportError(error, info);
+    else console.error(error, info.componentStack);
   }
 
   render() {

@@ -24,8 +24,9 @@ export function installCrashReporting() {
   });
 }
 
-// `ErrorBoundary`'s `onError` (`main.tsx`): a render-time crash React itself
-// caught, as opposed to the two cases above.
+// The `UiHost`'s `reportError` (`app/uiHost.ts`), which `ErrorBoundary`
+// calls: a render-time crash React itself caught, as opposed to the two
+// cases above.
 export function reportReactError(error: Error, info: ErrorInfo) {
   report(
     "react_error_boundary",

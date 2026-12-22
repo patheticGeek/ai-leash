@@ -147,10 +147,24 @@
                   }
                 ]
               }
+            },
+            // What the platform does goes through the UiHost (src/host),
+            // whose static host is the one file that may touch it.
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "navigator": "Use the UiHost (useUiHost() from src/host): copyText for the clipboard (see packages/ui/AGENTS.md, \"UiHost\")."
+                }
+              }
             }
           }
         }
       }
+    },
+    {
+      "includes": ["packages/ui/src/host/**"],
+      "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
     },
     {
       "includes": [

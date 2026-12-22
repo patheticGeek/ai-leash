@@ -149,6 +149,14 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   gets a lint error for an Astryx or StyleX import. When a task moves a
   folder's views into `packages/ui`, it deletes that folder's line; don't
   add lines.
+- **What ui views need from the platform comes from the `UiHost`**
+  (`@ai-leash/ui/host`; `packages/ui/AGENTS.md`, "UiHost"): this app's
+  is `app/uiHost.ts` (opener, `convertFileSrc`, the crash log), mounted at
+  the root in `main.tsx`; `features/links/MarkdownLinkProvider.tsx`
+  refines its `openLink`/`openPath` with the active checkout and toasts. A
+  platform capability, the same on every surface, becomes a host port, not
+  a prop or a context of its own; what differs per surface (this thread,
+  this tab) stays a scoped context.
 
 <!-- ASTRYX:START -->
 Astryx v0.7.17 · 174 components

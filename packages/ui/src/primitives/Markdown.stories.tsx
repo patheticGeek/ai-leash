@@ -1,6 +1,9 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent } from "storybook/test";
+import { createStaticUiHost, UiHostProvider } from "../host";
 import Markdown from "./Markdown";
+import { LinkBaseContext } from "./markdownContexts";
 
 const content = `# Heading 1
 ## Heading 2
@@ -110,5 +113,44 @@ jobs:
   test: { runs-on: ubuntu-latest }
 \`\`\`
 `,
+  },
+};
+
+// What a click asks of the app goes through the `UiHost`: a link to the
+// host's `openLink` (with the surface's `LinkBaseContext` folder), which
+// here says it handled it, and a code block's Copy to its `copyText`.
+const openLink = fn((_href: string, _base: string | null) => true);
+const copyText = fn(async (_text: string) => {});
+const spyHost = createStaticUiHost({ openLink, copyText });
+
+export const UsesTheHost: Story = {
+  args: {
+    content: `See [the spec](spec.md).
+
+\`\`\`sh
+pnpm test
+\`\`\`
+`,
+  },
+  decorators: [
+    (Story) => (
+      <UiHostProvider host={spyHost}>
+        <LinkBaseContext.Provider value="/repo/docs">
+          <Story />
+        </LinkBaseContext.Provider>
+      </UiHostProvider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    openLink.mockClear();
+    copyText.mockClear();
+    // Keyboard first: Tab reaches the link, Enter follows it.
+    await userEvent.tab();
+    const link = canvas.getByRole("link", { name: "the spec" });
+    await expect(link).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(openLink).toHaveBeenCalledWith("spec.md", "/repo/docs");
+    await userEvent.click(canvas.getByRole("button", { name: "Copy" }));
+    await expect(copyText).toHaveBeenCalledWith("pnpm test");
   },
 };

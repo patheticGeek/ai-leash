@@ -1,4 +1,4 @@
-import { LinkOpenerContext } from "@ai-leash/ui/primitives";
+import { type UiHost, UiHostProvider, useUiHost } from "@ai-leash/ui/host";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Stack";
 import { useToast } from "@astryxdesign/core/Toast";
@@ -12,7 +12,9 @@ function nameOf(path: string): string {
   return path.split("/").pop() || path;
 }
 
-// Opens the local files rendered Markdown links to, app-wide: routed by
+// Opens the local files rendered Markdown links to, app-wide, as the
+// `UiHost`'s `openLink` (and `openPath`, so a failed open says so in a toast
+// here too), over the root host from `main.tsx`: routed by
 // `routeLink` against the thread's checkout (or the `LinkBaseContext` folder),
 // a file opens in the side panel like the file tree's, an `.html` file in
 // the preview tab. A file outside the checkout opens in the OS's default
@@ -21,6 +23,7 @@ function nameOf(path: string): string {
 // they open as before. Its own component, so the checkout it follows only
 // re-renders this, not the shell (`children` keep their elements).
 export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
+  const host = useUiHost();
   const checkoutPath = useActiveCheckoutPath();
   const threadId = useAppStore((s) => s.activeThreadId);
   const openFile = useAppStore((s) => s.openFile);
@@ -61,7 +64,16 @@ export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const open = (href: string, base: string | null): boolean => {
+  const openPath = (
+    path: string,
+    lines?: { startLine: number; endLine: number },
+  ) => {
+    openFile(path, nameOf(path), lines).catch((e) =>
+      showToast({ body: `Couldn't open ${path}: ${String(e)}` }),
+    );
+  };
+
+  const openLink = (href: string, base: string | null): boolean => {
     if (!checkoutPath) return false;
     const route = routeLink(href, {
       base: base ?? checkoutPath,
@@ -77,16 +89,17 @@ export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
         openPreviewTab({ path: route.path, threadId });
         return true;
       case "file":
-        openFile(route.path, nameOf(route.path), route.lines).catch((e) =>
-          showToast({ body: `Couldn't open ${route.path}: ${String(e)}` }),
-        );
+        openPath(route.path, route.lines);
         return true;
     }
   };
 
-  return (
-    <LinkOpenerContext.Provider value={open}>
-      {children}
-    </LinkOpenerContext.Provider>
-  );
+  const linkHost: UiHost = {
+    ...host,
+    openLink,
+    openPath: (path, line) =>
+      openPath(path, line ? { startLine: line, endLine: line } : undefined),
+  };
+
+  return <UiHostProvider host={linkHost}>{children}</UiHostProvider>;
 }
