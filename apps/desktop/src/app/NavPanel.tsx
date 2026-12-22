@@ -77,7 +77,7 @@ import {
 import { useOwnerUsage } from "@/data/usage";
 import { ownerSpendLines } from "@/features/thread/usageFigures";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
-import { STATUS_LABELS, useBoard } from "../data/board";
+import { STATUS_LABELS, useBoard, useBoardSummaries } from "../data/board";
 import { usePreference, useSetPreferences } from "../data/preferences";
 import { useProjectIcon, useProjectLastOpened } from "../data/projects";
 import { useRunningUnder } from "../data/runningUnder";
@@ -86,7 +86,12 @@ import {
   PRESS_REUSE_MS,
   prefetchThreadHistory,
 } from "../data/threadHistory";
-import { threadLabel, threadTitle, useThreads } from "../data/threads";
+import {
+  threadLabel,
+  threadTitle,
+  useThreadSummary,
+  useThreads,
+} from "../data/threads";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
@@ -536,38 +541,19 @@ function HoverCardTask({
   );
 }
 
-// What hovering a thread row shows: its whole title, where it runs, what it's
-// waiting for, and its task's status, size and priority when it's a task's
-// thread. One card
-// instead of a tooltip per part of the row.
-function ThreadHoverCard({
-  thread,
-  projectName,
-  workspace,
-  branchName,
-}: {
-  thread: ThreadSummary;
-  projectName: string;
-  workspace: string;
-  branchName: string | null;
-}) {
+// A hover card's line for what a thread is doing that the row's status
+// can't say: what still runs under it, or what it's waiting for from you.
+// Nothing when neither.
+function HoverCardActivity({ threadId }: { threadId: string }) {
   const awaitingApproval = useAppStore(
-    (s) => !!permissionForThread(s.pendingPermissions, thread.id),
+    (s) => !!permissionForThread(s.pendingPermissions, threadId),
   );
   const awaitingAnswer = useAppStore(
-    (s) => !!elicitationForThread(s.pendingElicitations, thread.id),
+    (s) => !!elicitationForThread(s.pendingElicitations, threadId),
   );
-  const runningUnder = useRunningUnder(thread.id);
-  // Read while the card is open: a small "Cost" title over the thread's own
-  // spend, its sub-agents' and its side threads', each unit apart; a line only
-  // once something was reported for it, the section only with one.
-  const spend = ownerSpendLines(useOwnerUsage(thread.id));
-  const hasSpend = !!(spend.thread || spend.subAgents || spend.sideThreads);
+  const runningUnder = useRunningUnder(threadId);
   return (
-    <VStack gap={3}>
-      <Text weight="medium" xstyle={styles.hoverCardText}>
-        {threadLabel(thread)}
-      </Text>
+    <>
       {runningUnder && (
         <HStack gap={1.5} vAlign="center">
           <Spinner size="sm" aria-label="Running" />
@@ -588,6 +574,70 @@ function ThreadHoverCard({
           </Text>
         </HStack>
       )}
+    </>
+  );
+}
+
+// A hover card's spend, read while the card is open: a small "Cost" title
+// over the thread's own spend (`threadLabel`), its sub-agents' and its side
+// threads', each unit apart; a line only once something was reported for it,
+// the section only with one.
+function HoverCardCost({
+  threadId,
+  threadLabel,
+}: {
+  threadId: string;
+  threadLabel: string;
+}) {
+  const spend = ownerSpendLines(useOwnerUsage(threadId));
+  if (!spend.thread && !spend.subAgents && !spend.sideThreads) return null;
+  return (
+    <VStack gap={1.5}>
+      <Text type="supporting" color="secondary" weight="medium">
+        Cost
+      </Text>
+      <MetadataList>
+        {spend.thread && (
+          <MetadataListItem label={threadLabel}>
+            <Text hasTabularNumbers>{spend.thread}</Text>
+          </MetadataListItem>
+        )}
+        {spend.subAgents && (
+          <MetadataListItem label="Sub-agents">
+            <Text hasTabularNumbers>{spend.subAgents}</Text>
+          </MetadataListItem>
+        )}
+        {spend.sideThreads && (
+          <MetadataListItem label="Side threads">
+            <Text hasTabularNumbers>{spend.sideThreads}</Text>
+          </MetadataListItem>
+        )}
+      </MetadataList>
+    </VStack>
+  );
+}
+
+// What hovering a thread row shows: its whole title, where it runs, what it's
+// waiting for, and its task's status, size and priority when it's a task's
+// thread. One card
+// instead of a tooltip per part of the row.
+function ThreadHoverCard({
+  thread,
+  projectName,
+  workspace,
+  branchName,
+}: {
+  thread: ThreadSummary;
+  projectName: string;
+  workspace: string;
+  branchName: string | null;
+}) {
+  return (
+    <VStack gap={3}>
+      <Text weight="medium" xstyle={styles.hoverCardText}>
+        {threadLabel(thread)}
+      </Text>
+      <HoverCardActivity threadId={thread.id} />
       <MetadataList>
         <MetadataListItem label="Project">
           <Text xstyle={styles.hoverCardText}>{projectName}</Text>
@@ -606,30 +656,7 @@ function ThreadHoverCard({
           </MetadataListItem>
         )}
       </MetadataList>
-      {hasSpend && (
-        <VStack gap={1.5}>
-          <Text type="supporting" color="secondary" weight="medium">
-            Cost
-          </Text>
-          <MetadataList>
-            {spend.thread && (
-              <MetadataListItem label="Thread">
-                <Text hasTabularNumbers>{spend.thread}</Text>
-              </MetadataListItem>
-            )}
-            {spend.subAgents && (
-              <MetadataListItem label="Sub-agents">
-                <Text hasTabularNumbers>{spend.subAgents}</Text>
-              </MetadataListItem>
-            )}
-            {spend.sideThreads && (
-              <MetadataListItem label="Side threads">
-                <Text hasTabularNumbers>{spend.sideThreads}</Text>
-              </MetadataListItem>
-            )}
-          </MetadataList>
-        </VStack>
-      )}
+      <HoverCardCost threadId={thread.id} threadLabel="Thread" />
       {thread.taskId && thread.projectRoot && (
         <HoverCardTask
           projectRoot={thread.projectRoot}
@@ -974,16 +1001,74 @@ function BoardRow({
   );
 }
 
-// What pointing at a project's row shows: its name and full path.
-function ProjectHoverCard({ project }: { project: RecentProject }) {
+// What pointing at a project's row shows, like a thread row's card: the
+// project's name, what its project thread is doing or waiting for
+// (`boardThreadId`, once it exists), its folder and branch, how many open
+// threads it has, its board's tasks by column (Done left out), when the
+// project thread last replied and what that thread spent. Only mounted while
+// the card is open, so none of it is read before.
+function ProjectHoverCard({
+  project,
+  boardThreadId,
+}: {
+  project: RecentProject;
+  boardThreadId: string | undefined;
+}) {
+  const boardThread = useThreadSummary(boardThreadId);
+  const branchName = useCurrentGitBranch(project.path);
+  const openThreads = useThreads().filter(
+    (t) => t.projectRoot === project.path && !t.done && t.role !== "project",
+  ).length;
+  const board = useBoardSummaries().find((b) => b.projectRoot === project.path);
+  const tasks = board
+    ? (
+        [
+          [board.inProgress, "in progress"],
+          [board.review, "in review"],
+          [board.todo, "todo"],
+          [board.backlog, "in backlog"],
+        ] as const
+      )
+        .filter(([n]) => n > 0)
+        .map(([n, label]) => `${n} ${label}`)
+        .join(" · ")
+    : "";
   return (
-    <VStack gap={1}>
+    <VStack gap={3}>
       <Text weight="medium" xstyle={styles.hoverCardText}>
         {project.name}
       </Text>
-      <Text type="supporting" color="secondary" xstyle={styles.hoverCardText}>
-        {project.path}
-      </Text>
+      {boardThread && <HoverCardActivity threadId={boardThread.id} />}
+      <MetadataList>
+        <MetadataListItem label="Folder">
+          <Text xstyle={styles.hoverCardText}>{project.path}</Text>
+        </MetadataListItem>
+        {branchName && (
+          <MetadataListItem label="Branch">
+            <Text xstyle={styles.hoverCardText}>{branchName}</Text>
+          </MetadataListItem>
+        )}
+        <MetadataListItem label="Threads">
+          <Text hasTabularNumbers>
+            {openThreads === 0 ? "None open" : `${openThreads} open`}
+          </Text>
+        </MetadataListItem>
+        {tasks && (
+          <MetadataListItem label="Tasks">
+            <Text hasTabularNumbers xstyle={styles.hoverCardText}>
+              {tasks}
+            </Text>
+          </MetadataListItem>
+        )}
+        {boardThread?.lastReplyAt != null && (
+          <MetadataListItem label="Last reply">
+            <Text>{formatDateTime(boardThread.lastReplyAt * 1000)}</Text>
+          </MetadataListItem>
+        )}
+      </MetadataList>
+      {boardThread && (
+        <HoverCardCost threadId={boardThread.id} threadLabel="Project thread" />
+      )}
     </VStack>
   );
 }
@@ -1111,7 +1196,9 @@ function ProjectGroup({
     );
   return (
     <HoverCard
-      content={<ProjectHoverCard project={project} />}
+      content={
+        <ProjectHoverCard project={project} boardThreadId={boardThreadId} />
+      }
       isOpen={isCardOpen}
       placement="end"
       alignment="start"
@@ -1841,7 +1928,12 @@ export default function NavPanel({
                   <RevealRow
                     key={p.path}
                     menuLabel="Project options"
-                    hoverCard={<ProjectHoverCard project={p} />}
+                    hoverCard={
+                      <ProjectHoverCard
+                        project={p}
+                        boardThreadId={boardThread?.id}
+                      />
+                    }
                     items={[
                       ...(boardThread
                         ? [

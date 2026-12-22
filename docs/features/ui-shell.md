@@ -80,8 +80,13 @@ the board. Under it are the project's threads, most recent first. Each is one li
   colours**), project, worktree (or project checkout) and branch, what it's
   waiting for if anything, and — for a task's thread — the task's status,
   size and priority. Pointing at a project's row (grouped or in the flat
-  list) shows its name and full path the same way; pointing at its threads
-  shows theirs instead.
+  list) shows a card for the project the same way: its name, what its
+  project thread is doing or waiting for, its folder and current branch,
+  how many open threads it has, its board's tasks by column (**2 in progress
+  · 1 in review · 4 todo**; Done left out), when the project thread last
+  replied, and the project thread's **Cost** (its own, its sub-agents' and
+  its side threads', as on a thread's card). Pointing at its threads shows
+  theirs instead.
 
 To fold or unfold a group, point at the project's row: its folder icon turns
 into a chevron (pointing right while folded, down while open); click the
