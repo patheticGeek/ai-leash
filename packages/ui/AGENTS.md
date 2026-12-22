@@ -33,7 +33,9 @@ src/primitives/   the hand-written pieces Astryx has no component for, each
                   htmlPreviewDocument), UiBlock (+ uiBlockContext), Chart,
                   MetaText, MeterBar, ProgressRing, ImageView, PdfView
                   (+ pdfjs), MediaBar (+ zoom), json-viewer, Logo,
-                  ErrorBoundary, useCopyToClipboard. index.ts is the
+                  ErrorBoundary, useCopyToClipboard, and the list
+                  primitives: RowList, TreeRows, useBoardGridFocus,
+                  useRowList, RowFrame (+ rowActions). index.ts is the
                   barrel
 src/host/         the UiHost context (decision 3 of the plan, "UiHost"
                   below): uiHost.ts (the interface, useUiHost,
@@ -125,6 +127,13 @@ These are the desktop app's rules, and they apply here in full:
 - **`CodeBlock` comes from here**, never `@astryxdesign/core/CodeBlock`
   (a lint rule enforces it; `CodeBlock.tsx` and `codeHighlight.ts` are the
   two files allowed to).
+- **Every list is built from `RowList`, `TreeRows` or the board grid
+  (`useBoardGridFocus`)**, or for rows that aren't a `SideNavItem`, from
+  `useRowList` + `RowFrame`, which those three are made of. Never a list of
+  your own with buttons in the tab order: a list is one tab stop, a row's ⋯
+  and inline buttons are `tabIndex={-1}`, and a row takes one `actions`
+  list, so every inline action is also in its menu. The keys and rules are
+  `docs/design-guide.md`, "Lists and keyboard" (the plan's decision 6).
 - **Every exported view has a story** (`*.stories.tsx` next to it) with
   fixture data, and **a play function**: keyboard first (Tab, arrows,
   Enter, Space, Esc, per the plan's decision 6), then what it shows. Play
