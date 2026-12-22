@@ -1,9 +1,5 @@
-import type {
-  PersistedMessage,
-  PlanEvent,
-  PlanItem,
-} from "@ai-leash/core/types";
 import { describe, expect, it } from "vitest";
+import type { PersistedMessage, PlanEvent, PlanItem } from "../types/index.ts";
 import {
   applyPlanEvent,
   isPlanTabRequest,
@@ -13,7 +9,7 @@ import {
   showsTodoList,
   todoProgress,
   todoSummary,
-} from "./threadPlans";
+} from "./threadPlans.ts";
 
 const items = (...statuses: PlanItem["status"][]): PlanItem[] =>
   statuses.map((status, i) => ({ content: `Step ${i + 1}`, status }));

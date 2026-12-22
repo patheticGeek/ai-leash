@@ -215,7 +215,13 @@ export function appendStatus(prev: Entry[], payload: string): Entry[] {
   return [...finishThinking(prev), { kind: "status", content: payload }];
 }
 
-export function appendChunk(prev: Entry[], payload: string): Entry[] {
+// `time` stamps a new reply entry: now, unless a replay (`applyThreadEvent`
+// in a demo) says when.
+export function appendChunk(
+  prev: Entry[],
+  payload: string,
+  time: number = Date.now(),
+): Entry[] {
   const withFinishedThinking = finishThinking(prev);
   const last = withFinishedThinking[withFinishedThinking.length - 1];
   if (
@@ -231,7 +237,7 @@ export function appendChunk(prev: Entry[], payload: string): Entry[] {
   }
   return [
     ...withFinishedThinking,
-    { kind: "text", role: "assistant", content: payload, time: Date.now() },
+    { kind: "text", role: "assistant", content: payload, time },
   ];
 }
 
@@ -240,6 +246,7 @@ export function appendChunk(prev: Entry[], payload: string): Entry[] {
 export function appendAttachment(
   prev: Entry[],
   attachment: Attachment,
+  time: number = Date.now(),
 ): Entry[] {
   const withFinishedThinking = finishThinking(prev);
   const last = withFinishedThinking[withFinishedThinking.length - 1];
@@ -260,7 +267,7 @@ export function appendAttachment(
       kind: "text",
       role: "assistant",
       content: "",
-      time: Date.now(),
+      time,
       attachments: [attachment],
     },
   ];

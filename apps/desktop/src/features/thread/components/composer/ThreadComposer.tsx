@@ -5,6 +5,7 @@ import {
   localCommandsFor,
   rememberMention,
 } from "@ai-leash/core/text";
+import { showsTodoList } from "@ai-leash/core/transcript";
 import type { AcpCommandInfo, Attachment } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import {
@@ -21,7 +22,6 @@ import { usePreference } from "@/data/preferences";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import { usePresence } from "@/hooks/usePresence";
 import { formatShortcut } from "@/lib/shortcuts";
-import { showsTodoList } from "@/lib/threadPlans";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import { api } from "../../../../lib/tauriApi";
 import { reviewCommentsFor, useAppStore } from "../../../../store";

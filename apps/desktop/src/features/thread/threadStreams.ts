@@ -1,37 +1,26 @@
-import { pickedMentionsIn, pickedThreadsIn } from "@ai-leash/core/text";
 import {
-  appendAttachment,
-  appendChunk,
-  appendCompaction,
-  appendStatus,
-  appendThinking,
-  appendToolCall,
-  appendTurnStart,
-  applyPlan,
-  applyToolOutput,
-  applyToolResult,
-  attachTurnReport,
-  breakMessage,
+  addSubAgentThread,
+  applyEntriesEvent,
+  applySubAgentEvent,
+  changesEntries,
+  EMPTY_THREAD_STATE,
   type EntriesUpdate,
-  type Entry,
   messagesToEntries,
+  NO_PLANS,
   type PanelEntry,
-  updateToolCall,
+  plansFromMessages,
+  SUB_AGENT_EVENT_TYPES,
+  type SubAgentEvent,
+  type SubAgentStartPayload,
+  subAgentPromptEntry,
+  THREAD_EVENT_TYPES,
+  type ThreadEvent,
+  type ThreadState,
+  type ThreadUsage,
+  threadStateChanges,
+  threadUsage,
 } from "@ai-leash/core/transcript";
-import type {
-  Attachment,
-  CompactionEvent,
-  ContextUsagePayload,
-  FollowNotice,
-  PersistedMessage,
-  PlanEvent,
-  RateLimitResume,
-  ToolCallEvent,
-  ToolCallUpdateEvent,
-  ToolOutputEvent,
-  ToolResultEvent,
-  TurnReport,
-} from "@ai-leash/core/types";
+import type { PersistedMessage, RateLimitResume } from "@ai-leash/core/types";
 import { listen } from "@tauri-apps/api/event";
 import { qk } from "../../data/keys";
 import {
@@ -43,12 +32,6 @@ import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
 import type { GeneratingState } from "../../lib/generatingQuery";
 import { queryClient } from "../../lib/queryClient";
 import { api } from "../../lib/tauriApi";
-import {
-  applyPlanEvent,
-  NO_PLANS,
-  plansFromMessages,
-  type ThreadPlans,
-} from "../../lib/threadPlans";
 import { useAppStore } from "../../store";
 
 // Each open thread's live state — its transcript and everything else the
@@ -68,69 +51,36 @@ import { useAppStore } from "../../store";
 // tab closes, or the primary thread switches thread — its listeners go
 // and its state is dropped; opening it again reloads it from disk.
 
-export interface ContextUsage {
-  prompt: number;
-  completion: number;
-  contextLength?: number;
-}
+export type ContextUsage = ThreadUsage;
 
 // A pending usage limit (`thread://{id}/rate_limit`), whichever agent hit
 // it. The backend records it from the prompt's error and owns the
 // auto-resume timer, so it survives tab switches and app restarts.
 export type RateLimitState = RateLimitResume;
 
-export interface ThreadStreamState {
-  entries: PanelEntry[];
+// What the `thread://{id}/...` events drive (`ThreadState`, applied by
+// `@ai-leash/core/transcript`'s `threadEvents.ts`, which documents each
+// field), plus whether the saved transcript has loaded. `error` also takes
+// whatever `ThreadView` reports (a failed send, `/clear`, …), kept here so
+// one that arrives while the thread is hidden is still there when it's shown;
+// `acpRestoreFailed` is cleared by `ThreadView.tsx` right before it retries
+// the connection (see `Backend::warm`); `useThread` adopts `agentMode` as
+// this thread's pick; `useTurnDurations` freezes a reply's "Worked for" at
+// `turnEndedAt`, not at whenever a thread that was hidden when it ended gets
+// shown again.
+export interface ThreadStreamState extends ThreadState {
   // Until this is true an empty `entries` means "not loaded yet", not "no
   // messages" — `ThreadEntryList` holds off on its empty state until then.
   historyLoaded: boolean;
   // Why the saved transcript couldn't be read, if it couldn't; the
   // transcript shows it with a Try again (`reloadThreadHistory`).
   historyError: string | null;
-  usage: ContextUsage | null;
-  systemPrompt: string | null;
-  // The error banner: a turn's `thread://{id}/error`, or whatever `ThreadView`
-  // reports (a failed send, `/clear`, …). Kept here so one that arrives
-  // while the thread is hidden is still there when it's shown.
-  error: string | null;
-  // Set when this ACP agent couldn't resume its previous session (its own
-  // session store expired or was cleared) — distinct from `error` since this
-  // one offers a "start new" action rather than just reporting failure.
-  // Cleared by `ThreadView.tsx` right before it retries the connection (see
-  // `Backend::warm`).
-  acpRestoreFailed: string | null;
-  // True when the connected ACP agent has no way to pick up this
-  // thread's prior history — it doesn't advertise `loadSession`, or
-  // has never handled this thread before. The backend emits this on
-  // every connect, true or false, so it self-corrects on a reconnect.
-  acpHistoryTruncated: boolean;
-  rateLimit: RateLimitState | null;
-  // The mode the agent last switched itself to (`thread://{id}/agent_mode`),
-  // a new object per event so the same mode twice still counts —
-  // `useThread` adopts it as this thread's pick.
-  agentMode: { mode: string } | null;
-  // When the latest turn ended (`done`/`error`) — `useTurnDurations` freezes
-  // a reply's "Worked for" at this, not at whenever a thread that was hidden
-  // when it ended gets shown again.
-  turnEndedAt: number | null;
-  // The agent's current to-do list and plan-mode proposal
-  // (`lib/threadPlans.ts`): what the pinned to-do list and the Plan tab show.
-  plans: ThreadPlans;
 }
 
 const EMPTY_STATE: ThreadStreamState = {
-  entries: [],
+  ...EMPTY_THREAD_STATE,
   historyLoaded: false,
   historyError: null,
-  usage: null,
-  systemPrompt: null,
-  error: null,
-  acpRestoreFailed: null,
-  acpHistoryTruncated: false,
-  rateLimit: null,
-  agentMode: null,
-  turnEndedAt: null,
-  plans: NO_PLANS,
 };
 
 // What a thread with no id yet (a still-unsent new thread) reads.
@@ -138,16 +88,6 @@ export const NEW_THREAD_STATE: ThreadStreamState = {
   ...EMPTY_STATE,
   historyLoaded: true,
 };
-
-interface SubAgentStartPayload {
-  callId: string | null;
-  subThreadId: string;
-  description: string;
-  prompt: string;
-  model: string;
-  // Its effort level.
-  effort: string | null;
-}
 
 interface ThreadStream {
   id: string;
@@ -372,30 +312,6 @@ function loadHistory(stream: ThreadStream) {
     });
 }
 
-function addSubAgentThread(
-  prev: PanelEntry[],
-  callId: string,
-  subThreadId: string,
-  description: string,
-  firstEntries: Entry[],
-): PanelEntry[] {
-  return prev.map((entry) =>
-    entry.kind === "tool" &&
-    entry.callId === callId &&
-    // Idempotent: a raced duplicate event mustn't nest this sub-agent's
-    // thread twice under the tool call.
-    !entry.subAgents?.some((t) => t.subThreadId === subThreadId)
-      ? {
-          ...entry,
-          subAgents: [
-            ...(entry.subAgents ?? []),
-            { subThreadId, description, entries: firstEntries },
-          ],
-        }
-      : entry,
-  );
-}
-
 function startStream(stream: ThreadStream) {
   const id = stream.id;
   let stopped = false;
@@ -442,205 +358,86 @@ function startStream(stream: ThreadStream) {
     })
     .catch(() => {});
 
-  const on = <P>(event: string, handler: (payload: P) => void) =>
-    unlistens.push(
-      listen<P>(`thread://${id}/${event}`, (e) => handler(e.payload)),
-    );
-
-  on<string | null>("system_prompt", (systemPrompt) => set({ systemPrompt }));
-  // The `threadEntries.ts` helpers below only know the shared `Entry` union,
-  // not a live tool entry's `subAgents` — but they copy entries they change
-  // with a spread, so the field survives. The casts are safe on that
-  // basis.
-  on<string>("thinking", (p) =>
-    update((prev) => appendThinking(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<string>("chunk", (p) =>
-    update((prev) => appendChunk(prev as Entry[], p) as PanelEntry[]),
-  );
-  // The agent started a new message (a new ACP `messageId`) or sent a
-  // status line mid-tool-call — see `acp/mapping.rs`.
-  on<null>("message_break", () =>
-    update((prev) => breakMessage(prev as Entry[]) as PanelEntry[]),
-  );
-  on<string>("status", (p) =>
-    update((prev) => appendStatus(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<CompactionEvent>("compaction", (p) =>
-    update(
-      (prev) =>
-        appendCompaction(prev as Entry[], p, Date.now()) as PanelEntry[],
-    ),
-  );
-  on<null>("turn_start", () =>
-    update(
-      (prev) => appendTurnStart(prev as Entry[], Date.now()) as PanelEntry[],
-    ),
-  );
-  on<Attachment>("attachment", (p) =>
-    update((prev) => appendAttachment(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<ToolCallEvent>("tool_call", (p) =>
-    update((prev) => appendToolCall(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<ToolResultEvent>("tool_result", (p) =>
-    update((prev) => applyToolResult(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<ToolCallUpdateEvent>("tool_call_update", (p) =>
-    update((prev) => updateToolCall(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<ToolOutputEvent>("tool_output", (p) =>
-    update((prev) => applyToolOutput(prev as Entry[], p) as PanelEntry[]),
-  );
-  on<PlanEvent>("plan", (p) => {
-    update((prev) => applyPlan(prev as Entry[], p) as PanelEntry[]);
-    set({ plans: applyPlanEvent(stream.state.plans, p) });
-  });
-
   // Context usage: Rust keeps each thread's latest figure for the
   // app's lifetime (`thread::usage`), so seed from it — the thread may have
   // reported usage while it was closed — then follow the live event. `null`
   // means the backend dropped it (cleared/deleted). A live event that lands
   // before the seed resolves is newer, so the seed yields.
   let usageHeard = false;
-  const toUsage = (u: ContextUsagePayload | null): ContextUsage | null =>
-    u
-      ? {
-          prompt: u.promptTokens,
-          completion: u.completionTokens,
-          contextLength: u.contextLength,
-        }
-      : null;
-  on<ContextUsagePayload | null>("usage", (u) => {
-    usageHeard = true;
-    set({ usage: toUsage(u) });
-  });
   api
     .getContextUsage(id)
     .then((u) => {
-      if (!usageHeard && u) set({ usage: toUsage(u) });
+      if (!usageHeard && u) set({ usage: threadUsage(u) });
     })
     .catch(() => {});
-  // A finished turn's figures (cost, denials, compactions), shown in its
-  // footer — kept on the entry that opened the turn.
-  on<TurnReport>("turn_report", (p) =>
-    update((prev) => attachTurnReport(prev as Entry[], p) as PanelEntry[]),
-  );
 
-  // Whether a turn is in flight isn't tracked here — `ThreadView` derives
-  // `sending` from the backend-driven `generating` state. `done` only marks
-  // when the turn ended, and resyncs a transcript opened mid-turn: the
-  // backend has saved the whole turn by then, so the saved copy replaces
-  // whatever the live stream missed before it was listened to.
-  on("done", () => {
-    set({ turnEndedAt: Date.now() });
-    if (!resyncOnDone) return;
-    resyncOnDone = false;
-    api
-      .loadThreadHistory(id)
-      .then((messages) => {
-        const saved = fromHistory(messages);
-        if (saved.entries.length > 0) {
-          update(() => saved.entries);
-          set({ plans: saved.plans });
+  // Every event goes through `@ai-leash/core/transcript`'s `threadEvents.ts`:
+  // its change to `entries` through the batch, in order, and the rest of
+  // the state at once. What's left here is what reaches outside this
+  // thread's state: the store (a title, a sub-agent's thread) and the
+  // backend (re-reading the transcript).
+  const handle = (event: ThreadEvent) => {
+    if (stopped) return;
+    switch (event.type) {
+      case "usage":
+        usageHeard = true;
+        break;
+      // A title the agent itself picked (ACP `session_info_update`).
+      case "title":
+        if (event.payload !== null) {
+          useAppStore.getState().setThreadTitle(id, event.payload);
         }
-      })
-      .catch(() => {});
-  });
-  on<string>("error", (error) => set({ error, turnEndedAt: Date.now() }));
-  on<RateLimitState | null>("rate_limit", (rateLimit) => set({ rateLimit }));
-  // A prompt the backend sent on the user's behalf — the rate-limit
-  // auto-resume (just its text) or a queued message (`thread/queue.rs`, with
-  // its files). Typed messages are added optimistically by `ThreadView`.
-  on<string | { content: string; attachments: Attachment[] }>(
-    "user_message",
-    (p) => {
-      const { content, attachments = [] } =
-        typeof p === "string" ? { content: p, attachments: [] } : p;
-      update((prev) => [
-        ...prev,
-        {
-          kind: "text",
-          role: "user",
-          content,
-          time: Date.now(),
-          mentions: pickedMentionsIn(content),
-          threads: pickedThreadsIn(content),
-          ...(attachments.length > 0 ? { attachments } : {}),
-        },
-      ]);
-    },
-  );
-  // Another thread's message to this one (`board::messaging`): a turn
-  // answering it follows on its own.
-  on<{ from: string; content: string }>("agent_message", (p) =>
-    update((prev) => [
-      ...prev,
-      {
-        kind: "text",
-        role: "user",
-        content: p.content,
-        time: Date.now(),
-        from: p.from,
-      },
-    ]),
-  );
-  // A note another thread left without starting a turn here.
-  on<{ from: string; content: string; notice: FollowNotice | null }>(
-    "board_note",
-    (p) =>
-      update((prev) => [
-        ...prev,
-        {
-          kind: "note",
-          from: p.from,
-          content: p.content,
-          time: Date.now(),
-          ...(p.notice ? { notice: p.notice } : {}),
-        },
-      ]),
-  );
-  on<string>("acp_session_restore_failed", (acpRestoreFailed) =>
-    set({ acpRestoreFailed }),
-  );
-  on<boolean>("acp_history_truncated", (acpHistoryTruncated) =>
-    set({ acpHistoryTruncated }),
-  );
-  // A title the agent itself picked (ACP `session_info_update`).
-  on<string | null>("title", (title) => {
-    if (!stopped && title !== null) {
-      useAppStore.getState().setThreadTitle(id, title);
+        return;
+      case "sub_agent_start":
+        followSubAgent(event.payload);
+        return;
     }
-  });
-  // The agent changed its own mode (e.g. left plan mode once a plan was
-  // approved). Rust only sends this for the agent's own changes, never as an
-  // echo of a pick made here.
-  on<string>("agent_mode", (mode) => set({ agentMode: { mode } }));
+    if (changesEntries(event.type)) {
+      update((prev) => applyEntriesEvent(prev, event, Date.now()));
+    }
+    const changes = threadStateChanges(stream.state, event, Date.now());
+    if (changes) set(changes);
+    // Whether a turn is in flight isn't tracked here — `ThreadView` derives
+    // `sending` from the backend-driven `generating` state. `done` only
+    // marks when the turn ended (above), and resyncs a transcript opened
+    // mid-turn: the backend has saved the whole turn by then, so the saved
+    // copy replaces whatever the live stream missed before it was listened
+    // to.
+    if (event.type === "done" && resyncOnDone) {
+      resyncOnDone = false;
+      api
+        .loadThreadHistory(id)
+        .then((messages) => {
+          const saved = fromHistory(messages);
+          if (saved.entries.length > 0) {
+            update(() => saved.entries);
+            set({ plans: saved.plans });
+          }
+        })
+        .catch(() => {});
+    }
+  };
+  for (const type of THREAD_EVENT_TYPES) {
+    unlistens.push(
+      listen<unknown>(`thread://${id}/${type}`, (e) =>
+        handle({ type, payload: e.payload } as ThreadEvent),
+      ),
+    );
+  }
 
   // A `spawn_sub_agent` tool call spawns an isolated sub-agent with its own
   // thread://{subThreadId}/... event stream, one per concurrently spawned
   // sub-agent job (a single `spawn_sub_agent` call can request several). Each is
   // followed from here, into the store's `subAgentThreads`.
-  on<SubAgentStartPayload>("sub_agent_start", (p) => {
-    if (stopped) return;
-    const { subThreadId, description, prompt } = p;
-    const callId = String(p.callId);
+  function followSubAgent(p: SubAgentStartPayload) {
+    const { subThreadId } = p;
     const { setSubAgentEntries } = useAppStore.getState();
 
-    // The backend persists the prompt as the sub-agent's first user message
-    // before it streams anything, but never emits it — seed it here so the
-    // live thread matches what a reload from disk shows. Also marks the
-    // thread as populated, so `SubAgentThreadTab` doesn't fetch from disk and
-    // clobber the live entries.
-    const promptEntry: Entry = {
-      kind: "text",
-      role: "user",
-      content: prompt,
-      time: Date.now(),
-    };
-    update((prev) =>
-      addSubAgentThread(prev, callId, subThreadId, description, [promptEntry]),
-    );
+    // The prompt, seeded both under the tool call and in the store. Also
+    // marks the thread as populated, so `SubAgentThreadTab` doesn't fetch
+    // from disk and clobber the live entries.
+    const promptEntry = subAgentPromptEntry(p, Date.now());
+    update((prev) => addSubAgentThread(prev, p, [promptEntry]));
     setSubAgentEntries(subThreadId, () => [promptEntry]);
     // Its status (running → done/error) isn't tracked here: the Sub-agents
     // list is a query (`useSubAgents`) refreshed by the global
@@ -652,29 +449,18 @@ function startStream(stream: ThreadStream) {
     // `entries`: the thread's row under the tool call (`SubAgentThreads`)
     // reads it from there, so a sub-agent's chunks don't re-render the
     // parent's whole transcript.
-    const follow = <P>(
-      event: string,
-      apply: (prev: Entry[], payload: P) => Entry[],
-    ) =>
+    for (const type of SUB_AGENT_EVENT_TYPES) {
       unlistens.push(
-        listen<P>(`thread://${subThreadId}/${event}`, (ev) => {
+        listen<unknown>(`thread://${subThreadId}/${type}`, (ev) => {
           if (stopped) return;
-          setSubAgentEntries(subThreadId, (prev) => apply(prev, ev.payload));
+          const event = { type, payload: ev.payload } as SubAgentEvent;
+          setSubAgentEntries(subThreadId, (prev) =>
+            applySubAgentEvent(prev, event, Date.now()),
+          );
         }),
       );
-    follow<string>("thinking", appendThinking);
-    follow<string>("chunk", appendChunk);
-    follow<ToolCallEvent>("tool_call", appendToolCall);
-    follow<ToolResultEvent>("tool_result", applyToolResult);
-    follow<ToolCallUpdateEvent>("tool_call_update", updateToolCall);
-    follow<ToolOutputEvent>("tool_output", applyToolOutput);
-    follow<PlanEvent>("plan", applyPlan);
-    follow<string>("status", appendStatus);
-    follow<CompactionEvent>("compaction", (prev, p) =>
-      appendCompaction(prev, p, Date.now()),
-    );
-    follow<null>("message_break", breakMessage);
-  });
+    }
+  }
 
   // Only the top-level listeners above — the per-sub-agent ones are added
   // later, from inside `sub_agent_start`.

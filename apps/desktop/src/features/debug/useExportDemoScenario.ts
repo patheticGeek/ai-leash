@@ -1,0 +1,85 @@
+import {
+  type DemoThreadMeta,
+  scenarioFromMessages,
+  scrubScenario,
+} from "@ai-leash/core/demo";
+import type { ThreadSummary } from "@ai-leash/core/types";
+import { useToast } from "@astryxdesign/core/Toast";
+import { homeDir } from "@tauri-apps/api/path";
+import { save } from "@tauri-apps/plugin-dialog";
+import { useCallback } from "react";
+import { useBackends } from "../../data/backends";
+import { usePreference } from "../../data/preferences";
+import { api } from "../../lib/tauriApi";
+
+export type ExportDemoScenario = (
+  thread: ThreadSummary,
+  options: { scrub: boolean },
+) => void;
+
+function lastPart(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+function fileName(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+  return `${slug || "thread"}.scenario.json`;
+}
+
+// Debug mode's "Export as demo scenario" (`docs/features/debug-mode.md`): a
+// thread's saved messages as a `DemoScenario` (`scenarioFromMessages` in
+// `@ai-leash/core/demo`, which documents how the times are made up),
+// written where the user picks with a native Save dialog. `scrub` makes
+// the home folder `/home/you` and the username `you`, and cuts paths
+// outside the thread's checkout down to their last part
+// (`scrubScenario`). Null while debug mode is off: the menu item isn't
+// there then.
+export function useExportDemoScenario(): ExportDemoScenario | null {
+  const enabled = usePreference("debugModeEnabled");
+  const backends = useBackends();
+  const showToast = useToast();
+  const exportScenario = useCallback<ExportDemoScenario>(
+    (thread, { scrub }) => {
+      const run = async () => {
+        const title = thread.title ?? "Untitled thread";
+        const path = await save({
+          defaultPath: fileName(title),
+          filters: [{ name: "Demo scenario", extensions: ["json"] }],
+        });
+        if (!path) return;
+        const backend = backends.find((b) => b.id === thread.backend);
+        const meta: DemoThreadMeta = {
+          id: thread.id,
+          title,
+          ...(thread.projectRoot
+            ? { project: lastPart(thread.projectRoot) }
+            : {}),
+          ...(backend ? { agent: backend.label } : {}),
+          ...(thread.model ? { model: thread.model } : {}),
+        };
+        const messages = await api.loadThreadHistory(thread.id);
+        let scenario = scenarioFromMessages(messages, meta);
+        if (scrub) {
+          scenario = scrubScenario(scenario, {
+            home: await homeDir(),
+            projectRoot: thread.worktreePath ?? thread.projectRoot,
+          });
+        }
+        await api.saveTextFileAs(
+          path,
+          `${JSON.stringify(scenario, null, 2)}\n`,
+        );
+        showToast({ body: `Saved ${path}` });
+      };
+      run().catch((e: unknown) =>
+        showToast({ type: "error", body: `Couldn't export: ${String(e)}` }),
+      );
+    },
+    [backends, showToast],
+  );
+  return enabled ? exportScenario : null;
+}

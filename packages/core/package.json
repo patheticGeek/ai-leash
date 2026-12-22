@@ -20,6 +20,10 @@
       "types": "./src/text/index.ts",
       "default": "./src/text/index.ts"
     },
+    "./demo": {
+      "types": "./src/demo/index.ts",
+      "default": "./src/demo/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

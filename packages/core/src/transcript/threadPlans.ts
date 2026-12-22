@@ -1,8 +1,8 @@
 // A thread's current plans, apart from its transcript: the to-do list pinned
-// above the message box (`TodoDrawer`) and the plan-mode proposal its Plan
-// tab shows (`PlanTab`). The transcript keeps a row per plan per turn
-// (`applyPlan` in `threadEntries.ts`), but a removal there only takes away
-// this turn's row; these are what the agent has now. Fed by
+// above the message box (the desktop app's `TodoDrawer`) and the plan-mode
+// proposal its Plan tab shows (`PlanTab`). The transcript keeps a row per
+// plan per turn (`applyPlan` in `threadEntries.ts`), but a removal there only
+// takes away this turn's row; these are what the agent has now. Fed by
 // `thread://{id}/plan` (`applyPlanEvent`) and rebuilt from a saved transcript
 // (`plansFromMessages`), whose `plan` rows include the removals.
 //
@@ -11,11 +11,11 @@
 
 import type {
   PermissionRequest,
-  PersistedMessage,
   PlanApproval,
   PlanEvent,
   PlanItem,
-} from "@ai-leash/core/types";
+} from "../types/generated/threadEvents.ts";
+import type { PersistedMessage } from "../types/threads.ts";
 
 export interface TodoList {
   planId: string;

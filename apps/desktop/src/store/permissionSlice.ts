@@ -1,3 +1,4 @@
+import { isPlanTabRequest } from "@ai-leash/core/transcript";
 import type {
   PermissionLevel,
   PermissionRequestPayload,
@@ -6,7 +7,6 @@ import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
-import { isPlanTabRequest } from "../lib/threadPlans";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import { isOpenSideThread, type TabState } from "./panelSlice";
