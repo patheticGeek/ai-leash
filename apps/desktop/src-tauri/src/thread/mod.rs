@@ -60,6 +60,7 @@ pub(crate) fn set_generating(app: &AppHandle, thread_id: &str, active: bool, aut
             if !autonomous {
                 state.message_queue.turn_started(thread_id);
             }
+            crate::notifications::on_turn_start(app, thread_id);
         } else {
             generating.remove(thread_id);
             drop(generating);

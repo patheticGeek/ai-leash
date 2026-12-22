@@ -217,7 +217,8 @@ async fn prompt(
         .lock()
         .unwrap()
         .insert(id.clone(), tx);
-    crate::notifications::on_permission(app, thread_id, &title);
+    // Until it's answered or dropped: its notification closes then.
+    let _waiting = crate::notifications::on_permission(app, thread_id, &title);
     let _ = app.emit(
         "permission://request",
         PermissionRequest {

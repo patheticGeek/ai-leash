@@ -36,8 +36,17 @@ You don't get one when:
   even while you look at the sub-agent's own tab: it's answered above the
   thread's composer, which that tab doesn't show.
 
-A burst of the same event on one thread (several approvals in a row) makes one
+Approvals or questions that come while one is still waiting on a thread
+merge into its notification; once you've answered them all, the next one
+gets a notification of its own, however soon. Turn ends in quick
+succession on one thread (a retry failing straight away) make one
 notification, not one each.
+
+A notification closes once it's old news: an approval's or question's when
+you've answered it (or the turn it held up ended), a finished or failed
+turn's when the thread's next turn starts, and any of them when you look at
+its thread. Closing needs a notification server that can, so only on Linux;
+on macOS and Windows they stay until dismissed.
 
 Clicking a notification brings AI Leash to the front and opens that thread
 on its Agent tab, where its questions and approvals (and its sub-agents')
@@ -85,8 +94,14 @@ The frontend tells the backend which threads are on screen
 (`set_visible_threads`, from `features/notifications/useNotifications.ts`)
 whenever the open thread, tab or side panel changes. The backend tracks window
 focus itself from Tauri's window events, reading it from the window at
-startup. Bursts are coalesced per thread and
-event over 5 seconds. Clicking a notification emits `notification://open`,
+startup. Each question or approval holds a `Waiting` guard from
+`on_ask`/`on_permission` until it's answered or dropped; the first one
+waiting per thread and event notifies, and the last one dropped closes it.
+Turn ends are coalesced per thread and event over 5 seconds. A shown
+notification's handle is kept per thread and event (`Shown`) so it can be
+closed: when its guards are done, when the next turn starts
+(`on_turn_start`, from `thread::set_generating`), or when its thread is on
+screen (`set_visible_threads`, focus gained). Clicking a notification emits `notification://open`,
 which the frontend answers by opening the thread.
 
 Notifications are sent with `notify-rust` rather than
@@ -100,7 +115,8 @@ events on desktop, and `notify-rust` reports them on all three platforms.
   action; a few servers show that as an **Open** button instead. A server
   that doesn't support actions shows the notification but can't open the
   thread. The icon is the installed `ai-leash` icon, so a dev build shows a
-  generic one.
+  generic one. AI Leash closes its notifications once they're dealt with
+  (`CloseNotification`), which also ends the thread waiting on each.
 - **macOS**: uses `NSUserNotificationCenter`. Clicking opens the thread. A dev
   build (not a bundled `.app`) posts as Terminal, so its notifications show
   Terminal's icon; the first notification may ask for permission.

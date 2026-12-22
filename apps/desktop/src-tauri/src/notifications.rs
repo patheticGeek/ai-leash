@@ -13,7 +13,10 @@
 //! Nothing is sent for a thread the user is looking at: the window is focused
 //! and the frontend reported the thread as on screen (`set_visible_threads`).
 //! Clicking a notification focuses the window and asks the frontend to open
-//! the thread (`notification://open`).
+//! the thread (`notification://open`). A notification closes once it's
+//! dealt with (where the platform lets it): its requests answered
+//! (`Waiting`), the next turn started (`on_turn_start`) or its thread on
+//! screen.
 //!
 //! Notifications go through `notify-rust` directly, not
 //! `tauri-plugin-notification`: the plugin drops click actions on desktop,
@@ -25,8 +28,8 @@ use crate::preferences::Preferences;
 use crate::state::AppState;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, UserAttentionType};
 
@@ -67,8 +70,9 @@ pub enum TurnOutcome {
     RateLimited,
 }
 
-/// A burst of the same event on one thread (several permission requests in a
-/// row, a retry failing straight away) makes one notification, not several.
+/// A burst of turn ends on one thread (a retry failing straight away) makes
+/// one notification, not several. Questions and approvals merge while one is
+/// still waiting instead (`Waiting`).
 const COALESCE: Duration = Duration::from_secs(5);
 /// A permission request's title can be a whole command.
 const TITLE_CHARS: usize = 60;
@@ -80,8 +84,86 @@ pub struct NotificationState {
     /// Threads the frontend shows right now: the centre tab's thread and
     /// the side panel's, when they're threads.
     visible: Mutex<HashSet<String>>,
-    /// Last notification per (thread, trigger), for `COALESCE`.
-    last: Mutex<HashMap<(String, Trigger), Instant>>,
+    /// Last turn-end notification per (thread, trigger), for `COALESCE`.
+    last: Mutex<HashMap<Key, Instant>>,
+    /// Questions and approvals still waiting per (thread, trigger)
+    /// (`Waiting`): only the first raises a notification.
+    waiting: Mutex<HashMap<Key, usize>>,
+    /// The notification up per (thread, trigger), to close once it's dealt
+    /// with (`dismiss`).
+    shown: Shown<Handle>,
+}
+
+/// A notification's thread (top-level) and trigger.
+type Key = (String, Trigger);
+
+/// What closes a shown notification. Only the freedesktop servers let
+/// notify-rust close one; elsewhere a notification stays until the user
+/// dismisses it.
+#[cfg(all(unix, not(target_os = "macos")))]
+type Handle = Arc<notify_rust::NotificationHandle>;
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+type Handle = Arc<()>;
+
+/// The notifications `notify` put up, by key, each with a `seq` telling it
+/// from a later one for the same key and its handle, `None` until `show`'s
+/// thread has it. Generic over the handle for the tests.
+struct Shown<H> {
+    by_key: Mutex<HashMap<Key, (u64, Option<H>)>>,
+    next_seq: AtomicU64,
+}
+
+impl<H> Default for Shown<H> {
+    fn default() -> Self {
+        Self {
+            by_key: Mutex::default(),
+            next_seq: AtomicU64::new(0),
+        }
+    }
+}
+
+impl<H> Shown<H> {
+    /// Makes room for a new notification for `key`: its `seq`, and the one
+    /// it replaces, to close.
+    fn reserve(&self, key: Key) -> (u64, Option<H>) {
+        let seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
+        let old = self.by_key.lock().unwrap().insert(key, (seq, None));
+        (seq, old.and_then(|(_, handle)| handle))
+    }
+
+    /// Hands notification `seq` its handle once shown. Gives it back, to
+    /// close, if the notification was dismissed or replaced meanwhile.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+    fn attach(&self, key: &Key, seq: u64, handle: H) -> Option<H> {
+        match self.by_key.lock().unwrap().get_mut(key) {
+            Some((s, slot)) if *s == seq => {
+                *slot = Some(handle);
+                None
+            }
+            _ => Some(handle),
+        }
+    }
+
+    /// Forgets notification `seq` once the user clicked or closed it.
+    fn forget(&self, key: &Key, seq: u64) {
+        let mut by_key = self.by_key.lock().unwrap();
+        if by_key.get(key).is_some_and(|(s, _)| *s == seq) {
+            by_key.remove(key);
+        }
+    }
+
+    /// Takes the notifications `dismiss` picks, to close.
+    fn take(&self, mut dismiss: impl FnMut(&Key) -> bool) -> Vec<H> {
+        let mut taken = Vec::new();
+        self.by_key.lock().unwrap().retain(|key, (_, handle)| {
+            if !dismiss(key) {
+                return true;
+            }
+            taken.extend(handle.take());
+            false
+        });
+        taken
+    }
 }
 
 impl Default for NotificationState {
@@ -90,6 +172,8 @@ impl Default for NotificationState {
             focused: AtomicBool::new(true),
             visible: Mutex::default(),
             last: Mutex::default(),
+            waiting: Mutex::default(),
+            shown: Shown::default(),
         }
     }
 }
@@ -105,7 +189,7 @@ impl NotificationState {
 
     /// Records a notification for `key` at `now`, or `false` if one went
     /// within `COALESCE`.
-    fn claim(&self, key: (String, Trigger), now: Instant) -> bool {
+    fn claim(&self, key: Key, now: Instant) -> bool {
         let mut last = self.last.lock().unwrap();
         last.retain(|_, at| now.duration_since(*at) < COALESCE);
         if last.contains_key(&key) {
@@ -114,6 +198,91 @@ impl NotificationState {
         last.insert(key, now);
         true
     }
+
+    /// Counts a question or approval in; `true` for the first one waiting.
+    fn begin_wait(&self, key: &Key) -> bool {
+        let mut waiting = self.waiting.lock().unwrap();
+        let count = waiting.entry(key.clone()).or_default();
+        *count += 1;
+        *count == 1
+    }
+
+    /// Counts one out; `true` once none is left waiting.
+    fn end_wait(&self, key: &Key) -> bool {
+        let mut waiting = self.waiting.lock().unwrap();
+        let Some(count) = waiting.get_mut(key) else {
+            return true;
+        };
+        *count -= 1;
+        if *count > 0 {
+            return false;
+        }
+        waiting.remove(key);
+        true
+    }
+}
+
+/// A question or approval waiting on the user, from `on_permission` or
+/// `on_ask` until it's answered or dropped. The first one waiting on a
+/// thread raises the notification; ones that come while it waits merge into
+/// it. When the last is done the notification closes, so the next request
+/// gets one of its own.
+#[must_use = "the request counts as waiting until this is dropped"]
+pub struct Waiting {
+    app: AppHandle,
+    key: Key,
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        let state = self.app.state::<AppState>();
+        if state.notifications.end_wait(&self.key) {
+            let key = &self.key;
+            close(state.notifications.shown.take(|k| k == key));
+        }
+    }
+}
+
+/// Closes notifications that are no longer news. Off the caller's thread:
+/// each is a D-Bus round trip.
+fn close(handles: Vec<Handle>) {
+    if handles.is_empty() {
+        return;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    std::thread::spawn(move || {
+        for handle in handles {
+            tauri::async_runtime::block_on(handle.close_async());
+        }
+    });
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    drop(handles);
+}
+
+/// Closes every notification about a thread now on screen.
+fn dismiss_visible(state: &AppState) {
+    if !state.notifications.focused() {
+        return;
+    }
+    let visible = state.notifications.visible.lock().unwrap().clone();
+    close(
+        state
+            .notifications
+            .shown
+            .take(|(thread, _)| visible.contains(thread)),
+    );
+}
+
+/// A turn started on `thread_id`: its last "Finished" or "Turn failed" is
+/// old news.
+pub fn on_turn_start(app: &AppHandle, thread_id: &str) {
+    let state = app.state::<AppState>();
+    close(
+        state
+            .notifications
+            .shown
+            .take(|(thread, trigger)| thread == thread_id && !trigger.blocks()),
+    );
 }
 
 /// The frontend reports which threads are on screen whenever that
@@ -121,6 +290,7 @@ impl NotificationState {
 #[tauri::command]
 pub fn set_visible_threads(state: State<AppState>, ids: Vec<String>) {
     *state.notifications.visible.lock().unwrap() = ids.into_iter().collect();
+    dismiss_visible(&state);
 }
 
 /// Reads the window's focus at startup rather than assuming it: an app
@@ -146,6 +316,7 @@ pub fn set_focused(app: &AppHandle, focused: bool) {
         if let Some(window) = main_window(app) {
             let _ = window.request_user_attention(None);
         }
+        dismiss_visible(&state);
     }
 }
 
@@ -186,20 +357,37 @@ pub fn on_turn_end(app: &AppHandle, thread_id: &str, outcome: TurnOutcome, conti
             (Trigger::Complete, reason.to_string())
         }
     };
-    notify(app, thread_id, trigger, reason);
+    let state = app.state::<AppState>();
+    let target = top_level(&state, thread_id);
+    let merged = !state
+        .notifications
+        .claim((target.clone(), trigger), Instant::now());
+    notify(app, target, trigger, reason, merged);
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
-/// approval. `title` is the request's own title ("Run shell command", a
-/// tool name), kept to one short line.
-pub fn on_permission(app: &AppHandle, thread_id: &str, title: &str) {
+/// approval until the returned `Waiting` drops. `title` is the request's
+/// own title ("Run shell command", a tool name), kept to one short line.
+pub fn on_permission(app: &AppHandle, thread_id: &str, title: &str) -> Waiting {
     let reason = format!("Needs permission: {}", one_line(title, TITLE_CHARS));
-    notify(app, thread_id, Trigger::Permission, reason);
+    wait(app, thread_id, Trigger::Permission, reason)
 }
 
-/// The agent on `thread_id` asked the user a question (an elicitation).
-pub fn on_ask(app: &AppHandle, thread_id: &str) {
-    notify(app, thread_id, Trigger::Ask, "Asked a question".to_string());
+/// The agent on `thread_id` asked the user a question (an elicitation),
+/// waiting until the returned `Waiting` drops.
+pub fn on_ask(app: &AppHandle, thread_id: &str) -> Waiting {
+    wait(app, thread_id, Trigger::Ask, "Asked a question".to_string())
+}
+
+fn wait(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) -> Waiting {
+    let state = app.state::<AppState>();
+    let key = (top_level(&state, thread_id), trigger);
+    let merged = !state.notifications.begin_wait(&key);
+    notify(app, key.0.clone(), trigger, body, merged);
+    Waiting {
+        app: app.clone(),
+        key,
+    }
 }
 
 /// The thread the user answers `thread_id` in: a sub-agent's
@@ -214,10 +402,12 @@ fn top_level(state: &AppState, thread_id: &str) -> String {
         .unwrap_or_else(|| thread_id.to_string())
 }
 
-fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
+/// Notifies about `target` (a top-level thread) unless it's on screen.
+/// `merged`: an earlier notification already covers this one, so only the
+/// taskbar is flagged.
+fn notify(app: &AppHandle, target: String, trigger: Trigger, body: String, merged: bool) {
     let state = app.state::<AppState>();
     let prefs = state.preferences.lock().unwrap().clone();
-    let target = top_level(&state, thread_id);
     if state.notifications.on_screen(&target) {
         return;
     }
@@ -228,18 +418,15 @@ fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
             let _ = window.request_user_attention(Some(UserAttentionType::Informational));
         }
     }
-    if !trigger.enabled(&prefs) {
-        return;
-    }
-    if !state
-        .notifications
-        .claim((target.clone(), trigger), Instant::now())
-    {
+    if merged || !trigger.enabled(&prefs) {
         return;
     }
     let title = thread_title(&state, &target);
     let sound = prefs.notification_sound.then(|| sound_name(trigger));
-    show(app, target, title, body, sound);
+    let key = (target, trigger);
+    let (seq, replaced) = state.notifications.shown.reserve(key.clone());
+    close(replaced.into_iter().collect());
+    show(app, key, seq, title, body, sound);
 }
 
 /// Whether `trigger` flags the taskbar/dock icon: a question or approval,
@@ -322,11 +509,13 @@ fn sound_name(trigger: Trigger) -> &'static str {
     }
 }
 
-/// Shows the notification and waits, on a thread of its own, for a click.
+/// Shows the notification and waits, on a thread of its own, for a click
+/// or for it to close. `seq` is its place in `NotificationState::shown`;
 /// `sound` is the sound to play, if any (`sound_name`).
 fn show(
     app: &AppHandle,
-    thread_id: String,
+    key: Key,
+    seq: u64,
     title: String,
     body: String,
     sound: Option<&'static str>,
@@ -336,18 +525,36 @@ fn show(
         let mut notification = notify_rust::Notification::new();
         notification.summary(&title).body(&body);
         configure(&app, &mut notification, sound);
+        let state = app.state::<AppState>();
         let handle = match notification.show() {
             Ok(handle) => handle,
             Err(e) => {
                 eprintln!("[notifications] couldn't show a notification: {e}");
+                state.notifications.shown.forget(&key, seq);
                 return;
             }
         };
+        // Shared with `close`, which ends this wait by closing it.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let handle = Arc::new(handle);
+            if let Some(stale) = state.notifications.shown.attach(&key, seq, handle.clone()) {
+                close(vec![stale]);
+            }
+            tauri::async_runtime::block_on(handle.wait_for_action_async(|response| {
+                use notify_rust::NotificationResponse;
+                if matches!(response, NotificationResponse::Default) {
+                    open_thread(&app, &key.0);
+                }
+            }));
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         handle.wait_for_action(|action| {
             if action == "default" {
-                open_thread(&app, &thread_id);
+                open_thread(&app, &key.0);
             }
         });
+        state.notifications.shown.forget(&key, seq);
     });
 }
 
@@ -409,6 +616,52 @@ mod tests {
         assert!(state.claim(("c1".to_string(), Trigger::Complete), t0));
         // And the same one again once the window has passed.
         assert!(state.claim(key, t0 + COALESCE + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn requests_merge_only_while_one_is_still_waiting() {
+        let state = NotificationState::default();
+        let key = ("c1".to_string(), Trigger::Permission);
+        assert!(state.begin_wait(&key));
+        // A second request while the first waits merges into it.
+        assert!(!state.begin_wait(&key));
+        assert!(!state.end_wait(&key));
+        assert!(state.end_wait(&key));
+        // Once both are answered, the next one notifies again, however soon.
+        assert!(state.begin_wait(&key));
+        // Another thread's or trigger's requests count on their own.
+        assert!(state.begin_wait(&("c2".to_string(), Trigger::Permission)));
+        assert!(state.begin_wait(&("c1".to_string(), Trigger::Ask)));
+    }
+
+    #[test]
+    fn a_notification_dismissed_before_it_showed_is_closed_once_it_does() {
+        let state = Shown::<u32>::default();
+        let key = ("c1".to_string(), Trigger::Permission);
+        let (seq, replaced) = state.reserve(key.clone());
+        assert!(replaced.is_none());
+        // Dismissed while `show`'s thread was still putting it up.
+        assert!(state.take(|k| k == &key).is_empty());
+        assert!(state.attach(&key, seq, 7).is_some());
+
+        // Shown first, then dismissed: `take` hands it over to close.
+        let (seq, _) = state.reserve(key.clone());
+        assert!(state.attach(&key, seq, 7).is_none());
+        assert_eq!(state.take(|(thread, _)| thread == "c1").len(), 1);
+    }
+
+    #[test]
+    fn a_new_notification_replaces_the_last_for_its_key() {
+        let state = Shown::<u32>::default();
+        let key = ("c1".to_string(), Trigger::Complete);
+        let (first, _) = state.reserve(key.clone());
+        let (_, replaced) = state.reserve(key.clone());
+        // Not shown yet: nothing to close, and its handle is turned away.
+        assert!(replaced.is_none());
+        assert!(state.attach(&key, first, 7).is_some());
+        // The older one finishing doesn't forget the newer.
+        state.forget(&key, first);
+        assert!(state.by_key.lock().unwrap().contains_key(&key));
     }
 
     #[test]

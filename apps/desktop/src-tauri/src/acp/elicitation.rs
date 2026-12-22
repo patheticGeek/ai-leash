@@ -102,7 +102,8 @@ async fn ask(
             tx,
         },
     );
-    crate::notifications::on_ask(app, thread_id);
+    // Until it's answered or dropped: its notification closes then.
+    let _waiting = crate::notifications::on_ask(app, thread_id);
     let _ = app.emit(
         "elicitation://request",
         ElicitationRequest {
