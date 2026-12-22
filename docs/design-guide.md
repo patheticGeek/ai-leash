@@ -308,6 +308,57 @@ Use the stock variants only, by role:
   on `ComposerMenu`/`MenuRow` (`features/thread/components/popovers/`), not a
   new list.
 
+### Lists and keyboard
+
+Every list of rows (the nav panel, the side panel's tabs, the file tree,
+pickers, the board) is **one tab stop**, with the arrows inside it. Tab
+never walks *title, ⋯, title, ⋯*. It follows the WAI-ARIA APG listbox, tree
+and grid patterns, the way VS Code's lists and Linear behave.
+
+| Key | In any list of rows |
+|---|---|
+| Tab / Shift+Tab | Enters the list **once**, at the selected row, else the last-focused one, else the first; the next Tab leaves the list. |
+| ↑ ↓ · Home End · PgUp PgDn | Move between rows. |
+| Typing letters | Jumps to the next row whose label starts with them. |
+| Enter | Opens or activates the row, the same as a click. |
+| Shift+F10 · Menu key | Opens the row's menu (the one right-click and ⋯ open), at the row. |
+| Esc | Closes the menu; focus is back on the row. |
+| → / ← (trees) | → expands a closed node or goes to its first child; ← collapses an open node or goes to its parent. |
+| ← → / ↑ ↓ (the board) | ← → hop to the next column with cards, at the nearest row; ↑ ↓ move within a column. Space stays dnd-kit's (lift, move, drop). |
+| Row-specific keys | Only where this guide lists them (e.g. Delete → delete, with its usual confirmation). Each shows in the menu next to its item (`RowAction.shortcut`). |
+
+- **Secondary buttons are never tab stops.** A row's ⋯ and its inline
+  buttons (start, stop, mark done…) are `tabIndex={-1}`. They show while the
+  row is hovered or focused, or its menu is open, and they work by mouse.
+- **Every inline action is also in the row's menu.** A row takes one
+  `actions` list; the `isInline` ones also get a button. So the keyboard
+  reaches all of them through Shift+F10, and a screen reader hears them in
+  the menu (the buttons themselves are `aria-hidden`).
+- **Focus is never lost.** Rows are keyed by id: a re-render while
+  streaming keeps focus on the same row. When the focused row is deleted,
+  focus moves to the next row, else the previous one, including after a
+  confirmation dialog. After a dialog a row's menu opened closes, focus is
+  back on the row (Astryx's focus return); anything else that takes focus
+  away calls `focusRow(id)` on the list when it's done.
+- **ARIA:** a list is a `listbox` of `option`s, a tree a `tree` of
+  `treeitem`s (`aria-level`, `aria-expanded`, `aria-setsize`,
+  `aria-posinset`), the board a `group` of one `listbox` per column. The
+  row the user is in is `aria-current` in navigation (the nav panel) and
+  `aria-selected` in a picker. Rows carry `aria-keyshortcuts="Shift+F10"`
+  when they have a menu.
+- **Which primitive** (all in `@ai-leash/ui/primitives`, never a list of
+  your own):
+  - `RowList`: a flat list of `SideNavItem` rows (threads, sub-agents,
+    Actions, terminals, a picker).
+  - `TreeRows`: nested rows (projects → threads → sub-agents, files, the
+    running tree), with expansion held by the owner and children that can
+    load lazily.
+  - `useBoardGridFocus`: the board's columns of cards.
+  - `useRowList` + `RowFrame`: rows that aren't a `SideNavItem` (two-line
+    rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
+    `useRowList` gives the list's and each row's props. A row that isn't an
+    Astryx control takes `rowFocusStyles.ring`, Astryx's own focus ring.
+
 ### Prompts that need the user
 
 A permission ask, an agent's question, or any new "the agent is waiting on
@@ -633,7 +684,9 @@ gives the file the whole tab and floats its few controls over it:
    (variant, size, padding, icon) and match it.
 3. Check alignment against neighbours — icon columns, text baselines,
    badge edges, underline on the divider.
-4. Empty, loading, error and keyboard paths exist.
+4. Empty, loading, error and keyboard paths exist. Lists follow **Lists
+   and keyboard** (under Rules): one tab stop, no ⋯ or inline button in
+   the tab order, every inline action in the row's menu, focus never lost.
    Try it narrow, with a long title, path or branch: short metadata stays
    on one line and buttons stay whole (see **Rows that mix long and short
    text** under Layout).

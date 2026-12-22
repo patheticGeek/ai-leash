@@ -1,7 +1,9 @@
 // `@ai-leash/ui/primitives`: the hand-written pieces Astryx has no component
-// for (each with a story next to it), and the few helpers behind them that
-// the apps use too: code languages and syntax roles (the editor), the
-// clipboard hook.
+// for (each with a story next to it), the list primitives every list of rows
+// is built from (`RowList`, `TreeRows`, `useRowList`, `RowFrame`,
+// `useBoardGridFocus`: one tab stop, arrows inside), and the few helpers
+// behind them that the apps use too: code languages and syntax roles (the
+// editor), the clipboard hook.
 
 export type { ChartProps, ChartSeries } from "./Chart";
 export { default as Chart } from "./Chart";
@@ -37,10 +39,34 @@ export {
 export { default as PdfView } from "./PdfView";
 export type { ProgressRingProps, ProgressRingVariant } from "./ProgressRing";
 export { default as ProgressRing } from "./ProgressRing";
+export type { RowFrameProps, RowFrameSlots, RowRevealProps } from "./RowFrame";
+export { RowFrame } from "./RowFrame";
+export type { RowListProps, RowListRow } from "./RowList";
+export { RowList } from "./RowList";
+export type { RowAction } from "./rowActions";
+export { rowFocusStyles, rowMenuItems } from "./rowActions";
 export type { SyntaxRole } from "./syntaxRoles";
 export { SYNTAX_ROLES } from "./syntaxRoles";
+export type { TreeRowNode, TreeRowsProps } from "./TreeRows";
+export { TreeRows } from "./TreeRows";
 export type { UiBlockProps } from "./UiBlock";
 export { default as UiBlock } from "./UiBlock";
 export { UiSendContext } from "./uiBlockContext";
+export type {
+  BoardColumnProps,
+  BoardGridColumn,
+  UseBoardGridFocusOptions,
+  UseBoardGridFocusReturn,
+} from "./useBoardGridFocus";
+export { useBoardGridFocus } from "./useBoardGridFocus";
 export { useCopyToClipboard } from "./useCopyToClipboard";
+export type {
+  RowListHandle,
+  RowListSelection,
+  RowProps,
+  RowPropsOptions,
+  UseRowListOptions,
+  UseRowListReturn,
+} from "./useRowList";
+export { openRowMenu, useRowList } from "./useRowList";
 export type { Zoom } from "./zoom";
