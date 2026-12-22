@@ -5,6 +5,12 @@ import type {
 } from "@ai-leash/core/text";
 import { createContext, type ReactNode } from "react";
 
+// What the views in rendered Markdown get from the surface around them:
+// per-surface data and behaviour, which differs between places in one app
+// (which thread a badge resolves against, a file Preview's folder). What the
+// platform does (opening a link, the clipboard) is the host's
+// (`../host/uiHost.ts`), not here.
+
 // What the run button on a shell code block does with its command. Provided by
 // whoever hosts the transcript (`Markdown` doesn't know about terminals); with
 // no provider, shell blocks just don't get a run button.
@@ -21,17 +27,9 @@ export const MentionBadgeContext = createContext<
 
 // The folder a link's relative path resolves against: a Markdown file's own
 // folder when its Preview is showing (`FileEditorTab`), else none — the
-// thread's checkout, which the opener knows.
+// thread's checkout, which the host's `openLink` knows. Scoped, not a host
+// port: it differs from one surface to the next.
 export const LinkBaseContext = createContext<string | null>(null);
-
-// What clicking a link does, given its `href` and the `LinkBaseContext`
-// folder: true when it was handled in the app (a local file opened in the
-// side panel or the preview), so the click's default is stopped. Supplied
-// by the app (`useMarkdownLinkOpener`; `Markdown` doesn't know about files
-// or tabs); with none, every link opens as an ordinary link.
-export const LinkOpenerContext = createContext<
-  ((href: string, base: string | null) => boolean) | null
->(null);
 
 // How an inline `@thread:<handle>` mention (`splitInlineMentions`'s
 // `InlineThreadMention`) is drawn — a chip that opens the thread, supplied by the

@@ -94,11 +94,14 @@ Some needs aren't props, such as opening a link. `ui` reads them from one contex
 | Port | Desktop | Demo |
 |---|---|---|
 | `openExternal(url)` | `plugin-opener` | `window.open` |
+| `openLink(href, base)` | routes Markdown links (`routeLink`): a local file in the side panel, `.html` in the preview | `false`: the link opens as a link |
 | `openPath(path, line?)` | opens in the side panel | no-op, or a toast |
 | `copyText(text)` | clipboard | clipboard |
-| `assetUrl(attachment)` | `convertFileSrc` | static URL in the scenario |
-| `preferences` (code font, transcript width, …) | `usePreference` | fixed defaults |
+| `assetUrl(path)` | `convertFileSrc` | static URL in the scenario |
+| `reportError(error, info)` | the backend crash log | `console.error` |
 | `now()` / clock | real | the scenario's clock |
+
+Preferences aren't a port: the code font and size are CSS variables the page defines (`--al-code-size`, `--al-font-*`), and a preference that changes what a view does (transcript width, …) is a prop its container reads with `usePreference`. What differs between surfaces of one app (which thread a badge resolves against, sending a ui-block reply to *this* thread) stays a scoped context next to the view; `packages/ui/AGENTS.md` ("UiHost") has the rule.
 
 Each container hook in desktop (`useChatInput`, `useChatSession`, …) **stays in desktop** and feeds the view. For example, `ChatComposer.tsx` (731 lines, 13 hooks) splits into `ui/thread/ComposerView` plus `desktop/features/chat/ChatComposer`, which wires up the hooks.
 

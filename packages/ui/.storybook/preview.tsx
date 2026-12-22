@@ -4,11 +4,17 @@ import { Theme } from "@astryxdesign/core/theme";
 import type { Preview } from "@storybook/react-vite";
 import { themes } from "storybook/theming";
 import { themes as astryxThemes, defaultThemeSlug } from "../src/astryx-themes";
+import { createStaticUiHost, UiHostProvider } from "../src/host";
 import "./storybook.css";
 
 // ai-leash is dark-only (see `color-scheme: dark` in storybook.css), so
 // stories render in the app's own Astryx theme, the way the desktop app's
 // `main.tsx` mounts it, instead of following Storybook's light/dark toggle.
+// Every story gets the static `UiHost` (the browser's own APIs); a story
+// that checks what a view asks of the host wraps itself in its own
+// `UiHostProvider` with spies, which wins.
+const host = createStaticUiHost();
+
 const preview: Preview = {
   tags: ["autodocs"],
   parameters: {
@@ -33,13 +39,15 @@ const preview: Preview = {
   },
   decorators: [
     (Story) => (
-      <Theme theme={astryxThemes[defaultThemeSlug]} mode="dark">
-        <LayerProvider>
-          <VStack padding={6}>
-            <Story />
-          </VStack>
-        </LayerProvider>
-      </Theme>
+      <UiHostProvider host={host}>
+        <Theme theme={astryxThemes[defaultThemeSlug]} mode="dark">
+          <LayerProvider>
+            <VStack padding={6}>
+              <Story />
+            </VStack>
+          </LayerProvider>
+        </Theme>
+      </UiHostProvider>
     ),
   ],
 };

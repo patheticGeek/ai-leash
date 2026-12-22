@@ -29,7 +29,6 @@ export type { MeterBarProps, MeterBarVariant } from "./MeterBar";
 export { default as MeterBar } from "./MeterBar";
 export {
   LinkBaseContext,
-  LinkOpenerContext,
   MentionBadgeContext,
   RunCommandContext,
   ThreadMentionBadgeContext,

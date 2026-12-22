@@ -33,6 +33,7 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { useUiHost } from "../host/uiHost";
 import { CodeBlock as HighlightedCode } from "./CodeBlock";
 import {
   MarkdownSourceContext,
@@ -41,7 +42,6 @@ import {
 } from "./HtmlCodeBlock";
 import {
   LinkBaseContext,
-  LinkOpenerContext,
   MentionBadgeContext,
   RunCommandContext,
   ThreadMentionBadgeContext,
@@ -318,11 +318,11 @@ function UiFence({
   );
 }
 
-// A link: a local file opens in the app (`LinkOpenerContext`, which the
-// desktop app routes with its `lib/markdownLinks.ts`), anything else in a
-// new window — the system browser — as before.
+// A link: the host's `openLink` handles what it opens in the app (the
+// desktop app routes local files with its `lib/markdownLinks.ts`); anything
+// it leaves opens in a new window — the system browser.
 function Link({ href, children, ...props }: ComponentProps<"a">) {
-  const open = useContext(LinkOpenerContext);
+  const { openLink } = useUiHost();
   const base = useContext(LinkBaseContext);
   return (
     <a
@@ -331,7 +331,7 @@ function Link({ href, children, ...props }: ComponentProps<"a">) {
       target="_blank"
       rel="noreferrer"
       onClick={(e) => {
-        if (href && open?.(href, base)) e.preventDefault();
+        if (href && openLink(href, base)) e.preventDefault();
       }}
       {...stylex.props(styles.link)}
     >

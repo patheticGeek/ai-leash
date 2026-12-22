@@ -1,6 +1,8 @@
 import { Card } from "@astryxdesign/core/Card";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn } from "storybook/test";
+import { createStaticUiHost, UiHostProvider } from "../host";
 import ErrorBoundary from "./ErrorBoundary";
 
 function Boom(): never {
@@ -42,4 +44,28 @@ export const InsidePanel: Story = {
       </Card>
     ),
   ],
+};
+
+// The crash goes to the host's `reportError` (the desktop app's crash log),
+// and the fallback offers a reload.
+const reportError = fn();
+const reportingHost = createStaticUiHost({ reportError });
+
+export const ReportsToTheHost: Story = {
+  decorators: [
+    (Story) => (
+      <UiHostProvider host={reportingHost}>
+        <Card padding={0} width={448} height={320}>
+          <Story />
+        </Card>
+      </UiHostProvider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Reload" })).toBeVisible();
+    await expect(reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Example render error" }),
+      expect.anything(),
+    );
+  },
 };

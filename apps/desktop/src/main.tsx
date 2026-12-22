@@ -1,5 +1,6 @@
 // First: declares the cascade-layer order every other stylesheet lands in.
 import "./index.css";
+import { UiHostProvider } from "@ai-leash/ui/host";
 import { ErrorBoundary, preloadCodeLanguages } from "@ai-leash/ui/primitives";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
@@ -8,10 +9,11 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";
+import { desktopUiHost } from "./app/uiHost";
 import { defaultThemeSlug, themeModes, themes } from "./astryx-themes";
 import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
-import { installCrashReporting, reportReactError } from "./lib/crashReporting";
+import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
 
@@ -35,23 +37,29 @@ const Strict =
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <Strict>
-    <ErrorBoundary onError={reportReactError}>
-      {/* Renders a `display: contents` wrapper, so layout is untouched. */}
-      <Theme
-        theme={themes[defaultThemeSlug]}
-        mode={themeModes[defaultThemeSlug] ?? "dark"}
-      >
-        <QueryClientProvider client={queryClient}>
-          {/* The app-wide layer context: `useToast()` toasts land in its one
-              ToastViewport, at the Astryx default bottom-end. */}
-          <LayerProvider>
-            <App />
-          </LayerProvider>
-          {/* Renders null whenever NODE_ENV !== "development" (the package's
-              own internal check), so this doesn't need an env guard here. */}
-          <ReactQueryDevtools initialIsOpen={false} />
-        </QueryClientProvider>
-      </Theme>
-    </ErrorBoundary>
+    {/* What ui views get from the platform (links, clipboard, file URLs,
+        crash reports); outermost, so the root ErrorBoundary reports
+        through it. */}
+    <UiHostProvider host={desktopUiHost}>
+      <ErrorBoundary>
+        {/* Renders a `display: contents` wrapper, so layout is untouched. */}
+        <Theme
+          theme={themes[defaultThemeSlug]}
+          mode={themeModes[defaultThemeSlug] ?? "dark"}
+        >
+          <QueryClientProvider client={queryClient}>
+            {/* The app-wide layer context: `useToast()` toasts land in its
+                one ToastViewport, at the Astryx default bottom-end. */}
+            <LayerProvider>
+              <App />
+            </LayerProvider>
+            {/* Renders null whenever NODE_ENV !== "development" (the
+                package's own internal check), so this doesn't need an env
+                guard here. */}
+            <ReactQueryDevtools initialIsOpen={false} />
+          </QueryClientProvider>
+        </Theme>
+      </ErrorBoundary>
+    </UiHostProvider>
   </Strict>,
 );
