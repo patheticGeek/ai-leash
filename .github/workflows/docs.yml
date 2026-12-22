@@ -7,7 +7,8 @@ on:
       - "README.md"
       - "docs/**"
       - "apps/www/**"
-      - "packages/theme/**"
+      - "apps/demo/**"
+      - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -17,7 +18,8 @@ on:
       - "README.md"
       - "docs/**"
       - "apps/www/**"
-      - "packages/theme/**"
+      - "apps/demo/**"
+      - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -51,9 +53,11 @@ jobs:
           node-version: "26.7.0"
           cache: "pnpm"
 
-      # Only the docs site's dependencies (the root is one pnpm workspace).
+      # Only what the site needs (the root is one pnpm workspace). The `...`
+      # takes in the workspace packages it depends on: its build also builds
+      # the web demo, from apps/demo, packages/core and packages/ui.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter @ai-leash/www
+        run: pnpm install --frozen-lockfile --filter "@ai-leash/www..."
 
       - name: Build static site
         run: pnpm --filter @ai-leash/www build

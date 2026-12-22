@@ -84,7 +84,7 @@ import {
   dropBefore,
   dropData,
 } from "./boardDrag";
-import { useBoardFit } from "./boardFit";
+import { scrollForColumn, useBoardFit } from "./boardFit";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
 import { EpicToken } from "./TaskMeta";
 import { STATUS_DOT } from "./taskColors";
@@ -298,8 +298,9 @@ export interface BoardViewProps {
   // Left out: no board settings button.
   onOpenSettings?: () => void;
   threadDrag?: BoardThreadDrag;
-  // Scrolls the columns sideways to show this one, whenever it changes (the
-  // web demo, where a card is about to move there). Not with swimlanes.
+  // Scrolls the board sideways, by whole columns, to show this one, whenever
+  // it changes (the web demo, where a card is about to move there). Not with
+  // swimlanes.
   visibleStatus?: TaskStatus;
 }
 
@@ -707,17 +708,23 @@ export default function BoardView({
     visibleStatus && !isGrouped ? statuses.indexOf(visibleStatus) : -1;
   useEffect(() => {
     const scroller = scrollerRef.current;
-    const column = scroller?.children[visibleColumn];
-    if (!scroller || !column) return;
+    if (!scroller || visibleColumn < 0) return;
     // Not `scrollIntoView`: it scrolls everything around the board too, up
     // to the page a framed demo sits in.
     const view = scroller.getBoundingClientRect();
-    const box = column.getBoundingClientRect();
     const gutter =
       Number.parseFloat(getComputedStyle(scroller).paddingLeft) || 0;
-    const past = box.right + gutter - view.right;
-    const before = box.left - gutter - view.left;
-    const left = past > 0 ? past : Math.min(before, 0);
+    const target = scrollForColumn(
+      [...scroller.children].map((column) => {
+        const box = column.getBoundingClientRect();
+        const start = box.left - view.left + scroller.scrollLeft;
+        return { start, end: start + box.width };
+      }),
+      visibleColumn,
+      scroller.clientWidth,
+      gutter,
+    );
+    const left = target - scroller.scrollLeft;
     const isStill = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;

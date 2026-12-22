@@ -1,66 +1,11 @@
+import WorkspacePreview from "./workspace-preview";
+
 const github = "https://github.com/patheticGeek/ai-leash";
 const release = `${github}/releases/latest`;
 
 export const metadata = {
   alternates: { canonical: "/" },
 };
-
-function WorkspacePreview() {
-  return (
-    <div className="laptop">
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-thread" defaultChecked aria-label="Show agent thread" />
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-board" aria-label="Show project board" />
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-sidethread" aria-label="Show side thread" />
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-commands" aria-label="Show command palette" />
-      <input className="carousel-input" type="radio" name="workspace-view" id="show-rate-limit" aria-label="Show automatic resume" />
-      <div className="laptop-screen">
-        <img
-          className="thread-shot"
-          src="/workspace.webp"
-          alt="AI Leash showing an active agent thread, a running sub-agent and test command, and the project diff"
-          width={2160}
-          height={1215}
-        />
-        <img
-          className="board-shot"
-          src="/board.webp"
-          alt="AI Leash project board alongside a project thread exchanging messages with two task threads"
-          width={2160}
-          height={1215}
-        />
-        <img
-          className="sidethread-shot"
-          src="/sidethread.webp"
-          alt="A working agent thread with selected text and controls to quote it into a side thread"
-          width={2160}
-          height={1215}
-        />
-        <img
-          className="commands-shot"
-          src="/commands.webp"
-          alt="The command palette listing commands and their keyboard shortcuts"
-          width={2160}
-          height={1215}
-        />
-        <img
-          className="rate-limit-shot"
-          src="/rate-limit.webp"
-          alt="An agent thread with automatic resume armed after a usage limit"
-          width={2160}
-          height={1215}
-        />
-      </div>
-      <div className="laptop-base" aria-hidden="true" />
-      <div className="carousel-controls" role="group" aria-label="Choose a workspace view">
-        <label htmlFor="show-thread">01 <span>Agent thread</span></label>
-        <label htmlFor="show-board">02 <span>Project board</span></label>
-        <label htmlFor="show-sidethread">03 <span>Side thread</span></label>
-        <label htmlFor="show-commands">04 <span>Commands</span></label>
-        <label htmlFor="show-rate-limit">05 <span>Auto resume</span></label>
-      </div>
-    </div>
-  );
-}
 
 const features = [
   { number: "01", title: "Bring your agent", description: "Use the native agent with your model provider, or connect an ACP agent like Claude Code or GitHub Copilot CLI.", href: "/docs/features/threads/", link: "Explore threads" },
@@ -95,7 +40,7 @@ export default function Home() {
         <section className="preview-section" id="workspace" aria-label="The workspace">
           <div className="preview-caption"><span>THE WORK, IN VIEW</span><span>01 / WORKSPACE</span></div>
           <WorkspacePreview />
-          <div className="preview-footnote"><span>A workspace built around the agent, not the other way around.</span><span>SAMPLE WORKSPACE</span></div>
+          <div className="preview-footnote"><span>A workspace built around the agent, not the other way around.</span><span className="demo-note">SCRIPTED DEMO <a href="/demo/">Open it full screen <span aria-hidden="true">↗</span></a></span><span className="shots-note">SAMPLE WORKSPACE</span></div>
         </section>
 
         <section className="manifesto">

@@ -49,6 +49,10 @@
 .preview-caption { margin-bottom: 14px; }
 .preview-footnote { margin-top: 16px; letter-spacing: .04em; }
 .preview-footnote span:first-child { font-family: inherit; letter-spacing: 0; font-size: 12px; color: #8d8d90; }
+.demo-note a { margin-left: 14px; color: #dededc; }
+.demo-note a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.demo-note a span { margin-left: 4px; }
+.shots-note { display: none; }
 .laptop { position: relative; width: 100%; margin: 0 auto; perspective: 1800px; }
 .carousel-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .laptop-screen {
@@ -63,12 +67,29 @@
   transform-origin: center bottom;
   animation: laptop-open 1.4s cubic-bezier(.2, .7, .2, 1) both;
 }
-.laptop-screen img { display: none; width: 100%; height: auto; border-radius: 4px 4px 1px 1px; }
-#show-thread:checked ~ .laptop-screen .thread-shot,
-#show-board:checked ~ .laptop-screen .board-shot,
-#show-sidethread:checked ~ .laptop-screen .sidethread-shot,
-#show-commands:checked ~ .laptop-screen .commands-shot,
-#show-rate-limit:checked ~ .laptop-screen .rate-limit-shot { display: block; }
+.laptop-display { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px 4px 1px 1px; }
+.laptop-display img { display: none; width: 100%; height: 100%; }
+#show-agent:checked ~ .laptop-screen .shot-agent,
+#show-board:checked ~ .laptop-screen .shot-board,
+#show-side-thread:checked ~ .laptop-screen .shot-side-thread,
+#show-palette:checked ~ .laptop-screen .shot-palette,
+#show-auto-resume:checked ~ .laptop-screen .shot-auto-resume { display: block; }
+/* The size of a desktop window, scaled to the screen by workspace-preview.jsx. */
+.live-demo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1440px;
+  height: 810px;
+  border: 0;
+  transform-origin: 0 0;
+  color-scheme: dark;
+  visibility: hidden;
+  opacity: 0;
+}
+.live-demo[data-ready="true"] { visibility: visible; opacity: 1; transition: opacity .3s; }
+/* Once covered, the screenshot isn't there for a screen reader either. */
+.laptop-display:has(.live-demo[data-ready="true"]) img { visibility: hidden; transition: visibility 0s .3s; }
 .laptop-base {
   position: relative;
   height: clamp(9px, 1.2vw, 16px);
@@ -91,16 +112,16 @@
 .carousel-controls label { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: #858589; cursor: pointer; font: 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .carousel-controls label span { font: 12px Inter, ui-sans-serif, system-ui, sans-serif; }
 .carousel-controls label:hover { color: #eee; }
-#show-thread:checked ~ .carousel-controls label[for="show-thread"],
+#show-agent:checked ~ .carousel-controls label[for="show-agent"],
 #show-board:checked ~ .carousel-controls label[for="show-board"],
-#show-sidethread:checked ~ .carousel-controls label[for="show-sidethread"],
-#show-commands:checked ~ .carousel-controls label[for="show-commands"],
-#show-rate-limit:checked ~ .carousel-controls label[for="show-rate-limit"] { border-color: #414143; background: #1c1c1e; color: #eee; }
-#show-thread:focus-visible ~ .carousel-controls label[for="show-thread"],
+#show-side-thread:checked ~ .carousel-controls label[for="show-side-thread"],
+#show-palette:checked ~ .carousel-controls label[for="show-palette"],
+#show-auto-resume:checked ~ .carousel-controls label[for="show-auto-resume"] { border-color: #414143; background: #1c1c1e; color: #eee; }
+#show-agent:focus-visible ~ .carousel-controls label[for="show-agent"],
 #show-board:focus-visible ~ .carousel-controls label[for="show-board"],
-#show-sidethread:focus-visible ~ .carousel-controls label[for="show-sidethread"],
-#show-commands:focus-visible ~ .carousel-controls label[for="show-commands"],
-#show-rate-limit:focus-visible ~ .carousel-controls label[for="show-rate-limit"] { outline: 2px solid #eee; outline-offset: 3px; }
+#show-side-thread:focus-visible ~ .carousel-controls label[for="show-side-thread"],
+#show-palette:focus-visible ~ .carousel-controls label[for="show-palette"],
+#show-auto-resume:focus-visible ~ .carousel-controls label[for="show-auto-resume"] { outline: 2px solid #eee; outline-offset: 3px; }
 @keyframes laptop-open {
   from { transform: rotateX(-80deg); }
   to { transform: rotateX(0); }
@@ -135,6 +156,12 @@
 .site-footer { display: flex; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); padding: 25px 0 35px; color: #88888b; font-size: 12px; }
 .site-footer > div { display: flex; gap: 24px; }
 .footer-separator { padding: 0 8px; color: #555; }
+
+/* The screenshots, not the live demo (workspace-preview.jsx has the same width). */
+@media (max-width: 899.98px) {
+  .demo-note { display: none; }
+  .shots-note { display: inline; }
+}
 
 @media (max-width: 800px) {
   .landing-inner { padding: 0 5%; }

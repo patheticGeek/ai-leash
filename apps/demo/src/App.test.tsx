@@ -79,6 +79,21 @@ it("types into the command palette", async () => {
   );
 });
 
+it.each([
+  [true, false],
+  [false, true],
+])("framed (%s), Tab leaves the palette open: %s", async (isEmbed, isOpen) => {
+  const advance = await show("palette", { isEmbed });
+  for (let ms = 0; ms < 3500; ms += 50) await advance(50);
+  const input = document.querySelector("dialog input");
+  await act(async () =>
+    input?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+    ),
+  );
+  expect(document.querySelector("dialog[open]") !== null).toBe(isOpen);
+});
+
 it.each(SCENES.map((s) => s.id))("shows %s at its end, framed", async (id) => {
   await show(id, { isEmbed: true, isStill: true });
   expect(text()).toContain("studio");

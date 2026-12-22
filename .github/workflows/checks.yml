@@ -47,12 +47,16 @@ jobs:
         run: pnpm typecheck
 
       - name: React Compiler bailout check
-        run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui check:compiler
+        run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui --filter @ai-leash/demo check:compiler
 
       # @ai-leash/ui's unit tests and its stories' play functions (vitest +
       # happy-dom, no browser).
       - name: UI tests
         run: pnpm --filter @ai-leash/ui test
+
+      # The web demo's scenes (they hold no personal data, and each renders).
+      - name: Demo tests
+        run: pnpm --filter @ai-leash/demo test
 
       # What `tauri build` runs first (`beforeBuildCommand`). The Vite build
       # is the only check that catches StyleX values it can't resolve.

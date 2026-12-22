@@ -2,8 +2,8 @@
 
 A [Nextra](https://nextra.site) site, deployed to GitHub Pages by
 [`.github/workflows/docs.yml`](../../.github/workflows/docs.yml) on every
-push to `master` that touches `README.md`, `docs/**`, `apps/www/**` or
-`packages/theme/**` (the logos).
+push to `master` that touches `README.md`, `docs/**`, `apps/www/**`,
+`apps/demo/**` or `packages/**` (the web demo and the logos).
 
 ```bash
 pnpm install                      # from the repo root: one pnpm workspace with the app
@@ -33,6 +33,10 @@ gitignored for the same reason.
 
 The hand-written landing page lives at `src/app/page.jsx`; the Nextra
 documentation is served separately under `/docs`.
+
+`dev` and `build` also build the web demo (`apps/demo`), and
+`scripts/sync-demo.mjs` copies it to `public/demo/` (gitignored). The landing
+page frames it, and it's a page of its own at `/demo/`.
 
 The site publishes Open Graph and Twitter metadata with `public/social.png`,
 and serves a sitemap and robots.txt. Documentation pages get their own
