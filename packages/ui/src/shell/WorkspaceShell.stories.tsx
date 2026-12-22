@@ -11,7 +11,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { expect } from "storybook/test";
-import { ExpandNavPanelButton, OpenTabButton } from "./bandButtons";
+import {
+  ExpandNavPanelButton,
+  OpenTabButton,
+  SidePanelToggle,
+} from "./bandButtons";
 import { NoTabsState, WelcomeState } from "./CentreStates";
 import { Pane } from "./Pane";
 import { useNavPanelCollapse } from "./panes";
@@ -97,9 +101,10 @@ function Demo({
               end={
                 <>
                   <CollapseToggle />
-                  <Button
-                    label="Toggle side panel"
-                    onClick={() => setPanelOpen(!isPanelOpen)}
+                  <SidePanelToggle
+                    isOpen={isPanelOpen}
+                    onOpenChange={setPanelOpen}
+                    shortcut="Ctrl+J"
                   />
                 </>
               }
@@ -163,12 +168,15 @@ export const Welcome: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "New thread" }));
     await expect(canvas.getByText("Last: new thread")).toBeInTheDocument();
 
-    const toggle = canvas.getByRole("button", { name: "Toggle side panel" });
-    await userEvent.click(toggle);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Close side panel (Ctrl+J)" }),
+    );
     await expect(
       canvas.queryByRole("listbox", { name: "Open a tab" }),
     ).not.toBeInTheDocument();
-    await userEvent.click(toggle);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Open side panel (Ctrl+J)" }),
+    );
   },
 };
 

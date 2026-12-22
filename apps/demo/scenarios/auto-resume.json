@@ -1,0 +1,390 @@
+{
+  "version": 1,
+  "title": "Auto resume",
+  "scenes": [
+    {
+      "id": "auto-resume",
+      "title": "Auto resume",
+      "thread": {
+        "id": "release",
+        "title": "Prepare the release checklist",
+        "project": "studio",
+        "agent": "Claude Code",
+        "model": "Claude Code"
+      },
+      "duration": 24000,
+      "steps": [
+        {
+          "at": 500,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Prepare the release checklist and verify the onboarding changes before we ship.",
+            "cps": 55
+          }
+        },
+        {
+          "at": 2300,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 3000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll review the "
+          }
+        },
+        {
+          "at": 3085,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "changed files, check "
+          }
+        },
+        {
+          "at": 3100,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 38200,
+              "completionTokens": 420,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 3170,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the onboarding flow, "
+          }
+        },
+        {
+          "at": 3255,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "and note anything "
+          }
+        },
+        {
+          "at": 3340,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "that needs attention "
+          }
+        },
+        {
+          "at": 3425,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "before the release."
+          }
+        },
+        {
+          "at": 3900,
+          "kind": "event",
+          "event": {
+            "type": "plan",
+            "payload": {
+              "planId": "todos",
+              "plan": {
+                "kind": "items",
+                "entries": [
+                  {
+                    "content": "Read what changed since the last release",
+                    "status": "in_progress"
+                  },
+                  {
+                    "content": "Check the welcome flow",
+                    "status": "pending"
+                  },
+                  {
+                    "content": "Draft the release checklist",
+                    "status": "pending"
+                  },
+                  {
+                    "content": "Check the remaining items",
+                    "status": "pending"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "at": 4200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "r1",
+              "name": "Read CHANGELOG.md",
+              "arguments": {
+                "file_path": "/home/you/studio/CHANGELOG.md"
+              },
+              "kind": "read",
+              "locations": ["/home/you/studio/CHANGELOG.md"]
+            }
+          }
+        },
+        {
+          "at": 4800,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "r1",
+              "result": "## Unreleased\n\n- New welcome screen\n- Keyboard focus on every onboarding step"
+            }
+          }
+        },
+        {
+          "at": 4900,
+          "kind": "event",
+          "event": {
+            "type": "plan",
+            "payload": {
+              "planId": "todos",
+              "plan": {
+                "kind": "items",
+                "entries": [
+                  {
+                    "content": "Read what changed since the last release",
+                    "status": "completed"
+                  },
+                  {
+                    "content": "Check the welcome flow",
+                    "status": "in_progress"
+                  },
+                  {
+                    "content": "Draft the release checklist",
+                    "status": "pending"
+                  },
+                  {
+                    "content": "Check the remaining items",
+                    "status": "pending"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "at": 5200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "r2",
+              "name": "Read src/components/Welcome.tsx",
+              "arguments": {
+                "file_path": "/home/you/studio/src/components/Welcome.tsx"
+              },
+              "kind": "read",
+              "locations": ["/home/you/studio/src/components/Welcome.tsx"]
+            }
+          }
+        },
+        {
+          "at": 5800,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "r2",
+              "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>\n    </main>\n  );\n}\n"
+            }
+          }
+        },
+        {
+          "at": 6000,
+          "kind": "event",
+          "event": {
+            "type": "plan",
+            "payload": {
+              "planId": "todos",
+              "plan": {
+                "kind": "items",
+                "entries": [
+                  {
+                    "content": "Read what changed since the last release",
+                    "status": "completed"
+                  },
+                  {
+                    "content": "Check the welcome flow",
+                    "status": "completed"
+                  },
+                  {
+                    "content": "Draft the release checklist",
+                    "status": "in_progress"
+                  },
+                  {
+                    "content": "Check the remaining items",
+                    "status": "pending"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "at": 6400,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "r3",
+              "name": "Write docs/release-checklist.md",
+              "arguments": {
+                "file_path": "/home/you/studio/docs/release-checklist.md",
+                "content": "# Release checklist\n\n- [x] Welcome flow\n- [x] Keyboard focus\n- [ ] Upgrade notes\n- [ ] Installers\n"
+              },
+              "kind": "edit",
+              "locations": ["/home/you/studio/docs/release-checklist.md"]
+            }
+          }
+        },
+        {
+          "at": 7300,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "r3",
+              "result": "Wrote docs/release-checklist.md"
+            }
+          }
+        },
+        {
+          "at": 7500,
+          "kind": "event",
+          "event": {
+            "type": "plan",
+            "payload": {
+              "planId": "todos",
+              "plan": {
+                "kind": "items",
+                "entries": [
+                  {
+                    "content": "Read what changed since the last release",
+                    "status": "completed"
+                  },
+                  {
+                    "content": "Check the welcome flow",
+                    "status": "completed"
+                  },
+                  {
+                    "content": "Draft the release checklist",
+                    "status": "completed"
+                  },
+                  {
+                    "content": "Check the remaining items",
+                    "status": "in_progress"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "at": 7700,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The checklist is "
+          }
+        },
+        {
+          "at": 7785,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "taking shape. The "
+          }
+        },
+        {
+          "at": 7870,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "welcome flow is "
+          }
+        },
+        {
+          "at": 7955,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "verified, and I'll "
+          }
+        },
+        {
+          "at": 8040,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "check the upgrade "
+          }
+        },
+        {
+          "at": 8125,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "notes and installers "
+          }
+        },
+        {
+          "at": 8210,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "next."
+          }
+        },
+        {
+          "at": 9200,
+          "kind": "event",
+          "event": {
+            "type": "rate_limit",
+            "payload": {
+              "message": "You've hit your 5-hour limit",
+              "resetAt": 1768474680000,
+              "armed": false
+            }
+          }
+        },
+        {
+          "at": 9200,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 12800,
+          "kind": "event",
+          "event": {
+            "type": "rate_limit",
+            "payload": {
+              "message": "You've hit your 5-hour limit",
+              "resetAt": 1768474680000,
+              "armed": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

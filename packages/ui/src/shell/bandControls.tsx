@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Bug, Copy, Minus, Square, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { SidePanelToggle } from "./bandButtons";
 
 const styles = stylex.create({
   // The divider between control groups, copied from the kanban-board
@@ -131,10 +132,6 @@ export function CentreBandEnd({
   windowControls,
 }: CentreBandEndProps) {
   const debugLabel = acpEvents?.isOpen ? "Close ACP Events" : "Open ACP Events";
-  const action = sidePanel.isOpen ? "Close side panel" : "Open side panel";
-  const sidePanelLabel = sidePanel.shortcut
-    ? `${action} (${sidePanel.shortcut})`
-    : action;
   return (
     <>
       {debugIds}
@@ -149,22 +146,10 @@ export function CentreBandEnd({
           onClick={acpEvents.onToggle}
         />
       )}
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label={sidePanelLabel}
-        tooltip={sidePanelLabel}
-        // The nav panel's collapse chevron (SideNavCollapseButton's
-        // registry `chevronLeft`), mirrored for the other edge: it points
-        // at the edge the panel folds into while open, and back out once
-        // it's closed.
-        icon={
-          <Icon
-            icon={sidePanel.isOpen ? "chevronRight" : "chevronLeft"}
-            size="sm"
-          />
-        }
-        onClick={sidePanel.onToggle}
+      <SidePanelToggle
+        isOpen={sidePanel.isOpen}
+        onOpenChange={sidePanel.onToggle}
+        shortcut={sidePanel.shortcut}
       />
       {!sidePanel.isOpen && windowControls}
     </>

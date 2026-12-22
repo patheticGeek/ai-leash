@@ -73,7 +73,7 @@ thread and a timeline of steps `{ at, kind, … }`: the backend's own
 `thread://` events (`{ at: 1200, kind: "event", event: { type: "chunk",
 payload: "On it" } }`) and the user's actions between them (`type`,
 `send`, `answer_permission`, `answer_elicitation`, `move_card`,
-`open_side_thread`, `open_palette`, `close_palette`). The demo plays the
+`open_side_thread`, `select_text`, `open_palette`, `close_palette`). The demo plays the
 events through the same `applyThreadEvent` the app uses, so a scenario
 shows what the app showed. An export is one scene; trim it and combine
 scenes by hand, then check it with `parseScenario`, which says where a

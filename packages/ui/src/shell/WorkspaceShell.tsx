@@ -53,6 +53,9 @@ export interface WorkspaceShellProps {
   centre: ReactNode;
   // A `SidePanel`; nothing while it's closed, and the centre takes its width.
   sidePanel?: ReactNode;
+  // A strip across the top of the window, above all three (the web demo's
+  // scene switcher).
+  banner?: ReactNode;
   navPanelWidth?: PaneWidth;
   // Starts as the icon rail (a remembered state wins).
   isNavPanelDefaultCollapsed?: boolean;
@@ -67,6 +70,7 @@ export function WorkspaceShell({
   navPanel,
   centre,
   sidePanel,
+  banner,
   navPanelWidth = NAV_PANEL_WIDTH,
   isNavPanelDefaultCollapsed = false,
   hasBuildFrame = false,
@@ -91,6 +95,7 @@ export function WorkspaceShell({
           mobileNav={{ breakpoint: "none", hasToggle: false }}
           xstyle={hasBuildFrame ? styles.buildFrame : undefined}
           sideNav={navPanel}
+          banner={banner}
         >
           <Layout
             height="fill"

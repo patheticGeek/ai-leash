@@ -1,0 +1,38 @@
+{
+  "name": "@ai-leash/demo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.29.1",
+  "type": "module",
+  "engines": {
+    "node": "26.7.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "check:compiler": "check-react-compiler",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-leash/core": "workspace:*",
+    "@ai-leash/theme": "workspace:*",
+    "@ai-leash/ui": "workspace:*",
+    "@astryxdesign/core": "^0.7.17",
+    "@astryxdesign/theme-neutral": "^0.7.17",
+    "@stylexjs/stylex": "^0.19.2",
+    "lucide-react": "^1.42.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.17",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "happy-dom": "^21.0.4",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16",
+    "vitest": "^5.1.2"
+  }
+}

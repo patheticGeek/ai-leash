@@ -113,7 +113,8 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   `UiRoot` applies it. Use the stock
   Button variants (`primary` / `secondary` / `ghost` / `destructive`);
   don't add custom ones. The only CSS bridge onto the theme is the
-  font-preference one in `src/index.css` (families and the interface
+  font-preference one in `@ai-leash/ui/app.css` (`packages/ui/src/styles/page.css`,
+  which `src/index.css` imports; families and the interface
   size → `--font-size-base`). The one other rule there lines a diff
   `CodeBlock`'s `@@` rows up with the +/- column (Astryx has no prop for
   it); don't add more. Theme pictures (`editor show ai-leash --png`, run

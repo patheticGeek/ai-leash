@@ -12,7 +12,8 @@ behavior changes.
 
 This is a pnpm workspace. Each app has its own `AGENTS.md` with the
 rules for working in it (`apps/desktop/AGENTS.md`: the Astryx-only UI,
-StyleX, theme, icons; `apps/www/AGENTS.md`: the docs site;
+StyleX, theme, icons; `apps/www/AGENTS.md`: the docs site; `apps/demo/AGENTS.md`: the web
+demo, its scenes and its embed API;
 `packages/theme/AGENTS.md`: the theme editor and the logos;
 `packages/core/AGENTS.md`: the pure shared types and logic and their
 boundary rules; `packages/ui/AGENTS.md`: the shared Astryx views, their
@@ -33,6 +34,9 @@ apps/www/         Nextra docs site (@ai-leash/www); content under
                   docs/features/ and the logos in packages/theme —
                   never edit generated files directly, edit the source
                   and re-sync
+apps/demo/        the web demo (@ai-leash/demo): the desktop's views playing
+                  scripted scenes (scenarios/*.json), as a static page.
+                  Public content: never real user data
 packages/core/    @ai-leash/core: pure TypeScript shared by every app,
                   shipped as .ts source: types/ (the data's shapes,
                   incl. the ts-rs types generated from the Rust events),
@@ -70,7 +74,7 @@ pnpm install          # deps for the whole workspace (apps/*, packages/*)
 pnpm lint             # biome, whole repo (pnpm lint:fix to fix and format)
 pnpm typecheck        # every package's typecheck (tsc --noEmit)
 pnpm test             # every package's tests (vitest; ui's include its story play tests)
-pnpm build            # every package's build (desktop frontend, docs site)
+pnpm build            # every package's build (desktop frontend, docs site, web demo)
 
 pnpm --filter @ai-leash/desktop tauri dev        # desktop app, hot reload
 pnpm --filter @ai-leash/desktop tauri build      # installer/bundle
@@ -79,6 +83,8 @@ pnpm --filter @ai-leash/ui check:compiler        # the same for packages/ui
 pnpm --filter @ai-leash/ui storybook             # packages/ui stories
 pnpm --filter @ai-leash/ui build-storybook       # static Storybook build
 pnpm --filter @ai-leash/www dev                  # docs site dev server
+pnpm --filter @ai-leash/demo dev                 # web demo dev server (port 1430)
+pnpm --filter @ai-leash/demo build               # static web demo in apps/demo/dist
 cd apps/desktop/src-tauri && cargo check && cargo test   # backend
 ```
 

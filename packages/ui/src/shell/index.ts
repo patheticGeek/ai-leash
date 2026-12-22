@@ -2,7 +2,11 @@
 // panel, the centre and the side panel as slots; the rest are the pieces the
 // slots are filled with, and `UiRoot`, what every app renders inside.
 
-export { ExpandNavPanelButton, OpenTabButton } from "./bandButtons";
+export {
+  ExpandNavPanelButton,
+  OpenTabButton,
+  SidePanelToggle,
+} from "./bandButtons";
 export type {
   CentreBandEndProps,
   DebugIdsProps,

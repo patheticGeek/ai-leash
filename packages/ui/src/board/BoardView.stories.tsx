@@ -1,5 +1,5 @@
 import { placeTask } from "@ai-leash/core/board";
-import type { Board } from "@ai-leash/core/types";
+import type { Board, TaskStatus } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -30,10 +30,12 @@ function StoryBoard({
   initial = BOARD,
   prefs: initialPrefs,
   isNarrow = false,
+  visibleStatus,
 }: {
   initial?: Board;
   prefs?: Partial<BoardViewPrefs>;
   isNarrow?: boolean;
+  visibleStatus?: TaskStatus;
 }) {
   const [board, setBoard] = useState(initial);
   const [prefs, setPrefs] = useState({ ...PREFS, ...initialPrefs });
@@ -75,6 +77,7 @@ function StoryBoard({
           onNewTask={({ status }) => setLast(`new ${status}`)}
           onOpenEpics={() => setLast("epics")}
           onOpenSettings={() => setLast("settings")}
+          visibleStatus={visibleStatus}
         />
       </VStack>
       <Text type="supporting">Last: {last}</Text>
@@ -194,6 +197,17 @@ export const MoveFromMenu: Story = {
       ),
     ).toHaveLength(1);
     await waitFor(() => expect(card(canvas, 1)).toHaveFocus());
+  },
+};
+
+// A narrow board scrolls to the column it's told to show, here an empty one
+// (seen in Storybook: the tests' DOM lays nothing out, so nothing scrolls).
+export const VisibleStatus: Story = {
+  args: { isNarrow: true, visibleStatus: "review" },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "Review" }),
+    ).toBeInTheDocument();
   },
 };
 

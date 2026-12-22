@@ -1,8 +1,8 @@
 # packages/theme
 
 The app's look, package `@ai-leash/theme`: the Astryx theme `ai-leash` and
-both logo SVGs. The desktop app (`apps/desktop`) and the docs site
-(`apps/www`) depend on it with `workspace:*`. The repo root's `AGENTS.md`
+both logo SVGs. The desktop app (`apps/desktop`), the web demo
+(`apps/demo`) and the docs site (`apps/www`) depend on it with `workspace:*`. The repo root's `AGENTS.md`
 has the repo-wide context; `apps/desktop/AGENTS.md` has the rules for how
 the app uses the theme (Astryx-only UI, StyleX, what the theme changes and
 why). Paths here are relative to `packages/theme/`.

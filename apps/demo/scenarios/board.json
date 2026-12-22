@@ -1,0 +1,777 @@
+{
+  "version": 1,
+  "title": "Project board",
+  "scenes": [
+    {
+      "id": "board",
+      "title": "Project board",
+      "thread": {
+        "id": "studio-project",
+        "title": "Project thread",
+        "project": "studio",
+        "agent": "Native agent",
+        "model": "qwen3-coder:30b"
+      },
+      "sideThreads": [
+        {
+          "id": "task-1",
+          "title": "Polish the welcome flow",
+          "project": "studio",
+          "agent": "Native agent",
+          "model": "qwen3-coder:30b"
+        },
+        {
+          "id": "task-2",
+          "title": "Review onboarding accessibility",
+          "project": "studio",
+          "agent": "Native agent",
+          "model": "qwen3-coder:30b"
+        }
+      ],
+      "board": [
+        {
+          "id": "t5",
+          "number": 5,
+          "title": "Explore workspace templates",
+          "status": "backlog",
+          "priority": "low",
+          "size": "m"
+        },
+        {
+          "id": "t6",
+          "number": 6,
+          "title": "Audit mobile layouts",
+          "status": "backlog",
+          "priority": "medium",
+          "size": "s"
+        },
+        {
+          "id": "t4",
+          "number": 4,
+          "title": "Add keyboard shortcuts",
+          "status": "todo",
+          "priority": "high",
+          "size": "m",
+          "epic": "release"
+        },
+        {
+          "id": "t3",
+          "number": 3,
+          "title": "Write the first-run guide",
+          "status": "todo",
+          "priority": "medium",
+          "size": "s",
+          "epic": "onboarding"
+        },
+        {
+          "id": "t1",
+          "number": 1,
+          "title": "Polish the welcome flow",
+          "status": "in_progress",
+          "priority": "high",
+          "size": "m",
+          "epic": "onboarding",
+          "thread": "task-1"
+        },
+        {
+          "id": "t2",
+          "number": 2,
+          "title": "Review onboarding accessibility",
+          "status": "in_progress",
+          "priority": "medium",
+          "size": "s",
+          "epic": "onboarding",
+          "thread": "task-2"
+        },
+        {
+          "id": "t7",
+          "number": 7,
+          "title": "Choose the type scale",
+          "status": "done",
+          "priority": "medium",
+          "size": "s",
+          "epic": "release"
+        }
+      ],
+      "duration": 23000,
+      "steps": [
+        {
+          "at": -190000,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "agent_message",
+            "payload": {
+              "from": "studio-project",
+              "content": "Polish the welcome screen and make the first-run flow easier to navigate. Tell me when it's ready for review."
+            }
+          }
+        },
+        {
+          "at": -169000,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t1a",
+              "name": "edit_file",
+              "arguments": {
+                "path": "src/components/Welcome.tsx",
+                "old_string": "<h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>",
+                "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -148000,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t1a",
+              "result": "Edited src/components/Welcome.tsx"
+            }
+          }
+        },
+        {
+          "at": -128000,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "agent_message",
+            "payload": {
+              "from": "studio-project",
+              "content": "Review the onboarding screens for accessibility and fix what you find. Tell me when it's ready for review."
+            }
+          }
+        },
+        {
+          "at": -127000,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "chunk",
+            "payload": "The new layout is in place. I'm checking the first-run flow now."
+          }
+        },
+        {
+          "at": -107000,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t2a",
+              "name": "edit_file",
+              "arguments": {
+                "path": "src/styles/onboarding.css",
+                "old_string": "  color: #8a8f98;",
+                "new_string": "  color: #b4b8c0;"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -86000,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t2a",
+              "result": "Edited src/styles/onboarding.css"
+            }
+          }
+        },
+        {
+          "at": -65000,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "chunk",
+            "payload": "Contrast is fixed. Now the focus order."
+          }
+        },
+        {
+          "at": 700,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "How are Tasks 1 and 2 doing? I'd like both in review today.",
+            "cps": 48
+          }
+        },
+        {
+          "at": 2300,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 2900,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Both are in "
+          }
+        },
+        {
+          "at": 2985,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "progress. I'll ask "
+          }
+        },
+        {
+          "at": 3070,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "them where they "
+          }
+        },
+        {
+          "at": 3155,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "are."
+          }
+        },
+        {
+          "at": 3700,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "m1",
+              "name": "send_message",
+              "arguments": {
+                "to": "Task 1",
+                "message": "How far along is the welcome flow? The aim is to have it in review today. Tell me what's left, and message me when it's ready."
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 4000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "m1",
+              "result": "Sent to Task 1."
+            }
+          }
+        },
+        {
+          "at": 4300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "m2",
+              "name": "send_message",
+              "arguments": {
+                "to": "Task 2",
+                "message": "How far along is the accessibility review? The aim is to have it in review today. Tell me what's left, and message me when it's ready."
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 4600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "m2",
+              "result": "Sent to Task 2."
+            }
+          }
+        },
+        {
+          "at": 4900,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I've asked both. "
+          }
+        },
+        {
+          "at": 4985,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Their answers will "
+          }
+        },
+        {
+          "at": 5070,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "arrive here."
+          }
+        },
+        {
+          "at": 5400,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 6200,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t2b",
+              "name": "shell",
+              "arguments": {
+                "command": "pnpm test onboarding"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 7000,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t2b",
+              "result": " Test Files  2 passed (2)\n      Tests  11 passed (11)\n\n[exit code: 0]"
+            }
+          }
+        },
+        {
+          "at": 7400,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t2c",
+              "name": "update_task",
+              "arguments": {
+                "status": "review"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 7600,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t2c",
+              "result": "Updated: Task 2 [review] medium · S · Onboarding — Review onboarding accessibility"
+            }
+          }
+        },
+        {
+          "at": 7600,
+          "kind": "user",
+          "action": {
+            "type": "move_card",
+            "card": "t2",
+            "to": "review"
+          }
+        },
+        {
+          "at": 8100,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t2d",
+              "name": "send_message",
+              "arguments": {
+                "to": "project",
+                "message": "Task 2 is ready for review."
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 8200,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t2d",
+              "result": "Sent to the project thread."
+            }
+          }
+        },
+        {
+          "at": 8300,
+          "kind": "event",
+          "event": {
+            "type": "agent_message",
+            "payload": {
+              "from": "task-2",
+              "content": "Task 2 is ready for review.\n\n- Two text colours now meet 4.5:1 contrast.\n- Focus follows the page order on every onboarding step.\n- 11 tests pass, 3 of them new."
+            }
+          }
+        },
+        {
+          "at": 8500,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "chunk",
+            "payload": "The accessibility review is finished and waiting in Review."
+          }
+        },
+        {
+          "at": 8700,
+          "kind": "event",
+          "thread": "task-2",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 9100,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Task 2 is "
+          }
+        },
+        {
+          "at": 9185,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "done and in "
+          }
+        },
+        {
+          "at": 9270,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**Review**: contrast and "
+          }
+        },
+        {
+          "at": 9355,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "focus order are "
+          }
+        },
+        {
+          "at": 9440,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "fixed, with tests. "
+          }
+        },
+        {
+          "at": 9525,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Task 1 is "
+          }
+        },
+        {
+          "at": 9610,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "still working."
+          }
+        },
+        {
+          "at": 9900,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 10800,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t1b",
+              "name": "shell",
+              "arguments": {
+                "command": "pnpm test welcome"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 11700,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t1b",
+              "result": " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow\n\n ✓ src/components/Welcome.test.tsx (3 tests) 212ms\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n\n[exit code: 0]"
+            }
+          }
+        },
+        {
+          "at": 12200,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t1c",
+              "name": "update_task",
+              "arguments": {
+                "status": "review"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 12400,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t1c",
+              "result": "Updated: Task 1 [review] high · M · Onboarding — Polish the welcome flow"
+            }
+          }
+        },
+        {
+          "at": 12400,
+          "kind": "user",
+          "action": {
+            "type": "move_card",
+            "card": "t1",
+            "to": "review"
+          }
+        },
+        {
+          "at": 12900,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t1d",
+              "name": "send_message",
+              "arguments": {
+                "to": "project",
+                "message": "Task 1 is ready for review."
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 13000,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t1d",
+              "result": "Sent to the project thread."
+            }
+          }
+        },
+        {
+          "at": 13100,
+          "kind": "event",
+          "event": {
+            "type": "agent_message",
+            "payload": {
+              "from": "task-1",
+              "content": "Task 1 is ready for review.\n\nThe welcome screen has one main action, the tour is a link beside it, and the flow works from the keyboard. 3 tests pass."
+            }
+          }
+        },
+        {
+          "at": 13300,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "chunk",
+            "payload": "The welcome flow is ready and waiting in Review."
+          }
+        },
+        {
+          "at": 13500,
+          "kind": "event",
+          "thread": "task-1",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 14000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Both are in "
+          }
+        },
+        {
+          "at": 14085,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**Review** now, ready "
+          }
+        },
+        {
+          "at": 14170,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "for you:\n\n- "
+          }
+        },
+        {
+          "at": 14255,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**Task 1:** one "
+          }
+        },
+        {
+          "at": 14340,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "clear setup action, "
+          }
+        },
+        {
+          "at": 14425,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "3 tests passing\n"
+          }
+        },
+        {
+          "at": 14510,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "- **Task 2:** "
+          }
+        },
+        {
+          "at": 14595,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "contrast and focus "
+          }
+        },
+        {
+          "at": 14680,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "order fixed, 11 "
+          }
+        },
+        {
+          "at": 14765,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tests passing\n\nNext "
+          }
+        },
+        {
+          "at": 14850,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "by priority is "
+          }
+        },
+        {
+          "at": 14935,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Task 4, keyboard "
+          }
+        },
+        {
+          "at": 15020,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "shortcuts. Shall I "
+          }
+        },
+        {
+          "at": 15105,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "start it?"
+          }
+        },
+        {
+          "at": 15600,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        }
+      ]
+    }
+  ]
+}

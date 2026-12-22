@@ -201,12 +201,12 @@
       }
     },
     // No markup in apps (docs/plans/ui-package.md, decision 5): the desktop
-    // app renders @ai-leash/ui views and holds the data, so nothing in it
-    // imports Astryx or StyleX. No exceptions: a view goes in packages/ui.
-    // The CodeBlock path is repeated here because an override's options
-    // replace the root ones.
+    // app and the web demo render @ai-leash/ui views and hold the data, so
+    // nothing in them imports Astryx or StyleX. No exceptions: a view goes in
+    // packages/ui. The CodeBlock path is repeated here because an override's
+    // options replace the root ones.
     {
-      "includes": ["apps/desktop/src/**"],
+      "includes": ["apps/desktop/src/**", "apps/demo/src/**"],
       "linter": {
         "rules": {
           "style": {

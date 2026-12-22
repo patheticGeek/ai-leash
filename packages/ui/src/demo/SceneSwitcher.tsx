@@ -1,0 +1,112 @@
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
+import { StackItem } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+
+const styles = stylex.create({
+  bar: { minHeight: spacingVars["--spacing-10"] },
+  // The note gives way first, then truncates; the controls never do.
+  note: { minWidth: 0, flexShrink: 1, flexGrow: 1 },
+});
+
+export interface DemoSceneOption {
+  id: string;
+  title: string;
+}
+
+export interface SceneSwitcherProps {
+  scenes: readonly DemoSceneOption[];
+  sceneId: string;
+  onSceneChange: (id: string) => void;
+  // What this page is, in a few words, at its start.
+  note: string;
+  // Left out: no Play / Pause (a visitor who asked for less motion, where
+  // nothing plays).
+  isPlaying?: boolean;
+  onPlayingChange?: (isPlaying: boolean) => void;
+}
+
+// The web demo's one strip of chrome, above the workspace: what this is, the
+// scenes, and stepping or pausing them. Previous and Next wrap around.
+export function SceneSwitcher({
+  scenes,
+  sceneId,
+  onSceneChange,
+  note,
+  isPlaying = false,
+  onPlayingChange,
+}: SceneSwitcherProps) {
+  const at = scenes.findIndex((s) => s.id === sceneId);
+  const step = (delta: number) => {
+    const next = scenes[(at + delta + scenes.length) % scenes.length];
+    if (next) onSceneChange(next.id);
+  };
+  const playLabel = isPlaying ? "Pause" : "Play";
+  return (
+    <HStack
+      role="group"
+      aria-label="Demo scenes"
+      vAlign="center"
+      gap={2}
+      paddingInline={3}
+      xstyle={styles.bar}
+    >
+      <Text
+        type="supporting"
+        color="secondary"
+        maxLines={1}
+        xstyle={styles.note}
+      >
+        {note}
+      </Text>
+      <StackItem>
+        <HStack vAlign="center" gap={1}>
+          {onPlayingChange && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label={playLabel}
+              tooltip={playLabel}
+              icon={<Icon icon={isPlaying ? Pause : Play} size="sm" />}
+              onClick={() => onPlayingChange(!isPlaying)}
+            />
+          )}
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Previous scene"
+            tooltip="Previous scene"
+            icon={<Icon icon={ChevronLeft} size="sm" />}
+            onClick={() => step(-1)}
+          />
+          <SegmentedControl
+            label="Scene"
+            size="sm"
+            value={sceneId}
+            onChange={onSceneChange}
+          >
+            {scenes.map((s) => (
+              <SegmentedControlItem key={s.id} value={s.id} label={s.title} />
+            ))}
+          </SegmentedControl>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Next scene"
+            tooltip="Next scene"
+            icon={<Icon icon={ChevronRight} size="sm" />}
+            onClick={() => step(1)}
+          />
+        </HStack>
+      </StackItem>
+    </HStack>
+  );
+}
