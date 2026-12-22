@@ -119,7 +119,7 @@ pub(crate) fn run_sub_agent<'a>(
         match (loop_result, final_text) {
             (Err(e), _) => {
                 push_final(format!("Error: {e}"));
-                Err(e)
+                Err(e.message)
             }
             (Ok(()), Some(text)) => Ok(text),
             (Ok(()), None) => {

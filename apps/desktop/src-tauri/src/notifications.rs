@@ -68,6 +68,8 @@ pub enum TurnOutcome {
     Failed,
     /// A failure `acp::rate_limit` recognised as a usage limit.
     RateLimited,
+    /// A built-in agent ran out of iterations and waits for Continue.
+    IterationLimit,
 }
 
 /// A burst of turn ends on one thread (a retry failing straight away) makes
@@ -333,36 +335,53 @@ pub fn on_turn_end(app: &AppHandle, thread_id: &str, outcome: TurnOutcome, conti
     if thread.role.as_deref() == Some("sub-agent") {
         return;
     }
-    let task = db::task_for_thread(&state.db, thread_id);
-    let (trigger, reason) = match outcome {
-        TurnOutcome::Cancelled => return,
-        TurnOutcome::Failed => (Trigger::Error, "Turn failed".to_string()),
-        TurnOutcome::RateLimited => (Trigger::Error, "Hit a rate limit".to_string()),
-        TurnOutcome::Completed => {
-            if continues {
-                return;
-            }
-            let in_review = task.as_ref().is_some_and(|t| t.status == "review");
-            // A task the project thread started reports to it; the project
-            // thread's own turn end is the one to hear about. Unless it's
-            // done and waiting for the user's review.
-            if task.as_ref().is_some_and(|t| t.started_by_project) && !in_review {
-                return;
-            }
-            let reason = if in_review {
-                "Ready for review"
-            } else {
-                "Finished"
-            };
-            (Trigger::Complete, reason.to_string())
-        }
+    let task = db::task_for_thread(&state.db, thread_id)
+        .map(|t| (t.started_by_project, t.status == "review"));
+    let Some((trigger, reason)) = turn_end_notice(outcome, continues, task) else {
+        return;
     };
-    let state = app.state::<AppState>();
+    let reason = reason.to_string();
     let target = top_level(&state, thread_id);
     let merged = !state
         .notifications
         .claim((target.clone(), trigger), Instant::now());
     notify(app, target, trigger, reason, merged);
+}
+
+/// What a turn end says, if anything. `task`: the thread's task, as
+/// (started by the project thread, in Review).
+fn turn_end_notice(
+    outcome: TurnOutcome,
+    continues: bool,
+    task: Option<(bool, bool)>,
+) -> Option<(Trigger, &'static str)> {
+    let finished = match outcome {
+        TurnOutcome::Cancelled => return None,
+        TurnOutcome::Failed => return Some((Trigger::Error, "Turn failed")),
+        TurnOutcome::RateLimited => return Some((Trigger::Error, "Hit a rate limit")),
+        // Nothing failed: it waits for Continue, like a finished turn waits
+        // for the next message.
+        TurnOutcome::IterationLimit => "Stopped at the iteration limit",
+        TurnOutcome::Completed => "Finished",
+    };
+    if continues {
+        return None;
+    }
+    let in_review = task.is_some_and(|(_, review)| review);
+    // A task the project thread started reports to it; the project thread's
+    // own turn end is the one to hear about. Unless it's done and waiting
+    // for the user's review.
+    if task.is_some_and(|(by_project, _)| by_project) && !in_review {
+        return None;
+    }
+    Some((
+        Trigger::Complete,
+        if in_review {
+            "Ready for review"
+        } else {
+            finished
+        },
+    ))
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
@@ -708,15 +727,51 @@ mod tests {
     }
 
     #[test]
+    fn turn_ends_say_what_the_thread_waits_for() {
+        use TurnOutcome::*;
+        let notice = |o, continues, task| turn_end_notice(o, continues, task);
+        assert_eq!(
+            notice(Completed, false, None),
+            Some((Trigger::Complete, "Finished"))
+        );
+        assert_eq!(
+            notice(IterationLimit, false, None),
+            Some((Trigger::Complete, "Stopped at the iteration limit"))
+        );
+        assert_eq!(
+            notice(Failed, false, None),
+            Some((Trigger::Error, "Turn failed"))
+        );
+        assert_eq!(notice(Cancelled, false, None), None);
+        // A turn that carries straight on only reports a failure.
+        assert_eq!(notice(Completed, true, None), None);
+        assert_eq!(notice(IterationLimit, true, None), None);
+        assert_eq!(
+            notice(Failed, true, None),
+            Some((Trigger::Error, "Turn failed"))
+        );
+        // A task the project thread started reports to it, until Review.
+        assert_eq!(notice(Completed, false, Some((true, false))), None);
+        assert_eq!(
+            notice(Completed, false, Some((true, true))),
+            Some((Trigger::Complete, "Ready for review"))
+        );
+        assert_eq!(
+            notice(Completed, false, Some((false, false))),
+            Some((Trigger::Complete, "Finished"))
+        );
+    }
+
+    #[test]
     fn toggles_gate_each_trigger_and_the_master_switch_all() {
         let mut prefs = Preferences::default();
         assert!(Trigger::Complete.enabled(&prefs));
         assert!(Trigger::Ask.enabled(&prefs));
         assert!(Trigger::Permission.enabled(&prefs));
+        // A failed turn leaves the thread waiting on the user too.
+        assert!(Trigger::Error.enabled(&prefs));
         prefs.notify_on_complete = false;
         assert!(!Trigger::Complete.enabled(&prefs));
-        prefs.notify_on_error = true;
-        assert!(Trigger::Error.enabled(&prefs));
         prefs.notifications_enabled = false;
         assert!(!Trigger::Error.enabled(&prefs));
         assert!(!Trigger::Ask.enabled(&prefs));
