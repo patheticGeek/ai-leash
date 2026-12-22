@@ -22,6 +22,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
+import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import { api } from "../../../lib/tauriApi";
@@ -133,13 +134,6 @@ export default function ThreadComposer({
   const dockRef = useRef<HTMLDivElement>(null);
   const { input, setInput, setInputValue, textareaRef } =
     useThreadInput(threadId);
-  // A new-thread hint put text in the box: fill it and focus.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new prefill object
-  useEffect(() => {
-    if (!prefill) return;
-    setInputValue(prefill.text);
-    textareaRef.current?.focus();
-  }, [prefill]);
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new quote object
@@ -187,6 +181,7 @@ export default function ThreadComposer({
   const reviewComments = useAppStore((s) => reviewCommentsFor(s, threadId));
   const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
   const checkoutPath = useActiveCheckoutPath();
+  const projectRoot = useAppStore((s) => s.projectRoot);
 
   const { backend, model } = session;
   const backendReady = backend.ready;
@@ -203,7 +198,20 @@ export default function ThreadComposer({
     textareaRef,
     useActiveCheckoutPath(),
     threadId,
+    projectRoot,
   );
+  // A new-thread hint put text in the box, after anything already typed there:
+  // focus with the caret at the end, where `@thread:` opens its menu.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new prefill object
+  useEffect(() => {
+    if (!prefill) return;
+    const next = addPrefill(input, prefill.text);
+    setInputValue(next);
+    const el = textareaRef.current;
+    el?.focus();
+    el?.setSelectionRange(next.length, next.length);
+    mention.syncCaret(next);
+  }, [prefill]);
   // A thread dragged onto the dock (or "Mention in thread") is written in as
   // `@thread:<handle> `; `threadDrop` is the hint shown while one is over it.
   const threadDrop = useThreadDropTarget(

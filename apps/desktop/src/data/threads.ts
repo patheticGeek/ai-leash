@@ -27,15 +27,20 @@ export function useThreads(): ThreadSummary[] {
 // The threads the composer's `@` picker offers in thread `threadId`: its
 // project's top-level threads and its own side threads, never itself
 // (`list_mention_threads`). Kept live with the list by `useThreadsListener`.
+// A new thread has no id to ask with yet: it gets the threads of
+// `projectRoot` (null: those without a project) from the list.
 export function useMentionThreads(
   threadId: string | null,
+  projectRoot: string | null,
   enabled: boolean,
 ): ThreadSummary[] {
+  const threads = useThreads();
   const { data } = useQuery({
     queryKey: qk.mentionThreads(threadId ?? ""),
     queryFn: () => api.listMentionThreads(threadId ?? ""),
     enabled: enabled && !!threadId,
   });
+  if (!threadId) return threads.filter((t) => t.projectRoot === projectRoot);
   return data ?? [];
 }
 

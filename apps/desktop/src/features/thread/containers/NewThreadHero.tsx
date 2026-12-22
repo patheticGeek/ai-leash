@@ -4,8 +4,9 @@ import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
 import { useBackends } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
+import { getThreads } from "@/data/threads";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
-import { pickHint } from "@/lib/newThreadHints";
+import { type HintAction, offeredHints, pickHint } from "@/lib/newThreadHints";
 import { useAppStore } from "@/store";
 
 // The new-thread screen's heading. Picking a project starts a fresh draft
@@ -18,7 +19,7 @@ export default function NewThreadHero({
   onPrefill,
 }: {
   projectRoot: string | null;
-  // Puts text in the message box (the actions hint).
+  // Puts text in the message box (a hint's link).
   onPrefill: (text: string) => void;
 }) {
   const showHints = usePreference("showNewThreadHints");
@@ -26,8 +27,31 @@ export default function NewThreadHero({
   const recentProjects = useAppStore((s) => s.recentProjects);
   const startNewThread = useAppStore((s) => s.startNewThread);
   const openSettings = useAppStore((s) => s.openSettings);
+  const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   // One hint per opening of the screen.
-  const [hint] = useState(() => pickHint());
+  const [hint] = useState(() =>
+    pickHint(
+      offeredHints({
+        project: projectRoot !== null,
+        // What `@thread:` can list here (`useMentionThreads`).
+        threads: getThreads().some((t) => t.projectRoot === projectRoot),
+      }),
+    ),
+  );
+  function follow(action: HintAction) {
+    switch (action.kind) {
+      case "settings":
+        openSettings(action.panel, action.setting);
+        break;
+      case "prefill":
+        onPrefill(action.text);
+        break;
+      case "board":
+        if (projectRoot !== null) void openProjectBoard(projectRoot);
+        break;
+    }
+  }
+  const { link } = hint;
   return (
     <NewThreadHeroView
       projectRoot={projectRoot}
@@ -39,11 +63,10 @@ export default function NewThreadHero({
         showHints
           ? {
               text: hint.text,
-              linkLabel: hint.linkLabel,
-              onFollow: () =>
-                hint.prefill
-                  ? onPrefill(hint.prefill)
-                  : openSettings(hint.panel, hint.setting),
+              link: link && {
+                label: link.label,
+                onFollow: () => follow(link.action),
+              },
             }
           : null
       }

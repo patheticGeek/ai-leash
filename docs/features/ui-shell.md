@@ -181,7 +181,7 @@ Not every question belongs to a project: a general question, something
 about your system, a quick lookup. **No project**, the first entry in the
 new-thread screen's project picker, starts a thread that belongs to no
 project. So does **New thread** when no project is open (on the
-start screen too), and finishing the first-launch welcome dialog lands on
+start screen too), and finishing the first-launch setup lands on
 such a new thread. It runs in your home
 folder and gets only your global instructions, memory and skills: no
 project `AGENTS.md`, project memory, Actions or board, and no worktree and
