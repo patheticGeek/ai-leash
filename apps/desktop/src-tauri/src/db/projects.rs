@@ -123,15 +123,11 @@ pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
     .unwrap_or_default()
 }
 
-/// Projects whose folder to look in for an icon: those never looked in,
-/// and those whose icon was found before (the caller looks again when that
-/// file is gone), as `(root, icon_path)`.
-pub fn projects_to_check_for_icon(db: &Db) -> Vec<(String, Option<String>)> {
+/// Every project's root and the icon found for it last, as
+/// `(root, icon_path)` — what `project_icon::refresh_all` looks again for.
+pub fn project_icons(db: &Db) -> Vec<(String, Option<String>)> {
     let conn = db.reader();
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT root_path, icon_path FROM projects
-         WHERE icon_checked_at IS NULL OR icon_path IS NOT NULL",
-    ) else {
+    let Ok(mut stmt) = conn.prepare("SELECT root_path, icon_path FROM projects") else {
         return vec![];
     };
     stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))

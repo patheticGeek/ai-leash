@@ -140,9 +140,13 @@ thread in that project with **New thread**.
 A project shows its own icon in the nav panel, where the folder icon would
 be (its group's row, its row in the flat list, its icon on the collapsed
 strip), when its folder has one. AI Leash looks for it when you add the
-project, and once for a project added before icons existed, the first time
-the nav panel lists projects. It looks again whenever the file it found
-before is gone. A project with no icon keeps the folder.
+project, and again for every project once each time the app starts, in the
+background, so startup doesn't wait on it (`project_icon::refresh_all`,
+started from `lib.rs`'s setup). That picks up an icon added, replaced by
+one earlier in the order below, or removed since the last start; when any
+changed it emits `projects://changed` and the nav panel refetches. Editing
+the icon file itself shows on the next start too, since the image is read
+fresh each run. A project with no icon keeps the folder.
 
 It takes the first of these that is a file (`ICON_CANDIDATES` in
 `project_icon.rs`): `favicon.svg`, `favicon.ico`, `favicon.png`, the same
@@ -160,7 +164,8 @@ leaves the project or a file that isn't an image (SVG, ICO, PNG, JPEG,
 WebP, GIF) doesn't count.
 
 What it found is kept on the project's row (`projects.icon_path`, relative
-to the root, and `icon_checked_at`), returned with the project list
+to the root, and `icon_checked_at`, unset until a project is first looked
+at), returned with the project list
 (`list_projects`) and read as a `data:` URL by `project_icon`
 (`useProjectIcon` in `data/projects.ts`).
 

@@ -557,8 +557,8 @@ fn v20_sub_agent_runtime(conn: &Connection) {
 
 /// A project's icon (`project_icon.rs`): `icon_path`, the image found in its
 /// folder (relative to the root), and `icon_checked_at`, when the folder was
-/// last looked in. `NULL` there means never, so existing projects are looked
-/// at once on the next project listing (`thread::history::list_projects`).
+/// last looked in. `NULL` there means never; `project_icon::refresh_all`
+/// looks at every project once per start, existing ones included.
 fn v22_project_icons(conn: &Connection) {
     add_column_if_missing(conn, "projects", "icon_path", "TEXT");
     add_column_if_missing(conn, "projects", "icon_checked_at", "INTEGER");

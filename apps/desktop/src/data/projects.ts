@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
 import { api, type ProjectSummary } from "../lib/tauriApi";
+import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
 // When each project was last opened, by root (`projects.last_opened_at`,
@@ -26,8 +27,8 @@ function byRoot(rows: ProjectSummary[]): Map<string, number> {
 
 // A project's icon as a `data:` URL, or null while it has none (or hasn't
 // loaded). Which file it is comes from the project list (`iconPath`, found
-// by `project_icon.rs` when the project is added, or on the first listing for
-// one added before); the image itself is read once per file.
+// by `project_icon.rs` when the project is added, and looked for again once
+// per start); the image itself is read once per file per run.
 export function useProjectIcon(root: string): string | null {
   const { data: iconPath } = useQuery({
     queryKey: qk.projects,
@@ -45,4 +46,11 @@ export function useProjectIcon(root: string): string | null {
 
 export function invalidateProjects(): void {
   void queryClient.invalidateQueries({ queryKey: qk.projects });
+}
+
+// Refetches the project list when the backend's once-per-start icon check
+// (`project_icon::refresh_all`) found a project's icon changed
+// (`projects://changed`). Mounted once, in `GlobalSubscriptions`.
+export function useProjectsListener() {
+  useTauriEvent("projects://changed", invalidateProjects);
 }

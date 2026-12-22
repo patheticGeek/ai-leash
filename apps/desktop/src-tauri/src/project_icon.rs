@@ -1,16 +1,20 @@
 //! A project's icon: the image its own folder uses as one (a favicon, an app
 //! icon, a logo), shown for the project in the nav panel. Looked for when a
 //! project is opened for the first time (`commands::set_project_root`), and
-//! once for every project that predates this (`thread::history::list_projects`,
-//! which also looks again when the image found before is gone). The result,
+//! again for every project once per start (`refresh_all`, in the background
+//! from `lib.rs`'s setup), which picks up an icon added, replaced by one
+//! earlier in the lookup order, or removed since. The result,
 //! a path relative to the project root, is kept on the project's row
 //! (`projects.icon_path`, `db::set_project_icon`). See
 //! `docs/features/ui-shell.md`, "Project icons".
 
+use crate::db;
+use crate::state::AppState;
 use base64::Engine;
 use regex::Regex;
 use std::path::{Component, Path};
 use std::sync::LazyLock;
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Where projects commonly keep their icon, most likely first. The first
 /// one that is a file wins.
@@ -69,6 +73,23 @@ static REL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)\brel\s*[=:]\s*["']([^"']*)["']"#).unwrap());
 static HREF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)\bhref\s*[=:]\s*["']([^"']*)["']"#).unwrap());
+
+/// Looks for every project's icon again and records what it finds, then
+/// tells the frontend (`projects://changed`) when any changed, so the nav
+/// panel refetches the list. Each project is a few file checks and at most
+/// a few small reads; run off the main thread.
+pub fn refresh_all(app: &AppHandle) {
+    let db = &app.state::<AppState>().db;
+    let mut changed = false;
+    for (root, before) in db::project_icons(db) {
+        let found = find_project_icon(Path::new(&root));
+        changed |= found != before;
+        db::set_project_icon(db, &root, found.as_deref());
+    }
+    if changed {
+        let _ = app.emit("projects://changed", ());
+    }
+}
 
 /// The icon of the project at `root`, relative to it, or `None` when it has
 /// none we can find.

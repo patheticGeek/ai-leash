@@ -146,6 +146,12 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || {
                 attachments::sweep(&handle.state::<state::AppState>().db);
             });
+            // Every project's icon, looked for again once per start, in the
+            // background so startup doesn't wait on the folders.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                project_icon::refresh_all(&handle);
+            });
 
             Ok(())
         })

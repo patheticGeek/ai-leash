@@ -43,8 +43,8 @@ pub use messages::{
     PersistedMessage, StreamingWrite,
 };
 pub use projects::{
-    ensure_project, list_projects, project_icon_checked, project_icon_path, project_root_for_id,
-    projects_to_check_for_icon, set_project_icon, touch_project, ProjectSummary,
+    ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
+    project_root_for_id, set_project_icon, touch_project, ProjectSummary,
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
