@@ -64,6 +64,9 @@ pub struct BgTerminal {
     /// Its thread no longer wants to hear that it ended: the agent stopped it
     /// itself, or the thread was closed (`watch_exit`).
     quiet: AtomicBool,
+    /// The user stopped it from the UI (`stop_by_user`), which the agent is
+    /// told so it doesn't take the kill for a crash.
+    user_stopped: AtomicBool,
     /// ACP's `outputByteLimit`: how much of the end `terminal/output` keeps.
     pub output_byte_limit: Option<u64>,
 }
@@ -88,6 +91,19 @@ impl BgTerminal {
     /// Don't tell its thread when it ends (see `terminal_tools::watch_exit`).
     pub fn silence(&self) {
         self.quiet.store(true, Ordering::Release);
+    }
+
+    pub fn is_stopped_by_user(&self) -> bool {
+        self.user_stopped.load(Ordering::Acquire)
+    }
+
+    /// Its status as the agent reads it. A user's stop leaves out the kill's
+    /// exit code, which looks like a crash.
+    pub fn describe_status(&self) -> String {
+        if self.is_stopped_by_user() {
+            return "stopped by the user".into();
+        }
+        self.run.lock().unwrap().describe_status()
     }
 
     /// Waits until the process has ended, or `timeout` passes. Returns
@@ -295,6 +311,7 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         exited,
         released: AtomicBool::new(false),
         quiet: AtomicBool::new(false),
+        user_stopped: AtomicBool::new(false),
         output_byte_limit: spec.output_byte_limit,
     });
 
@@ -354,9 +371,22 @@ fn on_process_end(app: &AppHandle, term: &BgTerminal, code: Option<u32>) {
 /// false if it wasn't running.
 pub fn stop(app: &AppHandle, term: &Arc<BgTerminal>) -> bool {
     let state = app.state::<AppState>();
-    let Some(pty_id) = mark_stopped(&state, term) else {
+    let Some(pty_id) = mark_stopped(&state, term, false) else {
         return false;
     };
+    finish_stop(app, term, pty_id);
+    true
+}
+
+/// `stop`, asked for by the user: the agent is told it was them.
+fn stop_by_user(app: &AppHandle, term: &Arc<BgTerminal>) {
+    if let Some(pty_id) = mark_stopped(&app.state::<AppState>(), term, true) {
+        finish_stop(app, term, pty_id);
+    }
+}
+
+/// Ends a just-stopped terminal whose process hasn't gone by `STOP_GRACE`.
+fn finish_stop(app: &AppHandle, term: &Arc<BgTerminal>, pty_id: String) {
     emit_changed(app, term);
     let app = app.clone();
     let term = term.clone();
@@ -369,19 +399,22 @@ pub fn stop(app: &AppHandle, term: &Arc<BgTerminal>) -> bool {
             emit_changed(&app, &term);
         }
     });
-    true
 }
 
 /// Marks a running terminal stopped and kills its process (its pty is
 /// dropped once the process has ended, in `on_process_end`). Returns its
 /// pty id, or `None` if it wasn't running.
-fn mark_stopped(state: &AppState, term: &BgTerminal) -> Option<String> {
+fn mark_stopped(state: &AppState, term: &BgTerminal, by_user: bool) -> Option<String> {
     let pty_id = {
         let mut run = term.run.lock().unwrap();
         if !run.is_running() {
             return None;
         }
         run.mark_stopped(now());
+        // Before the kill, so whoever waits on the exit sees it.
+        if by_user {
+            term.user_stopped.store(true, Ordering::Release);
+        }
         run.pty_id.clone()
     };
     pty::kill_child(state, &pty_id);
@@ -394,7 +427,7 @@ fn mark_stopped(state: &AppState, term: &BgTerminal) -> Option<String> {
 pub fn kill_for_session(state: &AppState, thread_id: &str, forget: bool) {
     for term in state.bg_terminals.for_session(thread_id) {
         term.silence();
-        mark_stopped(state, &term);
+        mark_stopped(state, &term, false);
         if forget {
             state.bg_terminals.by_id.lock().unwrap().remove(&term.id);
         }
@@ -417,7 +450,7 @@ pub fn release_acp(app: &AppHandle, ids: &[String]) {
 pub fn stop_all(state: &AppState) {
     for term in state.bg_terminals.all() {
         term.silence();
-        if let Some(pty_id) = mark_stopped(state, &term) {
+        if let Some(pty_id) = mark_stopped(state, &term, false) {
             state.ptys.lock().unwrap().remove(&pty_id);
         }
     }
@@ -572,7 +605,7 @@ pub fn list_bg_terminals(state: State<AppState>, owner_id: String) -> Vec<BgTerm
 #[tauri::command]
 pub fn stop_bg_terminal(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
     let term = state.bg_terminals.get(&id).ok_or("no such terminal")?;
-    stop(&app, &term);
+    stop_by_user(&app, &term);
     Ok(())
 }
 
@@ -657,6 +690,7 @@ pub(crate) mod tests {
             exited: watch::channel(false).0,
             released: AtomicBool::new(false),
             quiet: AtomicBool::new(false),
+            user_stopped: AtomicBool::new(false),
             output_byte_limit: None,
         })
     }
@@ -679,8 +713,18 @@ pub(crate) mod tests {
             exited,
             released: AtomicBool::new(false),
             quiet: AtomicBool::new(false),
+            user_stopped: AtomicBool::new(false),
             output_byte_limit: None,
         })
+    }
+
+    /// As `stop_by_user` leaves it, once the killed process has ended.
+    pub(crate) fn user_stopped(id: &str) -> Arc<BgTerminal> {
+        let t = term(id, "thread", 0, None);
+        t.run.lock().unwrap().mark_stopped(5);
+        t.user_stopped.store(true, Ordering::Release);
+        t.run.lock().unwrap().finish_stopped(Some(137));
+        t
     }
 
     fn registry(terms: Vec<Arc<BgTerminal>>) -> BgTerminals {
