@@ -39,3 +39,23 @@ export function useBoardFit(ref: RefObject<HTMLElement | null>): BoardFit {
   }, [ref]);
   return fit;
 }
+
+// How far to scroll the board sideways to show column `index`: by whole
+// columns, so the first one in view is never cut off, and no further than it
+// takes. `columns` are their edges in px from the scroller's content start,
+// `gutter` its padding. The browser stops at the end of the content, so the
+// last columns may still not start flush.
+export function scrollForColumn(
+  columns: readonly { start: number; end: number }[],
+  index: number,
+  viewWidth: number,
+  gutter: number,
+): number {
+  const target = columns[index];
+  if (!target) return 0;
+  const least = target.end + gutter - viewWidth;
+  const first = columns.findIndex(
+    ({ start }, i) => i === index || start - gutter >= least,
+  );
+  return Math.max(0, columns[first].start - gutter);
+}

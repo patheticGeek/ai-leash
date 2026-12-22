@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitForWidth } from "./boardFit";
+import { fitForWidth, scrollForColumn } from "./boardFit";
 
 describe("fitForWidth", () => {
   it("shows everything on a wide board", () => {
@@ -11,5 +11,30 @@ describe("fitForWidth", () => {
     expect(fitForWidth(440)).toBe("narrow");
     expect(fitForWidth(439)).toBe("tight");
     expect(fitForWidth(300)).toBe("tight");
+  });
+});
+
+describe("scrollForColumn", () => {
+  // Five 300px columns, 16px apart and from the board's edges.
+  const columns = [0, 1, 2, 3, 4].map((i) => ({
+    start: 16 + i * 316,
+    end: 316 + i * 316,
+  }));
+  const scroll = (index: number, width: number) =>
+    scrollForColumn(columns, index, width, 16);
+
+  it("stays at the start while the column fits there", () => {
+    expect(scroll(1, 820)).toBe(0);
+    expect(scroll(3, 1300)).toBe(0);
+  });
+  it("scrolls by whole columns, as few as it takes", () => {
+    expect(scroll(2, 820)).toBe(316);
+    expect(scroll(3, 820)).toBe(632);
+  });
+  it("puts a column that doesn't fit at the start", () => {
+    expect(scroll(3, 200)).toBe(948);
+  });
+  it("does nothing for a column that isn't there", () => {
+    expect(scroll(9, 820)).toBe(0);
   });
 });

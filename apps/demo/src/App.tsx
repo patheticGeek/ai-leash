@@ -45,6 +45,7 @@ export default function App({
     >
       <Workspace
         demo={demo}
+        isFramed={isEmbed}
         banner={
           !isEmbed && (
             <SceneSwitcher

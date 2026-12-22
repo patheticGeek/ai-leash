@@ -36,6 +36,7 @@ apps/www/         Nextra docs site (@ai-leash/www); content under
                   and re-sync
 apps/demo/        the web demo (@ai-leash/demo): the desktop's views playing
                   scripted scenes (scenarios/*.json), as a static page.
+                  apps/www's build copies it to /demo/
                   Public content: never real user data
 packages/core/    @ai-leash/core: pure TypeScript shared by every app,
                   shipped as .ts source: types/ (the data's shapes,

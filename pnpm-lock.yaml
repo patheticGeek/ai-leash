@@ -221,6 +221,10 @@ importers:
       react-dom:
         specifier: ^19.1.0
         version: 19.2.8(react@19.2.8)
+    devDependencies:
+      '@ai-leash/demo':
+        specifier: workspace:*
+        version: link:../demo
 
   packages/acp-claude:
     dependencies:

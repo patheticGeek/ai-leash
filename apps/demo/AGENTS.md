@@ -3,8 +3,8 @@
 `@ai-leash/demo`: the web demo, a live AI Leash workspace that plays short
 scripted scenes. It renders the desktop app's own views (`@ai-leash/ui`)
 from made-up threads (`scenarios/*.json`) replayed by `@ai-leash/core/demo`.
-No backend, no agent, no network: a static page. `apps/www` frames it at
-`/demo/`. The repo root's `AGENTS.md` has the repo-wide context; paths here
+No backend, no agent, no network: a static page. `apps/www` copies
+the build to its `/demo/` and frames that on the landing page. The repo root's `AGENTS.md` has the repo-wide context; paths here
 are relative to `apps/demo/`.
 
 **Everything here is public.** Never put real user data in it: no exported
@@ -88,6 +88,9 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
 - An `edit_file`'s `old_string` must be in `workspace/files.ts` as the
   earlier edits left it, and a new thread, epic or worktree goes into
   `workspace/project.ts`.
+- The board opens at its first column and scrolls to Review shortly before
+  the first `move_card` (`BoardPane.tsx`). At 1440px, the width the website
+  frames, check that no column is cut off at the left.
 - `resetAt` is absolute. Count it from `EPOCH`, well past the scene's end.
 - A sub-agent is `sub_agent_start`, its own events with `thread` set to its
   id, and a `sub_agent_result` call in the parent, which is when it's done.
@@ -121,7 +124,9 @@ when it loads and whenever one of these changes:
 There is nothing private in a state message, so it goes to any origin.
 
 The frame doesn't take the focus from the page around it: while the focus
-is outside, `playback/focus.ts` ignores the views' own `focus()` calls.
+is outside, `playback/focus.ts` ignores the views' own `focus()` calls. Nor
+does it keep it: with `?embed=1`, Tab closes the command palette, which would
+otherwise hold on to it.
 
 ## Size
 

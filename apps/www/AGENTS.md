@@ -8,6 +8,7 @@ content is generated. Paths here are relative to `apps/www/`.
 ```bash
 pnpm dev     # http://localhost:3000
 pnpm build   # static export to out/
+pnpm run sync  # what both run first: the docs content, and the web demo
 # from the repo root: pnpm --filter @ai-leash/www dev (or build)
 ```
 
@@ -19,6 +20,18 @@ pnpm build   # static export to out/
   of truth is the root `README.md` / `docs/features/*.md` / the two logo
   SVGs in `@ai-leash/theme` (`packages/theme`). Don't hand-edit generated
   output.
+- `public/demo/` is generated too, and gitignored: `sync` builds
+  `@ai-leash/demo` (a devDependency) and `scripts/sync-demo.mjs` copies its
+  `dist/`. Change `apps/demo`, not the copy. It's served at `/demo/`, with
+  the trailing slash, since its URLs are relative.
+- The landing page's laptop (`src/app/workspace-preview.jsx`) shows that demo
+  in an iframe, laid out at 1440x810 and scaled to fit. The page's radios pick
+  the scene and follow the demo's tour, over the messages in
+  `apps/demo/AGENTS.md`; a new scene there needs a view here (and a rule in
+  `site.css`). The `public/*.webp` screenshots are hand-made and stay: they
+  show until the demo is running, below 900px wide, and without JavaScript,
+  where `site.css` alone switches them. With reduced motion the demo itself
+  shows each scene still.
 - The docs site is a static export served from the root of
   `https://ai-leash.pgd.sh` (GitHub Pages custom domain, DNS on
   Cloudflare), so there is no `basePath` — local assets are plain

@@ -25,10 +25,13 @@ import type { Demo } from "./useDemo";
 
 export function Palette({
   demo,
+  isFramed,
   isSidePanelOpen,
   onSidePanelOpenChange,
 }: {
   demo: Demo;
+  // In another page, whose Tab order runs through this one.
+  isFramed: boolean;
   isSidePanelOpen: boolean;
   onSidePanelOpenChange: (isOpen: boolean) => void;
 }) {
@@ -42,6 +45,13 @@ export function Palette({
     sidePanel: () => onSidePanelOpenChange(!isSidePanelOpen),
   };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    // The palette keeps Tab to itself, which is right in the app. In a frame
+    // it would hold on to a visitor who is only tabbing past, and the script
+    // may have opened it, not them.
+    if (isFramed && isOpen && event.key === "Tab") {
+      change({ isPaletteOpen: false });
+      return;
+    }
     const id = shortcutOf(event);
     if (!id) return;
     event.preventDefault();

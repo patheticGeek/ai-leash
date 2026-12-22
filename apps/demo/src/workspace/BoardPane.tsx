@@ -7,12 +7,18 @@ import { useState } from "react";
 import { boardOf, turnStartedAt } from "./sceneData";
 import type { BoardMove, Demo } from "./useDemo";
 
+// Done is open, not a strip: with it the board is long enough to scroll until
+// "In progress" is the first column in view, beside Review.
 const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
-  showDone: false,
+  showDone: true,
   includeOlderDone: false,
 };
+
+// The board scrolls to where the script's first card goes this many ms before
+// it does.
+const SCROLL_LEAD = 1500;
 
 function withMoves(board: Board, moves: readonly BoardMove[]): Board {
   let { tasks } = board;
@@ -34,9 +40,13 @@ export function BoardPane({ demo }: { demo: Demo }) {
   for (const [id, thread] of Object.entries(shown.threads)) {
     if (thread.running) working[id] = turnStartedAt(thread);
   }
-  // The columns don't all fit, so the board scrolls to where the cards are
-  // about to go, once the script gets going.
-  const hasStarted = demo.thread.state.entries.length > 0;
+  // The columns don't all fit beside the side panel. The board opens at its
+  // start, and scrolls once a card is about to go somewhere out of view.
+  const firstMove = demo.scene.steps.find(
+    (s) => s.kind === "user" && s.action.type === "move_card",
+  );
+  const isMoving =
+    firstMove !== undefined && demo.position >= firstMove.at - SCROLL_LEAD;
   return (
     <BoardView
       board={withMoves(boardOf(shown), visitor.boardMoves)}
@@ -51,7 +61,7 @@ export function BoardPane({ demo }: { demo: Demo }) {
         })
       }
       workingThreads={working}
-      visibleStatus={hasStarted && !demo.isHeld ? "review" : undefined}
+      visibleStatus={isMoving && !demo.isHeld ? "review" : undefined}
       onOpenTask={() => say("The app opens the task's details.")}
       onStartTask={() => say("The app starts an agent on it, in a worktree.")}
       onOpenThread={openThread}

@@ -23,9 +23,11 @@ import type { Demo } from "./useDemo";
 
 export function Workspace({
   demo,
+  isFramed,
   banner,
 }: {
   demo: Demo;
+  isFramed: boolean;
   // The demo's own strip, above the workspace.
   banner?: ReactNode;
 }) {
@@ -102,6 +104,7 @@ export function Workspace({
     >
       <Palette
         demo={demo}
+        isFramed={isFramed}
         isSidePanelOpen={isSidePanelOpen}
         onSidePanelOpenChange={setSidePanelOpen}
       />

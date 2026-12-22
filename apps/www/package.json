@@ -7,9 +7,10 @@
     "node": "26.7.0"
   },
   "scripts": {
-    "predev": "node scripts/sync-docs.mjs",
+    "sync": "node scripts/sync-docs.mjs && pnpm --filter @ai-leash/demo build && node scripts/sync-demo.mjs",
+    "predev": "pnpm run sync",
     "dev": "next",
-    "prebuild": "node scripts/sync-docs.mjs",
+    "prebuild": "pnpm run sync",
     "build": "next build --webpack",
     "start": "next start"
   },
@@ -20,5 +21,8 @@
     "nextra-theme-docs": "^4.6.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@ai-leash/demo": "workspace:*"
   }
 }
