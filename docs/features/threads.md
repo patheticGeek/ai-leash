@@ -1682,6 +1682,24 @@ code or text; a folder for a directory), its name, then its folder muted and
 truncating. The same menu lists threads after the files (see [Mention a
 thread](#mention-a-thread)).
 
+## Insert an emoji with :
+
+Type `:` and at least two letters in the message box (at the start, or after a
+space or an opening bracket) to pick an emoji by its shortcode, as on GitHub: `:tad`
+offers 🎉 `:tada:`. Matches on the shortcode come first, then on a later word in
+it, then on its tags (`:hooray` finds 🎉 too). Use the arrow keys and
+**Tab** or **Enter** to pick, or **Escape** to close the list. Typing the closing
+colon (`:tada:`) leaves just that one. The emoji itself is written into the
+message, not the shortcode. Other colons (`16:30`, `std::vec`) don't open the
+list, and neither does a `!` shell command.
+
+The list is the `emojibase-data` package's (Unicode 18), loaded the first time
+you type a shortcode (`packages/core/src/text/emoji.ts`): GitHub's shortcodes,
+plus Emojibase's own, which also cover the emoji GitHub has none for yet. An
+emoji newer than your system's emoji font shows as an empty box. `useEmojiPicker` and `EmojiMenu` in
+`packages/ui/src/composer/` are the menu, built on `ComposerMenu` like the other
+two.
+
 ## Mention a thread
 
 To point the agent at another thread, drag the thread onto any thread's message
@@ -1703,7 +1721,8 @@ can't mention itself** instead, and dropping there does nothing. The same is
 on each source's menu as **Mention in thread** (a nav panel row's ⋯,
 right-click or Shift+F10 menu, a project's row included; a thread tab's
 right-click menu; a task card's ⋯): it goes into the message box you used last that isn't
-the thread's own, or says to open another thread when there's none.
+the thread's own, or says to open another thread when there's none. The nav
+panel's row for the thread (or project board) you have open doesn't offer it.
 
 Or pick it from the `@` menu: after the files, the menu lists the threads
 whose title matches what you typed after the `@`, under a **Threads** heading

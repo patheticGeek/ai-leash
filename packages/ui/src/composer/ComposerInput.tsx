@@ -85,7 +85,7 @@ const styles = stylex.create({
 
 // The `/`-to-focus key isn't here: the `/` hint at the box's end shows it.
 const placeholderText = (sendKeys: string) =>
-  `Ask the agent, @ for files/threads, / for commands, ! for shell\n${sendKeys} to send`;
+  `Ask the agent, @ for files/threads, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
 
 // Grows the textarea with its content between `minRows` and `maxRows`
 // lines, then scrolls. Re-measured whenever the text changes — typed or

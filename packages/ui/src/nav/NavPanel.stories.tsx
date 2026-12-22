@@ -269,7 +269,16 @@ export const Grouped: Story = {
 export const RowMenu: Story = {
   play: async ({ canvas, userEvent }) => {
     const search = () => treeRow(canvas, /Search results/);
-    await tabTo(userEvent, () => treeRow(canvas, /Fix the login redirect/));
+    const auth = () => treeRow(canvas, /Fix the login redirect/);
+    await tabTo(userEvent, auth);
+
+    // The open thread can't be mentioned in itself.
+    const openMenu = await openRowMenu(userEvent);
+    await expect(openMenu).toHaveTextContent("Mark as done");
+    await expect(openMenu).not.toHaveTextContent("Mention in thread");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(auth()).toHaveFocus());
+
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await expect(search()).toHaveFocus();
 

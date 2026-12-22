@@ -221,6 +221,37 @@ export const MentionMenu: Story = {
   },
 };
 
+// The `:` menu, the same way: the emoji goes in where the shortcode was, and
+// colons that aren't a shortcode's leave Enter to send.
+export const EmojiMenu: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message",
+    });
+    await userEvent.type(text, "Nice work");
+    await userEvent.type(text, " :tad", {
+      initialSelectionStart: 4,
+      initialSelectionEnd: 4,
+    });
+    await waitFor(() =>
+      expect(canvas.getByText("party popper")).toBeInTheDocument(),
+    );
+    await expect(text).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.queryByText("party popper")).toBeNull();
+    await userEvent.keyboard("{Backspace>5/} :tada:");
+    await waitFor(() =>
+      expect(canvas.getByText("party popper")).toBeInTheDocument(),
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect(text).toHaveValue("Nice 🎉 work");
+    await waitFor(() => expect(text.selectionStart).toBe("Nice 🎉".length));
+    await expect(args.onSend).not.toHaveBeenCalled();
+    await userEvent.type(text, " at 16:30{Enter}");
+    await expect(args.onSend).toHaveBeenCalledTimes(1);
+  },
+};
+
 // While a turn runs: Stop, and Queue or Ctrl+Enter for what's typed. The
 // drawers' rows are one tab stop each; Delete removes, and after the last one
 // focus is in the text.

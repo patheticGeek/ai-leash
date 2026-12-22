@@ -152,7 +152,8 @@ export function ProjectRow({
     );
   }
   const actions: RowAction[] = [];
-  if (threadId !== undefined) {
+  // Not on the open project: its thread can't mention itself.
+  if (threadId !== undefined && !isSelected) {
     actions.push({
       id: "mention",
       label: "Mention in thread",
@@ -165,7 +166,7 @@ export function ProjectRow({
     label: "Remove project",
     icon: FolderMinus,
     isDestructive: true,
-    isSeparated: threadId !== undefined,
+    isSeparated: actions.length > 0,
     onSelect: () => onRemove(path),
   });
   return (

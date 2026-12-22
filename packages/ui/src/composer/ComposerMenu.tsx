@@ -22,7 +22,7 @@ interface Run {
   end: number;
 }
 
-// The frame of the composer's autocomplete menus (`/` commands, `@` files):
+// The frame of the composer's autocomplete menus (`/` commands, `@` files, `:` emoji):
 // the command palette's own parts, standalone, in the popover above the thread
 // input (`InputAnchoredPopover`, the app's popover surface) — so the rows,
 // their highlight, group headings, empty state and key-hint footer are the
