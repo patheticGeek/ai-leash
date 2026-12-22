@@ -120,6 +120,7 @@ pub fn run() {
                 info.token,
             ));
             acp::rate_limit::rearm_all(app.handle());
+            notifications::init_focus(app.handle());
             // The built-in agents run adapters shipped as resources.
             if let Ok(dir) = app.path().resource_dir() {
                 backend::builtin::set_resource_dir(dir);
