@@ -548,6 +548,9 @@ export interface ProjectSummary {
   createdAt: number;
   updatedAt: number;
   lastOpenedAt: number | null;
+  // The project's icon, relative to its root, or null when it has none
+  // (`project_icon.rs`). `api.projectIcon` reads it.
+  iconPath: string | null;
 }
 
 // A run's output from byte `offset` on (`data` is base64) — the payload of
@@ -1127,6 +1130,9 @@ export const api = {
   listMentionThreads: (threadId: string) =>
     invoke<ThreadSummary[]>("list_mention_threads", { threadId }),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  // A project's icon as a `data:` URL, or null when it has none.
+  projectIcon: (projectRoot: string) =>
+    invoke<string | null>("project_icon", { projectRoot }),
   deleteThread: (threadId: string) =>
     invoke<void>("delete_thread", { threadId }),
   // Makes `sideThreadId` a side thread of `mainThreadId` (or re-opens it)

@@ -10,7 +10,7 @@ import {
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Icon, type IconType } from "@astryxdesign/core/Icon";
 import { Item } from "@astryxdesign/core/Item";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import {
@@ -77,16 +77,21 @@ import {
 import { useOwnerUsage } from "@/data/usage";
 import { ownerSpendLines } from "@/features/thread/usageFigures";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
-import { STATUS_LABELS, useBoard } from "../data/board";
+import { STATUS_LABELS, useBoard, useBoardSummaries } from "../data/board";
 import { usePreference, useSetPreferences } from "../data/preferences";
-import { useProjectLastOpened } from "../data/projects";
+import { useProjectIcon, useProjectLastOpened } from "../data/projects";
 import { useRunningUnder } from "../data/runningUnder";
 import {
   needsHistoryPrefetch,
   PRESS_REUSE_MS,
   prefetchThreadHistory,
 } from "../data/threadHistory";
-import { threadLabel, threadTitle, useThreads } from "../data/threads";
+import {
+  threadLabel,
+  threadTitle,
+  useThreadSummary,
+  useThreads,
+} from "../data/threads";
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
@@ -536,38 +541,19 @@ function HoverCardTask({
   );
 }
 
-// What hovering a thread row shows: its whole title, where it runs, what it's
-// waiting for, and its task's status, size and priority when it's a task's
-// thread. One card
-// instead of a tooltip per part of the row.
-function ThreadHoverCard({
-  thread,
-  projectName,
-  workspace,
-  branchName,
-}: {
-  thread: ThreadSummary;
-  projectName: string;
-  workspace: string;
-  branchName: string | null;
-}) {
+// A hover card's line for what a thread is doing that the row's status
+// can't say: what still runs under it, or what it's waiting for from you.
+// Nothing when neither.
+function HoverCardActivity({ threadId }: { threadId: string }) {
   const awaitingApproval = useAppStore(
-    (s) => !!permissionForThread(s.pendingPermissions, thread.id),
+    (s) => !!permissionForThread(s.pendingPermissions, threadId),
   );
   const awaitingAnswer = useAppStore(
-    (s) => !!elicitationForThread(s.pendingElicitations, thread.id),
+    (s) => !!elicitationForThread(s.pendingElicitations, threadId),
   );
-  const runningUnder = useRunningUnder(thread.id);
-  // Read while the card is open: a small "Cost" title over the thread's own
-  // spend, its sub-agents' and its side threads', each unit apart; a line only
-  // once something was reported for it, the section only with one.
-  const spend = ownerSpendLines(useOwnerUsage(thread.id));
-  const hasSpend = !!(spend.thread || spend.subAgents || spend.sideThreads);
+  const runningUnder = useRunningUnder(threadId);
   return (
-    <VStack gap={3}>
-      <Text weight="medium" xstyle={styles.hoverCardText}>
-        {threadLabel(thread)}
-      </Text>
+    <>
       {runningUnder && (
         <HStack gap={1.5} vAlign="center">
           <Spinner size="sm" aria-label="Running" />
@@ -588,6 +574,70 @@ function ThreadHoverCard({
           </Text>
         </HStack>
       )}
+    </>
+  );
+}
+
+// A hover card's spend, read while the card is open: a small "Cost" title
+// over the thread's own spend (`threadLabel`), its sub-agents' and its side
+// threads', each unit apart; a line only once something was reported for it,
+// the section only with one.
+function HoverCardCost({
+  threadId,
+  threadLabel,
+}: {
+  threadId: string;
+  threadLabel: string;
+}) {
+  const spend = ownerSpendLines(useOwnerUsage(threadId));
+  if (!spend.thread && !spend.subAgents && !spend.sideThreads) return null;
+  return (
+    <VStack gap={1.5}>
+      <Text type="supporting" color="secondary" weight="medium">
+        Cost
+      </Text>
+      <MetadataList>
+        {spend.thread && (
+          <MetadataListItem label={threadLabel}>
+            <Text hasTabularNumbers>{spend.thread}</Text>
+          </MetadataListItem>
+        )}
+        {spend.subAgents && (
+          <MetadataListItem label="Sub-agents">
+            <Text hasTabularNumbers>{spend.subAgents}</Text>
+          </MetadataListItem>
+        )}
+        {spend.sideThreads && (
+          <MetadataListItem label="Side threads">
+            <Text hasTabularNumbers>{spend.sideThreads}</Text>
+          </MetadataListItem>
+        )}
+      </MetadataList>
+    </VStack>
+  );
+}
+
+// What hovering a thread row shows: its whole title, where it runs, what it's
+// waiting for, and its task's status, size and priority when it's a task's
+// thread. One card
+// instead of a tooltip per part of the row.
+function ThreadHoverCard({
+  thread,
+  projectName,
+  workspace,
+  branchName,
+}: {
+  thread: ThreadSummary;
+  projectName: string;
+  workspace: string;
+  branchName: string | null;
+}) {
+  return (
+    <VStack gap={3}>
+      <Text weight="medium" xstyle={styles.hoverCardText}>
+        {threadLabel(thread)}
+      </Text>
+      <HoverCardActivity threadId={thread.id} />
       <MetadataList>
         <MetadataListItem label="Project">
           <Text xstyle={styles.hoverCardText}>{projectName}</Text>
@@ -606,30 +656,7 @@ function ThreadHoverCard({
           </MetadataListItem>
         )}
       </MetadataList>
-      {hasSpend && (
-        <VStack gap={1.5}>
-          <Text type="supporting" color="secondary" weight="medium">
-            Cost
-          </Text>
-          <MetadataList>
-            {spend.thread && (
-              <MetadataListItem label="Thread">
-                <Text hasTabularNumbers>{spend.thread}</Text>
-              </MetadataListItem>
-            )}
-            {spend.subAgents && (
-              <MetadataListItem label="Sub-agents">
-                <Text hasTabularNumbers>{spend.subAgents}</Text>
-              </MetadataListItem>
-            )}
-            {spend.sideThreads && (
-              <MetadataListItem label="Side threads">
-                <Text hasTabularNumbers>{spend.sideThreads}</Text>
-              </MetadataListItem>
-            )}
-          </MetadataList>
-        </VStack>
-      )}
+      <HoverCardCost threadId={thread.id} threadLabel="Thread" />
       {thread.taskId && thread.projectRoot && (
         <HoverCardTask
           projectRoot={thread.projectRoot}
@@ -913,6 +940,24 @@ function useIsWorking(threadId: string | undefined): boolean {
   return (active && startedAtMs != null) || runningUnder !== "";
 }
 
+// A project's icon for its nav panel row: the image its folder uses as one
+// (`useProjectIcon`, `project_icon.rs`), else the folder icon, which
+// `SideNavItem` sizes and tints like any row icon.
+function projectIcon(src: string | null, name: string): ReactNode | IconType {
+  return src ? (
+    <Avatar
+      src={src}
+      name={name}
+      alt=""
+      size={16}
+      shape="rounded"
+      tooltip={false}
+    />
+  ) : (
+    Folder
+  );
+}
+
 // A row that opens a project's board view (the Board and Project thread
 // tabs): Board, first in a project's flyout on the icon rail, or (in the flat
 // layout) a row of the Projects section named after its project. Expanded and
@@ -923,23 +968,26 @@ function useIsWorking(threadId: string | undefined): boolean {
 // thread rows' status for attention; the board itself shows them. Once that
 // thread exists the row drags it onto a composer (`lib/threadDrop.ts`).
 function BoardRow({
-  label = "Board",
+  project,
   threadId,
   isSelected,
   onClick,
   actions,
 }: {
-  label?: string;
+  // The flat layout's row: named after this project, with its icon, instead
+  // of Board.
+  project?: RecentProject;
   threadId: string | undefined;
   isSelected: boolean;
   onClick: () => void;
   actions?: ReactNode;
 }) {
   const isWorking = useIsWorking(threadId);
+  const iconSrc = useProjectIcon(project?.path ?? "");
   return (
     <SideNavItem
-      label={label}
-      icon={LayoutDashboard}
+      label={project?.name ?? "Board"}
+      icon={project ? projectIcon(iconSrc, project.name) : LayoutDashboard}
       isSelected={isSelected}
       onClick={onClick}
       actions={actions}
@@ -950,6 +998,78 @@ function BoardRow({
         ) : undefined
       }
     />
+  );
+}
+
+// What pointing at a project's row shows, like a thread row's card: the
+// project's name, what its project thread is doing or waiting for
+// (`boardThreadId`, once it exists), its folder and branch, how many open
+// threads it has, its board's tasks by column (Done left out), when the
+// project thread last replied and what that thread spent. Only mounted while
+// the card is open, so none of it is read before.
+function ProjectHoverCard({
+  project,
+  boardThreadId,
+}: {
+  project: RecentProject;
+  boardThreadId: string | undefined;
+}) {
+  const boardThread = useThreadSummary(boardThreadId);
+  const branchName = useCurrentGitBranch(project.path);
+  const openThreads = useThreads().filter(
+    (t) => t.projectRoot === project.path && !t.done && t.role !== "project",
+  ).length;
+  const board = useBoardSummaries().find((b) => b.projectRoot === project.path);
+  const tasks = board
+    ? (
+        [
+          [board.inProgress, "in progress"],
+          [board.review, "in review"],
+          [board.todo, "todo"],
+          [board.backlog, "in backlog"],
+        ] as const
+      )
+        .filter(([n]) => n > 0)
+        .map(([n, label]) => `${n} ${label}`)
+        .join(" · ")
+    : "";
+  return (
+    <VStack gap={3}>
+      <Text weight="medium" xstyle={styles.hoverCardText}>
+        {project.name}
+      </Text>
+      {boardThread && <HoverCardActivity threadId={boardThread.id} />}
+      <MetadataList>
+        <MetadataListItem label="Folder">
+          <Text xstyle={styles.hoverCardText}>{project.path}</Text>
+        </MetadataListItem>
+        {branchName && (
+          <MetadataListItem label="Branch">
+            <Text xstyle={styles.hoverCardText}>{branchName}</Text>
+          </MetadataListItem>
+        )}
+        <MetadataListItem label="Threads">
+          <Text hasTabularNumbers>
+            {openThreads === 0 ? "None open" : `${openThreads} open`}
+          </Text>
+        </MetadataListItem>
+        {tasks && (
+          <MetadataListItem label="Tasks">
+            <Text hasTabularNumbers xstyle={styles.hoverCardText}>
+              {tasks}
+            </Text>
+          </MetadataListItem>
+        )}
+        {boardThread?.lastReplyAt != null && (
+          <MetadataListItem label="Last reply">
+            <Text>{formatDateTime(boardThread.lastReplyAt * 1000)}</Text>
+          </MetadataListItem>
+        )}
+      </MetadataList>
+      {boardThread && (
+        <HoverCardCost threadId={boardThread.id} threadLabel="Project thread" />
+      )}
+    </VStack>
   );
 }
 
@@ -974,6 +1094,13 @@ function BoardRow({
 // ArrowLeft on the row, announced through `aria-keyshortcuts`. No
 // `collapsible`: that always draws a chevron at the row's end. A folded
 // group just renders no children.
+//
+// Pointing at the row (not its threads) opens its hover card
+// (`ProjectHoverCard`), after the same delay as a thread row's, but not while
+// its menu is open or it's being dragged. HoverCard has no anchor of its own
+// and wraps the whole group here, so the card is opened by hand from the
+// row's own hover; placed at the group's end, aligned to its start, it sits
+// beside the row.
 //
 // On the icon rail the row is the folder's flyout trigger instead, so the
 // caller puts a Board row (`BoardRow`) first in `children`, before the
@@ -1007,15 +1134,27 @@ function ProjectGroup({
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isKeyboardFocused, setIsKeyboardFocused] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isCardOpen, setIsCardOpen] = useState(false);
   const toggleRef = useRef<HTMLElement>(null);
+  const wantsCard = isHovered && !isMenuOpen && !isDragging && !isRail;
+  useEffect(() => {
+    if (!wantsCard) {
+      setIsCardOpen(false);
+      return;
+    }
+    const id = setTimeout(() => setIsCardOpen(true), 600);
+    return () => clearTimeout(id);
+  }, [wantsCard]);
   const isWorking = useIsWorking(boardThreadId);
+  const restIcon = projectIcon(useProjectIcon(project.path), project.name);
   const focusProps = {
     onFocus: () => setIsFocused(true),
     onBlur: () => setIsFocused(false),
   };
   if (isRail) {
     return (
-      <SideNavItem label={project.name} icon={Folder} collapsible={false}>
+      <SideNavItem label={project.name} icon={restIcon} collapsible={false}>
         {children}
       </SideNavItem>
     );
@@ -1053,91 +1192,105 @@ function ProjectGroup({
         <Tooltip anchorRef={toggleRef} content={toggleLabel} />
       </>
     ) : (
-      Folder
+      restIcon
     );
   return (
-    <Stack>
-      <SideNavItem
-        label={project.name}
-        icon={icon}
-        isSelected={isBoardSelected}
-        onClick={onOpenBoard}
-        // `collapsible={false}`: with children, the default still adds a
-        // separate chevron toggle. Astryx then clears `aria-expanded` on the
-        // row, so the fold state is announced as a description instead.
-        collapsible={false}
-        aria-description={isCollapsed ? "Collapsed" : "Expanded"}
-        aria-keyshortcuts="ArrowRight ArrowLeft"
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.key === "ArrowRight" && isCollapsed) {
+    <HoverCard
+      content={
+        <ProjectHoverCard project={project} boardThreadId={boardThreadId} />
+      }
+      isOpen={isCardOpen}
+      placement="end"
+      alignment="start"
+      focusTrigger="never"
+      hasHoverIndication={false}
+      xstyle={styles.hoverCard}
+    >
+      <Stack>
+        <SideNavItem
+          label={project.name}
+          icon={icon}
+          isSelected={isBoardSelected}
+          onClick={onOpenBoard}
+          // `collapsible={false}`: with children, the default still adds a
+          // separate chevron toggle. Astryx then clears `aria-expanded` on the
+          // row, so the fold state is announced as a description instead.
+          collapsible={false}
+          aria-description={isCollapsed ? "Collapsed" : "Expanded"}
+          aria-keyshortcuts="ArrowRight ArrowLeft"
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key === "ArrowRight" && isCollapsed) {
+              e.preventDefault();
+              onCollapsedChange(false);
+            } else if (e.key === "ArrowLeft" && !isCollapsed) {
+              e.preventDefault();
+              onCollapsedChange(true);
+            }
+          }}
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          onContextMenu={(e: React.MouseEvent) => {
             e.preventDefault();
-            onCollapsedChange(false);
-          } else if (e.key === "ArrowLeft" && !isCollapsed) {
-            e.preventDefault();
-            onCollapsedChange(true);
+            setIsMenuOpen(true);
+          }}
+          onFocus={(e: React.FocusEvent<HTMLElement>) => {
+            setIsFocused(true);
+            // Keyboard focus only: a click also focuses the row, and that
+            // shouldn't leave its chevron showing once the pointer moves off.
+            setIsKeyboardFocused(e.currentTarget.matches(":focus-visible"));
+          }}
+          onBlur={() => {
+            setIsFocused(false);
+            setIsKeyboardFocused(false);
+          }}
+          {...(boardThreadId && threadDragSource(boardThreadId, setIsDragging))}
+          endContent={
+            boardThreadId && isWorking ? (
+              <WorkingStatus threadId={boardThreadId} />
+            ) : undefined
           }
-        }}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        onContextMenu={(e: React.MouseEvent) => {
-          e.preventDefault();
-          setIsMenuOpen(true);
-        }}
-        onFocus={(e: React.FocusEvent<HTMLElement>) => {
-          setIsFocused(true);
-          // Keyboard focus only: a click also focuses the row, and that
-          // shouldn't leave its chevron showing once the pointer moves off.
-          setIsKeyboardFocused(e.currentTarget.matches(":focus-visible"));
-        }}
-        onBlur={() => {
-          setIsFocused(false);
-          setIsKeyboardFocused(false);
-        }}
-        {...(boardThreadId && threadDragSource(boardThreadId))}
-        endContent={
-          boardThreadId && isWorking ? (
-            <WorkingStatus threadId={boardThreadId} />
-          ) : undefined
-        }
-        actions={
-          <HStack
-            as="span"
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            {...focusProps}
-          >
-            <RevealedActions isRevealed={isMenuOpen || isHovered || isFocused}>
-              <MoreMenu
-                size="sm"
-                label="Project options"
-                isMenuOpen={isMenuOpen}
-                onOpenChange={setIsMenuOpen}
-                items={[
-                  ...(boardThreadId
-                    ? [
-                        {
-                          label: "Mention in thread",
-                          icon: <AtSign size={14} />,
-                          onClick: () => onMention(boardThreadId),
-                        },
-                        { type: "divider" as const },
-                      ]
-                    : []),
-                  {
-                    label: "Remove project",
-                    icon: <FolderMinus size={14} />,
-                    variant: "destructive",
-                    onClick: onRemove,
-                  },
-                ]}
-              />
-            </RevealedActions>
-          </HStack>
-        }
-      >
-        {!isCollapsed && children}
-      </SideNavItem>
-    </Stack>
+          actions={
+            <HStack
+              as="span"
+              onMouseEnter={() => setIsHovered(true)}
+              onMouseLeave={() => setIsHovered(false)}
+              {...focusProps}
+            >
+              <RevealedActions
+                isRevealed={isMenuOpen || isHovered || isFocused}
+              >
+                <MoreMenu
+                  size="sm"
+                  label="Project options"
+                  isMenuOpen={isMenuOpen}
+                  onOpenChange={setIsMenuOpen}
+                  items={[
+                    ...(boardThreadId
+                      ? [
+                          {
+                            label: "Mention in thread",
+                            icon: <AtSign size={14} />,
+                            onClick: () => onMention(boardThreadId),
+                          },
+                          { type: "divider" as const },
+                        ]
+                      : []),
+                    {
+                      label: "Remove project",
+                      icon: <FolderMinus size={14} />,
+                      variant: "destructive",
+                      onClick: onRemove,
+                    },
+                  ]}
+                />
+              </RevealedActions>
+            </HStack>
+          }
+        >
+          {!isCollapsed && children}
+        </SideNavItem>
+      </Stack>
+    </HoverCard>
   );
 }
 
@@ -1776,18 +1929,10 @@ export default function NavPanel({
                     key={p.path}
                     menuLabel="Project options"
                     hoverCard={
-                      <VStack gap={1}>
-                        <Text weight="medium" xstyle={styles.hoverCardText}>
-                          {p.name}
-                        </Text>
-                        <Text
-                          type="supporting"
-                          color="secondary"
-                          xstyle={styles.hoverCardText}
-                        >
-                          {p.path}
-                        </Text>
-                      </VStack>
+                      <ProjectHoverCard
+                        project={p}
+                        boardThreadId={boardThread?.id}
+                      />
                     }
                     items={[
                       ...(boardThread
@@ -1810,7 +1955,7 @@ export default function NavPanel({
                   >
                     {({ actions }) => (
                       <BoardRow
-                        label={p.name}
+                        project={p}
                         threadId={boardThread?.id}
                         isSelected={
                           !!boardThread && boardThread.id === activeThreadId
