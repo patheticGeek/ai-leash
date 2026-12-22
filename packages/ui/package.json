@@ -12,6 +12,10 @@
       "types": "./src/primitives/index.ts",
       "default": "./src/primitives/index.ts"
     },
+    "./board": {
+      "types": "./src/board/index.ts",
+      "default": "./src/board/index.ts"
+    },
     "./host": {
       "types": "./src/host/index.ts",
       "default": "./src/host/index.ts"
@@ -48,6 +52,9 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/legacy-modes": "^6.5.5",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@lezer/highlight": "^1.2.5",
     "@replit/codemirror-lang-nix": "^6.0.1",
     "@replit/codemirror-lang-svelte": "^6.0.0",

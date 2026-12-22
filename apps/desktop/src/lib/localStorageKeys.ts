@@ -30,7 +30,7 @@ export const LS_KEYS = {
   // group is collapsed, and whether Done is open — see `navPanelSlice.ts`.
   navPanelGroups: "ai-leash:sidebarGroups",
   // Collapsed epic swimlanes on the board, as `${projectRoot}\n${epic id
-  // or "none"}` entries — see `features/board/BoardView.tsx`.
+  // or "none"}` entries — see `features/board/useCollapsedLanes.ts`.
   boardCollapsedLanes: "ai-leash:boardCollapsedLanes",
   // Each project's board epic filter, Group by epic and whether the Done
   // column is expanded (stored as `showDone`), keyed by project root — see `features/board/useBoardViewPrefs.ts`.

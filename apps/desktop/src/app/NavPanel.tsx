@@ -10,6 +10,7 @@ import type {
   Preferences,
   UpdateInfo,
 } from "@ai-leash/core/types";
+import { PriorityBadge, STATUS_DOT } from "@ai-leash/ui/board";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Button } from "@astryxdesign/core/Button";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
@@ -104,8 +105,6 @@ import {
   useThreadSummary,
   useThreads,
 } from "../data/threads";
-import { PriorityBadge } from "../features/board/TaskMeta";
-import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
 import {
   type ExportDemoScenario,

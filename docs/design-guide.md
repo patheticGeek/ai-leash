@@ -65,7 +65,7 @@ Ordered: when two conflict, the earlier one wins.
   inside its tab, as a second bar under the band (the template's
   `LayoutHeader` + `Toolbar`): view state and filters at its start, tools
   and the primary action at its end. It fits its controls to its own
-  width (`features/board/boardFit.ts`): when it runs short, fold the icon
+  width (`boardFit.ts` in `packages/ui/src/board/`): when it runs short, fold the icon
   tools into one ⋯ `MoreMenu`, then drop labels; never wrap onto a second
   line.
 - **Rows that mix long and short text** (a title, name, path or branch
@@ -358,6 +358,9 @@ and grid patterns, the way VS Code's lists and Linear behave.
     rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
     `useRowList` gives the list's and each row's props. A row that isn't an
     Astryx control takes `rowFocusStyles.ring`, Astryx's own focus ring.
+    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`. In a sortable
+    list, dnd-kit's transform goes on an element around the `RowFrame`
+    (`TaskCard`), not on the row in it.
 
 ### Prompts that need the user
 

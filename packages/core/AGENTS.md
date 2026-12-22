@@ -41,6 +41,7 @@ src/transcript/   a thread's transcript as data: the event/message reducer
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
                   fuzzy matching
+src/board/        a board's columns, labels, order, and where a moved task lands
 src/demo/         the web demo's recorded threads: the scenario format and
                   parseScenario (scenario), the player (player), a saved
                   thread as a scenario (record) and its scrubber (scrub)
@@ -104,6 +105,7 @@ Consumers import only through the `exports` map in `package.json`:
 import type { Task, PersistedMessage } from "@ai-leash/core/types";
 import { messagesToEntries, groupEntries } from "@ai-leash/core/transcript";
 import { taskLabel, splitInlineMentions } from "@ai-leash/core/text";
+import { columnTasks, placeTask } from "@ai-leash/core/board";
 import { createScenarioPlayer, parseScenario } from "@ai-leash/core/demo";
 ```
 
