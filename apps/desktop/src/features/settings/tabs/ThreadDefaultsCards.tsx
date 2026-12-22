@@ -1,9 +1,6 @@
+import { isUsable } from "@ai-leash/core/workspace";
 import { NewThreadsCards } from "@ai-leash/ui/settings";
-import {
-  isUsable,
-  useBackends,
-  useDefaultBackendId,
-} from "../../../data/backends";
+import { useBackends, useDefaultBackendId } from "../../../data/backends";
 import ThreadDefaultsCard from "./ThreadDefaultsCard";
 import { useMakeDefaultBackend } from "./useMakeDefaultBackend";
 

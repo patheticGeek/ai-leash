@@ -336,11 +336,6 @@ export function formatShortcut(
   return parts.join(parts.every((p) => p.length === 1) ? "" : "+");
 }
 
-// "Toggle side panel (⌃J)", for a button's tooltip.
-export function withShortcut(label: string, id: ShortcutId): string {
-  return `${label} (${formatShortcut(SHORTCUTS[id].keys)})`;
-}
-
 // For xterm's `attachCustomKeyEventHandler`: false hands the palette
 // shortcut back to the page instead of the shell, which would otherwise
 // swallow it (Ctrl+K is kill-line there).

@@ -62,5 +62,4 @@ export {
 export type { RecentProject } from "./projectSlice";
 export { reviewCommentsFor } from "./reviewSlice";
 export type { ThreadBackendSelection } from "./selectionSlice";
-export type { SubAgentJob } from "./subAgentSlice";
 export type { ThreadSummary } from "./threadSlice";

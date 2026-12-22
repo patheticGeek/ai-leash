@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Task, TaskStatus } from "../types/board.ts";
-import { columnTasks, placeTask } from "./board.ts";
+import {
+  columnTasks,
+  effortForSize,
+  placeTask,
+  resolveAgent,
+} from "./board.ts";
 
 function task(id: string, status: TaskStatus, position: number): Task {
   return {
@@ -49,4 +54,21 @@ describe("placeTask", () => {
     expect(ids(placeTask(TASKS, "b", "todo", "a"), "todo")).toEqual(["b", "a"]);
     expect(ids(placeTask(TASKS, "a", "done", null), "done")).toEqual(["a"]);
   });
+});
+
+it("resolveAgent starts a task on its own settings, unset parts null", () => {
+  expect(resolveAgent({ modelBackendId: "claude", effort: "high" })).toEqual({
+    backendId: "claude",
+    model: null,
+    effort: "high",
+    agentMode: null,
+    permissionMode: null,
+  });
+});
+
+it("effortForSize gives a bigger task more effort", () => {
+  expect(effortForSize("s")).toBe("low");
+  expect(effortForSize("m")).toBe("medium");
+  expect(effortForSize("xl")).toBe("high");
+  expect(effortForSize(null)).toBeNull();
 });

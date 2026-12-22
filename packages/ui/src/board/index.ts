@@ -1,7 +1,19 @@
 // `@ai-leash/ui/board`: a project's board. `BoardView` is the whole of it
-// (toolbar, columns, swimlanes, drag and keyboard); the smaller pieces are
-// for the other places that show a task (the task window, the nav panel).
+// (toolbar, columns, swimlanes, drag and keyboard), and the dialogs are what
+// it opens: the task window (new, details), starting and finishing a task,
+// the board's settings and its epics. The smaller pieces are for the other
+// places that show a task (the nav panel).
 
+export type {
+  AgentChoice,
+  AgentModelText,
+  StartAgentFieldsProps,
+  TaskAgentFieldsProps,
+  TaskThreadAgent,
+} from "./AgentFields";
+export { StartAgentFields, TaskAgentFields } from "./AgentFields";
+export type { BoardSettingsDialogProps } from "./BoardSettingsDialog";
+export { default as BoardSettingsDialog } from "./BoardSettingsDialog";
 export type {
   BoardThreadDrag,
   BoardViewPrefs,
@@ -9,7 +21,17 @@ export type {
   TaskMove,
 } from "./BoardView";
 export { default as BoardView } from "./BoardView";
+export type { EpicsDialogProps } from "./EpicsDialog";
+export { default as EpicsDialog } from "./EpicsDialog";
+export type { FinishTaskDialogProps } from "./FinishTaskDialog";
+export { default as FinishTaskDialog } from "./FinishTaskDialog";
+export type { NewTaskDialogProps } from "./NewTaskDialog";
+export { default as NewTaskDialog } from "./NewTaskDialog";
+export type { StartTaskDialogProps } from "./StartTaskDialog";
+export { default as StartTaskDialog } from "./StartTaskDialog";
 export type { FloatingTaskCardProps } from "./TaskCard";
 export { FloatingTaskCard } from "./TaskCard";
+export type { TaskDetailsDialogProps, TaskThread } from "./TaskDetailsDialog";
+export { default as TaskDetailsDialog } from "./TaskDetailsDialog";
 export { EpicToken, PriorityBadge } from "./TaskMeta";
 export { EPIC_COLORS, hexTokenColor, STATUS_DOT } from "./taskColors";

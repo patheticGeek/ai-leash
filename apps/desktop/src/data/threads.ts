@@ -5,10 +5,6 @@ import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-export {
-  threadLabel,
-  threadTitle,
-} from "@ai-leash/core/text";
 export type { ThreadSummary };
 
 // Every top-level thread across every known project — the nav panel's

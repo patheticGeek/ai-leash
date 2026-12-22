@@ -1,52 +1,17 @@
-import { taskLabel } from "@ai-leash/core/text";
-import type {
-  Epic,
-  Task,
-  TaskPatch,
-  ThreadSummary,
-} from "@ai-leash/core/types";
-import { STATUS_DOT } from "@ai-leash/ui/board";
-import { Markdown, MetaText } from "@ai-leash/ui/primitives";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { Divider } from "@astryxdesign/core/Divider";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import {
-  MetadataList,
-  MetadataListItem,
-} from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Timestamp } from "@astryxdesign/core/Timestamp";
-import * as stylex from "@stylexjs/stylex";
+import { resolveAgent } from "@ai-leash/core/board";
+import type { Epic, Task } from "@ai-leash/core/types";
+import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, Pencil, Play, Square, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { STATUS_LABELS } from "../../data/board";
+import { useEffect } from "react";
 import { qk } from "../../data/keys";
 import { useThreadSummary } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
 import { api } from "../../lib/tauriApi";
+import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
-import AgentFields, { AgentSummary } from "./AgentFields";
-import { projectName } from "./projectName";
-import { resolveAgent } from "./resolveAgent";
+import { TaskAgentFields } from "./AgentFields";
 import { startTaskWith } from "./startTaskWith";
-import {
-  CheckoutSection,
-  ModalSection,
-  TaskFieldRow,
-  type TaskFields,
-  TaskModalFrame,
-} from "./taskModal";
-import { useElapsed } from "./useElapsed";
+import { useThreadAgent } from "./useThreadAgent";
 
 // The last thing its thread's agent said, re-read whenever a turn ends.
 function useLastReply(threadId: string | null, isWorking: boolean) {
@@ -71,296 +36,7 @@ function useLastReply(threadId: string | null, isWorking: boolean) {
   return query.data ?? null;
 }
 
-function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
-  // The duration never splits ("1h" over "24m"); the words before it may wrap.
-  return (
-    <Text>
-      Working for <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
-    </Text>
-  );
-}
-
-// "Its thread": Start (not started), or the thread's live state — a pulsing
-// dot and elapsed time while it works, Stop, Open thread — and its last reply.
-function ThreadState({
-  task,
-  thread,
-  sharedCheckout,
-  isStarting,
-  onStart,
-  onOpenThread,
-}: {
-  task: Task;
-  thread: ThreadSummary | undefined;
-  sharedCheckout: boolean;
-  isStarting: boolean;
-  onStart: () => void;
-  onOpenThread: () => void;
-}) {
-  const id = task.threadId;
-  const { active, startedAtMs } = useGenerating(id ?? "");
-  const lastReply = useLastReply(id, active);
-
-  if (!id) {
-    const canStart = task.status !== "done";
-    return (
-      <Card variant="muted" padding={4}>
-        <HStack gap={3} vAlign="center">
-          <StatusDot variant="neutral" label="Not started" />
-          <StackItem size="fill">
-            <VStack gap={0}>
-              <Text>Not started</Text>
-              <Text type="supporting" color="secondary">
-                {!canStart
-                  ? "It was finished without a thread."
-                  : sharedCheckout
-                    ? "Starting opens its thread in the project's checkout."
-                    : `Starting creates a worktree on a new task/${task.number}-… branch and opens its thread.`}
-              </Text>
-            </VStack>
-          </StackItem>
-          {/* The buttons keep their width; the text beside them wraps. */}
-          {canStart && (
-            <StackItem>
-              <Button
-                variant="primary"
-                label={isStarting ? "Starting…" : "Start"}
-                icon={<Icon icon={Play} size="sm" />}
-                isDisabled={isStarting}
-                onClick={onStart}
-              />
-            </StackItem>
-          )}
-        </HStack>
-      </Card>
-    );
-  }
-
-  return (
-    <Card variant="muted" padding={4}>
-      <VStack gap={3}>
-        <HStack gap={3} vAlign="center">
-          {active ? (
-            <StatusDot variant="accent" isPulsing label="Working" />
-          ) : (
-            <StatusDot
-              variant={STATUS_DOT[task.status]}
-              label={STATUS_LABELS[task.status]}
-            />
-          )}
-          <StackItem size="fill">
-            <VStack gap={0}>
-              {active && startedAtMs != null ? (
-                <WorkingFor startedAtMs={startedAtMs} />
-              ) : (
-                <Text>{active ? "Working" : "Idle"}</Text>
-              )}
-              {thread && (
-                <Text type="supporting" color="secondary">
-                  {thread.title ?? taskLabel(task.number)} · last active{" "}
-                  <Timestamp
-                    value={thread.updatedAt}
-                    format="relative"
-                    isLive
-                  />
-                </Text>
-              )}
-            </VStack>
-          </StackItem>
-          {/* The buttons keep their width; a long thread title wraps. */}
-          <StackItem>
-            <HStack gap={3} vAlign="center">
-              {active && (
-                <Button
-                  label="Stop"
-                  icon={<Icon icon={Square} size="sm" />}
-                  onClick={() => void api.cancelPrompt(id)}
-                />
-              )}
-              <Button
-                variant="primary"
-                label="Open thread"
-                icon={<Icon icon={ExternalLink} size="sm" />}
-                onClick={onOpenThread}
-              />
-            </HStack>
-          </StackItem>
-        </HStack>
-        {lastReply && (
-          <>
-            <Divider />
-            <VStack gap={1}>
-              <Text type="supporting" color="secondary">
-                Last reply ·{" "}
-                <Timestamp value={lastReply.createdAt} format="time" />
-              </Text>
-              <Text color="primary" maxLines={6}>
-                {lastReply.content}
-              </Text>
-            </VStack>
-          </>
-        )}
-      </VStack>
-    </Card>
-  );
-}
-
-// The app's chrome is unselectable (`index.css`); the title and
-// description are text you copy from.
-const styles = stylex.create({
-  selectable: {
-    userSelect: "text",
-  },
-});
-
-// Tells the dialog whether a field holds an edit not yet saved, so a
-// backdrop click asks before dropping it; clears it when the field goes.
-function useReportDirty(dirty: boolean, report: (dirty: boolean) => void) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: report is stable
-  useEffect(() => {
-    report(dirty);
-  }, [dirty]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only
-  useEffect(() => () => report(false), []);
-}
-
-// The title: a Heading with an edit button, or a TextInput while editing
-// (Enter or blur saves, Escape cancels).
-function TitleField({
-  title,
-  onSave,
-  onDirtyChange,
-}: {
-  title: string;
-  onSave: (title: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
-}) {
-  const [editing, setEditing] = useState<string | null>(null);
-  useReportDirty(editing !== null && editing !== title, onDirtyChange);
-  if (editing === null) {
-    return (
-      <HStack gap={2} vAlign="start" hAlign="between">
-        <Heading
-          level={2}
-          weight="normal"
-          maxLines={2}
-          xstyle={styles.selectable}
-        >
-          {title}
-        </Heading>
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="Edit title"
-          tooltip="Edit title"
-          icon={<Icon icon={Pencil} size="sm" />}
-          onClick={() => setEditing(title)}
-        />
-      </HStack>
-    );
-  }
-  const commit = () => {
-    if (editing.trim() && editing !== title) onSave(editing.trim());
-    setEditing(null);
-  };
-  return (
-    <TextInput
-      label="Title"
-      isLabelHidden
-      size="lg"
-      hasAutoFocus
-      value={editing}
-      onChange={setEditing}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        } else if (e.key === "Escape") {
-          // Cancel the edit, not the dialog.
-          e.preventDefault();
-          e.stopPropagation();
-          setEditing(null);
-        }
-      }}
-    />
-  );
-}
-
-// The description: rendered Markdown with an edit button, or a TextArea
-// with Cancel / Save while editing.
-function DescriptionField({
-  description,
-  onSave,
-  onDirtyChange,
-}: {
-  description: string;
-  onSave: (description: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
-}) {
-  const [editing, setEditing] = useState<string | null>(null);
-  useReportDirty(editing !== null && editing !== description, onDirtyChange);
-  return (
-    <ModalSection
-      title="Description"
-      action={
-        editing === null && (
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="Edit description"
-            tooltip="Edit description"
-            icon={<Icon icon={Pencil} size="sm" />}
-            onClick={() => setEditing(description)}
-          />
-        )
-      }
-    >
-      {editing === null ? (
-        description.trim() ? (
-          <VStack xstyle={styles.selectable}>
-            <Markdown content={description} />
-          </VStack>
-        ) : (
-          <Text color="secondary">No description</Text>
-        )
-      ) : (
-        <VStack gap={2}>
-          <TextArea
-            label="Description"
-            isLabelHidden
-            rows={12}
-            hasAutoFocus
-            placeholder="What should the agent do? Markdown works."
-            value={editing}
-            onChange={setEditing}
-          />
-          <HStack gap={2} hAlign="end">
-            <Button
-              variant="secondary"
-              size="sm"
-              label="Cancel"
-              onClick={() => setEditing(null)}
-            />
-            <Button
-              variant="primary"
-              size="sm"
-              label="Save"
-              onClick={() => {
-                if (editing !== description) onSave(editing);
-                setEditing(null);
-              }}
-            />
-          </HStack>
-        </VStack>
-      )}
-    </ModalSection>
-  );
-}
-
-// Task details: opens on a card click (or its ⋯ > Open). Fields save as
-// they change, so there's no Save. The agent settings stay editable until
-// the task starts; after that the rail shows what its thread runs with.
+// Task details, with its thread's live state.
 export default function TaskDetailsDialog({
   task,
   onClose,
@@ -380,228 +56,55 @@ export default function TaskDetailsDialog({
   onFinish: (task: Task) => Promise<void>;
 }) {
   const openThread = useAppStore((s) => s.openThread);
-  const thread = useThreadSummary(task?.threadId);
-  const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [starting, setStarting] = useState(false);
-  // A title or description edit not yet saved — a backdrop click asks first.
-  const [titleDirty, setTitleDirty] = useState(false);
-  const [descriptionDirty, setDescriptionDirty] = useState(false);
-  const taskId = task?.id;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset per task
-  useEffect(() => {
-    setError(null);
-    setConfirmDelete(false);
-  }, [taskId]);
+  const threadId = task?.threadId ?? null;
+  const thread = useThreadSummary(threadId);
+  const { active, startedAtMs } = useGenerating(threadId ?? "");
+  const lastReply = useLastReply(threadId, active);
+  const agent = useThreadAgent(thread);
+  const branch = useCurrentGitBranch(
+    threadId && !sharedCheckout ? (thread?.worktreePath ?? projectRoot) : null,
+  );
 
   if (!task) return null;
-  const isStarted = task.threadId !== null;
-
-  const save = (patch: TaskPatch) => {
-    setError(null);
-    api.updateTask(task.id, patch).catch((err) => setError(String(err)));
-  };
-
-  const setFields = (patch: Partial<TaskFields>) => {
-    if (patch.status === "done" && task.status !== "done") {
-      onFinish(task).catch((err) => setError(String(err)));
-      return;
-    }
-    const { priority, ...rest } = patch;
-    save(priority === null ? rest : { ...rest, priority });
-  };
-
-  async function start() {
-    if (!task || starting) return;
-    setStarting(true);
-    setError(null);
-    try {
-      await startTaskWith(task, resolveAgent(task.agent));
-    } catch (err) {
-      setError(String(err));
-    }
-    setStarting(false);
-  }
-
-  function showThread() {
-    if (!task?.threadId) return;
-    onClose();
-    void openThread(task.threadId);
-  }
-
-  async function remove() {
-    if (!task) return;
-    setDeleting(true);
-    try {
-      await api.deleteTask(task.id);
-      setConfirmDelete(false);
-      onClose();
-    } catch (err) {
-      setConfirmDelete(false);
-      setError(String(err));
-    }
-    setDeleting(false);
-  }
 
   return (
-    <>
-      <TaskModalFrame
-        isOpen
-        onOpenChange={(open) => !open && onClose()}
-        isDirty={titleDirty || descriptionDirty}
-        title={taskLabel(task.number)}
-        subtitle={`${projectName(projectRoot)} board`}
-        endContent={
-          <MoreMenu
-            label="Task actions"
-            alignment="end"
-            items={[
-              ...(task.threadId
-                ? [{ label: "Open its thread", onClick: showThread }]
-                : []),
-              ...(task.status !== "done"
-                ? [
-                    {
-                      label: "Finish task",
-                      onClick: () => setFields({ status: "done" }),
-                    },
-                  ]
-                : []),
-              { type: "divider" as const },
-              {
-                label: "Delete task",
-                variant: "destructive" as const,
-                onClick: () => setConfirmDelete(true),
-              },
-            ]}
-          />
-        }
-        main={
-          <>
-            <VStack gap={3}>
-              <TitleField
-                key={task.id}
-                title={task.title}
-                onSave={(title) => save({ title })}
-                onDirtyChange={setTitleDirty}
-              />
-              <TaskFieldRow
-                value={task}
-                onChange={setFields}
-                epics={epics}
-                canClearPriority={false}
-              />
-            </VStack>
-            {error && (
-              <Banner
-                status="error"
-                title="Couldn't update the task"
-                description={error}
-                isDismissable
-                onDismiss={() => setError(null)}
-              />
-            )}
-            <DescriptionField
-              key={task.id}
-              description={task.description}
-              onSave={(description) => save({ description })}
-              onDirtyChange={setDescriptionDirty}
-            />
-            <ModalSection title="Its thread">
-              <ThreadState
-                task={task}
-                thread={thread}
-                sharedCheckout={sharedCheckout}
-                isStarting={starting}
-                onStart={start}
-                onOpenThread={showThread}
-              />
-            </ModalSection>
-          </>
-        }
-        rail={
-          <>
-            <ModalSection title="Task thread">
-              {isStarted ? (
-                <AgentSummary thread={thread} />
-              ) : (
-                <>
-                  <AgentFields
-                    mode="task"
-                    value={task.agent}
-                    onChange={(agent) => save({ agent })}
-                    inheritLabel="Settings default"
-                  />
-                  <Text type="supporting" color="secondary">
-                    Unset values use Settings &gt; Threads &gt; Task thread
-                    defaults.
-                  </Text>
-                </>
-              )}
-            </ModalSection>
-            <CheckoutSection
-              thread={thread}
-              isStarted={isStarted}
-              projectRoot={projectRoot}
-              sharedCheckout={sharedCheckout}
-            />
-            <ModalSection title="Details">
-              <MetadataList>
-                <MetadataListItem label="Created">
-                  <Timestamp
-                    value={task.createdAt}
-                    format="date_time"
-                    type="body"
-                    color="primary"
-                  />
-                </MetadataListItem>
-                {task.startedAt !== null && (
-                  <MetadataListItem label="Started">
-                    <Timestamp
-                      value={task.startedAt}
-                      format="date_time"
-                      type="body"
-                      color="primary"
-                    />
-                  </MetadataListItem>
-                )}
-                {task.completedAt !== null && (
-                  <MetadataListItem label="Finished">
-                    <Timestamp
-                      value={task.completedAt}
-                      format="date_time"
-                      type="body"
-                      color="primary"
-                    />
-                  </MetadataListItem>
-                )}
-              </MetadataList>
-            </ModalSection>
-          </>
-        }
-        footer={
-          <HStack gap={2} hAlign="between">
-            <Button
-              variant="destructive"
-              label="Delete task"
-              icon={<Icon icon={Trash2} size="sm" />}
-              onClick={() => setConfirmDelete(true)}
-            />
-            <Button variant="secondary" label="Close" onClick={onClose} />
-          </HStack>
-        }
-      />
-      <AlertDialog
-        isOpen={confirmDelete}
-        onOpenChange={(open) => !open && !deleting && setConfirmDelete(false)}
-        title={`Delete ${taskLabel(task.number)}?`}
-        description={`“${task.title}” is removed from the board. Its thread, worktree and branch stay.`}
-        actionLabel="Delete task"
-        isActionLoading={deleting}
-        onAction={remove}
-      />
-    </>
+    <TaskDetailsDialogView
+      task={task}
+      onClose={onClose}
+      projectRoot={projectRoot}
+      epics={epics}
+      sharedCheckout={sharedCheckout}
+      thread={
+        threadId
+          ? {
+              summary: thread,
+              isWorking: active,
+              startedAtMs,
+              lastReply,
+              agent,
+              branch,
+            }
+          : null
+      }
+      onSave={async (patch) => {
+        await api.updateTask(task.id, patch);
+      }}
+      onFinish={() => onFinish(task)}
+      onStart={async () => {
+        await startTaskWith(task, resolveAgent(task.agent));
+      }}
+      onDelete={() => api.deleteTask(task.id)}
+      onStop={() => {
+        if (threadId) void api.cancelPrompt(threadId);
+      }}
+      onOpenThread={() => {
+        if (!threadId) return;
+        onClose();
+        void openThread(threadId);
+      }}
+      renderAgentFields={(value, onChange) => (
+        <TaskAgentFields value={value} onChange={onChange} />
+      )}
+    />
   );
 }

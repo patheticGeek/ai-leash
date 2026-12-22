@@ -41,7 +41,8 @@ src/transcript/   a thread's transcript as data: the event/message reducer
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
                   fuzzy matching
-src/board/        a board's columns, labels, order, and where a moved task lands
+src/board/        a board's columns, labels, order, where a moved task lands, and
+                  what a task's settings start it with
 src/workspace/    what the side panel, Settings and the bars show, as data:
                   what runs under a thread (runningItems), Action and
                   terminal states, git markers, the Diff tab's sources

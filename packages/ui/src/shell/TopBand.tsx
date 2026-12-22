@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 const styles = stylex.create({
   band: { flexShrink: 0 },
   // One fixed height, so the centre's band and the side panel's line up as
-  // one bar (the desktop app's `TOP_BAR_HEIGHT` is this in pixels).
+  // one bar (`TOP_BAR_HEIGHT` is this in pixels).
   row: { height: spacingVars["--spacing-9"] },
   // Takes what the end controls leave, and lets a tab strip in it scroll.
   start: { minWidth: 0 },

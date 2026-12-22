@@ -8,8 +8,6 @@ import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { withoutTabs } from "./panelSlice";
 
-export type { SubAgentJob } from "../data/subAgents";
-
 // The sub-agent *list* (status, timings, model) is a query now — see
 // `data/subAgents.ts`'s `useSubAgents(ownerId)`. What stays here is only
 // the live, per-frame part: each sub-agent's streamed transcript while it

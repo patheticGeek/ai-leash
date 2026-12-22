@@ -4,6 +4,11 @@ import {
 } from "@astryxdesign/core/Resizable";
 import { createContext, use, useMemo } from "react";
 
+// A top band's height in pixels (`TopBand`'s row, `--spacing-9`): where a
+// floating panel stops when dragged up, so it never covers the window
+// controls.
+export const TOP_BAR_HEIGHT = 36;
+
 // A resizable pane's width, in pixels. With a `storageKey` the width (and, for
 // the nav panel, whether it's collapsed) is remembered across restarts, in
 // localStorage: it's this screen's layout, not the user's data.

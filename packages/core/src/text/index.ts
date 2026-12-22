@@ -2,6 +2,7 @@
 // `@thread:` tokens, quotes, slash commands, the ```ui rich-reply spec, task
 // labels, numbers and ages, and fuzzy matching.
 
+export * from "./folderName.ts";
 export * from "./format.ts";
 export * from "./fuzzyMatch.ts";
 export * from "./mentions.ts";

@@ -1,34 +1,16 @@
-import { Divider } from "@astryxdesign/core/Divider";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Text } from "@astryxdesign/core/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
-import { VStack } from "@astryxdesign/core/VStack";
-import * as stylex from "@stylexjs/stylex";
+import {
+  CentreBandEnd as CentreBandEndView,
+  DebugIds as DebugIdsView,
+  WindowControls as WindowControlsView,
+} from "@ai-leash/ui/shell";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Bug, Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePreference } from "@/data/preferences";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
-import { withShortcut } from "../lib/shortcuts";
+import { formatShortcut, SHORTCUTS } from "../lib/shortcuts";
 import { debugEventLog, useAppStore } from "../store";
 import OpenInIdeButton from "./OpenInIdeButton";
 import TopBarActions from "./TopBarActions";
-
-// The top bar's height (`TopBand`'s row, `--spacing-9`): where the floating
-// debug panel stops when dragged up, so it never covers the window controls.
-export const TOP_BAR_HEIGHT = 36;
-
-const styles = stylex.create({
-  // The divider between control groups, copied from the kanban-board
-  // template's toolbar.
-  toolbarDivider: {
-    height: "auto",
-    marginBlock: spacingVars["--spacing-1"],
-    alignSelf: "stretch",
-  },
-});
 
 // `getCurrentWindow()` reads `window.__TAURI_INTERNALS__` synchronously and
 // throws when this file runs outside an actual Tauri webview — e.g. opening
@@ -44,9 +26,7 @@ function tauriWindow() {
   return isTauri() ? getCurrentWindow() : null;
 }
 
-// Minimize / maximize / close: the app has no native title bar. They end
-// whichever band is rightmost: the side panel's, or the centre's when the
-// side panel isn't showing.
+// Minimize / maximize / close: the app has no native title bar.
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
 
@@ -63,39 +43,15 @@ export function WindowControls() {
   }, []);
 
   return (
-    <>
-      <Divider
-        variant="strong"
-        orientation="vertical"
-        xstyle={styles.toolbarDivider}
-      />
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label="Minimize"
-        icon={<Icon icon={Minus} size="sm" />}
-        onClick={() => tauriWindow()?.minimize()}
-      />
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label={maximized ? "Restore" : "Maximize"}
-        icon={<Icon icon={maximized ? Copy : Square} size="sm" />}
-        onClick={() => tauriWindow()?.toggleMaximize()}
-      />
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label="Close window"
-        icon={<Icon icon={X} size="sm" />}
-        onClick={() => tauriWindow()?.close()}
-      />
-    </>
+    <WindowControlsView
+      isMaximized={maximized}
+      onMinimize={() => tauriWindow()?.minimize()}
+      onToggleMaximize={() => tauriWindow()?.toggleMaximize()}
+      onClose={() => tauriWindow()?.close()}
+    />
   );
 }
 
-// The project id / thread id / ACP session id line debug mode shows at
-// the start of the centre band's end controls.
 function DebugIds() {
   const projectRoot = useAppStore((s) => s.projectRoot);
   const projectId = useAppStore((s) => s.projectId);
@@ -109,31 +65,19 @@ function DebugIds() {
     latestAcpSessionId(debugEventLog, s.activeThreadId),
   );
   return (
-    // The project root is the tooltip rather than the line itself:
-    // `projectId` is the project's real identity (it survives the folder
-    // being moved or renamed), but the path is what makes it recognizable
-    // at a glance.
-    <Tooltip
-      hasHoverIndication={false}
-      content={
-        <VStack>
-          <Text>project id / thread id / session id</Text>
-          <Text>{projectRoot ?? "no project"}</Text>
-        </VStack>
-      }
-    >
-      <Text type="code" size="2xs" color="disabled" maxLines={1}>
-        {projectId ?? "—"} / {activeThreadId ?? "—"} / {acpSessionId ?? "—"}
-      </Text>
-    </Tooltip>
+    <DebugIdsView
+      projectRoot={projectRoot}
+      projectId={projectId}
+      threadId={activeThreadId}
+      sessionId={acpSessionId ?? null}
+    />
   );
 }
 
-// The end of the centre's band: debug mode's id line, the Actions split
-// button and Open in external editor, the ACP Events toggle,
-// the side-panel toggle and — when the side panel isn't showing, so its
-// band isn't there to hold them — the window controls. The
-// command palette opens from the nav panel's Search row (or Ctrl+K), not here.
+// The end of the centre's band (`CentreBandEnd` in @ai-leash/ui/shell), with
+// the Actions split button and Open in external editor. On a project's
+// board these act on the project's main checkout, where the project thread
+// works.
 export function CentreBandEnd() {
   const debugShowIds = usePreference("debugShowIds");
   const debugModeEnabled = usePreference("debugModeEnabled");
@@ -142,47 +86,26 @@ export function CentreBandEnd() {
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   const setSidePanelOpen = useAppStore((s) => s.setSidePanelOpen);
 
-  const debugLabel = debugPanelOpen ? "Close ACP Events" : "Open ACP Events";
-  const sidePanelLabel = withShortcut(
-    sidePanelOpen ? "Close side panel" : "Open side panel",
-    "toggleSidePanel",
-  );
-
   return (
-    <>
-      {debugShowIds && <DebugIds />}
-      {/* On a project's board these act on the project's main checkout,
-          where the project thread works. */}
+    <CentreBandEndView
+      debugIds={debugShowIds && <DebugIds />}
+      acpEvents={
+        debugModeEnabled
+          ? {
+              isOpen: debugPanelOpen,
+              onToggle: () => setDebugPanelOpen(!debugPanelOpen),
+            }
+          : undefined
+      }
+      sidePanel={{
+        isOpen: sidePanelOpen,
+        shortcut: formatShortcut(SHORTCUTS.toggleSidePanel.keys),
+        onToggle: () => setSidePanelOpen(!sidePanelOpen),
+      }}
+      windowControls={<WindowControls />}
+    >
       <TopBarActions />
       <OpenInIdeButton />
-      {debugModeEnabled && (
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label={debugLabel}
-          tooltip={debugLabel}
-          icon={<Icon icon={Bug} size="sm" color="warning" />}
-          onClick={() => setDebugPanelOpen(!debugPanelOpen)}
-        />
-      )}
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label={sidePanelLabel}
-        tooltip={sidePanelLabel}
-        // The nav panel's collapse chevron (SideNavCollapseButton's
-        // registry `chevronLeft`), mirrored for the other edge: it points
-        // at the edge the panel folds into while open, and back out once
-        // it's closed.
-        icon={
-          <Icon
-            icon={sidePanelOpen ? "chevronRight" : "chevronLeft"}
-            size="sm"
-          />
-        }
-        onClick={() => setSidePanelOpen(!sidePanelOpen)}
-      />
-      {!sidePanelOpen && <WindowControls />}
-    </>
+    </CentreBandEndView>
   );
 }

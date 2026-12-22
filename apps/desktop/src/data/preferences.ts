@@ -5,8 +5,6 @@ import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 
-export { COMPOSER_MIN_ROWS } from "@ai-leash/core/workspace";
-
 const SET_MUTATION_KEY = ["preferences", "set"] as const;
 
 // Seeded by `bootPreferences` before the first render and only ever changed

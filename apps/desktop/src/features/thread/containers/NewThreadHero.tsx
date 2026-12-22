@@ -1,7 +1,8 @@
+import { isUsable } from "@ai-leash/core/workspace";
 import { NewThreadHero as NewThreadHeroView } from "@ai-leash/ui/composer";
 import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
-import { isUsable, useBackends } from "@/data/backends";
+import { useBackends } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
 import { pickHint } from "@/lib/newThreadHints";

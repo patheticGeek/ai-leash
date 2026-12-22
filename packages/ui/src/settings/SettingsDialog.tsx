@@ -330,6 +330,7 @@ export function SettingsDialog({
 
   return (
     <>
+      {guard.confirm}
       <Dialog
         isOpen={open}
         onOpenChange={guard.onOpenChange}
@@ -382,7 +383,6 @@ export function SettingsDialog({
           />
         </VStack>
       </Dialog>
-      {guard.confirm}
     </>
   );
 }

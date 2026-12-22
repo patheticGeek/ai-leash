@@ -1,9 +1,9 @@
 import type { Attachment, BackendConfig } from "@ai-leash/core/types";
+import { isUsable } from "@ai-leash/core/workspace";
 import {
   BACKEND_CAPABILITIES,
   type BackendCapabilities,
   type BackendKind,
-  isUsable,
 } from "../../data/backends";
 import { api } from "../../lib/tauriApi";
 

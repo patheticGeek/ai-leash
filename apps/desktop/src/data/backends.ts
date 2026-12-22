@@ -12,8 +12,6 @@ import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-export { isUsable };
-
 // Every kind of backend that can answer a thread, and what each one can do —
 // the frontend counterpart of Rust's `Backend` trait and `Capabilities`
 // (`src-tauri/src/backend/mod.rs`). This table is the one place a kind's

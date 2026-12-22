@@ -283,7 +283,7 @@ Use the stock variants only, by role:
   through `useShortcuts`. Never add a stray `document.addEventListener`
   for a key.
 - Show the key wherever the action appears: a `Kbd` badge at the end of
-  the row or button, `withShortcut(label, id)` in tooltips, the palette
+  the row or button, `formatShortcut(keys)` in tooltips, the palette
   row. ⌃ on Linux/Windows, ⌘ on macOS — the registry handles it.
 - Key badges are ghost keycaps: transparent, a thin
   `--color-border-emphasized` border all round, `--color-text-secondary`

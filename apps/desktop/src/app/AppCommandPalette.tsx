@@ -1,4 +1,4 @@
-import { taskSearchText } from "@ai-leash/core/text";
+import { taskSearchText, threadLabel } from "@ai-leash/core/text";
 import { type CommandPaletteItem, ThreadPalette } from "@ai-leash/ui/palette";
 import {
   MessageSquareText,
@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
-import { threadLabel, useThreads } from "../data/threads";
+import { useThreads } from "../data/threads";
 import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../store";
