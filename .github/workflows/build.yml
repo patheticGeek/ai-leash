@@ -1,5 +1,10 @@
 name: Build
 
+# Full release builds (bundling every platform's installer) only run on
+# master, where they publish a release; they take long enough to block a PR.
+# PRs get the quick checks in checks.yml instead, including `cargo check` on
+# macOS and Windows. Run this by hand (Actions > Build > Run workflow) to try
+# the bundling itself on a branch.
 on:
   push:
     branches: [master]
@@ -8,26 +13,25 @@ on:
       - "docs/**"
       - "README.md"
       - ".github/workflows/docs.yml"
-  pull_request:
-    paths-ignore:
-      - "apps/www/**"
-      - "docs/**"
-      - "README.md"
-      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     # Consumed by apps/desktop/vite.config.ts (frontend) and
     # apps/desktop/src-tauri/src/lib.rs
-    # (backend, via option_env!) to badge the window title/UI so a PR build
-    # is never visually mistaken for what actually ships — empty for the
-    # push-to-master build the `release` job below publishes.
+    # (backend, via option_env!) to badge the window title/UI so a build of
+    # any other branch (run by hand, since PRs don't run this workflow) is
+    # never visually mistaken for what actually ships — empty for master.
     env:
-      AI_LEASH_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'pr' || '' }}
+      AI_LEASH_BUILD_CHANNEL: ${{ github.ref != 'refs/heads/master' && 'pr' || '' }}
       # The run number that names this build's release tag
       # (`build-<run_number>-<sha>`); apps/desktop/src-tauri/src/updates.rs compares it
       # with the latest release's to offer updates. Same condition as the
@@ -90,6 +94,10 @@ jobs:
         if: runner.os == 'macOS'
         run: pnpm --filter @ai-leash/desktop tauri build --bundles dmg
 
+      - name: Bundle Windows installer
+        if: runner.os == 'Windows'
+        run: pnpm --filter @ai-leash/desktop tauri build --bundles nsis
+
       - name: Bundle Linux Debian package
         if: runner.os == 'Linux'
         run: pnpm --filter @ai-leash/desktop tauri build --bundles deb
@@ -99,6 +107,7 @@ jobs:
         run: bash packaging/arch-bin/build-tarball.sh
 
       - name: Collect release artifacts
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p workflow-artifacts
@@ -114,6 +123,9 @@ jobs:
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.deb"
             cp ai-leash-bin.tar.gz \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.tar.gz"
+          elif [ "${{ runner.os }}" = "Windows" ]; then
+            cp apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe \
+              "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}-setup.exe"
           else
             cp apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.dmg"
@@ -146,6 +158,15 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      - name: Upload Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Windows-setup
+          path: workflow-artifacts/ai-leash*-setup.exe
+          archive: false
+          if-no-files-found: error
+
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -170,7 +191,7 @@ jobs:
           TAG="build-${{ github.run_number }}-$SHORT_SHA"
           mapfile -t RELEASE_FILES < <(
             find artifacts -type f \
-              \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.dmg' \) \
+              \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' \) \
               -print
           )
           if [ "${#RELEASE_FILES[@]}" -eq 0 ]; then
@@ -198,7 +219,10 @@ jobs:
           Open the \`.dmg\`, drag \`AI Leash\` into \`Applications\`. It's not notarized, so you need to run this before opening.
           \`\`\`bash
           xattr -d com.apple.quarantine /Applications/AI\\ Leash.app
-          \`\`\`"
+          \`\`\`
+
+          ##### Windows
+          Run the \`-setup.exe\`. It's not signed, so SmartScreen warns first: choose **More info**, then **Run anyway**."
           gh release create "$TAG" \
             --repo "${{ github.repository }}" \
             --title "Build #${{ github.run_number }} ($SHORT_SHA)" \

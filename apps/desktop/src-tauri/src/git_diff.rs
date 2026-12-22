@@ -15,6 +15,7 @@
 //! shown as all-added. A later source ("the last turn's edits") slots into
 //! `DiffSource` as one more variant.
 
+use crate::platform::NoWindow;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::Path;
@@ -131,6 +132,7 @@ fn read_diff(root: &Path, source: DiffSource) -> Result<Option<GitDiff>, String>
 
 fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = Command::new("git")
+        .no_window()
         .arg("-C")
         .arg(root)
         .args(["-c", "core.quotePath=false", "--no-optional-locks"])

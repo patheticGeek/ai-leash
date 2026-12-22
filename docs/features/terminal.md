@@ -279,14 +279,17 @@ another one.
 - Closing a tab calls `terminal_close`, which deletes its row. At startup the
   app sends the terminal tab ids it has saved to `terminal_prune`, which
   drops every other row (a never-sent thread's terminals, say).
-- Platforms: everything here works on Linux and macOS, the two the app is
-  built for. Windows isn't a build target; there the pseudo-console has no
-  foreground process group, so a tab would get no running cue.
+- Platforms: on Linux and macOS a tab runs `$SHELL` (bash if unset) and
+  commands run through `$SHELL -c`. On Windows both use PowerShell 7
+  (`pwsh`) when it's on `PATH`, else Windows PowerShell, with `-Command`
+  for a command line (`platform.rs`). The Windows pseudo-console has no
+  foreground process group, so a tab there gets no running cue and isn't
+  titled from its program.
 - Action terminals don't use any of this; they keep their last run's output as
   described in [Actions](./actions.md). Agents can't read terminal tabs'
   titles or output.
 - Background terminals (`apps/desktop/src-tauri/src/bg_terminals.rs`) are ptys started by
-  `pty::spawn_agent_pty` (the command through `$SHELL -c`, or an ACP
+  `pty::spawn_agent_pty` (the command through `$SHELL -c`, PowerShell on Windows, or an ACP
   program with its arguments, with `PAGER=cat`/`GIT_PAGER=cat` since nobody
   is there to page). Their output goes into a `run::Run`, the same bounded,
   offset-addressed buffer an Action's run uses, whose id is the terminal's

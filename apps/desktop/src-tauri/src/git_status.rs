@@ -15,6 +15,7 @@
 //! passed it (never git's resolved top level, which follows symlinks and
 //! wouldn't match the tree's own paths), and paths outside it are dropped.
 
+use crate::platform::NoWindow;
 use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
@@ -90,6 +91,7 @@ fn read_status(root: &Path) -> Option<GitStatus> {
 
 fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let output = Command::new("git")
+        .no_window()
         .arg("-C")
         .arg(root)
         .args(args)

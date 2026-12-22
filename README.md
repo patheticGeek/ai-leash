@@ -93,6 +93,16 @@ It's not notarized, so the first launch needs a right-click → Open (or
 `xattr -d com.apple.quarantine /Applications/AI\ Leash.app` if Gatekeeper
 still blocks it) instead of a normal double-click.
 
+### Windows
+
+Download the `-setup.exe` installer from the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases/latest)
+and run it.
+
+It's not signed, so SmartScreen warns first: choose **More info**, then
+**Run anyway**. Terminals and agent shell commands run in PowerShell 7
+(`pwsh`) if it's installed, else Windows PowerShell.
+
 ## Building from source
 
 You'll need [Rust](https://rustup.rs) and Node 26 with [pnpm](https://pnpm.io) 11 (the exact
