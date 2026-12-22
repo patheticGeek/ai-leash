@@ -1,6 +1,6 @@
+import type { ElicitationRequestPayload } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ElicitationRequestPayload } from "../../../../lib/tauriApi";
 import ElicitationPrompt from "./ElicitationPrompt";
 
 // Agents' option descriptions run long and carry `\n`: each one shows in

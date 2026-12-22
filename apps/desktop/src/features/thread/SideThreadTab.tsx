@@ -1,3 +1,5 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type { ThreadSummary } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatSystemMessage } from "@astryxdesign/core/Chat";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -8,8 +10,7 @@ import { MessagesSquare, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getPreferences } from "../../data/preferences";
 import { useThreadSummary } from "../../data/threads";
-import { taskLabel } from "../../lib/taskLabel";
-import { api, type ThreadSummary } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import { isPermissionMode, useAppStore, type WorkspaceTab } from "../../store";
 import TranscriptState from "./components/messages/TranscriptState";
 import ThreadView from "./ThreadView";

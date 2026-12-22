@@ -1,6 +1,9 @@
+import type {
+  PersistedMessage,
+  PlanEvent,
+  PlanItem,
+} from "@ai-leash/core/types";
 import { describe, expect, it } from "vitest";
-import type { PlanEvent, PlanItem } from "./generated/threadEvents";
-import type { PersistedMessage } from "./tauriApi";
 import {
   applyPlanEvent,
   isPlanTabRequest,

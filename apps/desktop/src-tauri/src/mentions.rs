@@ -7,9 +7,9 @@
 //!
 //! Either way the stored message ends in a trailer (`MENTIONS_OPEN`) naming
 //! the mentioned paths, which the transcript strips and shows as chips
-//! (`src/lib/mentions.ts`) and `title_from_message` ignores. `@thread:`
-//! mentions (`crate::board::thread_mentions`) work the same way, with a trailer
-//! of their own that `strip_trailer` strips too.
+//! (`packages/core/src/text/mentions.ts`) and `title_from_message` ignores.
+//! `@thread:` mentions (`crate::board::thread_mentions`) work the same way,
+//! with a trailer of their own that `strip_trailer` strips too.
 
 use crate::commands::IGNORED_NAMES;
 use crate::file_context::{self, rel_string, Budget, FileContext};

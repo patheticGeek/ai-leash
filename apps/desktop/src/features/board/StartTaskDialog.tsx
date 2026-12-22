@@ -1,3 +1,5 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type { AgentDefaults, Task } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -15,8 +17,6 @@ import { Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { effortForSize } from "../../data/board";
 import { isEdited, useDiscardGuard } from "../../hooks/useDiscardGuard";
-import { taskLabel } from "../../lib/taskLabel";
-import type { AgentDefaults, Task } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import AgentFields from "./AgentFields";
 import { resolveAgent } from "./resolveAgent";

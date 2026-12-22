@@ -1,4 +1,4 @@
-import type { GitWorktree } from "@/lib/tauriApi";
+import type { GitWorktree } from "@ai-leash/core/types";
 
 export function worktreeLabel(w: GitWorktree): string {
   if (w.isPrimary) return "primary";

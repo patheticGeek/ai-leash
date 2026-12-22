@@ -1,3 +1,4 @@
+import { projectName, threadSourceLabel } from "@ai-leash/core/text";
 import { createContext, useContext } from "react";
 import { useSubAgent } from "../../../data/subAgents";
 import {
@@ -5,7 +6,6 @@ import {
   useThreadSummary,
   useThreadsLoaded,
 } from "../../../data/threads";
-import { projectName, threadSourceLabel } from "../../../lib/threadSource";
 import { tabTitle, useAppStore } from "../../../store";
 
 // The project of the thread whose transcript is on screen (`ThreadView`'s

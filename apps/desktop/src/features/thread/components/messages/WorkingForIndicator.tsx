@@ -1,8 +1,8 @@
+import { formatDuration } from "@ai-leash/core/text";
 import { ChatMessageMetadata } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useEffect, useState } from "react";
-import { formatDuration } from "@/lib/format";
 import MetaText from "@/ui/MetaText";
 import { turnInset } from "./turnInset";
 

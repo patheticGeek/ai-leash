@@ -1,8 +1,8 @@
+import type { Epic, TaskPriority } from "@ai-leash/core/types";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Token } from "@astryxdesign/core/Token";
 import type { ComponentProps } from "react";
 import { PRIORITY_LABELS } from "../../data/board";
-import type { Epic, TaskPriority } from "../../lib/tauriApi";
 import { epicTokenColor } from "./taskColors";
 
 // The kanban-board template's own use of the priority Badge.

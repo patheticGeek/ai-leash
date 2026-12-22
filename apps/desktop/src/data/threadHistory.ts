@@ -1,5 +1,6 @@
+import type { PersistedMessage } from "@ai-leash/core/types";
 import { queryClient } from "../lib/queryClient";
-import { api, type PersistedMessage } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 
 // A thread's saved transcript, fetched by `openThread` alongside

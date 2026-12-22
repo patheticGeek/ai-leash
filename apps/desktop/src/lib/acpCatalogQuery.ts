@@ -1,6 +1,6 @@
+import type { AcpAgentCatalogEntry } from "@ai-leash/core/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "../data/keys";
-import type { AcpAgentCatalogEntry } from "./tauriApi";
 import { api } from "./tauriApi";
 import { useTauriEvent } from "./useTauriEvent";
 

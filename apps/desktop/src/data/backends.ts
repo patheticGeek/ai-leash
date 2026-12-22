@@ -1,13 +1,13 @@
+import type {
+  BackendConfig,
+  BackendRegistry,
+  ModelSummary,
+} from "@ai-leash/core/types";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { queryClient } from "../lib/queryClient";
-import {
-  api,
-  type BackendConfig,
-  type BackendRegistry,
-  type ModelSummary,
-} from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 

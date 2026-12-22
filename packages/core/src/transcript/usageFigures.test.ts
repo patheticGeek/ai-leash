@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { OwnerUsage } from "@/lib/generated/threadEvents";
+import type { OwnerUsage } from "../types/generated/threadEvents.ts";
 import {
   formatAmount,
   ownerSpendLines,
   spendFigures,
   turnFigures,
-} from "./usageFigures";
+} from "./usageFigures.ts";
 
 const money = (amount: number, currency: string) =>
   amount.toLocaleString(undefined, {

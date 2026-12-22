@@ -1,5 +1,5 @@
+import type { GitFileStatus, GitStatus } from "@ai-leash/core/types";
 import { describe, expect, it } from "vitest";
-import type { GitFileStatus, GitStatus } from "../../../lib/tauriApi";
 import { gitMarker, indexGitStatus, isWithin } from "./gitStatus";
 
 function file(

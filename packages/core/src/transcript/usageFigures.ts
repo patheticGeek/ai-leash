@@ -3,7 +3,7 @@ import type {
   TurnReport,
   UsageAmount,
   UsageTotals,
-} from "@/lib/generated/threadEvents";
+} from "../types/generated/threadEvents.ts";
 
 // Words for what the usage ledger reported (`thread/usage.rs`): a turn's
 // figures for its footer and a thread's spend for the nav panel's hover card.

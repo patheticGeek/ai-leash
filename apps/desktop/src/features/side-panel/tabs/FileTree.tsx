@@ -1,3 +1,9 @@
+import {
+  MENTION_DRAG_TYPE,
+  mentionToken,
+  requestMention,
+} from "@ai-leash/core/text";
+import type { DirEntryInfo } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import type { ContextMenuOption } from "@astryxdesign/core/ContextMenu";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
@@ -34,17 +40,12 @@ import {
 } from "react";
 import { qk } from "../../../data/keys";
 import {
-  MENTION_DRAG_TYPE,
-  mentionToken,
-  requestMention,
-} from "../../../lib/mentions";
-import {
   baseName,
   isSameOrUnder,
   parentDir,
   rebasePath,
 } from "../../../lib/rebasePath";
-import { api, type DirEntryInfo, FS_EXISTS_ERROR } from "../../../lib/tauriApi";
+import { api, FS_EXISTS_ERROR } from "../../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
 import { withCleanup } from "../../../lib/withCleanup";
 import { useAppStore } from "../../../store";

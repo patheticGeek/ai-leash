@@ -1,3 +1,9 @@
+import {
+  availableCommands,
+  pickedMentionsIn,
+  pickedThreadsIn,
+} from "@ai-leash/core/text";
+import type { Attachment } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -8,11 +14,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { pickedMentionsIn, pickedThreadsIn } from "@/lib/mentions";
 import { usePreference } from "../../data/preferences";
 import { useThreads } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
-import { type Attachment, api } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import { getThreadsRoot } from "../../lib/threadsRoot";
 import { useAppStore } from "../../store";
 import { UiSendContext } from "../../ui/uiBlockContext";
@@ -27,7 +32,7 @@ import { useThread } from "./hooks/useThread";
 import { TranscriptProjectContext } from "./hooks/useThreadSource";
 import { useThreadStream } from "./hooks/useThreadStream";
 import { useTurnDurations } from "./hooks/useTurnDurations";
-import { availableCommands, SlashCommandsContext } from "./slashCommands";
+import { SlashCommandsContext } from "./slashCommandsContext";
 import {
   setThreadStreamEntries,
   setThreadStreamError,

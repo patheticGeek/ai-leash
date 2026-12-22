@@ -1,3 +1,5 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type { Epic, TaskAgentSettings, TaskStatus } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -7,13 +9,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { isEdited } from "../../hooks/useDiscardGuard";
-import { taskLabel } from "../../lib/taskLabel";
-import {
-  api,
-  type Epic,
-  type TaskAgentSettings,
-  type TaskStatus,
-} from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import AgentFields from "./AgentFields";
 import { projectName } from "./projectName";
 import { resolveAgent } from "./resolveAgent";

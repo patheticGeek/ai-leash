@@ -1,5 +1,5 @@
+import type { PanelEntry } from "@ai-leash/core/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PanelEntry } from "../threadStreams";
 
 // Once a turn finishes, its elapsed time is frozen here (keyed by the
 // finished assistant reply's own index in `entries`, or for a turn with no

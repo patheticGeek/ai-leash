@@ -1,3 +1,4 @@
+import type { TerminalStatus } from "@ai-leash/core/types";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -12,7 +13,7 @@ import {
   watchTerminalFonts,
 } from "./fontPreferences";
 import { terminalKeyFilter } from "./shortcuts";
-import { api, type TerminalStatus } from "./tauriApi";
+import { api } from "./tauriApi";
 import { terminalTheme } from "./terminalTheme";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";

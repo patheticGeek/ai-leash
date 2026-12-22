@@ -1,3 +1,7 @@
+import {
+  messagesToEntries,
+  reconcileWithPersisted,
+} from "@ai-leash/core/transcript";
 import { ChatSystemMessage } from "@astryxdesign/core/Chat";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -6,10 +10,6 @@ import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
 import { useSubAgents } from "../../data/subAgents";
 import { api } from "../../lib/tauriApi";
-import {
-  messagesToEntries,
-  reconcileWithPersisted,
-} from "../../lib/threadEntries";
 import { useAppStore } from "../../store";
 import ThreadEntryList from "./components/messages/ThreadEntryList";
 import { useTurnDurations } from "./hooks/useTurnDurations";

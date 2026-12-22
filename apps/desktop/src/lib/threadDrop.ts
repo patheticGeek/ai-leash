@@ -12,8 +12,8 @@
 // `@thread:<handle> ` there, unless it's the dragged thread's own composer.
 // "Mention in thread" (`requestThreadMention`) goes to the composer focused
 // last that isn't the thread's own.
+import { THREAD_DRAG_TYPE, threadMentionText } from "@ai-leash/core/text";
 import type { DragEvent } from "react";
-import { THREAD_DRAG_TYPE, threadMentionText } from "./mentions";
 
 // What a composer shows while a thread is dragged over it: a drop target, or
 // a note that a thread can't mention itself.

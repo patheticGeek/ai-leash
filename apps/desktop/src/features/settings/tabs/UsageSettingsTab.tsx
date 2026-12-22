@@ -1,3 +1,4 @@
+import { formatAmount } from "@ai-leash/core/transcript";
 import { Card } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -19,7 +20,6 @@ import { ChartColumn, Gauge, PanelLeft } from "lucide-react";
 import { useState } from "react";
 import { usePreference, useSetPreferences } from "@/data/preferences";
 import { useQuotaSnapshots, useUsageReport } from "@/data/usage";
-import { formatAmount } from "@/features/thread/usageFigures";
 import QuotaDetails from "@/features/usage/QuotaDetails";
 import {
   MAX_NAV_PANEL_AGENTS,

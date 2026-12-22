@@ -1,5 +1,5 @@
+import type { PanelEntry } from "@ai-leash/core/transcript";
 import { describe, expect, it } from "vitest";
-import type { PanelEntry } from "../threadStreams";
 import { turnTimeIndex } from "./useTurnDurations";
 
 const user: PanelEntry = { kind: "text", role: "user", content: "hi", time: 0 };

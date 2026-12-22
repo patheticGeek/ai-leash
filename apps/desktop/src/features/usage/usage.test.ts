@@ -1,5 +1,5 @@
+import type { QuotaSnapshot, SpendRow } from "@ai-leash/core/types";
 import { describe, expect, it } from "vitest";
-import type { QuotaSnapshot, SpendRow } from "@/lib/generated/threadEvents";
 import {
   formatMeterFigure,
   formatResetShort,

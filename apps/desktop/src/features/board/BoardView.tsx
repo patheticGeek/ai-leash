@@ -1,3 +1,4 @@
+import type { Epic, Task, TaskStatus } from "@ai-leash/core/types";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -73,7 +74,7 @@ import {
 } from "../../data/board";
 import { useHasOpened } from "../../hooks/useHasOpened";
 import { LS_KEYS } from "../../lib/localStorageKeys";
-import { api, type Epic, type Task, type TaskStatus } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import {
   dragPointer,
   endThreadDrag,

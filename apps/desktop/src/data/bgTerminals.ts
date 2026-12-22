@@ -1,6 +1,7 @@
+import type { BgTerminalSummary } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
-import { api, type BgTerminalSummary } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 

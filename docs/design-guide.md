@@ -299,7 +299,7 @@ Use the stock variants only, by role:
 - Don't steal keys from the terminal or editor while they have focus
   (only Ctrl+K passes through).
 - Anything you can navigate to belongs in the command palette
-  (`AppCommandPalette.tsx`); its matching is fuzzy (`lib/fuzzyMatch.ts`),
+  (`AppCommandPalette.tsx`); its matching is fuzzy (`packages/core/src/text/fuzzyMatch.ts`),
   so search by any word of a title or project.
 - Composer menus (`/` commands, `@` files and threads) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
@@ -607,7 +607,7 @@ gives the file the whole tab and floats its few controls over it:
 - Don't offer an action where it doesn't belong (no "add task" on Review
   or Done — tasks arrive there).
 - A task's number is written `Task 12`, always through `taskLabel()`
-  (`lib/taskLabel.ts`), never as `#12`: `#` is how GitHub numbers PRs and
+  (`packages/core/src/text/taskLabel.ts`), never as `#12`: `#` is how GitHub numbers PRs and
   issues, and the two appear in the same sentences. The label already
   says "Task", so don't put "task" in front of it ("Finish Task 12",
   not "Finish task Task 12").

@@ -1,5 +1,6 @@
+import type { Attachment } from "@ai-leash/core/types";
 import { useQueuedMessages } from "../../../data/queuedMessages";
-import { type Attachment, api } from "../../../lib/tauriApi";
+import { api } from "../../../lib/tauriApi";
 import type { ThreadBackend } from "../threadBackend";
 
 // The open thread's view of its thread's queue. The queue itself — and

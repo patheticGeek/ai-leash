@@ -6,6 +6,13 @@
 // 1120 wide (the settings-dialog template's size). A backdrop click or
 // Escape closes it, asking "Discard changes?" first while `isDirty`
 // (`useDiscardGuard`); the header's close button closes it outright.
+import type {
+  Epic,
+  TaskPriority,
+  TaskSize,
+  TaskStatus,
+  ThreadSummary,
+} from "@ai-leash/core/types";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -34,13 +41,6 @@ import {
   TASK_STATUSES,
 } from "../../data/board";
 import { useDiscardGuard } from "../../hooks/useDiscardGuard";
-import type {
-  Epic,
-  TaskPriority,
-  TaskSize,
-  TaskStatus,
-  ThreadSummary,
-} from "../../lib/tauriApi";
 import { useCopyToClipboard } from "../../lib/useCopyToClipboard";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { projectName } from "./projectName";

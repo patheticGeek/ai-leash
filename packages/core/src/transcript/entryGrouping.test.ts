@@ -14,8 +14,8 @@ import {
   toRows,
   turnReportPlacement,
   visibleFinalChunks,
-} from "./entryGrouping";
-import type { PanelEntry } from "./threadStreams";
+} from "./entryGrouping.ts";
+import type { PanelEntry } from "./panelEntry.ts";
 
 const user = (content = "hi"): PanelEntry => ({
   kind: "text",

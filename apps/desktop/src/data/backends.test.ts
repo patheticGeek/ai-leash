@@ -1,5 +1,5 @@
+import type { BackendConfig } from "@ai-leash/core/types";
 import { describe, expect, it } from "vitest";
-import type { BackendConfig } from "../lib/tauriApi";
 import { builtinAgent, defaultBackendId, isUsable } from "./backends";
 
 const acp = (id: string, extra: Partial<BackendConfig> = {}): BackendConfig =>

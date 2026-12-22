@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatQuote, insertQuote } from "./quote";
+import { formatQuote, insertQuote } from "./quote.ts";
 
 describe("formatQuote", () => {
   it("quotes every line and ends in a blank line", () => {

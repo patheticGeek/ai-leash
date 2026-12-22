@@ -1,8 +1,9 @@
+import type { GitWorktree } from "@ai-leash/core/types";
 import { HStack } from "@astryxdesign/core/HStack";
 import { StackItem } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useState } from "react";
-import { api, type GitWorktree } from "@/lib/tauriApi";
+import { api } from "@/lib/tauriApi";
 import { useCurrentGitBranch } from "@/lib/useCurrentGitBranch";
 import BranchPicker from "./BranchPicker";
 import WorktreePicker from "./WorktreePicker";

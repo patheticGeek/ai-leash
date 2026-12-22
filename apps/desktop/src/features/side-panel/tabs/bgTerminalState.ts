@@ -1,4 +1,4 @@
-import type { BgTerminalSummary } from "../../../lib/tauriApi";
+import type { BgTerminalSummary } from "@ai-leash/core/types";
 
 // How a background terminal stands, for its row's dot and its tab's icon.
 // It's agent work, so it uses the agent status colours (design guide):

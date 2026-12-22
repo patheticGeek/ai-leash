@@ -1,10 +1,10 @@
+import type { Entry } from "@ai-leash/core/transcript";
 import type { StateCreator } from "zustand";
 import { qk } from "../data/keys";
 import { getSubAgents, setSubAgents } from "../data/subAgents";
 import { createFrameBatcher } from "../lib/frameBatch";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
-import type { Entry } from "../lib/threadEntries";
 import type { AppStore } from "./index";
 import { withoutTabs } from "./panelSlice";
 

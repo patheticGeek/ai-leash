@@ -1,3 +1,4 @@
+import type { Preferences } from "@ai-leash/core/types";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -30,7 +31,6 @@ import {
   usePreference,
   useSetPreferences,
 } from "../../../data/preferences";
-import type { Preferences } from "../../../lib/tauriApi";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 
 const HEIGHT_OPTIONS = Array.from(

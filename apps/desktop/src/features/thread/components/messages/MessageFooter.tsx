@@ -1,3 +1,4 @@
+import { formatDuration } from "@ai-leash/core/text";
 import { ChatMessageMetadata } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -8,7 +9,6 @@ import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { Fragment } from "react";
-import { formatDuration } from "@/lib/format";
 import MetaText from "@/ui/MetaText";
 import { turnInset } from "./turnInset";
 

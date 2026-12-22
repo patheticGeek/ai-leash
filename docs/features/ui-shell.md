@@ -802,7 +802,7 @@ sum); ties keep the group's own order.
 The palette is Astryx's `CommandPalette` (`apps/desktop/src/app/AppCommandPalette.tsx`),
 which handles the keys; the list and its filtering are ours, through its
 `searchSource` (`search(query)` runs `fuzzyFilter` from
-`apps/desktop/src/lib/fuzzyMatch.ts` per group). Its open state is
+`packages/core/src/text/fuzzyMatch.ts` per group). Its open state is
 `commandPaletteOpen` in `store/panelSlice.ts`.
 
 ## Appearance

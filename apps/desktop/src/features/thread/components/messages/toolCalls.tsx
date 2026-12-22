@@ -1,11 +1,10 @@
+import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import type { Plan } from "@ai-leash/core/types";
 import type { ChatToolCallItem } from "@astryxdesign/core/Chat";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import type { Plan } from "../../../../lib/generated/threadEvents";
-import { isToolError } from "../../../../lib/threadEntries";
 import Markdown from "../../../../ui/Markdown";
-import type { PanelEntry } from "../../threadStreams";
 import {
   OpenPlanButton,
   PlanDetail,

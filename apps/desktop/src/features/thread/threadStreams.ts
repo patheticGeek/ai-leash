@@ -1,31 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
-import { qk } from "../../data/keys";
-import {
-  forgetPrefetchedThreadHistory,
-  getPrefetchedThreadHistory,
-  setLiveStreamCheck,
-} from "../../data/threadHistory";
-import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
-import type {
-  CompactionEvent,
-  PlanEvent,
-  RateLimitResume,
-  ToolCallEvent,
-  ToolCallUpdateEvent,
-  ToolOutputEvent,
-  ToolResultEvent,
-  TurnReport,
-} from "../../lib/generated/threadEvents";
-import type { GeneratingState } from "../../lib/generatingQuery";
-import { pickedMentionsIn, pickedThreadsIn } from "../../lib/mentions";
-import { queryClient } from "../../lib/queryClient";
-import {
-  type Attachment,
-  api,
-  type ContextUsagePayload,
-  type FollowNotice,
-  type PersistedMessage,
-} from "../../lib/tauriApi";
+import { pickedMentionsIn, pickedThreadsIn } from "@ai-leash/core/text";
 import {
   appendAttachment,
   appendChunk,
@@ -39,10 +12,37 @@ import {
   applyToolResult,
   attachTurnReport,
   breakMessage,
+  type EntriesUpdate,
   type Entry,
   messagesToEntries,
+  type PanelEntry,
   updateToolCall,
-} from "../../lib/threadEntries";
+} from "@ai-leash/core/transcript";
+import type {
+  Attachment,
+  CompactionEvent,
+  ContextUsagePayload,
+  FollowNotice,
+  PersistedMessage,
+  PlanEvent,
+  RateLimitResume,
+  ToolCallEvent,
+  ToolCallUpdateEvent,
+  ToolOutputEvent,
+  ToolResultEvent,
+  TurnReport,
+} from "@ai-leash/core/types";
+import { listen } from "@tauri-apps/api/event";
+import { qk } from "../../data/keys";
+import {
+  forgetPrefetchedThreadHistory,
+  getPrefetchedThreadHistory,
+  setLiveStreamCheck,
+} from "../../data/threadHistory";
+import { createFrameBatcher, type FrameBatcher } from "../../lib/frameBatch";
+import type { GeneratingState } from "../../lib/generatingQuery";
+import { queryClient } from "../../lib/queryClient";
+import { api } from "../../lib/tauriApi";
 import {
   applyPlanEvent,
   NO_PLANS,
@@ -67,25 +67,6 @@ import { useAppStore } from "../../store";
 // keeps holding it while the tab is hidden. When the last one lets go — the
 // tab closes, or the primary thread switches thread — its listeners go
 // and its state is dropped; opening it again reloads it from disk.
-
-export interface SubAgentThread {
-  subThreadId: string;
-  description: string;
-  // Just what it started with (its prompt): the live transcript is the
-  // store's `subAgentThreads[subThreadId]`, which its stream updates —
-  // not this, so a sub-agent's chunks don't touch the parent's `entries`.
-  entries: Entry[];
-}
-
-// Extends the shared `ToolEntry` shape with UI-only nesting for subAgents
-// spawned by this specific tool call — not part of the shared type since
-// sub-agents can't themselves spawn further subAgents, so their own entries
-// (`SubAgentThread.entries` above) never need this.
-export type PanelEntry =
-  | Exclude<Entry, { kind: "tool" }>
-  | (Extract<Entry, { kind: "tool" }> & { subAgents?: SubAgentThread[] });
-
-export type EntriesUpdate = (prev: PanelEntry[]) => PanelEntry[];
 
 export interface ContextUsage {
   prompt: number;

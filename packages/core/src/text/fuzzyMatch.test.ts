@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuzzyFilter, fuzzyScore, normalize } from "./fuzzyMatch";
+import { fuzzyFilter, fuzzyScore, normalize } from "./fuzzyMatch.ts";
 
 describe("normalize", () => {
   it("lowercases and folds separators into one space", () => {

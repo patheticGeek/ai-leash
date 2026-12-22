@@ -1,4 +1,4 @@
-import type { GitDiffSource } from "../../lib/tauriApi";
+import type { GitDiffSource } from "@ai-leash/core/types";
 
 export type DiffSourceKind = GitDiffSource["kind"];
 

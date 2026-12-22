@@ -1,3 +1,4 @@
+import type { ThreadSummary } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The store's slices read and write tab state through localStorage.
@@ -31,8 +32,6 @@ vi.mock("../data/threadHistory", () => ({
   forgetPrefetchedThreadHistory: vi.fn(),
   prefetchThreadHistory: vi.fn(() => Promise.resolve()),
 }));
-
-import type { ThreadSummary } from "../lib/tauriApi";
 
 const { useAppStore } = await import("./index");
 const { KEPT_THREADS } = await import("./threadSlice");

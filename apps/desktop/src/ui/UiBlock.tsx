@@ -1,3 +1,9 @@
+import {
+  type Cell,
+  formatCell,
+  parseUiSpec,
+  type UiNode,
+} from "@ai-leash/core/text";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -33,7 +39,6 @@ import {
   useMemo,
   useState,
 } from "react";
-import { type Cell, formatCell, parseUiSpec, type UiNode } from "@/lib/uiSpec";
 import Chart from "./Chart";
 import { CodeBlock } from "./CodeBlock";
 import { UiSendContext } from "./uiBlockContext";

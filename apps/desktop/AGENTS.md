@@ -140,7 +140,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   count or figure, kept on one line at its own width: a plain Astryx
   `Text` shrinks and wraps in a flex row),
   `UiBlock` (the ```` ```ui ```` rich-reply
-  renderer, spec in `lib/uiSpec.ts`), `HtmlPreview` (the sandboxed
+  renderer, spec in `@ai-leash/core`'s `text/uiSpec.ts`), `HtmlPreview` (the sandboxed
   frame for agent-written HTML), the file viewers `ImageView`,
   `PdfView` (pdf.js, `ui/pdfjs.ts`) and their `MediaBar`, and `CodeBlock`
   (Astryx's, highlighted by the editor's Lezer parsers through

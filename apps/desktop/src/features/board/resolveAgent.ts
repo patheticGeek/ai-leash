@@ -1,4 +1,4 @@
-import type { AgentDefaults, TaskAgentSettings } from "../../lib/tauriApi";
+import type { AgentDefaults, TaskAgentSettings } from "@ai-leash/core/types";
 
 export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
   return {

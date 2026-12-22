@@ -1,3 +1,7 @@
+import type {
+  ElicitationAnswer,
+  ElicitationRequestPayload,
+} from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import {
@@ -33,10 +37,6 @@ import {
   optionKey,
   stepPromptIndex,
 } from "../../../../lib/promptKeys";
-import type {
-  ElicitationAnswer,
-  ElicitationRequestPayload,
-} from "../../../../lib/tauriApi";
 import { elicitationsForThread, useAppStore } from "../../../../store";
 import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
 import PromptCard, { ButtonKbd, type PromptQueue } from "./PromptCard";

@@ -1,3 +1,4 @@
+import { formatClockTime, formatDuration } from "@ai-leash/core/text";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack } from "@astryxdesign/core/Stack";
@@ -8,7 +9,6 @@ import { Bot, Square, SquareTerminal, X } from "lucide-react";
 import type { AnimationEvent } from "react";
 import MetaText from "@/ui/MetaText";
 import { presenceXstyle } from "../../hooks/usePresence";
-import { formatClockTime, formatDuration } from "../../lib/format";
 import { type PresentNode, useRowPresence } from "./rowPresence";
 import type { RunningNode } from "./runningItems";
 

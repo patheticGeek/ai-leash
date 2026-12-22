@@ -1,3 +1,17 @@
+import {
+  fuzzyFilter,
+  isPickedMention,
+  isPickedThreadMention,
+  MENTION_DRAG_TYPE,
+  mentionSpans,
+  mentionToken,
+  onMentionRequest,
+  rememberMention,
+  rememberThreadMention,
+  threadMentionText,
+  threadSourceLabel,
+} from "@ai-leash/core/text";
+import type { MentionCandidate } from "@ai-leash/core/types";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent,
@@ -8,20 +22,7 @@ import {
 } from "react";
 import { qk } from "../../../data/keys";
 import { useMentionThreads } from "../../../data/threads";
-import { fuzzyFilter } from "../../../lib/fuzzyMatch";
-import {
-  isPickedMention,
-  isPickedThreadMention,
-  MENTION_DRAG_TYPE,
-  mentionSpans,
-  mentionToken,
-  onMentionRequest,
-  rememberMention,
-  rememberThreadMention,
-  threadMentionText,
-} from "../../../lib/mentions";
-import { api, type MentionCandidate } from "../../../lib/tauriApi";
-import { threadSourceLabel } from "../../../lib/threadSource";
+import { api } from "../../../lib/tauriApi";
 
 // One row of the `@` menu: a file or folder of the checkout, or a thread.
 export type MentionItem =

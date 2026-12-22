@@ -1,4 +1,4 @@
-import type { ActionSummary } from "../../lib/tauriApi";
+import type { ActionSummary } from "@ai-leash/core/types";
 
 // How an action's current or last run stands, shared by every surface that
 // shows it (the Actions tab's rows, the top bar's split button and its

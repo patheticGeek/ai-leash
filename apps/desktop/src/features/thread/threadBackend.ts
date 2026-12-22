@@ -1,10 +1,11 @@
+import type { Attachment, BackendConfig } from "@ai-leash/core/types";
 import {
   BACKEND_CAPABILITIES,
   type BackendCapabilities,
   type BackendKind,
   isUsable,
 } from "../../data/backends";
-import { type Attachment, api, type BackendConfig } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 
 // Whoever answers this thread, as one object: what it can do (`caps`)
 // and how to talk to it. Built by `useThread`; the thread panel, composer

@@ -1,6 +1,9 @@
+import type {
+  InlineMention,
+  InlineThreadMention,
+  ThreadMentionToken,
+} from "@ai-leash/core/text";
 import { createContext, type ReactNode } from "react";
-import type { InlineMention, InlineThreadMention } from "@/lib/mentions";
-import type { ThreadMentionToken } from "@/lib/threadMentionTokens";
 
 // What the run button on a shell code block does with its command. Provided by
 // whoever hosts the transcript (`Markdown` doesn't know about terminals); with

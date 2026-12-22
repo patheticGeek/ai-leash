@@ -1,3 +1,4 @@
+import type { Preferences } from "@ai-leash/core/types";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,7 +15,6 @@ import {
   useAcpAgentCatalog,
   useAcpDiscovering,
 } from "../../../lib/acpCatalogQuery";
-import type { Preferences } from "../../../lib/tauriApi";
 import EffortPickerPopover from "../../thread/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {
   type PickerDefault,

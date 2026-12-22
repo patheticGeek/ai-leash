@@ -1,3 +1,10 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type {
+  Epic,
+  Task,
+  TaskPatch,
+  ThreadSummary,
+} from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -25,14 +32,7 @@ import { STATUS_LABELS } from "../../data/board";
 import { qk } from "../../data/keys";
 import { useThreadSummary } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
-import { taskLabel } from "../../lib/taskLabel";
-import {
-  api,
-  type Epic,
-  type Task,
-  type TaskPatch,
-  type ThreadSummary,
-} from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import Markdown from "../../ui/Markdown";
 import AgentFields, { AgentSummary } from "./AgentFields";

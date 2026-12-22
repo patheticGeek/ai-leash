@@ -1,6 +1,6 @@
+import type { BgTerminalSummary } from "@ai-leash/core/types";
 import { describe, expect, it } from "vitest";
 import type { SubAgentJob } from "../../data/subAgents";
-import type { BgTerminalSummary } from "../../lib/tauriApi";
 import { dropNode, mergeLeaving, type PresentNode } from "./rowPresence";
 import {
   groupRunning,

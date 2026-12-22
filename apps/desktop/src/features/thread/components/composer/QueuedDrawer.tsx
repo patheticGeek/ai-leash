@@ -1,3 +1,4 @@
+import type { QueuedMessage } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +10,6 @@ import {
   Paperclip,
   SendHorizontal,
 } from "lucide-react";
-import type { QueuedMessage } from "../../../../lib/tauriApi";
 
 // A queued message's token shows its first line, cut to this many
 // characters. The drawer's content row doesn't bound a token's width, so

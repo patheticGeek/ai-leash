@@ -1,3 +1,4 @@
+import { formatDuration } from "@ai-leash/core/text";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useAnnounce } from "@astryxdesign/core/hooks";
@@ -18,7 +19,6 @@ import {
   useState,
 } from "react";
 import MetaText from "@/ui/MetaText";
-import { formatDuration } from "../../../../lib/format";
 import {
   isTextEntryTarget,
   type PromptKeyAction,

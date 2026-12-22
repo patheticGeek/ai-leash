@@ -1,3 +1,5 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type { Epic, Task, TaskStatus } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Icon, useIcon } from "@astryxdesign/core/Icon";
@@ -19,8 +21,6 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import MetaText from "@/ui/MetaText";
 import { STATUS_LABELS, TASK_STATUSES } from "../../data/board";
 import { useGenerating } from "../../lib/generatingQuery";
-import { taskLabel } from "../../lib/taskLabel";
-import type { Epic, Task, TaskStatus } from "../../lib/tauriApi";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
 import { useElapsed } from "./useElapsed";
 

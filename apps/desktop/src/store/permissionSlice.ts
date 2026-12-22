@@ -1,10 +1,10 @@
-import type { StateCreator } from "zustand";
-import { getThreads } from "../data/threads";
-import { LS_KEYS } from "../lib/localStorageKeys";
 import type {
   PermissionLevel,
   PermissionRequestPayload,
-} from "../lib/tauriApi";
+} from "@ai-leash/core/types";
+import type { StateCreator } from "zustand";
+import { getThreads } from "../data/threads";
+import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import { isPlanTabRequest } from "../lib/threadPlans";
 import type { AppStore } from "./index";

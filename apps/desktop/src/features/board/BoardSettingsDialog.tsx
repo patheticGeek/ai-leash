@@ -1,3 +1,4 @@
+import type { Board } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -11,7 +12,7 @@ import {
 } from "@astryxdesign/core/Layout";
 import { useEffect, useState } from "react";
 import { isEdited, useDiscardGuard } from "../../hooks/useDiscardGuard";
-import { api, type Board } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 
 // For non-git projects, where tasks share one checkout, whether several may
 // be in progress at once.

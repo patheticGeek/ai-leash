@@ -1041,7 +1041,7 @@ The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
 `plan`, `usage` and `rate_limit`, and of `permission://request` and
 `elicitation://request`, are Rust types in `thread/events.rs` (and the few it
 names elsewhere). The frontend's types for them are generated from those
-into `apps/desktop/src/lib/generated/threadEvents.ts` by ts-rs, a test-only
+into `packages/core/src/types/generated/threadEvents.ts` (`@ai-leash/core`) by ts-rs, a test-only
 dependency: the `generated_types_are_current` test fails when the file is
 out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`
 rewrites it. Native turns emit the same tool call and result shapes as ACP
@@ -1425,7 +1425,7 @@ to eight `series`), `stats` (stat tiles with an optional change and tone),
 `keyValue`, `list`, `progress`, `badge`, `status`, `heading`, `text`,
 `divider`, `callout`, `code`, `card`, `tabs`, `stack` (vertical or
 horizontal) and `choices`. Tones are `neutral`, `info`, `success`, `warning`
-and `error`. The full field list is in `apps/desktop/src/lib/uiSpec.ts`, which validates
+and `error`. The full field list is in `packages/core/src/text/uiSpec.ts`, which validates
 it, and in the built-in `rich-replies` guide (`apps/desktop/src-tauri/guides/rich-replies.md`)
 that agents read with `read_guide` before writing a block; the two are kept
 in sync, and a test checks the guide covers every node type.
@@ -1514,7 +1514,7 @@ transcript's overflow doesn't clip it), animated in and out with
 selection and the focus. The text is taken when the selection settles, and
 `ThreadView` hands it to `ThreadComposer` as its `quote` prop (a new object each
 time, cleared through `onQuoteInserted` once it's in, so a remount or a dev
-hot reload can't insert it twice), which inserts `insertQuote`'s result (`lib/quote.ts`) at the
+hot reload can't insert it twice), which inserts `insertQuote`'s result (`packages/core/src/text/quote.ts`) at the
 textarea's selection and focuses the box. **R** and **Esc** are the
 `quoteSelection` and `dismissQuote` shortcuts, handled by `QuoteSelection`'s
 own `useShortcuts` only while its button shows, so no other thread or
@@ -1643,7 +1643,7 @@ transcript hides it and the thread title ignores it. The picker uses the
 writes the trailer. Reading the files and handing them to an agent is the
 shared `apps/desktop/src-tauri/src/file_context.rs` (size caps, `native_block` for the
 native agent, `acp_blocks` for ACP), which any feature that attaches files
-to a prompt should use. The frontend side (`apps/desktop/src/lib/mentions.ts`,
+to a prompt should use. The frontend side (`packages/core/src/text/mentions.ts`,
 `useMentionPicker`, `MentionMenu`) mirrors the slash-command menu, and
 both are built on `ComposerMenu` (`popovers/ComposerMenu.tsx`): the command
 palette's own parts (`CommandPaletteItem`, `CommandPaletteGroup`,
@@ -1689,7 +1689,7 @@ A side thread's box lists its project's threads the same way. The list
 comes from `list_mention_threads` (`db::list_mention_threads`) and refreshes
 on `thread://changed` with the nav panel's. Type `@thread:` to list only threads,
 filtered by what follows. The threads are matched with the command palette's
-fuzzy matcher (`lib/fuzzyMatch.ts`) on their name, most recent first among
+fuzzy matcher (`packages/core/src/text/fuzzyMatch.ts`) on their name, most recent first among
 equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
 `mentions.rs`). Picking one writes its `@thread:<handle> `, which **Backspace**
 then removes whole too.
@@ -1763,7 +1763,7 @@ Under the hood, the stored message gets an `<ai-leash-thread-mentions>` trailer
 right after the text, before any `<ai-leash-mentions>` one:
 `<ai-leash-thread-mentions ids='["<full id>", …]'>…</ai-leash-thread-mentions>`. It
 names the threads' full ids and, for the native agent, holds the summaries.
-The transcript hides it (`splitMentions` in `apps/desktop/src/lib/mentions.ts`
+The transcript hides it (`splitMentions` in `packages/core/src/text/mentions.ts`
 returns the ids as `threads`), and so do the thread title, `read_thread` and a side
 thread's `read_main_thread` (`mentions::strip_trailer` strips both trailers). A
 summary line that starts with `<ai-leash-` is indented by a space, so a
@@ -1789,11 +1789,11 @@ its pointer there:
   moving it at once would make it that area's selected tab and put its own
   composer under the pointer.
 
-The token comes from `threadMentionToken` in `apps/desktop/src/lib/mentions.ts`
+The token comes from `threadMentionToken` in `packages/core/src/text/mentions.ts`
 (its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s
 `insertThread` writes it in.
 
-The chips: `splitInlineMentions` (`lib/mentions.ts`) takes the message's
+The chips: `splitInlineMentions` (`packages/core/src/text/mentions.ts`) takes the message's
 `threads` ids besides its file `mentions` and cuts out each `@thread:<handle>`
 token whose handle is a whole id or the start of one (six characters at least,
 like `messaging::looks_like_handle`; any case), checked before a file's
@@ -1802,7 +1802,7 @@ those into `threadmention` elements, drawn through `ThreadMentionBadgeContext`
 (`ui/markdownContexts.ts`) by `ThreadMentionChip`
 (`features/thread/components/messages/ThreadMentionChip.tsx`). The chip names the
 thread with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
-pure `threadSourceLabel`/`projectName` in `lib/threadSource.ts`), the same hook
+pure `threadSourceLabel`/`projectName` in `packages/core/src/text/threadSource.ts`), the same hook
 the **Message from** line's sender (`FromThread`) uses. It looks the thread up
 in the thread list, or among the open side thread tabs, whose rows are hidden.
 Sub-agents are hidden too, so an id that's in neither, once the list has
@@ -1844,7 +1844,7 @@ code. Only agent-written text gets this: your own message's chips are still
 just the threads its trailer lists.
 
 Under the hood, a remark step (`remarkThreadMentions`,
-`apps/desktop/src/lib/threadMentions.ts`) marks each candidate token, and
+`packages/core/src/text/threadMentionTokens.ts`) marks each candidate token, and
 `Markdown` draws it through `ThreadMentionContext`, which the transcript
 (`ThreadEntryList`) supplies and a user message's bubble turns off. Without a
 provider (a file's Preview, the task dialog) tokens aren't looked for.
@@ -2133,7 +2133,7 @@ A message that starts with one of the thread's commands (`/review 12`,
 `/acc-def`) shows the command highlighted, both in the message box as you
 type it and in the sent message's bubble. Only a command the thread actually
 has counts — the built-in ones and those the connected agent advertises
-(`availableCommands`, `leadingCommand` in `features/thread/slashCommands.ts`)
+(`availableCommands`, `leadingCommand` in `packages/core/src/text/slashCommands.ts`)
 — with its name running to the first space, so `/home/me/notes` or a
 command the agent doesn't offer stays plain text. In the bubble it's
 Astryx's `ThreadTokenizedText` with the command as its token, drawn inline by

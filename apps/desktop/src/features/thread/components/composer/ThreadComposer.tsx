@@ -1,3 +1,11 @@
+import {
+  availableCommands,
+  insertQuote,
+  leadingCommand,
+  localCommandsFor,
+  rememberMention,
+} from "@ai-leash/core/text";
+import type { AcpCommandInfo, Attachment } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import {
   ChatComposer as AstryxChatComposer,
@@ -12,16 +20,10 @@ import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import { usePresence } from "@/hooks/usePresence";
-import { rememberMention } from "@/lib/mentions";
-import { insertQuote } from "@/lib/quote";
 import { formatShortcut } from "@/lib/shortcuts";
 import { showsTodoList } from "@/lib/threadPlans";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
-import {
-  type AcpCommandInfo,
-  type Attachment,
-  api,
-} from "../../../../lib/tauriApi";
+import { api } from "../../../../lib/tauriApi";
 import { reviewCommentsFor, useAppStore } from "../../../../store";
 import ReviewDrawer from "../../../review/ReviewDrawer";
 import {
@@ -43,11 +45,6 @@ import { useThreadElicitation } from "../../hooks/useThreadElicitation";
 import { useThreadInput } from "../../hooks/useThreadInput";
 import { useThreadPermissions } from "../../hooks/useThreadPermissions";
 import { useThreadStreamField } from "../../hooks/useThreadStream";
-import {
-  availableCommands,
-  leadingCommand,
-  localCommandsFor,
-} from "../../slashCommands";
 import { threadWidthStyles } from "../../threadWidth.stylex";
 import type { RateLimit } from "../banners/RateLimitBanner";
 import ThreadBanners from "../banners/ThreadBanners";

@@ -1,6 +1,7 @@
 // Fonts: a family and a size for interface text and for code text, each with
 // a live preview under the family row (the preferences apply app-wide as
 // they change, so the preview is just ordinary Astryx text).
+import type { FontFamilyInfo } from "@ai-leash/core/types";
 import { Card } from "@astryxdesign/core/Card";
 import { Selector, type SelectorOptionType } from "@astryxdesign/core/Selector";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -17,7 +18,7 @@ import {
   usePreference,
   useSetPreferences,
 } from "../../../data/preferences";
-import { api, type FontFamilyInfo } from "../../../lib/tauriApi";
+import { api } from "../../../lib/tauriApi";
 import { CodeBlock } from "../../../ui/CodeBlock";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "../SettingsCard";
 

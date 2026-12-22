@@ -7,7 +7,7 @@ import {
   rememberThreadMention,
   threadHandle,
   threadMentionText,
-} from "./mentions";
+} from "./mentions.ts";
 
 const ID = "3f2a9c1e-7b4d-4e2a-9c1e-7b4d4e2a9c1e";
 

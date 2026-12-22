@@ -1,5 +1,4 @@
-import { createContext } from "react";
-import type { AcpCommandInfo } from "../../lib/tauriApi";
+import type { AcpCommandInfo } from "../types/agents.ts";
 
 // Commands we handle ourselves, client-side, rather than sending as a
 // prompt — no ACP agent implements a matching request (the protocol
@@ -61,10 +60,3 @@ export function leadingCommand(
   const name = /^\/(\S+)/.exec(text)?.[1];
   return name && commands.some((c) => c.name === name) ? `/${name}` : null;
 }
-
-// The commands of the thread a transcript belongs to, so a sent message that
-// ran one shows it highlighted (`ThreadEntryRenderer`). Provided by
-// `ThreadView`; a transcript without one (a sub-agent's) highlights none.
-export const SlashCommandsContext = createContext<readonly AcpCommandInfo[]>(
-  [],
-);

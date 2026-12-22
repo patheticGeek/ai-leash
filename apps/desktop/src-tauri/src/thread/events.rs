@@ -2,9 +2,10 @@
 //! `permission://request` / `elicitation://request`), typed once. Native
 //! turns and every ACP agent, v1 or v2, ours or third-party, emit these same
 //! shapes; the frontend's types are generated from them into
-//! `src/lib/generated/threadEvents.ts`, which the `generated_types_are_current`
-//! test below keeps in step (run it with `UPDATE_TS_TYPES=1` to rewrite the
-//! file after changing a shape here).
+//! `packages/core/src/types/generated/threadEvents.ts` (in `@ai-leash/core`, at
+//! the repo root), which the `generated_types_are_current` test below keeps
+//! in step (run it with `UPDATE_TS_TYPES=1` to rewrite the file after
+//! changing a shape here).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -177,8 +178,9 @@ mod tests {
     use super::*;
     use ts_rs::{Config, TS};
 
-    /// Where the generated types live, from this crate's root.
-    const GENERATED: &str = "../src/lib/generated/threadEvents.ts";
+    /// Where the generated types live, from this crate's root: the
+    /// `@ai-leash/core` package's `types/generated/`.
+    const GENERATED: &str = "../../../packages/core/src/types/generated/threadEvents.ts";
 
     /// Every type the frontend reads, in the order they're written.
     fn declarations() -> Vec<String> {

@@ -17,9 +17,10 @@
 //!
 //! Either way the stored message gets a trailer (`THREAD_MENTIONS_OPEN`) naming
 //! the mentioned threads' full ids, for the transcript's chips
-//! (`src/lib/mentions.ts`). It goes right after the text, before any file
-//! mentions trailer, and `mentions::strip_trailer` strips both. A token for
-//! the sender itself, or for an unknown or deleted thread, stays plain text.
+//! (`packages/core/src/text/mentions.ts`). It goes right after the text,
+//! before any file mentions trailer, and `mentions::strip_trailer` strips
+//! both. A token for the sender itself, or for an unknown or deleted thread,
+//! stays plain text.
 
 use super::{messaging, read_thread};
 use crate::db::{self, Db, PersistedMessage};

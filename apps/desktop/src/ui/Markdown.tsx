@@ -1,3 +1,11 @@
+import {
+  type InlineMention,
+  type InlineThreadMention,
+  isInlineThreadMention,
+  remarkThreadMentionTokens,
+  splitInlineMentions,
+  type ThreadMentionToken,
+} from "@ai-leash/core/text";
 import { ChatTokenizedText } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -25,16 +33,6 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import {
-  type InlineMention,
-  type InlineThreadMention,
-  isInlineThreadMention,
-  splitInlineMentions,
-} from "@/lib/mentions";
-import {
-  remarkThreadMentionTokens,
-  type ThreadMentionToken,
-} from "@/lib/threadMentionTokens";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import { CodeBlock as HighlightedCode } from "./CodeBlock";
 import {

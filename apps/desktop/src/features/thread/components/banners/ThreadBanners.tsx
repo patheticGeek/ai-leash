@@ -1,4 +1,4 @@
-import type { AcpCommandInfo } from "../../../../lib/tauriApi";
+import type { AcpCommandInfo } from "@ai-leash/core/types";
 import HelpBanner from "./HelpBanner";
 import NoVisionBanner from "./NoVisionBanner";
 import RateLimitBanner, { type RateLimit } from "./RateLimitBanner";

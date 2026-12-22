@@ -11,9 +11,9 @@
 //!
 //! Neither returns tool outputs or thinking. `split_turns` does the same
 //! split the transcript does (`groupEntries` in
-//! `src/features/thread/entryGrouping.ts`): a turn starts at a user message or
-//! a note from another thread, and its reply is the trailing run of agent text
-//! that closes it; everything before that is its work.
+//! `packages/core/src/transcript/entryGrouping.ts`): a turn starts at a user
+//! message or a note from another thread, and its reply is the trailing run of
+//! agent text that closes it; everything before that is its work.
 //!
 //! Offered only to side threads, natively (`tools::execute_tool`) and over
 //! the MCP bridge (`mcp_bridge::server`, which answers them in-process).

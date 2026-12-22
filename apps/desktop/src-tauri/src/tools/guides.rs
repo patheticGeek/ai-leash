@@ -23,7 +23,7 @@ pub const GUIDES: &[Guide] = &[
     Guide {
         name: "rich-replies",
         when: "before a ```ui block: tables, charts, stat tiles or choice buttons in a reply",
-        // Keep in sync with `src/lib/uiSpec.ts`.
+        // Keep in sync with `packages/core/src/text/uiSpec.ts`.
         body: include_str!("../../guides/rich-replies.md"),
     },
     Guide {
@@ -126,11 +126,11 @@ mod tests {
         assert!(json.is_array());
     }
 
-    /// Every node type `src/lib/uiSpec.ts` declares is documented in the
-    /// guide, so the two can't drift apart silently.
+    /// Every node type `packages/core/src/text/uiSpec.ts` declares is
+    /// documented in the guide, so the two can't drift apart silently.
     #[test]
     fn rich_replies_guide_matches_ui_spec() {
-        let spec = include_str!("../../../src/lib/uiSpec.ts");
+        let spec = include_str!("../../../../../packages/core/src/text/uiSpec.ts");
         let guide = read_guide(&json!({ "topic": "rich-replies" })).unwrap();
         let types: Vec<&str> = spec
             .split("type: \"")

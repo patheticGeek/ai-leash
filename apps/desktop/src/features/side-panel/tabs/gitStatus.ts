@@ -1,12 +1,12 @@
+import type {
+  GitFileChange,
+  GitFileStatus,
+  GitStatus,
+} from "@ai-leash/core/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { qk } from "../../../data/keys";
-import {
-  api,
-  type GitFileChange,
-  type GitFileStatus,
-  type GitStatus,
-} from "../../../lib/tauriApi";
+import { api } from "../../../lib/tauriApi";
 import { useTauriEvent } from "../../../lib/useTauriEvent";
 
 // The Files tab's git status (`git_status.rs`): one `git status` per

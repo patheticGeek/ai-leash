@@ -1,3 +1,4 @@
+import type { ActionSummary } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -19,7 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { type ActionSummary, api } from "../../../lib/tauriApi";
+import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 import { runState } from "../../actions/runState";
 import { useActions } from "../../actions/useActions";

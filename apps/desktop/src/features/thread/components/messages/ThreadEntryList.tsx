@@ -1,3 +1,17 @@
+import { type ThreadMentionToken, uiBlocksToText } from "@ai-leash/core/text";
+import {
+  type ActivityItem,
+  groupActivity,
+  groupEntries,
+  hasTurnActivity,
+  type PanelEntry,
+  type RenderItem,
+  type Row,
+  toRows,
+  turnFigures,
+  turnReportPlacement,
+  visibleFinalChunks,
+} from "@ai-leash/core/transcript";
 import {
   ChatLayoutScrollButton,
   ChatMessage,
@@ -19,24 +33,9 @@ import {
 import { usePreference } from "@/data/preferences";
 import { type Flag, useAtEnd, useStickToEnd } from "@/hooks/useStickToEnd";
 import { useVirtualRows } from "@/hooks/useVirtualRows";
-import type { ThreadMentionToken } from "@/lib/threadMentionTokens";
-import { uiBlocksToText } from "@/lib/uiSpec";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import { ThreadMentionTokenContext } from "@/ui/markdownContexts";
-import {
-  type ActivityItem,
-  groupActivity,
-  groupEntries,
-  hasTurnActivity,
-  type RenderItem,
-  type Row,
-  toRows,
-  turnReportPlacement,
-  visibleFinalChunks,
-} from "../../entryGrouping";
-import type { PanelEntry } from "../../threadStreams";
 import { threadWidthStyles } from "../../threadWidth.stylex";
-import { turnFigures } from "../../usageFigures";
 import ActivityGroup from "./ActivityGroup";
 import SystemPromptRow from "./SystemPromptRow";
 import ThreadEntryRenderer from "./ThreadEntryRenderer";

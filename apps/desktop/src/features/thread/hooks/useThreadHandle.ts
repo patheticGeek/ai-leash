@@ -1,6 +1,6 @@
+import { threadIdsForHandle } from "@ai-leash/core/text";
 import { useSubAgentByHandle } from "@/data/subAgents";
 import { useThreads, useThreadsLoaded } from "@/data/threads";
-import { threadIdsForHandle } from "@/lib/threadMentionTokens";
 import { useAppStore } from "@/store";
 
 // The full id of the thread an agent reply's `@thread:<handle>` names, as the

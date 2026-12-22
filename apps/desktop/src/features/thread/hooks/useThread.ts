@@ -1,3 +1,9 @@
+import type {
+  AcpCommandInfo,
+  AcpEffortOptions,
+  AcpModeOptions,
+  BackendConfig,
+} from "@ai-leash/core/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   patchAcpSessionOptions,
@@ -16,13 +22,7 @@ import {
 import { getPreferences } from "../../../data/preferences";
 import { getThreads } from "../../../data/threads";
 import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
-import {
-  type AcpCommandInfo,
-  type AcpEffortOptions,
-  type AcpModeOptions,
-  api,
-  type BackendConfig,
-} from "../../../lib/tauriApi";
+import { api } from "../../../lib/tauriApi";
 import { type ThreadBackendSelection, useAppStore } from "../../../store";
 import { isOpenSideThread } from "../../../store/panelSlice";
 import type { PickerOption } from "../components/popovers/ModelPickerPopover";

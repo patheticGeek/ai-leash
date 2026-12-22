@@ -1,10 +1,9 @@
+import type { EntriesUpdate, PanelEntry } from "@ai-leash/core/transcript";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { api } from "../../../lib/tauriApi";
 import {
   clearAcpRestoreFailed,
-  type EntriesUpdate,
   NEW_THREAD_STATE,
-  type PanelEntry,
   peekThreadStream,
   reloadThreadHistory,
   retainThreadStream,

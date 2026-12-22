@@ -1,5 +1,6 @@
+import type { GitBranch } from "@ai-leash/core/types";
 import { useEffect, useState } from "react";
-import { api, type GitBranch } from "@/lib/tauriApi";
+import { api } from "@/lib/tauriApi";
 
 // The branches of the repo at `root`, re-listed whenever `open` turns true
 // (they can change outside the app, so a stale list from the last open would

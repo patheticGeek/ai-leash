@@ -1,4 +1,4 @@
-import type { PanelEntry } from "../../threadStreams";
+import type { PanelEntry } from "@ai-leash/core/transcript";
 
 // "1 thought", "3 tools used" — the counts on a group's or turn's label.
 export function plural(n: number, one: string, many: string): string {

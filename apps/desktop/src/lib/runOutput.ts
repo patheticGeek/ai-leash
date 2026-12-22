@@ -1,4 +1,5 @@
-import { api, type RunOutputChunk } from "./tauriApi";
+import type { RunOutputChunk } from "@ai-leash/core/types";
+import { api } from "./tauriApi";
 import { subscribeTauriEvent } from "./useTauriEvent";
 
 function base64ToBytes(b64: string): Uint8Array {
