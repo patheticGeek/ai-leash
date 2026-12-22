@@ -1,0 +1,419 @@
+import { Badge } from "@astryxdesign/core/Badge";
+import { ContextMenu } from "@astryxdesign/core/ContextMenu";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { StackItem } from "@astryxdesign/core/Stack";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { defineTheme, Theme, useTheme } from "@astryxdesign/core/theme";
+import {
+  colorVars,
+  sizeVars,
+  spacingVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { type LucideIcon, X } from "lucide-react";
+import {
+  type CSSProperties,
+  type DOMAttributes,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  type WheelEvent,
+} from "react";
+import { defaultThemeSlug, themes } from "../astryx-themes";
+import { type RowAction, rowMenuItems } from "../primitives/rowActions";
+import { clipTitle, isClippedTitle } from "./tabTitle";
+
+// The highlight sits mid-image and the image is 3x the text's width, so at
+// both ends of the sweep the text only sees flat dim text — the loop restarts
+// seamlessly instead of jumping. No-repeat keeps a second tile from showing
+// the highlight again at the end.
+const shineSweep = stylex.keyframes({
+  from: { backgroundPosition: "100% 0" },
+  to: { backgroundPosition: "0% 0" },
+});
+const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)";
+const DIM = colorVars["--color-text-disabled"];
+const BRIGHT = colorVars["--color-text-primary"];
+
+const styles = stylex.create({
+  // Lets the strip shrink below its tabs' width and scroll instead.
+  strip: { minWidth: 0 },
+  // The selected underline sits on the band's bottom edge, not 1px under
+  // the tab: the tabs (size sm) are centred in the taller band, so drop the
+  // indicator through the gap below them (the strip already bleeds by that
+  // much, so it isn't clipped).
+  tabList: {
+    minWidth: 0,
+    "--_tab-indicator-bottom": `calc(-1 * ((${spacingVars["--spacing-9"]} - ${sizeVars["--size-element-sm"]}) / 2))`,
+  },
+  dragging: { opacity: 0.4 },
+  // The context menu's trigger wrapper takes no box, so the tab stays a
+  // direct flex child of the strip.
+  menuTrigger: { display: "contents" },
+  // A running tab's label until it's opened: a light sweeping across it.
+  shining: {
+    backgroundImage: `linear-gradient(100deg, ${DIM} 40%, ${BRIGHT} 50%, ${DIM} 60%)`,
+    backgroundSize: "300% 100%",
+    backgroundRepeat: "no-repeat",
+    backgroundPosition: { default: "100% 0", [REDUCED_MOTION]: "50% 0" },
+    backgroundClip: "text",
+    WebkitBackgroundClip: "text",
+    color: "transparent",
+    animationName: { default: shineSweep, [REDUCED_MOTION]: "none" },
+    animationDuration: "2.2s",
+    animationTimingFunction: "ease-in-out",
+    animationIterationCount: "infinite",
+  },
+});
+
+// A strip with no scroll arrows: TabList's overflow keeps its edge fade on
+// the side(s) with hidden tabs, and wheel, drag and focus still scroll it.
+// The arrows are their own theme part, so a nested Theme over the app's
+// (the pattern Tab's docs give for restyling one strip) hides them here and
+// nowhere else.
+const arrowlessTheme = defineTheme({
+  name: "ai-leash-tab-strip-arrowless",
+  extends: themes[defaultThemeSlug],
+  components: {
+    "tab-scroll-button": { base: { display: "none" } },
+  },
+});
+
+// A mouse wheel only scrolls vertically, which a one-row strip can't; turn
+// it sideways onto the strip's scroller (the element that overflows).
+function scrollStripSideways(e: WheelEvent<HTMLElement>) {
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  let el = e.target as HTMLElement | null;
+  while (el && el !== e.currentTarget) {
+    if (el.scrollWidth > el.clientWidth) {
+      el.scrollLeft += e.deltaY;
+      return;
+    }
+    el = el.parentElement;
+  }
+}
+
+// The tone of a tab's kind icon: what its run or status is.
+export type TabIconTone =
+  | "secondary"
+  | "accent"
+  | "success"
+  | "warning"
+  | "error";
+
+export interface StripTab {
+  id: string;
+  title: string;
+  icon: LucideIcon;
+  iconTone?: TabIconTone;
+  // Something runs in it that isn't on screen: its title shines.
+  isShining?: boolean;
+  // A running count after the title.
+  count?: number;
+  hasUnsavedChanges?: boolean;
+  isClosable?: boolean;
+  // Its menu, before Close, which every closable tab's menu ends with.
+  actions?: readonly RowAction[];
+  onDoubleClick?: () => void;
+}
+
+// What a drag library puts on a tab (dnd-kit's `useSortable`): spread onto
+// the `Tab` itself, so no wrapper sits between the TabList and its tabs.
+export interface TabDragProps extends DOMAttributes<HTMLElement> {
+  ref?: (el: HTMLElement | null) => void;
+  // The live pointer offset; there's no token for one.
+  style?: CSSProperties;
+  isDragging?: boolean;
+}
+
+// Draws one tab. `changes` is for what only the tab's own component knows
+// (a hook per tab, like whether its side thread is running).
+export type DrawTab = (
+  drag: TabDragProps,
+  changes?: Partial<Omit<StripTab, "id" | "isClosable">>,
+) => ReactNode;
+
+export interface TabStripProps {
+  tabs: readonly StripTab[];
+  // The selected tab's id ("" for none).
+  value: string;
+  onSelect: (id: string) => void;
+  onClose: (id: string) => void;
+  // Names the strip for assistive technology.
+  label: string;
+  // false: overflowing tabs show only the edge fade, no arrow buttons.
+  hasScrollArrows?: boolean;
+  // Lets the app make each tab draggable: draws the tab through `draw`, from
+  // a component of its own that can call the drag library's hooks.
+  renderTab?: (tab: StripTab, draw: DrawTab) => ReactNode;
+}
+
+// The tab strip of a pane: an underline `TabList` at size sm, for the pane's
+// top band. One tab stop (`TabList`'s own roving one): ← → Home End move and
+// Enter or Space selects. On the focused tab, Delete or Ctrl/⌘+W closes it,
+// and Shift+F10 or the Menu key opens its menu. When a focused tab closes,
+// focus goes to the tab selected next.
+export function TabStrip({
+  tabs,
+  value,
+  onSelect,
+  onClose,
+  label,
+  hasScrollArrows = true,
+  renderTab,
+}: TabStripProps) {
+  const { mode } = useTheme();
+  const stripRef = useRef<HTMLElement>(null);
+  // Where the tab being closed from the keyboard was.
+  const closedAt = useRef<number | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the tabs change, which is when the closed one is gone
+  useEffect(() => {
+    const at = closedAt.current;
+    closedAt.current = null;
+    const active = document.activeElement;
+    if (at === null || (active !== null && active !== document.body)) return;
+    const all = [
+      ...(stripRef.current?.querySelectorAll<HTMLElement>("[data-tab-value]") ??
+        []),
+    ];
+    const next =
+      all.find((el) => el.dataset.tabValue === value) ??
+      all[Math.min(at, all.length - 1)];
+    next?.focus();
+  }, [tabs]);
+
+  const strip = (
+    <TabList
+      aria-label={label}
+      value={value}
+      onChange={onSelect}
+      size="sm"
+      xstyle={styles.tabList}
+    >
+      {tabs.map((tab, index) => {
+        const draw: DrawTab = (drag, changes) => (
+          <DrawnTab
+            key={tab.id}
+            tab={{ ...tab, ...changes }}
+            drag={drag}
+            onClose={
+              tab.isClosable
+                ? (isFocused) => {
+                    if (isFocused) closedAt.current = index;
+                    onClose(tab.id);
+                  }
+                : undefined
+            }
+          />
+        );
+        return renderTab ? renderTab(tab, draw) : draw({});
+      })}
+    </TabList>
+  );
+
+  return (
+    <StackItem
+      ref={stripRef}
+      size="fill"
+      xstyle={styles.strip}
+      onWheel={scrollStripSideways}
+    >
+      {hasScrollArrows ? (
+        strip
+      ) : (
+        <Theme theme={arrowlessTheme} mode={mode}>
+          {strip}
+        </Theme>
+      )}
+    </StackItem>
+  );
+}
+
+// One tab of the strip: its kind's icon, then its title, then any status.
+// A Tab is a <button>, so a close IconButton can't go inside it (a button in
+// a button is invalid) and one beside it breaks the hover pill and the
+// selected underline. So, like a browser tab, the close control lives in
+// the Tab's own icon slot: while the pointer is over the tab or it has
+// keyboard focus, the kind icon gives way to an × in the same box, so
+// nothing shifts. The × is the mouse's: no tab stop, and out of the
+// accessibility tree, since Delete, Ctrl+W and the menu's Close are the same
+// thing. Pressing it doesn't start a drag; middle-click anywhere on the tab
+// closes it too. A tab that can't be closed keeps its icon.
+function DrawnTab({
+  tab,
+  drag,
+  onClose,
+}: {
+  tab: StripTab;
+  drag: TabDragProps;
+  // `isFocused`: the tab had focus, which should move on to the next one.
+  onClose?: (isFocused: boolean) => void;
+}) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const closeRef = useRef<HTMLElement>(null);
+  const tabRef = useRef<HTMLElement | null>(null);
+  const menuOpenedAt = useRef(Number.NEGATIVE_INFINITY);
+  const { isDragging, ref: dragRef, ...dragProps } = drag;
+  const closeLabel = `Close ${tab.title}`;
+  const close = () => onClose?.(tabRef.current === document.activeElement);
+
+  const actions: RowAction[] = [
+    ...(tab.actions ?? []),
+    ...(onClose
+      ? [
+          {
+            id: "close",
+            label: "Close",
+            icon: X,
+            shortcut: "Delete",
+            isSeparated: true,
+            // The menu has focus by now, and hands it back to the tab, which
+            // is gone.
+            onSelect: () => onClose(true),
+          },
+        ]
+      : []),
+  ];
+
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
+    dragProps.onKeyDown?.(e);
+    const isMenuKey =
+      (e.key === "F10" && e.shiftKey) || e.key === "ContextMenu";
+    if (isMenuKey && actions.length > 0) {
+      e.preventDefault();
+      // At the tab's own corner: the menu's trigger has no box to anchor to.
+      const box = e.currentTarget.getBoundingClientRect();
+      menuOpenedAt.current = performance.now();
+      e.currentTarget.dispatchEvent(
+        new window.MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: box.left,
+          clientY: box.bottom,
+        }),
+      );
+      return;
+    }
+    if (!onClose) return;
+    const isCloseKey =
+      e.key === "Delete" ||
+      ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "w");
+    if (isCloseKey) {
+      e.preventDefault();
+      close();
+    }
+  }
+
+  const icon =
+    onClose && (isHovered || isFocused) ? (
+      <>
+        <HStack
+          as="span"
+          ref={closeRef}
+          aria-hidden
+          align="center"
+          // No drag, no press feedback, no focus move off the tab.
+          onPointerDown={(e: PointerEvent) => {
+            if (e.button === 0) e.stopPropagation();
+          }}
+          onMouseDown={(e: MouseEvent) => {
+            if (e.button === 0) e.preventDefault();
+          }}
+          onClick={(e: MouseEvent) => {
+            e.stopPropagation();
+            close();
+          }}
+        >
+          <Icon icon={X} size="sm" color="secondary" />
+        </HStack>
+        <Tooltip anchorRef={closeRef} content={closeLabel} />
+      </>
+    ) : (
+      <Icon icon={tab.icon} size="sm" color={tab.iconTone ?? "secondary"} />
+    );
+
+  const drawn = (
+    <Tab
+      {...dragProps}
+      ref={(el: HTMLElement | null) => {
+        dragRef?.(el);
+        tabRef.current = el;
+      }}
+      value={tab.id}
+      label={clipTitle(tab.title)}
+      icon={icon}
+      xstyle={[tab.isShining && styles.shining, isDragging && styles.dragging]}
+      endContent={
+        tab.count ? (
+          <Badge variant="info" label={tab.count} />
+        ) : tab.hasUnsavedChanges ? (
+          <StatusDot variant="neutral" label="Unsaved changes" />
+        ) : undefined
+      }
+      aria-keyshortcuts={onClose ? "Delete Control+W" : undefined}
+      onDoubleClick={tab.onDoubleClick}
+      onKeyDown={onKeyDown}
+      {...(onClose && {
+        onPointerEnter: () => setIsHovered(true),
+        onPointerLeave: () => setIsHovered(false),
+        // Keyboard focus only: a click also focuses the tab, and that
+        // shouldn't leave its × showing once the pointer moves off.
+        onFocus: (e: FocusEvent<HTMLElement>) =>
+          setIsFocused(e.currentTarget.matches(":focus-visible")),
+        onBlur: () => setIsFocused(false),
+        // No autoscroll cursor on a middle press; the release closes.
+        onMouseDown: (e: MouseEvent<HTMLElement>) => {
+          if (e.button === 1) e.preventDefault();
+        },
+        onAuxClick: (e: MouseEvent<HTMLElement>) => {
+          if (e.button === 1) {
+            e.preventDefault();
+            close();
+          }
+        },
+      })}
+    />
+  );
+  // A clipped title shows in full on hover.
+  const withTooltip = isClippedTitle(tab.title) ? (
+    <>
+      {drawn}
+      <Tooltip anchorRef={tabRef} content={tab.title} placement="below" />
+    </>
+  ) : (
+    drawn
+  );
+  if (actions.length === 0) return withTooltip;
+  return (
+    <ContextMenu
+      label={`${tab.title} actions`}
+      menuWidth="auto"
+      triggerAs="span"
+      triggerXstyle={styles.menuTrigger}
+      items={rowMenuItems(actions)}
+      onContextMenuCapture={(e: MouseEvent) => {
+        // The browser's own menu event for the Shift+F10 handled above.
+        if (
+          e.nativeEvent.isTrusted &&
+          performance.now() - menuOpenedAt.current < 1000
+        ) {
+          menuOpenedAt.current = Number.NEGATIVE_INFINITY;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+    >
+      {withTooltip}
+    </ContextMenu>
+  );
+}

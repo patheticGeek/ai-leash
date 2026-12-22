@@ -1,21 +1,8 @@
-import { HtmlPreviewFrame, useCopyToClipboard } from "@ai-leash/ui/primitives";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { Toolbar } from "@astryxdesign/core/Toolbar";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
-import { Check, Copy, Download, RotateCw } from "lucide-react";
+import { HtmlPreviewPanel } from "@ai-leash/ui/panels";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/tauriApi";
 import type { WorkspaceTab } from "../../store";
 import { useSaveHtml } from "./useHtmlPreviewActions";
-
-const styles = stylex.create({
-  host: { height: "100%", minHeight: 0 },
-  frame: { flexGrow: 1, minHeight: 0 },
-  message: { padding: spacingVars["--spacing-4"] },
-});
 
 type Loaded = { html: string; error?: undefined } | { error: string };
 
@@ -37,77 +24,22 @@ function useFileHtml(path: string | undefined, threadId: string | null) {
 
 // A full-size HTML preview in a tab of its own: a thread ```html block
 // (`tab.html`) or an `.html` file the agent wrote (`tab.path`, re-read on
-// Reload). Same sandbox as the inline preview — see @ai-leash/ui's
-// `HtmlPreview.tsx`.
+// Reload), in `HtmlPreviewPanel`.
 export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
-  const file = useFileHtml(
-    tab.html === undefined ? tab.path : undefined,
+  const isFile = tab.html === undefined && !!tab.path;
+  const { loaded, reload } = useFileHtml(
+    isFile ? tab.path : undefined,
     tab.threadId ?? null,
   );
-  const { copy, copied } = useCopyToClipboard();
   const saveHtml = useSaveHtml();
-  const html =
-    tab.html ??
-    (file.loaded && "html" in file.loaded ? file.loaded.html : null);
-  const name = tab.path?.split(/[\\/]/).pop();
-
   return (
-    <VStack xstyle={styles.host}>
-      <Toolbar
-        label="Preview"
-        size="sm"
-        dividers={["bottom"]}
-        startContent={
-          <Text type="supporting" color="secondary" maxLines={1}>
-            {tab.path ?? "HTML from the thread"}
-          </Text>
-        }
-        endContent={
-          <>
-            {tab.path && tab.html === undefined && (
-              <IconButton
-                variant="ghost"
-                size="sm"
-                label="Reload"
-                tooltip="Reload"
-                icon={<RotateCw size={13} />}
-                onClick={file.reload}
-              />
-            )}
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Copy HTML"
-              tooltip="Copy HTML"
-              isDisabled={html === null}
-              icon={copied ? <Check size={13} /> : <Copy size={13} />}
-              onClick={() => html !== null && copy(html)}
-            />
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Save as file"
-              tooltip="Save as file"
-              isDisabled={html === null}
-              icon={<Download size={13} />}
-              onClick={() => html !== null && void saveHtml(html, name)}
-            />
-          </>
-        }
-      />
-      {html !== null ? (
-        <VStack xstyle={styles.frame}>
-          <HtmlPreviewFrame html={html} isFill title={tab.label} />
-        </VStack>
-      ) : (
-        file.loaded?.error && (
-          <VStack xstyle={styles.message}>
-            <Text type="supporting" color="secondary">
-              Couldn't read {tab.path}: {file.loaded.error}
-            </Text>
-          </VStack>
-        )
-      )}
-    </VStack>
+    <HtmlPreviewPanel
+      title={tab.label}
+      path={tab.path}
+      html={tab.html ?? (loaded && "html" in loaded ? loaded.html : null)}
+      error={loaded?.error}
+      onReload={isFile ? reload : undefined}
+      onSave={(html) => void saveHtml(html, tab.path?.split(/[\\/]/).pop())}
+    />
   );
 }

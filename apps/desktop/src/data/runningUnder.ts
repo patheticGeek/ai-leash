@@ -1,6 +1,6 @@
 import type { RunningUnder } from "@ai-leash/core/types";
+import { runningSummary } from "@ai-leash/core/workspace";
 import { useQuery } from "@tanstack/react-query";
-import { runningSummary } from "../features/running/runningItems";
 import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 

@@ -41,6 +41,16 @@ src/board/        a project's board: BoardView (toolbar, columns, swimlanes),
                   TaskCard, TaskMeta, taskColors, boardFit, boardDrag (drop
                   targets and the keyboard's drag); boardFixture.ts is the
                   stories' board
+src/panels/       the side panel's tabs (SubAgentsPanel, ActionsPanel,
+                  FilesPanel, FileView, DiffPanel, HtmlPreviewPanel),
+                  TabStrip, RunningTree, the review drawer, the ACP Events
+                  panel, usage cards, the top bar's split buttons and the
+                  app's small dialogs. HostBox (TerminalBox, TabSlotBox)
+                  is where the app mounts xterm or a tab's live content
+src/palette/      ThreadPalette, the command palette
+src/settings/     SettingsDialog, a view per panel (values + onChange),
+                  the first-run setup, and settingsCatalog: the panels and
+                  the search list, checked against the rows by its test
 src/host/         the UiHost context (decision 3 of the plan, "UiHost"
                   below): uiHost.ts (the interface, useUiHost,
                   createStaticUiHost), UiHostProvider.tsx
@@ -87,6 +97,9 @@ import { BoardView } from "@ai-leash/ui/board";
 import { ThreadTranscript, ThreadBanners } from "@ai-leash/ui/thread";
 import { NavPanel } from "@ai-leash/ui/nav";
 import { WorkspaceShell, Pane, TopBand } from "@ai-leash/ui/shell";
+import { FilesPanel, TabStrip } from "@ai-leash/ui/panels";
+import { ThreadPalette } from "@ai-leash/ui/palette";
+import { SettingsDialog } from "@ai-leash/ui/settings";
 import { aiLeashUiPlugins } from "@ai-leash/ui/vite";
 ```
 

@@ -211,15 +211,8 @@
       "includes": [
         "apps/desktop/src/**",
         "!apps/desktop/src/main.tsx",
-        "!apps/desktop/src/app/AppCommandPalette.tsx",
-        "!apps/desktop/src/app/DeleteThreadDialog.tsx",
-        "!apps/desktop/src/app/OpenInIdeButton.tsx",
-        "!apps/desktop/src/app/RemoveProjectDialog.tsx",
         "!apps/desktop/src/app/TopBar.tsx",
-        "!apps/desktop/src/app/TopBarActions.tsx",
         "!apps/desktop/src/hooks/**",
-        "!apps/desktop/src/lib/terminalTheme.ts",
-        "!apps/desktop/src/features/actions/**",
         "!apps/desktop/src/features/board/*Dialog.tsx",
         "!apps/desktop/src/features/board/AgentFields.tsx",
         "!apps/desktop/src/features/board/taskModal.tsx",
@@ -230,17 +223,7 @@
         "!apps/desktop/src/features/thread/components/composer/**",
         "!apps/desktop/src/features/thread/components/empty-states/**",
         "!apps/desktop/src/features/thread/components/popovers/**",
-        "!apps/desktop/src/features/thread/hooks/useMentionThread.ts",
-        "!apps/desktop/src/features/debug/**",
-        "!apps/desktop/src/features/diff/**",
-        "!apps/desktop/src/features/links/**",
-        "!apps/desktop/src/features/preview/**",
-        "!apps/desktop/src/features/review/**",
-        "!apps/desktop/src/features/running/**",
-        "!apps/desktop/src/features/settings/**",
-        "!apps/desktop/src/features/side-panel/tabs/**",
-        "!apps/desktop/src/features/tabs/**",
-        "!apps/desktop/src/features/usage/**"
+        "!apps/desktop/src/features/thread/hooks/useMentionThread.ts"
       ],
       "linter": {
         "rules": {

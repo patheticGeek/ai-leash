@@ -1,3 +1,7 @@
+import {
+  searchableSettings,
+  THREAD_DEFAULT_ROLES,
+} from "@ai-leash/ui/settings";
 import { describe, expect, it } from "vitest";
 import { NEW_THREAD_HINTS, pickHint } from "./newThreadHints";
 
@@ -28,5 +32,15 @@ describe("newThreadHints", () => {
     const withPrefill = NEW_THREAD_HINTS.filter((h) => h.prefill);
     expect(withPrefill.map((h) => h.id)).toEqual(["actions"]);
     expect(withPrefill[0].prefill).toMatch(/ai-leash actions/);
+  });
+
+  it("links only to settings that exist", () => {
+    const keys = { enter: "", newLine: "", send: "" };
+    const known = new Set([
+      ...searchableSettings(keys).map((s) => s.row ?? s.title),
+      ...THREAD_DEFAULT_ROLES.map((r) => r.title),
+    ]);
+    const linked = NEW_THREAD_HINTS.flatMap((h) => h.setting ?? []);
+    expect(linked.filter((title) => !known.has(title))).toEqual([]);
   });
 });

@@ -1,8 +1,7 @@
-import { VStack } from "@astryxdesign/core/Stack";
+import { TerminalBox } from "@ai-leash/ui/panels";
 import { useEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { attachTerminalSession } from "../../../lib/terminalSessions";
-import { terminalStyles } from "../../../lib/terminalTheme";
 import { useAppStore } from "../../../store";
 
 // Where a terminal tab's xterm is shown. The terminal itself (xterm and its
@@ -36,5 +35,5 @@ export default function TerminalPanel({
     );
   }, []);
 
-  return <VStack ref={containerRef} xstyle={terminalStyles.host} />;
+  return <TerminalBox ref={containerRef} />;
 }

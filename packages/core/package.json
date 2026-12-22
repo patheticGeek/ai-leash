@@ -28,6 +28,10 @@
       "types": "./src/demo/index.ts",
       "default": "./src/demo/index.ts"
     },
+    "./workspace": {
+      "types": "./src/workspace/index.ts",
+      "default": "./src/workspace/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

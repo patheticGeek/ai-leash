@@ -59,7 +59,7 @@ tab: its play icon turns amber while the Action runs (it stays a play icon,
 not a stop, since the tab isn't a control), red after a failed run, and
 plain otherwise. Point at the tab, or move keyboard focus
 onto it, and the icon still turns into its **×**. All three read the same
-Actions list and share one icon component (`features/actions/RunIcon.tsx`,
+Actions list and share one icon component (`packages/ui/src/panels/RunIcon.tsx`,
 tones from `runState`).
 
 If an Action is already running, starting it again does not create a second

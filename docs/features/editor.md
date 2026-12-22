@@ -15,6 +15,10 @@ choose **Mention in thread**, or drag it onto the message box, to add it to
 your message as an `@` mention (see
 [mention files with @](./threads.md#mention-files-with-)).
 
+With the keyboard, Tab enters the tree once, at the last row you were on.
+**↑ ↓** move, **→ ←** open and close folders, typing jumps to a name,
+**Enter** opens and **Shift+F10** opens the row's menu.
+
 The tree keeps the usual project clutter out of the way, including dependency,
 build, and version-control folders. It also updates when files are changed by
 the agent, a terminal command, or another program, so newly created or
@@ -143,8 +147,8 @@ Diff tab or the agent's `open_file` alike.
 - **Other binary files** (archives, executables, fonts…) show a calm
   **Binary file** note with **Open in default app** instead of garbage text.
   A file counts as binary when it isn't valid UTF-8 or has a NUL byte in its
-  first 8 KB, git's own test. In the Files tab such a file's row isn't
-  clickable (no pointer, no hover; its right-click menu still works), and the
+  first 8 KB, git's own test. In the Files tab clicking such a file or
+  pressing Enter on it does nothing (its menu still works), and the
   Diff tab shows no open button for it; the Files tab learns this from its
   listing (`list_dir` and `search_files` mark each file `canOpen`, from its
   extension or a look at its first 8 KB). An `@` mention of one still opens

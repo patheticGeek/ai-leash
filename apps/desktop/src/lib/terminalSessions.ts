@@ -1,4 +1,5 @@
 import type { TerminalStatus } from "@ai-leash/core/types";
+import { terminalColors } from "@ai-leash/ui/panels";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -14,7 +15,6 @@ import {
 } from "./fontPreferences";
 import { terminalKeyFilter } from "./shortcuts";
 import { api } from "./tauriApi";
-import { terminalTheme } from "./terminalTheme";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
@@ -117,7 +117,7 @@ function createSession(
     fontFamily: fontStack(getPreferences().codeFontFamily, DEFAULT_MONO_STACK),
     // Settings > Terminal > Scrollback; the backend saves as many lines.
     scrollback: getPreferences().terminalScrollbackLines,
-    theme: terminalTheme(container),
+    theme: terminalColors(container),
   });
   const fit = new FitAddon();
   term.loadAddon(fit);

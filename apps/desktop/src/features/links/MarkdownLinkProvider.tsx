@@ -1,7 +1,5 @@
 import { type UiHost, UiHostProvider, useUiHost } from "@ai-leash/ui/host";
-import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/Stack";
-import { useToast } from "@astryxdesign/core/Toast";
+import { useOpenOutsideToast, useToast } from "@ai-leash/ui/panels";
 import type { ReactNode } from "react";
 import { routeLink } from "../../lib/markdownLinks";
 import { api } from "../../lib/tauriApi";
@@ -29,40 +27,19 @@ export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
   const openFile = useAppStore((s) => s.openFile);
   const openPreviewTab = useAppStore((s) => s.openPreviewTab);
   const showToast = useToast();
+  const askToOpenOutside = useOpenOutsideToast();
 
   // A file outside the checkout isn't read into the app; it can open in the
   // OS's default app, once the user says so in a toast naming it, which
   // stays up until they pick.
-  const confirmExternal = (path: string) => {
-    const dismiss = showToast({
-      uniqueID: "markdown-link-external",
-      isAutoHide: false,
-      body: `This file is outside the thread's checkout and will open in another app: ${path}`,
-      endContent: (
-        <HStack gap={1}>
-          <Button
-            variant="primary"
-            size="sm"
-            label="Open"
-            onClick={() => {
-              dismiss();
-              api
-                .openPathExternally(path)
-                .catch((e) =>
-                  showToast({ body: `Couldn't open ${path}: ${String(e)}` }),
-                );
-            }}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            label="Cancel"
-            onClick={() => dismiss()}
-          />
-        </HStack>
-      ),
+  const confirmExternal = (path: string) =>
+    askToOpenOutside(path, () => {
+      api
+        .openPathExternally(path)
+        .catch((e) =>
+          showToast({ body: `Couldn't open ${path}: ${String(e)}` }),
+        );
     });
-  };
 
   const openPath = (
     path: string,

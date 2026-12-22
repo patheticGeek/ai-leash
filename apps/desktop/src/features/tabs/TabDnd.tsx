@@ -1,7 +1,4 @@
-import { Card } from "@astryxdesign/core/Card";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
+import { TabDragPreview } from "@ai-leash/ui/panels";
 import {
   type CollisionDetection,
   DndContext,
@@ -15,7 +12,6 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import {
   dragPointer,
@@ -26,21 +22,10 @@ import {
 import { type TabArea, useAppStore, type WorkspaceTab } from "../../store";
 import { tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
-import { clipTitle, tabIcon } from "./tabKinds";
+import { tabIcon } from "./tabKinds";
 import { tabThreadId } from "./tabThread";
 import { AREA_PREFIX, isAreaDropId } from "./useTabDnd";
 import { useTabTitle } from "./useTabTitle";
-
-const styles = stylex.create({
-  // As big as the tab picked up (DragOverlay sizes itself to it), with no
-  // overflow to scroll.
-  ghost: {
-    cursor: "grabbing",
-    width: "100%",
-    height: "100%",
-    overflow: "hidden",
-  },
-});
 
 // Drag-and-drop for the centre and side tab strips: reorder within a strip,
 // or drag a tab into the other area (onto a tab to land beside it, or
@@ -161,33 +146,24 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
     >
       {children}
       <DragOverlay dropAnimation={null}>
-        {dragging && (
-          // The tab's own contents (its icon and title, at the strip's
-          // size), lifted onto a floating layer with an elevation. Not a
-          // real one-tab TabList: the overlay takes the dragged tab's exact
-          // box, which a TabList's own padding overflows, so it would show a
-          // scroll arrow and cut the title.
-          <Card padding={0} elevation="med" xstyle={styles.ghost}>
-            <HStack gap={1.5} paddingInline={2} vAlign="center" height="100%">
-              <Icon
-                icon={tabIcon(dragging, isBoard)}
-                size="sm"
-                color="secondary"
-              />
-              <GhostTitle tab={dragging} isBoard={isBoard} />
-            </HStack>
-          </Card>
-        )}
+        {dragging && <DragPreview tab={dragging} isBoard={isBoard} />}
       </DragOverlay>
     </DndContext>
   );
 }
 
-// The dragged tab's title, named as its tab is (`useTabTitle`).
-function GhostTitle({ tab, isBoard }: { tab: WorkspaceTab; isBoard: boolean }) {
+// The dragged tab, named as its tab is (`useTabTitle`).
+function DragPreview({
+  tab,
+  isBoard,
+}: {
+  tab: WorkspaceTab;
+  isBoard: boolean;
+}) {
   return (
-    <Text type="label" size="xsm" maxLines={1}>
-      {clipTitle(useTabTitle(tab, isBoard))}
-    </Text>
+    <TabDragPreview
+      title={useTabTitle(tab, isBoard)}
+      icon={tabIcon(tab, isBoard)}
+    />
   );
 }

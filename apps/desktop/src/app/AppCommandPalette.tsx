@@ -1,17 +1,5 @@
-import { fuzzyFilter, taskSearchText } from "@ai-leash/core/text";
-import {
-  CommandPalette,
-  CommandPaletteInput,
-} from "@astryxdesign/core/CommandPalette";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName, type IconType } from "@astryxdesign/core/Icon";
-import { Kbd } from "@astryxdesign/core/Kbd";
-import { Text } from "@astryxdesign/core/Text";
-import type {
-  SearchableItem,
-  SearchSource,
-} from "@astryxdesign/core/Typeahead";
-import * as stylex from "@stylexjs/stylex";
+import { taskSearchText } from "@ai-leash/core/text";
+import { type CommandPaletteItem, ThreadPalette } from "@ai-leash/ui/palette";
 import {
   MessageSquareText,
   MessagesSquare,
@@ -26,28 +14,6 @@ import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../store";
 
-const styles = stylex.create({
-  // The label takes the row and truncates; the project and key badges keep
-  // their size at the end.
-  label: { flex: 1, minWidth: 0 },
-  end: { flexShrink: 0 },
-});
-
-interface PaletteData {
-  group: "Threads" | "Projects" | "Commands";
-  // A lucide icon, or a registry name for a command whose button uses one.
-  icon: IconType | IconName;
-  // The project, on a thread row.
-  hint?: string;
-  // A task thread's `#number`, for search.
-  taskNumber?: number;
-  // A command's shortcut, as the registry spells it (`kbdKeys` draws it).
-  keys?: string;
-  run: () => void;
-}
-
-type PaletteItem = SearchableItem<PaletteData>;
-
 export interface PaletteCommands {
   newThread: () => void;
   toggleNavPanel: () => void;
@@ -60,15 +26,8 @@ export interface PaletteCommands {
 const basename = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-// The groups, in the order they show.
-const GROUPS: PaletteData["group"][] = ["Projects", "Threads", "Commands"];
-
-// The Ctrl+K palette: jump to a project board or any open thread, or run a
-// command. Astryx's `CommandPalette` owns the arrow keys, Enter and Escape;
-// this builds its list, grouped by `auxiliaryData.group`, and filters it
-// itself (`fuzzyFilter`: fzf's ranking, case- and separator-blind, every
-// word somewhere in the title, project, `#task` or group, best matches first
-// within a group).
+// The Ctrl+K palette's list: a project board or any open thread to jump to, or
+// a command to run, shown in `ThreadPalette`, which filters it.
 export default function AppCommandPalette({
   commands,
   isNavPanelCollapsed,
@@ -93,19 +52,18 @@ export default function AppCommandPalette({
 
     // Open threads, most recent first — the nav panel's list without its
     // board rows and Done group.
-    const threads: PaletteItem[] = allThreads
+    const threads: CommandPaletteItem[] = allThreads
       .filter((c) => c.role !== "project" && !c.done)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((c) => ({
         id: `thread:${c.id}`,
         label: threadLabel(c),
-        auxiliaryData: {
-          group: "Threads",
-          icon: MessagesSquare,
-          hint: c.projectRoot ? projectName(c.projectRoot) : "No project",
-          taskNumber: c.taskNumber ?? undefined,
-          run: () => void openThread(c.id),
-        },
+        group: "Threads",
+        icon: MessagesSquare,
+        hint: c.projectRoot ? projectName(c.projectRoot) : "No project",
+        searchText:
+          c.taskNumber != null ? taskSearchText(c.taskNumber) : undefined,
+        onSelect: () => void openThread(c.id),
       }));
 
     // A board only for a project in use — an open thread, a board (tasks on
@@ -129,30 +87,31 @@ export default function AppCommandPalette({
         (root) => !recentProjects.some((p) => p.path === root),
       ),
     ];
-    const boards: PaletteItem[] = roots
+    const boards: CommandPaletteItem[] = roots
       .filter((root) => inUse.has(root))
       .sort((a, b) => (lastActivity.get(b) ?? 0) - (lastActivity.get(a) ?? 0))
       .map((root) => ({
         id: `board:${root}`,
         label: `${projectName(root)} Board`,
-        auxiliaryData: {
-          group: "Projects",
-          icon: SquareKanban,
-          hint: projectName(root),
-          run: () => void openProjectBoard(root),
-        },
+        group: "Projects",
+        icon: SquareKanban,
+        hint: projectName(root),
+        onSelect: () => void openProjectBoard(root),
       }));
 
     const command = (
       id: ShortcutId,
-      icon: IconType | IconName,
+      icon: CommandPaletteItem["icon"],
       run: () => void,
-    ): PaletteItem => ({
+    ): CommandPaletteItem => ({
       id: `command:${id}`,
       label: SHORTCUTS[id].label,
-      auxiliaryData: { group: "Commands", icon, keys: SHORTCUTS[id].keys, run },
+      group: "Commands",
+      icon,
+      keys: kbdKeys(SHORTCUTS[id].keys),
+      onSelect: run,
     });
-    const cmds: PaletteItem[] = [
+    const cmds: CommandPaletteItem[] = [
       command("newThread", SquarePen, commands.newThread),
       command("focusComposer", MessageSquareText, commands.focusComposer),
       // The nav panel's collapse chevron: left while open, right once
@@ -191,70 +150,5 @@ export default function AppCommandPalette({
     openProjectBoard,
   ]);
 
-  const searchSource = useMemo<SearchSource<PaletteItem>>(
-    () => ({
-      bootstrap: () => items,
-      // Ranked within each group; the groups keep their order.
-      search: (query) =>
-        GROUPS.flatMap((group) =>
-          fuzzyFilter(
-            query,
-            items.filter((i) => i.auxiliaryData?.group === group),
-            (i) => {
-              const data = i.auxiliaryData;
-              return [
-                i.label,
-                data?.hint ?? "",
-                data?.taskNumber != null ? taskSearchText(data.taskNumber) : "",
-                group,
-              ];
-            },
-          ),
-        ),
-    }),
-    [items],
-  );
-
-  return (
-    <CommandPalette
-      isOpen={isOpen}
-      onOpenChange={setOpen}
-      label="Command palette"
-      width="36rem"
-      searchSource={searchSource}
-      // The palette closes itself after a choice; this runs it.
-      onValueChange={(id) => {
-        items.find((i) => i.id === id)?.auxiliaryData?.run();
-      }}
-      input={
-        <CommandPaletteInput placeholder="Jump to a thread, board or command…" />
-      }
-      emptySearchText="No matches."
-      renderItem={(item) => {
-        const data = item.auxiliaryData;
-        return (
-          <HStack gap={2} align="center" width="100%">
-            {data && <Icon icon={data.icon} size="sm" color="secondary" />}
-            <Text maxLines={1} xstyle={styles.label}>
-              {item.label}
-            </Text>
-            {data?.hint && (
-              <Text
-                type="supporting"
-                size="xsm"
-                color="secondary"
-                maxLines={1}
-                xstyle={styles.end}
-              >
-                {data.hint}
-              </Text>
-            )}
-            {data?.keys && (
-              <Kbd keys={kbdKeys(data.keys)} xstyle={styles.end} />
-            )}
-          </HStack>
-        );
-      }}
-    />
-  );
+  return <ThreadPalette isOpen={isOpen} onOpenChange={setOpen} items={items} />;
 }

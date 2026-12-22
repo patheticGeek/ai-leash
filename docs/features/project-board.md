@@ -507,7 +507,7 @@ in a shared checkout. The finish confirm (`useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.
 
 The task window, start dialog, board settings and epics dialog close on
-a backdrop click through `useDiscardGuard` (`apps/desktop/src/hooks/`), which asks
+a backdrop click through `useDiscardGuard` (`@ai-leash/ui/primitives`), which asks
 "Discard changes?" only while they hold unsaved input: New task compares
 its draft with the empty one, Task details hears from its title and
 description fields whether an edit is open and changed, and the start

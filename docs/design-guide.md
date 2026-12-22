@@ -108,12 +108,12 @@ Ordered: when two conflict, the earlier one wins.
   Nothing else gets those colours.
   The one exception is git's own change kinds, which every developer
   already reads in these colours: a changed file in the Files tab
-  (`FileTree.tsx`) is amber for modified, green for added, untracked or
+  (`FilesPanel`) is amber for modified, green for added, untracked or
   renamed, red for deleted or conflicted. Its marker letter, name and icon
   take the tone, never the row's background; a folder holding changes
   takes the strongest tone inside it (red over amber over green) on its
   name and icon, with no marker of its own; ignored paths use `disabled`
-  text. Future git surfaces (the Diff tab) reuse `gitMarker` in `gitStatus.ts` rather
+  text. Future git surfaces (the Diff tab) reuse `gitMarker` in `@ai-leash/core/workspace` rather
   than picking their own.
 - Tooltips are popover-coloured (`popover` background, `primary` text,
   `--shadow-low`), set on the `tooltip` part in the theme, never the stock
@@ -139,7 +139,7 @@ Ordered: when two conflict, the earlier one wins.
   `codeHighlight.ts` there), the
   file editor (CodeMirror, through `lib/codeTheme.ts`; both take their
   tag-to-colour roles from ui's `syntaxRoles.ts`), the terminal's background, text and 16 ANSI colours
-  (`lib/terminalTheme.ts`) and the JSON viewer. Don't add a stock editor
+  (`terminalColors`, `@ai-leash/ui/panels`) and the JSON viewer. Don't add a stock editor
   theme (One Dark etc.) or hard-code token colours; change the palette in
   the theme and every surface follows. Diffs are Astryx `CodeBlock` with
   `isDiff` and the file's language (the Diff tab, one block per file), not
@@ -271,8 +271,11 @@ Use the stock variants only, by role:
   shown in full in a tooltip below the tab.
 - A tab you can rename (terminals) opens a small rename `Dialog` on
   double-click and from its right-click `ContextMenu` ("Rename terminal…",
-  "Use automatic title" once named, "Close terminal"). No inline editing in
-  the strip.
+  "Use automatic title" once named, "Close"). No inline editing in the
+  strip.
+- The strip is one tab stop: ← → Home End move between tabs, Enter or Space
+  opens one. A tab's × isn't a stop of its own; Delete or Ctrl+W closes the
+  focused tab, and its menu (Shift+F10) ends with **Close**.
 
 ### Keyboard and search
 
@@ -364,7 +367,9 @@ and grid patterns, the way VS Code's lists and Linear behave.
     Actions, terminals, a picker).
   - `TreeRows`: nested rows (projects → threads → sub-agents, files, the
     running tree), with expansion held by the owner and children that can
-    load lazily.
+    load lazily. A row can take a git `tone`, a `field` in place of its name
+    (rename) and a drop-target outline. The file tree looks like the nav
+    panel: indentation and folder icons, no guide lines.
   - `useBoardGridFocus`: the board's columns of cards.
   - `useRowList` + `RowFrame`: rows that aren't a `SideNavItem` (two-line
     rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
@@ -580,18 +585,18 @@ you" surface follows `PromptCard` (`features/thread/components/popovers/`):
 
 - What runs under something (a thread's sub-agents and background
   commands, and what each of those started) is a `RunningTree`
-  (`features/running/`): an Astryx `TreeList`, `compact`, `noGuides`, so
-  only indentation and the chevron show the hierarchy. What started
+  (`@ai-leash/ui/panels`), on `TreeRows`: one tab stop, only indentation and
+  the chevron show the hierarchy. What started
   something is a row with its children nested beneath it, expanded at
   first; a row without children has no chevron. A row is its kind's muted
   icon (`Bot` for a sub-agent, `SquareTerminal` for a command), its name
   on one line (`Text maxLines={1}`, the full text on hover), its time in
   tabular numbers ("Rate limited · resets 3:05 PM" for one stopped on a
   usage limit, "Waiting" for one whose own turn is over while what it started runs) and a
-  ghost stop icon; selecting it opens it (a transcript tab, an output
+  ghost stop icon while hovered or focused (also in its menu); selecting it opens it (a transcript tab, an output
   tab). Rows arrive and leave with `usePresence`'s motion
-  (`presenceXstyle`, the leaving rows kept by `rowPresence.ts`). Feed it
-  `RunningNode`s built from `groupRunning` (`runningItems.ts`), which also
+  (`presenceXstyle`, the leaving rows kept by `useRowPresence`). Feed it
+  `RunningNode`s built from `groupRunning` (`@ai-leash/core/workspace`), which also
   gives the counts for a summary line (`runningSummary`: "2 sub-agents and
   1 background terminal running", only naming what there is).
 - In a thread it sits inside one banner above the composer (`RunningBanner`):

@@ -1,35 +1,19 @@
-import { VStack } from "@astryxdesign/core/Stack";
-import * as stylex from "@stylexjs/stylex";
+import { DebugEventsPanel } from "@ai-leash/ui/panels";
 import { usePreference } from "@/data/preferences";
-import { useAppStore } from "../../store";
-import DebugEventsPanel from "./DebugEventsPanel";
+import { useThreads } from "@/data/threads";
+import { debugEventsSnapshot, useAppStore } from "../../store";
 import { useDebugEventCapture } from "./useDebugEventCapture";
 import { useFloatingDebugPanel } from "./useFloatingDebugPanel";
-
-const styles = stylex.create({
-  // Above everything in the app's own stacking order; Astryx popovers and
-  // menus open in the top layer, so they still paint over it.
-  frame: {
-    position: "fixed",
-    zIndex: 999,
-  },
-  // The persisted position and size from `useFloatingDebugPanel`.
-  place: (left: number, top: number, width: number, height: number) => ({
-    left,
-    top,
-    width,
-    height,
-  }),
-});
 
 /**
  * The always-mounted (but usually invisible) devtools overlay: the ACP
  * Events panel, styled after React Query Devtools. Its toggle icon lives in
  * the centre's top band (`CentreBandEnd` in `TopBar.tsx`), not here — this
- * only renders the panel itself, gated on Settings > Debug's "Enable debug mode" and the
- * icon's open/closed state; event capture itself (`useDebugEventCapture`)
- * runs regardless of whether the panel is currently open, so toggling the
- * panel never drops anything already collected.
+ * only renders the panel itself, gated on Settings > Debug's "Enable debug
+ * mode" and the icon's open/closed state; event capture itself
+ * (`useDebugEventCapture`) runs regardless of whether the panel is currently
+ * open, so toggling the panel never drops anything already collected; only
+ * turning debug mode off does.
  *
  * Free-floating rather than docked to a screen edge — `useFloatingDebugPanel`
  * persists its own position and size, draggable by its header and resizable
@@ -41,20 +25,27 @@ export default function DebugDevtoolsOverlay() {
 
   const debugModeEnabled = usePreference("debugModeEnabled");
   const debugPanelOpen = useAppStore((s) => s.debugPanelOpen);
-  const setDebugPanelOpen = useAppStore((s) => s.setDebugPanelOpen);
-
-  const { x, y, width, height, onDragStart, onResizeStart } =
-    useFloatingDebugPanel();
-
   if (!debugModeEnabled || !debugPanelOpen) return null;
+  return <OpenPanel />;
+}
 
+function OpenPanel() {
+  const eventsVersion = useAppStore((s) => s.debugEventsVersion);
+  const clearDebugEvents = useAppStore((s) => s.clearDebugEvents);
+  const setDebugPanelOpen = useAppStore((s) => s.setDebugPanelOpen);
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
+  const threads = useThreads();
+  const { onDragStart, onResizeStart, ...frame } = useFloatingDebugPanel();
   return (
-    <VStack xstyle={[styles.frame, styles.place(x, y, width, height)]}>
-      <DebugEventsPanel
-        onClose={() => setDebugPanelOpen(false)}
-        onDragStart={onDragStart}
-        onResizeStart={onResizeStart}
-      />
-    </VStack>
+    <DebugEventsPanel
+      events={debugEventsSnapshot(eventsVersion)}
+      titles={Object.fromEntries(threads.map((c) => [c.id, c.title]))}
+      activeThreadId={activeThreadId}
+      frame={frame}
+      onClear={clearDebugEvents}
+      onClose={() => setDebugPanelOpen(false)}
+      onDragStart={onDragStart}
+      onResizeStart={onResizeStart}
+    />
   );
 }

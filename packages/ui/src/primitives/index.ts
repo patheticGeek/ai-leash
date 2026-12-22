@@ -45,9 +45,10 @@ export type { RowListProps, RowListRow } from "./RowList";
 export { RowList } from "./RowList";
 export type { RowAction } from "./rowActions";
 export { rowFocusStyles, rowMenuItems } from "./rowActions";
+export { rowIdAt } from "./rowIdAt";
 export type { SyntaxRole } from "./syntaxRoles";
 export { SYNTAX_ROLES } from "./syntaxRoles";
-export type { TreeRowNode, TreeRowsProps } from "./TreeRows";
+export type { TreeRowNode, TreeRowsProps, TreeRowTone } from "./TreeRows";
 export { TreeRows } from "./TreeRows";
 export type { UiBlockProps } from "./UiBlock";
 export { default as UiBlock } from "./UiBlock";
@@ -60,6 +61,9 @@ export type {
 } from "./useBoardGridFocus";
 export { useBoardGridFocus } from "./useBoardGridFocus";
 export { useCopyToClipboard } from "./useCopyToClipboard";
+export { isEdited, useDiscardGuard } from "./useDiscardGuard";
+export type { Presence, PresenceFrom } from "./usePresence";
+export { presenceXstyle, usePresence } from "./usePresence";
 export type {
   RowListHandle,
   RowListRole,

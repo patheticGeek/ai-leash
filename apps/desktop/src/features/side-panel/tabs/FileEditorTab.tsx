@@ -1,98 +1,35 @@
 import {
-  ImageView,
+  anchorComment,
+  linesOf,
+  type ReviewComment,
+} from "@ai-leash/core/workspace";
+import { CommentThread, FileEditorFrame } from "@ai-leash/ui/panels";
+import {
   isMarkdownFile,
-  LinkBaseContext,
   languageForFile,
-  Markdown,
   markdownWithFences,
 } from "@ai-leash/ui/primitives";
-import { Banner } from "@astryxdesign/core/Banner";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@astryxdesign/core/SegmentedControl";
-import { VStack } from "@astryxdesign/core/Stack";
-import {
-  colorVars,
-  radiusVars,
-  shadowVars,
-  spacingVars,
-} from "@astryxdesign/core/theme/tokens.stylex";
 import {
   Annotation,
   Compartment,
   EditorState,
   type Extension,
 } from "@codemirror/state";
-import * as stylex from "@stylexjs/stylex";
 import { basicSetup, EditorView } from "codemirror";
-import { Code, Eye } from "lucide-react";
-import {
-  type KeyboardEvent,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
 import { folderOf } from "../../../lib/markdownLinks";
+import { formatShortcut } from "../../../lib/shortcuts";
 import { reviewCommentsFor, useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
-import CommentThread from "../../review/CommentThread";
-import {
-  anchorComment,
-  linesOf,
-  type ReviewComment,
-} from "../../review/reviewComments";
 import {
   type CommentThreadHosts,
   type CommentThreadSpec,
   reviewExtension,
   showCommentThreads,
 } from "../../review/reviewEditor";
-
-const styles = stylex.create({
-  host: {
-    position: "relative",
-    height: "100%",
-    minHeight: 0,
-    overflow: "hidden",
-  },
-  // The Preview/Source switch floats over the content's top-right corner,
-  // clear of its scrollbar, rather than taking a toolbar row. Its track is
-  // translucent, so it gets a solid backing to stay legible over text.
-  toggle: {
-    position: "absolute",
-    top: spacingVars["--spacing-2"],
-    right: spacingVars["--spacing-4"],
-    zIndex: 1,
-    backgroundColor: colorVars["--color-background-popover"],
-    borderRadius: radiusVars["--radius-element"],
-    boxShadow: shadowVars["--shadow-low"],
-  },
-  pane: { flexGrow: 1, flexBasis: 0, minHeight: 0, overflow: "hidden" },
-  // Kept mounted while the Preview shows, so its cursor, undo history and
-  // comment threads survive the switch.
-  hidden: { display: "none" },
-  // A plain scrolling box, not `ScrollableArea`, which ignores a `scrollTop`
-  // written before it has measured (see `ThreadTranscript`'s viewport).
-  preview: {
-    flexGrow: 1,
-    flexBasis: 0,
-    minHeight: 0,
-    overflowY: "auto",
-    // A document's margins: roomy, and in a wide pane (the centre) the text
-    // keeps a readable line length, centred.
-    paddingBlock: spacingVars["--spacing-6"],
-    paddingInline: `max(${spacingVars["--spacing-6"]}, calc((100% - 80ch) / 2))`,
-    // The app's chrome is unselectable (`index.css`); a document is
-    // something you copy from.
-    userSelect: "text",
-  },
-});
 
 // How far down `el` is scrolled, 0–1.
 function scrollFraction(el: HTMLElement): number {
@@ -121,16 +58,12 @@ function languageFor(path: string): {
   return { now: [], later: language.load() };
 }
 
-// An SVG's Preview: the source as an image, so it follows edits as typed.
-function svgDataUrl(source: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
-}
-
 // Marks the transaction that loads a newer copy of the file from disk
 // (`reloadChangedFiles`) into the view, so it isn't taken for typing.
 const fromDisk = Annotation.define<boolean>();
 
 const NEW_THREAD = "new";
+const SAVE_KEYS = formatShortcut("mod+enter");
 
 // One open file's editor — `path` is the tab's own file, not the store's
 // `activePath`, since a file tab in each area can be showing at once.
@@ -318,8 +251,8 @@ export default function FileEditorTab({ path }: { path: string }) {
     });
   }, [mode]);
 
-  function switchView(next: string) {
-    if (next === mode || (next !== "preview" && next !== "source")) return;
+  function switchView(next: FileViewMode) {
+    if (next === mode) return;
     // An SVG's image has no "place" to carry, and its switch is its own.
     if (!isMarkdown) {
       setFileViewMode(path, next);
@@ -364,15 +297,6 @@ export default function FileEditorTab({ path }: { path: string }) {
 
   if (!activeFile) return null;
 
-  // Scoped to this tab rather than the window, so with a file tab open in
-  // each area Ctrl+S saves the one being typed in.
-  function onKeyDown(e: KeyboardEvent) {
-    if ((e.metaKey || e.ctrlKey) && e.key === "s") {
-      e.preventDefault();
-      saveFile(path);
-    }
-  }
-
   function addComment(body: string) {
     if (!threadId || !picked || content === undefined) return;
     const comment: ReviewComment = {
@@ -393,6 +317,7 @@ export default function FileEditorTab({ path }: { path: string }) {
       return (
         picked && (
           <CommentThread
+            saveKeys={SAVE_KEYS}
             startLine={picked.from}
             endLine={picked.to}
             onSave={addComment}
@@ -406,6 +331,7 @@ export default function FileEditorTab({ path }: { path: string }) {
     const { comment, anchor } = found;
     return (
       <CommentThread
+        saveKeys={SAVE_KEYS}
         startLine={anchor.startLine}
         endLine={anchor.endLine}
         body={comment.body}
@@ -417,65 +343,20 @@ export default function FileEditorTab({ path }: { path: string }) {
   }
 
   return (
-    <VStack onKeyDown={onKeyDown} xstyle={styles.host}>
-      {activeFile?.deleted && (
-        <Banner
-          status="warning"
-          container="section"
-          title="Deleted from disk"
-          description="This file was moved to the trash with unsaved edits. Saving writes it back."
-        />
-      )}
-      <VStack
-        ref={containerRef}
-        xstyle={[styles.pane, mode === "preview" && styles.hidden]}
-      >
-        {[...hosts].map(([id, el]) =>
-          createPortal(commentThreadFor(id), el, id),
-        )}
-      </VStack>
-      {mode === "preview" && isSvg && (
-        <ImageView
-          src={svgDataUrl(activeFile.content)}
-          alt={activeFile.name}
-          byteSize={new TextEncoder().encode(activeFile.content).length}
-        />
-      )}
-      {mode === "preview" && isMarkdown && (
-        <VStack
-          ref={previewRef}
-          role="group"
-          aria-label="Preview"
-          tabIndex={0}
-          xstyle={styles.preview}
-        >
-          {/* Its relative links resolve against the file's own folder. */}
-          <LinkBaseContext.Provider value={folderOf(activeFile.path)}>
-            <Markdown content={activeFile.content} isDocument />
-          </LinkBaseContext.Provider>
-        </VStack>
-      )}
-      {(isMarkdown || isSvg) && (
-        <VStack xstyle={styles.toggle}>
-          <SegmentedControl
-            label="Show"
-            size="sm"
-            value={mode}
-            onChange={switchView}
-          >
-            <SegmentedControlItem
-              value="preview"
-              label="Preview"
-              icon={<Eye size={13} />}
-            />
-            <SegmentedControlItem
-              value="source"
-              label="Source"
-              icon={<Code size={13} />}
-            />
-          </SegmentedControl>
-        </VStack>
-      )}
-    </VStack>
+    <FileEditorFrame
+      name={activeFile.name}
+      content={activeFile.content}
+      preview={isMarkdown ? "markdown" : isSvg ? "svg" : null}
+      mode={mode}
+      onModeChange={switchView}
+      // Its relative links resolve against the file's own folder.
+      linkBase={folderOf(activeFile.path)}
+      isDeleted={!!activeFile.deleted}
+      onSave={() => void saveFile(path)}
+      editorRef={containerRef}
+      previewRef={previewRef}
+    >
+      {[...hosts].map(([id, el]) => createPortal(commentThreadFor(id), el, id))}
+    </FileEditorFrame>
   );
 }

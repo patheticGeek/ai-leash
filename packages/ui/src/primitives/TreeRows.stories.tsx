@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { SideNav, SideNavSection } from "@astryxdesign/core/SideNav";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -224,5 +225,77 @@ export const LazyChildrenAndTypeahead: Story = {
     await expect(item("Review the board PR")).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect(canvas.getByText("Opened: t3")).toBeInTheDocument();
+  },
+};
+
+// What a file tree adds to its rows: a tone, a drop target, a name field in
+// place of the name (whose keys stay its own), and a chevron for a branch
+// whose click opens it.
+function FileTreeRows() {
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    new Set(["src"]),
+  );
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [name, setName] = useState("login.ts");
+  return (
+    <VStack gap={2}>
+      <TreeRows
+        label="Files"
+        size="sm"
+        nodes={[
+          {
+            id: "src",
+            label: "src",
+            tone: "warning",
+            isDropTarget: true,
+            hasToggle: true,
+            children: [
+              {
+                id: "login",
+                label: name,
+                tone: "warning",
+                field: isRenaming ? (
+                  <TextInput
+                    label="Rename login.ts"
+                    isLabelHidden
+                    size="sm"
+                    value={name}
+                    onChange={setName}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") setIsRenaming(false);
+                    }}
+                  />
+                ) : undefined,
+              },
+              { id: "ignored", label: "dist", tone: "disabled" },
+            ],
+          },
+        ]}
+        expandedIds={expanded}
+        onExpandedChange={(id, isExpanded) =>
+          setExpanded(new Set(isExpanded ? [id] : []))
+        }
+        onActivate={(id) => id === "login" && setIsRenaming(true)}
+      />
+    </VStack>
+  );
+}
+
+export const FieldToneAndToggle: Story = {
+  render: () => <FileTreeRows />,
+  play: async ({ canvas, userEvent }) => {
+    const item = (name: string) =>
+      canvas.getByRole("treeitem", { name: new RegExp(name) });
+    await userEvent.tab();
+    await expect(item("src")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    const field = await canvas.findByRole("textbox");
+    await userEvent.click(field);
+    // The list's own typeahead and arrows leave the field alone.
+    await userEvent.keyboard("{End}x");
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue("login.tsx");
+    await userEvent.keyboard("{Enter}");
+    await expect(item("login.tsx")).toBeInTheDocument();
   },
 };

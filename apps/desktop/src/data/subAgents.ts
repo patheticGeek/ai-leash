@@ -1,26 +1,12 @@
 import type { SubAgentSummary } from "@ai-leash/core/types";
+import type { SubAgentJob } from "@ai-leash/core/workspace";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-// One sub-agent as the UI uses it — the backend's `SubAgentSummary` with
-// millisecond timestamps (the elapsed-time displays compare against
-// `Date.now()`) and the field names the Sub-agents tab has always used.
-export interface SubAgentJob {
-  subThreadId: string;
-  ownerThreadId: string;
-  description: string;
-  status: SubAgentSummary["status"];
-  startedAt: number;
-  endedAt?: number;
-  model: string;
-  effort?: string;
-  // Stopped on a usage limit that resets then (epoch ms); see
-  // `SubAgentSummary.rateLimitResetAt`.
-  rateLimitResetAt?: number;
-}
+export type { SubAgentJob };
 
 function toJob(r: SubAgentSummary): SubAgentJob {
   return {

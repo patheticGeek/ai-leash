@@ -82,7 +82,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   `#1c1c1e`. Corners use the `6px` dial with
   `--radius-container` at 10px. Code uses the theme's `--color-syntax-*`
   palette everywhere (code blocks, editor via `lib/codeTheme.ts`, terminal
-  via `lib/terminalTheme.ts`); no stock editor themes. Don't recolour or
+  via `terminalColors` in `@ai-leash/ui/panels`); no stock editor themes. Don't recolour or
   respace it further; build each surface from its Astryx template and keep the
   template's frame, gaps and padding. The other theme edits are chrome text on
   the 12px scale step (tabs, small buttons/inputs/selectors), nav panel
@@ -145,12 +145,16 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   import `@astryxdesign/*` or `@stylexjs/stylex`, except the folders and
   files on the allowlist in the root `biome.jsonc` (the `!` lines of the
   "No markup in apps" override): today `main.tsx`, `hooks/`,
-  `lib/terminalTheme.ts`, the dialogs, palette and top-bar files in `app/`
-  and most of `features/`. A folder or file that
-  isn't on it (`store/`, `data/`, `features/notifications/`, any new one)
-  gets a lint error for an Astryx or StyleX import. When a task moves a
+  `app/TopBar.tsx`, the board's dialogs (`features/board/*Dialog.tsx`,
+  `AgentFields.tsx`, `taskModal.tsx`, `useFinishTask.tsx`) and the
+  composer side of `features/thread` (Task 163). A folder or file that isn't
+  on it (`store/`, `data/`, `features/notifications/`, any new one) gets a
+  lint error for an Astryx or StyleX import. When a task moves a
   folder's views into `packages/ui`, it deletes that folder's line; don't
-  add lines.
+  add lines. The other `features/` folders hold containers: hooks, store
+  and Tauri calls around a view from `@ai-leash/ui/panels`, `/settings` or
+  `/palette`. xterm and CodeMirror stay here too: the app mounts them into
+  ui's `TerminalBox` and `FileEditorFrame`, so they need no exception.
 - **What ui views need from the platform comes from the `UiHost`**
   (`@ai-leash/ui/host`; `packages/ui/AGENTS.md`, "UiHost"): this app's
   is `app/uiHost.ts` (opener, `convertFileSrc`, the crash log), mounted at
