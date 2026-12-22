@@ -1,4 +1,6 @@
 import { Head } from "nextra/components";
+import "@fontsource-variable/instrument-sans";
+import "@fontsource-variable/jetbrains-mono";
 import "nextra-theme-docs/style.css";
 import { siteDescription, siteTitle, siteUrl, socialImage } from "./seo";
 import "./site.css";

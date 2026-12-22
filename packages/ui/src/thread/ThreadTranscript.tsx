@@ -321,6 +321,9 @@ export interface ThreadTranscriptProps {
   // finished turn's work.
   width?: Preferences["transcriptWidth"];
   collapseFinishedTurns?: boolean;
+  // Opens the last finished turn's "Worked for" row, or folds it, whenever
+  // this changes (the web demo's script). Left out, only the reader does.
+  isLastWorkOpen?: boolean;
   // The app around it: the threads and sub-agents its rows name and what
   // opening them does. Keep it stable: a new one re-renders those rows.
   surface?: ThreadSurface;
@@ -388,6 +391,7 @@ export default function ThreadTranscript({
   cacheKey,
   width: transcriptWidth = "md",
   collapseFinishedTurns = true,
+  isLastWorkOpen,
   surface = NO_SURFACE,
   commands = NO_COMMANDS,
 }: ThreadTranscriptProps) {
@@ -442,6 +446,10 @@ export default function ThreadTranscript({
     ),
   );
 
+  const lastWork = items
+    .filter((item) => item.kind === "work" && !item.isRunning)
+    .pop();
+
   function renderEntry(i: number) {
     const entry = entries[i];
     const showFooter =
@@ -490,6 +498,7 @@ export default function ThreadTranscript({
         steps={item.indices.map((i) => entries[i])}
         firstIndex={workStart(item)}
         isRunning={item.isRunning}
+        isOpen={item === lastWork ? isLastWorkOpen : undefined}
         turnDuration={
           item.replyIndex !== null
             ? turnDurations[item.replyIndex]

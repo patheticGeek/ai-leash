@@ -1,10 +1,11 @@
 // The project's board, with the visitor's own moves on top of the scene's.
 
 import { placeTask } from "@ai-leash/core/board";
-import type { Board } from "@ai-leash/core/types";
+import type { DemoStep } from "@ai-leash/core/demo";
+import type { Board, TaskStatus } from "@ai-leash/core/types";
 import { BoardView, type BoardViewPrefs } from "@ai-leash/ui/board";
 import { useState } from "react";
-import { boardOf, turnStartedAt } from "./sceneData";
+import { boardOf, startsTask, turnStartedAt } from "./sceneData";
 import type { BoardMove, Demo } from "./useDemo";
 
 // Done is open, not a strip: with it the board is long enough to scroll until
@@ -16,9 +17,16 @@ const PREFS: BoardViewPrefs = {
   includeOlderDone: false,
 };
 
-// The board scrolls to where the script's first card goes this many ms before
-// it does.
+// The board scrolls to where the script's next card goes this many ms before it
+// does.
 const SCROLL_LEAD = 1500;
+
+// The column a step takes a card to.
+function columnOf(step: DemoStep): TaskStatus | null {
+  if (step.kind !== "user") return null;
+  if (step.action.type === "start_task") return "in_progress";
+  return step.action.type === "move_card" ? step.action.to : null;
+}
 
 function withMoves(board: Board, moves: readonly BoardMove[]): Board {
   let { tasks } = board;
@@ -31,7 +39,7 @@ function withMoves(board: Board, moves: readonly BoardMove[]): Board {
 }
 
 export function BoardPane({ demo }: { demo: Demo }) {
-  const { shown, visitor, change, say, openThread } = demo;
+  const { shown, visitor, change, say, skipTo, openThread } = demo;
   const [prefs, setPrefs] = useState(PREFS);
   const [collapsedLanes, setCollapsedLanes] = useState<ReadonlySet<string>>(
     new Set(),
@@ -41,12 +49,11 @@ export function BoardPane({ demo }: { demo: Demo }) {
     if (thread.running) working[id] = turnStartedAt(thread);
   }
   // The columns don't all fit beside the side panel. The board opens at its
-  // start, and scrolls once a card is about to go somewhere out of view.
-  const firstMove = demo.scene.steps.find(
-    (s) => s.kind === "user" && s.action.type === "move_card",
+  // start, and scrolls whenever a card is about to go somewhere out of view.
+  const lastMove = demo.scene.steps.findLast(
+    (s) => columnOf(s) !== null && demo.position >= s.at - SCROLL_LEAD,
   );
-  const isMoving =
-    firstMove !== undefined && demo.position >= firstMove.at - SCROLL_LEAD;
+  const visibleStatus = lastMove && columnOf(lastMove);
   return (
     <BoardView
       board={withMoves(boardOf(shown), visitor.boardMoves)}
@@ -61,9 +68,14 @@ export function BoardPane({ demo }: { demo: Demo }) {
         })
       }
       workingThreads={working}
-      visibleStatus={isMoving && !demo.isHeld ? "review" : undefined}
+      visibleStatus={(!demo.isHeld && visibleStatus) || undefined}
       onOpenTask={() => say("The app opens the task's details.")}
-      onStartTask={() => say("The app starts an agent on it, in a worktree.")}
+      onStartTask={(task) =>
+        skipTo(
+          startsTask(task.id),
+          "The app starts an agent on it, in a worktree.",
+        )
+      }
       onOpenThread={openThread}
       onMentionThread={() =>
         say("The app mentions that thread in your message.")

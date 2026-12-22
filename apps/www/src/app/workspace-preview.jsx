@@ -10,11 +10,14 @@ const WIDE = "(min-width: 900px)";
 
 // The demo's scenes, in its order (`id`), each with its screenshot.
 const VIEWS = [
-  { id: "agent", label: "Agent thread", src: "/workspace.webp", alt: "AI Leash showing an active agent thread, a running sub-agent and test command, and the project diff" },
-  { id: "board", label: "Project board", src: "/board.webp", alt: "AI Leash project board alongside a project thread exchanging messages with two task threads" },
-  { id: "side-thread", label: "Side thread", src: "/sidethread.webp", alt: "A working agent thread with selected text and controls to quote it into a side thread" },
-  { id: "palette", label: "Commands", src: "/commands.webp", alt: "The command palette listing commands and their keyboard shortcuts" },
+  { id: "agent", label: "Agent thread", src: "/workspace.webp", alt: "An agent thread with a finished turn opened to show its steps, and a sub-agent running" },
+  { id: "review", label: "Code review", src: "/review.webp", alt: "Two review comments on lines of the diff, ready to send to the agent as one review" },
+  { id: "board", label: "Project board", src: "/board.webp", alt: "A project board with three tasks in progress, beside the project thread that started one of them" },
+  { id: "connected-threads", label: "Connected threads", src: "/connected-threads.webp", alt: "A Claude Code thread being dragged into the message box of a GitHub Copilot thread" },
+  { id: "mockups", label: "Mockups", src: "/mockups.webp", alt: "An agent reply with two live mockups and buttons to choose one" },
+  { id: "side-thread", label: "Side thread", src: "/sidethread.webp", alt: "A side thread answering a question beside the main agent thread" },
   { id: "auto-resume", label: "Auto resume", src: "/rate-limit.webp", alt: "An agent thread with automatic resume armed after a usage limit" },
+  { id: "palette", label: "Commands", src: "/commands.webp", alt: "The command palette searching threads and commands" },
 ];
 
 const onWideChange = (onChange) => {

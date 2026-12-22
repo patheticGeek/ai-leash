@@ -161,6 +161,20 @@ export const Work: Story = {
   },
 };
 
+// A finished turn is one "Worked for" row over its answer, which opens to its
+// steps; `isLastWorkOpen` opens it from outside.
+export const LastWorkOpen: Story = {
+  args: { isLastWorkOpen: true },
+  play: async ({ canvas, userEvent }) => {
+    const row = canvas.getAllByRole("button", { name: /Worked for/ }).pop();
+    if (!row) throw new Error("no finished turn");
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    // It's still the reader's to fold.
+    await userEvent.click(row);
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
 // The running turn's time counts from the message that opened it, on the
 // host's clock.
 export const Running: Story = {

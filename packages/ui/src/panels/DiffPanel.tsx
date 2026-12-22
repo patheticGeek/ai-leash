@@ -81,6 +81,9 @@ export interface DiffPanelProps {
   // Comments on its lines; without it (no thread to send them to) there are
   // none.
   review?: DiffReview;
+  // Opens this file (its absolute path) whenever it changes (the web demo's
+  // script).
+  shownPath?: string | null;
 }
 
 // The side panel's Diff tab: what changed in a checkout, against the base
@@ -98,12 +101,18 @@ export function DiffPanel({
   canOpenFile,
   onOpenFile,
   review,
+  shownPath = null,
 }: DiffPanelProps) {
   const files = diff?.files ?? [];
   // Files start closed (a closed file mounts no code block, so a big diff
   // stays cheap); this holds the ones opened, one by one or all at once.
   // Cleared when the source changes.
   const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(new Set());
+  const [lastShown, setLastShown] = useState<string | null>(null);
+  if (shownPath !== lastShown) {
+    setLastShown(shownPath);
+    if (shownPath) setOpenPaths((prev) => new Set(prev).add(shownPath));
+  }
   const isOpen = (file: GitDiffFile) => openPaths.has(file.path);
   // Collapse all while any file is open; expand all only once none is.
   const isAnyOpen = files.some(isOpen);

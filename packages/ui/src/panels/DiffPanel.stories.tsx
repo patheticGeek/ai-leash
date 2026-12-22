@@ -79,9 +79,14 @@ const COMMENTS: DiffReview["comments"] = [
 function Demo({
   diff,
   comments,
+  draft,
+  shownPath,
 }: {
   diff: GitDiff | null | undefined;
   comments?: DiffReview["comments"];
+  // The text of a comment the app is writing on line 2.
+  draft?: string;
+  shownPath?: string;
 }) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
   const [last, setLast] = useState("none");
@@ -96,6 +101,7 @@ function Demo({
           onRetry={() => setLast("retry")}
           canOpenFile={() => true}
           onOpenFile={(path) => setLast(`open ${path}`)}
+          shownPath={shownPath}
           review={
             comments && {
               saveKeys: "⌃↵",
@@ -106,6 +112,15 @@ function Demo({
                 ),
               onEdit: (id) => setLast(`edit ${id}`),
               onDelete: (id) => setLast(`delete ${id}`),
+              draft:
+                draft === undefined
+                  ? null
+                  : {
+                      path: "/r/src/login.ts",
+                      target: { startLine: 2, endLine: 2, snippet: "" },
+                      body: draft,
+                      onCancel: () => setLast("cancel"),
+                    },
             }
           }
         />
@@ -194,6 +209,23 @@ export const Comments: Story = {
       "Both?{Control>}{Enter}{/Control}",
     );
     await expect(canvas.getByText("Last: add 2-3 Both?")).toBeInTheDocument();
+  },
+};
+
+// The web demo's script opens a file and writes a comment; anyone can take it
+// over.
+export const WrittenByTheApp: Story = {
+  args: { comments: [], draft: "Name it", shownPath: "/r/src/login.ts" },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("treeitem", { name: /login\.ts/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    const box = await canvas.findByRole("textbox");
+    await expect(box).toHaveValue("Name it");
+    await userEvent.type(box, " better.{Control>}{Enter}{/Control}");
+    await expect(
+      canvas.getByText("Last: add 2-2 Name it better."),
+    ).toBeInTheDocument();
   },
 };
 

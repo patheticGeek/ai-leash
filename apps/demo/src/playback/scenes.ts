@@ -5,7 +5,10 @@ import { type DemoScene, parseScenario } from "@ai-leash/core/demo";
 import agent from "../../scenarios/agent.json";
 import autoResume from "../../scenarios/auto-resume.json";
 import board from "../../scenarios/board.json";
+import connectedThreads from "../../scenarios/connected-threads.json";
+import mockups from "../../scenarios/mockups.json";
 import palette from "../../scenarios/palette.json";
+import review from "../../scenarios/review.json";
 import sideThread from "../../scenarios/side-thread.json";
 
 // The wall-clock time every scene starts at: made up and fixed, so times
@@ -15,8 +18,11 @@ export const EPOCH = Date.UTC(2026, 0, 15, 10, 16);
 
 export const SCENES: readonly DemoScene[] = [
   agent,
+  review,
   board,
+  connectedThreads,
+  mockups,
   sideThread,
-  palette,
   autoResume,
+  palette,
 ].flatMap((file) => parseScenario(file).scenes);

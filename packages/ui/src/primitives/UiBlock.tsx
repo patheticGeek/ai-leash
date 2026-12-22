@@ -41,7 +41,7 @@ import {
 } from "react";
 import Chart from "./Chart";
 import { CodeBlock } from "./CodeBlock";
-import { UiSendContext } from "./uiBlockContext";
+import { UiPickedContext, UiSendContext } from "./uiBlockContext";
 
 // Renders a ```ui block from an agent's reply (the spec is
 // `@ai-leash/core/text`'s `uiSpec.ts`) with Astryx components, in place of the
@@ -152,7 +152,10 @@ function TabsNode({ node }: { node: Extract<UiNode, { type: "tabs" }> }) {
 
 function ChoicesNode({ node }: { node: Extract<UiNode, { type: "choices" }> }) {
   const send = useContext(UiSendContext);
-  const [chosen, setChosen] = useState<number | null>(null);
+  const picked = useContext(UiPickedContext);
+  const [clicked, setClicked] = useState<number | null>(null);
+  const pickedAt = node.options.findIndex((o) => o.message === picked);
+  const chosen = pickedAt < 0 ? clicked : pickedAt;
   return (
     <VStack gap={1.5}>
       {node.prompt && <Text>{node.prompt}</Text>}
@@ -168,7 +171,7 @@ function ChoicesNode({ node }: { node: Extract<UiNode, { type: "choices" }> }) {
             tooltip={o.message !== o.label ? o.message : undefined}
             onClick={() => {
               if (!send) return;
-              setChosen(i);
+              setClicked(i);
               send(o.message);
             }}
           />

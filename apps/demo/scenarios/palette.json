@@ -44,7 +44,8 @@
                     "description": "Accessibility review",
                     "prompt": "Review the welcome screen in src/components/Welcome.tsx for accessibility: headings, labels, focus order, visible focus and contrast. Don't edit anything; report what needs to change and why."
                   }
-                ]
+                ],
+                "agent": "Claude Code"
               },
               "kind": null,
               "locations": []
@@ -61,7 +62,7 @@
               "subThreadId": "sub-a11y",
               "description": "Accessibility review",
               "prompt": "Review the welcome screen in src/components/Welcome.tsx for accessibility: headings, labels, focus order, visible focus and contrast. Don't edit anything; report what needs to change and why.",
-              "model": "qwen3-coder:30b",
+              "model": "Claude Code",
               "effort": null
             }
           }
@@ -88,7 +89,7 @@
               "arguments": {
                 "path": "src/components/Welcome.tsx",
                 "old_string": "<h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>",
-                "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>"
+                "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>"
               },
               "kind": null,
               "locations": []

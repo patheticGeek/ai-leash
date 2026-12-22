@@ -4,6 +4,7 @@ import {
   sceneDuration,
   sceneStateAt,
 } from "@ai-leash/core/demo";
+import { diffRows, rowsOfComment } from "@ai-leash/core/workspace";
 import { describe, expect, it } from "vitest";
 import { diffOf } from "../workspace/diff";
 import {
@@ -15,13 +16,16 @@ import {
 import { createFakeClock } from "./fakeClock";
 import { EPOCH, SCENES } from "./scenes";
 
-it("plays the site's five scenes in its order", () => {
+it("plays the site's eight scenes in its order", () => {
   expect(SCENES.map((s) => s.title)).toEqual([
     "Agent thread",
+    "Code review",
     "Project board",
+    "Connected threads",
+    "Mockups",
     "Side thread",
-    "Commands",
     "Auto resume",
+    "Commands",
   ]);
   expect(new Set(SCENES.map((s) => s.id)).size).toBe(SCENES.length);
 });
@@ -46,7 +50,7 @@ describe.each(SCENES.map((s) => [s.id, s] as const))("%s", (_, scene) => {
     expect(last?.scene).toEqual(end);
     expect(pending()).toBe(0);
     // Long enough to follow, short enough to wait for.
-    expect(sceneDuration(scene)).toBeLessThanOrEqual(35_000);
+    expect(sceneDuration(scene)).toBeLessThanOrEqual(45_000);
   });
 
   it("leaves nothing half done", () => {
@@ -68,6 +72,23 @@ describe.each(SCENES.map((s) => [s.id, s] as const))("%s", (_, scene) => {
       // Throws for an `old_string` that isn't in the file.
       const { files } = diffOf(state.entries, checkoutOf(meta.id).path);
       for (const file of files) expect(file.additions).toBeGreaterThan(0);
+    }
+  });
+
+  it("comments on lines its diff shows", () => {
+    for (const step of scene.steps) {
+      if (step.kind !== "user" || step.action.type !== "write_comment") {
+        continue;
+      }
+      const { path, startLine, endLine = startLine } = step.action;
+      const id = step.thread ?? scene.thread.id;
+      const { entries } = sceneStateAt(scene, step.at, EPOCH).threads[id].state;
+      const checkout = checkoutOf(id).path;
+      const file = diffOf(entries, checkout).files.find(
+        (f) => f.path === `${checkout}/${path}`,
+      );
+      const target = { startLine, endLine, snippet: "" };
+      expect(rowsOfComment(diffRows(file?.hunks ?? []), target)).not.toBeNull();
     }
   });
 

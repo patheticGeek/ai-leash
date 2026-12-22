@@ -33,8 +33,8 @@ async function show(scene: string, { isEmbed = false, isStill = false } = {}) {
 
 const text = () => document.body.textContent ?? "";
 const button = (name: RegExp) =>
-  [...document.querySelectorAll("button")].find((b) =>
-    name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
+  [...document.querySelectorAll<HTMLElement>('button, [role="button"]')].find(
+    (b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
   );
 
 // A crash is caught by the root's boundary, which reports it here.
@@ -71,6 +71,49 @@ it("plays a scene through the real views", async () => {
   expect(text()).toContain("src/styles/welcome.css");
 });
 
+it("opens and folds a finished turn's work", async () => {
+  const advance = await show("agent");
+  await advance(19_000);
+  const worked = () => button(/Worked for/)?.getAttribute("aria-expanded");
+  expect(worked()).toBe("false");
+  await advance(2000);
+  expect(worked()).toBe("true");
+  await advance(3000);
+  expect(worked()).toBe("false");
+});
+
+it("reviews a turn's changes, on a line and on a range", async () => {
+  const advance = await show("review");
+  expect(text()).toContain("Search now ignores case");
+  await advance(3500);
+  const form = document.querySelector<HTMLTextAreaElement>(
+    'textarea[placeholder="Leave a comment for the agent"]',
+  );
+  expect(form?.value).toBe("Five is too few. Show eight.");
+  expect(text()).toContain("Comment on line 3");
+  expect(button(/Send review/)).toBeUndefined();
+  await advance(4500);
+  expect(text()).toContain("Comment on lines 8–11");
+  await advance(1000);
+  expect(text()).toContain("src/search/suggest.ts:3");
+  expect(text()).toContain("src/search/suggest.ts:8–11");
+  // The visitor can send it for the script.
+  await act(async () => button(/Send review \(2\)/)?.click());
+  expect(button(/Send review/)).toBeUndefined();
+  expect(text()).toContain("Code review: 2 comments.");
+});
+
+it("starts a task on the board", async () => {
+  const advance = await show("board");
+  const card = () =>
+    document
+      .querySelector('[aria-label^="Task 4: "]')
+      ?.getAttribute("aria-label");
+  expect(card()).toBe("Task 4: Add keyboard shortcuts");
+  await advance(6500);
+  expect(card()).toBe("Task 4: Add keyboard shortcuts, its thread is working");
+});
+
 it("types into the command palette", async () => {
   const advance = await show("palette");
   // A step at a time, as it plays.
@@ -95,6 +138,34 @@ it.each([
     ),
   );
   expect(document.querySelector("dialog[open]") !== null).toBe(isOpen);
+});
+
+it("mentions a thread dragged onto the message box", async () => {
+  const advance = await show("connected-threads");
+  const draft = () => document.querySelector("textarea")?.value;
+  await advance(2500);
+  expect(text()).not.toContain("Drop to mention this thread");
+  await advance(1500);
+  expect(text()).toContain("Drop to mention this thread");
+  await advance(1000);
+  expect(text()).not.toContain("Drop to mention this thread");
+  expect(draft()).toContain("@thread:3f9c2a71 ");
+
+  await advance(2000);
+  // Sent, the token is a chip with the thread's name.
+  expect(draft()).toBe("");
+  expect(text()).not.toContain("@thread:");
+});
+
+it("renders the mockups live, and takes either choice", async () => {
+  const advance = await show("mockups");
+  await advance(9000);
+  expect(
+    document.querySelectorAll('iframe[title="HTML preview"]'),
+  ).toHaveLength(2);
+  await act(async () => button(/Build Clean desk/)?.click());
+  expect(text()).toContain("This demo goes on with the other");
+  expect(text()).toContain("Build Starters.");
 });
 
 it.each(SCENES.map((s) => s.id))("shows %s at its end, framed", async (id) => {

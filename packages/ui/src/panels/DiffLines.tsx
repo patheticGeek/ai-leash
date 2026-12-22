@@ -61,6 +61,14 @@ export interface DiffReview {
   onAdd: (path: string, target: CommentTarget, body: string) => void;
   onEdit: (id: string, body: string) => void;
   onDelete: (id: string) => void;
+  // A new comment the app is writing, its text so far (the web demo's
+  // script). One a person starts is the view's own.
+  draft?: {
+    path: string;
+    target: CommentTarget;
+    body: string;
+    onCancel: () => void;
+  } | null;
 }
 
 // The row (0-based, over the whole file's diff) under a height on screen, and
@@ -151,6 +159,27 @@ export function DiffLines({
           body={comment.body}
           onSave={(body) => review.onEdit(comment.id, body)}
           onDelete={() => review.onDelete(comment.id)}
+        />
+      ),
+    });
+  }
+  const written = review.draft?.path === file.path ? review.draft : null;
+  if (written) {
+    const { target, body, onCancel } = written;
+    const at = rowsOfComment(rows, target);
+    highlight(at);
+    threads.push({
+      key: "written",
+      after: at?.last ?? rows.length - 1,
+      node: (
+        <CommentThread
+          saveKeys={review.saveKeys}
+          startLine={target.startLine}
+          endLine={target.endLine}
+          isRemoved={target.isRemoved}
+          draft={body}
+          onSave={(next) => review.onAdd(file.path, target, next)}
+          onCancel={onCancel}
         />
       ),
     });

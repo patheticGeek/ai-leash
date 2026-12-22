@@ -24,10 +24,12 @@ import {
   PROJECT,
   PROJECT_THREAD,
   ROOT,
+  STARTED_THREADS,
   THREADS,
 } from "./project";
-import { activityOf } from "./sceneData";
+import { activityOf, mentionsThread } from "./sceneData";
 import { SHORTCUTS, shortcutText } from "./shortcuts";
+import { Usage } from "./Usage";
 import type { Demo } from "./useDemo";
 
 // The rows read what their thread is doing here, so the panel's own props
@@ -35,12 +37,14 @@ import type { Demo } from "./useDemo";
 interface Live {
   activities: Readonly<Record<string, ThreadActivity | undefined>>;
   board: readonly DemoCard[];
+  openThreadCount: number;
   // When the project thread last replied, in seconds.
   projectRepliedAt: number | null;
 }
 const LiveContext = createContext<Live>({
   activities: {},
   board: [],
+  openThreadCount: 0,
   projectRepliedAt: null,
 });
 
@@ -66,7 +70,8 @@ function LiveThreadRow(props: ThreadRowProps) {
 }
 
 function LiveProjectHoverCard() {
-  const { activities, board, projectRepliedAt } = use(LiveContext);
+  const { activities, board, openThreadCount, projectRepliedAt } =
+    use(LiveContext);
   const count = (status: DemoCard["status"]) =>
     board.filter((card) => card.status === status).length;
   return (
@@ -74,7 +79,7 @@ function LiveProjectHoverCard() {
       name={PROJECT}
       path={ROOT}
       branchName={checkoutOf(PROJECT_THREAD).branch}
-      openThreadCount={THREADS.length}
+      openThreadCount={openThreadCount}
       // Only a scene about the board has one.
       tasks={
         board.length > 0
@@ -124,8 +129,13 @@ export function NavPane({ demo }: { demo: Demo }) {
   // A thread with nothing sent yet isn't listed.
   const isListed = ({ id }: ThreadSummary) =>
     id !== scene.thread.id || thread.state.entries.length > 0;
+  const isStarted = ({ id }: ThreadSummary) =>
+    (demo.shown.threads[id]?.state.entries.length ?? 0) > 0;
   // A reply in the scene is its thread's latest.
-  const threads = THREADS.filter(isListed).map((t) => {
+  const threads = [
+    ...STARTED_THREADS.filter(isStarted),
+    ...THREADS.filter(isListed),
+  ].map((t) => {
     const repliedAt = demo.shown.threads[t.id]?.state.turnEndedAt;
     return repliedAt ? { ...t, lastReplyAt: repliedAt / 1000 } : t;
   });
@@ -136,6 +146,7 @@ export function NavPane({ demo }: { demo: Demo }) {
       Object.keys(demo.shown.threads).map((id) => [id, activityOf(demo, id)]),
     ),
     board: demo.shown.board,
+    openThreadCount: threads.length,
     projectRepliedAt: projectRepliedAt ? projectRepliedAt / 1000 : null,
   };
   return (
@@ -162,8 +173,11 @@ export function NavPane({ demo }: { demo: Demo }) {
         onOpenThread={openThread}
         onDeleteThread={() => say("The app deletes the thread.")}
         onThreadDoneChange={() => say("The app moves it to Done, or back.")}
-        onMentionThread={() =>
-          say("The app mentions that thread in your message.")
+        onMentionThread={(id) =>
+          demo.skipTo(
+            mentionsThread(id),
+            "The app mentions that thread in your message.",
+          )
         }
         onSearch={() => change({ isPaletteOpen: true })}
         onNewThread={() => say("The app starts a new thread.")}
@@ -173,6 +187,7 @@ export function NavPane({ demo }: { demo: Demo }) {
           search: SHORTCUTS.palette,
           collapse: shortcutText("navPanel"),
         }}
+        usage={<Usage scene={scene} shown={demo.shown} />}
         ThreadRowComponent={LiveThreadRow}
         ProjectRowComponent={LiveProjectRow}
         BoardRowComponent={LiveBoardRow}

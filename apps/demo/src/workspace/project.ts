@@ -64,10 +64,27 @@ function taskThread(
 
 // The nav panel's rows, in its order.
 export const THREADS: readonly ThreadSummary[] = [
+  thread("b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914", "Autosave in the editor", 2, {
+    backend: "copilot",
+  }),
   taskThread(1, "Polish the welcome flow", 2, "welcome-flow"),
   taskThread(2, "Review onboarding accessibility", 9, "onboarding-a11y"),
+  thread("3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483", "How drafts should save", 14, {
+    backend: "claude",
+  }),
+  thread("suggest", "Better project search", 1, { backend: "claude" }),
   thread("release", "Prepare the release checklist", 26),
+  thread(
+    "e05d83b6-27f1-4a9c-8b40-d91c3f6a2e75",
+    "Design the empty Projects page",
+    48,
+    { backend: "claude" },
+  ),
   thread("explore", "Explore the codebase", 190),
+];
+// Threads a scene starts: listed there from their first message on.
+export const STARTED_THREADS: readonly ThreadSummary[] = [
+  taskThread(4, "Add keyboard shortcuts", 0, "keyboard-shortcuts"),
 ];
 export const LOOSE_THREADS: readonly ThreadSummary[] = [
   thread("compare", "Compare agent workflows", 60 * 22, {
@@ -87,9 +104,12 @@ export const DONE_THREADS: readonly ThreadSummary[] = [
 ];
 
 export function threadById(id: string): ThreadSummary | undefined {
-  return [...THREADS, ...LOOSE_THREADS, ...DONE_THREADS].find(
-    (t) => t.id === id,
-  );
+  return [
+    ...THREADS,
+    ...STARTED_THREADS,
+    ...LOOSE_THREADS,
+    ...DONE_THREADS,
+  ].find((t) => t.id === id);
 }
 
 // Where a thread runs, and the branch checked out there.
@@ -103,7 +123,7 @@ export function checkoutOf(threadId: string): { path: string; branch: string } {
 
 export const WORKTREES: GitWorktree[] = [
   { path: ROOT, branch: "main", isPrimary: true },
-  ...THREADS.flatMap((t) =>
+  ...[...THREADS, ...STARTED_THREADS].flatMap((t) =>
     t.worktreePath
       ? [
           {
@@ -135,6 +155,21 @@ const NAMED_THREADS: readonly StaticThread[] = [
     id: "task-2",
     label: "Task 2 · Review onboarding accessibility",
     recipient: "task 2",
+  },
+  {
+    id: "b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914",
+    label: "Autosave in the editor",
+    recipient: "b71e04d8",
+  },
+  {
+    id: "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+    label: "How drafts should save",
+    recipient: "3f9c2a71",
+  },
+  {
+    id: "task-4",
+    label: "Task 4 · Add keyboard shortcuts",
+    recipient: "task 4",
   },
   { id: "sub-a11y", label: "Accessibility review", subAgentOf: "Task 1" },
 ];

@@ -3,3 +3,5 @@
 
 export type { DemoSceneOption, SceneSwitcherProps } from "./SceneSwitcher";
 export { SceneSwitcher } from "./SceneSwitcher";
+export type { DragPoint, ThreadDragGhostProps } from "./ThreadDragGhost";
+export { ThreadDragGhost } from "./ThreadDragGhost";

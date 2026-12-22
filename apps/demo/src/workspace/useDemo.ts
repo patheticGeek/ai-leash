@@ -2,6 +2,7 @@
 // the visitor has changed on top of it, and what they can do.
 
 import type { DemoStep, DemoThreadState } from "@ai-leash/core/demo";
+import type { ReviewComment } from "@ai-leash/core/workspace";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Director, DirectorState } from "../playback/director";
@@ -25,6 +26,8 @@ export interface VisitorChanges {
   isPaletteOpen: boolean | null;
   // Unsent text, by thread.
   drafts: Readonly<Record<string, string>>;
+  // Review comments they left in the Diff tab, by thread.
+  comments: Readonly<Record<string, readonly ReviewComment[]>>;
   isRateLimitHidden: boolean;
   boardMoves: readonly BoardMove[];
 }
@@ -35,6 +38,7 @@ const NO_CHANGES: VisitorChanges = {
   subAgentId: null,
   isPaletteOpen: null,
   drafts: {},
+  comments: {},
   isRateLimitHidden: false,
   boardMoves: [],
 };
@@ -102,7 +106,7 @@ export function useDemo(director: Director): Demo {
   );
 
   const { scene, shown } = state;
-  const threadId = visitor.threadId ?? scene.thread.id;
+  const threadId = visitor.threadId ?? shown.openThread ?? scene.thread.id;
   return {
     ...state,
     visitor,

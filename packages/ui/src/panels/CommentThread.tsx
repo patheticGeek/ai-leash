@@ -29,7 +29,9 @@ function CommentForm({
   onSave: (body: string) => void;
   onCancel: () => void;
 }) {
-  const [body, setBody] = useState(initial);
+  // What it starts with, until it's typed in.
+  const [edited, setBody] = useState<string | null>(null);
+  const body = edited ?? initial;
   const canSave = body.trim().length > 0;
 
   function onKeyDown(e: KeyboardEvent) {
@@ -77,6 +79,7 @@ export function CommentThread({
   startLine,
   endLine,
   body,
+  draft = "",
   isOutdated = false,
   isRemoved = false,
   onSave,
@@ -89,6 +92,8 @@ export function CommentThread({
   endLine: number;
   // Undefined: a new comment being written.
   body?: string;
+  // What a new comment's box holds until someone types in it.
+  draft?: string;
   isOutdated?: boolean;
   // On lines the change removed (the Diff tab), numbered as they were.
   isRemoved?: boolean;
@@ -137,7 +142,7 @@ export function CommentThread({
         </HStack>
         {isEditing ? (
           <CommentForm
-            initial={body ?? ""}
+            initial={body ?? draft}
             saveKeys={saveKeys}
             saveLabel={body === undefined ? "Comment" : "Save"}
             onSave={(next) => {

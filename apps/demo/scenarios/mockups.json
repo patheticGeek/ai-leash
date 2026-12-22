@@ -1,0 +1,501 @@
+{
+  "version": 1,
+  "title": "Mockups",
+  "scenes": [
+    {
+      "id": "mockups",
+      "title": "Mockups",
+      "thread": {
+        "id": "e05d83b6-27f1-4a9c-8b40-d91c3f6a2e75",
+        "title": "Design the empty Projects page",
+        "project": "studio",
+        "agent": "Claude Code",
+        "model": "Claude Code"
+      },
+      "duration": 24000,
+      "steps": [
+        {
+          "at": 500,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "The Projects page is blank until you make one. Mock up two directions for it.",
+            "cps": 45
+          }
+        },
+        {
+          "at": 2700,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 3400,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Two directions, both "
+          }
+        },
+        {
+          "at": 3480,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "live. Try the "
+          }
+        },
+        {
+          "at": 3560,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "buttons.\n\n**Clean desk**: "
+          }
+        },
+        {
+          "at": 3640,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "calm, with one "
+          }
+        },
+        {
+          "at": 3720,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "thing to do.\n\n"
+          }
+        },
+        {
+          "at": 4200,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "```html\n<!doctype html>\n<html lang=\"en\">\n<style>\n"
+          }
+        },
+        {
+          "at": 4270,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  * { box-sizing: border-box; margin: 0; }\n  body { display: flex; align-items: center; justify-content: center; gap: 52px; height: 160px;\n    background: radial-gradient(circle at 26% 45%, #fffdf8, #f3ede1 70%); color: #2b2622;\n    font: 14px/1.5 system-ui, sans-serif; }\n"
+          }
+        },
+        {
+          "at": 4340,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  .sheets { position: relative; width: 88px; height: 106px; }\n  .sheets i { position: absolute; inset: 0; border: 1px solid #e2d8c6; border-radius: 8px; background: #fff;\n    box-shadow: 0 8px 20px -10px #6b523380; transform-origin: 50% 110%; transition: transform .45s cubic-bezier(.2, 1.4, .4, 1); }\n  .sheets i:nth-child(1) { transform: rotate(-7deg); background: #f3c9b5; }\n"
+          }
+        },
+        {
+          "at": 4410,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  .sheets i:nth-child(2) { transform: rotate(5deg); background: #f7e3b0; }\n  .sheets i:nth-child(3) { display: grid; place-items: center; font: 30px/1 Georgia, serif; color: #d4512f; }\n  body:has(button:hover, button:focus-visible) i:nth-child(1), .made i:nth-child(1) { transform: rotate(-17deg) translateX(-8px); }\n  body:has(button:hover, button:focus-visible) i:nth-child(2), .made i:nth-child(2) { transform: rotate(15deg) translateX(8px); }\n"
+          }
+        },
+        {
+          "at": 4480,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  h1 { font: 500 25px/1.2 Georgia, serif; letter-spacing: -.01em; }\n  p { margin: 4px 0 12px; color: #75695c; }\n  button { border: 0; border-radius: 99px; padding: 9px 18px; background: #2b2622; color: #fffaf0;\n    font: 600 13px system-ui, sans-serif; cursor: pointer; transition: background .2s; }\n"
+          }
+        },
+        {
+          "at": 4550,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  button:hover { background: #d4512f; }\n  button:focus-visible { outline: 2px solid #d4512f; outline-offset: 3px; }\n  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }\n</style>\n"
+          }
+        },
+        {
+          "at": 4620,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "<body>\n  <div class=\"sheets\" aria-hidden=\"true\"><i></i><i></i><i id=\"mark\">+</i></div>\n  <main aria-live=\"polite\">\n    <h1 id=\"title\">A clean desk</h1>\n"
+          }
+        },
+        {
+          "at": 4690,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "    <p id=\"text\">Your projects will gather here.</p>\n    <button id=\"go\">New project</button>\n  </main>\n  <script>\n"
+          }
+        },
+        {
+          "at": 4760,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "    const say = (id, text) => (document.getElementById(id).textContent = text);\n    let made = false;\n    document.getElementById(\"go\").onclick = () => {\n      made = !made;\n"
+          }
+        },
+        {
+          "at": 4830,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "      document.body.classList.toggle(\"made\", made);\n      say(\"mark\", made ? \"✓\" : \"+\");\n      say(\"title\", made ? \"Untitled is ready\" : \"A clean desk\");\n      say(\"text\", made ? \"Name it whenever you like.\" : \"Your projects will gather here.\");\n"
+          }
+        },
+        {
+          "at": 4900,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "      say(\"go\", made ? \"Undo\" : \"New project\");\n    };\n  </script>\n</body>\n"
+          }
+        },
+        {
+          "at": 4970,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "</html>\n```\n\n"
+          }
+        },
+        {
+          "at": 6200,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**Starters**: pick a shape and go.\n\n"
+          }
+        },
+        {
+          "at": 6400,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "```html\n<!doctype html>\n<html lang=\"en\">\n<style>\n"
+          }
+        },
+        {
+          "at": 6470,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  * { box-sizing: border-box; margin: 0; }\n  body { height: 180px; padding: 14px 20px; background: #10211d; color: #eef5ef; font: 13px/1.4 system-ui, sans-serif; }\n  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }\n  h1 { font-size: 19px; font-weight: 650; letter-spacing: -.02em; }\n"
+          }
+        },
+        {
+          "at": 6540,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  button { border: 0; border-radius: 8px; padding: 8px 14px; background: #c9f26b; color: #14210a;\n    font: 650 13px system-ui, sans-serif; cursor: pointer; }\n  button:hover { background: #dbff85; }\n  fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; border: 0; padding: 0; }\n"
+          }
+        },
+        {
+          "at": 6610,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  label { padding: 8px 8px 7px; border-radius: 12px; background: #1a302b; cursor: pointer; transition: translate .2s, box-shadow .2s; }\n  label:hover { translate: 0 -3px; }\n  label:has(:checked) { box-shadow: 0 0 0 2px #c9f26b; }\n  label:has(:focus-visible) { box-shadow: 0 0 0 2px #10211d, 0 0 0 4px #fff; }\n"
+          }
+        },
+        {
+          "at": 6680,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  input { position: absolute; opacity: 0; }\n  .art { display: grid; gap: 5px; height: 64px; margin-bottom: 7px; padding: 10px; border-radius: 7px; }\n  .art b { border-radius: 3px; background: var(--ink); }\n  .site { --ink: #23312f; background: #ffb59e; grid-template: 1fr 9px 14px / 3fr 2fr; }\n"
+          }
+        },
+        {
+          "at": 6750,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  .site b:first-child { grid-row: 1 / 4; grid-column: 2; background: #fff3ec; border-radius: 6px; }\n  .site b:nth-child(2) { grid-column: 1; grid-row: 1; } .site b:nth-child(3) { width: 80%; opacity: .45; } .site b:nth-child(4) { width: 45%; }\n  .dash { --ink: #14594b; background: #a5e3cf; grid-template-columns: repeat(5, 1fr); align-items: end; }\n  .dash b { height: var(--h); transition: height .3s; } label:hover .dash b { height: calc(110% - var(--h)); }\n"
+          }
+        },
+        {
+          "at": 6820,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  .blog { --ink: #5c4413; background: #ffe08c; grid-template: 1fr 5px 5px 5px / 1fr; }\n  .blog b:nth-child(n + 2) { opacity: .5; } .blog b:last-child { width: 60%; }\n  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }\n</style>\n"
+          }
+        },
+        {
+          "at": 6890,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "<body>\n  <header><h1>What are you making?</h1><button id=\"go\">Start a dashboard</button></header>\n  <fieldset aria-label=\"Starters\">\n    <label><input type=\"radio\" name=\"s\" value=\"a website\"><div class=\"art site\"><b></b><b></b><b></b><b></b></div>Website</label>\n"
+          }
+        },
+        {
+          "at": 6960,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "    <label><input type=\"radio\" name=\"s\" value=\"a dashboard\" checked><div class=\"art dash\"><b style=\"--h:35%\"></b><b style=\"--h:60%\"></b><b style=\"--h:45%\"></b><b style=\"--h:80%\"></b><b style=\"--h:100%\"></b></div>Dashboard</label>\n    <label><input type=\"radio\" name=\"s\" value=\"a journal\"><div class=\"art blog\"><b></b><b></b><b></b><b></b></div>Journal</label>\n  </fieldset>\n  <script>\n"
+          }
+        },
+        {
+          "at": 7030,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "    const go = document.getElementById(\"go\");\n    let pick = \"a dashboard\";\n    document.onchange = (e) => { pick = e.target.value; go.textContent = \"Start \" + pick; };\n    go.onclick = () => { go.textContent = \"Opening \" + pick + \"…\"; setTimeout(() => (go.textContent = \"Start \" + pick), 1200); };\n"
+          }
+        },
+        {
+          "at": 7100,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "  </script>\n</body>\n</html>\n```\n"
+          }
+        },
+        {
+          "at": 7170,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "\n"
+          }
+        },
+        {
+          "at": 8300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "```ui\n{\"type\": \"choices\", \"options\": [{\"label\": \"Build Clean desk\", \"message\": \"Build Clean desk.\"}, {\"label\": \"Build Starters\", \"message\": \"Build Starters.\"}]}\n```"
+          }
+        },
+        {
+          "at": 8400,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 14200,
+              "completionTokens": 2380,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 8500,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 14500,
+          "kind": "user",
+          "action": {
+            "type": "pick_choice",
+            "message": "Build Starters."
+          }
+        },
+        {
+          "at": 15300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Starters it is. "
+          }
+        },
+        {
+          "at": 15380,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll make it "
+          }
+        },
+        {
+          "at": 15460,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "a component and "
+          }
+        },
+        {
+          "at": 15540,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "show it when "
+          }
+        },
+        {
+          "at": 15620,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "there are no "
+          }
+        },
+        {
+          "at": 15700,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "projects."
+          }
+        },
+        {
+          "at": 16300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c1",
+              "name": "Write src/projects/EmptyProjects.tsx",
+              "arguments": {
+                "file_path": "src/projects/EmptyProjects.tsx",
+                "content": "import { useState } from \"react\";\nimport { STARTERS } from \"./starters\";\n\nexport function EmptyProjects({ onStart }: EmptyProjectsProps) {\n  const [starter, setStarter] = useState(STARTERS[1]);\n\n  return (\n    <section className=\"starters\">\n      <header>\n        <h2>What are you making?</h2>\n        <button onClick={() => onStart(starter)}>{starter.action}</button>\n      </header>\n      <StarterPicker value={starter} onChange={setStarter} />\n    </section>\n  );\n}\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 17300,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c1",
+              "result": "Created src/projects/EmptyProjects.tsx"
+            }
+          }
+        },
+        {
+          "at": 17600,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c2",
+              "name": "Edit src/projects/Projects.tsx",
+              "arguments": {
+                "file_path": "src/projects/Projects.tsx",
+                "old_string": "  return <ProjectGrid projects={projects} />;",
+                "new_string": "  if (projects.length === 0) return <EmptyProjects onStart={create} />;\n  return <ProjectGrid projects={projects} />;"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 18400,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c2",
+              "result": "Edited src/projects/Projects.tsx"
+            }
+          }
+        },
+        {
+          "at": 18700,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 17100,
+              "completionTokens": 2790,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 18800,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The Projects page "
+          }
+        },
+        {
+          "at": 18880,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "now opens on "
+          }
+        },
+        {
+          "at": 18960,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**Starters** until there's "
+          }
+        },
+        {
+          "at": 19040,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "a project. It "
+          }
+        },
+        {
+          "at": 19120,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "works from the "
+          }
+        },
+        {
+          "at": 19200,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "keyboard, too: arrows "
+          }
+        },
+        {
+          "at": 19280,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "pick a starter, "
+          }
+        },
+        {
+          "at": 19360,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Enter begins."
+          }
+        },
+        {
+          "at": 19900,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        }
+      ]
+    }
+  ]
+}

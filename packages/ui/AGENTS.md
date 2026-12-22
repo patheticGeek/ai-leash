@@ -75,7 +75,8 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   end, the window controls), panes (widths and
                   useNavPanelCollapse), and UiRoot, what an app renders
                   inside: host, ErrorBoundary, theme, toasts' layer
-src/demo/         SceneSwitcher, the web demo's own chrome (`apps/demo`)
+src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher, and
+                  ThreadDragGhost, a scripted drag of a nav panel row
 src/styles/       the page CSS: page.css (Astryx's layers and CSS, the
                   fonts, the font bridge, the diff rule) and app.css (that
                   plus an app window's page), which is `./app.css`

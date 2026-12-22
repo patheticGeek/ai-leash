@@ -26,6 +26,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { diffOf } from "./diff";
 import { ACTIONS, checkoutOf, threadById } from "./project";
+import { reviewOf } from "./review";
 import { ThreadView } from "./ThreadView";
 import type { Demo } from "./useDemo";
 
@@ -215,16 +216,19 @@ function SubAgents({
 
 function Diff({ demo }: { demo: Demo }) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
-  const { path } = checkoutOf(demo.thread.meta.id);
+  const { thread } = demo;
+  const { path } = checkoutOf(thread.meta.id);
   return (
     <DiffPanel
       checkoutPath={path}
       source={source}
       onSourceChange={setSource}
-      diff={diffOf(demo.thread.state.entries, path)}
+      diff={diffOf(thread.state.entries, path)}
       onRetry={nothing}
       canOpenFile={() => false}
       onOpenFile={nothing}
+      review={reviewOf(demo, thread)}
+      shownPath={thread.diffPath && `${path}/${thread.diffPath}`}
     />
   );
 }

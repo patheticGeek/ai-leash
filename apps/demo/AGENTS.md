@@ -14,10 +14,11 @@ written by hand around a made-up project, `studio` in `/home/you/studio`.
 anything that looks like an email address.
 
 **It never pretends to run an agent.** What the script did, a visitor may
-also do (allow the command, open the side thread, arm auto-resume): that jumps
-to the step. Anything else that needs a backend shows a toast saying what
-the app would do. Local things just work (drafts, tabs, menus, moving
-cards, the palette, resizing).
+also do (allow the command, send the review, start the task, mention the
+thread, pick a choice, open the side thread, arm auto-resume): that jumps to
+the step. Anything else that needs a backend shows a toast saying what the app
+would do. Local things just work (drafts, tabs, menus, moving cards, the
+palette, resizing, the previews).
 
 ```bash
 pnpm --filter @ai-leash/demo dev             # http://localhost:1430
@@ -43,7 +44,8 @@ src/workspace/        a scene's state as the views' props: Workspace (the
                       layout), ThreadView, NavPane, BoardPane, SidePane,
                       Palette, Running; useDemo (what the visitor changed and
                       can do); project (threads, epics, Actions, models);
-                      files + diff (the Diff tab); sceneData
+                      files + diff + review (the Diff tab and its comments);
+                      quota + Usage (the nav panel's usage cards); sceneData
 ```
 
 There is no markup here: Biome holds `src/` to the "No markup in apps" rule
@@ -88,18 +90,36 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
 - An `edit_file`'s `old_string` must be in `workspace/files.ts` as the
   earlier edits left it, and a new thread, epic or worktree goes into
   `workspace/project.ts`.
-- The board opens at its first column and scrolls to Review shortly before
-  the first `move_card` (`BoardPane.tsx`). At 1440px, the width the website
-  frames, check that no column is cut off at the left.
+- A thread a scene starts (`start_task`) goes into `STARTED_THREADS`: the
+  nav panel lists it once it has a message.
+- `write_comment`'s lines are the file's as the thread's edits have left it by
+  then, and must be in its diff. The test checks. `endLine` makes it a range,
+  as dragging the + does.
+- The usage cards are made up (`quota.ts`), but a scene with a `rate_limit`
+  starts near its 5-hour limit and reaches it at that step.
+- The board opens at its first column and scrolls to the column a card goes to
+  shortly before each `start_task` or `move_card` (`BoardPane.tsx`). At
+  1440px, the width the website frames, check that no column is cut off at
+  the left.
 - `resetAt` is absolute. Count it from `EPOCH`, well past the scene's end.
 - A sub-agent is `sub_agent_start`, its own events with `thread` set to its
   id, and a `sub_agent_result` call in the parent, which is when it's done.
+- A thread that another mentions (`mention_thread`) is one of the scene's
+  `sideThreads`, its id starts with eight hex digits (its handle), and it's in
+  `THREADS` and `NAMED_THREADS` in `workspace/project.ts`. The drag needs its
+  nav panel row on screen (`DragGhost.tsx`). `open_thread` shows it in the
+  centre.
+- A mockup is a whole page in a closed ```` ```html ```` block, rendered live by the
+  app's own sandboxed preview: no network, a fixed `height` on `body`, and it
+  keeps to `prefers-reduced-motion`. Two of up to 180px fit at 1440 × 810.
+  `pick_choice` names the `message` of an option in the reply's `choices`.
 - Text copies the app's own wording. Stream it a few words per `chunk`.
 
 ## URL options
 
-- `?scene=<id>`: only this scene, again and again. Ids: `agent`, `board`,
-  `side-thread`, `palette`, `auto-resume`. An unknown one starts the tour.
+- `?scene=<id>`: only this scene, again and again. Ids: `agent`,
+  `review`, `board`, `connected-threads`, `mockups`, `side-thread`,
+  `auto-resume`, `palette`. An unknown one starts the tour.
 - `?embed=1`: no scene switcher, for a page with its own.
 
 ## The postMessage API
