@@ -1,4 +1,5 @@
 import type { Preferences } from "@ai-leash/core/types";
+import { isUsable } from "@ai-leash/core/workspace";
 import {
   EffortPickerPopover,
   ModelPickerPopover,
@@ -13,7 +14,6 @@ import {
 } from "@ai-leash/ui/settings";
 import { useState } from "react";
 import {
-  isUsable,
   useBackendModels,
   useBackends,
   useDefaultBackendId,

@@ -4,6 +4,7 @@ import type {
   AcpModeOptions,
   BackendConfig,
 } from "@ai-leash/core/types";
+import { isUsable } from "@ai-leash/core/workspace";
 import type { PickerOption } from "@ai-leash/ui/composer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -13,7 +14,6 @@ import {
 import {
   BACKEND_CAPABILITIES,
   getRegistry,
-  isUsable,
   defaultBackendId as resolveDefaultBackendId,
   unreachableMessage,
   useBackendHealth,

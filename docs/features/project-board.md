@@ -482,29 +482,39 @@ primary tab's, since every board shares the tab id.
 
 The task window is one design in three states — new, not started,
 started — built from the Astryx `DialogFormDialog` block with the
-`work-item-detail` template's content inside (`taskModal.tsx`): a
+`work-item-detail` template's content inside (`taskModal.tsx` in
+`packages/ui/src/board/`, where all the board's dialogs are): a
 1120-wide `Dialog` (default `purpose`, `maxHeight` 85dvh) holding a
 `Layout` with `DialogHeader`, `LayoutContent`, a 320px `LayoutPanel`
 rail with a divider, and `LayoutFooter`. The field row is label-less
 `Selector`s (status with its column's `StatusDot`, the priority `Badge`,
 size, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
 state; `TaskDetailsDialog.tsx` the other two, saving each change with
-`update_task`. Its "Its thread" card reads the thread's live state from
+`update_task`. Each view takes data and callbacks; the file of the same
+name in the desktop app's `features/board/` is the container that calls
+the backend. Its "Its thread" card reads the thread's live state from
 `useGenerating`, stops it with `cancel_prompt`, and shows the last
 assistant message from `load_thread_history` (its own
 `qk.taskLastReply` query, refetched when a turn ends).
 
-`AgentFields.tsx` renders start-time agent pickers as a `MetadataList` of
-label-less ghost `Selector`s. In the task window, its model, effort and
+`AgentFields.tsx` renders start-time agent pickers (`StartAgentFields`) as
+a `MetadataList` of label-less ghost `Selector`s. In the task window
+(`TaskAgentFields`), its model, effort and
 permission overrides are the composer's three pickers in the same
-`MetadataList` rows as the read-only `AgentSummary` and the Checkout:
+`MetadataList` rows as the read-only `TaskAgentSummary` and the Checkout:
 each at its content width, pulled back by the ghost button's padding so
 its icon lines up with the other rows' values, in a shrinkable grid track
 so a long model name truncates; **Settings default** uses the task-thread
-values from Settings. `AgentSummary` is the read-only
+values from Settings. `TaskAgentSummary` is the read-only
 version a started task shows. Board settings only cover parallel tasks
-in a shared checkout. The finish confirm (`useFinishTask.tsx`) and the
+in a shared checkout. The finish confirm (`FinishTaskDialog`, driven by
+`useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.
+
+The Epics dialog's list is one tab stop (`useRowList` + `RowFrame`): Enter
+on a row edits its title (Enter saves, Escape puts it back), and Shift+F10
+opens its menu, which has Rename, Colour, Archive and Delete epic. The
+colour picker and the buttons on the row are for the mouse.
 
 The task window, start dialog, board settings and epics dialog close on
 a backdrop click through `useDiscardGuard` (`@ai-leash/ui/primitives`), which asks

@@ -41,10 +41,11 @@ pnpm exec astryx experimental theme editor set ai-leash <thing> <value> [--on <p
 pnpm exec astryx experimental theme editor show ai-leash --png   # then open the PNGs
 ```
 
-A change here reaches the app without re-adding it: `apps/desktop`'s
+A change here reaches the apps without re-adding it: `packages/ui`'s
 generated `src/astryx-themes.ts` imports the built theme from this package
 (`pnpm exec astryx theme add ai-leash --package @ai-leash/theme`, run in
-`apps/desktop`, writes it; re-running it reports `changed: false`).
+`packages/ui`, writes it; re-running it reports `changed: false`), and
+every app gets it from ui's `UiRoot`.
 
 Theme pictures (`editor show ai-leash --png`) need a browser: a system
 Chrome/Chromium, or Playwright (`pnpm add -D playwright && pnpm exec

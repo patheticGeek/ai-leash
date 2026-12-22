@@ -42,7 +42,3 @@ function createClock(periodMs: number) {
 // (the nav panel's reply ages), shown in whole minutes, so a per-second timer
 // would only re-render for nothing.
 export const useMinuteClock: () => number = createClock(60_000);
-
-// The current time in ms, updated once a second: for running timers (a
-// board card's or a nav panel row's elapsed time), all on the same tick.
-export const useSecondClock: () => number = createClock(1000);

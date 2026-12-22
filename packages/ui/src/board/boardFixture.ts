@@ -1,7 +1,14 @@
 // A board for the stories and tests: two epics, ragged columns, a task with
 // a working thread, one with an idle one, and older done tasks not loaded.
 
-import type { Board, Epic, Task, TaskStatus } from "@ai-leash/core/types";
+import type {
+  Board,
+  Epic,
+  Task,
+  TaskStatus,
+  ThreadSummary,
+} from "@ai-leash/core/types";
+import type { TaskThread } from "./TaskDetailsDialog";
 
 const NOW = 1_766_000_000;
 
@@ -91,3 +98,32 @@ export const BOARD: Board = {
   doneCount: 14,
   parallelMainCheckoutTasks: false,
 };
+
+// A started task's thread, mid-turn.
+export const THREAD = {
+  lastReply: {
+    content: "The board views are in `packages/ui`; the stories are next.",
+    createdAt: NOW,
+  },
+  agent: {
+    agent: "Claude Code",
+    model: "Opus",
+    effort: null,
+    permission: "Auto-review",
+  },
+} satisfies Partial<TaskThread>;
+
+export function threadOf(task: Task): TaskThread {
+  return {
+    ...THREAD,
+    summary: {
+      id: task.threadId,
+      title: task.title,
+      worktreePath: `/home/me/.worktrees/task-${task.number}`,
+      updatedAt: NOW,
+    } as ThreadSummary,
+    isWorking: true,
+    startedAtMs: Date.now() - 192_000,
+    branch: `task/${task.number}-board`,
+  };
+}

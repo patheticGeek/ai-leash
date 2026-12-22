@@ -1,5 +1,12 @@
 import type { BgTerminalSummary } from "@ai-leash/core/types";
 import {
+  groupRunning,
+  type RunningGroup,
+  type RunningNode,
+  runningSummary,
+} from "@ai-leash/core/workspace";
+import { RunningTree } from "@ai-leash/ui/panels";
+import {
   RunningBanner as RunningBannerView,
   useHostClock,
 } from "@ai-leash/ui/thread";
@@ -7,13 +14,6 @@ import { bgTerminalName, useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
 import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/store";
-import RunningTree from "../../running/RunningTree";
-import {
-  groupRunning,
-  type RunningGroup,
-  type RunningNode,
-  runningSummary,
-} from "../../running/runningItems";
 
 // What runs under this thread, in the banner above the composer
 // (`RunningBanner` in `@ai-leash/ui/thread`): "2 sub-agents and 1 background

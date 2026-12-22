@@ -1,6 +1,7 @@
+import { isUsable } from "@ai-leash/core/workspace";
 import { OnboardingDialog as OnboardingDialogView } from "@ai-leash/ui/settings";
 import { useState } from "react";
-import { isUsable, useBackends } from "@/data/backends";
+import { useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
 import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import { useAppStore } from "@/store";

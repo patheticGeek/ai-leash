@@ -1,6 +1,7 @@
 import type { BackendConfig } from "@ai-leash/core/types";
+import { isUsable } from "@ai-leash/core/workspace";
 import { describe, expect, it } from "vitest";
-import { builtinAgent, defaultBackendId, isUsable } from "./backends";
+import { builtinAgent, defaultBackendId } from "./backends";
 
 const acp = (id: string, extra: Partial<BackendConfig> = {}): BackendConfig =>
   ({

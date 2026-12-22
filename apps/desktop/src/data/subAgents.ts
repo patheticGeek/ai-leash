@@ -6,8 +6,6 @@ import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-export type { SubAgentJob };
-
 function toJob(r: SubAgentSummary): SubAgentJob {
   return {
     subThreadId: r.id,

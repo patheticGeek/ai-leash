@@ -762,7 +762,7 @@ The shortcuts live in one place, `apps/desktop/src/lib/shortcuts.ts`: each has a
 label and its keys in the format Astryx's `Kbd` takes (`mod+k`, where `mod`
 is Command on macOS and Ctrl elsewhere). The same string draws the key
 badges in the palette, the nav panel and the message box (through `kbdKeys`),
-the text in tooltips (`formatShortcut`, `withShortcut`) and the matching.
+the text in tooltips (`formatShortcut`) and the matching.
 Keys are shown as symbols on every platform: ⌘ on macOS and ⌃ for Ctrl on
 Linux and Windows, ⇧ for Shift, ⌥ for Option on macOS (Alt stays a word
 elsewhere), ↵ for Enter. `kbdKeys` turns a registry string into what Astryx's
@@ -946,8 +946,9 @@ changes?** (**Discard** / **Keep editing**) first; with nothing unsaved it
 just closes. Its own **Cancel** and close (×) buttons close it straight
 away. The shared piece is `useDiscardGuard` (`@ai-leash/ui/primitives`):
 the dialog keeps Astryx's default `purpose`, passes the hook's
-`onOpenChange` to its `Dialog` and renders the hook's `AlertDialog` next
-to it. Confirmations (Astryx `AlertDialog`: remove project, delete task,
+`onOpenChange` to its `Dialog` and renders the hook's `AlertDialog` just
+before it, so that after **Discard** focus goes back to what opened the
+dialog. Confirmations (Astryx `AlertDialog`: remove project, delete task,
 finish task, discard changes) are the exception: Astryx fixes them to
 close only from their buttons or Escape, not from a click outside.
 

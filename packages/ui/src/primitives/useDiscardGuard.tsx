@@ -1,8 +1,9 @@
 // Backdrop-click / Escape dismissal for a dialog that can hold unsaved
 // edits. Pass the hook's `onOpenChange` to the Astryx `Dialog` (default
-// `purpose`, so both dismiss it) and render its `confirm` next to it: with
-// nothing unsaved the dialog just closes; otherwise an AlertDialog asks
-// "Discard changes?" first. The dialog's own Cancel / close buttons are an
+// `purpose`, so both dismiss it) and render its `confirm` just before it (when
+// Discard closes both, the question's focus return then runs first, and the
+// dialog's own reaches what opened it): with nothing unsaved the dialog just
+// closes; otherwise an AlertDialog asks "Discard changes?" first. The dialog's own Cancel / close buttons are an
 // explicit choice and should call `close` directly.
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { useEffect, useState } from "react";

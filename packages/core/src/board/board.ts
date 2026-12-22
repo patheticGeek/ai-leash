@@ -2,7 +2,9 @@
 // priorities, a column's tasks in order, and where a moved task lands.
 
 import type {
+  AgentDefaults,
   Task,
+  TaskAgentSettings,
   TaskPriority,
   TaskSize,
   TaskStatus,
@@ -40,6 +42,26 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 };
 
 export const TASK_SIZES: TaskSize[] = ["xs", "s", "m", "l", "xl"];
+
+// The effort level a task of this size starts with on the native
+// agent — same mapping as Rust's `board::lifecycle::effort_for_size`.
+export function effortForSize(size: TaskSize | null): string | null {
+  if (size === "xs" || size === "s") return "low";
+  if (size === "m") return "medium";
+  if (size === "l" || size === "xl") return "high";
+  return null;
+}
+
+// What a task's saved settings start its thread with; unset parts are null.
+export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
+  return {
+    backendId: task.modelBackendId ?? null,
+    model: task.model ?? null,
+    effort: task.effort ?? null,
+    agentMode: task.agentMode ?? null,
+    permissionMode: task.permissionMode ?? null,
+  };
+}
 
 // The tasks in one column, in display order.
 export function columnTasks(tasks: Task[], status: TaskStatus): Task[] {

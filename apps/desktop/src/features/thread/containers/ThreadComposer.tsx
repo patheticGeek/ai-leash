@@ -5,6 +5,14 @@ import {
   rememberMention,
 } from "@ai-leash/core/text";
 import type { Attachment } from "@ai-leash/core/types";
+import {
+  type AnchoredComment,
+  anchorComment,
+  formatReview,
+  linesOf,
+  relativePath,
+  reviewMentions,
+} from "@ai-leash/core/workspace";
 import { ComposerView, PERMISSION_LEVEL_OPTIONS } from "@ai-leash/ui/composer";
 import {
   type RateLimit,
@@ -23,14 +31,6 @@ import {
   useAppStore,
 } from "../../../store";
 import ReviewDrawer from "../../review/ReviewDrawer";
-import {
-  type AnchoredComment,
-  anchorComment,
-  formatReview,
-  linesOf,
-  relativePath,
-  reviewMentions,
-} from "../../review/reviewComments";
 import { useAttachments } from "../hooks/useAttachments";
 import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../hooks/useMentionPicker";

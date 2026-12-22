@@ -1,5 +1,5 @@
+import { TOP_BAR_HEIGHT } from "@ai-leash/ui/shell";
 import { useCallback, useState } from "react";
-import { TOP_BAR_HEIGHT } from "../../app/TopBar";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 
 const DEFAULT_WIDTH = 420;

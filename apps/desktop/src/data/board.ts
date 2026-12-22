@@ -1,46 +1,10 @@
-import {
-  columnTasks,
-  PRIORITY_LABELS,
-  placeTask,
-  STATUS_LABELS,
-  TASK_PRIORITIES,
-  TASK_SIZES,
-  TASK_STATUSES,
-} from "@ai-leash/core/board";
-import type {
-  Board,
-  BoardSummary,
-  Task,
-  TaskPriority,
-  TaskSize,
-  TaskStatus,
-} from "@ai-leash/core/types";
+import { placeTask } from "@ai-leash/core/board";
+import type { Board, BoardSummary, TaskStatus } from "@ai-leash/core/types";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
-
-export type { Board, BoardSummary, Task, TaskPriority, TaskSize, TaskStatus };
-
-// The board's own logic is @ai-leash/core's; re-exported beside its queries.
-export {
-  columnTasks,
-  PRIORITY_LABELS,
-  STATUS_LABELS,
-  TASK_PRIORITIES,
-  TASK_SIZES,
-  TASK_STATUSES,
-};
-
-// The effort level a task of this size starts with on the native
-// agent — same mapping as Rust's `board::lifecycle::effort_for_size`.
-export function effortForSize(size: TaskSize | null): string | null {
-  if (size === "xs" || size === "s") return "low";
-  if (size === "m") return "medium";
-  if (size === "l" || size === "xl") return "high";
-  return null;
-}
 
 // One project's board. `includeOlderDone` pulls in Done tasks older than the
 // last 30 days too. Kept live by `useBoardListener`; the previous variant

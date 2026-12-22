@@ -6,15 +6,21 @@
 // 1120 wide (the settings-dialog template's size). A backdrop click or
 // Escape closes it, asking "Discard changes?" first while `isDirty`
 // (`useDiscardGuard`); the header's close button closes it outright.
+
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TASK_PRIORITIES,
+  TASK_SIZES,
+  TASK_STATUSES,
+} from "@ai-leash/core/board";
+import { folderName } from "@ai-leash/core/text";
 import type {
   Epic,
   TaskPriority,
   TaskSize,
   TaskStatus,
-  ThreadSummary,
 } from "@ai-leash/core/types";
-import { EpicToken, PriorityBadge, STATUS_DOT } from "@ai-leash/ui/board";
-import { useCopyToClipboard } from "@ai-leash/ui/primitives";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -35,16 +41,10 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, Flag, Layers, Scale } from "lucide-react";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
-import {
-  PRIORITY_LABELS,
-  STATUS_LABELS,
-  TASK_PRIORITIES,
-  TASK_SIZES,
-  TASK_STATUSES,
-} from "../../data/board";
-import { useDiscardGuard } from "../../hooks/useDiscardGuard";
-import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
-import { projectName } from "./projectName";
+import { useCopyToClipboard } from "../primitives/useCopyToClipboard";
+import { useDiscardGuard } from "../primitives/useDiscardGuard";
+import { EpicToken, PriorityBadge } from "./TaskMeta";
+import { STATUS_DOT } from "./taskColors";
 
 const MODAL_WIDTH = 1120;
 const RAIL_WIDTH = 320;
@@ -109,6 +109,7 @@ export function TaskModalFrame({
   );
   return (
     <>
+      {guard.confirm}
       <Dialog
         isOpen={isOpen}
         onOpenChange={guard.onOpenChange}
@@ -136,7 +137,6 @@ export function TaskModalFrame({
           layout
         )}
       </Dialog>
-      {guard.confirm}
     </>
   );
 }
@@ -300,55 +300,53 @@ function Copyable({ text, children }: { text: string; children: ReactNode }) {
   );
 }
 
-function LiveBranch({ path }: { path: string }) {
-  const branch = useCurrentGitBranch(path);
-  if (!branch) return <Text color="secondary">Detached</Text>;
-  return (
-    <Copyable text={branch}>
-      <Text>{branch}</Text>
-    </Copyable>
-  );
+// Where a started task's thread runs.
+export interface TaskCheckout {
+  // Null: the project's own checkout, `projectRoot`.
+  worktreePath: string | null;
+  projectRoot: string;
+  // What's checked out there now; null when no branch is.
+  branch: string | null;
 }
 
 // The rail's Checkout group: where the task's thread runs. Before it starts
-// that's still to come; after, the worktree (or the project's checkout)
-// and what it has checked out, read live.
+// (`checkout` null) that's still to come; after, the worktree (or the
+// project's checkout) and its branch.
 export function CheckoutSection({
-  thread,
-  isStarted,
-  projectRoot,
-  sharedCheckout,
+  checkout,
+  isShared,
 }: {
-  thread: ThreadSummary | undefined;
-  isStarted: boolean;
-  projectRoot: string;
-  sharedCheckout: boolean;
+  checkout: TaskCheckout | null;
+  // The project isn't a git repository: its tasks share its one checkout.
+  isShared: boolean;
 }) {
-  const worktree = thread?.worktreePath ?? null;
+  const worktree = checkout?.worktreePath ?? null;
   return (
     <ModalSection title="Checkout">
       <MetadataList>
         <MetadataListItem label="Worktree">
-          {isStarted ? (
-            <Copyable text={worktree ?? projectRoot}>
+          {checkout ? (
+            <Copyable text={worktree ?? checkout.projectRoot}>
               <Text>
-                {worktree ? projectName(worktree) : "Project checkout"}
+                {worktree ? folderName(worktree) : "Project checkout"}
               </Text>
             </Copyable>
           ) : (
             <Text color="secondary">
-              {sharedCheckout
-                ? "None — shares the project's"
-                : "Created on start"}
+              {isShared ? "None — shares the project's" : "Created on start"}
             </Text>
           )}
         </MetadataListItem>
-        {!sharedCheckout && (
+        {!isShared && (
           <MetadataListItem label="Branch">
-            {isStarted ? (
-              <LiveBranch path={worktree ?? projectRoot} />
-            ) : (
+            {!checkout ? (
               <Text color="secondary">Created on start</Text>
+            ) : checkout.branch ? (
+              <Copyable text={checkout.branch}>
+                <Text>{checkout.branch}</Text>
+              </Copyable>
+            ) : (
+              <Text color="secondary">Detached</Text>
             )}
           </MetadataListItem>
         )}
