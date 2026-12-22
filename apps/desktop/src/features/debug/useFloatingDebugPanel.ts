@@ -24,7 +24,7 @@ function persist(width: number, height: number, x: number, y: number) {
 /**
  * Persisted position + size for the free-floating ACP Events panel —
  * draggable by its header (`onDragStart`) and resizable from its
- * bottom-right corner (`onResizeStart`). Unlike `useResizableWidth` (the
+ * bottom-right corner (`onResizeStart`). Unlike `usePaneWidth` (the
  * app's docked left/right panels, which only ever resize width and stay
  * pinned to a screen edge), this panel can be moved and sized anywhere over
  * the rest of the app, so it tracks a full `{ x, y, width, height }` box

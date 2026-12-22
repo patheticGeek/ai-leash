@@ -10,4 +10,5 @@ export * from "./slashCommands.ts";
 export * from "./taskLabel.ts";
 export * from "./threadMentionTokens.ts";
 export * from "./threadSource.ts";
+export * from "./threadTitle.ts";
 export * from "./uiSpec.ts";

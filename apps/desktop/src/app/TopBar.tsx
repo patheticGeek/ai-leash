@@ -1,7 +1,6 @@
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { SideNavCollapseButton } from "@astryxdesign/core/SideNav";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -14,7 +13,6 @@ import { usePreference } from "@/data/preferences";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
 import { withShortcut } from "../lib/shortcuts";
 import { debugEventLog, useAppStore } from "../store";
-import type { NavPanelCollapse } from "./navPanelCollapse";
 import OpenInIdeButton from "./OpenInIdeButton";
 import TopBarActions from "./TopBarActions";
 
@@ -127,28 +125,6 @@ function DebugIds() {
       <Text type="code" size="2xs" color="disabled" maxLines={1}>
         {projectId ?? "—"} / {activeThreadId ?? "—"} / {acpSessionId ?? "—"}
       </Text>
-    </Tooltip>
-  );
-}
-
-// The start of the centre's band, before its tabs: the nav panel's expand
-// toggle while it's collapsed.
-export function CentreBandStart({
-  navPanelCollapse,
-}: {
-  navPanelCollapse: NavPanelCollapse;
-}) {
-  if (!navPanelCollapse.isCollapsed) return null;
-  return (
-    <Tooltip
-      content={withShortcut("Expand nav panel", "toggleNavPanel")}
-      hasHoverIndication={false}
-    >
-      <SideNavCollapseButton
-        collapsible={navPanelCollapse}
-        size="sm"
-        label="Expand nav panel"
-      />
     </Tooltip>
   );
 }

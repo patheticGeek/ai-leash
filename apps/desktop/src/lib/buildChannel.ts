@@ -2,7 +2,8 @@
 // pull request (`AI_LEASH_BUILD_CHANNEL`, set in
 // `.github/workflows/build.yml`), `null` for an actual release build — the
 // only case that should look exactly like what a user installs. Drives the
-// border in `App.tsx` and the badge next to the wordmark in `NavPanel.tsx`; the
+// frame round the window (`WorkspaceShell`) and the badge next to the
+// wordmark (`NavPanel`), both in @ai-leash/ui; the
 // window title's own copy of this same distinction is separately computed
 // backend-side (`src-tauri/src/lib.rs`'s `build_label`), since Tauri sets
 // the title before any frontend code runs.

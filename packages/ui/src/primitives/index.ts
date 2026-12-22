@@ -62,6 +62,7 @@ export { useBoardGridFocus } from "./useBoardGridFocus";
 export { useCopyToClipboard } from "./useCopyToClipboard";
 export type {
   RowListHandle,
+  RowListRole,
   RowListSelection,
   RowProps,
   RowPropsOptions,

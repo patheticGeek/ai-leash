@@ -105,8 +105,8 @@ export interface ProjectSlice {
   // `api.deleteThread` directly, so the same
   // localStorage/sub-agent-bookkeeping cleanup that a normal per-thread
   // delete does can't drift out of sync with this bulk path. Reachable from the
-  // nav panel project group's ⋯ / right-click menu (`NavPanel.tsx`'s
-  // `ProjectGroup`), behind `RemoveProjectDialog`.
+  // nav panel project group's ⋯ / right-click menu (@ai-leash/ui's
+  // `ProjectRow`), behind `RemoveProjectDialog`.
   removeProject: (root: string) => Promise<void>;
   // `lines`: also scroll to and select those lines (1-based, inclusive) —
   // an inline `@path:12-18` badge's click. `FileEditorTab` picks it up from

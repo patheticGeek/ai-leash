@@ -1,22 +1,47 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { VStack } from "@astryxdesign/core/VStack";
-import * as stylex from "@stylexjs/stylex";
-import { Plus } from "lucide-react";
+import {
+  OpenTabButton,
+  Pane,
+  TabPicker,
+  type TabTool,
+} from "@ai-leash/ui/shell";
 import { useEffect, useState } from "react";
+import { useSubAgents } from "@/data/subAgents";
 import { WindowControls } from "../../app/TopBar";
+import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../../store";
 import { TabBody } from "../tabs/TabContent";
 import TabStrip from "../tabs/TabStrip";
+import { PANEL_TOOL_SHORTCUTS, PICKER_TAB_KINDS } from "../tabs/tabKinds";
 import { useTabDropArea } from "../tabs/useTabDnd";
-import TabPicker from "./TabPicker";
 
-const styles = stylex.create({
-  fill: { height: "100%" },
-  // Takes what the tab row leaves; the positioning context for tab content.
-  body: { position: "relative", flex: 1, minHeight: 0 },
-});
+const KEYS_FOR_KIND = new Map(
+  PANEL_TOOL_SHORTCUTS.map(([id, kind]) => [kind, SHORTCUTS[id].keys]),
+);
 
+// The tab chooser's rows.
+function useTabTools(): TabTool[] {
+  // Scoped to the active thread, same as `SubAgentsTab.tsx`, or this
+  // would count another thread's still-running sub-agents too.
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
+  const runningSubAgents = useSubAgents(activeThreadId).filter(
+    (t) => t.status === "running",
+  ).length;
+  return PICKER_TAB_KINDS.map((tile) => {
+    const keys = KEYS_FOR_KIND.get(tile.kind);
+    return {
+      id: tile.kind,
+      label: tile.label ?? tile.kind,
+      hint: tile.hint,
+      icon: tile.icon,
+      keys: keys && kbdKeys(keys),
+      runningCount: tile.kind === "subagents" ? runningSubAgents : undefined,
+      // A still-unsent new thread has nothing to ask about yet.
+      isDisabled: tile.kind === "sidethread" && !activeThreadId,
+    };
+  });
+}
+
+// The side panel: its tabs, or the tab chooser.
 export default function SidePanel() {
   const panelTabs = useAppStore((s) => s.panelTabs);
   const activePanelTabId = useAppStore((s) => s.activePanelTabId);
@@ -24,6 +49,8 @@ export default function SidePanel() {
   const activateTab = useAppStore((s) => s.activateTab);
   const dropRef = useTabDropArea("side");
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  const tools = useTabTools();
 
   const showPicker = pickerOpen || panelTabs.length === 0;
 
@@ -40,40 +67,37 @@ export default function SidePanel() {
   }
 
   return (
-    <VStack ref={dropRef} xstyle={styles.fill}>
-      <TabStrip
-        label="Side panel tabs"
-        hasScrollArrows={false}
-        tabs={panelTabs}
-        value={showPicker ? "" : (activePanelTabId ?? "")}
-        onSelect={(id) => {
-          activateTab(id);
-          setPickerOpen(false);
-        }}
-        endContent={
-          <>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Open tab"
-              tooltip="Open tab"
-              icon={<Icon icon={Plus} size="sm" />}
-              onClick={() => setPickerOpen(true)}
-            />
-            {/* The side panel's band is the window's rightmost. */}
-            <WindowControls />
-          </>
-        }
-      />
-      <VStack xstyle={styles.body}>
-        <TabBody
+    <Pane
+      ref={dropRef}
+      band={
+        <TabStrip
+          label="Side panel tabs"
+          hasScrollArrows={false}
           tabs={panelTabs}
-          activeId={activePanelTabId}
-          area="side"
-          hidden={showPicker}
+          value={showPicker ? "" : (activePanelTabId ?? "")}
+          onSelect={(id) => {
+            activateTab(id);
+            setPickerOpen(false);
+          }}
+          endContent={
+            <>
+              <OpenTabButton onClick={() => setPickerOpen(true)} />
+              {/* The side panel's band is the window's rightmost. */}
+              <WindowControls />
+            </>
+          }
         />
-        {showPicker && <TabPicker onPick={pick} />}
-      </VStack>
-    </VStack>
+      }
+    >
+      <TabBody
+        tabs={panelTabs}
+        activeId={activePanelTabId}
+        area="side"
+        hidden={showPicker}
+      />
+      {showPicker && (
+        <TabPicker tools={tools} onPick={(id) => pick(id as PanelTabKind)} />
+      )}
+    </Pane>
   );
 }

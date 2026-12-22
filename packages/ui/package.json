@@ -24,6 +24,14 @@
       "types": "./src/thread/index.ts",
       "default": "./src/thread/index.ts"
     },
+    "./nav": {
+      "types": "./src/nav/index.ts",
+      "default": "./src/nav/index.ts"
+    },
+    "./shell": {
+      "types": "./src/shell/index.ts",
+      "default": "./src/shell/index.ts"
+    },
     "./vite": {
       "types": "./src/vite.ts",
       "default": "./src/vite.ts"

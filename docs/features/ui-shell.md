@@ -127,7 +127,7 @@ The filter button beside **Projects** chooses how threads are listed:
   However many threads there are, **Projects** keeps room for about three
   rows (or all of them, if there are fewer; **More projects** counts as a
   row) and scrolls inside it; **Threads** takes the rest of the height. In
-  code: `projectsMin1`–`projectsMin3` in `NavPanel.tsx`, a grid row minimum
+  code: `projectsMin1`–`projectsMin3` in `NavPanel.tsx` (`packages/ui/src/nav/`), a grid row minimum
   of that many `--size-element-md` rows plus the list's `--spacing-0-5`
   gaps.
 - **Task threads**: mixed in with the rest, grouped at the top (of each
@@ -214,14 +214,37 @@ Done count, the flat layout's project · branch line, **More projects** /
 **Show all** and done threads are in a third, muted tone (halfway from
 secondary to disabled), metadata at 12px. The theme colours every nav panel
 row alike, so the thread rows and metadata set their tone themselves
-(`threadTitle`, `rowLabel`, `muted`, `doneTitle` in `NavPanel.tsx`). Each thread has a **⋯**
+(`threadTitle`, `rowLabel`, `muted`, `doneTitle` in `packages/ui/src/nav/tones.ts`). Each thread has a **⋯**
 menu that appears when you point at it (or right-click it), with **Mark as
-done** and **Delete thread**. Titles use the whole row; while you
+done**, **Mention in thread** (puts a mention of it into the message box you
+used last) and **Delete thread**. Titles use the whole row; while you
 point at a thread, its **⋯** appears after its timer, which stays whole and
 clear of the button; only the title gets shorter. **Settings** sits at the bottom of the
 nav panel, with **Done** pinned just above it. The **Projects** and **Threads**
 titles stay in place; only the lists under them scroll, with a fade at an edge
 while there's more out of view that way.
+
+### The nav panel from the keyboard
+
+Tab stops once per section, not once per row: the top line's buttons, the
+**Threads** list, the filter button, **Projects**, **Done**, **Settings**. Tab
+enters a list at the open thread (else the row you were last on, else the
+first). Inside it:
+
+- **↑ ↓**, **Home**, **End**, **Page Up**, **Page Down** move between rows;
+  typing a title's first letters jumps to it.
+- **→** unfolds a project or **Done**, then goes to its first row; **←** goes
+  back to the project, then folds it.
+- **Enter** or **Space** opens the row (a project's opens its board; **Done**
+  folds or unfolds).
+- **Shift+F10** or the **Menu** key opens the row's **⋯** menu; **Esc** closes
+  it and you're back on the row. Deleting a thread moves you to its neighbour.
+
+In the collapsed strip the icons are one stop, with **↑ ↓** between them.
+**Enter** on a folder opens its threads, which you move through the same way;
+**Esc** goes back to the folder. In code: `NavPanel` in `@ai-leash/ui/nav`,
+filled by the container `app/NavPanel.tsx`; each row's live data (timer,
+branch, hover card) comes from its own container in `app/navRows.tsx`.
 
 When a newer GitHub release is available, an **Update available** button appears
 directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
@@ -260,7 +283,7 @@ down — at the timer's size in the nav panel's muted tone. It comes from the
 thread's latest assistant message (`lastReplyAt`, computed by
 `db::threads::query_threads`; `updatedAt` also moves on your own
 messages), is refetched when a turn ends, and every row's label ticks on one
-shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
+shared minute clock (`packages/ui/src/nav/clock.ts`). Pointing at a row shows the
 exact time as **Last reply** in its hover card. Under a small **Cost**
 title the card also shows what was spent, in three parts that don't
 overlap: **Thread** (the thread's own turns), **Sub-agents** (its sub-agents',
@@ -680,12 +703,13 @@ Drag the dividers between the thread nav panel, thread area, and right-hand
 panel to change their widths. AI Leash remembers those widths for the next
 time you use the app.
 
-Each width is held by the component that draws its pane (`NavPanelShell` and
-`SidePanelRegion` in `app/ShellRegions.tsx`), not by `App`: Astryx's
+Each width is held by the component that draws its pane (`WorkspaceShell` and
+`SidePanel` in `@ai-leash/ui/shell`, given their saved widths by
+`app/ShellRegions.tsx`), not by `App`: Astryx's
 `useResizable` re-renders its owner on every pointer move, so a drag
 re-renders only that pane, never the thread. The nav panel's collapse state
 reaches the centre's band, the palette and the shortcuts through
-`NavPanelCollapseContext`. Likewise the app-wide listeners live in
+`useNavPanelCollapse`. Likewise the app-wide listeners live in
 `app/GlobalSubscriptions.tsx`, a component that renders nothing, so what
 they subscribe to doesn't re-render the shell. The floating composer's
 height reaches the transcript as a CSS variable (`COMPOSER_INSET_VAR` in `@ai-leash/ui/thread`), not as

@@ -23,6 +23,7 @@ import { HStack, Stack } from "@astryxdesign/core/Stack";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
+  type DragEvent,
   type HTMLAttributes,
   type MouseEvent,
   type ReactNode,
@@ -61,6 +62,8 @@ export interface RowFrameSlots {
   // the row's end). Undefined when the row has no actions.
   actions: ReactNode;
   isRevealed: boolean;
+  // The pointer is over the row or its buttons.
+  isHovered: boolean;
   revealProps: RowRevealProps;
 }
 
@@ -96,6 +99,9 @@ export function RowFrame({
   const [isFocused, setIsFocused] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(false);
+  // The row is being dragged (`frameProps` made it a drag source): its hover
+  // card stays shut, so it doesn't open over what the row is dragged onto.
+  const [isDragging, setIsDragging] = useState(false);
   // The pointer is over one of this row's children (a tree's nested rows,
   // which sit inside its frame): its hover card stays shut there.
   const [isOverChildRow, setIsOverChildRow] = useState(false);
@@ -219,6 +225,14 @@ export function RowFrame({
       ref={frameRef}
       data-row-frame={rowId}
       xstyle={styles.frame}
+      onDragStart={(e: DragEvent<HTMLElement>) => {
+        frameProps?.onDragStart?.(e);
+        setIsDragging(true);
+      }}
+      onDragEnd={(e: DragEvent<HTMLElement>) => {
+        frameProps?.onDragEnd?.(e);
+        setIsDragging(false);
+      }}
       onMouseOver={(e: MouseEvent<HTMLElement>) => {
         frameProps?.onMouseOver?.(e);
         const owner = (e.target as Element).closest("[data-row-frame]");
@@ -233,7 +247,7 @@ export function RowFrame({
         }
       }}
     >
-      {children({ actions: buttons, isRevealed, revealProps })}
+      {children({ actions: buttons, isRevealed, isHovered, revealProps })}
     </Stack>
   );
 
@@ -266,8 +280,9 @@ export function RowFrame({
       delay={600}
       focusTrigger="never"
       // Only over the row itself (in a tree, not its children), and not
-      // while its menu is open, so the card doesn't sit over the menu.
-      isOpen={isMenuOpen || isOverChildRow ? false : undefined}
+      // while its menu is open or it's dragged, so the card doesn't sit over
+      // the menu or the drop target.
+      isOpen={isMenuOpen || isOverChildRow || isDragging ? false : undefined}
       hasHoverIndication={false}
       xstyle={styles.hoverCard}
     >
