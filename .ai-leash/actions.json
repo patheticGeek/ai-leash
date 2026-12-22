@@ -12,7 +12,7 @@
   {
     "id": "126e6032-2d75-4862-be8a-428b4d3dbcc2",
     "name": "storybook",
-    "command": "pnpm --filter @ai-leash/desktop storybook"
+    "command": "pnpm --filter @ai-leash/ui storybook"
   },
   {
     "id": "a8f08478-eb8a-4f22-b396-d5f5888945d7",
