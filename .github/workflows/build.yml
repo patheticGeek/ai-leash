@@ -1,5 +1,10 @@
 name: Build
 
+# Full release builds (bundling every platform's installer) only run on
+# master, where they publish a release; they take long enough to block a PR.
+# PRs get the quick checks in checks.yml instead, including `cargo check` on
+# macOS and Windows. Run this by hand (Actions > Build > Run workflow) to try
+# the bundling itself on a branch.
 on:
   push:
     branches: [master]
@@ -8,12 +13,11 @@ on:
       - "docs/**"
       - "README.md"
       - ".github/workflows/docs.yml"
-  pull_request:
-    paths-ignore:
-      - "apps/www/**"
-      - "docs/**"
-      - "README.md"
-      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
@@ -27,7 +31,7 @@ jobs:
     # is never visually mistaken for what actually ships — empty for the
     # push-to-master build the `release` job below publishes.
     env:
-      AI_LEASH_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'pr' || '' }}
+      AI_LEASH_BUILD_CHANNEL: ${{ github.ref != 'refs/heads/master' && 'pr' || '' }}
       # The run number that names this build's release tag
       # (`build-<run_number>-<sha>`); apps/desktop/src-tauri/src/updates.rs compares it
       # with the latest release's to offer updates. Same condition as the

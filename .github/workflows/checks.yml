@@ -15,6 +15,10 @@ on:
       - "README.md"
       - ".github/workflows/docs.yml"
 
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   frontend:
     name: Frontend (lint + typecheck + compiler check)
@@ -44,6 +48,13 @@ jobs:
 
       - name: React Compiler bailout check
         run: pnpm --filter @ai-leash/desktop check:compiler
+
+      # What `tauri build` runs first (`beforeBuildCommand`). The Vite build
+      # is the only check that catches StyleX values it can't resolve.
+      - name: Frontend build + adapter bundle
+        run: |
+          pnpm --filter @ai-leash/desktop build
+          pnpm --filter @ai-leash/desktop bundle:adapters
 
   rust:
     name: Tauri (fmt + clippy + test)
@@ -95,3 +106,34 @@ jobs:
       - name: cargo test
         working-directory: apps/desktop/src-tauri
         run: cargo test --all-features
+
+  # The full installer builds (build.yml) only run on master; this checks
+  # the backend still compiles on the other platforms the app ships for.
+  rust-platforms:
+    name: Tauri cargo check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-check-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-check-
+
+      - name: cargo check
+        working-directory: apps/desktop/src-tauri
+        run: cargo check --all-targets --all-features
