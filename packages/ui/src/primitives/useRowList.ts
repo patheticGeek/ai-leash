@@ -9,7 +9,10 @@
 // - Tab enters at the selected row (else the last-focused, else the first):
 //   the hook keeps whichever row holds `tabindex="0"`, and while focus is
 //   outside the list that stop is moved to the selected row.
-// - Enter (and Space, unless typeahead is mid-word) calls `onActivate`.
+// - Enter (and Space, unless typeahead is mid-word) calls `onActivate`, or
+//   without one clicks the row, for rows that carry their own `onClick`.
+// - Typeahead starts on a letter or digit only, so a bare-key shortcut of the
+//   app's (`/`) still works with focus on a row.
 // - Shift+F10 / the Menu key dispatch a keyboard-style `contextmenu` event
 //   on the row (coordinates 0,0, detail 0), which Astryx's `ContextMenu`
 //   anchors to the row and closes back onto it (`RowFrame` wraps the row in
@@ -23,6 +26,12 @@
 //   next row, else the previous one. If focus had left for a menu or dialog
 //   the row opened (a delete confirmation), the tab stop moves at once and
 //   focus follows when that layer closes and leaves focus nowhere.
+//
+// - Lists nest: a list inside another's DOM (the icon rail's flyouts, which
+//   render inline) keeps its rows and keys to itself (`data-row-list`), and a
+//   list inside a popover or dialog still has its keys.
+// - `toolbar`: a strip of buttons (the icon rail) with the same single tab
+//   stop, arrows and row menus; its rows keep their own button role.
 //
 // Rows are found in the DOM by `data-row-id` (on the focusable element, from
 // `getRowProps`) and `data-row-frame` (on the row's wrapper, which also holds
@@ -46,7 +55,8 @@ export interface UseRowListOptions {
   // panel: "the thread you're in"), `aria-selected` for a picker, or not at
   // all (the board: it only sets where Tab enters).
   selection?: RowListSelection;
-  // Enter, Space or a click on the row.
+  // Enter or Space on the row. Without it they click the row, so a view whose
+  // rows each have their own `onClick` needn't map ids back to actions.
   onActivate?: (id: string) => void;
   // PgUp/PgDn move a screenful (Astryx `useListFocus` paging). Default on.
   hasPaging?: boolean;
@@ -67,9 +77,11 @@ export interface UseRowListOptions {
   groupOf?: (id: string) => string | undefined;
   // Suspends every key (e.g. while dnd-kit drags a card by keyboard).
   isDisabled?: boolean;
-  // The listbox / tree role for the container. Default "listbox".
-  role?: "listbox" | "tree" | "group";
+  // The container's role. Default "listbox".
+  role?: RowListRole;
 }
+
+export type RowListRole = "listbox" | "tree" | "group" | "toolbar";
 
 export interface RowPropsOptions {
   // The row's text: its accessible name in typeahead (not the badges and
@@ -89,12 +101,13 @@ export interface RowPropsOptions {
 
 // What `getRowProps` returns: spread onto the row's focusable element.
 export interface RowProps {
-  role: "option" | "treeitem";
+  // Undefined in a toolbar, whose rows stay buttons.
+  role?: "option" | "treeitem";
   "data-row-id": string;
   "data-row-label": string;
   "data-row-expanded"?: "true" | "false";
-  "aria-posinset": number;
-  "aria-setsize": number;
+  "aria-posinset"?: number;
+  "aria-setsize"?: number;
   "aria-level"?: number;
   "aria-expanded"?: boolean;
   "aria-selected"?: boolean;
@@ -113,7 +126,8 @@ export interface UseRowListReturn extends RowListHandle {
   // Spread onto the list's container (an Astryx `VStack`).
   listProps: {
     ref: React.RefObject<HTMLElement | null>;
-    role: "listbox" | "tree" | "group";
+    role: RowListRole;
+    "data-row-list": "";
     onKeyDown: (e: ReactKeyboardEvent) => void;
     onFocus: (e: ReactFocusEvent) => void;
     onBlur: (e: ReactFocusEvent) => void;
@@ -122,6 +136,9 @@ export interface UseRowListReturn extends RowListHandle {
 }
 
 const ROW_SELECTOR = "[data-row-id]";
+const LIST_SELECTOR = "[data-row-list]";
+// Astryx `useTypeahead`'s own reset time.
+const TYPEAHEAD_MS = 750;
 // Where focus goes when a row opens something on top of the list.
 const LAYER_SELECTOR =
   '[role="menu"], [role="dialog"], [role="alertdialog"], dialog, [popover]';
@@ -163,6 +180,22 @@ export function isEchoOfKeyboardMenu(e: { nativeEvent: MouseEvent }): boolean {
 
 function isMenuKey(e: ReactKeyboardEvent): boolean {
   return (e.key === "F10" && e.shiftKey) || e.key === "ContextMenu";
+}
+
+// The layer `el` is in that sits on top of `list`: not one the list itself is
+// inside (a flyout or dialog holding the list).
+function layerOver(
+  el: Element | null | undefined,
+  list: HTMLElement,
+  selector: string = LAYER_SELECTOR,
+): Element | null {
+  const layer = el?.closest(selector) ?? null;
+  return layer?.contains(list) ? null : layer;
+}
+
+// Whether `el` is this list's, not a nested list's.
+function isOwn(el: Element | null, list: HTMLElement | null): boolean {
+  return el?.closest(LIST_SELECTOR) === list;
 }
 
 function rowIdOf(el: Element | null): string | undefined {
@@ -211,6 +244,48 @@ function neighbourOf(
   return null;
 }
 
+export interface RowPropsContext {
+  role: RowListRole;
+  selection: RowListSelection;
+  isSelected: boolean;
+}
+
+// `getRowProps` without the list, for a memoized row that renders itself
+// from plain props and must not re-render when its list does.
+export function rowPropsFor(
+  id: string,
+  options: RowPropsOptions,
+  { role, selection, isSelected }: RowPropsContext,
+): RowProps {
+  const isTree = role === "tree";
+  const props: RowProps = {
+    "data-row-id": id,
+    "data-row-label": options.label,
+  };
+  if (role !== "toolbar") {
+    props.role = isTree ? "treeitem" : "option";
+    props["aria-posinset"] = options.posInSet;
+    props["aria-setsize"] = options.setSize;
+  }
+  if (isTree) props["aria-level"] = options.level ?? 1;
+  if (options.isExpanded !== undefined) {
+    props["aria-expanded"] = options.isExpanded;
+    props["data-row-expanded"] = options.isExpanded ? "true" : "false";
+  }
+  if (selection === "selected") props["aria-selected"] = isSelected;
+  else if (selection === "current" && isSelected) {
+    props["aria-current"] = "page";
+  }
+  if (options.isDisabled) props["aria-disabled"] = true;
+  if (options.hasMenu) props["aria-keyshortcuts"] = "Shift+F10";
+  return props;
+}
+
+// A key that can start a typeahead word.
+function startsWord(key: string): boolean {
+  return /^[\p{L}\p{N}]$/u.test(key);
+}
+
 export function useRowList({
   ids,
   selectedId,
@@ -227,6 +302,7 @@ export function useRowList({
   const isTree = role === "tree";
   const focus = useListFocus({
     itemSelector: ROW_SELECTOR,
+    boundarySelector: LIST_SELECTOR,
     wrap: false,
     hasPaging,
     hasRovingTabIndex: true,
@@ -261,6 +337,10 @@ export function useRowList({
       getItems()[index]?.getAttribute("aria-disabled") === "true",
   });
 
+  // When typeahead last took a key: punctuation and Space extend a word being
+  // typed, but don't start one.
+  const lastTypedAt = useRef(-Infinity);
+
   // The row focus is on (or last was), whether focus is inside the list, and
   // whether it left for a layer (menu, dialog) on top of it.
   const tracked = useRef<{
@@ -289,7 +369,7 @@ export function useRowList({
       } else if (isFocusAdrift(active, list)) {
         stopPending();
         focusRow(id);
-      } else if (!active?.closest(LAYER_SELECTOR)) {
+      } else if (!layerOver(active, list)) {
         stopPending();
       }
     }, 50);
@@ -356,6 +436,7 @@ export function useRowList({
   });
 
   const onFocus = (e: ReactFocusEvent) => {
+    if (!isOwn(e.target as Element, listRef.current)) return;
     const id = rowIdOf(e.target as Element);
     if (id === undefined) {
       // Something focused the list itself, or a menu inside it. A closing
@@ -373,7 +454,8 @@ export function useRowList({
       }
       return;
     }
-    focus.handleFocus(e);
+    // A mouse can focus any row; the tab stop goes with it.
+    placeTabStop(id);
     stopPending();
     const state = tracked.current;
     state.id = id;
@@ -388,7 +470,7 @@ export function useRowList({
     const state = tracked.current;
     if (next) {
       state.isInside = false;
-      state.isInLayer = next.closest(LAYER_SELECTOR) !== null;
+      state.isInLayer = layerOver(next, list) !== null;
       // Tab comes back in at the selected row.
       if (selectedId != null && ids.includes(selectedId)) {
         placeTabStop(selectedId);
@@ -402,6 +484,9 @@ export function useRowList({
       const row = id === null ? undefined : rowElement(id);
       if (row?.isConnected && !list.contains(document.activeElement)) {
         state.isInside = false;
+        if (selectedId != null && ids.includes(selectedId)) {
+          placeTabStop(selectedId);
+        }
       }
     }, 0);
   };
@@ -413,8 +498,8 @@ export function useRowList({
       isDisabled ||
       e.defaultPrevented ||
       !list ||
-      !list.contains(target) ||
-      target.closest(OWN_KEYS_SELECTOR) !== null
+      !isOwn(target, list) ||
+      layerOver(target, list, OWN_KEYS_SELECTOR) !== null
     ) {
       return;
     }
@@ -433,14 +518,18 @@ export function useRowList({
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (typeahead.onKeyDown(e)) {
+    const isMidWord = e.timeStamp - lastTypedAt.current < TYPEAHEAD_MS;
+    if ((isMidWord || startsWord(e.key)) && typeahead.onKeyDown(e)) {
+      lastTypedAt.current = e.timeStamp;
       e.preventDefault();
       return;
     }
     if (e.key === "Enter" || (e.key === " " && isSpaceActivation)) {
       if (row && id !== undefined) {
         e.preventDefault();
-        if (row.getAttribute("aria-disabled") !== "true") onActivate?.(id);
+        if (row.getAttribute("aria-disabled") === "true") return;
+        if (onActivate) onActivate(id);
+        else row.click();
       }
       return;
     }
@@ -483,31 +572,22 @@ export function useRowList({
     focus.handleKeyDown(e);
   };
 
-  const getRowProps = (id: string, options: RowPropsOptions): RowProps => {
-    const isSelected = id === selectedId;
-    const props: RowProps = {
-      role: isTree ? "treeitem" : "option",
-      "data-row-id": id,
-      "data-row-label": options.label,
-      "aria-posinset": options.posInSet,
-      "aria-setsize": options.setSize,
-    };
-    if (isTree) props["aria-level"] = options.level ?? 1;
-    if (options.isExpanded !== undefined) {
-      props["aria-expanded"] = options.isExpanded;
-      props["data-row-expanded"] = options.isExpanded ? "true" : "false";
-    }
-    if (selection === "selected") props["aria-selected"] = isSelected;
-    else if (selection === "current" && isSelected) {
-      props["aria-current"] = "page";
-    }
-    if (options.isDisabled) props["aria-disabled"] = true;
-    if (options.hasMenu) props["aria-keyshortcuts"] = "Shift+F10";
-    return props;
-  };
+  const getRowProps = (id: string, options: RowPropsOptions): RowProps =>
+    rowPropsFor(id, options, {
+      role,
+      selection,
+      isSelected: id === selectedId,
+    });
 
   return {
-    listProps: { ref: listRef, role, onKeyDown, onFocus, onBlur },
+    listProps: {
+      ref: listRef,
+      role,
+      "data-row-list": "",
+      onKeyDown,
+      onFocus,
+      onBlur,
+    },
     getRowProps,
     focusRow,
   };

@@ -55,7 +55,7 @@ Ordered: when two conflict, the earlier one wins.
   centre band keeps the Actions and Open-in-editor buttons, acting on the
   project's main checkout.
 - No separate title bar. Each pane opens with a **top band**
-  (`features/tabs/TopBand.tsx`): one fixed height, one divider, so the
+  (`TopBand` in `@ai-leash/ui/shell`): one fixed height, one divider, so the
   thread's band and the panel's band read as one bar. Tabs sit at the
   band's start, controls at its end; the **window controls** end the
   rightmost band (the panel's, or the thread's when the panel is closed).
@@ -191,7 +191,7 @@ Ordered: when two conflict, the earlier one wins.
 - The theme sets the `secondary` tone for every `side-nav-item` and can't
   target nested rows, so the thread rows, metadata and done threads set their
   tone themselves with `xstyle` (`threadTitle`, `rowLabel`, `muted`,
-  `doneTitle` in `NavPanel.tsx`). On a `SideNavItem` that re-points
+  `doneTitle` in `packages/ui/src/nav/tones.ts`). On a `SideNavItem` that re-points
   `--color-text-secondary` rather than setting `color`, as `xstyle` lands on
   the row's wrapper and the theme colours the button inside it. Don't add
   more per-row colours; a change to every row goes through the theme.
@@ -203,10 +203,10 @@ Ordered: when two conflict, the earlier one wins.
   muted tone. It always sits at the row's right edge: in the flat layout
   the title takes the line's spare width, so a short title doesn't pull it
   left. Relative ages tick on the one shared minute clock
-  (`useMinuteClock`), never a timer per row; the hover card gives the exact
+  (`useMinuteNow`), never a timer per row; the hover card gives the exact
   time.
 - A Done row is the same `ThreadRow` as an open one: same title
-  (`threadLabel`), hover card and status; only its tone and menu
+  (`threadTitle`), hover card and status; only its tone and menu
   differ.
 
 ### Buttons
@@ -319,7 +319,7 @@ and grid patterns, the way VS Code's lists and Linear behave.
 |---|---|
 | Tab / Shift+Tab | Enters the list **once**, at the selected row, else the last-focused one, else the first; the next Tab leaves the list. |
 | ↑ ↓ · Home End · PgUp PgDn | Move between rows. |
-| Typing letters | Jumps to the next row whose label starts with them. |
+| Typing letters or digits | Jumps to the next row whose label starts with them. Punctuation doesn't start a word, so a bare-key shortcut (`/`) still works from a row. |
 | Enter | Opens or activates the row, the same as a click. |
 | Shift+F10 · Menu key | Opens the row's menu (the one right-click and ⋯ open), at the row. |
 | Esc | Closes the menu; focus is back on the row. |
@@ -327,6 +327,11 @@ and grid patterns, the way VS Code's lists and Linear behave.
 | ← → / ↑ ↓ (the board) | ← → hop to the next column with cards, at the nearest row; ↑ ↓ move within a column. Space stays dnd-kit's (lift, move, drop). |
 | Row-specific keys | Only where this guide lists them (e.g. Delete → delete, with its usual confirmation). Each shows in the menu next to its item (`RowAction.shortcut`). |
 
+- **A strip of icons is one tab stop too**: the collapsed nav panel is two
+  vertical toolbars (`useRowList` with `role: "toolbar"`), its icons and its
+  footer's, with ↑ ↓ inside. A project's flyout holds its own list, which
+  takes focus when it opens; Esc goes back to the icon. Lists nest: each
+  keeps to its own rows and keys.
 - **Secondary buttons are never tab stops.** A row's ⋯ and its inline
   buttons (start, stop, mark done…) are `tabIndex={-1}`. They show while the
   row is hovered or focused, or its menu is open, and they work by mouse.

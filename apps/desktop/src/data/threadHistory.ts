@@ -10,7 +10,7 @@ import { qk } from "./keys";
 // to the thread stream that consumes it (`threadStreams.ts`), which then drops it; from
 // there on the live `thread://` stream is the source of truth.
 //
-// Also started when a nav panel row is pressed (`NavPanel`), so the read is
+// Also started when a nav panel row is pressed (`app/navRows.tsx`), so the read is
 // under way before the click lands; the switch then takes that copy if it's
 // at most `PRESS_REUSE_MS` old. That's no staler than reading at the click
 // already was for a thread mid-turn: its stream re-reads the transcript when

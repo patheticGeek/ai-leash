@@ -1,90 +1,61 @@
-import { AppShell } from "@astryxdesign/core/AppShell";
-import { LayoutPanel } from "@astryxdesign/core/Layout";
-import { ResizeHandle } from "@astryxdesign/core/Resizable";
-import { borderVars, colorVars } from "@astryxdesign/core/theme/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useMemo } from "react";
+import {
+  SidePanel as SidePanelFrame,
+  useNavPanelCollapse,
+  WorkspaceShell,
+} from "@ai-leash/ui/shell";
+import { useMemo } from "react";
 import { useIsBoardView } from "../features/board/useIsBoardView";
 import SidePanel from "../features/side-panel/SidePanel";
 import { PANEL_TOOL_SHORTCUTS } from "../features/tabs/tabKinds";
-import { useResizableWidth } from "../hooks/useResizableWidth";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
+import { readPersistedResizableWidth } from "../lib/resizableStorage";
 import { useAppStore } from "../store";
 import { PRIMARY_TAB_ID, PROJECT_THREAD_TAB_ID } from "../store/panelSlice";
 import AppCommandPalette, { type PaletteCommands } from "./AppCommandPalette";
+import CenterPanel from "./CenterPanel";
 import NavPanel from "./NavPanel";
-import {
-  NavPanelCollapseContext,
-  useNavPanelCollapse,
-  useNavPanelCollapseContext,
-} from "./navPanelCollapse";
 import { startNewThread } from "./projectActions";
 
-// Each resizable pane's width lives in the component that draws that pane:
-// Astryx `useResizable` re-renders its owner on every pointer move while
-// dragging, so held in `App` it re-rendered the whole shell (the thread
-// transcript included) per pixel. Here a drag re-renders the pane being
-// dragged, and the rest — passed in as already-made elements — is skipped.
-
-const styles = stylex.create({
-  // The side panel on the nav panel's colour, a step up from the centre's,
-  // so the thread is the darkest (most focused) surface between two rails.
-  sidePanel: { backgroundColor: colorVars["--color-background-body"] },
-  // Dev/preview builds get a thin warning-coloured frame round the whole
-  // window, so they can't be mistaken for the release app.
-  buildFrame: {
-    "::after": {
-      content: '""',
-      position: "fixed",
-      inset: 0,
-      zIndex: 999,
-      pointerEvents: "none",
-      borderWidth: borderVars["--border-width"],
-      borderStyle: "solid",
-      borderColor: colorVars["--color-border-warning"],
-    },
-  },
-});
-
-// The app shell with the nav panel, which owns the nav panel's width and
-// collapse state and shares the latter (`NavPanelCollapseContext`) with the
-// centre's band, the palette and the shortcuts.
-export function NavPanelShell({ children }: { children: ReactNode }) {
-  // Collapsible: the nav panel folds to its icon rail (see `navPanelCollapse`).
-  const navPanel = useResizableWidth(
+const NAV_PANEL_WIDTH = {
+  storageKey: LS_KEYS.navPanelWidth,
+  defaultWidth: readPersistedResizableWidth(
     LS_KEYS.navPanelWidth,
     260,
     180,
     420,
-    true,
-  );
-  const navPanelCollapse = useNavPanelCollapse(navPanel);
+  ),
+  minWidth: 180,
+  maxWidth: 420,
+};
+
+// The app's window: `WorkspaceShell` (`@ai-leash/ui/shell`) with the nav
+// panel, the centre and the side panel in its slots, and the palette and
+// shortcuts, which share its collapse state.
+export function Workspace() {
+  const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   return (
-    <NavPanelCollapseContext value={navPanelCollapse}>
-      {/* The default `elevated` variant: the nav panel sits on the body
-          colour and the main region on the surface colour. The theme makes
-          surface the darkest (#0f0f10) and body a step up (#161617), so the
-          thread is darker than the rails either side of it. */}
-      <AppShell
-        contentPadding={0}
-        // A desktop window, not a responsive page: the nav panel stays inline
-        // however narrow the window gets, never a mobile drawer.
-        mobileNav={{ breakpoint: "none", hasToggle: false }}
-        xstyle={BUILD_LABEL ? styles.buildFrame : undefined}
-        sideNav={<NavPanel resizable={navPanel} collapse={navPanelCollapse} />}
-      >
-        {children}
-      </AppShell>
+    <WorkspaceShell
+      navPanelWidth={NAV_PANEL_WIDTH}
+      hasBuildFrame={BUILD_LABEL !== null}
+      navPanel={<NavPanel />}
+      // Not remounted per thread: only its thread is (`TabContentHost`
+      // keys that portal on `viewEpoch`), and rebuilding the tab strip and
+      // band too cost every switch a full restyle of them for nothing.
+      centre={<CenterPanel />}
+      // Closed (Ctrl+J or the centre band's toggle), the thread takes the full
+      // width.
+      sidePanel={sidePanelOpen && <SidePanelRegion />}
+    >
       <ShellCommands />
-    </NavPanelCollapseContext>
+    </WorkspaceShell>
   );
 }
 
 // The command palette and every global shortcut, which share their commands.
 function ShellCommands() {
-  const navPanelCollapse = useNavPanelCollapseContext();
+  const navPanel = useNavPanelCollapse();
   // A board's primary tab is the board, which has no message box.
   const boardView = useIsBoardView();
   const setSidePanelOpen = useAppStore((s) => s.setSidePanelOpen);
@@ -97,8 +68,7 @@ function ShellCommands() {
   const commands = useMemo<PaletteCommands>(
     () => ({
       newThread: () => void startNewThread(),
-      toggleNavPanel: () =>
-        navPanelCollapse.onCollapsedChange(!navPanelCollapse.isCollapsed),
+      toggleNavPanel: () => navPanel.onCollapsedChange(!navPanel.isCollapsed),
       toggleSidePanel: () =>
         setSidePanelOpen(!useAppStore.getState().sidePanelOpen),
       settings: () => setSettingsModalOpen(true),
@@ -117,7 +87,7 @@ function ShellCommands() {
       },
     }),
     [
-      navPanelCollapse,
+      navPanel,
       setSidePanelOpen,
       setSettingsModalOpen,
       openPanelTab,
@@ -146,46 +116,34 @@ function ShellCommands() {
   return (
     <AppCommandPalette
       commands={commands}
-      isNavPanelCollapsed={navPanelCollapse.isCollapsed}
+      isNavPanelCollapsed={navPanel.isCollapsed}
     />
   );
 }
 
-// The side panel and the handle that resizes it, which own its width (per
-// thread, see `rightPanelWidthStorageKey`).
-export function SidePanelRegion() {
+// The side panel in its frame, whose width is remembered per thread (see
+// `rightPanelWidthStorageKey`).
+function SidePanelRegion() {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
   const rightPanelWidth = useAppStore((s) => s.rightPanelWidth);
   const setRightPanelWidth = useAppStore((s) => s.setRightPanelWidth);
-  const rightPanel = useResizableWidth(
-    rightPanelWidthStorageKey(activeThreadId),
-    rightPanelWidth,
-    240,
-    720,
-    false,
-    undefined,
-    setRightPanelWidth,
-  );
+  const storageKey = rightPanelWidthStorageKey(activeThreadId);
   return (
-    <>
-      <ResizeHandle
-        direction="horizontal"
-        hasDivider={false}
-        isReversed
-        isAlwaysVisible={false}
-        resizable={rightPanel}
-        label="Resize side panel"
-      />
-      <LayoutPanel
-        resizable={rightPanel}
-        hasDivider={false}
-        padding={0}
-        isScrollable={false}
-        label="Side panel"
-        xstyle={styles.sidePanel}
-      >
-        <SidePanel />
-      </LayoutPanel>
-    </>
+    <SidePanelFrame
+      width={{
+        storageKey,
+        defaultWidth: readPersistedResizableWidth(
+          storageKey,
+          rightPanelWidth,
+          240,
+          720,
+        ),
+        minWidth: 240,
+        maxWidth: 720,
+        onWidthChange: setRightPanelWidth,
+      }}
+    >
+      <SidePanel />
+    </SidePanelFrame>
   );
 }

@@ -1689,9 +1689,9 @@ removes the whole token, like a picked file. You can drag:
 While a thread is over a message box, the box shows a **Drop to mention this
 thread** target in its drawer. Over the dragged thread's own box it says **A thread
 can't mention itself** instead, and dropping there does nothing. The same is
-on each source's menu as **Mention in thread** (a nav panel row's ⋯ or
-right-click menu, the flat layout's project row, a thread tab's right-click
-menu, a task card's ⋯): it goes into the message box you used last that isn't
+on each source's menu as **Mention in thread** (a nav panel row's ⋯,
+right-click or Shift+F10 menu, a project's row included; a thread tab's
+right-click menu; a task card's ⋯): it goes into the message box you used last that isn't
 the thread's own, or says to open another thread when there's none.
 
 Or pick it from the `@` menu: after the files, the menu lists the threads

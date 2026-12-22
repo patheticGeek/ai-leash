@@ -62,7 +62,7 @@ const TRANSCRIPT_WIDTH_SIZES = TRANSCRIPT_WIDTH_OPTIONS.filter(
   .map((o) => `${o.label} ${o.px} px`)
   .join(", ");
 
-// Same choices as the nav panel's filter menu (`app/NavPanel.tsx`).
+// Same choices as the nav panel's filter menu (@ai-leash/ui's `NavFilterMenu`).
 const LAYOUT_OPTIONS = [
   { value: "project", label: "Grouped by project" },
   { value: "flat", label: "Flat list" },

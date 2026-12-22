@@ -5,8 +5,8 @@ import type { AppStore } from "./index";
 // The oldest form still open for `threadId`, if any. An agent may have
 // several outstanding at once, so unlike permissions (one slot per thread)
 // these are keyed by request id and answered one at a time, oldest first.
-// Used by both `ThreadComposer` (to render the form) and `NavPanel` (to glow
-// the row) so the two never disagree about which project is being asked.
+// Used by both `ThreadComposer` (to render the form) and `navRows.tsx` (to
+// mark the row) so the two never disagree about which project is being asked.
 export function elicitationForThread(
   pending: Record<string, ElicitationRequestPayload>,
   threadId: string,

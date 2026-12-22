@@ -91,9 +91,9 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   `side-nav-section`, Task 130) and nav panel rows (`side-nav-item`: secondary
   text at weight 500, primary when selected or hovered, #48). The
   nav panel's ghost "More projects"/"Show all" buttons are muted via
-  `xstyle` in `NavPanel.tsx`, and its top line's ghost Search / New thread /
+  `xstyle` in `packages/ui/src/nav/` (`tones.ts`), and its top line's ghost Search / New thread /
   Add project buttons get a hairline outline (an inset `--color-border`
-  shadow) there, since the theme can't target buttons only
+  shadow) there (`NavMenuLine`), since the theme can't target buttons only
   inside the side nav; likewise the flat layout's two-line thread rows
   (Astryx `Item`, not `SideNavItem`) copy the side-nav-item look with
   `Text` + `xstyle` there, as an `item` theme change would be app-wide; and
@@ -139,12 +139,14 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   that takes data and callbacks; this app keeps the data: hooks, the
   store, React Query, Tauri. Anything else comes from `@astryxdesign/core`
   (pane resizing, for instance, is Astryx `useResizable` +
-  `ResizeHandle`, via `hooks/useResizableWidth.ts`).
+  `ResizeHandle`, in `@ai-leash/ui/shell`'s `WorkspaceShell` and
+  `SidePanel`).
 - **No markup in this app** (the plan's decision 5): `src/**` may not
   import `@astryxdesign/*` or `@stylexjs/stylex`, except the folders and
   files on the allowlist in the root `biome.jsonc` (the `!` lines of the
-  "No markup in apps" override): today `main.tsx`, `app/`, `hooks/`,
-  `lib/terminalTheme.ts` and most of `features/`. A folder or file that
+  "No markup in apps" override): today `main.tsx`, `hooks/`,
+  `lib/terminalTheme.ts`, the dialogs, palette and top-bar files in `app/`
+  and most of `features/`. A folder or file that
   isn't on it (`store/`, `data/`, `features/notifications/`, any new one)
   gets a lint error for an Astryx or StyleX import. When a task moves a
   folder's views into `packages/ui`, it deletes that folder's line; don't

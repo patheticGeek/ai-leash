@@ -1,3 +1,4 @@
+import { TopBand } from "@ai-leash/ui/shell";
 import { Badge } from "@astryxdesign/core/Badge";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -40,7 +41,6 @@ import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { bgTerminalState } from "../side-panel/tabs/bgTerminalState";
-import TopBand from "./TopBand";
 import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
 import { tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";

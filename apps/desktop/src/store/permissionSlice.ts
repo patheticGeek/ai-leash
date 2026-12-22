@@ -46,7 +46,7 @@ function legacyPermissionMode(value: unknown): PermissionMode | null {
 // spawned from it (the backend stamps `ownerThreadId` on the request — see
 // `PermissionRequest` in permissions.rs), since a sub-agent has no textarea
 // of its own to show a popover above. Used by both `ThreadView.tsx` (to render
-// the popover) and `NavPanel.tsx` (to glow the row) so the two never disagree
+// the popover) and `navRows.tsx` (to mark the row) so the two never disagree
 // about which project a given request belongs to.
 export function permissionForThread(
   pending: Record<string, PermissionRequestPayload>,
