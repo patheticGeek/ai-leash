@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 /// go through one shared helper — see PLAN.md's Phase 3b). Fires wherever a
 /// thread row's own columns change; activity (a turn starting, which
 /// bumps sort order) rides the existing `thread://generating` event instead,
-/// since that's already global with `sessionId` in its payload.
+/// since that's already global with `threadId` in its payload.
 pub(crate) fn emit_thread_changed(app: &AppHandle, thread_id: &str, reason: &str) {
     let _ = app.emit(
         "thread://changed",

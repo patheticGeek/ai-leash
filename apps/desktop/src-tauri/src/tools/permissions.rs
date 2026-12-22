@@ -238,7 +238,7 @@ async fn prompt(
 /// request is answered from its *parent* project's popover, see
 /// `permissionForThread` in `store.ts`) know it's no longer pending, via
 /// `permission://resolved`. Frontend state (`pendingPermissions` in
-/// `store.ts`) is keyed by `sessionId`, not `id`, so the event only needs to
+/// `store.ts`) is keyed by `threadId`, not `id`, so the event only needs to
 /// carry `id` — the store already knows how to find which thread's entry
 /// that belongs to. `feedback`: what to change, with a rejected plan (blank
 /// is none); an ACP agent gets it in the response's `_meta`.

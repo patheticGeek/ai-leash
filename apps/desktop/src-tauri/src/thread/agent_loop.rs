@@ -39,7 +39,7 @@ fn thread_lock(state: &AppState, thread_id: &str) -> Arc<tokio::sync::Mutex<()>>
 /// you're looking at a different one — see `useGeneratingListener` (`src/
 /// lib/generatingQuery.ts`), a single always-mounted top-level listener for
 /// every known project rather than one per thread, since the event's own
-/// payload now carries `sessionId`.
+/// payload now carries `threadId`.
 ///
 /// `autonomous` distinguishes *why* this turn is running: `false` for
 /// `send_prompt`/`retry_last` (the user is actually waiting on this one),
