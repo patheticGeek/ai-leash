@@ -1,5 +1,6 @@
 import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
 import type { Plan, PlanItemStatus } from "@ai-leash/core/types";
+import { CodeBlock, Markdown } from "@ai-leash/ui/primitives";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -14,8 +15,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAppStore } from "../../../../store";
-import { CodeBlock } from "../../../../ui/CodeBlock";
-import Markdown from "../../../../ui/Markdown";
 import { useThreadStreamField } from "../../hooks/useThreadStream";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that

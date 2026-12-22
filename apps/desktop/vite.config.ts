@@ -3,9 +3,7 @@ import { execSync } from "node:child_process";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
-import babel from "@rolldown/plugin-babel";
-import stylex from "@stylexjs/unplugin";
-import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import { aiLeashUiPlugins } from "@ai-leash/ui/vite";
 import { defineConfig } from "vite";
 
 const host = process.env.TAURI_DEV_HOST;
@@ -26,23 +24,9 @@ export default defineConfig(() => ({
   publicDir: fileURLToPath(
     new URL(".", import.meta.resolve("@ai-leash/theme/logo.svg")),
   ),
-  // StyleX compiles our own `stylex.create()` styles only. Astryx itself is
-  // prebuilt (`@astryxdesign/core/astryx.css`) and never goes through it.
-  // `classNamePrefix`: StyleX names atomic classes by hashing property+value,
-  // so with the default "x" prefix our `backgroundColor: "transparent"`
-  // compiles to the very class Astryx's prebuilt CSS uses for the same
-  // declaration. Ours is emitted unlayered, so it would lift every Astryx
-  // element using that class above the `astryx-theme` layer and silently
-  // undo theme component overrides. A prefix of our own keeps them apart.
-  //
-  // React Compiler (via Babel) auto-memoizes components and hooks, so a
-  // streamed chunk re-renders only the transcript row it changed instead of
-  // re-rendering (and re-parsing the Markdown of) every message.
-  plugins: [
-    stylex.vite({ classNamePrefix: "al" }),
-    react(),
-    babel({ presets: [reactCompilerPreset()] }),
-  ],
+  // StyleX (prefix `al`) and the React Compiler, for our code and the
+  // @ai-leash/ui source alike: see `packages/ui/src/vite.ts` for why each.
+  plugins: aiLeashUiPlugins(),
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

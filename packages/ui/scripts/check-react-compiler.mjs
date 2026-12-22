@@ -1,24 +1,28 @@
-// Runs babel-plugin-react-compiler over src/ and lists every component or
-// hook it skips. The app builds with `panicThreshold: "none"`, so a function
-// the compiler can't compile is silently left unmemoized; this makes that
-// loud. Exits 1 when anything was skipped.
+#!/usr/bin/env node
+// Runs babel-plugin-react-compiler over a package's src/ and lists every
+// component or hook it skips. Apps build with `panicThreshold: "none"` (the
+// `@ai-leash/ui/vite` preset), so a function the compiler can't compile is
+// silently left unmemoized; this makes that loud. Exits 1 when anything was
+// skipped. Babel and the compiler are @ai-leash/ui's own, the ones its Vite
+// preset runs.
 //
-//   node scripts/check-react-compiler.mjs [repo-root]   (pnpm check:compiler)
+//   check-react-compiler [package-dir…]   (default: the current folder)
+//
+// `pnpm check:compiler` runs it in packages/ui and apps/desktop (which gets
+// it as a bin of its @ai-leash/ui dependency).
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const root = path.resolve(
-  process.argv[2] ??
-    path.join(path.dirname(fileURLToPath(import.meta.url)), ".."),
+const roots = (process.argv.length > 2 ? process.argv.slice(2) : ["."]).map(
+  (dir) => path.resolve(dir),
 );
-const require = createRequire(path.join(root, "package.json"));
+const require = createRequire(import.meta.url);
 const babel = require("@babel/core");
 const reactCompiler = require("babel-plugin-react-compiler");
 
 const files = [];
-(function walk(dir) {
+function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -31,7 +35,8 @@ const files = [];
       files.push(p);
     }
   }
-})(path.join(root, "src"));
+}
+for (const root of roots) walk(path.join(root, "src"));
 
 const REPORTED = [
   "CompileError",
@@ -42,7 +47,7 @@ const REPORTED = [
 const events = [];
 for (const file of files) {
   const code = fs.readFileSync(file, "utf8");
-  const rel = path.relative(root, file);
+  const rel = path.relative(process.cwd(), file);
   try {
     babel.transformSync(code, {
       filename: file,

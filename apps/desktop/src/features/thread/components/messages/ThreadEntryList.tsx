@@ -13,6 +13,10 @@ import {
   visibleFinalChunks,
 } from "@ai-leash/core/transcript";
 import {
+  ThreadMentionTokenContext,
+  useCopyToClipboard,
+} from "@ai-leash/ui/primitives";
+import {
   ChatLayoutScrollButton,
   ChatMessage,
   ChatMessageList,
@@ -33,8 +37,6 @@ import {
 import { usePreference } from "@/data/preferences";
 import { type Flag, useAtEnd, useStickToEnd } from "@/hooks/useStickToEnd";
 import { useVirtualRows } from "@/hooks/useVirtualRows";
-import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
-import { ThreadMentionTokenContext } from "@/ui/markdownContexts";
 import { threadWidthStyles } from "../../threadWidth.stylex";
 import ActivityGroup from "./ActivityGroup";
 import SystemPromptRow from "./SystemPromptRow";

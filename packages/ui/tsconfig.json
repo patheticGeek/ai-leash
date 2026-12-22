@@ -1,0 +1,27 @@
+{
+  // @ai-leash/ui ships .tsx source that only Vite compiles (desktop, its
+  // Storybook, vitest), so this checks it the way Vite builds it: DOM lib,
+  // react-jsx, bundler resolution. No `@/` alias: relative imports inside
+  // the package, public entries (`exports`) from outside it.
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    // for @ai-leash/core, whose relative imports carry `.ts`
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", ".storybook", "vitest.config.ts", "vitest.setup.ts"]
+}

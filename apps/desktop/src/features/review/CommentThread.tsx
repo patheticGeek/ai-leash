@@ -1,3 +1,4 @@
+import { Markdown } from "@ai-leash/ui/primitives";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -8,7 +9,6 @@ import * as stylex from "@stylexjs/stylex";
 import { Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { formatShortcut } from "@/lib/shortcuts";
-import Markdown from "../../ui/Markdown";
 import { lineLabel } from "./reviewComments";
 
 const styles = stylex.create({

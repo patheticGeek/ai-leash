@@ -1,4 +1,5 @@
 import type { GitDiffFile } from "@ai-leash/core/types";
+import { CodeBlock, MetaText } from "@ai-leash/ui/primitives";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -22,7 +23,6 @@ import {
   FolderX,
 } from "lucide-react";
 import { type ReactNode, useDeferredValue, useState } from "react";
-import MetaText from "@/ui/MetaText";
 import { qk } from "../../data/keys";
 import { mediaTypeFor } from "../../lib/fileKinds";
 import { LS_KEYS } from "../../lib/localStorageKeys";
@@ -30,7 +30,6 @@ import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";
 import { localStorageJson } from "../../store/localStorageJson";
-import { CodeBlock } from "../../ui/CodeBlock";
 import { gitMarker } from "../side-panel/tabs/gitStatus";
 import {
   PanelEmptyState,

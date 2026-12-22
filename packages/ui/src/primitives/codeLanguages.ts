@@ -10,8 +10,8 @@ import { languages as languageData } from "@codemirror/language-data";
 // Which language a file is, by its name: the one mapping every code view
 // that picks a language from a filename uses — the editor (`FileEditorTab`,
 // CodeMirror, loaded lazily), Markdown fences in the editor, and the Diff
-// tab's and thread's code blocks (`lib/codeHighlight.ts`). Highlighting
-// colours come from `lib/syntaxRoles.ts` whatever the language.
+// tab's and thread's code blocks (`codeHighlight.ts`). Highlighting
+// colours come from `syntaxRoles.ts` whatever the language.
 //
 // `@codemirror/language-data` knows about 100 languages, by extension and
 // by whole filename (`Dockerfile`, `CMakeLists.txt`, `PKGBUILD`), and loads

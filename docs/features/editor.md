@@ -86,7 +86,7 @@ colours, the same as code blocks in the thread and the terminal
 editor uses the code font and size
 from **Settings > Fonts**; see [Fonts](./ui-shell.md#fonts).
 
-Under the hood, `lib/codeLanguages.ts` is the one filename-to-language
+Under the hood, `packages/ui/src/primitives/codeLanguages.ts` is the one filename-to-language
 mapping: `@codemirror/language-data` plus a few extras (Svelte, Nix and HCL
 from their CodeMirror packages, `.env` through the legacy properties mode,
 ignore files through a small mode of its own, shell start-up files). The
@@ -96,11 +96,12 @@ after the tab has moved on; Markdown fences pick from the same list.
 Code blocks everywhere else (thread replies, tool calls, permission prompts,
 the [Diff tab](./ui-shell.md#diff)) are highlighted by the editor's own
 parsers too, so a piece of code reads exactly the same in a block as in the
-editor. They're Astryx `CodeBlock` through `ui/CodeBlock.tsx`, which hands
-it a custom language (`createCodeLanguage`, in `lib/codeHighlight.ts`):
+editor. They're Astryx `CodeBlock` through `@ai-leash/ui/primitives`'
+`CodeBlock`, which hands it a custom language (`createCodeLanguage`, in
+`codeHighlight.ts` beside it):
 the code is parsed with the same Lezer grammar the editor would load, and
 each highlighted range is named by its role through the one tag-to-role
-map, `lib/syntaxRoles.ts`, that the editor's colours are built from too.
+map, `syntaxRoles.ts` (also there), that the editor's colours are built from too.
 Astryx's own regex grammars never run (a lint rule stops imports of
 `@astryxdesign/core/CodeBlock` anywhere else). A block names its language
 by a fence's info string (`ts`, `yml`, `bash`, by name, alias or extension)
@@ -159,7 +160,8 @@ worktree), rather than widening the asset protocol's scope; **Open in
 default app** goes through `open_file_externally`, confined the same way.
 pdf.js and its data files (CMaps, standard fonts, wasm decoders) are
 bundled and load only when a PDF is first opened. The viewers are
-`ui/ImageView.tsx` and `ui/PdfView.tsx`; `features/side-panel/tabs/FileTab.tsx`
+`ImageView.tsx` and `PdfView.tsx` in `packages/ui/src/primitives/`;
+`features/side-panel/tabs/FileTab.tsx`
 picks the viewer, the editor or the binary note for a file tab.
 
 ## Preview Markdown

@@ -18,7 +18,7 @@ import { roleHighlighter } from "./syntaxRoles";
 // (`createCodeLanguage`) whose tokens come from the same Lezer parse and the
 // same tag-to-role map (`syntaxRoles.ts`) as the editor, so Astryx's own
 // regex grammars never run and code reads the same everywhere. Go through
-// `ui/CodeBlock`, which resolves the language for you.
+// `CodeBlock`, which resolves the language for you.
 
 const PLAIN = new Set(["", "plaintext", "text", "txt", "plain"]);
 

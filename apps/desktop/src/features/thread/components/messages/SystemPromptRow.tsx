@@ -1,6 +1,6 @@
+import { CodeBlock } from "@ai-leash/ui/primitives";
 import { Icon } from "@astryxdesign/core/Icon";
 import { FileText } from "lucide-react";
-import { CodeBlock } from "../../../../ui/CodeBlock";
 import SystemNotice from "./SystemNotice";
 
 // The "System prompt" line at the top of a top-level thread's

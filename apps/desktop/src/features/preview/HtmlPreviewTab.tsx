@@ -1,3 +1,4 @@
+import { HtmlPreviewFrame, useCopyToClipboard } from "@ai-leash/ui/primitives";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,9 +8,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, Download, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/tauriApi";
-import { useCopyToClipboard } from "../../lib/useCopyToClipboard";
 import type { WorkspaceTab } from "../../store";
-import { HtmlPreviewFrame } from "../../ui/HtmlPreview";
 import { useSaveHtml } from "./useHtmlPreviewActions";
 
 const styles = stylex.create({
@@ -38,7 +37,8 @@ function useFileHtml(path: string | undefined, threadId: string | null) {
 
 // A full-size HTML preview in a tab of its own: a thread ```html block
 // (`tab.html`) or an `.html` file the agent wrote (`tab.path`, re-read on
-// Reload). Same sandbox as the inline preview — see `ui/HtmlPreview.tsx`.
+// Reload). Same sandbox as the inline preview — see @ai-leash/ui's
+// `HtmlPreview.tsx`.
 export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
   const file = useFileHtml(
     tab.html === undefined ? tab.path : undefined,

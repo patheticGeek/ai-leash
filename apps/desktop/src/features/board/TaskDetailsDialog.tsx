@@ -5,6 +5,7 @@ import type {
   TaskPatch,
   ThreadSummary,
 } from "@ai-leash/core/types";
+import { Markdown, MetaText } from "@ai-leash/ui/primitives";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -27,14 +28,12 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import MetaText from "@/ui/MetaText";
 import { STATUS_LABELS } from "../../data/board";
 import { qk } from "../../data/keys";
 import { useThreadSummary } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
 import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
-import Markdown from "../../ui/Markdown";
 import AgentFields, { AgentSummary } from "./AgentFields";
 import { projectName } from "./projectName";
 import { resolveAgent } from "./resolveAgent";

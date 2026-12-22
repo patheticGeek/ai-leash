@@ -1,5 +1,5 @@
-// Zoom for the side panel's image and PDF viewers (`ui/ImageView`,
-// `ui/PdfView`): "fit" follows the pane, a number is a fixed scale (1 is
+// Zoom for the side panel's image and PDF viewers (`ImageView`,
+// `PdfView`): "fit" follows the pane, a number is a fixed scale (1 is
 // the file's own size). The buttons and keys step through `ZOOM_STEPS`;
 // Ctrl+scroll and pinch zoom smoothly, within the same bounds.
 

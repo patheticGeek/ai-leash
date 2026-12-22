@@ -20,7 +20,7 @@ astryx.integration.mjs  makes this package an Astryx integration whose
 public/logo.svg       square app icon: the desktop app serves it at
                       /logo.svg (Vite publicDir), it is the source for
                       the Tauri icons, and the docs site's favicon
-assets/logo.svg       "ai leash" text wordmark (the app's ui/Logo.tsx,
+assets/logo.svg       "ai leash" text wordmark (@ai-leash/ui's Logo,
                       the docs site's navbar logo)
 ```
 

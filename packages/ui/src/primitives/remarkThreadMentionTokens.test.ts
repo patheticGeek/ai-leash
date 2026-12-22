@@ -1,5 +1,5 @@
 // `remarkThreadMentionTokens` (in @ai-leash/core) through react-markdown, the
-// way `ui/Markdown.tsx` runs it: what a reply's `@thread:<handle>` tokens draw
+// way `Markdown.tsx` runs it: what a reply's `@thread:<handle>` tokens draw
 // as.
 import {
   remarkThreadMentionTokens,

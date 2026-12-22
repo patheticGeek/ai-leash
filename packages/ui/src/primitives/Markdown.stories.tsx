@@ -77,7 +77,7 @@ usually is, and renders as one paragraph rather than one line per line.
   },
 };
 
-// Code blocks highlight with the editor's parsers (`lib/codeHighlight.ts`),
+// Code blocks highlight with the editor's parsers (`codeHighlight.ts`),
 // so languages Astryx's own grammars never knew read the same as in the
 // editor.
 export const CodeLanguages: Story = {

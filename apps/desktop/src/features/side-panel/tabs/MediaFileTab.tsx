@@ -1,3 +1,4 @@
+import { ImageView, PdfView } from "@ai-leash/ui/primitives";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -14,8 +15,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { mediaTypeFor } from "../../../lib/fileKinds";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
-import ImageView from "../../../ui/ImageView";
-import PdfView from "../../../ui/PdfView";
 import { PanelEmptyState, PanelErrorState } from "./PanelListState";
 
 const styles = stylex.create({

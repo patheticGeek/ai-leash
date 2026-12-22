@@ -1,3 +1,4 @@
+import { Markdown } from "@ai-leash/ui/primitives";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
 import {
@@ -20,7 +21,6 @@ import {
 } from "lucide-react";
 import { usePresence } from "../../hooks/usePresence";
 import type { PlanProposal } from "../../lib/threadPlans";
-import Markdown from "../../ui/Markdown";
 import { PanelEmptyState } from "../side-panel/tabs/PanelListState";
 import PlanApproval from "./PlanApproval";
 
