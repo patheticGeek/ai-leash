@@ -16,7 +16,7 @@ import {
 import { type KeyboardEvent, useContext } from "react";
 import { CodeBlock, Markdown } from "../primitives";
 import { ThreadSurfaceContext } from "./threadSurface";
-import { transcriptControl } from "./useTranscriptFocus";
+import { transcriptControl } from "./useTranscriptKeys";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
 // module exports no components and this one only components (Fast Refresh).

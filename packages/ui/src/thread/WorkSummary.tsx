@@ -7,7 +7,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
-import { transcriptToolRows } from "./useTranscriptFocus";
+import { transcriptToolRows } from "./useTranscriptKeys";
 
 const styles = stylex.create({
   // The row's detail is indented past its status icon to its name; the

@@ -13,7 +13,7 @@ import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Markdown } from "../primitives";
 import { rowIcon, turnInset } from "./turnInset";
-import { transcriptControl } from "./useTranscriptFocus";
+import { transcriptControl } from "./useTranscriptKeys";
 
 const styles = stylex.create({
   // A link on the line reads as part of it, in the muted text colour, until

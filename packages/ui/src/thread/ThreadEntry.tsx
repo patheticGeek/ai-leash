@@ -40,7 +40,7 @@ import { ThreadCommandsContext } from "./threadCommandsContext";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { toolCallFor } from "./toolCalls";
 import { turnInset } from "./turnInset";
-import { transcriptToolRows } from "./useTranscriptFocus";
+import { transcriptToolRows } from "./useTranscriptKeys";
 
 export interface ThreadEntryProps {
   entry: PanelEntry;

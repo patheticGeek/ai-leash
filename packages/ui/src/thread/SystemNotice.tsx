@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
-import { transcriptControl } from "./useTranscriptFocus";
+import { transcriptControl } from "./useTranscriptKeys";
 
 const styles = stylex.create({
   // Fixed parts of the line: never squeezed.
