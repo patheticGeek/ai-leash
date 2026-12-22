@@ -1,5 +1,5 @@
+import { useToast } from "@ai-leash/ui/panels";
 import type { HtmlPreviewActions } from "@ai-leash/ui/primitives";
-import { useToast } from "@astryxdesign/core/Toast";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useMemo } from "react";
 import { api } from "../../lib/tauriApi";

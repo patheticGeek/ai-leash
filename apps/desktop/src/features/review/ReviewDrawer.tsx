@@ -1,20 +1,9 @@
-import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
-import { Text } from "@astryxdesign/core/Text";
-import { Token } from "@astryxdesign/core/Token";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { MessageSquare } from "lucide-react";
+import type { ReviewComment } from "@ai-leash/core/workspace";
+import { ReviewDrawer as ReviewDrawerView } from "@ai-leash/ui/panels";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";
-import { type ReviewComment, relativePath } from "./reviewComments";
 
-function shortLine(start: number, end: number) {
-  return start === end ? `${start}` : `${start}–${end}`;
-}
-
-// The composer's drawer of draft review comments (left in the file editor —
-// see `FileEditorTab`): one token per comment, `path:lines`, its text in
-// the tooltip. Clicking one opens its file; × deletes it. "Send review" is
-// beside Send (`ThreadComposer`), since the drawer can collapse.
+// The composer's drawer of draft review comments, for one thread.
 export default function ReviewDrawer({
   threadId,
   comments,
@@ -26,30 +15,11 @@ export default function ReviewDrawer({
   const openFile = useAppStore((s) => s.openFile);
   const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
   return (
-    <ChatComposerDrawer
-      label="Review comments"
-      count={comments.length}
-      aria-label="Review comments"
-    >
-      {comments.map((c) => {
-        const rel = relativePath(c.path, checkoutPath);
-        return (
-          <Tooltip
-            key={c.id}
-            content={<Text maxLines={8}>{c.body}</Text>}
-            delay={600}
-          >
-            <Token
-              label={`${rel}:${shortLine(c.startLine, c.endLine)}`}
-              icon={<MessageSquare size={14} />}
-              onClick={() =>
-                void openFile(c.path, c.path.split("/").pop() ?? c.path)
-              }
-              onRemove={() => deleteReviewComment(threadId, c.id)}
-            />
-          </Tooltip>
-        );
-      })}
-    </ChatComposerDrawer>
+    <ReviewDrawerView
+      comments={comments}
+      checkoutPath={checkoutPath}
+      onOpen={(c) => void openFile(c.path, c.path.split("/").pop() ?? c.path)}
+      onDelete={(c) => deleteReviewComment(threadId, c.id)}
+    />
   );
 }

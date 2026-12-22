@@ -1,4 +1,4 @@
-import { VStack } from "@astryxdesign/core/Stack";
+import { TerminalBox, terminalColors } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -12,7 +12,6 @@ import {
 import { attachRunOutput } from "../../../lib/runOutput";
 import { terminalKeyFilter } from "../../../lib/shortcuts";
 import { api } from "../../../lib/tauriApi";
-import { terminalStyles, terminalTheme } from "../../../lib/terminalTheme";
 
 // A terminal showing one run's output (`run.rs`) rather than a shell of its
 // own: an Action's current or last run (`ActionTerminalTab`) or an agent's
@@ -52,7 +51,7 @@ export default function RunTerminal({
         getPreferences().codeFontFamily,
         DEFAULT_MONO_STACK,
       ),
-      theme: terminalTheme(containerRef.current),
+      theme: terminalColors(containerRef.current),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -103,5 +102,5 @@ export default function RunTerminal({
     if (livePtyId) refitRef.current?.();
   }, [livePtyId]);
 
-  return <VStack ref={containerRef} xstyle={terminalStyles.host} />;
+  return <TerminalBox ref={containerRef} />;
 }

@@ -42,6 +42,11 @@ src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
                   fuzzy matching
 src/board/        a board's columns, labels, order, and where a moved task lands
+src/workspace/    what the side panel, Settings and the bars show, as data:
+                  what runs under a thread (runningItems), Action and
+                  terminal states, git markers, the Diff tab's sources
+                  (diffModel), review comments, quota, spend, `isUsable`,
+                  the preferences' bounds
 src/demo/         the web demo's recorded threads: the scenario format and
                   parseScenario (scenario), the player (player), a saved
                   thread as a scenario (record) and its scrubber (scrub)

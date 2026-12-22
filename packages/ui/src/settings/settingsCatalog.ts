@@ -1,0 +1,393 @@
+// The settings registry: the nav's groups and panels (label, icon, the
+// subtitle under the panel heading) and the search catalog. Add a panel or a
+// searchable setting here; the side nav, the panel heading and the search
+// results all read from these lists. `settingsCatalog.test.ts` fails when a
+// settings row has no search entry, or an entry points at a title that isn't
+// there.
+
+import type { IconType } from "@astryxdesign/core/Icon";
+import {
+  Bell,
+  Bot,
+  Bug,
+  CircleAlert,
+  Code,
+  EyeOff,
+  Fingerprint,
+  FolderTree,
+  Gauge,
+  Info,
+  Keyboard,
+  Lightbulb,
+  ListCollapse,
+  MessagesSquare,
+  MoveHorizontal,
+  MoveVertical,
+  ScrollText,
+  SquareCode,
+  SquareKanban,
+  SquareTerminal,
+  TimerReset,
+  Type,
+} from "lucide-react";
+
+export type PanelId =
+  | "agents"
+  | "thread"
+  | "usage"
+  | "fonts"
+  | "editor"
+  | "files"
+  | "terminal"
+  | "debug"
+  | "crashlog"
+  | "about";
+
+export interface PanelConfig {
+  id: PanelId;
+  label: string;
+  icon: IconType;
+  description: string;
+}
+
+export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
+  {
+    label: "Agents",
+    panels: [
+      {
+        id: "agents",
+        label: "Agents",
+        icon: Bot,
+        description:
+          "The native and external agents the thread bar can pick from, which one new threads start on, and the default model per thread type.",
+      },
+    ],
+  },
+  {
+    label: "Preferences",
+    panels: [
+      {
+        id: "thread",
+        label: "Threads",
+        icon: MessagesSquare,
+        description:
+          "The message box, how turns fold, usage limits and the nav panel.",
+      },
+      {
+        id: "usage",
+        label: "Usage",
+        icon: Gauge,
+        description:
+          "Your agents' limits, what they spent, and the usage cards in the nav panel.",
+      },
+      {
+        id: "fonts",
+        label: "Fonts",
+        icon: Type,
+        description: "Families and sizes for interface and code text.",
+      },
+      {
+        id: "editor",
+        label: "External editor",
+        icon: SquareCode,
+        description: "What the top bar's Open button runs.",
+      },
+      {
+        id: "files",
+        label: "Files",
+        icon: FolderTree,
+        description: "What the Files tab watches for changes.",
+      },
+      {
+        id: "terminal",
+        label: "Terminal",
+        icon: SquareTerminal,
+        description: "How much output terminal tabs keep.",
+      },
+      {
+        id: "debug",
+        label: "Debug",
+        icon: Bug,
+        description: "Tools for inspecting ai leash itself.",
+      },
+    ],
+  },
+  {
+    label: "App",
+    panels: [
+      {
+        id: "crashlog",
+        label: "Crash log",
+        icon: CircleAlert,
+        description: "Crashes ai leash recorded, for bug reports.",
+      },
+      {
+        id: "about",
+        label: "About",
+        icon: Info,
+        description: "Version and source.",
+      },
+    ],
+  },
+];
+
+export const PANELS: PanelConfig[] = PANEL_GROUPS.flatMap((g) => g.panels);
+
+export function panelConfig(id: PanelId): PanelConfig {
+  return PANELS.find((p) => p.id === id) ?? PANELS[0];
+}
+
+/** A kind of thread with its own default agent, model, effort and permission. */
+export interface ThreadDefaultRole {
+  kind: "sideThread" | "projectThread" | "taskThread";
+  title: string;
+  description: string;
+}
+
+export const THREAD_DEFAULT_ROLES: ThreadDefaultRole[] = [
+  {
+    kind: "sideThread",
+    title: "Side thread",
+    description: "Used when a side thread has no explicit choice.",
+  },
+  {
+    kind: "projectThread",
+    title: "Project thread",
+    description: "Used when a project thread has no explicit choice.",
+  },
+  {
+    kind: "taskThread",
+    title: "Task and other threads",
+    description: "Used when a task or any other thread has no explicit choice.",
+  },
+];
+
+export interface SearchableSetting {
+  title: string;
+  description: string;
+  panel: PanelId;
+  icon: IconType;
+  /** The card or row title to scroll to, when it isn't `title`. */
+  row?: string;
+  /** Extra words people reach for that aren't on the label. */
+  keywords?: string;
+}
+
+/** The message box's shortcuts as this platform writes them ("Enter",
+ * "⌘Enter"); the app formats them. */
+export interface ComposeKeys {
+  enter: string;
+  newLine: string;
+  send: string;
+}
+
+/**
+ * The search catalog — a list rather than something derived from the rendered
+ * rows, so a setting stays findable by the words people actually use.
+ */
+export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
+  {
+    title: "Agents",
+    description: "Add, edit, turn off or delete an agent",
+    panel: "agents",
+    icon: Bot,
+    keywords:
+      "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off",
+  },
+  {
+    title: "Default agent",
+    description: "The agent a new thread starts on unless you pick another",
+    panel: "agents",
+    icon: Bot,
+    keywords: "default agent new threads make default",
+  },
+  {
+    title: "Default model per thread type",
+    description:
+      "Model, effort, mode and permission level for each kind of thread",
+    panel: "agents",
+    icon: Bot,
+    row: "Default model, effort and permission level",
+    keywords:
+      "default backend agent model effort thinking reasoning mode permission level ask bypass side thread project thread task thread other threads sub-agent",
+  },
+  {
+    title: "Compose mode",
+    description: `${keys.enter} adds a new line, ${keys.send} sends`,
+    panel: "thread",
+    icon: Keyboard,
+    keywords: "send enter shortcut",
+  },
+  {
+    title: "Max transcript width",
+    description: "Choose how wide the transcript and message box can grow",
+    panel: "thread",
+    icon: MoveHorizontal,
+    keywords: "thread messages layout full wide",
+  },
+  {
+    title: "Collapse finished turns",
+    description: "Fold a finished turn into one Worked for row",
+    panel: "thread",
+    icon: ListCollapse,
+  },
+  {
+    title: "New-thread hints",
+    description: "Show a tip when a new thread opens",
+    panel: "thread",
+    icon: Lightbulb,
+    row: "Show hints",
+    keywords: "tips suggestions hide",
+  },
+  {
+    title: "Max message box height",
+    description: "Lines the message box grows to before it scrolls",
+    panel: "thread",
+    icon: MoveVertical,
+    keywords: "composer rows lines",
+  },
+  {
+    title: "Resume automatically when a limit resets",
+    description: "Pick a thread back up once its usage limit resets",
+    panel: "thread",
+    icon: TimerReset,
+    keywords: "rate limit usage limit auto resume continue reset claude quota",
+  },
+  {
+    title: "Show usage in the nav panel",
+    description: "A card per agent with its main limits, above Settings",
+    panel: "usage",
+    icon: Gauge,
+    keywords: "quota limits rate limit bars nav panel cards claude copilot",
+  },
+  {
+    title: "Limits",
+    description: "Every limit each agent reported, with reset times",
+    panel: "usage",
+    icon: Gauge,
+    keywords:
+      "quota rate limit usage 5-hour weekly monthly premium requests reset",
+  },
+  {
+    title: "Spend",
+    description: "Cost, premium requests and AI credits by day, week or month",
+    panel: "usage",
+    icon: Gauge,
+    keywords:
+      "usage cost money dollars tokens turns premium requests ai credits chart breakdown project model agent ledger",
+  },
+  {
+    title: "Desktop notifications",
+    description: "Notify when a thread finishes or needs you",
+    panel: "thread",
+    icon: Bell,
+    row: "Show notifications",
+    keywords:
+      "notify notification alert desktop os finished done permission question ask error rate limit sound taskbar dock badge attention",
+  },
+  {
+    title: "Nav panel threads",
+    description: "Group threads under their project, or one flat list",
+    panel: "thread",
+    icon: FolderTree,
+    row: "Threads",
+    keywords: "layout flat grouped project list",
+  },
+  {
+    title: "Task threads in the nav panel",
+    description: "Mixed in, grouped at the top, or hidden",
+    panel: "thread",
+    icon: SquareKanban,
+    row: "Task threads",
+    keywords: "board hide group nav panel",
+  },
+  {
+    title: "Interface font",
+    description: "Family and size of normal text",
+    panel: "fonts",
+    icon: Type,
+    row: "Interface text",
+    keywords: "text size typeface",
+  },
+  {
+    title: "Code font",
+    description: "Family and size of code, terminals and the editor",
+    panel: "fonts",
+    icon: Code,
+    row: "Code text",
+    keywords: "monospace text size typeface terminal",
+  },
+  {
+    title: "Editor command",
+    description: "The command the Open button runs",
+    panel: "editor",
+    icon: SquareCode,
+    row: "Command",
+    keywords: "ide vscode code zed cursor open",
+  },
+  {
+    title: "Excluded from watching",
+    description: "Glob patterns the Files tab doesn't watch for changes",
+    panel: "files",
+    icon: EyeOff,
+    keywords:
+      "file watcher exclude ignore glob patterns watcherexclude vs code node_modules build output",
+  },
+  {
+    title: "Terminal scrollback",
+    description: "Lines a terminal keeps and restores after a restart",
+    panel: "terminal",
+    icon: ScrollText,
+    row: "Scrollback",
+    keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Debug mode",
+    description: "The ACP Events panel and its button",
+    panel: "debug",
+    icon: Bug,
+    keywords: "acp events log",
+  },
+  {
+    title: "Show IDs in the top bar",
+    description: "Project, thread and ACP session ids",
+    panel: "debug",
+    icon: Fingerprint,
+  },
+  {
+    title: "Crash log",
+    description: "Panics and errors, for bug reports",
+    panel: "crashlog",
+    icon: CircleAlert,
+    row: "Recorded crashes",
+    keywords: "error panic",
+  },
+  {
+    title: "Version",
+    description: "Version, commit and source code",
+    panel: "about",
+    icon: Info,
+    keywords: "about github build commit app id website source",
+  },
+];
+
+/** Every word of the query appears somewhere in the setting's title,
+ * description, keywords or panel name, so "summarize work" finds
+ * "Summarise work…" through its keyword plus its title. */
+export function settingMatchesSearch(
+  setting: SearchableSetting,
+  normalizedQuery: string,
+): boolean {
+  const text = [
+    setting.title,
+    setting.description,
+    setting.keywords ?? "",
+    panelConfig(setting.panel).label,
+  ]
+    .join(" ")
+    .toLowerCase();
+  return normalizedQuery
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => text.includes(word));
+}

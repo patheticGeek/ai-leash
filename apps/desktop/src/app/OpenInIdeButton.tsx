@@ -1,6 +1,4 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { CodeXml } from "lucide-react";
+import { OpenInEditorButton } from "@ai-leash/ui/panels";
 import { useState } from "react";
 import { usePreference } from "@/data/preferences";
 import { api } from "../lib/tauriApi";
@@ -28,13 +26,10 @@ export default function OpenInIdeButton() {
   }
 
   return (
-    <IconButton
-      variant="ghost"
-      size="sm"
-      label="Open in external editor"
-      icon={<Icon icon={CodeXml} size="sm" />}
-      onClick={handleClick}
-      tooltip={error ?? `Open in external editor (${ideCommand})`}
+    <OpenInEditorButton
+      command={ideCommand}
+      error={error}
+      onOpen={() => void handleClick()}
     />
   );
 }

@@ -1,6 +1,5 @@
+import { TabSlotBox } from "@ai-leash/ui/panels";
 import { HtmlPreviewContext, RunCommandContext } from "@ai-leash/ui/primitives";
-import { VStack } from "@astryxdesign/core/Stack";
-import * as stylex from "@stylexjs/stylex";
 import {
   Activity,
   type ReactNode,
@@ -80,11 +79,6 @@ function Pausable({ id, children }: { id: string; children: ReactNode }) {
     </Activity>
   );
 }
-
-const styles = stylex.create({
-  slot: { height: "100%", minHeight: 0 },
-  hidden: { display: "none" },
-});
 
 const keepsMounted = (t: WorkspaceTab) =>
   TAB_KINDS[t.kind].mountMode === "keep-mounted-per-tab";
@@ -302,7 +296,7 @@ function TabSlot({ id, visible }: { id: string; visible: boolean }) {
     setTabShown(id, visible);
     return () => setTabShown(id, false);
   }, [id, visible]);
-  return <VStack ref={ref} xstyle={visible ? styles.slot : styles.hidden} />;
+  return <TabSlotBox ref={ref} isVisible={visible} />;
 }
 
 // One area's tab content: every keep-mounted tab's slot (only the active one

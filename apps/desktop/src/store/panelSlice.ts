@@ -1,6 +1,6 @@
+import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
-import type { PanelId } from "../features/settings/panels";
 import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import {

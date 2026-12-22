@@ -1,0 +1,127 @@
+import { Button } from "@astryxdesign/core/Button";
+import { VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import {
+  FileDiff,
+  FolderTree,
+  MessageSquare,
+  Pencil,
+  SquareTerminal,
+} from "lucide-react";
+import { useState } from "react";
+import { expect, screen, waitFor } from "storybook/test";
+import { type StripTab, TabStrip } from "./TabStrip";
+
+const TABS: StripTab[] = [
+  { id: "agent", title: "Agent", icon: MessageSquare, isShining: true },
+  { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+  {
+    id: "terminal",
+    title: "Terminal",
+    icon: SquareTerminal,
+    iconTone: "warning",
+    isClosable: true,
+  },
+  { id: "diff", title: "Diff", icon: FileDiff, count: 2, isClosable: true },
+];
+
+function Demo() {
+  const [tabs, setTabs] = useState(TABS);
+  const [value, setValue] = useState("files");
+  const [last, setLast] = useState("none");
+  return (
+    <VStack gap={2}>
+      <Button label="Before" />
+      <TabStrip
+        label="Side panel tabs"
+        tabs={tabs.map((tab) =>
+          tab.id === "terminal"
+            ? {
+                ...tab,
+                actions: [
+                  {
+                    id: "rename",
+                    label: "Rename terminal…",
+                    icon: Pencil,
+                    onSelect: () => setLast("rename terminal"),
+                  },
+                ],
+              }
+            : tab,
+        )}
+        value={value}
+        onSelect={setValue}
+        onClose={(id) => {
+          const rest = tabs.filter((t) => t.id !== id);
+          setTabs(rest);
+          setLast(`close ${id}`);
+          if (id === value) setValue(rest[rest.length - 1]?.id ?? "");
+        }}
+      />
+      <Button label="After" />
+      <Text type="supporting">Last: {last}</Text>
+    </VStack>
+  );
+}
+
+const meta = {
+  title: "Panels/TabStrip",
+  component: Demo,
+} satisfies Meta<typeof Demo>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// One tab stop: Tab lands on the selected tab and the next Tab leaves the
+// strip, never stopping on a close button. The arrows move between tabs.
+export const OneTabStop: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const tab = (name: RegExp) => canvas.getByRole("button", { name });
+    await userEvent.tab();
+    await userEvent.tab();
+    await expect(tab(/Files/)).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(tab(/Terminal/)).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(tab(/Terminal/)).toHaveAttribute("aria-current", "true"),
+    );
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "After" })).toHaveFocus();
+  },
+};
+
+// Delete and Ctrl+W close the focused tab and focus goes on to the next
+// selected one; the tab that can't be closed stays.
+export const CloseFromTheKeyboard: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const tab = (name: RegExp) => canvas.getByRole("button", { name });
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{Delete}");
+    await expect(canvas.getByText("Last: close files")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /Files/ })).toBeNull();
+    await waitFor(() => expect(tab(/Diff/)).toHaveFocus());
+    await userEvent.keyboard("{Control>}w{/Control}");
+    await expect(canvas.getByText("Last: close diff")).toBeInTheDocument();
+    await waitFor(() => expect(tab(/Terminal/)).toHaveFocus());
+    await userEvent.keyboard("{ArrowLeft}{Delete}");
+    await expect(tab(/Agent/)).toHaveFocus();
+  },
+};
+
+// Shift+F10 opens the tab's own menu, which ends with Close.
+export const Menu: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect(
+      await screen.findByRole("menuitem", { name: /Close/ }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Last: rename terminal")).toBeInTheDocument();
+  },
+};

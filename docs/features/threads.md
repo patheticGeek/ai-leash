@@ -1318,8 +1318,8 @@ lists as the Sub-agents view and the commands' output tabs (`useSubAgents`,
 only advances the times), so it works the same for local and ACP
 threads. Each command's owner is its `BgTerminalSummary.threadId`,
 the thread or sub-agent that started it. It's `banners/RunningBanner.tsx`, which draws the
-reusable `features/running/RunningTree.tsx`; the grouping and the summary
-wording are `features/running/runningItems.ts`.
+reusable `RunningTree` (`@ai-leash/ui/panels`); the grouping and the summary
+wording are `packages/core/src/workspace/runningItems.ts`.
 
 The main thread may briefly show a background activity indicator again
 when a sub-agent finishes and the main agent processes its result. This is an

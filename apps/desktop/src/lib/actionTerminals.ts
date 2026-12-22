@@ -1,4 +1,5 @@
 import type { ActionSummary } from "@ai-leash/core/types";
+import { terminalColors } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { getPreferences } from "@/data/preferences";
@@ -10,7 +11,6 @@ import {
 import { attachRunOutput } from "./runOutput";
 import { terminalKeyFilter } from "./shortcuts";
 import { api } from "./tauriApi";
-import { terminalTheme } from "./terminalTheme";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
@@ -52,7 +52,7 @@ function create(
     convertEol: true,
     fontSize: getPreferences().codeFontSize,
     fontFamily: fontStack(getPreferences().codeFontFamily, DEFAULT_MONO_STACK),
-    theme: terminalTheme(container),
+    theme: terminalColors(container),
   });
   const fit = new FitAddon();
   term.loadAddon(fit);

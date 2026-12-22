@@ -1,4 +1,4 @@
-import type { PanelId } from "../features/settings/panels";
+import type { PanelId } from "@ai-leash/ui/settings";
 
 // The new-thread hints, most important first (the first five are the essentials, the rest are easy-to-miss settings). `prefill` is text the
 // hint puts in the message box when its link is followed; `setting` is the

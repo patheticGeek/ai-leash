@@ -16,7 +16,7 @@ import { tags as t } from "@lezer/highlight";
 
 // The app's one code palette is the Astryx theme's `--color-syntax-*` tokens:
 // Astryx `CodeBlock` (thread code blocks, tool calls) paints with them, the
-// terminal resolves them for its ANSI colours (`terminalTheme.ts`), and the
+// terminal resolves them for its ANSI colours (`terminalColors` in @ai-leash/ui/panels), and the
 // editor colours CodeMirror's highlight tags with them through the one
 // tag-to-role map in @ai-leash/ui's `syntaxRoles.ts`, which code blocks use
 // too. Change the colours in the theme (`astryx experimental theme editor`),

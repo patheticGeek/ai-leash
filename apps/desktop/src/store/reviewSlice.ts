@@ -1,5 +1,5 @@
+import type { ReviewComment } from "@ai-leash/core/workspace";
 import type { StateCreator } from "zustand";
-import type { ReviewComment } from "../features/review/reviewComments";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";

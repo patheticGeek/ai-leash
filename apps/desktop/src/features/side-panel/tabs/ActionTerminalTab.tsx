@@ -1,9 +1,8 @@
 import type { ActionSummary } from "@ai-leash/core/types";
-import { VStack } from "@astryxdesign/core/Stack";
+import { TerminalBox } from "@ai-leash/ui/panels";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { attachActionTerminal } from "../../../lib/actionTerminals";
-import { terminalStyles } from "../../../lib/terminalTheme";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
 import { useActions } from "../../actions/useActions";
 
@@ -56,5 +55,5 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
     syncRef.current?.(actionsData);
   }, [actionsData]);
 
-  return <VStack ref={containerRef} xstyle={terminalStyles.host} />;
+  return <TerminalBox ref={containerRef} />;
 }

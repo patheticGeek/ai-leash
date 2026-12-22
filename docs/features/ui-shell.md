@@ -329,8 +329,9 @@ for **Agent** and **Project thread**, and a board for **Board**. Status markers
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close
 a tab, click that **×** (hover it for a "Close …" tooltip), middle-click
-anywhere on the tab, or press **Ctrl+W** (**Command+W** on macOS) while the
-tab has keyboard focus. Pressing the **×** never starts a drag. Every tab
+anywhere on the tab, choose **Close** in its right-click menu, or press
+**Delete** or **Ctrl+W** (**Command+W** on macOS) while the tab has keyboard
+focus. Tab enters the strip once; **← →** move between its tabs. Pressing the **×** never starts a drag. Every tab
 except **Agent** (on a board, **Board** and **Project thread**) can be
 closed; their icons never turn into a **×**. Reopen **Files** (or any
 other tool) from the right-hand panel's **+** button. Closing a
@@ -854,7 +855,8 @@ only through `pnpm exec astryx experimental theme editor` (run in
 ## Settings
 
 Open **Settings** from the gear at the bottom of the nav panel. It is one
-dialog (Astryx's `settings-dialog` template, `apps/desktop/src/features/settings/`): a
+dialog (Astryx's `settings-dialog` template, views in
+`packages/ui/src/settings/`, their data in `apps/desktop/src/features/settings/`): a
 side nav on the left and the selected panel on the right, with a close
 button pinned to the panel's top corner. The nav has three groups:
 
@@ -871,7 +873,7 @@ or by a word you'd use for it ("ide", "monospace", "send"). The nav is
 replaced by the matching settings while you type; use the arrow keys and
 **Enter**, or click one, to open its panel. **Escape** clears the search
 first, then closes the dialog. The searchable list lives in
-`apps/desktop/src/features/settings/panels.ts`, next to the panel registry.
+`packages/ui/src/settings/settingsCatalog.ts`, next to the panel registry.
 
 Clicking outside the dialog closes it too. Settings save as you change
 them, so it just closes — except while an agent's **Add** / **Edit** form
@@ -880,7 +882,7 @@ holds something you haven't saved, when it asks **Discard changes?** first.
 ## Usage
 
 **Settings > Usage** is one page with everything about usage
-(`features/settings/tabs/UsageSettingsTab.tsx`):
+(`packages/ui/src/settings/UsageSettings.tsx`):
 
 - **Show usage in the nav panel** (on by default): the quota cards below,
   on or off for all of them.
@@ -921,7 +923,7 @@ With the setting on, the foot of the nav panel, in the same list as
 **Settings** and just above it, holds one small outlined card for each of the agents picked under Limits
 (the first two until you pick) that has sent a quota snapshot, side by
 side in one row in Limits' order
-(`features/usage/UsageNavPanelCards.tsx`). A card shows only the agent's
+(`UsageCards` in `packages/ui/src/panels/`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:
 Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
 requests (and its additional usage while that's being used). A bar turns
@@ -942,7 +944,7 @@ description while you edit it, the start-task options, board settings,
 a typed-but-not-added epic, an agent form in Settings — asks **Discard
 changes?** (**Discard** / **Keep editing**) first; with nothing unsaved it
 just closes. Its own **Cancel** and close (×) buttons close it straight
-away. The shared piece is `useDiscardGuard` (`apps/desktop/src/hooks/useDiscardGuard.tsx`):
+away. The shared piece is `useDiscardGuard` (`@ai-leash/ui/primitives`):
 the dialog keeps Astryx's default `purpose`, passes the hook's
 `onOpenChange` to its `Dialog` and renders the hook's `AlertDialog` next
 to it. Confirmations (Astryx `AlertDialog`: remove project, delete task,

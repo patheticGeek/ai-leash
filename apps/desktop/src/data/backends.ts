@@ -3,6 +3,7 @@ import type {
   BackendRegistry,
   ModelSummary,
 } from "@ai-leash/core/types";
+import { isUsable } from "@ai-leash/core/workspace";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { LS_KEYS } from "../lib/localStorageKeys";
@@ -10,6 +11,8 @@ import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
+
+export { isUsable };
 
 // Every kind of backend that can answer a thread, and what each one can do —
 // the frontend counterpart of Rust's `Backend` trait and `Capabilities`
@@ -107,14 +110,6 @@ export function useBackends(): BackendConfig[] {
  */
 export function useKeyStorageError(): string | null {
   return useRegistry().keyStorageError ?? null;
-}
-
-/**
- * Whether `config` can answer a thread: turned on, and (a built-in agent)
- * installed on this computer. What the thread bar, pickers and defaults offer.
- */
-export function isUsable(config: BackendConfig): boolean {
-  return config.enabled && !config.unavailable;
 }
 
 /**

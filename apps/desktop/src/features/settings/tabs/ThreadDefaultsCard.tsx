@@ -1,8 +1,8 @@
 import type { Preferences } from "@ai-leash/core/types";
-import { Spinner } from "@astryxdesign/core/Spinner";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { Sparkles } from "lucide-react";
+import {
+  type ThreadDefaultRole,
+  ThreadDefaultsRow,
+} from "@ai-leash/ui/settings";
 import { useState } from "react";
 import {
   isUsable,
@@ -23,12 +23,11 @@ import ModelPickerPopover, {
 import PermissionModePopover from "../../thread/components/popovers/PermissionModePopover";
 import { PERMISSION_LEVEL_OPTIONS } from "../../thread/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../../thread/hooks/useThread";
-import { SettingsRow } from "../SettingsCard";
 
 // Sentinel for "the backend's own default" — the pickers need a non-empty key.
 const DEFAULT_VALUE = "__backend_default__";
 
-type Role = "sideThread" | "projectThread" | "taskThread";
+type Role = ThreadDefaultRole["kind"];
 
 type Field = "Backend" | "Model" | "Effort" | "AgentMode" | "Permission";
 
@@ -61,11 +60,7 @@ export default function ThreadDefaultsCard({
   title,
   description,
   kind,
-}: {
-  title: string;
-  description: string;
-  kind: Role;
-}) {
+}: ThreadDefaultRole) {
   const backendId = usePreference(`${kind}DefaultBackend`);
   const model = usePreference(`${kind}DefaultModel`);
   const effort = usePreference(`${kind}DefaultEffort`);
@@ -171,100 +166,86 @@ export default function ThreadDefaultsCard({
   }
 
   return (
-    <SettingsRow
+    <ThreadDefaultsRow
       title={title}
-      icon={Sparkles}
       description={description}
-      detail={
-        loading ? (
-          <HStack gap={2} vAlign="center">
-            <Spinner size="sm" aria-label="Loading models" />
-            <Text type="supporting" size="xsm" color="secondary">
-              Loading models…
-            </Text>
-          </HStack>
-        ) : (
-          <VStack gap={2}>
-            <HStack gap={1}>
-              <ModelPickerPopover
-                options={modelOptions}
-                defaultOption={defaultOption}
-                activeKey={activeKey}
-                onSelect={selectModel}
-                triggerLabel={
-                  modelOptions.find((o) => o.key === activeKey)?.label ??
-                  defaultLabel
-                }
-                open={modelOpen}
-                onOpenChange={setModelOpen}
-              />
-              {effortOptions && (
-                <EffortPickerPopover
-                  options={[
-                    { value: DEFAULT_VALUE, name: "Default effort" },
-                    ...effortOptions,
-                  ]}
-                  value={effort || DEFAULT_VALUE}
-                  onSelect={(value) =>
-                    setPreferences(
-                      patchFor(kind, {
-                        Effort: value === DEFAULT_VALUE ? "" : value,
-                      }),
-                    )
-                  }
-                />
-              )}
-              {modes ? (
-                <PermissionModePopover
-                  options={[
-                    {
-                      value: DEFAULT_VALUE,
-                      label: "Default mode",
-                      subtitle: "The agent's own starting mode",
-                    },
-                    ...modes.map((o) => ({
-                      value: o.value,
-                      label: o.name,
-                      subtitle: o.description ?? null,
-                    })),
-                  ]}
-                  value={agentMode || DEFAULT_VALUE}
-                  onSelect={(value) =>
-                    setPreferences(
-                      patchFor(kind, {
-                        AgentMode: value === DEFAULT_VALUE ? "" : value,
-                      }),
-                    )
-                  }
-                  warn={false}
-                  open={permissionOpen}
-                  onOpenChange={setPermissionOpen}
-                />
-              ) : (
-                <PermissionModePopover
-                  options={PERMISSION_LEVEL_OPTIONS}
-                  value={permission}
-                  onSelect={(value) =>
-                    setPreferences(patchFor(kind, { Permission: value }))
-                  }
-                  warn={permission === "full-access"}
-                  open={permissionOpen}
-                  onOpenChange={setPermissionOpen}
-                />
-              )}
-            </HStack>
-            {!backendId && (
-              <Text type="supporting" size="xsm" color="secondary">
-                {FALLBACK_NOTE[kind]}
-              </Text>
-            )}
-            {backendId && !model && (
-              <Text type="supporting" size="xsm" color="secondary">
-                No model picked: uses this agent's own default model.
-              </Text>
-            )}
-          </VStack>
-        )
+      isLoading={loading}
+      pickers={
+        <>
+          <ModelPickerPopover
+            options={modelOptions}
+            defaultOption={defaultOption}
+            activeKey={activeKey}
+            onSelect={selectModel}
+            triggerLabel={
+              modelOptions.find((o) => o.key === activeKey)?.label ??
+              defaultLabel
+            }
+            open={modelOpen}
+            onOpenChange={setModelOpen}
+          />
+          {effortOptions && (
+            <EffortPickerPopover
+              options={[
+                { value: DEFAULT_VALUE, name: "Default effort" },
+                ...effortOptions,
+              ]}
+              value={effort || DEFAULT_VALUE}
+              onSelect={(value) =>
+                setPreferences(
+                  patchFor(kind, {
+                    Effort: value === DEFAULT_VALUE ? "" : value,
+                  }),
+                )
+              }
+            />
+          )}
+          {modes ? (
+            <PermissionModePopover
+              options={[
+                {
+                  value: DEFAULT_VALUE,
+                  label: "Default mode",
+                  subtitle: "The agent's own starting mode",
+                },
+                ...modes.map((o) => ({
+                  value: o.value,
+                  label: o.name,
+                  subtitle: o.description ?? null,
+                })),
+              ]}
+              value={agentMode || DEFAULT_VALUE}
+              onSelect={(value) =>
+                setPreferences(
+                  patchFor(kind, {
+                    AgentMode: value === DEFAULT_VALUE ? "" : value,
+                  }),
+                )
+              }
+              warn={false}
+              open={permissionOpen}
+              onOpenChange={setPermissionOpen}
+            />
+          ) : (
+            <PermissionModePopover
+              options={PERMISSION_LEVEL_OPTIONS}
+              value={permission}
+              onSelect={(value) =>
+                setPreferences(patchFor(kind, { Permission: value }))
+              }
+              warn={permission === "full-access"}
+              open={permissionOpen}
+              onOpenChange={setPermissionOpen}
+            />
+          )}
+        </>
+      }
+      note={
+        !backendId
+          ? FALLBACK_NOTE[kind]
+          : !model
+            ? "No model picked: uses this agent's own default model."
+            : undefined
       }
     />
   );

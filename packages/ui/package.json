@@ -32,6 +32,18 @@
       "types": "./src/shell/index.ts",
       "default": "./src/shell/index.ts"
     },
+    "./palette": {
+      "types": "./src/palette/index.ts",
+      "default": "./src/palette/index.ts"
+    },
+    "./panels": {
+      "types": "./src/panels/index.ts",
+      "default": "./src/panels/index.ts"
+    },
+    "./settings": {
+      "types": "./src/settings/index.ts",
+      "default": "./src/settings/index.ts"
+    },
     "./vite": {
       "types": "./src/vite.ts",
       "default": "./src/vite.ts"
