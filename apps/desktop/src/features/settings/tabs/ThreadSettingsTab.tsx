@@ -262,7 +262,7 @@ function NotificationsCard() {
       <SettingsRow
         title="Play a sound"
         icon={Volume2}
-        description="The system's notification sound."
+        description="A system sound, with a different one when a question or approval waits."
         control={
           <Switch
             label="Play a sound"
