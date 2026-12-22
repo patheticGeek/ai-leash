@@ -922,7 +922,7 @@ holds something you haven't saved, when it asks **Discard changes?** first.
 With the setting on, the foot of the nav panel, in the same list as
 **Settings** and just above it, holds one small outlined card for each of the agents picked under Limits
 (the first two until you pick) that has sent a quota snapshot, side by
-side in one row in Limits' order
+side in one row in the order you checked them, which stays put as new figures come in
 (`UsageCards` in `packages/ui/src/panels/`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:
 Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium

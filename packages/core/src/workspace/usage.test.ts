@@ -9,6 +9,7 @@ import {
   navPanelAgentIds,
   primaryMeters,
   toggleNavPanelAgent,
+  withQuotaSnapshot,
 } from "./quota.ts";
 import {
   filterSpend,
@@ -182,12 +183,26 @@ describe("the nav panel's agents", () => {
     expect(navPanelAgentIds([snapshot("gemini")], null)).toEqual(["gemini"]);
   });
 
-  it("are the chosen ones, in Limits' order, ignoring agents without a snapshot", () => {
+  it("are the chosen ones, in the order checked, ignoring agents without a snapshot", () => {
     expect(navPanelAgentIds(snapshots, ["gemini", "gone", "claude"])).toEqual([
-      "claude",
       "gemini",
+      "claude",
     ]);
     expect(navPanelAgentIds(snapshots, [])).toEqual([]);
+  });
+
+  it("keep their places when one reports again", () => {
+    const next = { ...snapshot("claude"), receivedAt: 5 };
+    const updated = withQuotaSnapshot(snapshots, next);
+    expect(updated.map((s) => s.agentId)).toEqual([
+      "claude",
+      "copilot",
+      "gemini",
+    ]);
+    expect(updated[0]).toBe(next);
+    expect(
+      withQuotaSnapshot(snapshots, snapshot("codex")).map((s) => s.agentId),
+    ).toEqual(["claude", "codex", "copilot", "gemini"]);
   });
 
   it("are never more than two", () => {

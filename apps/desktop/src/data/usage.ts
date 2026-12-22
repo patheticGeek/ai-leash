@@ -1,4 +1,5 @@
 import type { OwnerUsage, QuotaSnapshot, SpendRow } from "@ai-leash/core/types";
+import { withQuotaSnapshot } from "@ai-leash/core/workspace";
 import {
   type QueryClient,
   useQuery,
@@ -21,10 +22,9 @@ export function useQuotaSnapshots(): QuotaSnapshot[] {
     queryFn: () => api.getQuotaSnapshots(),
   });
   useTauriEvent<QuotaSnapshot>("usage://quota", (snapshot) =>
-    queryClient.setQueryData<QuotaSnapshot[]>(qk.quotaSnapshots, (prev) => [
-      ...(prev ?? []).filter((s) => s.agentId !== snapshot.agentId),
-      snapshot,
-    ]),
+    queryClient.setQueryData<QuotaSnapshot[]>(qk.quotaSnapshots, (prev) =>
+      withQuotaSnapshot(prev ?? [], snapshot),
+    ),
   );
   return query.data ?? NO_SNAPSHOTS;
 }
