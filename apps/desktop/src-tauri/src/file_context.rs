@@ -1,7 +1,7 @@
 //! Files attached to a prompt as context — the one path every feature that
 //! hands an agent "these files, too" goes through (`@` mentions, #24; line
 //! review comments, #25). Callers pick the paths; this reads them under the
-//! conversation's checkout with size caps and renders them per backend:
+//! thread's checkout with size caps and renders them per backend:
 //!
 //! - our own agent loop: `native_block`, tagged text appended to the user
 //!   message (so the history — and a retry — keeps the snapshot);

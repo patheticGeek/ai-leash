@@ -1,6 +1,6 @@
 import { createContext, type ReactNode } from "react";
-import type { InlineChatLink } from "@/lib/chatLinks";
-import type { InlineChatRef, InlineMention } from "@/lib/mentions";
+import type { InlineMention, InlineThreadMention } from "@/lib/mentions";
+import type { ThreadMentionToken } from "@/lib/threadMentionTokens";
 
 // What the run button on a shell code block does with its command. Provided by
 // whoever hosts the transcript (`Markdown` doesn't know about terminals); with
@@ -18,7 +18,7 @@ export const MentionBadgeContext = createContext<
 
 // The folder a link's relative path resolves against: a Markdown file's own
 // folder when its Preview is showing (`FileEditorTab`), else none — the
-// chat's checkout, which the opener knows.
+// thread's checkout, which the opener knows.
 export const LinkBaseContext = createContext<string | null>(null);
 
 // What clicking a link does, given its `href` and the `LinkBaseContext`
@@ -30,19 +30,19 @@ export const LinkOpenerContext = createContext<
   ((href: string, base: string | null) => boolean) | null
 >(null);
 
-// How an inline `@chat:<handle>` reference (`splitInlineMentions`'s
-// `InlineChatRef`) is drawn — a chip that opens the chat, supplied by the
-// transcript (`Markdown` doesn't know about chats). Only used when
-// `Markdown` is given `chats`.
-export const ChatRefBadgeContext = createContext<
-  ((ref: InlineChatRef) => ReactNode) | null
+// How an inline `@thread:<handle>` mention (`splitInlineMentions`'s
+// `InlineThreadMention`) is drawn — a chip that opens the thread, supplied by the
+// transcript (`Markdown` doesn't know about threads). Only used when
+// `Markdown` is given `threads`.
+export const ThreadMentionBadgeContext = createContext<
+  ((ref: InlineThreadMention) => ReactNode) | null
 >(null);
 
-// How an `@chat:<handle>` token in an agent's text (`remarkChatLinks`) is
-// drawn: a chip for a chat the transcript can resolve the handle to, else
+// How an `@thread:<handle>` token in an agent's text (`remarkThreadMentionTokens`) is
+// drawn: a chip for a thread the transcript can resolve the handle to, else
 // `fallback`, the token as written (text, or inline code). Supplied by the
 // transcript for agent-written text; with no provider (a user's own
 // message, a file's Preview), tokens aren't looked for at all.
-export const ChatLinkContext = createContext<
-  ((link: InlineChatLink, fallback: ReactNode) => ReactNode) | null
+export const ThreadMentionTokenContext = createContext<
+  ((link: ThreadMentionToken, fallback: ReactNode) => ReactNode) | null
 >(null);

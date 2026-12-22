@@ -13,9 +13,9 @@ export async function pickAndAddProject() {
 // project picker here (see `NewThreadHero.tsx`'s "New thread in <project ▾>"
 // heading for changing *which* project a still-fresh new thread
 // targets instead). With no project open it starts one with no project,
-// whose picker can still choose one. Used by the sidebar's New thread item
+// whose picker can still choose one. Used by the nav panel's New thread item
 // and Ctrl+N.
 export async function startNewThread() {
-  const { projectRoot, startNewConversation } = useAppStore.getState();
-  await startNewConversation(projectRoot);
+  const { projectRoot, startNewThread } = useAppStore.getState();
+  await startNewThread(projectRoot);
 }

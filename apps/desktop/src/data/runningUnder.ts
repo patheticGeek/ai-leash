@@ -5,26 +5,26 @@ import { qk } from "./keys";
 
 const NONE: Record<string, RunningUnder> = {};
 
-// What runs under every chat that has something running: its sub-agents and
-// the background commands it or they started (`list_running_under_chats`),
-// one query for the whole sidebar. The sub-agent and background-terminal
+// What runs under every thread that has something running: its sub-agents and
+// the background terminals it or they started (`list_running_under_threads`),
+// one query for the whole nav panel. The sub-agent and background-terminal
 // listeners (`useSubAgentsListener`, `useBgTerminalsListener`) refetch it
-// on the same events that refetch a chat's own lists, so nothing polls.
-function useRunningUnderChats(): Record<string, RunningUnder> {
+// on the same events that refetch a thread's own lists, so nothing polls.
+function useRunningUnderThreads(): Record<string, RunningUnder> {
   return (
     useQuery({
-      queryKey: qk.runningUnderChats,
-      queryFn: () => api.listRunningUnderChats(),
+      queryKey: qk.runningUnderThreads,
+      queryFn: () => api.listRunningUnderThreads(),
     }).data ?? NONE
   );
 }
 
-// "2 sub-agents and 1 background command running" under `chatId`, or "" when
-// nothing runs there: the sidebar's sign that a chat whose own turn is over
+// "2 sub-agents and 1 background terminal running" under `threadId`, or "" when
+// nothing runs there: the nav panel's sign that a thread whose own turn is over
 // is still working.
-export function useRunningUnder(chatId: string | undefined): string {
-  const all = useRunningUnderChats();
-  const counts = chatId ? all[chatId] : undefined;
+export function useRunningUnder(threadId: string | undefined): string {
+  const all = useRunningUnderThreads();
+  const counts = threadId ? all[threadId] : undefined;
   if (!counts) return "";
   return runningSummary({
     subAgents: counts.subAgents,

@@ -1,5 +1,5 @@
 //! Lets external ACP agent subprocesses call a handful of AI Leash's own
-//! tools (sub-agent delegation, Actions, memory notes, skills) that they'd otherwise have no
+//! tools (sub-agent delegation, Actions, memory, skills) that they'd otherwise have no
 //! way to reach — see `client` (the `--mcp-bridge` subprocess entry point,
 //! spoken to by the ACP agent as a stdio MCP server) and `server` (the
 //! listener inside the main process that `client` relays sub-agent tool
@@ -13,11 +13,11 @@ use serde_json::Value;
 
 pub const PORT_ENV: &str = "AI_LEASH_MCP_PORT";
 pub const TOKEN_ENV: &str = "AI_LEASH_MCP_TOKEN";
-pub const SESSION_ID_ENV: &str = "AI_LEASH_SESSION_ID";
+pub const THREAD_ID_ENV: &str = "AI_LEASH_THREAD_ID";
 pub const PROJECT_ROOT_ENV: &str = "AI_LEASH_PROJECT_ROOT";
-/// The session's `ChatContext` as JSON, for the guidance's "This chat"
+/// The thread's `ThreadContext` as JSON, for the guidance's "This thread"
 /// section — the bridge process has no database of its own.
-pub const CHAT_CONTEXT_ENV: &str = "AI_LEASH_CHAT_CONTEXT";
+pub const THREAD_CONTEXT_ENV: &str = "AI_LEASH_THREAD_CONTEXT";
 
 #[derive(Clone)]
 pub struct McpBridgeInfo {
@@ -28,7 +28,7 @@ pub struct McpBridgeInfo {
 #[derive(Serialize, Deserialize)]
 pub struct BridgeRequest {
     pub token: String,
-    pub session_id: String,
+    pub thread_id: String,
     pub name: String,
     pub arguments: Value,
 }

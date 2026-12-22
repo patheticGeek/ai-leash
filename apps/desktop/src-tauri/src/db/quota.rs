@@ -1,10 +1,10 @@
 //! `quota_snapshots`: each agent's last account-quota snapshot (one row per
 //! agent, by registry id) with when it came in, so Settings > Usage and the
-//! sidebar show it after a restart before any session runs. `acp::quota`
+//! nav panel show it after a restart before any agent runs. `acp::quota`
 //! writes it; the pools are kept as the JSON of `QuotaPoolView`s.
 
 use super::Db;
-use crate::chat::usage::{QuotaPoolView, QuotaSnapshot};
+use crate::thread::usage::{QuotaPoolView, QuotaSnapshot};
 use rusqlite::{params, Connection};
 
 pub(super) const SCHEMA: &str = "
@@ -76,7 +76,7 @@ pub fn quota_snapshots(db: &Db) -> Vec<QuotaSnapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::usage::QuotaMeterView;
+    use crate::thread::usage::QuotaMeterView;
 
     #[test]
     fn keeps_one_snapshot_per_agent() {

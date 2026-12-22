@@ -25,13 +25,16 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { type InlineChatLink, remarkChatLinks } from "@/lib/chatLinks";
 import {
-  type InlineChatRef,
   type InlineMention,
-  isInlineChatRef,
+  type InlineThreadMention,
+  isInlineThreadMention,
   splitInlineMentions,
 } from "@/lib/mentions";
+import {
+  remarkThreadMentionTokens,
+  type ThreadMentionToken,
+} from "@/lib/threadMentionTokens";
 import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import { CodeBlock as HighlightedCode } from "./CodeBlock";
 import {
@@ -40,12 +43,12 @@ import {
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
 import {
-  ChatLinkContext,
-  ChatRefBadgeContext,
   LinkBaseContext,
   LinkOpenerContext,
   MentionBadgeContext,
   RunCommandContext,
+  ThreadMentionBadgeContext,
+  ThreadMentionTokenContext,
 } from "./markdownContexts";
 import UiBlock from "./UiBlock";
 
@@ -223,7 +226,7 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: colorVars["--color-border"],
     textAlign: "start",
-    // `ChatMessageBubble` sets `word-break: break-word`, which (unlike
+    // `ThreadMessageBubble` sets `word-break: break-word`, which (unlike
     // `overflow-wrap`) lets a word break anywhere when sizing columns, so
     // short columns got squeezed to a letter or two per line ("Ta/sk/15/0").
     // The wrapper scrolls instead.
@@ -445,12 +448,12 @@ const components: Components = {
 // re-renders the transcript around it, and without this every message's
 // Markdown would be re-parsed on every chunk, not just the one growing.
 const remarkPlugins = [remarkGfm, remarkBreaks];
-// A Markdown file, not a chat message: its soft-wrapped lines join up, as
+// A Markdown file, not a thread message: its soft-wrapped lines join up, as
 // CommonMark has them, instead of each becoming a line break.
 const documentPlugins = [remarkGfm];
-// Agent-written text in a transcript (`ChatLinkContext`), whose
-// `@chat:<handle>` tokens may name chats.
-const linkPlugins = [...remarkPlugins, remarkChatLinks];
+// Agent-written text in a transcript (`ThreadMentionTokenContext`), whose
+// `@thread:<handle>` tokens may name threads.
+const linkPlugins = [...remarkPlugins, remarkThreadMentionTokens];
 const NONE: readonly string[] = [];
 
 interface MdNode {
@@ -459,15 +462,18 @@ interface MdNode {
   children?: MdNode[];
   data?: {
     hName: string;
-    hProperties: InlineMention | InlineChatRef | { command: string };
+    hProperties: InlineMention | InlineThreadMention | { command: string };
   };
 }
 
 // Remark step: the `@path` tokens in plain text (not code) that name one
 // of `mentions` become `mention` elements, drawn by `MentionBadge`, and the
-// `@chat:<handle>` ones naming one of `chats` become `chatref` elements,
-// drawn by `ChatRefBadge`.
-function remarkMentions(mentions: readonly string[], chats: readonly string[]) {
+// `@thread:<handle>` ones naming one of `threads` become `threadmention` elements,
+// drawn by `ThreadMentionBadge`.
+function remarkMentions(
+  mentions: readonly string[],
+  threads: readonly string[],
+) {
   function walk(node: MdNode) {
     if (!node.children) return;
     node.children = node.children.flatMap((child): MdNode[] => {
@@ -475,9 +481,9 @@ function remarkMentions(mentions: readonly string[], chats: readonly string[]) {
         walk(child);
         return [child];
       }
-      return splitInlineMentions(child.value, mentions, chats).map((part) => {
+      return splitInlineMentions(child.value, mentions, threads).map((part) => {
         if (typeof part === "string") return { type: "text", value: part };
-        const name = isInlineChatRef(part) ? "chatref" : "mention";
+        const name = isInlineThreadMention(part) ? "threadmention" : "mention";
         return {
           type: name,
           children: [],
@@ -495,18 +501,22 @@ function MentionBadge({ node }: { node?: { properties?: unknown } }) {
   return mention && render ? render(mention) : null;
 }
 
-function ChatRefBadge({ node }: { node?: { properties?: unknown } }) {
-  const render = useContext(ChatRefBadgeContext);
-  const ref = node?.properties as InlineChatRef | undefined;
+function ThreadMentionBadge({ node }: { node?: { properties?: unknown } }) {
+  const render = useContext(ThreadMentionBadgeContext);
+  const ref = node?.properties as InlineThreadMention | undefined;
   return ref && render ? render(ref) : null;
 }
 
-// An `@chat:<handle>` token in an agent's text (`remarkChatLinks`), drawn by
-// the transcript (`ChatLinkContext`): a chip for a chat it knows, else the
+// An `@thread:<handle>` token in an agent's text (`remarkThreadMentionTokens`), drawn by
+// the transcript (`ThreadMentionTokenContext`): a chip for a thread it knows, else the
 // token as it was written, as text or inline code.
-function ChatLinkBadge({ node }: { node?: { properties?: unknown } }) {
-  const render = useContext(ChatLinkContext);
-  const link = node?.properties as InlineChatLink | undefined;
+function ThreadMentionTokenBadge({
+  node,
+}: {
+  node?: { properties?: unknown };
+}) {
+  const render = useContext(ThreadMentionTokenContext);
+  const link = node?.properties as ThreadMentionToken | undefined;
   if (!link) return null;
   const fallback =
     link.kind === "code" ? (
@@ -554,13 +564,13 @@ function CommandToken({ node }: { node?: { properties?: unknown } }) {
   );
 }
 
-// `mention`, `chatref` and `command` aren't HTML tags, so they're outside
+// `mention`, `threadmention` and `command` aren't HTML tags, so they're outside
 // `Components`' keys.
 const tokenComponents = {
   ...components,
   mention: MentionBadge,
-  chatref: ChatRefBadge,
-  chatlink: ChatLinkBadge,
+  threadmention: ThreadMentionBadge,
+  threadmentiontoken: ThreadMentionTokenBadge,
   command: CommandToken,
 } as Components;
 
@@ -569,11 +579,11 @@ const tokenComponents = {
 // unclosed ```ui block shows a placeholder instead of its partial JSON.
 // `mentions`: a sent user message's attached paths, drawn inline as
 // badges (via `MentionBadgeContext`) where the text tags them.
-// `chats`: the chats it references (`@chat:<handle>`), likewise drawn inline
-// as chips (via `ChatRefBadgeContext`).
-// Agent-written text, under a `ChatLinkContext` provider: its
-// `@chat:<handle>` tokens, bare or as a code span of their own, are drawn
-// through it (`remarkChatLinks`), as chips for the chats it resolves.
+// `threads`: the threads it mentions (`@thread:<handle>`), likewise drawn inline
+// as chips (via `ThreadMentionBadgeContext`).
+// Agent-written text, under a `ThreadMentionTokenContext` provider: its
+// `@thread:<handle>` tokens, bare or as a code span of their own, are drawn
+// through it (`remarkThreadMentionTokens`), as chips for the threads it resolves.
 // `command`: the slash command a sent user message opens with ("/compact"),
 // highlighted as a token (`CommandToken`).
 // `isDocument`: a Markdown file's contents (the file viewer's Preview),
@@ -582,14 +592,14 @@ function Markdown({
   content,
   isStreaming = false,
   mentions,
-  chats,
+  threads,
   command,
   isDocument = false,
 }: {
   content: string;
   isStreaming?: boolean;
   mentions?: readonly string[];
-  chats?: readonly string[];
+  threads?: readonly string[];
   command?: string;
   isDocument?: boolean;
 }) {
@@ -597,24 +607,24 @@ function Markdown({
     () => ({ content, isStreaming }),
     [content, isStreaming],
   );
-  // Memoized on `mentions`, `chats` and `command` by the React Compiler (a
+  // Memoized on `mentions`, `threads` and `command` by the React Compiler (a
   // sent message's lists are stable while it's on screen).
-  const hasChatLinks = useContext(ChatLinkContext) !== null;
+  const hasThreadMentionTokens = useContext(ThreadMentionTokenContext) !== null;
   const hasMentions =
     (mentions !== undefined && mentions.length > 0) ||
-    (chats !== undefined && chats.length > 0);
+    (threads !== undefined && threads.length > 0);
   const plugins = isDocument
     ? documentPlugins
     : hasMentions || command
       ? [
           ...remarkPlugins,
           ...(hasMentions
-            ? [remarkMentions(mentions ?? NONE, chats ?? NONE)]
+            ? [remarkMentions(mentions ?? NONE, threads ?? NONE)]
             : []),
           ...(command ? [remarkLeadingCommand(command)] : []),
-          ...(hasChatLinks ? [remarkChatLinks] : []),
+          ...(hasThreadMentionTokens ? [remarkThreadMentionTokens] : []),
         ]
-      : hasChatLinks
+      : hasThreadMentionTokens
         ? linkPlugins
         : remarkPlugins;
   return (

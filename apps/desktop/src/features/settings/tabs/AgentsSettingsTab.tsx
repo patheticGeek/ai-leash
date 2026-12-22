@@ -6,13 +6,13 @@
 // can't run here (its CLI or Node.js missing) is greyed out, its switch off
 // and disabled, with what to install in place of its description; the
 // check runs again whenever this tab opens. Left of the switch, the agent
-// new chats start on carries a "Default" Token and every other usable one a
+// new threads start on carries a "Default" Token and every other usable one a
 // "Make default" button. Under the list sit the Default
-// backend and the per-chat-type defaults. A row of buttons adds one of each
+// backend and the per-thread-type defaults. A row of buttons adds one of each
 // kind; Add and Edit swap the panel for that kind's form, and adding an ACP
 // agent also offers the agent CLIs found on this computer. Which loop a
 // backend runs on is otherwise not shown — to the user each is "an agent",
-// the same framing the chat bar's picker uses.
+// the same framing the thread bar's picker uses.
 
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -50,7 +50,7 @@ import type { BackendConfig, NativeSettings } from "../../../lib/tauriApi";
 import AgentSetupCard, { AddAgentButtons } from "../AgentSetupCard";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 import SplitColumns from "../SplitColumns";
-import { ChatDefaultsCards } from "./DefaultAgentCard";
+import { ThreadDefaultsCards } from "./DefaultAgentCard";
 import { useMakeDefaultBackend } from "./useMakeDefaultBackend";
 
 type Kind = BackendConfig["kind"];
@@ -400,7 +400,7 @@ export default function AgentsSettingsTab({
           </SettingsCard>
         )}
         {providers.length > 0 && (
-          <SettingsCard title="Model providers">
+          <SettingsCard title="Native agents">
             {providers.map(agentRow)}
           </SettingsCard>
         )}
@@ -408,8 +408,8 @@ export default function AgentsSettingsTab({
     );
   const note = (
     <Text type="supporting" color="secondary">
-      Each conversation remembers its own agent once you pick one from the chat
-      bar. A turned-off agent stays saved but is hidden from the chat bar and no
+      Each thread remembers its own agent once you pick one from the thread bar.
+      A turned-off agent stays saved but is hidden from the thread bar and no
       longer checked in the background.
     </Text>
   );
@@ -566,7 +566,7 @@ export default function AgentsSettingsTab({
                 key="launchCommand"
                 title="Launch command"
                 icon={SquareTerminal}
-                description="Runs as an external agent process. If it advertises a model list, the chat bar shows it once a conversation using it starts."
+                description="Runs as an external agent process. If it advertises a model list, the thread bar shows it once a thread using it starts."
                 input={input(
                   "Launch command",
                   acpForm.launchCommand,
@@ -674,7 +674,7 @@ export default function AgentsSettingsTab({
       {backends.length > 0 && added}
       <AddAgentButtons onAdd={startAdd} />
       {note}
-      <ChatDefaultsCards />
+      <ThreadDefaultsCards />
     </VStack>
   );
 }

@@ -2,9 +2,9 @@ use super::{
     diff_text, fix_literal_escapes, paginate_lines, request_permission, truncate,
     DEFAULT_READ_LIMIT,
 };
-use crate::chat_context::AgentBackend;
 use crate::commands::{self, IGNORED_NAMES};
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use ignore::WalkBuilder;
 use regex::Regex;
 use serde_json::Value;
@@ -13,19 +13,19 @@ use tauri::{AppHandle, State};
 
 const MAX_GREP_RESULTS: usize = 200;
 
-fn record_touched_dir(state: &State<'_, AppState>, session_id: &str, dir: &Path) {
+fn record_touched_dir(state: &State<'_, AppState>, thread_id: &str, dir: &Path) {
     state
         .touched_dirs
         .lock()
         .unwrap()
-        .entry(session_id.to_string())
+        .entry(thread_id.to_string())
         .or_default()
         .insert(dir.to_path_buf());
 }
 
 pub(super) fn read_file(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -35,7 +35,7 @@ pub(super) fn read_file(
         .ok_or("missing `path`")?;
     let resolved = commands::resolve_within_root(root, path)?;
     if let Some(parent) = resolved.parent() {
-        record_touched_dir(state, session_id, parent);
+        record_touched_dir(state, thread_id, parent);
     }
     let content = std::fs::read_to_string(&resolved).map_err(|e| e.to_string())?;
 
@@ -57,13 +57,13 @@ pub(super) fn read_file(
 
 pub(super) fn list_dir(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
     let path = args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
     let resolved = commands::resolve_within_root(root, path)?;
-    record_touched_dir(state, session_id, &resolved);
+    record_touched_dir(state, thread_id, &resolved);
     let mut lines = vec![];
     for entry in std::fs::read_dir(&resolved).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -84,7 +84,7 @@ pub(super) fn list_dir(
 
 pub(super) fn grep(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -94,7 +94,7 @@ pub(super) fn grep(
         .ok_or("missing `pattern`")?;
     let subpath = args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
     let search_root = commands::resolve_within_root(root, subpath)?;
-    record_touched_dir(state, session_id, &search_root);
+    record_touched_dir(state, thread_id, &search_root);
     let re = Regex::new(pattern).map_err(|e| e.to_string())?;
 
     let mut results = vec![];
@@ -133,8 +133,8 @@ pub(super) fn grep(
 pub(super) async fn edit_file(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -154,7 +154,7 @@ pub(super) async fn edit_file(
         .ok_or("missing `new_string`")?;
     let resolved = commands::resolve_within_root(root, path)?;
     if let Some(parent) = resolved.parent() {
-        record_touched_dir(state, session_id, parent);
+        record_touched_dir(state, thread_id, parent);
     }
     let old_content = std::fs::read_to_string(&resolved).map_err(|e| e.to_string())?;
 
@@ -176,7 +176,7 @@ pub(super) async fn edit_file(
         app,
         state,
         caller,
-        session_id,
+        thread_id,
         super::PermissionKind::Edit,
         true,
         format!("Edit {path}"),
@@ -193,8 +193,8 @@ pub(super) async fn edit_file(
 pub(super) async fn write_file(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -209,7 +209,7 @@ pub(super) async fn write_file(
         .ok_or("missing `content`")?;
     let resolved = commands::resolve_within_root(root, path)?;
     if let Some(parent) = resolved.parent() {
-        record_touched_dir(state, session_id, parent);
+        record_touched_dir(state, thread_id, parent);
     }
     let old_content = std::fs::read_to_string(&resolved).unwrap_or_default();
 
@@ -218,7 +218,7 @@ pub(super) async fn write_file(
         app,
         state,
         caller,
-        session_id,
+        thread_id,
         super::PermissionKind::Edit,
         true,
         format!("Write {path}"),

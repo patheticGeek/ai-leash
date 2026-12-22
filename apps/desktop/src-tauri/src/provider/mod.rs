@@ -69,7 +69,7 @@ pub struct ModelSummary {
 }
 
 /// Keeps the turn's streaming row on disk current as chunks arrive — see
-/// `chat::start_streaming_assistant_message` — throttled to about two writes
+/// `thread::start_streaming_assistant_message` — throttled to about two writes
 /// a second (`db::StreamingWrite`). A turn that ends
 /// normally or is cancelled gets its final write from
 /// `db::finish_streaming_message`; one that fails mid-stream calls `flush`

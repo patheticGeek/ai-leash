@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 // A thin determinate bar: how full something is, as a hairline track with a
 // fill from the start. Hand-written because Astryx's `ProgressBar` has a
 // fixed 8px track that `xstyle` can't reach (it styles the wrapper), and the
-// sidebar's quota cards need bars a few pixels high. Colours are the ones
+// nav panel's quota cards need bars a few pixels high. Colours are the ones
 // `ProgressBar`'s variants use (`--color-accent`, `--color-text-warning`,
 // `--color-text-error`), the track its border colour, as `ProgressRing`. The
 // theme's accent is monochrome: a bar without a status is near-white in the

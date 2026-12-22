@@ -3,11 +3,11 @@ import type { AppStore } from "./index";
 
 export interface AcpDebugEvent {
   id: number;
-  /** AI Leash's own conversation id — the ACP protocol's own session id
+  /** AI Leash's own thread id — the ACP protocol's own session id
    * (assigned by the agent, distinct from this) shows up inside individual
    * events' payloads instead, see `latestAcpSessionId` in
    * `DebugEventsPanel.tsx`. */
-  sessionId: string;
+  threadId: string;
   direction: "received" | "sent";
   event: string;
   payload: unknown;

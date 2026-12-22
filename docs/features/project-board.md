@@ -1,22 +1,22 @@
 # Project boards
 
 Every project has a Kanban board for planning work as tasks. Open it from
-the **Overview** entry at the top of the project's group in the sidebar
-(or the project's **Overview** row in the command palette).
+the **Board** entry at the top of the project's group in the nav panel
+(or the project's **Board** row in the command palette).
 
-The sidebar lists the five most recently opened projects directly; any
+The nav panel lists the five most recently opened projects directly; any
 others are behind **More projects** at the end of its project list (see
-[the sidebar](./ui-shell.md)).
+[the nav panel](./ui-shell.md)).
 
-The overview opens as tabs, like any chat. The centre's first tab is
-**Board**, where a chat has its Agent tab. Beside it is the **project
-chat**, an ordinary conversation for the whole project: use it to plan,
-break work into tasks, or ask about the board. Its **Project chat** tab
+The Board entry opens as tabs, like any thread. The centre's first tab is
+**Board**, where a thread has its Agent tab. Beside it is the **project
+thread**, an ordinary thread for the whole project: use it to plan,
+break work into tasks, or ask about the board. Its **Project thread** tab
 starts in the right-hand side panel. Neither tab can be closed, but both
 can be dragged between the centre and the side panel; if both leave the
 centre, it says so and waits for a tab to be dragged back. The side panel works as it does
-for any chat: open Files, a Terminal, Actions or a side chat there with
-**+**, and resize or close it. The project chat always works in the
+for any thread: open Files, a Terminal, Actions or a side thread there with
+**+**, and resize or close it. The project thread always works in the
 project's main checkout, so it has no worktree or branch picker. Where
 its tab is (and every other tab) is remembered per project.
 
@@ -25,7 +25,7 @@ the tab row: how many tasks are showing and the epic filter at its start,
 then **Group by epic**, **Epics**, board settings and **New task** at its
 end; board settings appears only for projects without git. The top bar
 keeps its Actions button and **Open in external editor** on the
-overview, both acting on the project's main checkout. When the board is too
+Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
 by epic, Epics and available board settings fold into one **⋯** menu;
 narrower still, **New task** shows only its **+** and the filter narrows.
@@ -47,7 +47,7 @@ Tasks move left to right through five columns:
 Each column's header has a status dot, the column's name, an ⓘ that says
 what the column is for, how many tasks it holds, and — on Backlog, Todo
 and In progress — a **+** that adds a task straight into it. Review and
-Done have no **+**: tasks get there from their chat or by dragging. An
+Done have no **+**: tasks get there from their thread or by dragging. An
 empty column says so.
 
 **Done** is always the last column, collapsed by default since it keeps
@@ -73,11 +73,11 @@ progress column's header, to add a task. A task has:
 - a **title** and a **description** (Markdown),
 - a **status** (its column),
 - a **priority**: urgent, high, medium or low,
-- an **effort**: a T-shirt size from XS to XL, or unsized,
+- a **size**: a T-shirt size from XS to XL, or unsized,
 - an optional **epic**;
-- optionally, **model**, **thinking level** and **permission** overrides
-  for its chat. Anything left at **Settings default** uses Settings >
-  Chat > Task chat. The model picker lists **Settings default** (with a
+- optionally, **model**, **effort** and **permission** overrides
+  for its thread. Anything left at **Settings default** uses Settings >
+  Thread > Task thread. The model picker lists **Settings default** (with a
   note saying what Settings picks) and the enabled providers on the left,
   the browsed provider's models on the right; choosing a model also
   chooses its provider for this task.
@@ -90,44 +90,44 @@ and the command palette also take `task 12`, `task-12` or `task12` in any
 case. They don't take `#12` (that's a PR or issue) or a bare `12`, which
 could be any number: an agent that writes one is told to write `Task 12`.
 
-A card shows its number and effort (**Task 12 · M**), a priority badge, its
+A card shows its number and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
-pulsing dot while its chat is working, and a chat button once it has a
-chat.
+pulsing dot while its thread is working, and a thread button once it has a
+thread.
 
 ### The task window
 
 New task and a task's details are the same window. On the left are the
-title, a row with the status, priority, effort and epic, and the
-description; on the right, the agent settings and where its chat runs.
+title, a row with the status, priority, size and epic, and the
+description; on the right, the agent settings and where its thread runs.
 
 - **New task** is the empty version. The column (and epic row) you
-  opened it from is filled in; priority, effort and epic start empty
+  opened it from is filled in; priority, size and epic start empty
   (a task with no priority gets medium). Tick **Start it right away**
   (off by default) to start the task as soon as it's created, with its
   agent settings — or the board's.
   Ctrl+Enter creates it from anywhere in the window.
 - **Task details** opens when you click a card, press Enter on it, or
   pick **Open** from its **⋯** menu. Changes save as you make them, so
-  there's no Save button: pick a new status, priority, effort or epic in
-  the field row (effort and epic can be cleared with their ×), click the
+  there's no Save button: pick a new status, priority, size or epic in
+  the field row (size and epic can be cleared with their ×), click the
   pencil to rename it or edit its description. Setting the status to
   Done finishes the task (see [below](#finishing-a-task)).
-- **Its chat** (details only) shows whether the task has started. If not,
+- **Its thread** (details only) shows whether the task has started. If not,
   **Start** starts it straight away with the settings in the side rail.
-  Once it has a chat, you see whether it's working (with a pulsing dot
-  and how long its turn has run), **Stop** while it works, **Open chat**,
+  Once it has a thread, you see whether it's working (with a pulsing dot
+  and how long its turn has run), **Stop** while it works, **Open thread**,
   and its last reply.
 - The **Agent** settings can be changed until the task starts. After
-  that they show what its chat actually runs with — change those in the
-  chat itself. The model picker also offers each provider's default, and
-  thinking and permission choices follow the selected provider.
+  that they show what its thread actually runs with — change those in the
+  thread itself. The model picker also offers each provider's default, and
+  effort and permission choices follow the selected provider.
   **Checkout** says "Created on start" until then, and
   afterwards names the worktree and its current branch, each with a copy
   button (the worktree's copies its full path).
 - **Delete task** (bottom left, or the **⋯** menu) asks first. Deleting a
-  task keeps its chat, worktree and branch.
+  task keeps its thread, worktree and branch.
 
 Clicking outside the window (or Escape) closes it. If you've typed a new
 task, or are partway through editing a title or description, it asks
@@ -139,179 +139,179 @@ There's no separate full-page view of a task.
 ## Planning by chatting
 
 Agents can work the board too — see
-[Tools](./tools.md#plan-and-track-work-on-the-board). In the project chat
-(or any chat), ask for something like "break the settings rework into
+[Tools](./tools.md#plan-and-track-work-on-the-board). In the project thread
+(or any thread), ask for something like "break the settings rework into
 tasks" and they're added to the board, with epics, priorities, sizes and
 the agent each should start with if you ask for them. You can ask the
-project chat to start tasks as well, optionally naming the agent, model
-and thinking level to use.
+project thread to start tasks as well, optionally naming the agent, model
+and effort to use.
 
-Which board tools an agent gets depends on its chat:
+Which board tools an agent gets depends on its thread:
 
-| Chat | Board tools |
+| Thread | Board tools |
 | --- | --- |
-| Project chat | all of them |
-| A task's chat | all but `start_task` |
-| Plain chat | all but `start_task` |
-| Side chat | `list_tasks` and `read_task` only |
+| Project thread | all of them |
+| A task's thread | all but `start_task` |
+| Plain thread | all but `start_task` |
+| Side thread | `list_tasks` and `read_task` only |
 | Sub-agent | `list_tasks` and `read_task` only |
 
-Every chat but a sub-agent also gets `send_message`, `list_chats` and
-`read_chat`, a chat without a project too (see [below](#messaging-between-chats)).
+Every thread but a sub-agent also gets `send_message`, `list_threads` and
+`read_thread`, a thread without a project too (see [below](#messaging-between-threads)).
 
-Only the project chat starts tasks, because a task it starts reports back
-to it. Any other chat that wants a task started asks the project chat with
-`send_message`. A task's chat keeps its own task up to date (its
+Only the project thread starts tasks, because a task it starts reports back
+to it. Any other thread that wants a task started asks the project thread with
+`send_message`. A task's thread keeps its own task up to date (its
 description as it learns, then status Review). On other tasks it only adds
-links or dependency notes, and anything bigger goes to the project chat. A
-sub-agent only reads the board. If an agent calls a board tool its chat
+links or dependency notes, and anything bigger goes to the project thread. A
+sub-agent only reads the board. If an agent calls a board tool its thread
 wasn't given (a name it remembers from earlier, say), the call is refused
-with a message saying which chat can do it.
+with a message saying which thread can do it.
 
 ## Starting a task
 
 Click the **▶ Start** button on a card that hasn't been started (or
 **Start** in its details, which skips the questions below and uses the
-task's settings). Pick the agent, model, thinking level and permission its
-chat should use — prefilled from saved task settings and otherwise
-Settings > Chat > Task chat — and whether to open its chat straight away. Then click **Start**. With no thinking level picked, our
-own providers think at a level that fits the task's size: XS and S low, M
+task's settings). Pick the agent, model, effort and permission its
+thread should use — prefilled from saved task settings and otherwise
+Settings > Thread > Task thread — and whether to open its thread straight away. Then click **Start**. With no effort picked,
+the native agent uses an effort that fits the task's size: XS and S low, M
 medium, L and XL high.
 
 Starting a task:
 
-- gives it a chat of its own, listed under **Chats** with the task's
+- gives it a thread of its own, listed under **Threads** with the task's
   number and titled with the task's title — the agent's own name for the
-  chat (an ACP `session_info_update` title) doesn't replace it;
+  thread (an ACP `session_info_update` title) doesn't replace it;
 - in a git repository, creates a worktree on a new `task/<number>-<title>`
   branch, off whatever the project's main checkout has checked out, and
-  runs the chat there — so several tasks can be worked on at once without
+  runs the thread there — so several tasks can be worked on at once without
   touching each other or your main checkout;
 - moves it to **In progress** and sends the task — its title, priority,
-  effort, epic and description, nothing else — as the chat's first
+  size, epic and description, nothing else — as the thread's first
   message. Where and how to work comes from the agent's standing
   guidance instead, so the two don't repeat each other: it's Task N, in
   its own worktree on its own branch (commit its work there), to keep the task's
   description current and set it to Review (never Done) and summarise what
-  it changed (to the project chat, if the project chat started it; see
-  [below](#messaging-between-chats)), to touch other tasks only for links
-  or dependency notes, to report blockers to the project chat and to put
-  out-of-scope work on the board. For the built-in agent
+  it changed (to the project thread, if the project thread started it; see
+  [below](#messaging-between-threads)), to touch other tasks only for links
+  or dependency notes, to report blockers to the project thread and to put
+  out-of-scope work on the board. For the native agent
   that survives compaction; an external agent also gets it ahead of its
   first message (see [What the agent is told about its
-  chat](./context-and-memory.md#what-the-agent-is-told-about-its-chat)).
+  thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread)).
 
-A started card has a chat button that opens its chat. The chat is a normal
-conversation: you can read along, answer questions, approve tool use and
+A started card has a thread button that opens its thread. The thread is a normal
+thread: you can read along, answer questions, approve tool use and
 send messages of your own.
 
-## Messaging between chats
+## Messaging between threads
 
-Chats talk to each other with `send_message`: the project chat, task
-chats, side chats and plain chats can all message one another. Nothing is
-ever forwarded on its own. A chat only hears from another when that chat
-sends it something, and a chat's own replies only reach you. The receiver
+Threads talk to each other with `send_message`: the project thread, task
+threads, side threads and plain threads can all message one another. Nothing is
+ever forwarded on its own. A thread only hears from another when that thread
+sends it something, and a thread's own replies only reach you. The receiver
 is woken to act on the message, and an answer is just another
 `send_message`. Each message says who sent it and what to send an answer
 to, so the receiver knows to reply that way.
 
 `send_message` takes `to`:
 
-- `"project"`: the sender's project chat.
-- A task's number (`"Task 12"`, or `"task-12"`): a started task's chat in
+- `"project"`: the sender's project thread.
+- A task's number (`"Task 12"`, or `"task-12"`): a started task's thread in
   the sender's project. A bare `12` or `#12` is refused, since it could be
-  any number or a PR. (A bare number that is a chat's handle, since a
-  handle can be all digits, goes to that chat.)
-- `"parent"`: from a side chat, the chat it was opened from.
-- A chat's handle (the start of its id) or its exact title, from
-  `list_chats`. A title more than one chat has is refused, with each one's
+  any number or a PR. (A bare number that is a thread's handle, since a
+  handle can be all digits, goes to that thread.)
+- `"main"` (or `"parent"`): from a side thread, its main thread.
+- A thread's handle (the start of its id) or its exact title, from
+  `list_threads`. A title more than one thread has is refused, with each one's
   handle to use instead.
 
 `"project"`, task numbers and titles only match in the sender's own scope:
-its project's chats (for a chat without a project, the other chats without
-one) and its own side chats. A handle reaches those first, then any other
-chat `list_chats` can show, in another project or in none. So a chat in
+its project's threads (for a thread without a project, the other threads without
+one) and its own side threads. A handle reaches those first, then any other
+thread `list_threads` can show, in another project or in none. So a thread in
 another project is always addressed by its handle, since `"project"` or
 `"Task 12"` would mean the sender's own.
 
-`list_chats` lists one scope at a time, set by its optional `scope`:
+`list_threads` lists one scope at a time, set by its optional `scope`:
 
-- `"project"`, the default: the chats in the caller's project. A chat
-  without a project has none, so for it the default lists the other chats
+- `"project"`, the default: the threads in the caller's project. A thread
+  without a project has none, so for it the default lists the other threads
   without a project, and an explicit `"project"` is refused with the other
   scopes and the known project names.
-- `"no_project"`: chats without a project.
-- `"side"`: the caller's own side chats. No other scope lists them, so the
+- `"no_project"`: threads without a project.
+- `"side"`: the caller's own side threads. No other scope lists them, so the
   other scopes end with a line saying how many it has.
 - Anything else names another project, by its name (any case) or its root
-  path, and lists its chats, its project chat and started task chats
+  path, and lists its threads, its project thread and started task threads
   included. An unknown name is refused with the known project names, and a
   name more than one project has with each one's path.
 
-Each line gives the chat's handle, what it is (the project chat, Task 12's
-chat, a side chat, a chat), its title, and what to pass as `to`. A chat in
+Each line gives the thread's handle, what it is (the project thread, Task 12's
+thread, a side thread, a thread), its title, and what to pass as `to`. A thread in
 another project, or without one when the caller has a project, also names
 where it is (`in project "name"`, `(no project)`), and its `to` is always
-its handle. The tool's description tells the agent to link a chat in a
-reply as `@chat:<handle>`, plain text rather than code, which the app
+its handle. The tool's description tells the agent to mention a thread in a
+reply as `@thread:<handle>`, plain text rather than code, which the app
 shows as a chip. A message across projects says so too: the receiver reads
 **Message from Task 3 (title) in project "name"**, and the reply address it
 is given is the sender's handle, which works from its side.
 
-`read_chat` reads another chat's transcript. Its `chat` takes anything
+`read_thread` reads another thread's transcript. Its `thread` takes anything
 `to` takes and resolves it the same way (`messaging::recipient`), so a
-chat in another project is read by its handle. It returns a header (title,
-a line saying to link it in a reply as `@chat:<handle>`, written as plain
+thread in another project is read by its handle. It returns a header (title,
+a line saying to mention it in a reply as `@thread:<handle>`, written as plain
 text so the app shows a chip, kind, project, task status, last activity, whether it's mid-turn, and the
 `to` to message it by) and then the transcript from `db::load_messages`:
 user messages without their mentions trailer, the agent's text, messages
-and notes from other chats, and one line per tool call. Tool outputs and
+and notes from other threads, and one line per tool call. Tool outputs and
 thinking are left out. The transcript is paged by lines like
 `read_sub_agent`'s (`offset`, `limit` defaulting to 2,000), and the header
-repeats on every page (`board/read_chat.rs`). It's read-only, so it never
+repeats on every page (`board/read_thread.rs`). It's read-only, so it never
 needs approval.
 
-`read_chat` also reads a sub-agent, which `to` never reaches: when nothing
-else matches, `messaging::readable` looks for a sub-agent's conversation by
+`read_thread` also reads a sub-agent, which `to` never reaches: when nothing
+else matches, `messaging::readable` looks for a sub-agent's thread by
 its handle or full id (not its title; a sub-agent isn't on any list). Its
-header gives its kind as **sub-agent of** its parent chat, named the way
-that chat's messages are labelled, and its user messages read **From its
-parent**. In place of the `to` line it says only its parent can message it,
-with `message_sub_agent`; to the parent itself, it gives the
-`sub_session_id` to continue it with. `send_message` still refuses a
-sub-agent, saying so by name rather than as a chat nobody has.
+header gives its kind as **sub-agent of** its owner thread, named the way
+that thread's messages are labelled, and its user messages read **From its
+owner**. In place of the `to` line it says only its owner can message it,
+with `message_sub_agent`; to the owner itself, it gives the
+`sub_agent` (its handle or id) to continue it with. `send_message` still refuses a
+sub-agent, saying so by name rather than as a thread nobody has.
 
-Sub-agents get none of these tools: a sub-agent only answers the chat that
-spawned it, with its final reply (see [Sub-agents](./agent-chat.md#sub-agents)).
+Sub-agents get none of these tools: a sub-agent only answers the thread that
+spawned it, with its final reply (see [Sub-agents](./threads.md#sub-agents)).
 
-A message from another chat shows on the right of the transcript as one
-line, **Message from** and its sender: click the sender to open its chat,
-or the rest of the line to read the message. Ask the project chat things
+A message from another thread shows on the right of the transcript as one
+line, **Message from** and its sender: click the sender to open its thread,
+or the rest of the line to read the message. Ask the project thread things
 like "tell Task 12 to use the new API" or "what's Task 9 waiting on?".
 
-The board records who started each task. A task the project chat started
-(`start_task`) reports back to it: when it's done, its chat sets the task
-to Review and sends the project chat its summary with `send_message`, then
+The board records who started each task. A task the project thread started
+(`start_task`) reports back to it: when it's done, its thread sets the task
+to Review and sends the project thread its summary with `send_message`, then
 ends its own reply with one line instead of a second summary (its
 wrap-up rule says so too, in place of the usual "end with a short
-summary"). Nothing in the task's chat shows which kind it is: there's no
+summary"). Nothing in the task's thread shows which kind it is: there's no
 state to change. A task you start yourself, from the board, is
-yours: its chat summarises in its own transcript and only messages the
-project chat if it's blocked or needs a decision. Either kind can be
-messaged by the project chat at any time, and answers it with
-`send_message`. Sending in a task's chat, or stopping it, changes nothing
+yours: its thread summarises in its own transcript and only messages the
+project thread if it's blocked or needs a decision. Either kind can be
+messaged by the project thread at any time, and answers it with
+`send_message`. Sending in a task's thread, or stopping it, changes nothing
 about this.
 
-A message to a busy chat waits until its current turn ends, and is
+A message to a busy thread waits until its current turn ends, and is
 delivered once.
 
-So two agents can't keep answering each other forever, a chat that's had
-8 messages from other chats in a row, with nothing from you in between,
-gets further ones as notes instead. Writing in that chat resumes it.
+So two agents can't keep answering each other forever, a thread that's had
+8 messages from other threads in a row, with nothing from you in between,
+gets further ones as notes instead. Writing in that thread resumes it.
 
 ### Projects that aren't git repositories
 
-Without git there are no worktrees, so a task's chat runs in the project's
+Without git there are no worktrees, so a task's thread runs in the project's
 one checkout. To keep tasks from changing the same files under each other,
 only one task can be in progress at a time there. If you'd rather run
 several anyway, open the board settings (the gear in the top bar) and turn
@@ -320,9 +320,9 @@ for projects without git.
 
 ## Finishing a task
 
-Drag a task to **Done**, set its status to Done, or mark its chat Done when
-you're happy with it. That stops its chat if it's still working, marks the
-chat done, and removes the task's worktree. The branch is kept, so its
+Drag a task to **Done**, set its status to Done, or mark its thread Done when
+you're happy with it. That stops its thread if it's still working, marks the
+thread done, and removes the task's worktree. The branch is kept, so its
 commits stay reachable; merge or delete it as you usually would.
 
 If the worktree has uncommitted changes, or commits that aren't on any
@@ -334,7 +334,7 @@ was.
 ## Board settings
 
 The settings button in the top bar opens its settings. Set the agent, model,
-thinking level and permission the board's tasks start with when they
+effort and permission the board's tasks start with when they
 don't pick their own. Anything left at **Default** uses the app's default
 agent (Settings > Agents) with the model last used on it.
 
@@ -420,27 +420,27 @@ a click still opens the card; `closestCorners`; one `SortableContext`
 per column or lane cell). The card being dragged stays in place as the
 template's ghost, and `DragOverlay` shows a copy on `elevation="high"`.
 
-Showing the board again after a chat switch costs mostly WebKit
+Showing the board again after a thread switch costs mostly WebKit
 restyling every element it has, so the board keeps that count down. A
 card leaves out its actions menu and its buttons' tooltips until the
 pointer first enters it or focus reaches it (`isLive` in `TaskCard.tsx`;
 Astryx renders both even while closed, half a card's elements), showing
 a plain `…` button that looks the same in the meantime. The board's
 dialogs mount when first opened (`useHasOpened`) and stay mounted so they
-can animate shut. A recently opened board stays mounted across chat
-switches, like a chat (see [UI shell](./ui-shell.md)).
+can animate shut. A recently opened board stays mounted across thread
+switches, like a thread (see [UI shell](./ui-shell.md)).
 
-The project chat's tab is its own kind, `projectchat`
-(`ProjectChatTab.tsx`): a keep-mounted `ChatPanel` for the board chat,
+The project thread's tab is its own kind, `projectthread`
+(`ProjectThreadTab.tsx`): a keep-mounted `ThreadView` for the board thread,
 compact while it's in the side panel. `isPinnedTab` keeps it (and the
 primary tab) from closing, and `moveTab` lets both go to either area
-(`canLeaveCentre`: a chat's Agent tab is the only one held to the
+(`canLeaveCentre`: a thread's Agent tab is the only one held to the
 centre). With no tab left in the centre, `CenterPanel` shows an empty
-state asking for one to be dragged back. `openConversation` passes a board
-chat's saved tab state through `withProjectChatTab`, which adds the tab to
+state asking for one to be dragged back. `openThread` passes a board
+thread's saved tab state through `withProjectThreadTab`, which adds the tab to
 the side panel, selected, whenever it's missing (a new board, or tabs
 saved before this layout). `TabStrip` titles the primary tab **Board**
-(the `SquareKanban` icon) on a board, and shines the project chat's tab
+(the `SquareKanban` icon) on a board, and shines the project thread's tab
 instead while its turn runs. Its portal is keyed on `viewEpoch` like the
 primary tab's, since every board shares the tab id.
 
@@ -451,20 +451,20 @@ started — built from the Astryx `DialogFormDialog` block with the
 `Layout` with `DialogHeader`, `LayoutContent`, a 320px `LayoutPanel`
 rail with a divider, and `LayoutFooter`. The field row is label-less
 `Selector`s (status with its column's `StatusDot`, the priority `Badge`,
-effort, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
+size, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
 state; `TaskDetailsDialog.tsx` the other two, saving each change with
-`update_task`. Its "Its chat" card reads the chat's live state from
+`update_task`. Its "Its thread" card reads the thread's live state from
 `useGenerating`, stops it with `cancel_prompt`, and shows the last
-assistant message from `load_conversation_history` (its own
+assistant message from `load_thread_history` (its own
 `qk.taskLastReply` query, refetched when a turn ends).
 
 `AgentFields.tsx` renders start-time agent pickers as a `MetadataList` of
-label-less ghost `Selector`s. In the task window, its model, thinking and
+label-less ghost `Selector`s. In the task window, its model, effort and
 permission overrides are the composer's three pickers in the same
 `MetadataList` rows as the read-only `AgentSummary` and the Checkout:
 each at its content width, pulled back by the ghost button's padding so
 its icon lines up with the other rows' values, in a shrinkable grid track
-so a long model name truncates; **Settings default** uses the task-chat
+so a long model name truncates; **Settings default** uses the task-thread
 values from Settings. `AgentSummary` is the read-only
 version a started task shows. Board settings only cover parallel tasks
 in a shared checkout. The finish confirm (`useFinishTask.tsx`) and the
@@ -479,25 +479,25 @@ and board-settings dialogs compare against a snapshot taken when they
 open (`isEdited`, which ignores key order and unset values). See
 [Dialogs](./ui-shell.md#dialogs).
 
-## In the sidebar
+## In the nav panel
 
-Each project's **Board** entry shows a spinner while the project chat is
-working (task counts are on the board itself, not in the sidebar). Chats started for a task appear in the same project group,
+Each project's **Board** entry shows a spinner while the project thread is
+working (task counts are on the board itself, not in the nav panel). Threads started for a task appear in the same project group,
 titled with the task's title (hover one for its number, or open its card). Use the filter button beside **Projects** to choose how
 they're listed:
 
-- **Mixed in**: task chats are mixed in with the rest, most recent first.
-- **Grouped at the top**: task chats come first in each project.
-- **Hidden**: only other chats are listed. Open a task's chat from its card
+- **Mixed in**: task threads are mixed in with the rest, most recent first.
+- **Grouped at the top**: task threads come first in each project.
+- **Hidden**: only other threads are listed. Open a task's thread from its card
   instead.
 
 The same menu can show a **Flat list** instead of project groups: each
 project's board is then a row of its own under **Projects**, named after the
-project, and every chat (task chats included, unless
-hidden) is in one **Chats** list below, most recent first. **Grouped at the
-top** then puts all task chats at the top of that list. Both choices are also
-in **Settings > Chat**.
+project, and every thread (task threads included, unless
+hidden) is in one **Threads** list below, most recent first. **Grouped at the
+top** then puts all task threads at the top of that list. Both choices are also
+in **Settings > Thread**.
 
-Removing a project from AI Leash (**Remove project** in its sidebar
+Removing a project from AI Leash (**Remove project** in its nav panel
 group's **⋯** menu) also deletes its board. Its files on disk aren't
 touched.

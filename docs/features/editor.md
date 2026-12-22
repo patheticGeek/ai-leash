@@ -4,16 +4,16 @@ The file tree and editor give you a quick way to inspect and make small
 changes to the files in the checkout you are working with. This is useful
 when an agent is working on a task: you can see the files it is changing,
 review its work, and make a correction or adjustment yourself without
-leaving the conversation.
+leaving the thread.
 
 ## Browse your files
 
 Open the file panel to see the folders and files available to the active
-conversation. Select the arrow beside a folder to expand or collapse it.
+thread. Select the arrow beside a folder to expand or collapse it.
 Select a file to open it in the editor. Right-click a file or folder and
-choose **Mention in chat**, or drag it onto the message box, to add it to
+choose **Mention in thread**, or drag it onto the message box, to add it to
 your message as an `@` mention (see
-[mention files with @](./agent-chat.md#mention-files-with-)).
+[mention files with @](./threads.md#mention-files-with-)).
 
 The tree keeps the usual project clutter out of the way, including dependency,
 build, and version-control folders. It also updates when files are changed by
@@ -61,7 +61,7 @@ is never touched, and a symlink is renamed, moved or deleted as itself.
 
 When you select a file, it opens in a tab in the side panel. You can:
 
-- Read the file without switching away from the chat.
+- Read the file without switching away from the thread.
 - Edit its contents directly.
 - Keep multiple files open and switch between their tabs.
 - Close a file with the **×** on its tab.
@@ -81,7 +81,7 @@ are dimmed, and fenced code sits on a raised background and is highlighted
 in its own language (any language the editor knows, loaded the first time a
 block needs it), in the same colours as code everywhere else.
 Other text files open as plain text. The colours are the app's own code
-colours, the same as code blocks in the conversation and the terminal
+colours, the same as code blocks in the thread and the terminal
 (`lib/codeTheme.ts` maps the theme's syntax tokens onto CodeMirror). The
 editor uses the code font and size
 from **Settings > Fonts**; see [Fonts](./ui-shell.md#fonts).
@@ -93,7 +93,7 @@ ignore files through a small mode of its own, shell start-up files). The
 editor loads the language into a compartment and drops a load that arrives
 after the tab has moved on; Markdown fences pick from the same list.
 
-Code blocks everywhere else (chat replies, tool calls, permission prompts,
+Code blocks everywhere else (thread replies, tool calls, permission prompts,
 the [Diff tab](./ui-shell.md#diff)) are highlighted by the editor's own
 parsers too, so a piece of code reads exactly the same in a block as in the
 editor. They're Astryx `CodeBlock` through `ui/CodeBlock.tsx`, which hands
@@ -105,7 +105,7 @@ Astryx's own regex grammars never run (a lint rule stops imports of
 `@astryxdesign/core/CodeBlock` anywhere else). A block names its language
 by a fence's info string (`ts`, `yml`, `bash`, by name, alias or extension)
 or, in the Diff tab, by the file's path. It shows as plain text until that
-language has loaded, as the editor does; the languages chat shows most
+language has loaded, as the editor does; the languages thread shows most
 (TypeScript, JavaScript, JSON, shell, Python, Rust, YAML, diff) load at
 start-up. A block only colours text, so Markdown headings and bold in a
 block aren't bigger or heavier, as they are in the editor.
@@ -154,12 +154,12 @@ zoom.
 
 Under the hood, the viewers read the file's bytes with the
 `read_file_bytes` command, which applies the same checkout confinement as
-the editor's reads (nothing outside the conversation's checkout or
+the editor's reads (nothing outside the thread's checkout or
 worktree), rather than widening the asset protocol's scope; **Open in
 default app** goes through `open_file_externally`, confined the same way.
 pdf.js and its data files (CMaps, standard fonts, wasm decoders) are
 bundled and load only when a PDF is first opened. The viewers are
-`ui/ImageView.tsx` and `ui/PdfView.tsx`; `features/sidebar/tabs/FileTab.tsx`
+`ui/ImageView.tsx` and `ui/PdfView.tsx`; `features/side-panel/tabs/FileTab.tsx`
 picks the viewer, the editor or the binary note for a file tab.
 
 ## Preview Markdown
@@ -167,7 +167,7 @@ picks the viewer, the editor or the binary note for a file tab.
 A Markdown file (`.md` or `.markdown`) opens as a rendered preview. A small
 **Preview** / **Source** switch floats in the tab's top-right corner, so
 neither view loses any room to a toolbar. Preview shows the
-document the way it reads, rendered like the agent's chat replies but with
+document the way it reads, rendered like the agent's thread replies but with
 the file's soft-wrapped lines joined into paragraphs, and laid out as a
 document: wider margins, a readable line length in a wide pane, and more
 space before the top two heading levels, which get a rule under them.
@@ -187,7 +187,7 @@ Links in the preview to other files open them in the app: a relative link
 resolves against the Markdown file's own folder, an `.html` file opens in
 the HTML preview tab, and a `#L12-L20` anchor opens at those lines. Links
 outside the checkout open in another app only once you confirm. See [Links to
-files](./agent-chat.md#links-to-files).
+files](./threads.md#links-to-files).
 
 The agent can open a file here for you, too, typically a spec or plan it
 has just written for you to review; Markdown lands in Preview. See [Show you
@@ -215,9 +215,9 @@ on a pull request:
 
 Comments show in the file under the lines they're on, and those lines are
 highlighted. Use the pencil to edit a comment and the bin to delete it.
-They're drafts until you send them with **Send review** in the chat; see
-[Send a code review](./agent-chat.md#send-a-code-review). They belong to the
-conversation, so a new thread's files can take comments once its first
+They're drafts until you send them with **Send review** in the thread; see
+[Send a code review](./threads.md#send-a-code-review). They belong to the
+thread, so a new thread's files can take comments once its first
 message is sent.
 
 When the file changes, a comment moves with its lines. If those lines are

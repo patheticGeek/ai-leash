@@ -2,8 +2,8 @@
 
 Context for agents working in this repo. `ai-leash` is a Tauri v2
 agentic harness — not an IDE, the editor/file tree/terminal exist to
-support the agent chat, not the other way around. It includes a local
-Ollama/OpenAI-compatible agent loop and an ACP backend for driving
+support agent threads, not the other way around. It includes a local
+Ollama/OpenAI-compatible agent loop (the native agent) and an ACP backend for driving
 external agents such as Claude Code and GitHub Copilot CLI.
 See `README.md` for the product pitch and `docs/features/*.md` for
 per-feature implementation detail — those are kept in sync with the
@@ -20,7 +20,7 @@ holds what applies repo-wide.
 
 ```
 apps/desktop/     the Tauri app (@ai-leash/desktop)
-  src-tauri/src/  Rust backend: chat/, tools/, provider/, acp/, db/,
+  src-tauri/src/  Rust backend: thread/, tools/, provider/, acp/, db/,
                   actions.rs, commands.rs, context.rs, pty.rs, state.rs
   src/            React frontend (Vite): app/, features/, lib/, store/,
                   ui/, hooks/

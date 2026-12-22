@@ -6,7 +6,7 @@ use super::client::{BackendError, ModelClient, TurnRequest};
 use super::wire::{self, ImageMode};
 use super::{emit_line_effects, ChunkPersister, LineEffects, ModelSummary};
 use crate::backend::{BoxFuture, Capabilities};
-use crate::chat::{ChatMessage, TurnResult};
+use crate::thread::{ChatMessage, TurnResult};
 use crate::tools::{self, ToolCall};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -342,7 +342,7 @@ async fn stream_turn_openai(
         cancel_flag,
         root,
         touched_dirs,
-        chat,
+        thread,
         message_id,
         effort,
         settings,
@@ -355,7 +355,7 @@ async fn stream_turn_openai(
     } else {
         ImageMode::OpenAi
     };
-    let tools = tools::tool_definitions(root, touched_dirs, chat);
+    let tools = tools::tool_definitions(root, touched_dirs, thread);
     let resp = loop {
         let body = OpenAiChatRequest {
             model,

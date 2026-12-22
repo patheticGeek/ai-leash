@@ -1,4 +1,4 @@
-//! A conversation's messages as a native provider receives them (#74):
+//! A thread's messages as a native provider receives them (#74):
 //! `ChatMessage` serialized as-is, plus whatever the user attached to it
 //! (`ChatMessage::attachments`, see `crate::attachments`) turned into that
 //! provider's shape:
@@ -13,14 +13,14 @@
 //!   file tools.
 //!
 //! The stored copies are read again every time a request is built, so a
-//! resumed chat (its history reloaded from the database with the
+//! resumed thread (its history reloaded from the database with the
 //! attachments on each message) sends exactly what the first turn did.
 //!
 //! Also home to the per-model vision cache both providers share
 //! (`vision_known` / `remember_vision`).
 
 use crate::attachments::{Attachment, AttachmentKind};
-use crate::chat::ChatMessage;
+use crate::thread::ChatMessage;
 use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::HashMap;

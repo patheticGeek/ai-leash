@@ -46,13 +46,13 @@ import {
 import { settingAnchorId, settingsPanel } from "./settingsLayout";
 import AboutTab from "./tabs/AboutTab";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
-import ChatSettingsTab from "./tabs/ChatSettingsTab";
 import CrashLogTab from "./tabs/CrashLogTab";
 import DebugSettingsTab from "./tabs/DebugSettingsTab";
 import EditorSettingsTab from "./tabs/EditorSettingsTab";
 import FilesSettingsTab from "./tabs/FilesSettingsTab";
 import FontsSettingsTab from "./tabs/FontsSettingsTab";
 import TerminalSettingsTab from "./tabs/TerminalSettingsTab";
+import ThreadSettingsTab from "./tabs/ThreadSettingsTab";
 import UsageSettingsTab from "./tabs/UsageSettingsTab";
 
 const styles = stylex.create({
@@ -92,8 +92,8 @@ function PanelBody({
   switch (panel) {
     case "agents":
       return <AgentsSettingsTab onDirtyChange={onDirtyChange} />;
-    case "chat":
-      return <ChatSettingsTab />;
+    case "thread":
+      return <ThreadSettingsTab />;
     case "usage":
       return <UsageSettingsTab />;
     case "fonts":

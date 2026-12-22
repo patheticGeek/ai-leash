@@ -5,15 +5,15 @@
 //! them directly; ACP agents get the same tools over the MCP bridge, so
 //! their long-running commands show above the composer too
 //! (`bg_terminals.rs` holds the terminals themselves). When a background
-//! command ends on its own, its chat is told with a new turn
+//! command ends on its own, its thread is told with a new turn
 //! (`watch_exit`), so the agent never has to poll.
 
 use super::{request_permission, shell_tools, MAX_TOOL_OUTPUT};
 use crate::backend::{Backend, BackgroundResult};
 use crate::bg_terminals::{self, BgTerminal, Origin};
-use crate::chat_context::AgentBackend;
 use crate::pty::PtyCommand;
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -41,19 +41,19 @@ const EXIT_NOTICE_OUTPUT: usize = 4_000;
 pub(crate) async fn execute(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     root: &Path,
     backend: &Arc<dyn Backend>,
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
     match name {
-        "shell" => shell(app, state, caller, session_id, root, backend, args).await,
-        "read_terminal" => read_terminal(state, session_id, args),
-        "write_terminal" => write_terminal(app, state, caller, session_id, args).await,
-        "stop_terminal" => stop_terminal(app, state, session_id, args),
-        "list_terminals" => Ok(list_terminals(state, session_id)),
+        "shell" => shell(app, state, caller, thread_id, root, backend, args).await,
+        "read_terminal" => read_terminal(state, thread_id, args),
+        "write_terminal" => write_terminal(app, state, caller, thread_id, args).await,
+        "stop_terminal" => stop_terminal(app, state, thread_id, args),
+        "list_terminals" => Ok(list_terminals(state, thread_id)),
         other => Err(format!("unknown tool `{other}`")),
     }
 }
@@ -61,8 +61,8 @@ pub(crate) async fn execute(
 async fn shell(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     root: &Path,
     backend: &Arc<dyn Backend>,
     args: &Value,
@@ -79,7 +79,7 @@ async fn shell(
         app,
         state,
         caller,
-        session_id,
+        thread_id,
         super::PermissionKind::Shell,
         false,
         if background {
@@ -107,7 +107,7 @@ async fn shell(
     let term = bg_terminals::start(
         app,
         bg_terminals::Spec {
-            session_id: session_id.to_string(),
+            thread_id: thread_id.to_string(),
             command: PtyCommand::Shell(command.to_string()),
             title: args
                 .get("title")
@@ -126,9 +126,9 @@ async fn shell(
     ))
 }
 
-/// Once `term` ends, hands its exit status and last output to the chat
+/// Once `term` ends, hands its exit status and last output to the thread
 /// that started it as a new turn (`Backend::deliver_background_result`),
-/// unless that chat stopped it itself or was closed (`BgTerminal::silence`).
+/// unless that thread stopped it itself or was closed (`BgTerminal::silence`).
 /// A sub-agent is a one-shot job that may have finished by then, so its
 /// terminals end quietly; it reads them with `read_terminal`.
 fn watch_exit(
@@ -141,7 +141,7 @@ fn watch_exit(
         .sub_agent_parents
         .lock()
         .unwrap()
-        .contains_key(&term.session_id)
+        .contains_key(&term.thread_id)
     {
         return;
     }
@@ -152,7 +152,7 @@ fn watch_exit(
             return;
         }
         backend
-            .deliver_background_result(&app, &term.session_id, exit_notice(&term))
+            .deliver_background_result(&app, &term.thread_id, exit_notice(&term))
             .await;
     });
 }
@@ -184,7 +184,7 @@ fn exit_notice(term: &BgTerminal) -> BackgroundResult {
 
 /// A terminal the caller may drive: one it started, or one its sub-agents
 /// started.
-fn find(state: &AppState, session_id: &str, args: &Value) -> Result<Arc<BgTerminal>, String> {
+fn find(state: &AppState, thread_id: &str, args: &Value) -> Result<Arc<BgTerminal>, String> {
     let id = args
         .get("id")
         .and_then(Value::as_str)
@@ -192,9 +192,9 @@ fn find(state: &AppState, session_id: &str, args: &Value) -> Result<Arc<BgTermin
     state
         .bg_terminals
         .get(id)
-        .filter(|t| t.session_id == session_id || t.owner_id == session_id)
+        .filter(|t| t.thread_id == thread_id || t.owner_id == thread_id)
         .ok_or_else(|| {
-            format!("No background terminal `{id}` in this chat; list_terminals shows them.")
+            format!("No background terminal `{id}` in this thread; list_terminals shows them.")
         })
 }
 
@@ -211,10 +211,10 @@ fn header(term: &BgTerminal) -> String {
 
 fn read_terminal(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let term = find(state, session_id, args)?;
+    let term = find(state, thread_id, args)?;
     let since = args.get("since").and_then(Value::as_u64);
     Ok(read_text(&term, since))
 }
@@ -249,11 +249,11 @@ fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
 async fn write_terminal(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let term = find(state, session_id, args)?;
+    let term = find(state, thread_id, args)?;
     let input = args
         .get("input")
         .and_then(Value::as_str)
@@ -262,7 +262,7 @@ async fn write_terminal(
         app,
         state,
         caller,
-        session_id,
+        thread_id,
         super::PermissionKind::Shell,
         false,
         format!("Type into background terminal `{}`", term.command),
@@ -283,10 +283,10 @@ async fn write_terminal(
 fn stop_terminal(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let term = find(state, session_id, args)?;
+    let term = find(state, thread_id, args)?;
     // The agent asked for this; it needn't be told the command ended.
     term.silence();
     if bg_terminals::stop(app, &term) {
@@ -299,24 +299,24 @@ fn stop_terminal(
     }
 }
 
-fn list_terminals(state: &State<'_, AppState>, session_id: &str) -> String {
+fn list_terminals(state: &State<'_, AppState>, thread_id: &str) -> String {
     let app_state: &AppState = state.inner();
     let owner = app_state
         .sub_agent_parents
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .cloned()
-        .unwrap_or_else(|| session_id.to_string());
+        .unwrap_or_else(|| thread_id.to_string());
     let list: Vec<String> = app_state
         .bg_terminals
         .for_owner(&owner)
         .iter()
-        .filter(|t| t.session_id == session_id || t.owner_id == session_id)
+        .filter(|t| t.thread_id == thread_id || t.owner_id == thread_id)
         .map(|t| format!("- {}", header(t)))
         .collect();
     if list.is_empty() {
-        "No background terminals in this chat. Start one with shell and background: true.".into()
+        "No background terminals in this thread. Start one with shell and background: true.".into()
     } else {
         list.join("\n")
     }
@@ -377,7 +377,7 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
         }),
         json!({
             "name": "list_terminals",
-            "description": "List this chat's background terminals: each one's id, command and status.",
+            "description": "List this thread's background terminals: each one's id, command and status.",
             "parameters": { "type": "object", "properties": {}, "required": [] }
         }),
     ]
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn exit_notice_carries_status_and_last_output() {
-        let t = crate::bg_terminals::tests::term("ab12", "chat", 0, None);
+        let t = crate::bg_terminals::tests::term("ab12", "thread", 0, None);
         t.run.lock().unwrap().output.append(b"tests failed\r\n");
         t.run.lock().unwrap().finish(Some(1), 5);
         let notice = exit_notice(&t);

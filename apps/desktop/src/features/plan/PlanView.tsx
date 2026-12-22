@@ -19,9 +19,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePresence } from "../../hooks/usePresence";
-import type { PlanProposal } from "../../lib/chatPlans";
+import type { PlanProposal } from "../../lib/threadPlans";
 import Markdown from "../../ui/Markdown";
-import { PanelEmptyState } from "../sidebar/tabs/PanelListState";
+import { PanelEmptyState } from "../side-panel/tabs/PanelListState";
 import PlanApproval from "./PlanApproval";
 
 const styles = stylex.create({
@@ -72,7 +72,7 @@ const STATUS: Record<
   },
 };
 
-// What the Plan tab shows (`PlanTab` feeds it): the chat's plan-mode
+// What the Plan tab shows (`PlanTab` feeds it): the thread's plan-mode
 // proposal as Markdown under a one-line status bar, and, while the agent
 // waits on it, the approval card at the bottom (`PlanApproval`), which
 // slides in and out (`usePresence`). With no plan yet, an empty state that

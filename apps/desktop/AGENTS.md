@@ -9,7 +9,7 @@ the repo root.
 ## Layout
 
 ```
-src-tauri/src/    Rust backend: chat/, tools/, provider/, acp/, db/,
+src-tauri/src/    Rust backend: thread/, tools/, provider/, acp/, db/,
                   actions.rs, commands.rs, context.rs, pty.rs, state.rs
 src/              React frontend (Vite): app/, features/, lib/, store/,
                   ui/, hooks/
@@ -47,7 +47,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
 ## Conventions
 
 - Sub-agent conventions and the always-async `spawn_sub_agent` model
-  are documented in the root `docs/features/agent-chat.md` — check
+  are documented in the root `docs/features/threads.md` — check
   there before changing anything in
   `src-tauri/src/tools/sub_agent_tools.rs`'s sub-agent handling or the
   `Backend` trait's `run_task`/`deliver_background_result`
@@ -80,34 +80,34 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   `radiusVars`, …). No raw hex or px values.
 - **The theme is Astryx `neutral` (dark), made near-black with smaller
   corners.** Its dark greys are pure neutral with no blue tint. Surface (the
-  main region: chat, board) is the darkest, `#0f0f10`; body and muted (the
-  sidebar, the side panel via `App.tsx`) are `#161617`; card/popover
+  main region: thread, board) is the darkest, `#0f0f10`; body and muted (the
+  nav panel, the side panel via `App.tsx`) are `#161617`; card/popover
   `#1c1c1e`. Corners use the `6px` dial with
   `--radius-container` at 10px. Code uses the theme's `--color-syntax-*`
   palette everywhere (code blocks, editor via `lib/codeTheme.ts`, terminal
   via `lib/terminalTheme.ts`); no stock editor themes. Don't recolour or
   respace it further; build each surface from its Astryx template and keep the
   template's frame, gaps and padding. The other theme edits are chrome text on
-  the 12px scale step (tabs, small buttons/inputs/selectors), sidebar
+  the 12px scale step (tabs, small buttons/inputs/selectors), nav panel
   rows at 14px (`side-nav-item` font-size, #55) under 12px section titles at
   weight 500 (`--text-supporting-size` and `--font-weight-semibold` on
-  `side-nav-section`, Task 130) and sidebar rows (`side-nav-item`: secondary
+  `side-nav-section`, Task 130) and nav panel rows (`side-nav-item`: secondary
   text at weight 500, primary when selected or hovered, #48). The
-  sidebar's ghost "More projects"/"Show all" buttons are muted via
-  `xstyle` in `LeftBar.tsx`, and its top line's ghost Search / New thread /
+  nav panel's ghost "More projects"/"Show all" buttons are muted via
+  `xstyle` in `NavPanel.tsx`, and its top line's ghost Search / New thread /
   Add project buttons get a hairline outline (an inset `--color-border`
   shadow) there, since the theme can't target buttons only
-  inside the side nav; likewise the flat layout's two-line chat rows
+  inside the side nav; likewise the flat layout's two-line thread rows
   (Astryx `Item`, not `SideNavItem`) copy the side-nav-item look with
   `Text` + `xstyle` there, as an `item` theme change would be app-wide; and
-  open chat/task title rows set a title tone at rest, and metadata and done
-  chats a muted tone (`TITLE_TEXT`/`MUTED_TEXT`, `color-mix`es of the
+  open thread/task title rows set a title tone at rest, and metadata and done
+  threads a muted tone (`TITLE_TEXT`/`MUTED_TEXT`, `color-mix`es of the
   primary and disabled tokens), with `xstyle` (Task 130). On a
   `SideNavItem` that `xstyle` must re-point `--color-text-secondary`, not
   set `color`: `xstyle` lands on the row's wrapper while the theme colours
   the button inside it. This is needed because the theme has one
-  `side-nav-item` part for every row and can't target the nested chat rows
-  apart from project names, Overview and the menu rows, which keep the
+  `side-nav-item` part for every row and can't target the nested thread rows
+  apart from project names, Board and the menu rows, which keep the
   theme's secondary tone — change the theme only through `astryx
   experimental theme editor`, with a reason from Astryx's docs.
   The theme is `ai-leash`, in `packages/theme` (`themes/ai-leash/` there
@@ -134,7 +134,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   for**: `Logo`, `json-viewer`, `Markdown`, `ErrorBoundary`, `Chart`
   (SVG bar/line chart), `ProgressRing` (a determinate circular progress
   indicator: Astryx has only the bar and the indeterminate `Spinner`),
-  `MeterBar` (a thin determinate bar, the sidebar's quota cards: Astryx's
+  `MeterBar` (a thin determinate bar, the nav panel's quota cards: Astryx's
   `ProgressBar` has a fixed 8px track `xstyle` can't reach),
   `MetaText` (short metadata beside variable text, such as a duration,
   count or figure, kept on one line at its own width: a plain Astryx

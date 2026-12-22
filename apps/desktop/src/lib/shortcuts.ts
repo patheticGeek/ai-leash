@@ -13,7 +13,7 @@
 export type ShortcutId =
   | "palette"
   | "newThread"
-  | "toggleSidebar"
+  | "toggleNavPanel"
   | "toggleSidePanel"
   | "settings"
   | "openFiles"
@@ -21,10 +21,10 @@ export type ShortcutId =
   | "openSubAgents"
   | "openActions"
   | "openDiff"
-  | "newSideChat"
+  | "newSideThread"
   | "focusComposer"
   | "quoteSelection"
-  | "quoteInSideChat"
+  | "quoteInSideThread"
   | "dismissQuote";
 
 export interface Shortcut {
@@ -44,10 +44,10 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     isAllowedInEditor: true,
   },
   newThread: { id: "newThread", keys: "mod+n", label: "New thread" },
-  toggleSidebar: {
-    id: "toggleSidebar",
+  toggleNavPanel: {
+    id: "toggleNavPanel",
     keys: "mod+b",
-    label: "Toggle sidebar",
+    label: "Toggle nav panel",
   },
   toggleSidePanel: {
     id: "toggleSidePanel",
@@ -64,7 +64,7 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
   openSubAgents: {
     id: "openSubAgents",
     keys: "mod+shift+s",
-    label: "Open Sub agents",
+    label: "Open Sub-agents",
   },
   openActions: {
     id: "openActions",
@@ -72,10 +72,10 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     label: "Open Actions",
   },
   openDiff: { id: "openDiff", keys: "mod+shift+d", label: "Open Diff" },
-  newSideChat: {
-    id: "newSideChat",
+  newSideThread: {
+    id: "newSideThread",
     keys: "mod+shift+c",
-    label: "New side chat",
+    label: "New side thread",
   },
   focusComposer: {
     id: "focusComposer",
@@ -89,11 +89,11 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     keys: "r",
     label: "Quote selection",
   },
-  // Same, for its Side chat button (not shown in a side chat itself).
-  quoteInSideChat: {
-    id: "quoteInSideChat",
+  // Same, for its Side thread button (not shown in a side thread itself).
+  quoteInSideThread: {
+    id: "quoteInSideThread",
     keys: "s",
-    label: "Quote selection in side chat",
+    label: "Quote selection in side thread",
   },
   dismissQuote: {
     id: "dismissQuote",

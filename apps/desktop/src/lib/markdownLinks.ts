@@ -1,5 +1,5 @@
 // Where a link in rendered Markdown goes when clicked. Kept to this one
-// function so other kinds of link (chat links, say) can slot in beside the
+// function so other kinds of link (thread links, say) can slot in beside the
 // three it knows:
 //   - external (http(s), mailto, any other scheme, or a bare `#anchor`): left
 //     to the webview, which hands it to the system browser as before;
@@ -88,7 +88,7 @@ export function isHtmlFile(path: string): boolean {
 }
 
 /** Routes a clicked Markdown link. `base` is the folder relative links
- * resolve against (a Markdown file's own folder, else the chat's checkout);
+ * resolve against (a Markdown file's own folder, else the thread's checkout);
  * `root` is the checkout no file may leave. */
 export function routeLink(
   href: string,

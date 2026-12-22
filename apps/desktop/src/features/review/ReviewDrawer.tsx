@@ -14,12 +14,12 @@ function shortLine(start: number, end: number) {
 // The composer's drawer of draft review comments (left in the file editor —
 // see `FileEditorTab`): one token per comment, `path:lines`, its text in
 // the tooltip. Clicking one opens its file; × deletes it. "Send review" is
-// beside Send (`ChatComposer`), since the drawer can collapse.
+// beside Send (`ThreadComposer`), since the drawer can collapse.
 export default function ReviewDrawer({
-  sessionId,
+  threadId,
   comments,
 }: {
-  sessionId: string;
+  threadId: string;
   comments: ReviewComment[];
 }) {
   const checkoutPath = useActiveCheckoutPath();
@@ -45,7 +45,7 @@ export default function ReviewDrawer({
               onClick={() =>
                 void openFile(c.path, c.path.split("/").pop() ?? c.path)
               }
-              onRemove={() => deleteReviewComment(sessionId, c.id)}
+              onRemove={() => deleteReviewComment(threadId, c.id)}
             />
           </Tooltip>
         );

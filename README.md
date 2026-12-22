@@ -4,7 +4,7 @@ A desktop agentic harness — the editor, file tree, and terminal exist to
 support agent work, not the other way around. No telemetry: run an agent,
 inspect its work, and keep it under your control. Tool calls, permission
 prompts before destructive operations, and sub-agents make the process
-visible, whether you use the built-in runtime or connect an external ACP
+visible, whether you use the native agent or connect an external ACP
 agent.
 
 Built on Tauri, so the app itself is a small native binary with a Rust
@@ -24,29 +24,29 @@ backend, not a bundled Chromium.
 
 ## Features
 
-- **Bring any agent** — the built-in runtime works with multiple model
+- **Bring any agent** — the native agent works with multiple model
   providers, and the [Agent Client Protocol](https://agentclientprotocol.com)
   backend drives external agents such as Claude Code and GitHub Copilot CLI.
-  Each conversation keeps its own provider, model, and agent controls.
+  Each thread keeps its own provider, model, and agent controls.
 - **You stay in control** — tool calls show inline, and destructive ones
   (`shell`, file edits) ask before running. All file access is checked
   against the project root.
 - **Project boards** — a Kanban board per project (backlog → todo → in
   progress → review → done, with epics, priority and T-shirt sizing).
-  Starting a task gives it its own chat in its own git worktree; the
-  project chat docked beside the board plans work by chatting and talks to
-  task chats in both directions.
+  Starting a task gives it its own thread in its own git worktree; the
+  project thread docked beside the board plans work by chatting and talks to
+  task threads in both directions.
 - **Sub-agents** — delegate independent chunks of work to isolated,
   concurrent agents, shown as nested threads or their own tabs.
 - **HTML previews** — prototypes and mockups an agent writes render live in
-  the chat, in a sandbox with no access to the app or the network.
-- **`AGENTS.md`, memory & skills** — project and global instructions, notes,
-  and on-demand skills, picked up mid-session without a restart.
+  the thread, in a sandbox with no access to the app or the network.
+- **`AGENTS.md`, memory & skills** — project and global instructions, memory,
+  and on-demand skills, picked up mid-thread without a restart.
 - **Actions** — named project commands (`.ai-leash/actions.json`) that run in
-  persistent terminals, visible to you, the built-in agent, and ACP agents.
+  persistent terminals, visible to you, the native agent, and ACP agents.
 - **Real workspace** — CodeMirror editor, lazy file tree with a filesystem
-  watcher, and interactive PTY terminals beside the chat.
-- **Persistent conversations** — history, tool activity, and timing are saved
+  watcher, and interactive PTY terminals beside the thread.
+- **Persistent threads** — history, tool activity, and timing are saved
   locally, per project, with worktree/branch switching and mark-as-done.
 - **Inspectable** — a debug-mode ACP events panel and a local crash log; no
   telemetry.
@@ -128,7 +128,7 @@ line used in CI.
 apps/desktop/     the Tauri app
   src-tauri/src/  Rust backend — agent loop, tools + permission gating,
                   PTYs, actions, SQLite history
-  src/            React frontend — app shell, chat, editor, terminal,
+  src/            React frontend — app shell, thread, editor, terminal,
                   file tree, settings, and Zustand store slices
 apps/www/         the docs site (Nextra), generated from README.md and
                   docs/features/

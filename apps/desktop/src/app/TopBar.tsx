@@ -14,8 +14,8 @@ import { usePreference } from "@/data/preferences";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
 import { withShortcut } from "../lib/shortcuts";
 import { debugEventLog, useAppStore } from "../store";
+import type { NavPanelCollapse } from "./navPanelCollapse";
 import OpenInIdeButton from "./OpenInIdeButton";
-import type { SidebarCollapse } from "./sidebarCollapse";
 import TopBarActions from "./TopBarActions";
 
 // The top bar's height (`TopBand`'s row, `--spacing-9`): where the floating
@@ -96,19 +96,19 @@ export function WindowControls() {
   );
 }
 
-// The project id / conversation id / ACP session id line debug mode shows at
+// The project id / thread id / ACP session id line debug mode shows at
 // the start of the centre band's end controls.
 function DebugIds() {
   const projectRoot = useAppStore((s) => s.projectRoot);
   const projectId = useAppStore((s) => s.projectId);
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
   // Only meaningful once debug mode has captured at least one
-  // `session/new`/`session/load`/`session/resume` event for this conversation — see
+  // `session/new`/`session/load`/`session/resume` event for this thread — see
   // `latestAcpSessionId`'s doc comment for why this can't just be read off
   // app state directly. Selects just the id, so a captured event re-renders
   // this line only when the id it shows changes.
   const acpSessionId = useAppStore((s) =>
-    latestAcpSessionId(debugEventLog, s.activeSessionId),
+    latestAcpSessionId(debugEventLog, s.activeThreadId),
   );
   return (
     // The project root is the tooltip rather than the line itself:
@@ -119,35 +119,35 @@ function DebugIds() {
       hasHoverIndication={false}
       content={
         <VStack>
-          <Text>project id / conversation id / session id</Text>
+          <Text>project id / thread id / session id</Text>
           <Text>{projectRoot ?? "no project"}</Text>
         </VStack>
       }
     >
       <Text type="code" size="2xs" color="disabled" maxLines={1}>
-        {projectId ?? "—"} / {activeSessionId ?? "—"} / {acpSessionId ?? "—"}
+        {projectId ?? "—"} / {activeThreadId ?? "—"} / {acpSessionId ?? "—"}
       </Text>
     </Tooltip>
   );
 }
 
-// The start of the centre's band, before its tabs: the sidebar's expand
+// The start of the centre's band, before its tabs: the nav panel's expand
 // toggle while it's collapsed.
 export function CentreBandStart({
-  sidebarCollapse,
+  navPanelCollapse,
 }: {
-  sidebarCollapse: SidebarCollapse;
+  navPanelCollapse: NavPanelCollapse;
 }) {
-  if (!sidebarCollapse.isCollapsed) return null;
+  if (!navPanelCollapse.isCollapsed) return null;
   return (
     <Tooltip
-      content={withShortcut("Expand sidebar", "toggleSidebar")}
+      content={withShortcut("Expand nav panel", "toggleNavPanel")}
       hasHoverIndication={false}
     >
       <SideNavCollapseButton
-        collapsible={sidebarCollapse}
+        collapsible={navPanelCollapse}
         size="sm"
-        label="Expand sidebar"
+        label="Expand nav panel"
       />
     </Tooltip>
   );
@@ -157,7 +157,7 @@ export function CentreBandStart({
 // button and Open in external editor, the ACP Events toggle,
 // the side-panel toggle and — when the side panel isn't showing, so its
 // band isn't there to hold them — the window controls. The
-// command palette opens from the sidebar's Search row (or Ctrl+K), not here.
+// command palette opens from the nav panel's Search row (or Ctrl+K), not here.
 export function CentreBandEnd() {
   const debugShowIds = usePreference("debugShowIds");
   const debugModeEnabled = usePreference("debugModeEnabled");
@@ -175,8 +175,8 @@ export function CentreBandEnd() {
   return (
     <>
       {debugShowIds && <DebugIds />}
-      {/* On a project's overview these act on the project's main checkout,
-          where the project chat works. */}
+      {/* On a project's board these act on the project's main checkout,
+          where the project thread works. */}
       <TopBarActions />
       <OpenInIdeButton />
       {debugModeEnabled && (
@@ -194,7 +194,7 @@ export function CentreBandEnd() {
         size="sm"
         label={sidePanelLabel}
         tooltip={sidePanelLabel}
-        // The sidebar's collapse chevron (SideNavCollapseButton's
+        // The nav panel's collapse chevron (SideNavCollapseButton's
         // registry `chevronLeft`), mirrored for the other edge: it points
         // at the edge the panel folds into while open, and back out once
         // it's closed.

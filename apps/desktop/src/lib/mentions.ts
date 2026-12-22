@@ -6,10 +6,15 @@
 
 // Must match `mentions::MENTIONS_OPEN` in Rust.
 const MENTIONS_OPEN = "\n\n<ai-leash-mentions paths='";
-// Must match `board::chat_refs::CHAT_REFS_OPEN` in Rust: the `@chat:`
-// references' trailer, naming the chats' full ids. It comes before the
-// mentions trailer when a message has both.
-const CHAT_REFS_OPEN = "\n\n<ai-leash-chat-refs ids='";
+// Must match `board::thread_mentions::THREAD_MENTIONS_OPEN` in Rust: the
+// `@thread:` mentions' trailer, naming the threads' full ids. It comes before
+// the mentions trailer when a message has both. Messages stored before the
+// rename carry an older name (`LEGACY_THREAD_MENTIONS_OPENS`, as in Rust).
+const THREAD_MENTIONS_OPEN = "\n\n<ai-leash-thread-mentions ids='";
+const LEGACY_THREAD_MENTIONS_OPENS = [
+  "\n\n<ai-leash-chat-refs ids='",
+  "\n\n<ai-leash-thread-refs ids='",
+];
 
 // The JSON list of strings right after `open` in `content`, or [] without
 // one.
@@ -27,20 +32,28 @@ function trailerList(content: string, open: string): string[] {
 }
 
 // A stored user message split into what was typed, the mentioned paths and
-// the referenced chats' ids.
+// the mentioned threads' ids.
 export function splitMentions(content: string): {
   text: string;
   mentions: string[];
-  chats: string[];
+  threads: string[];
 } {
-  const ats = [MENTIONS_OPEN, CHAT_REFS_OPEN]
+  const ats = [
+    MENTIONS_OPEN,
+    THREAD_MENTIONS_OPEN,
+    ...LEGACY_THREAD_MENTIONS_OPENS,
+  ]
     .map((open) => content.indexOf(open))
     .filter((at) => at >= 0);
-  if (ats.length === 0) return { text: content, mentions: [], chats: [] };
+  if (ats.length === 0) return { text: content, mentions: [], threads: [] };
   return {
     text: content.slice(0, Math.min(...ats)),
     mentions: trailerList(content, MENTIONS_OPEN),
-    chats: trailerList(content, CHAT_REFS_OPEN),
+    threads: [
+      ...[THREAD_MENTIONS_OPEN, ...LEGACY_THREAD_MENTIONS_OPENS].flatMap(
+        (open) => trailerList(content, open),
+      ),
+    ],
   };
 }
 
@@ -91,7 +104,7 @@ export function pickedMentionsIn(text: string): string[] {
   return [...seen];
 }
 
-// "Mention in chat" from the file tree: the composer that's mounted (the
+// "Mention in thread" from the file tree: the composer that's mounted (the
 // latest to subscribe) inserts the path.
 type Listener = (path: string) => void;
 const listeners: Listener[] = [];
@@ -111,70 +124,80 @@ export function requestMention(path: string) {
 // What a file-tree row puts on a drag, read by the composer on drop.
 export const MENTION_DRAG_TYPE = "application/x-ai-leash-path";
 
-// What a dragged chat carries (a sidebar row's HTML5 drag): its full
-// conversation id. Tabs and board cards drag with dnd-kit instead and reach
-// the composer through `lib/chatDrop.ts`, which also handles this one.
-export const CHAT_DRAG_TYPE = "application/x-ai-leash-chat";
+// What a dragged thread carries (a nav panel row's HTML5 drag): its full
+// thread id. Tabs and board cards drag with dnd-kit instead and reach
+// the composer through `lib/threadDrop.ts`, which also handles this one.
+export const THREAD_DRAG_TYPE = "application/x-ai-leash-thread";
 
 // Must match `messaging::HANDLE_LEN` in Rust (`board/messaging.rs`).
-const CHAT_HANDLE_LEN = 8;
+const THREAD_HANDLE_LEN = 8;
 
-// A chat's handle: the start of its id, as `messaging::handle` cuts it (by
-// characters), which `list_chats` shows and `read_chat`/`send_message` take.
-export function chatHandle(conversationId: string): string {
-  return Array.from(conversationId).slice(0, CHAT_HANDLE_LEN).join("");
+// A thread's handle: the start of its id, as `messaging::handle` cuts it (by
+// characters), which `list_threads` shows and `read_thread`/`send_message` take.
+export function threadHandle(threadId: string): string {
+  return Array.from(threadId).slice(0, THREAD_HANDLE_LEN).join("");
 }
 
-// How a referenced chat is written into a message: `@chat:<handle>`, which
+// How a mentioned thread is written into a message: `@thread:<handle>`, which
 // the backend resolves on send (Task 152).
-export function chatMentionToken(conversationId: string): string {
-  return `@chat:${chatHandle(conversationId)}`;
+export function threadMentionText(threadId: string): string {
+  return `@thread:${threadHandle(threadId)}`;
 }
 
-// Chat tokens put in a composer this session (dropped, from "Reference in
-// chat" or picked in the `@` menu), by the path `mentionSpans` reads them as
-// (`chat:<handle>`), so Backspace takes one out whole like a picked file,
+// What follows `thread:` in a mention token (after its `@`), or null when it
+// isn't one. Messages written before the rename to threads say `chat:`,
+// which still counts.
+export function threadMentionHandle(token: string): string | null {
+  for (const prefix of ["thread:", "chat:"]) {
+    if (token.startsWith(prefix)) return token.slice(prefix.length);
+  }
+  return null;
+}
+
+// Thread tokens put in a composer this session (dropped, from "Mention in
+// thread" or picked in the `@` menu), by the path `mentionSpans` reads them as
+// (`thread:<handle>`), so Backspace takes one out whole like a picked file,
 // and a just-sent message shows its chips before the stored copy, with the
 // backend's own list, is read back. Kept apart from the picked paths: they
 // aren't files, so no file chip for them.
-const pickedChats = new Map<string, string>();
+const pickedThreads = new Map<string, string>();
 
-export function rememberChatMention(conversationId: string) {
-  pickedChats.set(chatMentionToken(conversationId).slice(1), conversationId);
+export function rememberThreadMention(threadId: string) {
+  pickedThreads.set(threadMentionText(threadId).slice(1), threadId);
 }
 
-export function isPickedChatMention(path: string): boolean {
-  return pickedChats.has(path);
+export function isPickedThreadMention(path: string): boolean {
+  return pickedThreads.has(path);
 }
 
-// The full ids of the picked chats `text` has a token for.
-export function pickedChatsIn(text: string): string[] {
+// The full ids of the picked threads `text` has a token for.
+export function pickedThreadsIn(text: string): string[] {
   const seen = new Set<string>();
   for (const { path } of mentionSpans(text)) {
-    const id = pickedChats.get(path.replace(/[,.;:!?)'"]+$/, ""));
+    const id = pickedThreads.get(path.replace(/[,.;:!?)'"]+$/, ""));
     if (id) seen.add(id);
   }
   return [...seen];
 }
 
-// What a token's trailing punctuation is ("see @chat:1a2b3c4d."): text,
+// What a token's trailing punctuation is ("see @thread:1a2b3c4d."): text,
 // not part of the token.
 export const TRAILING_PUNCTUATION = /[,.;:!?)'"]+$/;
 
-// Whether `handle` could name a chat by its id's start: hex digits and
+// Whether `handle` could name a thread by its id's start: hex digits and
 // dashes, at least six of them, as `messaging::looks_like_handle` has it.
 export function looksLikeHandle(handle: string): boolean {
   return handle.length >= 6 && /^[0-9a-f-]+$/i.test(handle);
 }
 
-// The one of `chats` (full ids) that `handle` names: the whole id, or its
+// The one of `threads` (full ids) that `handle` names: the whole id, or its
 // start (`messaging::by_handle`).
-function chatForHandle(
+function threadForHandle(
   handle: string,
-  chats: readonly string[],
+  threads: readonly string[],
 ): string | undefined {
   const lower = handle.toLowerCase();
-  return chats.find(
+  return threads.find(
     (id) => id === handle || (looksLikeHandle(handle) && id.startsWith(lower)),
   );
 }
@@ -194,36 +217,36 @@ function linesOf(start?: string, end?: string) {
   return { startLine, endLine: end ? Number(end) : startLine };
 }
 
-// One `@chat:<handle>` token in a sent message that names one of its
-// referenced `chats` (`splitMentions`): `chat` is the chat's full id.
-export interface InlineChatRef {
-  chat: string;
+// One `@thread:<handle>` token in a sent message that names one of its
+// mentioned `threads` (`splitMentions`): `thread` is the thread's full id.
+export interface InlineThreadMention {
+  thread: string;
   handle: string;
 }
 
-export function isInlineChatRef(
-  part: string | InlineMention | InlineChatRef,
-): part is InlineChatRef {
-  return typeof part !== "string" && "chat" in part;
+export function isInlineThreadMention(
+  part: string | InlineMention | InlineThreadMention,
+): part is InlineThreadMention {
+  return typeof part !== "string" && "thread" in part;
 }
 
 // `text` cut into plain runs and the mention tokens in it that name one of
 // `mentions` (the paths the backend attached — see `splitMentions`) or one
-// of `chats` (the referenced chats' ids: an `@chat:<handle>` token whose
+// of `threads` (the mentioned threads' ids: an `@thread:<handle>` token whose
 // handle starts one of them). A token's trailing punctuation stays text;
 // `@` tokens naming anything else stay text too.
 export function splitInlineMentions(
   text: string,
   mentions: readonly string[],
-  chats: readonly string[] = [],
-): (string | InlineMention | InlineChatRef)[] {
+  threads: readonly string[] = [],
+): (string | InlineMention | InlineThreadMention)[] {
   const known = new Set(mentions);
-  const out: (string | InlineMention | InlineChatRef)[] = [];
+  const out: (string | InlineMention | InlineThreadMention)[] = [];
   const re = /(^|\s)@(?:"([^"]+)"(\S*)|(\S+))/g;
   let last = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const at = m.index + m[1].length;
-    let part: InlineMention | InlineChatRef | null = null;
+    let part: InlineMention | InlineThreadMention | null = null;
     let length = 0;
     if (m[2] !== undefined) {
       const lines = /^:(\d+)(?:-(\d+))?/.exec(m[3]);
@@ -235,11 +258,11 @@ export function splitInlineMentions(
       const token = m[4].replace(TRAILING_PUNCTUATION, "");
       // Before the file's `:12` lines, which an all-digit handle would
       // pass for.
-      const handle = token.startsWith("chat:") ? token.slice(5) : null;
-      const chat = handle ? chatForHandle(handle, chats) : undefined;
+      const handle = threadMentionHandle(token);
+      const thread = handle ? threadForHandle(handle, threads) : undefined;
       const parts = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(token);
-      if (handle && chat) {
-        part = { chat, handle };
+      if (handle && thread) {
+        part = { thread, handle };
       } else if (parts && known.has(parts[1])) {
         part = { path: parts[1], ...linesOf(parts[2], parts[3]) };
       }

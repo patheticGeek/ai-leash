@@ -106,11 +106,11 @@ export const EXCLUDED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ],
   [
     "add-dir",
-    "Grants file access outside the chat's folder, a permission AI Leash asks for itself",
+    "Grants file access outside the thread's folder, a permission AI Leash asks for itself",
   ],
   [
     "model",
-    "The chat bar's model picker sets the model; Copilot's `/model` opens its terminal picker or writes Copilot's own settings",
+    "The thread bar's model picker sets the model; Copilot's `/model` opens its terminal picker or writes Copilot's own settings",
   ],
   [
     "autopilot",
@@ -126,9 +126,12 @@ export const EXCLUDED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ],
   [
     "cwd",
-    "The chat's folder (or its worktree) is AI Leash's; moving Copilot elsewhere would leave the chat pointing at the old one",
+    "The thread's folder (or its worktree) is AI Leash's; moving Copilot elsewhere would leave the thread pointing at the old one",
   ],
-  ["rename", "AI Leash names the chat; Copilot's own session name isn't shown"],
+  [
+    "rename",
+    "AI Leash names the thread; Copilot's own session name isn't shown",
+  ],
   [
     "every",
     "Schedules prompts Copilot runs by itself later; the adapter only shows turns the user started, so those would run unseen",
@@ -255,7 +258,7 @@ export function resultNotice(
       severity: "warning",
       title: `/${name} opens Copilot's ${r.dialog.kind} dialog, which AI Leash doesn't have`,
       ...(r.dialog.kind === "model-picker"
-        ? { description: "Pick the model in the chat bar instead." }
+        ? { description: "Pick the model in the thread bar instead." }
         : {}),
       meta: { category: "command", command: name, result: r.kind },
     };

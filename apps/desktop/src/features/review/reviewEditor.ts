@@ -19,13 +19,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 // The CodeMirror half of review comments (`reviewComments.ts`): a gutter
 // whose `+` shows on a hovered line — click it for that line, drag down or
 // up it for a range — and block widgets under commented lines that React
-// (`FileEditorTab`) portals each comment thread into, so the threads are
+// (`FileEditorTab`) portals each comment thread into, so the comment threads are
 // ordinary Astryx components with the app's context. Commented lines get
 // a highlight.
 
 // One thread under the editor's lines: a saved comment, or the box for a
 // new one (`id` "new").
-export interface ThreadSpec {
+export interface CommentThreadSpec {
   id: string;
   startLine: number;
   endLine: number;
@@ -35,31 +35,31 @@ export interface ThreadSpec {
 
 // Where React mounts each thread — `mount` when a widget's DOM is made,
 // `unmount` when CodeMirror drops it.
-export interface ThreadHosts {
+export interface CommentThreadHosts {
   mount: (id: string, el: HTMLElement) => void;
   unmount: (id: string, el: HTMLElement) => void;
 }
 
-const setThreads = StateEffect.define<ThreadSpec[]>();
+const setCommentThreads = StateEffect.define<CommentThreadSpec[]>();
 const setDrag = StateEffect.define<{ from: number; to: number } | null>();
 
-class ThreadWidget extends WidgetType {
+class CommentThreadWidget extends WidgetType {
   private observer: ResizeObserver | null = null;
 
   constructor(
     readonly id: string,
-    readonly hosts: ThreadHosts,
+    readonly hosts: CommentThreadHosts,
   ) {
     super();
   }
 
-  eq(other: ThreadWidget) {
+  eq(other: CommentThreadWidget) {
     return other.id === this.id;
   }
 
   toDOM(view: EditorView) {
     const el = document.createElement("div");
-    el.className = "cm-review-thread";
+    el.className = "cm-comment-thread";
     // React fills it in after CodeMirror has measured it, so tell it to
     // measure again whenever the thread's height changes.
     this.observer = new ResizeObserver(() => view.requestMeasure());
@@ -132,7 +132,7 @@ const theme = EditorView.theme({
   ".cm-review-gutter .cm-gutterElement:hover .cm-review-plus": { opacity: 1 },
   ".cm-review-line": { backgroundColor: "var(--color-accent-muted)" },
   ".cm-review-drag": { backgroundColor: "var(--color-accent-muted)" },
-  ".cm-review-thread": {
+  ".cm-comment-thread": {
     // The editor's mono font and pre whitespace stop at the thread.
     fontFamily: "var(--al-font-sans)",
     fontSize: "var(--al-font-size-base)",
@@ -144,20 +144,20 @@ export function reviewExtension({
   hosts,
   onPick,
 }: {
-  hosts: ThreadHosts;
+  hosts: CommentThreadHosts;
   // Lines `from..=to` (1-based) picked in the gutter.
   onPick: (from: number, to: number) => void;
 }): Extension {
-  const threads = StateField.define<DecorationSet>({
+  const commentThreads = StateField.define<DecorationSet>({
     create: () => Decoration.none,
     update(deco, tr) {
       let next = deco.map(tr.changes);
       for (const e of tr.effects) {
-        if (!e.is(setThreads)) continue;
+        if (!e.is(setCommentThreads)) continue;
         const doc = tr.state.doc;
         const widgets = e.value.map((t) =>
           Decoration.widget({
-            widget: new ThreadWidget(t.id, hosts),
+            widget: new CommentThreadWidget(t.id, hosts),
             block: true,
             side: 1,
           }).range(doc.line(Math.min(Math.max(1, t.endLine), doc.lines)).to),
@@ -233,10 +233,13 @@ export function reviewExtension({
     },
   });
 
-  return [plusGutter, threads, drag, theme];
+  return [plusGutter, commentThreads, drag, theme];
 }
 
-// Puts `threads` under the editor's lines, replacing the ones there.
-export function showThreads(view: EditorView, threads: ThreadSpec[]) {
-  view.dispatch({ effects: setThreads.of(threads) });
+// Puts `commentThreads` under the editor's lines, replacing the ones there.
+export function showCommentThreads(
+  view: EditorView,
+  commentThreads: CommentThreadSpec[],
+) {
+  view.dispatch({ effects: setCommentThreads.of(commentThreads) });
 }

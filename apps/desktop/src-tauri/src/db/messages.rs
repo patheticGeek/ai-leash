@@ -1,12 +1,12 @@
-//! `messages` table access — save/stream/load a conversation's individual
-//! messages. Every write here also upserts the owning `conversations` row
-//! via `conversations::upsert_conversation`, since a message can't exist
-//! without a conversation row to point at.
+//! `messages` table access — save/stream/load a thread's individual
+//! messages. Every write here also upserts the owning `threads` row
+//! via `threads::upsert_thread`, since a message can't exist
+//! without a thread row to point at.
 
-use super::conversations::upsert_conversation;
+use super::threads::upsert_thread;
 use super::{now, Db};
 use crate::attachments::Attachment;
-use crate::chat::ChatMessage;
+use crate::thread::ChatMessage;
 use crate::tools::ToolCall;
 use rusqlite::params;
 use serde::Serialize;
@@ -35,7 +35,7 @@ pub(super) fn title_from_message(content: &str) -> Option<String> {
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedMessage {
-    /// The row id: stable, unique across conversations, and increasing in
+    /// The row id: stable, unique across threads, and increasing in
     /// send order within one, so it is the message's identity for
     /// reconciling persisted history against live stream state.
     pub id: i64,
@@ -44,9 +44,9 @@ pub struct PersistedMessage {
     pub tool_calls: Option<Vec<ToolCall>>,
     pub created_at: i64,
     pub duration_seconds: Option<i64>,
-    /// The conversation that sent this, when it came from another agent's
-    /// chat rather than the user — see `board::messaging`.
-    pub from_conversation_id: Option<String>,
+    /// The thread that sent this, when it came from another agent's
+    /// thread rather than the user — see `board::messaging`.
+    pub from_thread_id: Option<String>,
     /// Files attached to a user message, or images an ACP agent sent in an
     /// assistant one — see `crate::attachments`.
     pub attachments: Vec<Attachment>,
@@ -58,43 +58,36 @@ pub struct PersistedMessage {
     /// On a message that opened a turn (the user's, or a `turn_start`): what
     /// that turn added up to, when the agent reported it
     /// (`db::usage_ledger`).
-    pub turn_report: Option<crate::chat::usage::TurnReport>,
+    pub turn_report: Option<crate::thread::usage::TurnReport>,
 }
 
-/// Appends one message to `conversation_id`'s history on disk. No-op for
+/// Appends one message to `thread_id`'s history on disk. No-op for
 /// `system` messages, which are rebuilt from AGENTS.md/memory every turn
-/// rather than being real conversation content (see `refresh_system_prompt`,
+/// rather than being real thread content (see `refresh_system_prompt`,
 /// which never routes through here in the first place — this check just
 /// guards direct callers).
-pub fn save_message(db: &Db, conversation_id: &str, project_root: &str, message: &ChatMessage) {
-    save_message_from(db, conversation_id, project_root, message, None);
+pub fn save_message(db: &Db, thread_id: &str, project_root: &str, message: &ChatMessage) {
+    save_message_from(db, thread_id, project_root, message, None);
 }
 
-/// `save_message`, recording which conversation it came from.
+/// `save_message`, recording which thread it came from.
 pub fn save_message_from(
     db: &Db,
-    conversation_id: &str,
+    thread_id: &str,
     project_root: &str,
     message: &ChatMessage,
-    from_conversation_id: Option<&str>,
+    from_thread_id: Option<&str>,
 ) {
-    save_message_with_notice(
-        db,
-        conversation_id,
-        project_root,
-        message,
-        from_conversation_id,
-        None,
-    );
+    save_message_with_notice(db, thread_id, project_root, message, from_thread_id, None);
 }
 
 /// `save_message_from`, tagged with a notice (see `PersistedMessage::notice`).
 fn save_message_with_notice(
     db: &Db,
-    conversation_id: &str,
+    thread_id: &str,
     project_root: &str,
     message: &ChatMessage,
-    from_conversation_id: Option<&str>,
+    from_thread_id: Option<&str>,
     notice: Option<&str>,
 ) {
     if message.role == "system" {
@@ -102,7 +95,7 @@ fn save_message_with_notice(
     }
     let conn = db.0.lock().unwrap();
     let ts = now();
-    upsert_conversation(&conn, conversation_id, project_root, ts);
+    upsert_thread(&conn, thread_id, project_root, ts);
     let tool_calls_json = message
         .tool_calls
         .as_ref()
@@ -110,17 +103,17 @@ fn save_message_with_notice(
     let attachments_json = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(&message.attachments).unwrap_or_default());
     let _ = conn.execute(
-        "INSERT INTO messages (conversation_id, role, content, tool_calls, created_at, from_conversation_id, attachments, notice) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![conversation_id, message.role, message.content, tool_calls_json, ts, from_conversation_id, attachments_json, notice],
+        "INSERT INTO messages (thread_id, role, content, tool_calls, created_at, from_thread_id, attachments, notice) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![thread_id, message.role, message.content, tool_calls_json, ts, from_thread_id, attachments_json, notice],
     );
-    if message.role == "user" && from_conversation_id.is_none() {
+    if message.role == "user" && from_thread_id.is_none() {
         // A message that's only attachments is titled by its first one.
         let title = title_from_message(&message.content)
             .or_else(|| message.attachments.first().map(|a| a.name.clone()));
         if let Some(title) = title {
             let _ = conn.execute(
-                "UPDATE conversations SET title = ?1 WHERE id = ?2 AND title IS NULL",
-                params![title, conversation_id],
+                "UPDATE threads SET title = ?1 WHERE id = ?2 AND title IS NULL",
+                params![title, thread_id],
             );
         }
     }
@@ -131,27 +124,22 @@ fn save_message_with_notice(
 /// `update_streaming_message` as chunks arrive instead of only once the whole
 /// turn finishes — an app crash mid-stream then loses at most whatever
 /// arrived since the last flush, not the entire reply. Mirrors
-/// `save_message`'s conversation upsert so the row shows up under the same
-/// `conversations` bookkeeping.
-pub fn start_streaming_message(
-    db: &Db,
-    conversation_id: &str,
-    project_root: &str,
-    role: &str,
-) -> i64 {
+/// `save_message`'s thread upsert so the row shows up under the same
+/// `threads` bookkeeping.
+pub fn start_streaming_message(db: &Db, thread_id: &str, project_root: &str, role: &str) -> i64 {
     let conn = db.0.lock().unwrap();
     let ts = now();
-    upsert_conversation(&conn, conversation_id, project_root, ts);
+    upsert_thread(&conn, thread_id, project_root, ts);
     let _ = conn.execute(
-        "INSERT INTO messages (conversation_id, role, content, tool_calls, created_at) VALUES (?1, ?2, '', NULL, ?3)",
-        params![conversation_id, role, ts],
+        "INSERT INTO messages (thread_id, role, content, tool_calls, created_at) VALUES (?1, ?2, '', NULL, ?3)",
+        params![thread_id, role, ts],
     );
     conn.last_insert_rowid()
 }
 
 /// Overwrites a streaming message's content in place — see
 /// `start_streaming_message`. Deliberately the cheapest possible write (no
-/// conversation-row upsert, no tool_calls touched); streams call it through
+/// thread-row upsert, no tool_calls touched); streams call it through
 /// `StreamingWrite`, which throttles it, rather than on every chunk.
 pub fn update_streaming_message(db: &Db, message_id: i64, content: &str) {
     let conn = db.0.lock().unwrap();
@@ -223,7 +211,7 @@ impl StreamingWrite {
             // Held for `load_messages` until the next write: the row can
             // otherwise sit behind for as long as the stream is quiet (the
             // rest of a reply in one chunk, then a long wait for the turn
-            // to end), and a chat opened meanwhile would show only the start.
+            // to end), and a thread opened meanwhile would show only the start.
             if let Some(id) = self.message_id {
                 db.1.lock().unwrap().insert(id, content.to_string());
             }
@@ -267,21 +255,21 @@ pub fn finish_streaming_message(
 }
 
 /// Patches a persisted tool call in place with what a later ACP
-/// `tool_call_update` said about it (`chat::events::ToolCallUpdateEvent`:
+/// `tool_call_update` said about it (`thread::events::ToolCallUpdateEvent`:
 /// a proper title, its input, kind or locations). `persist_tool_call` (in
 /// `acp/events.rs`) writes whatever the call opened with; without this a
 /// reload would rebuild the entry from that.
 pub fn update_tool_call(
     db: &Db,
-    conversation_id: &str,
-    update: &crate::chat::events::ToolCallUpdateEvent,
+    thread_id: &str,
+    update: &crate::thread::events::ToolCallUpdateEvent,
 ) {
     let call_id = update.id.as_str();
     let conn = db.0.lock().unwrap();
     let like_pattern = format!("%\"id\":\"{call_id}\"%");
     let row: Option<(i64, String)> = conn
-        .prepare("SELECT id, tool_calls FROM messages WHERE conversation_id = ?1 AND tool_calls LIKE ?2 ORDER BY id DESC LIMIT 1")
-        .and_then(|mut stmt| stmt.query_row(params![conversation_id, like_pattern], |row| Ok((row.get(0)?, row.get(1)?))))
+        .prepare("SELECT id, tool_calls FROM messages WHERE thread_id = ?1 AND tool_calls LIKE ?2 ORDER BY id DESC LIMIT 1")
+        .and_then(|mut stmt| stmt.query_row(params![thread_id, like_pattern], |row| Ok((row.get(0)?, row.get(1)?))))
         .ok();
     let Some((id, tool_calls_json)) = row else {
         return;
@@ -321,10 +309,10 @@ pub fn delete_message(db: &Db, message_id: i64) {
     db.1.lock().unwrap().remove(&message_id);
 }
 
-/// Loads a conversation's full history, oldest first, timestamps attached —
-/// used both to re-seed `chat_sessions` (so the conversation can continue)
+/// Loads a thread's full history, oldest first, timestamps attached —
+/// used both to re-seed `thread_messages` (so the thread can continue)
 /// and, as-is, for the frontend to render.
-pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
+pub fn load_messages(db: &Db, thread_id: &str) -> Vec<PersistedMessage> {
     // Streaming text not yet written (see `Db`'s second field), taken
     // before the read-only connection (lock order: unsaved → reader). The
     // writer commits a row before clearing its entry here, so a row may be
@@ -333,19 +321,19 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
     let unsaved = db.1.lock().unwrap();
     let conn = db.reader();
     let mut stmt = match conn.prepare(
-        "SELECT id, role, content, tool_calls, created_at, duration_seconds, from_conversation_id, attachments, notice FROM messages WHERE conversation_id = ?1 ORDER BY id ASC",
+        "SELECT id, role, content, tool_calls, created_at, duration_seconds, from_thread_id, attachments, notice FROM messages WHERE thread_id = ?1 ORDER BY id ASC",
     ) {
         Ok(s) => s,
         Err(_) => return vec![],
     };
-    let rows = stmt.query_map(params![conversation_id], |row| {
+    let rows = stmt.query_map(params![thread_id], |row| {
         let id: i64 = row.get(0)?;
         let role: String = row.get(1)?;
         let content: String = row.get(2)?;
         let tool_calls_json: Option<String> = row.get(3)?;
         let created_at: i64 = row.get(4)?;
         let duration_seconds: Option<i64> = row.get(5)?;
-        let from_conversation_id: Option<String> = row.get(6)?;
+        let from_thread_id: Option<String> = row.get(6)?;
         let attachments_json: Option<String> = row.get(7)?;
         let notice: Option<String> = row.get(8)?;
         let tool_calls =
@@ -360,14 +348,14 @@ pub fn load_messages(db: &Db, conversation_id: &str) -> Vec<PersistedMessage> {
             tool_calls,
             created_at,
             duration_seconds,
-            from_conversation_id,
+            from_thread_id,
             attachments,
             notice,
             turn_report: None,
         })
     });
     let Ok(iter) = rows else { return vec![] };
-    let mut reports = super::usage_ledger::turn_reports(&conn, conversation_id);
+    let mut reports = super::usage_ledger::turn_reports(&conn, thread_id);
     iter.filter_map(Result::ok)
         .map(|mut m| {
             if let Some(content) = unsaved.get(&m.id).filter(|c| c.len() > m.content.len()) {
@@ -402,47 +390,47 @@ pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
         .collect()
 }
 
-/// How many messages in a row other agents have sent `conversation_id`
+/// How many messages in a row other agents have sent `thread_id`
 /// since a person last wrote in it — the ping-pong guard in
 /// `board::messaging`. Notes (`event` rows) and the agent's own replies
 /// don't break the run; a typed message does.
-pub fn consecutive_agent_messages(db: &Db, conversation_id: &str) -> usize {
+pub fn consecutive_agent_messages(db: &Db, thread_id: &str) -> usize {
     let conn = db.0.lock().unwrap();
     let Ok(mut stmt) = conn.prepare(
-        "SELECT from_conversation_id FROM messages
-         WHERE conversation_id = ?1 AND role = 'user' ORDER BY id DESC",
+        "SELECT from_thread_id FROM messages
+         WHERE thread_id = ?1 AND role = 'user' ORDER BY id DESC",
     ) else {
         return 0;
     };
     let froms: Vec<Option<String>> = stmt
-        .query_map(params![conversation_id], |row| row.get(0))
+        .query_map(params![thread_id], |row| row.get(0))
         .map(|rows| rows.filter_map(Result::ok).collect())
         .unwrap_or_default();
     froms.iter().take_while(|from| from.is_some()).count()
 }
 
 /// Records how long a turn took to produce its final assistant reply —
-/// called once a turn finishes, from the frontend's own timer (`ChatPanel`'s
+/// called once a turn finishes, from the frontend's own timer (`ThreadView`'s
 /// "Worked for" clock starts at the agent's first visible output, which the
 /// backend has no notion of), so this can't just be folded into
-/// `finish_streaming_message`. Targets the conversation's most recent
+/// `finish_streaming_message`. Targets the thread's most recent
 /// assistant row rather than a specific message id since that's all the
-/// frontend's timer is keyed to as well (see `messagesToEntries`/`ChatPanel`
+/// frontend's timer is keyed to as well (see `messagesToEntries`/`ThreadView`
 /// scanning `entries` backward for the latest assistant text entry).
 ///
 /// Only a row after the latest `turn_start` (a turn the agent started on its
 /// own, `acp::events::push_turn_start`): such a turn that wrote no reply
 /// mustn't overwrite the time of the turn before it.
-pub fn set_message_duration(db: &Db, conversation_id: &str, seconds: i64) {
+pub fn set_message_duration(db: &Db, thread_id: &str, seconds: i64) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
         "UPDATE messages SET duration_seconds = ?1 WHERE id = (
-            SELECT id FROM messages WHERE conversation_id = ?2 AND role = 'assistant'
+            SELECT id FROM messages WHERE thread_id = ?2 AND role = 'assistant'
               AND id > COALESCE((SELECT MAX(id) FROM messages
-                                 WHERE conversation_id = ?2 AND role = 'turn_start'), 0)
+                                 WHERE thread_id = ?2 AND role = 'turn_start'), 0)
             ORDER BY id DESC LIMIT 1
         )",
-        params![seconds, conversation_id],
+        params![seconds, thread_id],
     );
 }
 
@@ -543,12 +531,12 @@ mod tests {
         save_message(&db, "c", "/p", &message("user", "typed again"));
         assert_eq!(consecutive_agent_messages(&db, "c"), 0);
         let loaded = load_messages(&db, "c");
-        assert_eq!(loaded[1].from_conversation_id.as_deref(), Some("a"));
-        assert_eq!(loaded[0].from_conversation_id, None);
+        assert_eq!(loaded[1].from_thread_id.as_deref(), Some("a"));
+        assert_eq!(loaded[0].from_thread_id, None);
     }
 
     #[test]
-    fn an_agent_message_does_not_title_the_conversation() {
+    fn an_agent_message_does_not_title_the_thread() {
         let db = temp_db();
         save_message_from(
             &db,
@@ -557,7 +545,7 @@ mod tests {
             &message("user", "Message from x"),
             Some("x"),
         );
-        assert_eq!(crate::db::get_conversation_title(&db, "c"), None);
+        assert_eq!(crate::db::get_thread_title(&db, "c"), None);
     }
 
     #[test]
@@ -607,7 +595,7 @@ mod tests {
         let loaded = load_messages(&db, "c");
         assert_eq!(loaded[0].attachments, vec![attachment.clone()]);
         assert_eq!(
-            crate::db::get_conversation_title(&db, "c").as_deref(),
+            crate::db::get_thread_title(&db, "c").as_deref(),
             Some("notes.md")
         );
         assert!(referenced_attachment_ids(&db).contains(&attachment.id));
@@ -771,7 +759,7 @@ mod tests {
             },
         );
 
-        use crate::chat::events::ToolCallUpdateEvent;
+        use crate::thread::events::ToolCallUpdateEvent;
         update_tool_call(
             &db,
             "/proj",
@@ -887,7 +875,7 @@ mod tests {
     }
 
     #[test]
-    fn separate_conversations_stay_separate() {
+    fn separate_threads_stay_separate() {
         let db = temp_db();
         save_message(
             &db,

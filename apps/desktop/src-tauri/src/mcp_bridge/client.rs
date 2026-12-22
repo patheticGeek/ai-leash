@@ -1,10 +1,10 @@
 use super::{BridgeRequest, BridgeResponse};
 use crate::actions;
-use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
 use crate::context;
+use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use crate::tools::{
-    action_tools, attach_project, board_tools, chat_info, guidance, guides, main_chat,
-    memory_tools, needs_project, open_file, sub_agent_tools, terminal_tools, ACTION_TOOLS,
+    action_tools, attach_project, board_tools, guidance, guides, main_thread, memory_tools,
+    needs_project, open_file, sub_agent_tools, terminal_tools, thread_info, ACTION_TOOLS,
 };
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
@@ -25,9 +25,9 @@ enum RpcOutcome {
 pub fn run() {
     let port: u16 = env_var(super::PORT_ENV).parse().unwrap_or(0);
     let token = env_var(super::TOKEN_ENV);
-    let session_id = env_var(super::SESSION_ID_ENV);
+    let thread_id = env_var(super::THREAD_ID_ENV);
     let root = PathBuf::from(env_var(super::PROJECT_ROOT_ENV));
-    let chat = chat_context(&root);
+    let thread = thread_context(&root);
 
     let stdin = io::stdin();
     let mut out = io::stdout();
@@ -44,16 +44,11 @@ pub fn run() {
         let method = req.get("method").and_then(Value::as_str).unwrap_or("");
 
         let outcome = match method {
-            "initialize" => Some(RpcOutcome::Result(initialize_result(&req, &root, &chat))),
+            "initialize" => Some(RpcOutcome::Result(initialize_result(&req, &root, &thread))),
             "notifications/initialized" => None,
-            "tools/list" => Some(RpcOutcome::Result(tools_list_result(&root, &chat))),
+            "tools/list" => Some(RpcOutcome::Result(tools_list_result(&root, &thread))),
             "tools/call" => Some(tools_call_result(
-                &req,
-                port,
-                &token,
-                &session_id,
-                &root,
-                &chat,
+                &req, port, &token, &thread_id, &root, &thread,
             )),
             _ => id.as_ref().map(|_| RpcOutcome::Error {
                 code: -32601,
@@ -81,14 +76,14 @@ fn env_var(name: &str) -> String {
     std::env::var(name).unwrap_or_default()
 }
 
-/// The `ChatContext` the app handed over (`CHAT_CONTEXT_ENV`), or a plain
-/// chat in `root` if it's missing — e.g. a bridge spawned by an older build.
-fn chat_context(root: &Path) -> ChatContext {
-    serde_json::from_str(&env_var(super::CHAT_CONTEXT_ENV)).unwrap_or_else(|_| {
+/// The `ThreadContext` the app handed over (`THREAD_CONTEXT_ENV`), or a plain
+/// thread in `root` if it's missing — e.g. a bridge spawned by an older build.
+fn thread_context(root: &Path) -> ThreadContext {
+    serde_json::from_str(&env_var(super::THREAD_CONTEXT_ENV)).unwrap_or_else(|_| {
         let root = root.display().to_string();
-        ChatContext {
-            kind: ChatKind::Plain,
-            backend: AgentBackend::Acp,
+        ThreadContext {
+            kind: ThreadKind::Plain,
+            backend: BackendKind::Acp,
             project_name: Path::new(&root)
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -100,7 +95,7 @@ fn chat_context(root: &Path) -> ChatContext {
     })
 }
 
-fn initialize_result(req: &Value, root: &Path, chat: &ChatContext) -> Value {
+fn initialize_result(req: &Value, root: &Path, thread: &ThreadContext) -> Value {
     // Just agree to whatever protocol version the agent asked for — this
     // server only relies on the `tools/list`/`tools/call` baseline, which
     // has been stable across MCP protocol revisions.
@@ -113,11 +108,11 @@ fn initialize_result(req: &Value, root: &Path, chat: &ChatContext) -> Value {
         "protocolVersion": protocol_version,
         "capabilities": { "tools": {} },
         "serverInfo": { "name": "ai-leash", "version": env!("CARGO_PKG_VERSION") },
-        "instructions": bridge_instructions(root, chat)
+        "instructions": bridge_instructions(root, thread)
     })
 }
 
-/// Offered to every chat but sub-agents, which can't spawn their own.
+/// Offered to every thread but sub-agents, which can't spawn their own.
 const SUB_AGENT_TOOLS: &[&str] = &[
     "spawn_sub_agent",
     "message_sub_agent",
@@ -126,9 +121,9 @@ const SUB_AGENT_TOOLS: &[&str] = &[
     "list_agent_options",
 ];
 
-fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
+fn tools_list_result(root: &Path, thread: &ThreadContext) -> Value {
     let mut tools = vec![];
-    if chat.allows_sub_agents() {
+    if thread.allows_sub_agents() {
         tools.extend(
             [
                 sub_agent_tools::spawn_sub_agent_def(),
@@ -144,18 +139,18 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
     tools.extend([
         json!({
             "name": "read_memory",
-            "description": "Read AI Leash's persistent memory notes for this project or globally. Unlike AI Leash's native-provider agent, these aren't injected into your context automatically — call this yourself at the start of a task in this project (and before update_memory, which replaces the whole file).",
+            "description": "Read AI Leash's persistent memory for this project or globally. Unlike AI Leash's native agent, these aren't injected into your context automatically — call this yourself at the start of a task in this project (and before update_memory, which replaces the whole file).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "scope": { "type": "string", "enum": ["project", "global"], "description": "\"project\" for notes specific to this project, \"global\" for notes that apply across all projects" }
+                    "scope": { "type": "string", "enum": ["project", "global"], "description": "\"project\" for memory specific to this project, \"global\" for memory that applies across all projects" }
                 },
                 "required": ["scope"]
             }
         }),
         json!({
             "name": "update_memory",
-            "description": "Add to or update AI Leash's persistent memory notes for this project or globally, shown to its native-provider agent in every future session. Pass the complete new contents, not just an addition — this replaces the whole file, so call read_memory first and merge. Call it on your own as soon as the user states a lasting preference or corrects you in a way that should apply next time; don't wait to be asked.",
+            "description": "Add to or update AI Leash's persistent memory for this project or globally, shown to its native agent in every future thread. Pass the complete new contents, not just an addition — this replaces the whole file, so call read_memory first and merge. Call it on your own as soon as the user states a lasting preference or corrects you in a way that should apply next time; don't wait to be asked.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -170,27 +165,31 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
     // Always advertised (not gated on whether the project has any Actions
     // defined yet) — same as `tools::tool_definitions` — so the agent
     // knows this capability exists and can offer create_action itself. Not
-    // in a projectless chat, which has no Actions or board but can be
+    // in a projectless thread, which has no Actions or board but can be
     // attached to a project.
-    if chat.has_project() {
+    if thread.has_project() {
         tools.extend(action_tools::action_defs().into_iter().map(mcp_tool));
     }
     tools.extend(terminal_tools::terminal_defs().into_iter().map(mcp_tool));
-    tools.extend(board_tools::board_defs_for(chat).into_iter().map(mcp_tool));
-    if chat.can_attach_to_project() {
+    tools.extend(
+        board_tools::board_defs_for(thread)
+            .into_iter()
+            .map(mcp_tool),
+    );
+    if thread.can_attach_to_project() {
         tools.push(mcp_tool(attach_project::attach_to_project_def()));
     }
-    if chat.is_side_chat() {
-        tools.push(mcp_tool(main_chat::read_main_chat_def()));
-        tools.push(mcp_tool(main_chat::read_main_chat_turn_def()));
+    if thread.is_side_thread() {
+        tools.push(mcp_tool(main_thread::read_main_thread_def()));
+        tools.push(mcp_tool(main_thread::read_main_thread_turn_def()));
     }
     tools.push(mcp_tool(guides::read_guide_def()));
-    tools.push(mcp_tool(chat_info::chat_info_def()));
+    tools.push(mcp_tool(thread_info::thread_info_def()));
     tools.push(mcp_tool(open_file::open_file_def()));
 
     // Gated like the native list: only worth a tool slot if there's a skill
     // to load. A snapshot from connect time, same as the instructions' count.
-    if !context::list_skills(project_scope(root, chat), &[]).is_empty() {
+    if !context::list_skills(project_scope(root, thread), &[]).is_empty() {
         tools.push(mcp_tool(list_skills_def()));
         tools.push(mcp_tool(memory_tools::load_skill_def()));
     }
@@ -203,28 +202,28 @@ fn tools_list_result(root: &Path, chat: &ChatContext) -> Value {
 /// Code cuts `instructions` off at about 4K characters, so the whole text
 /// is kept under `INSTRUCTIONS_BUDGET` however many there are. Snapshots
 /// from connect time; the tools give the live set.
-fn bridge_instructions(root: &Path, chat: &ChatContext) -> String {
-    let project = project_scope(root, chat);
+fn bridge_instructions(root: &Path, thread: &ThreadContext) -> String {
+    let project = project_scope(root, thread);
     instructions_for(
-        chat,
+        thread,
         project.map_or(0, |root| actions::load_actions(root).len()),
         context::list_skills(project, &[]).len(),
     )
 }
 
 /// `root`, for the project-scoped sources (memory, skills, Actions), or
-/// `None` in a projectless chat: its root is the home directory, not a
+/// `None` in a projectless thread: its root is the home directory, not a
 /// project.
-fn project_scope<'a>(root: &'a Path, chat: &ChatContext) -> Option<&'a Path> {
-    chat.has_project().then_some(root)
+fn project_scope<'a>(root: &'a Path, thread: &ThreadContext) -> Option<&'a Path> {
+    thread.has_project().then_some(root)
 }
 
 /// Well under where Claude Code truncates (about 4,096 characters).
 #[cfg(test)]
 const INSTRUCTIONS_BUDGET: usize = 3_300;
 
-fn instructions_for(chat: &ChatContext, actions: usize, skills: usize) -> String {
-    let mut out = guidance::guidance(chat);
+fn instructions_for(thread: &ThreadContext, actions: usize, skills: usize) -> String {
+    let mut out = guidance::guidance(thread);
     let mut lines = vec![];
     if actions > 0 {
         lines.push(format!(
@@ -275,9 +274,9 @@ fn tools_call_result(
     req: &Value,
     port: u16,
     token: &str,
-    session_id: &str,
+    thread_id: &str,
     root: &Path,
-    chat: &ChatContext,
+    thread: &ThreadContext,
 ) -> RpcOutcome {
     let params = req.get("params").cloned().unwrap_or(Value::Null);
     let name = params
@@ -290,37 +289,37 @@ fn tools_call_result(
         .unwrap_or_else(|| json!({}));
 
     let outcome: Result<String, String> = match name {
-        sub if SUB_AGENT_TOOLS.contains(&sub) && !chat.allows_sub_agents() => {
-            Err("this chat can't spawn or manage sub-agents: sub-agents and side chats don't get them".to_string())
+        sub if SUB_AGENT_TOOLS.contains(&sub) && !thread.allows_sub_agents() => {
+            Err("this thread can't spawn or manage sub-agents: sub-agents and side threads don't get them".to_string())
         }
-        main if main_chat::MAIN_CHAT_TOOLS.contains(&main) => {
-            if chat.is_side_chat() {
+        main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
+            if thread.is_side_thread() {
                 // Read from the app's database, which this process can't open.
-                relay_over_tcp(port, token, session_id, name, arguments)
+                relay_over_tcp(port, token, thread_id, name, arguments)
             } else {
-                Err(format!("`{main}` is only for side chats, and this isn't one"))
+                Err(format!("`{main}` is only for side threads, and this isn't one"))
             }
         }
         "read_memory" | "update_memory"
-            if !chat.has_project()
+            if !thread.has_project()
                 && arguments.get("scope").and_then(Value::as_str) != Some("global") =>
         {
             Err(needs_project("project memory"))
         }
-        action if ACTION_TOOLS.contains(&action) && !chat.has_project() => {
+        action if ACTION_TOOLS.contains(&action) && !thread.has_project() => {
             Err(needs_project("Actions"))
         }
-        "attach_to_project" if !chat.can_attach_to_project() => Err(if chat.has_project() {
+        "attach_to_project" if !thread.can_attach_to_project() => Err(if thread.has_project() {
             format!(
-                "This chat already belongs to the project **{}** (`{}`); only a chat without a project can be attached to one.",
-                chat.project_name, chat.project_root
+                "This thread already belongs to the project **{}** (`{}`); only a thread without a project can be attached to one.",
+                thread.project_name, thread.project_root
             )
         } else {
-            "Only the projectless chat itself can be attached to a project, not its sub-agents or side chats.".to_string()
+            "Only the projectless thread itself can be attached to a project, not its sub-agents or side threads.".to_string()
         }),
         "read_memory" => read_memory_tool(root, &arguments),
-        "load_skill" => load_skill_tool(project_scope(root, chat), &arguments),
-        "list_skills" => list_skills_tool(project_scope(root, chat)),
+        "load_skill" => load_skill_tool(project_scope(root, thread), &arguments),
+        "list_skills" => list_skills_tool(project_scope(root, thread)),
         "read_guide" => guides::read_guide(&arguments),
         "update_memory" => update_memory_tool(root, &arguments),
         "spawn_sub_agent" | "message_sub_agent" | "list_sub_agents" | "read_sub_agent"
@@ -328,17 +327,17 @@ fn tools_call_result(
         // Run in the app, where the background terminals live.
         | "shell" | "read_terminal" | "write_terminal" | "stop_terminal" | "list_terminals"
         // Live from the app: the env-var context is a connect-time snapshot.
-        | "chat_info"
+        | "thread_info"
         // Needs the app's window to open the file in.
         | "open_file"
         // Changes the app's database and live state.
         | "attach_to_project" => {
-            relay_over_tcp(port, token, session_id, name, arguments)
+            relay_over_tcp(port, token, thread_id, name, arguments)
         }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
-            match board_tools::refusal(chat, board) {
+            match board_tools::refusal(thread, board) {
                 Some(why) => Err(why),
-                None => relay_over_tcp(port, token, session_id, name, arguments),
+                None => relay_over_tcp(port, token, thread_id, name, arguments),
             }
         }
         other => Err(format!("unknown tool `{other}`")),
@@ -414,7 +413,7 @@ fn load_skill_tool(root: Option<&Path>, args: &Value) -> Result<String, String> 
 fn relay_over_tcp(
     port: u16,
     token: &str,
-    session_id: &str,
+    thread_id: &str,
     name: &str,
     arguments: Value,
 ) -> Result<String, String> {
@@ -422,7 +421,7 @@ fn relay_over_tcp(
         .map_err(|e| format!("bridge connect failed: {e}"))?;
     let req = BridgeRequest {
         token: token.to_string(),
-        session_id: session_id.to_string(),
+        thread_id: thread_id.to_string(),
         name: name.to_string(),
         arguments,
     };
@@ -445,21 +444,21 @@ fn relay_over_tcp(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat_context::AgentBackend;
+    use crate::thread_context::BackendKind;
 
-    fn kinds() -> Vec<ChatKind> {
+    fn kinds() -> Vec<ThreadKind> {
         vec![
-            ChatKind::Plain,
-            ChatKind::Project,
-            ChatKind::Task {
+            ThreadKind::Plain,
+            ThreadKind::Project,
+            ThreadKind::Task {
                 number: 12345,
                 title: "A fairly long task title, as titles on a real board tend to get".into(),
                 started_by_project: true,
             },
-            ChatKind::SubAgent { parent: "p".into() },
-            ChatKind::Side {
+            ThreadKind::SubAgent { owner: "p".into() },
+            ThreadKind::Side {
                 main: "m".into(),
-                main_label: "the chat of Task 12345, *A fairly long task title, as titles on a real board tend to get*".into(),
+                main_label: "the thread of Task 12345, *A fairly long task title, as titles on a real board tend to get*".into(),
             },
         ]
     }
@@ -467,28 +466,28 @@ mod tests {
     #[test]
     fn worst_case_instructions_stay_under_budget() {
         for kind in kinds() {
-            let chat = ChatContext {
+            let thread = ThreadContext {
                 kind: kind.clone(),
-                backend: AgentBackend::Acp,
+                backend: BackendKind::Acp,
                 project_name: "some-project-with-a-long-name".into(),
                 project_root: "/home/someone/Projects/some-project-with-a-long-name".into(),
                 in_worktree: true,
             };
-            let text = instructions_for(&chat, 250, 250);
+            let text = instructions_for(&thread, 250, 250);
             let len = text.chars().count();
             assert!(len < INSTRUCTIONS_BUDGET, "{kind:?}: {len} chars\n{text}");
             assert!(text.contains("250 Actions are defined; `list_actions`"));
             assert!(text.contains("250 skills are available; `list_skills`"));
             assert!(text.contains("`read_guide`"));
-            assert!(text.contains("`chat_info`"));
+            assert!(text.contains("`thread_info`"));
         }
     }
 
     #[test]
     fn nothing_to_count_adds_no_section() {
-        let chat = chat_context(Path::new("/tmp/x"));
-        assert!(!instructions_for(&chat, 0, 0).contains("# In this project"));
-        let one = instructions_for(&chat, 1, 1);
+        let thread = thread_context(Path::new("/tmp/x"));
+        assert!(!instructions_for(&thread, 0, 0).contains("# In this project"));
+        let one = instructions_for(&thread, 1, 1);
         assert!(one.contains("1 Action is defined"));
         assert!(one.contains("1 skill is available"));
     }
@@ -496,8 +495,8 @@ mod tests {
     #[test]
     fn read_guide_is_always_offered_and_answered_locally() {
         let root = Path::new("/nonexistent/ai-leash-test");
-        let chat = chat_context(root);
-        let list = tools_list_result(root, &chat);
+        let thread = thread_context(root);
+        let list = tools_list_result(root, &thread);
         let names: Vec<&str> = list["tools"]
             .as_array()
             .unwrap()
@@ -511,7 +510,7 @@ mod tests {
         }
         let req = json!({ "params": { "name": "read_guide", "arguments": { "topic": "board" } } });
         // Port 0: a relayed call would fail, so this proves it's local.
-        let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &chat) else {
+        let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &thread) else {
             panic!("expected a result");
         };
         assert_eq!(r["isError"], false);
@@ -521,15 +520,15 @@ mod tests {
             .starts_with("# The board"));
     }
 
-    fn with_kind(kind: ChatKind) -> ChatContext {
-        ChatContext {
+    fn with_kind(kind: ThreadKind) -> ThreadContext {
+        ThreadContext {
             kind,
-            ..chat_context(Path::new("/nonexistent/ai-leash-test"))
+            ..thread_context(Path::new("/nonexistent/ai-leash-test"))
         }
     }
 
     #[test]
-    fn board_tools_listed_per_chat_kind() {
+    fn board_tools_listed_per_thread_kind() {
         let root = Path::new("/nonexistent/ai-leash-test");
         for kind in kinds() {
             let list = tools_list_result(root, &with_kind(kind.clone()));
@@ -547,30 +546,30 @@ mod tests {
             );
             assert_eq!(
                 board.contains(&"start_task"),
-                kind == ChatKind::Project,
+                kind == ThreadKind::Project,
                 "{kind:?}"
             );
         }
     }
 
     #[test]
-    fn chat_info_is_listed_for_every_kind_and_relayed() {
+    fn thread_info_is_listed_for_every_kind_and_relayed() {
         let root = Path::new("/nonexistent/ai-leash-test");
         for kind in kinds() {
-            let chat = with_kind(kind.clone());
-            let list = tools_list_result(root, &chat);
+            let thread = with_kind(kind.clone());
+            let list = tools_list_result(root, &thread);
             assert!(
                 list["tools"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .any(|t| t["name"] == "chat_info"),
+                    .any(|t| t["name"] == "thread_info"),
                 "{kind:?}"
             );
             // Relayed, not answered from the connect-time snapshot: port 0
             // makes the relay fail.
-            let req = json!({ "params": { "name": "chat_info", "arguments": {} } });
-            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &chat) else {
+            let req = json!({ "params": { "name": "thread_info", "arguments": {} } });
+            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &thread) else {
                 panic!("expected a result");
             };
             let text = r["content"][0]["text"].as_str().unwrap();
@@ -584,7 +583,7 @@ mod tests {
     #[test]
     fn a_stale_board_tool_call_is_refused_locally() {
         let root = Path::new("/nonexistent/ai-leash-test");
-        let call = |kind: ChatKind, name: &str| {
+        let call = |kind: ThreadKind, name: &str| {
             let req = json!({ "params": { "name": name, "arguments": { "task": "Task 1" } } });
             // Port 0: a relayed call fails with "bridge connect failed".
             let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &with_kind(kind))
@@ -600,50 +599,50 @@ mod tests {
         let (err, text) = call(task, "start_task");
         assert!(err);
         assert!(
-            text.contains("can only be used from the project chat"),
+            text.contains("can only be used from the project thread"),
             "{text}"
         );
-        let sub = ChatKind::SubAgent { parent: "p".into() };
+        let sub = ThreadKind::SubAgent { owner: "p".into() };
         let (err, text) = call(sub.clone(), "update_task");
         assert!(err);
         assert!(text.contains("can't be used by a sub-agent"), "{text}");
         // An allowed one goes on to the relay.
         let (_, text) = call(sub, "read_task");
         assert!(text.starts_with("bridge connect failed"), "{text}");
-        let (_, text) = call(ChatKind::Project, "start_task");
+        let (_, text) = call(ThreadKind::Project, "start_task");
         assert!(text.starts_with("bridge connect failed"), "{text}");
         let side = kinds()[4].clone();
         let (err, text) = call(side.clone(), "update_task");
         assert!(err);
-        assert!(text.contains("can't be used from a side chat"), "{text}");
-        // A side chat messages other chats; a sub-agent doesn't.
+        assert!(text.contains("can't be used from a side thread"), "{text}");
+        // A side thread messages other threads; a sub-agent doesn't.
         let (_, text) = call(side, "send_message");
         assert!(text.starts_with("bridge connect failed"), "{text}");
-        let (err, text) = call(ChatKind::SubAgent { parent: "p".into() }, "send_message");
+        let (err, text) = call(ThreadKind::SubAgent { owner: "p".into() }, "send_message");
         assert!(err);
         assert!(
-            text.contains("only answer the chat that spawned you"),
+            text.contains("only answer the thread that spawned you"),
             "{text}"
         );
-        // So does reading one: it's relayed for a side chat, refused for a
+        // So does reading one: it's relayed for a side thread, refused for a
         // sub-agent.
-        let (_, text) = call(kinds()[4].clone(), "read_chat");
+        let (_, text) = call(kinds()[4].clone(), "read_thread");
         assert!(text.starts_with("bridge connect failed"), "{text}");
-        let (err, text) = call(ChatKind::SubAgent { parent: "p".into() }, "read_chat");
+        let (err, text) = call(ThreadKind::SubAgent { owner: "p".into() }, "read_thread");
         assert!(err);
         assert!(
-            text.contains("`read_chat` can't be used by a sub-agent"),
+            text.contains("`read_thread` can't be used by a sub-agent"),
             "{text}"
         );
     }
 
     #[test]
-    fn main_chat_tools_are_listed_and_relayed_only_for_side_chats() {
+    fn main_thread_tools_are_listed_and_relayed_only_for_side_threads() {
         let root = Path::new("/nonexistent/ai-leash-test");
         for kind in kinds() {
-            let chat = with_kind(kind.clone());
-            let side = chat.is_side_chat();
-            let list = tools_list_result(root, &chat);
+            let thread = with_kind(kind.clone());
+            let side = thread.is_side_thread();
+            let list = tools_list_result(root, &thread);
             let listed = |name: &str| {
                 list["tools"]
                     .as_array()
@@ -651,53 +650,53 @@ mod tests {
                     .iter()
                     .any(|t| t["name"] == name)
             };
-            assert_eq!(listed("read_main_chat"), side, "{kind:?}");
-            assert_eq!(listed("read_main_chat_turn"), side, "{kind:?}");
+            assert_eq!(listed("read_main_thread"), side, "{kind:?}");
+            assert_eq!(listed("read_main_thread_turn"), side, "{kind:?}");
             assert_eq!(
                 listed("spawn_sub_agent"),
-                chat.allows_sub_agents(),
+                thread.allows_sub_agents(),
                 "{kind:?}"
             );
-            let req = json!({ "params": { "name": "read_main_chat", "arguments": {} } });
-            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &chat) else {
+            let req = json!({ "params": { "name": "read_main_thread", "arguments": {} } });
+            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &thread) else {
                 panic!("expected a result");
             };
             let text = r["content"][0]["text"].as_str().unwrap();
             if side {
                 assert!(text.starts_with("bridge connect failed"), "{text}");
             } else {
-                assert!(text.contains("only for side chats"), "{text}");
+                assert!(text.contains("only for side threads"), "{text}");
             }
         }
     }
 
     #[test]
-    fn a_projectless_chat_is_offered_attach_and_refused_project_tools() {
+    fn a_projectless_thread_is_offered_attach_and_refused_project_tools() {
         let root = Path::new("/nonexistent/ai-leash-test");
-        let loose = |kind: ChatKind| ChatContext {
+        let loose = |kind: ThreadKind| ThreadContext {
             kind,
             project_name: String::new(),
             project_root: String::new(),
-            ..chat_context(root)
+            ..thread_context(root)
         };
-        let names = |chat: &ChatContext| -> Vec<String> {
-            tools_list_result(root, chat)["tools"]
+        let names = |thread: &ThreadContext| -> Vec<String> {
+            tools_list_result(root, thread)["tools"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        let call = |chat: &ChatContext, name: &str, arguments: Value| {
+        let call = |thread: &ThreadContext, name: &str, arguments: Value| {
             let req = json!({ "params": { "name": name, "arguments": arguments } });
-            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, chat) else {
+            let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, thread) else {
                 panic!("expected a result");
             };
             r["content"][0]["text"].as_str().unwrap().to_string()
         };
 
-        let chat = loose(ChatKind::Projectless);
-        let listed = names(&chat);
+        let thread = loose(ThreadKind::Projectless);
+        let listed = names(&thread);
         assert!(
             listed.contains(&"attach_to_project".to_string()),
             "{listed:?}"
@@ -709,7 +708,7 @@ mod tests {
             );
         }
         // Relayed to the app (port 0 makes that fail).
-        assert!(call(&chat, "attach_to_project", json!({})).starts_with("bridge connect failed"));
+        assert!(call(&thread, "attach_to_project", json!({})).starts_with("bridge connect failed"));
         for (name, arguments) in [
             ("list_actions", json!({})),
             ("read_memory", json!({ "scope": "project" })),
@@ -719,14 +718,14 @@ mod tests {
             ),
             ("list_tasks", json!({})),
         ] {
-            let text = call(&chat, name, arguments);
+            let text = call(&thread, name, arguments);
             assert!(text.contains("isn't in a project"), "{name}: {text}");
         }
 
-        let sub = loose(ChatKind::SubAgent { parent: "p".into() });
+        let sub = loose(ThreadKind::SubAgent { owner: "p".into() });
         assert!(!names(&sub).contains(&"attach_to_project".to_string()));
         assert!(call(&sub, "attach_to_project", json!({})).contains("not its sub-agents"));
-        let plain = with_kind(ChatKind::Plain);
+        let plain = with_kind(ThreadKind::Plain);
         assert!(!names(&plain).contains(&"attach_to_project".to_string()));
         assert!(call(&plain, "attach_to_project", json!({})).contains("already belongs"));
     }

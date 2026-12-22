@@ -17,9 +17,9 @@ use super::process::{
     publish_ready, set_prompt_cancel, AcpCommand, Commands, Connection, FirstPromptContext,
     TurnEnd,
 };
-use crate::chat_context::{AgentBackend, ChatContext};
 use crate::db;
 use crate::state::AppState;
+use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     CancelNotification, ClientCapabilities, ClientSessionCapabilities, CompactionCapabilities,
@@ -45,14 +45,14 @@ pub(super) async fn drive(
 ) -> Result<(), agent_client_protocol::Error> {
     let Connection {
         app,
-        session_id,
+        thread_id,
         launch_command,
         cwd,
         had_history,
     } = conn;
-    let (app, session_id, launch_command, cwd, had_history) = (
+    let (app, thread_id, launch_command, cwd, had_history) = (
         app.clone(),
-        session_id.clone(),
+        thread_id.clone(),
         launch_command.clone(),
         cwd.clone(),
         *had_history,
@@ -72,27 +72,27 @@ pub(super) async fn drive(
     let suppress_replay: SuppressReplay = Arc::new(AtomicBool::new(false));
 
     let notif_app = app.clone();
-    let notif_session_id = session_id.clone();
+    let notif_thread_id = thread_id.clone();
     let notif_current_segment = current_segment.clone();
     let notif_mapper = mapper.clone();
     let notif_suppress_replay = suppress_replay.clone();
     let perm_app = app.clone();
-    let perm_session_id = session_id.clone();
+    let perm_thread_id = thread_id.clone();
     let elicit_app = app.clone();
-    let elicit_session_id = session_id.clone();
+    let elicit_thread_id = thread_id.clone();
     // ACP terminals this connection created (`acp::terminals`), released
     // when it ends.
     let created_terminals: Arc<StdMutex<Vec<String>>> = Arc::new(StdMutex::new(Vec::new()));
     let term_create = (
         app.clone(),
-        session_id.clone(),
+        thread_id.clone(),
         cwd.clone(),
         created_terminals.clone(),
     );
-    let term_output = (app.clone(), session_id.clone());
-    let term_wait = (app.clone(), session_id.clone());
-    let term_kill = (app.clone(), session_id.clone());
-    let term_release = (app.clone(), session_id.clone());
+    let term_output = (app.clone(), thread_id.clone());
+    let term_wait = (app.clone(), thread_id.clone());
+    let term_kill = (app.clone(), thread_id.clone());
+    let term_release = (app.clone(), thread_id.clone());
     let end_app = app.clone();
 
     let result = Client
@@ -101,7 +101,7 @@ pub(super) async fn drive(
             async move |notification: SessionNotification, _cx| {
                 handle_session_notification(
                     &notif_app,
-                    &notif_session_id,
+                    &notif_thread_id,
                     &notif_current_segment,
                     &notif_mapper,
                     &notif_suppress_replay,
@@ -115,15 +115,15 @@ pub(super) async fn drive(
             async move |request: RequestPermissionRequest, responder, _cx| {
                 emit_acp_debug(
                     &perm_app,
-                    &perm_session_id,
+                    &perm_thread_id,
                     "received",
                     "session/request_permission",
                     debug_json(&request),
                 );
-                let outcome = bridge_acp_permission(&perm_app, &perm_session_id, &request).await;
+                let outcome = bridge_acp_permission(&perm_app, &perm_thread_id, &request).await;
                 emit_acp_debug(
                     &perm_app,
-                    &perm_session_id,
+                    &perm_thread_id,
                     "sent",
                     "session/request_permission_response",
                     debug_json(&outcome),
@@ -136,16 +136,15 @@ pub(super) async fn drive(
             async move |request: CreateElicitationRequest, responder, _cx| {
                 emit_acp_debug(
                     &elicit_app,
-                    &elicit_session_id,
+                    &elicit_thread_id,
                     "received",
                     "elicitation/create",
                     debug_json(&request),
                 );
-                let action =
-                    bridge_acp_elicitation(&elicit_app, &elicit_session_id, &request).await;
+                let action = bridge_acp_elicitation(&elicit_app, &elicit_thread_id, &request).await;
                 emit_acp_debug(
                     &elicit_app,
-                    &elicit_session_id,
+                    &elicit_thread_id,
                     "sent",
                     "elicitation/create_response",
                     debug_json(&action),
@@ -156,15 +155,15 @@ pub(super) async fn drive(
         )
         .on_receive_request(
             async move |request: CreateTerminalRequest, responder, _cx| {
-                let (app, session_id, cwd, created) = &term_create;
+                let (app, thread_id, cwd, created) = &term_create;
                 emit_acp_debug(
                     app,
-                    session_id,
+                    thread_id,
                     "received",
                     "terminal/create",
                     debug_json(&request),
                 );
-                let response = super::terminals::create(app, session_id, cwd, &request);
+                let response = super::terminals::create(app, thread_id, cwd, &request);
                 if let Ok(r) = &response {
                     created.lock().unwrap().push(r.terminal_id.to_string());
                 }
@@ -174,15 +173,15 @@ pub(super) async fn drive(
         )
         .on_receive_request(
             async move |request: TerminalOutputRequest, responder, _cx| {
-                let (app, session_id) = &term_output;
-                responder.respond_with_result(super::terminals::output(app, session_id, &request))
+                let (app, thread_id) = &term_output;
+                responder.respond_with_result(super::terminals::output(app, thread_id, &request))
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request: WaitForTerminalExitRequest, responder, _cx| {
-                let (app, session_id) = &term_wait;
-                let term = match super::terminals::find(app, session_id, &request.terminal_id) {
+                let (app, thread_id) = &term_wait;
+                let term = match super::terminals::find(app, thread_id, &request.terminal_id) {
                     Ok(term) => term,
                     Err(e) => return responder.respond_with_error(e),
                 };
@@ -200,27 +199,27 @@ pub(super) async fn drive(
         )
         .on_receive_request(
             async move |request: KillTerminalRequest, responder, _cx| {
-                let (app, session_id) = &term_kill;
+                let (app, thread_id) = &term_kill;
                 emit_acp_debug(
                     app,
-                    session_id,
+                    thread_id,
                     "received",
                     "terminal/kill",
                     debug_json(&request),
                 );
-                responder.respond_with_result(super::terminals::kill(app, session_id, &request))
+                responder.respond_with_result(super::terminals::kill(app, thread_id, &request))
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request: ReleaseTerminalRequest, responder, _cx| {
-                let (app, session_id) = &term_release;
-                responder.respond_with_result(super::terminals::release(app, session_id, &request))
+                let (app, thread_id) = &term_release;
+                responder.respond_with_result(super::terminals::release(app, thread_id, &request))
             },
             agent_client_protocol::on_receive_request!(),
         )
         .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
-            emit_acp_debug(&app, &session_id, "sent", "initialize", json!({}));
+            emit_acp_debug(&app, &thread_id, "sent", "initialize", json!({}));
             let init_response = connection
                 .send_request(
                     InitializeRequest::new(ProtocolVersion::V1).client_capabilities(
@@ -244,7 +243,7 @@ pub(super) async fn drive(
                 .await?;
             emit_acp_debug(
                 &app,
-                &session_id,
+                &thread_id,
                 "received",
                 "initialize/response",
                 debug_json(&init_response),
@@ -253,13 +252,13 @@ pub(super) async fn drive(
             // Snapshot at connect time, like the Actions and skills the
             // bridge lists: for the bridge's instructions and the first
             // prompt's context block.
-            let chat = ChatContext::load(
+            let thread = ThreadContext::load(
                 &app.state::<AppState>().db,
-                &session_id,
+                &thread_id,
                 &cwd,
-                AgentBackend::Acp,
+                BackendKind::Acp,
             );
-            let mcp_servers = mcp_servers_for(&app, &session_id, &cwd, &chat);
+            let mcp_servers = mcp_servers_for(&app, &thread_id, &cwd, &thread);
             // Whether `@path` mentions and attached files can go as
             // embedded resources (with their contents) or only as
             // `resource_link`s, and attached images as `image` blocks — see
@@ -275,7 +274,7 @@ pub(super) async fn drive(
             // from it — an agent that never advertises `loadSession` would
             // just reject the id anyway.
             //
-            // Nor if this conversation has no messages yet: there's nothing
+            // Nor if this thread has no messages yet: there's nothing
             // to restore, so a failed `session/load` would only show the
             // user an error about a session they never used. The stale id
             // is dropped and a fresh one started instead.
@@ -283,33 +282,33 @@ pub(super) async fn drive(
                 None
             } else if !had_history {
                 let state = app.state::<AppState>();
-                db::delete_acp_agent_session_id(&state.db, &session_id, &launch_command);
+                db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
                 None
             } else {
                 let state = app.state::<AppState>();
-                db::get_acp_agent_session_id(&state.db, &session_id, &launch_command)
+                db::get_acp_agent_session_id(&state.db, &thread_id, &launch_command)
             };
             // No `session/load` to fall back on for this connection (either
             // this agent never advertised the capability, or it's simply
-            // never handled this conversation before) — ACP has no
+            // never handled this thread before) — ACP has no
             // cross-agent "import history" primitive (`session/load` only
             // lets an agent resume *its own* prior session), so rather than
             // silently starting this agent blank, or synthesizing a fake
             // context block it never actually saw, we tell the user their
             // earlier messages won't be visible to it (see
-            // `chat://{session_id}/acp_history_truncated` below).
+            // `thread://{thread_id}/acp_history_truncated` below).
             let is_fresh_session = stored_agent_session_id.is_none();
 
             // A new session's id, saved once it's sent its first prompt
-            // rather than on connect: warming up a conversation nobody has
-            // talked in yet (a project's board chat exists before its first
+            // rather than on connect: warming up a thread nobody has
+            // talked in yet (a project's board thread exists before its first
             // message) shouldn't leave a session id behind for it.
             let mut unsaved_session_id: Option<db::AgentSessionId> = None;
             let (acp_session_id, config_options) = if let Some(stored_id) = stored_agent_session_id
             {
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "sent",
                     "session/load",
                     json!({
@@ -331,7 +330,7 @@ pub(super) async fn drive(
                     Ok(resp) => {
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "session/load/response",
                             debug_json(&resp),
@@ -341,7 +340,7 @@ pub(super) async fn drive(
                     Err(e) => {
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "session/load/error",
                             json!({ "message": format_acp_error(&e) }),
@@ -353,13 +352,13 @@ pub(super) async fn drive(
                         // fresh `session/new` instead of repeating this
                         // same failure. Told to the user rather than
                         // silently started over, since context from the
-                        // prior conversation is genuinely gone from the
+                        // prior thread is genuinely gone from the
                         // agent's side even though our own transcript
                         // still has it.
                         let state = app.state::<AppState>();
-                        db::delete_acp_agent_session_id(&state.db, &session_id, &launch_command);
+                        db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
                         let _ = app.emit(
-                            &format!("chat://{session_id}/acp_session_restore_failed"),
+                            &format!("thread://{thread_id}/acp_session_restore_failed"),
                             format_acp_error(&e),
                         );
                         return Ok(());
@@ -368,7 +367,7 @@ pub(super) async fn drive(
             } else {
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "sent",
                     "session/new",
                     json!({ "mcpServers": mcp_servers_debug(&mcp_servers) }),
@@ -379,7 +378,7 @@ pub(super) async fn drive(
                     .await?;
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "received",
                     "session/new/response",
                     debug_json(&new_session),
@@ -402,16 +401,16 @@ pub(super) async fn drive(
                 caps.image,
             );
             // Whether the session was new or loaded, its first prompt here
-            // carries the chat's context.
-            let mut first_prompt_context = FirstPromptContext::new(&chat);
+            // carries the thread's context.
+            let mut first_prompt_context = FirstPromptContext::new(&thread);
 
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, chat_refs, attachments, done_tx) => {
+                    AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
                         let context = first_prompt_context.take();
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "sent",
                             "session/prompt",
                             json!({ "context": context, "text": text }),
@@ -420,12 +419,12 @@ pub(super) async fn drive(
                             let state = app.state::<AppState>();
                             db::set_acp_agent_session_id(
                                 &state.db,
-                                &session_id,
+                                &thread_id,
                                 &launch_command,
                                 &id,
                             );
                         }
-                        begin_turn(&app, &session_id, &current_segment, &mapper);
+                        begin_turn(&app, &thread_id, &current_segment, &mapper);
 
                         // Registered for the duration of this one request so
                         // `backend::cancel` can wake the `select!` below
@@ -435,7 +434,7 @@ pub(super) async fn drive(
                         // on why that can't go through `commands` (this same
                         // channel) instead.
                         let cancel_notify = Arc::new(Notify::new());
-                        set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));
+                        set_prompt_cancel(&app, &thread_id, Some(cancel_notify.clone()));
 
                         let prompt_fut = connection
                             .send_request(PromptRequest::new(
@@ -443,7 +442,7 @@ pub(super) async fn drive(
                                 prompt_blocks(
                                     context,
                                     text,
-                                    &chat_refs,
+                                    &thread_mentions,
                                     &files,
                                     &attachments,
                                     caps,
@@ -455,7 +454,7 @@ pub(super) async fn drive(
                             tokio::select! {
                                 res = &mut prompt_fut => break res,
                                 _ = cancel_notify.notified() => {
-                                    cancel_pending_elicitations(&app, &session_id);
+                                    cancel_pending_elicitations(&app, &thread_id);
                                     let _ = connection.send_notification(
                                         CancelNotification::new(acp_session_id.clone()),
                                     );
@@ -466,7 +465,7 @@ pub(super) async fn drive(
                             Ok(response) => {
                                 emit_acp_debug(
                                     &app,
-                                    &session_id,
+                                    &thread_id,
                                     "received",
                                     "session/prompt/response",
                                     debug_json(&response),
@@ -475,12 +474,12 @@ pub(super) async fn drive(
                             }
                             Err(e) => TurnEnd::Failed(e),
                         };
-                        end_turn(&app, &session_id, &current_segment, end, done_tx);
+                        end_turn(&app, &thread_id, &current_segment, end, done_tx);
                         continue;
                     }
                     AcpCommand::Cancel => {
-                        emit_acp_debug(&app, &session_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&app, &session_id);
+                        emit_acp_debug(&app, &thread_id, "sent", "session/cancel", json!({}));
+                        cancel_pending_elicitations(&app, &thread_id);
                         let _ = connection
                             .send_notification(CancelNotification::new(acp_session_id.clone()));
                         continue;
@@ -488,7 +487,7 @@ pub(super) async fn drive(
                     // Opens its turn now that nothing else runs, and runs
                     // the prompt that reacts to it next.
                     AcpCommand::Background(result) => {
-                        commands.push_front(open_background_turn(&app, &session_id, result));
+                        commands.push_front(open_background_turn(&app, &thread_id, result));
                         continue;
                     }
                     AcpCommand::SetConfig(kind, value) => vec![(kind, value, true)],
@@ -497,7 +496,7 @@ pub(super) async fn drive(
                         .map(|(kind, value)| (kind, value, false))
                         .collect(),
                 };
-                apply_configs(&app, &session_id, configs, |config_id, value| {
+                apply_configs(&app, &thread_id, configs, |config_id, value| {
                     let request = connection.send_request(SetSessionConfigOptionRequest::new(
                         acp_session_id.clone(),
                         config_id,

@@ -19,10 +19,10 @@ import { hoistXtermStyles } from "./xtermStyles";
 
 // Every interactive terminal tab's xterm and shell, by tab id, kept here
 // rather than in `TerminalPanel` so they outlive the component: switching
-// conversations unmounts the tab (its conversation's tabs leave the screen),
+// threads unmounts the tab (its thread's tabs leave the screen),
 // but the shell keeps running and its xterm keeps taking output, and coming
 // back re-attaches the same terminal. A terminal ends only when its tab is
-// closed (`disposeTerminalSession`, from `closeTab`), its conversation is
+// closed (`disposeTerminalSession`, from `closeTab`), its thread is
 // deleted, or the app quits (the backend writes its output then, and the tab
 // gets it back on the next launch — see `terminals.rs`).
 
@@ -107,7 +107,7 @@ const sessions = new Map<string, TerminalSession>();
 function createSession(
   tabId: string,
   container: HTMLElement,
-  sessionId: string | null,
+  threadId: string | null,
   initialCommand: string | undefined,
 ): TerminalSession {
   const term = new Terminal({
@@ -141,7 +141,7 @@ function createSession(
   // Set once `pty://{id}/exit` fires — stops forwarding keystrokes/resizes
   // to a process that's no longer there.
   let exited = false;
-  // While a restored session's old output is parsed: xterm's replies to its
+  // While a restored thread's old output is parsed: xterm's replies to its
   // queries and the titles it set are dropped.
   let replaying = false;
   const unlisten: (() => void)[] = [];
@@ -162,7 +162,7 @@ function createSession(
     saveTitle = () => {
       saveTitle = null;
       const state = useAppStore.getState();
-      const tab = [...state.chatTabs, ...state.panelTabs].find(
+      const tab = [...state.threadTabs, ...state.panelTabs].find(
         (t) => t.id === tabId,
       );
       const title = tab?.userTitle || autoTitle(titleParts);
@@ -235,7 +235,7 @@ function createSession(
   let started = false;
   let startTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
-    // Detached (its conversation isn't on screen) or hidden: nothing to
+    // Detached (its thread isn't on screen) or hidden: nothing to
     // measure.
     if (!isMeasurable()) return;
     if (started && cursorSavedAt !== null) {
@@ -279,7 +279,7 @@ function createSession(
     const size = `${term.cols}x${term.rows}`;
     if (size === ptySize) return;
     ptySize = size;
-    api.ptyResize(ptyId, term.cols, term.rows);
+    api.terminalResize(ptyId, term.cols, term.rows);
   };
   const unwatchFonts = watchTerminalFonts(term, refit);
   const unwatchScrollback = subscribePreferences((next, prev) => {
@@ -290,10 +290,15 @@ function createSession(
 
   const start = async () => {
     const spawnSize = `${term.cols}x${term.rows}`;
-    const spawned = await api.ptySpawn(sessionId, term.cols, term.rows, tabId);
+    const spawned = await api.terminalSpawn(
+      threadId,
+      term.cols,
+      term.rows,
+      tabId,
+    );
     const id = spawned.id;
     if (disposed) {
-      api.ptyKill(id);
+      api.terminalKill(id);
       return;
     }
     ptyId = id;
@@ -311,7 +316,7 @@ function createSession(
       retitle();
     } else if (initialCommand) {
       // Only on a new terminal: a restored one already typed it once.
-      api.ptyWrite(id, typeAhead(initialCommand));
+      api.terminalWrite(id, typeAhead(initialCommand));
     }
     // Empty titles don't count: the last real one stays.
     term.onTitleChange((title) => {
@@ -322,7 +327,7 @@ function createSession(
       retitle();
     });
     term.onData((data) => {
-      if (!exited && !replaying) api.ptyWrite(id, data);
+      if (!exited && !replaying) api.terminalWrite(id, data);
     });
     const listeners = await Promise.all([
       listen<string>(`pty://${id}/data`, (e) => {
@@ -384,7 +389,7 @@ function createSession(
       for (const u of unlisten) u();
       clearTimeout(titleSaveTimer);
       useAppStore.getState().setTerminalRunning(tabId, false);
-      if (ptyId) api.ptyKill(ptyId);
+      if (ptyId) api.terminalKill(ptyId);
       term.dispose();
     },
   };
@@ -417,13 +422,13 @@ function startSaver() {
 export function attachTerminalSession(
   tabId: string,
   container: HTMLElement,
-  sessionId: string | null,
+  threadId: string | null,
   initialCommand: string | undefined,
 ): () => void {
   let session = sessions.get(tabId);
   if (!session) {
     startSaver();
-    session = createSession(tabId, container, sessionId, initialCommand);
+    session = createSession(tabId, container, threadId, initialCommand);
     sessions.set(tabId, session);
   } else if (session.term.element) {
     container.appendChild(session.term.element);

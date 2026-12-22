@@ -3,12 +3,12 @@ use super::discovery::{apply_config_options, format_acp_error, ConfigKind, Confi
 use super::elicitation::cancel_pending_elicitations;
 use super::events::{close_segment, debug_json, emit_acp_debug, CurrentSegment, SharedMapper};
 use crate::backend::NativeBackend;
-use crate::chat_context::ChatContext;
 use crate::commands;
 use crate::db;
 use crate::mcp_bridge;
 use crate::notifications::TurnOutcome;
 use crate::state::{AcpSession, AppState};
+use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
 use agent_client_protocol::v1::schema::{ContentBlock, McpServer, TextContent};
 use serde::Serialize;
@@ -25,13 +25,13 @@ pub(crate) enum AcpCommand {
     /// The `oneshot::Sender`, when present, is signalled with this prompt's
     /// outcome once `PromptRequest` resolves — used by
     /// `AcpBackend::run_task` to await a one-shot sub-agent's turn without a
-    /// frontend polling `chat://{session_id}/done`/`error` the way a normal
-    /// top-level conversation does. `None` for every ordinary
+    /// frontend polling `thread://{thread_id}/done`/`error` the way a normal
+    /// top-level thread does. `None` for every ordinary
     /// `AcpBackend::send` call, which has no one to notify beyond those
     /// events.
     /// The first `Vec` is files attached as context (`crate::file_context`
-    /// — `@path` mentions, say), the second the summaries of the chats the
-    /// message references (`crate::board::chat_refs`), the third the files
+    /// — `@path` mentions, say), the second the summaries of the threads the
+    /// message mentions (`crate::board::thread_mentions`), the third the files
     /// the user attached to the message (`crate::attachments`); all go as
     /// content blocks after the text, and are empty for most prompts.
     Prompt(
@@ -47,7 +47,7 @@ pub(crate) enum AcpCommand {
     /// surfaced error) if it doesn't. `String` is the `SessionConfigValueId`
     /// to select, as offered in the matching `AcpSessionOptions` field.
     SetConfig(ConfigKind, String),
-    /// A conversation's remembered picks, queued ahead of its first prompt on
+    /// A thread's remembered picks, queued ahead of its first prompt on
     /// a connection that isn't up yet (see `AcpBackend::send`) — applied once
     /// `session/new`/`session/load`/`session/resume` has answered, before that prompt runs.
     /// Unlike `SetConfig`, a kind the agent doesn't expose is skipped
@@ -61,15 +61,15 @@ pub(crate) enum AcpCommand {
 }
 
 /// Opens the turn a background result starts — its `turn_start` and result
-/// rows (`chat::open_background_turn`) — and returns the prompt that runs
+/// rows (`thread::open_background_turn`) — and returns the prompt that runs
 /// it: the result's header, then the result. Called by the connection loop
 /// when it gets to the `AcpCommand::Background`, so nothing else is running.
 pub(super) fn open_background_turn(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     result: crate::backend::BackgroundResult,
 ) -> AcpCommand {
-    crate::chat::open_background_turn(app, session_id, &result);
+    crate::thread::open_background_turn(app, thread_id, &result);
     AcpCommand::Prompt(
         format!("{}\n\n{}", result.header, result.result),
         vec![],
@@ -79,10 +79,10 @@ pub(super) fn open_background_turn(
     )
 }
 
-/// A prompt's content blocks: the message text, then the chat's context
+/// A prompt's content blocks: the message text, then the thread's context
 /// block if this is the connection's first prompt (`FirstPromptContext`), a
-/// text block per `@chat:` reference (`chat_refs`, from
-/// `crate::board::chat_refs`), its `@path` files
+/// text block per `@thread:` mention (`thread_mentions`, from
+/// `crate::board::thread_mentions`), its `@path` files
 /// (`crate::file_context::acp_blocks`), then the files the user attached
 /// (`super::attachments::prompt_blocks`) — each in the richest form `caps`
 /// allows. The text block is left out when it's empty and there are files
@@ -90,7 +90,7 @@ pub(super) fn open_background_turn(
 pub(super) fn prompt_blocks(
     context: Option<String>,
     text: String,
-    chat_refs: &[String],
+    thread_mentions: &[String],
     files: &[crate::file_context::FileContext],
     attachments: &[crate::attachments::Attachment],
     caps: PromptCaps,
@@ -104,10 +104,10 @@ pub(super) fn prompt_blocks(
         blocks.push(ContentBlock::Text(TextContent::new(text)));
     }
     // After the user's text, not before: agents such as Copilot CLI title
-    // the chat from the start of the first prompt (`session_info_update`).
+    // the thread from the start of the first prompt (`session_info_update`).
     blocks.extend(context.map(|c| ContentBlock::Text(TextContent::new(c))));
     blocks.extend(
-        chat_refs
+        thread_mentions
             .iter()
             .map(|r| ContentBlock::Text(TextContent::new(r.clone()))),
     );
@@ -115,7 +115,7 @@ pub(super) fn prompt_blocks(
     blocks
 }
 
-/// The "This chat" block (`guidance::first_prompt_block`) for the first
+/// The "This thread" block (`guidance::first_prompt_block`) for the first
 /// `session/prompt` after this connection's `session/new` or resume (`session/load`/
 /// `session/resume`),
 /// and for no later one. Agents may clip or ignore the MCP bridge's
@@ -125,8 +125,8 @@ pub(super) fn prompt_blocks(
 pub(super) struct FirstPromptContext(Option<String>);
 
 impl FirstPromptContext {
-    pub(super) fn new(chat: &ChatContext) -> Self {
-        Self(Some(guidance::first_prompt_block(chat)))
+    pub(super) fn new(thread: &ThreadContext) -> Self {
+        Self(Some(guidance::first_prompt_block(thread)))
     }
 
     /// No block: the agent got the guidance in its system prompt.
@@ -142,7 +142,7 @@ impl FirstPromptContext {
 
 /// `debug_json(&mcp_servers)`, but with the local MCP bridge's auth token
 /// (`mcp_bridge::TOKEN_ENV`) redacted out of the `McpServerStdio` env list —
-/// unlike the rest of a conversation's own transcript, the ACP Events tab is
+/// unlike the rest of a thread's own transcript, the ACP Events tab is
 /// meant to be safe to glance at or paste into a bug report, and that token
 /// is a live credential for AI Leash's own local MCP bridge server.
 pub(super) fn mcp_servers_debug(mcp_servers: &[McpServer]) -> serde_json::Value {
@@ -181,34 +181,34 @@ fn redact_env_value(value: &mut serde_json::Value, name: &str) {
 /// `.await` in between) so two concurrent calls for the same session can't
 /// double-spawn a subprocess.
 ///
-/// A session_id can outlive the agent it was first spawned for — ACP agent
-/// choice is per-conversation on the frontend (see `ChatPanel.tsx`'s
+/// A thread_id can outlive the agent it was first spawned for — ACP agent
+/// choice is per-thread on the frontend (see `ThreadView.tsx`'s
 /// `acpActiveId`), so the same project can switch from Claude Code to
-/// Copilot and back without a session_id ever changing. If the requested
+/// Copilot and back without a thread_id ever changing. If the requested
 /// `launch_command` doesn't match the one the currently-running subprocess
 /// was started with, drop our handle to it (letting it wind down once it's
 /// idle — no explicit shutdown needed, it exits when its last sender clone
 /// is dropped and `commands.recv()` returns `None`) and spawn a fresh one
 /// for the newly-selected agent instead of silently keeping the old
-/// conversation's agent live.
+/// thread's agent live.
 pub(super) fn ensure_acp_session(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     launch_command: &str,
     native: NativeBackend,
 ) -> mpsc::UnboundedSender<AcpCommand> {
     let mut sessions = state.acp_sessions.lock().unwrap();
-    if let Some(existing) = sessions.get_mut(session_id) {
+    if let Some(existing) = sessions.get_mut(thread_id) {
         if existing.launch_command == launch_command {
             existing.native = native;
             return existing.sender.clone();
         }
-        sessions.remove(session_id);
+        sessions.remove(thread_id);
     }
     let (tx, rx) = mpsc::unbounded_channel::<AcpCommand>();
     sessions.insert(
-        session_id.to_string(),
+        thread_id.to_string(),
         AcpSession {
             launch_command: launch_command.to_string(),
             sender: tx.clone(),
@@ -224,16 +224,16 @@ pub(super) fn ensure_acp_session(
         },
     );
     drop(sessions);
-    publish_session_options(app, session_id);
+    publish_session_options(app, thread_id);
 
     // Read now, before the caller saves whatever message this connection
     // was opened to send — see `publish_ready`'s `history_truncated`.
-    let had_history = has_replayable_history(&db::load_messages(&state.db, session_id));
+    let had_history = has_replayable_history(&db::load_messages(&state.db, thread_id));
 
     // Not `tokio::spawn`: this can be reached from outside the runtime.
     tauri::async_runtime::spawn(run_acp_session(
         app.clone(),
-        session_id.to_string(),
+        thread_id.to_string(),
         launch_command.to_string(),
         had_history,
         rx,
@@ -241,27 +241,27 @@ pub(super) fn ensure_acp_session(
     tx
 }
 
-/// Whether `session_id`'s connection has answered `session/new`/
+/// Whether `thread_id`'s connection has answered `session/new`/
 /// `session/load`/`session/resume` — false too when it has none at all.
-pub(super) fn session_ready(state: &AppState, session_id: &str) -> bool {
+pub(super) fn session_ready(state: &AppState, thread_id: &str) -> bool {
     state
         .acp_sessions
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .is_some_and(|s| s.ready)
 }
 
 /// Source of `AcpSession::connection`.
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 
-/// What a conversation's live ACP connection offers, as one snapshot — the
+/// What a thread's live ACP connection offers, as one snapshot — the
 /// payload of `acp://session-options` and `get_acp_session_options`. All
-/// `None`/`false` when the conversation has no connection.
+/// `None`/`false` when the thread has no connection.
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpSessionOptions {
-    pub session_id: String,
+    pub thread_id: String,
     pub connection: Option<u64>,
     pub launch_command: Option<String>,
     pub ready: bool,
@@ -273,16 +273,16 @@ pub struct AcpSessionOptions {
     pub images: bool,
 }
 
-pub(super) fn session_options(state: &AppState, session_id: &str) -> AcpSessionOptions {
+pub(super) fn session_options(state: &AppState, thread_id: &str) -> AcpSessionOptions {
     let sessions = state.acp_sessions.lock().unwrap();
-    let Some(s) = sessions.get(session_id) else {
+    let Some(s) = sessions.get(thread_id) else {
         return AcpSessionOptions {
-            session_id: session_id.to_string(),
+            thread_id: thread_id.to_string(),
             ..Default::default()
         };
     };
     AcpSessionOptions {
-        session_id: session_id.to_string(),
+        thread_id: thread_id.to_string(),
         connection: Some(s.connection),
         launch_command: Some(s.launch_command.clone()),
         ready: s.ready,
@@ -294,11 +294,11 @@ pub(super) fn session_options(state: &AppState, session_id: &str) -> AcpSessionO
     }
 }
 
-/// Emits `session_id`'s current snapshot — whatever connection is in the map
+/// Emits `thread_id`'s current snapshot — whatever connection is in the map
 /// now, so a late call from a replaced connection's task still reports the
 /// replacement, never stale state.
-pub(super) fn publish_session_options(app: &AppHandle, session_id: &str) {
-    let snapshot = session_options(&app.state::<AppState>(), session_id);
+pub(super) fn publish_session_options(app: &AppHandle, thread_id: &str) {
+    let snapshot = session_options(&app.state::<AppState>(), thread_id);
     let _ = app.emit("acp://session-options", snapshot);
 }
 
@@ -309,7 +309,7 @@ pub(super) fn publish_session_options(app: &AppHandle, session_id: &str) {
 /// possible in principle if this ever gets called from elsewhere.
 pub(super) fn cache_acp_config(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     update: impl FnOnce(&mut AcpSession),
 ) {
     let updated = match app
@@ -317,7 +317,7 @@ pub(super) fn cache_acp_config(
         .acp_sessions
         .lock()
         .unwrap()
-        .get_mut(session_id)
+        .get_mut(thread_id)
     {
         Some(session) => {
             update(session);
@@ -326,7 +326,7 @@ pub(super) fn cache_acp_config(
         None => false,
     };
     if updated {
-        publish_session_options(app, session_id);
+        publish_session_options(app, thread_id);
     }
 }
 
@@ -335,43 +335,43 @@ pub(super) fn cache_acp_config(
 /// within the `Prompt` arm below, around the request it guards, so the
 /// lookup can't fail in practice; a no-op if the session's already gone for
 /// some other reason, same reasoning as `cache_acp_config`.
-pub(super) fn set_prompt_cancel(app: &AppHandle, session_id: &str, notify: Option<Arc<Notify>>) {
+pub(super) fn set_prompt_cancel(app: &AppHandle, thread_id: &str, notify: Option<Arc<Notify>>) {
     if let Some(session) = app
         .state::<AppState>()
         .acp_sessions
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
     {
         *session.current_prompt_cancel.lock().unwrap() = notify;
     }
 }
 
-/// Removes this session_id's map entry only if it's still the one *this*
+/// Removes this thread_id's map entry only if it's still the one *this*
 /// task spawned (matched by `launch_command`) — a slow-to-exit subprocess
 /// finishing its cleanup after `ensure_acp_session` has already replaced it
 /// with a different agent (see its doc comment) must not delete the *new*
 /// entry out from under it, or the new subprocess would be silently
 /// orphaned (still running, but no longer reachable via `acp_sessions`).
-fn remove_if_still_current(app: &AppHandle, session_id: &str, launch_command: &str) {
+fn remove_if_still_current(app: &AppHandle, thread_id: &str, launch_command: &str) {
     let state = app.state::<AppState>();
     let mut sessions = state.acp_sessions.lock().unwrap();
     if sessions
-        .get(session_id)
+        .get(thread_id)
         .is_some_and(|s| s.launch_command == launch_command)
     {
-        sessions.remove(session_id);
+        sessions.remove(thread_id);
     }
     drop(sessions);
     // Also reached after an explicit removal (`/clear`, a worktree switch)
     // once the subprocess winds down, so the frontend learns it's gone.
-    publish_session_options(app, session_id);
+    publish_session_options(app, thread_id);
 }
 
-/// Whether this conversation already has transcript worth telling the user
+/// Whether this thread already has transcript worth telling the user
 /// they're about to lose — see `is_fresh_session`'s doc comment for why a
 /// freshly-connected agent can't just pick this history up itself. `false`
-/// for a genuinely brand-new conversation (nothing to lose) or a transcript
+/// for a genuinely brand-new thread (nothing to lose) or a transcript
 /// that's only empty/tool-call rows. A compaction's summary counts (all a
 /// native `/compact` leaves).
 fn has_replayable_history(messages: &[db::PersistedMessage]) -> bool {
@@ -383,25 +383,25 @@ fn has_replayable_history(messages: &[db::PersistedMessage]) -> bool {
 
 async fn run_acp_session(
     app: AppHandle,
-    session_id: String,
+    thread_id: String,
     launch_command: String,
     had_history: bool,
     mut commands: mpsc::UnboundedReceiver<AcpCommand>,
 ) {
     let root = {
         let state = app.state::<AppState>();
-        match commands::get_session_root(state.inner(), &session_id) {
+        match commands::get_thread_cwd(state.inner(), &thread_id) {
             Ok(r) => r,
             Err(e) => {
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "received",
                     "connection/error",
                     json!({ "message": format!("ACP: {e}") }),
                 );
-                let _ = app.emit(&format!("chat://{session_id}/error"), format!("ACP: {e}"));
-                remove_if_still_current(&app, &session_id, &launch_command);
+                let _ = app.emit(&format!("thread://{thread_id}/error"), format!("ACP: {e}"));
+                remove_if_still_current(&app, &thread_id, &launch_command);
                 return;
             }
         }
@@ -413,19 +413,19 @@ async fn run_acp_session(
             let message = format!("Couldn't launch the ACP agent: {}", format_acp_error(&e));
             emit_acp_debug(
                 &app,
-                &session_id,
+                &thread_id,
                 "received",
                 "connection/error",
                 json!({ "message": message }),
             );
-            let _ = app.emit(&format!("chat://{session_id}/error"), message);
-            remove_if_still_current(&app, &session_id, &launch_command);
+            let _ = app.emit(&format!("thread://{thread_id}/error"), message);
+            remove_if_still_current(&app, &thread_id, &launch_command);
             return;
         }
     };
     emit_acp_debug(
         &app,
-        &session_id,
+        &thread_id,
         "sent",
         "connection/start",
         json!({ "launchCommand": launch_command }),
@@ -433,7 +433,7 @@ async fn run_acp_session(
 
     let conn = Connection {
         app: app.clone(),
-        session_id: session_id.clone(),
+        thread_id: thread_id.clone(),
         launch_command: launch_command.clone(),
         cwd: root,
         had_history,
@@ -453,7 +453,7 @@ async fn run_acp_session(
             remember_v1(&launch_command);
             emit_acp_debug(
                 &app,
-                &session_id,
+                &thread_id,
                 "sent",
                 "connection/fallback_v1",
                 json!({ "launchCommand": launch_command }),
@@ -470,23 +470,17 @@ async fn run_acp_session(
         let message = format!("ACP agent exited: {}", format_acp_error(&e));
         emit_acp_debug(
             &app,
-            &session_id,
+            &thread_id,
             "received",
             "connection/error",
             json!({ "message": message }),
         );
-        let _ = app.emit(&format!("chat://{session_id}/error"), message);
+        let _ = app.emit(&format!("thread://{thread_id}/error"), message);
     }
 
-    emit_acp_debug(
-        &app,
-        &session_id,
-        "received",
-        "connection/closed",
-        json!({}),
-    );
-    cancel_pending_elicitations(&app, &session_id);
-    remove_if_still_current(&app, &session_id, &launch_command);
+    emit_acp_debug(&app, &thread_id, "received", "connection/closed", json!({}));
+    cancel_pending_elicitations(&app, &thread_id);
+    remove_if_still_current(&app, &thread_id, &launch_command);
 }
 
 /// The protocol version each launch command answered with, once a v2
@@ -562,13 +556,13 @@ impl<'a> Commands<'a> {
 /// A prompt was sent: nothing of the last turn is still open.
 pub(super) fn begin_turn(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
 ) {
     *current_segment.lock().unwrap() = None;
     mapper.lock().unwrap().start_turn();
-    crate::chat::set_generating(app, session_id, true, false);
+    crate::thread::set_generating(app, thread_id, true, false);
 }
 
 /// How a prompt turn ended.
@@ -584,22 +578,22 @@ pub(super) enum TurnEnd {
 /// notifications.
 pub(super) fn end_turn(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     current_segment: &CurrentSegment,
     end: TurnEnd,
     done_tx: Option<oneshot::Sender<Result<(), String>>>,
 ) {
-    set_prompt_cancel(app, session_id, None);
-    cancel_pending_elicitations(app, session_id);
-    crate::chat::set_generating(app, session_id, false, false);
+    set_prompt_cancel(app, thread_id, None);
+    cancel_pending_elicitations(app, thread_id);
+    crate::thread::set_generating(app, thread_id, false, false);
     let outcome = match end {
         TurnEnd::Completed | TurnEnd::Cancelled => {
             // Whatever run was still open (reply or thinking) is done now
             // that the turn has ended — close it out so its bookkeeping (see
             // `close_segment`) isn't lost.
-            close_segment(app, session_id, current_segment);
-            super::rate_limit::on_turn_completed(app, session_id);
-            let _ = app.emit(&format!("chat://{session_id}/done"), ());
+            close_segment(app, thread_id, current_segment);
+            super::rate_limit::on_turn_completed(app, thread_id);
+            let _ = app.emit(&format!("thread://{thread_id}/done"), ());
             if let Some(tx) = done_tx {
                 let _ = tx.send(Ok(()));
             }
@@ -610,12 +604,12 @@ pub(super) fn end_turn(
             }
         }
         TurnEnd::Failed(e) => {
-            close_segment(app, session_id, current_segment);
+            close_segment(app, thread_id, current_segment);
             let message = format_acp_error(&e);
-            let hit_limit = super::rate_limit::on_prompt_error(app, session_id, &e);
+            let hit_limit = super::rate_limit::on_prompt_error(app, thread_id, &e);
             emit_acp_debug(
                 app,
-                session_id,
+                thread_id,
                 "received",
                 "session/prompt/error",
                 json!({ "message": message }),
@@ -624,13 +618,12 @@ pub(super) fn end_turn(
             // the reset time and resume), so it ends the turn like any other
             // instead of also raising the generic error banner.
             if hit_limit {
-                let _ = app.emit(&format!("chat://{session_id}/done"), ());
+                let _ = app.emit(&format!("thread://{thread_id}/done"), ());
             } else {
-                let _ = app.emit(&format!("chat://{session_id}/error"), message.clone());
+                let _ = app.emit(&format!("thread://{thread_id}/error"), message.clone());
             }
             let rate_limited =
-                crate::db::get_pending_rate_limit(&app.state::<AppState>().db, session_id)
-                    .is_some();
+                crate::db::get_pending_rate_limit(&app.state::<AppState>().db, thread_id).is_some();
             if let Some(tx) = done_tx {
                 let _ = tx.send(Err(message));
             }
@@ -643,8 +636,8 @@ pub(super) fn end_turn(
     };
     // After `close_segment` has saved the reply, which the board's
     // turn-ended update quotes.
-    let continues = crate::board::messaging::on_turn_end(app, session_id);
-    crate::notifications::on_turn_end(app, session_id, outcome, continues);
+    let continues = crate::board::messaging::on_turn_end(app, thread_id);
+    crate::notifications::on_turn_end(app, thread_id, outcome, continues);
 }
 
 /// One `session/set_config_option` round trip, as each protocol version's
@@ -661,7 +654,7 @@ pub(super) type SetConfigResult =
 /// Each response's option list replaces the cached one.
 pub(super) async fn apply_configs<F, Fut>(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     configs: Vec<(ConfigKind, String, bool)>,
     mut send: F,
 ) where
@@ -669,7 +662,7 @@ pub(super) async fn apply_configs<F, Fut>(
     Fut: std::future::Future<Output = SetConfigResult>,
 {
     for (kind, value, report_missing) in configs {
-        let cached = cached_option(app, session_id, kind);
+        let cached = cached_option(app, thread_id, kind);
         if !report_missing {
             match &cached {
                 Some(option) if option.offers(&value) && option.current_value != value => {}
@@ -678,14 +671,14 @@ pub(super) async fn apply_configs<F, Fut>(
         }
         emit_acp_debug(
             app,
-            session_id,
+            thread_id,
             "sent",
             kind.debug_method(),
             json!({ "value": value }),
         );
         let Some(option) = cached else {
             let _ = app.emit(
-                &format!("chat://{session_id}/error"),
+                &format!("thread://{thread_id}/error"),
                 format!(
                     "This ACP agent doesn't expose a {} to select.",
                     kind.label()
@@ -697,25 +690,25 @@ pub(super) async fn apply_configs<F, Fut>(
             Ok((debug, options)) => {
                 emit_acp_debug(
                     app,
-                    session_id,
+                    thread_id,
                     "received",
                     &format!("{}/response", kind.debug_method()),
                     debug,
                 );
                 // The full option list: a changed model can change what
                 // effort levels are offered too.
-                cache_acp_config(app, session_id, |s| apply_config_options(s, &options));
+                cache_acp_config(app, thread_id, |s| apply_config_options(s, &options));
             }
             Err(e) => {
                 emit_acp_debug(
                     app,
-                    session_id,
+                    thread_id,
                     "received",
                     &format!("{}/error", kind.debug_method()),
                     json!({ "message": format_acp_error(&e) }),
                 );
                 let _ = app.emit(
-                    &format!("chat://{session_id}/error"),
+                    &format!("thread://{thread_id}/error"),
                     format!("Failed to set {}: {}", kind.label(), format_acp_error(&e)),
                 );
             }
@@ -725,10 +718,10 @@ pub(super) async fn apply_configs<F, Fut>(
 
 /// `kind`'s option in the connection's cached snapshot, read back from its
 /// picker payload (`model_options_payload`).
-fn cached_option(app: &AppHandle, session_id: &str, kind: ConfigKind) -> Option<ConfigOption> {
+fn cached_option(app: &AppHandle, thread_id: &str, kind: ConfigKind) -> Option<ConfigOption> {
     let state = app.state::<AppState>();
     let sessions = state.acp_sessions.lock().unwrap();
-    let session = sessions.get(session_id)?;
+    let session = sessions.get(thread_id)?;
     let payload = match kind {
         ConfigKind::Model => session.model_options.as_ref(),
         ConfigKind::Effort => session.effort_options.as_ref(),
@@ -762,7 +755,7 @@ fn cached_option(app: &AppHandle, session_id: &str, kind: ConfigKind) -> Option<
 /// What `run_acp_session` hands each protocol version's driver.
 pub(super) struct Connection {
     pub app: AppHandle,
-    pub session_id: String,
+    pub thread_id: String,
     pub launch_command: String,
     pub cwd: std::path::PathBuf,
     pub had_history: bool,
@@ -777,19 +770,19 @@ pub(super) fn publish_ready(
     commands: Option<serde_json::Value>,
     images: bool,
 ) {
-    let (app, session_id) = (&conn.app, conn.session_id.as_str());
+    let (app, thread_id) = (&conn.app, conn.thread_id.as_str());
     // Emitted on every connect, true or false, so switching back to an agent
     // that *can* resume natively clears a stale banner left over from an
     // earlier switch to one that couldn't.
     let _ = app.emit(
-        &format!("chat://{session_id}/acp_history_truncated"),
+        &format!("thread://{thread_id}/acp_history_truncated"),
         history_truncated,
     );
     // The model, effort levels and modes this agent offers, if it exposes
-    // them as config options (many don't — the chat bar then shows nothing
+    // them as config options (many don't — the thread toolbar then shows nothing
     // to pick, or Ask/Bypass for the mode). Published together with `ready`
     // so the frontend sees the connection come up in one snapshot.
-    cache_acp_config(app, session_id, |s| {
+    cache_acp_config(app, thread_id, |s| {
         apply_config_options(s, options);
         if let Some(commands) = commands {
             s.available_commands = Some(commands);
@@ -802,16 +795,16 @@ pub(super) fn publish_ready(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat_context::{AgentBackend, ChatKind};
+    use crate::thread_context::{BackendKind, ThreadKind};
 
-    fn task_chat() -> ChatContext {
-        ChatContext {
-            kind: ChatKind::Task {
+    fn task_thread() -> ThreadContext {
+        ThreadContext {
+            kind: ThreadKind::Task {
                 number: 7,
                 title: "Add dark mode".into(),
                 started_by_project: false,
             },
-            backend: AgentBackend::Acp,
+            backend: BackendKind::Acp,
             project_name: "demo".into(),
             project_root: "/p/demo".into(),
             in_worktree: true,
@@ -829,8 +822,8 @@ mod tests {
     }
 
     /// One connection's prompts, as the prompt loop sends them.
-    fn connection(chat: &ChatContext, prompts: &[&str]) -> Vec<Vec<String>> {
-        let mut first = FirstPromptContext::new(chat);
+    fn connection(thread: &ThreadContext, prompts: &[&str]) -> Vec<Vec<String>> {
+        let mut first = FirstPromptContext::new(thread);
         prompts
             .iter()
             .map(|p| {
@@ -851,14 +844,14 @@ mod tests {
 
     #[test]
     fn first_prompt_carries_the_context_block_then_never_again() {
-        let chat = task_chat();
-        let block = guidance::first_prompt_block(&chat);
+        let thread = task_thread();
+        let block = guidance::first_prompt_block(&thread);
         // A `session/new` connection, then a later `session/load` one: each
         // starts with its own `FirstPromptContext`.
         for _ in ["new", "resumed"] {
-            let sent = connection(&chat, &["Work on Task 7", "and again", "once more"]);
+            let sent = connection(&thread, &["Work on Task 7", "and again", "once more"]);
             assert_eq!(sent[0], vec!["Work on Task 7".to_string(), block.clone()]);
-            assert!(sent[0][1].contains("This is the chat of Task 7, *Add dark mode*"));
+            assert!(sent[0][1].contains("This is the thread of Task 7, *Add dark mode*"));
             assert_eq!(sent[1], vec!["and again".to_string()]);
             assert_eq!(sent[2], vec!["once more".to_string()]);
         }
@@ -866,12 +859,12 @@ mod tests {
 
     #[test]
     fn a_resumed_session_gets_the_context_as_it_is_now() {
-        let mut chat = task_chat();
-        let before = connection(&chat, &["hi"]);
-        if let ChatKind::Task { title, .. } = &mut chat.kind {
+        let mut thread = task_thread();
+        let before = connection(&thread, &["hi"]);
+        if let ThreadKind::Task { title, .. } = &mut thread.kind {
             *title = "Add a dark theme".into();
         }
-        let after = connection(&chat, &["hi"]);
+        let after = connection(&thread, &["hi"]);
         assert!(before[0][1].contains("*Add dark mode*"));
         assert!(after[0][1].contains("*Add a dark theme*"));
     }
@@ -895,18 +888,18 @@ mod tests {
     }
 
     #[test]
-    fn chat_references_go_as_text_blocks_after_the_context() {
+    fn thread_mentions_go_as_text_blocks_after_the_context() {
         let caps = PromptCaps {
             image: true,
             embedded_context: true,
         };
         let refs = [
-            "<chat-reference handle=\"a\">…".to_string(),
+            "<thread-mention handle=\"a\">…".to_string(),
             "b".to_string(),
         ];
         let blocks = prompt_blocks(
             Some("context".into()),
-            "see @chat:a and @chat:b".into(),
+            "see @thread:a and @thread:b".into(),
             &refs,
             &[],
             &[],
@@ -915,7 +908,7 @@ mod tests {
         assert_eq!(
             texts(&blocks),
             vec![
-                "see @chat:a and @chat:b".to_string(),
+                "see @thread:a and @thread:b".to_string(),
                 "context".to_string(),
                 refs[0].clone(),
                 refs[1].clone(),

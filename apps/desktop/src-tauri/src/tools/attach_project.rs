@@ -1,25 +1,25 @@
-//! `attach_to_project`: ties a projectless chat (`ChatKind::Projectless`)
+//! `attach_to_project`: ties a projectless thread (`ThreadKind::Projectless`)
 //! to a project, either one AI Leash already knows (by name or folder) or a
-//! new one added from a folder. Offered only in a projectless chat itself,
+//! new one added from a folder. Offered only in a projectless thread itself,
 //! natively (`tools::execute_tool`) and over the MCP bridge, which relays it
 //! to the app (`mcp_bridge::server`). Called with no `project`, it lists the
 //! known projects to pick from.
 //!
-//! Attaching moves the chat's row (and its sub-agents' and side chats') into
-//! the project (`db::attach_conversation_to_project`), points its checkout at
-//! the project folder (`AppState::conversation_roots`), so AI Leash's own
+//! Attaching moves the thread's row (and its sub-agents' and side threads') into
+//! the project (`db::attach_thread_to_project`), points its checkout at
+//! the project folder (`AppState::thread_roots`), so AI Leash's own
 //! tools use it at once, and drops its ACP connection once the current turn
 //! ends (`AppState::reconnect_after_turn`), so the next turn starts the agent
 //! in the project folder with fresh project context — a plain
 //! `session/load`/`session/resume` with the new `cwd`, nothing agent-specific. The native
 //! loop rebuilds its system prompt every turn, so it needs nothing more. The
-//! frontend hears `conversation://attached` and moves the chat in the
-//! sidebar.
+//! frontend hears `thread://attached` and moves the thread in the
+//! nav panel.
 
-use crate::chat_context::{AgentBackend, ChatContext, ChatKind};
 use crate::commands;
 use crate::db::{self, ProjectSummary};
-use crate::state::{AppState, ConversationRoot};
+use crate::state::{AppState, ThreadRoot};
+use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
@@ -27,7 +27,7 @@ use tauri::{AppHandle, Emitter};
 pub fn attach_to_project_def() -> Value {
     json!({
         "name": "attach_to_project",
-        "description": "Tie this chat, which belongs to no project, to a project: one AI Leash already knows (by its name or folder path) or a new one added from a folder. It then shows under that project in the user's sidebar and works like any chat there: its working directory becomes the project folder, and it gets the project's AGENTS.md, memory, skills, Actions and board from your next turn. Call it without `project` to list the known projects. Only do this when the user asks for it or agrees.",
+        "description": "Tie this thread, which belongs to no project, to a project: one AI Leash already knows (by its name or folder path) or a new one added from a folder. It then shows under that project in the user's nav panel and works like any thread there: its working directory becomes the project folder, and it gets the project's AGENTS.md, memory, skills, Actions and board from your next turn. Call it without `project` to list the known projects. Only do this when the user asks for it or agrees.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -101,7 +101,7 @@ fn resolve(projects: &[ProjectSummary], query: &str, home: &Path) -> Result<Targ
     }
     if canonical.as_deref() == Some(home) || path == home {
         return Err(
-            "The home folder can't be a project: it's where chats without a project already run. Pick a project folder inside it.".into(),
+            "The home folder can't be a project: it's where threads without a project already run. Pick a project folder inside it.".into(),
         );
     }
     Ok(Target::New(path))
@@ -139,19 +139,19 @@ fn list(projects: &[ProjectSummary]) -> String {
     out
 }
 
-/// Why `chat` can't be attached, or `None` if it can.
-fn refusal(chat: &ChatContext) -> Option<String> {
-    if chat.can_attach_to_project() {
+/// Why `thread` can't be attached, or `None` if it can.
+fn refusal(thread: &ThreadContext) -> Option<String> {
+    if thread.can_attach_to_project() {
         return None;
     }
-    Some(match &chat.kind {
-        _ if chat.has_project() => format!(
-            "This chat already belongs to the project **{}** (`{}`); only a chat without a project can be attached to one.",
-            chat.project_name, chat.project_root
+    Some(match &thread.kind {
+        _ if thread.has_project() => format!(
+            "This thread already belongs to the project **{}** (`{}`); only a thread without a project can be attached to one.",
+            thread.project_name, thread.project_root
         ),
-        ChatKind::SubAgent { .. } => "A sub-agent can't attach its chat to a project. Suggest it in your result for the chat that spawned you.".into(),
-        ChatKind::Side { .. } => "A side chat can't attach its main chat to a project. Tell the user to ask from the main chat.".into(),
-        _ => "This chat can't be attached to a project.".into(),
+        ThreadKind::SubAgent { .. } => "A sub-agent can't attach its thread to a project. Suggest it in your result for the thread that spawned you.".into(),
+        ThreadKind::Side { .. } => "A side thread can't attach its main thread to a project. Tell the user to ask from the main thread.".into(),
+        _ => "This thread can't be attached to a project.".into(),
     })
 }
 
@@ -169,18 +169,18 @@ enum Outcome {
 pub fn attach_to_project(
     app: &AppHandle,
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let (root, project_id) = match attach(state, session_id, args, &commands::chats_root())? {
+    let (root, project_id) = match attach(state, thread_id, args, &commands::threads_root())? {
         Outcome::Listed(text) => return Ok(text),
         Outcome::Attached { root, project_id } => (root, project_id),
     };
     let _ = app.emit(
-        "conversation://attached",
-        json!({ "conversationId": session_id, "projectRoot": root, "projectId": project_id }),
+        "thread://attached",
+        json!({ "threadId": thread_id, "projectRoot": root, "projectId": project_id }),
     );
-    crate::chat::history::emit_conversation_changed(app, session_id, "project");
+    crate::thread::history::emit_thread_changed(app, thread_id, "project");
 
     let name = Path::new(&root)
         .file_name()
@@ -188,20 +188,15 @@ pub fn attach_to_project(
         .unwrap_or(&root)
         .to_string();
     Ok(format!(
-        "Attached this chat to the project **{name}** (`{root}`). It now shows under that project in the user's sidebar. AI Leash's tools work in the project folder right away. Your own working directory, and the project's AGENTS.md, memory, skills, Actions and board, take effect from your next turn."
+        "Attached this thread to the project **{name}** (`{root}`). It now shows under that project in the user's nav panel. AI Leash's tools work in the project folder right away. Your own working directory, and the project's AGENTS.md, memory, skills, Actions and board, take effect from your next turn."
     ))
 }
 
 /// Everything `attach_to_project` does but tell anyone. `home` is
-/// `commands::chats_root`.
-fn attach(
-    state: &AppState,
-    session_id: &str,
-    args: &Value,
-    home: &Path,
-) -> Result<Outcome, String> {
-    let chat = ChatContext::load(&state.db, session_id, home, AgentBackend::Native);
-    if let Some(why) = refusal(&chat) {
+/// `commands::threads_root`.
+fn attach(state: &AppState, thread_id: &str, args: &Value, home: &Path) -> Result<Outcome, String> {
+    let thread = ThreadContext::load(&state.db, thread_id, home, BackendKind::Native);
+    if let Some(why) = refusal(&thread) {
         return Err(why);
     }
     let projects = db::list_projects(&state.db);
@@ -227,24 +222,24 @@ fn attach(
         }
     };
 
-    let project_id = db::attach_conversation_to_project(&state.db, session_id, &root)
-        .ok_or("This chat couldn't be attached: it has no saved messages yet, or it already belongs to a project.")?;
-    move_live_state(state, session_id, &root);
+    let project_id = db::attach_thread_to_project(&state.db, thread_id, &root)
+        .ok_or("This thread couldn't be attached: it has no saved messages yet, or it already belongs to a project.")?;
+    move_live_state(state, thread_id, &root);
     Ok(Outcome::Attached { root, project_id })
 }
 
-/// Points the chat's (and its side chats') checkout at `root`, and makes
+/// Points the thread's (and its side threads') checkout at `root`, and makes
 /// their next turn reconnect so an ACP agent starts there.
-fn move_live_state(state: &AppState, session_id: &str, root: &str) {
-    let mut ids = vec![session_id.to_string()];
-    ids.extend(db::side_chats_of(&state.db, session_id));
+fn move_live_state(state: &AppState, thread_id: &str, root: &str) {
+    let mut ids = vec![thread_id.to_string()];
+    ids.extend(db::side_threads_of(&state.db, thread_id));
     let root = PathBuf::from(root);
     {
-        let mut roots = state.conversation_roots.lock().unwrap();
+        let mut roots = state.thread_roots.lock().unwrap();
         for id in &ids {
             roots.insert(
                 id.clone(),
-                ConversationRoot {
+                ThreadRoot {
                     project_root: root.clone(),
                     cwd: root.clone(),
                 },
@@ -255,7 +250,7 @@ fn move_live_state(state: &AppState, session_id: &str, root: &str) {
         // Folders touched in the home directory say nothing about the
         // project.
         state.touched_dirs.lock().unwrap().remove(id);
-        crate::chat::reconnect_after_turn(state, id);
+        crate::thread::reconnect_after_turn(state, id);
     }
 }
 
@@ -335,30 +330,30 @@ mod tests {
     }
 
     #[test]
-    fn only_a_projectless_chat_itself_can_be_attached() {
-        let base = ChatContext {
-            kind: ChatKind::Projectless,
-            backend: AgentBackend::Native,
+    fn only_a_projectless_thread_itself_can_be_attached() {
+        let base = ThreadContext {
+            kind: ThreadKind::Projectless,
+            backend: BackendKind::Native,
             project_name: String::new(),
             project_root: String::new(),
             in_worktree: false,
         };
         assert_eq!(refusal(&base), None);
-        let sub = ChatContext {
-            kind: ChatKind::SubAgent { parent: "p".into() },
+        let sub = ThreadContext {
+            kind: ThreadKind::SubAgent { owner: "p".into() },
             ..base.clone()
         };
         assert!(refusal(&sub).unwrap().contains("sub-agent"));
-        let side = ChatContext {
-            kind: ChatKind::Side {
+        let side = ThreadContext {
+            kind: ThreadKind::Side {
                 main: "m".into(),
-                main_label: "a chat".into(),
+                main_label: "a thread".into(),
             },
             ..base.clone()
         };
-        assert!(refusal(&side).unwrap().contains("side chat"));
-        let plain = ChatContext {
-            kind: ChatKind::Plain,
+        assert!(refusal(&side).unwrap().contains("side thread"));
+        let plain = ThreadContext {
+            kind: ThreadKind::Plain,
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             ..base
@@ -369,28 +364,28 @@ mod tests {
     }
 
     #[test]
-    fn attaching_moves_the_chat_its_checkout_and_its_next_connection() {
-        let state = crate::chat::tests::test_state();
+    fn attaching_moves_the_thread_its_checkout_and_its_next_connection() {
+        let state = crate::thread::tests::test_state();
         let home = temp_dir();
         let folder = home.join("code");
         std::fs::create_dir_all(&folder).unwrap();
-        let message = crate::chat::ChatMessage {
+        let message = crate::thread::ChatMessage {
             role: "user".into(),
             content: "hi".into(),
             tool_calls: None,
             attachments: Vec::new(),
         };
         db::save_message(&state.db, "loose", "", &message);
-        db::ensure_side_chat(&state.db, "side", "loose").unwrap();
+        db::ensure_side_thread(&state.db, "side", "loose").unwrap();
 
         // No project: the list.
         let listed = attach(&state, "loose", &json!({}), &home).unwrap();
         assert_eq!(listed, Outcome::Listed("AI Leash knows no projects yet.\n\nCall `attach_to_project` again with one of these names or paths, or the absolute path of a folder to add as a new project.".into()));
-        // A side chat can't.
+        // A side thread can't.
         assert!(
             attach(&state, "side", &json!({ "project": "~/code" }), &home)
                 .unwrap_err()
-                .contains("side chat")
+                .contains("side thread")
         );
 
         let outcome = attach(&state, "loose", &json!({ "project": "~/code" }), &home).unwrap();
@@ -403,17 +398,17 @@ mod tests {
             panic!("{outcome:?}");
         };
         assert_eq!(attached, root);
-        let row = db::get_conversation(&state.db, "loose").unwrap();
+        let row = db::get_thread(&state.db, "loose").unwrap();
         assert_eq!(row.project_root, root);
         assert_eq!(row.project_id.as_deref(), Some(project_id.as_str()));
         for id in ["loose", "side"] {
-            let roots = state.conversation_roots.lock().unwrap();
+            let roots = state.thread_roots.lock().unwrap();
             assert_eq!(roots[id].cwd, folder, "{id}");
             assert_eq!(roots[id].project_root, folder, "{id}");
         }
         assert_eq!(
-            ChatContext::load(&state.db, "loose", &home, AgentBackend::Acp).kind,
-            ChatKind::Plain
+            ThreadContext::load(&state.db, "loose", &home, BackendKind::Acp).kind,
+            ThreadKind::Plain
         );
 
         // Now it has a project, so the tool refuses — and the project is known.

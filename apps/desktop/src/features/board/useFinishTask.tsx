@@ -1,9 +1,6 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { type ReactNode, useState } from "react";
-import {
-  getConversations,
-  refreshConversations,
-} from "../../data/conversations";
+import { getThreads, refreshThreads } from "../../data/threads";
 import { taskLabel } from "../../lib/taskLabel";
 import { api, type Task, type WorktreeChanges } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
@@ -12,7 +9,7 @@ interface Pending {
   task: Task;
   beforeId: string | null;
   changes: WorktreeChanges;
-  conversationId?: string;
+  threadId?: string;
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -49,7 +46,7 @@ function describe(task: Task, changes: WorktreeChanges): string {
 // and the dialog to render.
 export function useFinishTask(): {
   finish: (task: Task, beforeId: string | null) => Promise<void>;
-  finishConversation: (conversationId: string) => Promise<void>;
+  finishThread: (threadId: string) => Promise<void>;
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -63,44 +60,37 @@ export function useFinishTask(): {
       return;
     }
     setPending(null);
-    // If its chat is the one on screen, reopen it: its checkout just moved
+    // If its thread is the one on screen, reopen it: its checkout just moved
     // from the removed worktree to the primary one.
-    const { activeSessionId, openConversation } = useAppStore.getState();
-    if (task.conversationId && task.conversationId === activeSessionId) {
-      await refreshConversations();
-      if (getConversations().some((c) => c.id === activeSessionId)) {
-        await openConversation(activeSessionId);
+    const { activeThreadId, openThread } = useAppStore.getState();
+    if (task.threadId && task.threadId === activeThreadId) {
+      await refreshThreads();
+      if (getThreads().some((c) => c.id === activeThreadId)) {
+        await openThread(activeThreadId);
       }
     }
   }
 
-  async function runConversation(
-    conversationId: string,
-    confirmedTaskId: string | null,
-  ) {
-    const result = await api.setConversationDone(
-      conversationId,
-      true,
-      confirmedTaskId,
-    );
+  async function runThread(threadId: string, confirmedTaskId: string | null) {
+    const result = await api.setThreadDone(threadId, true, confirmedTaskId);
     if (result.outcome === "needsConfirmation") {
       setPending({
         task: result.task,
         beforeId: null,
         changes: result.changes,
-        conversationId,
+        threadId,
       });
       return;
     }
     setPending(null);
-    const { activeSessionId, openConversation } = useAppStore.getState();
-    await refreshConversations();
+    const { activeThreadId, openThread } = useAppStore.getState();
+    await refreshThreads();
     if (
       result.task &&
-      conversationId === activeSessionId &&
-      getConversations().some((c) => c.id === activeSessionId)
+      threadId === activeThreadId &&
+      getThreads().some((c) => c.id === activeThreadId)
     ) {
-      await openConversation(activeSessionId);
+      await openThread(activeThreadId);
     }
   }
 
@@ -109,8 +99,8 @@ export function useFinishTask(): {
     setWorking(true);
     setError(null);
     try {
-      if (pending.conversationId) {
-        await runConversation(pending.conversationId, pending.task.id);
+      if (pending.threadId) {
+        await runThread(pending.threadId, pending.task.id);
       } else {
         await run(pending.task, pending.beforeId, true);
       }
@@ -151,7 +141,7 @@ export function useFinishTask(): {
       <AlertDialog
         isOpen
         onOpenChange={(open) => !open && setError(null)}
-        title="Couldn't finish conversation"
+        title="Couldn't finish thread"
         description={error}
         actionLabel="OK"
         onAction={() => setError(null)}
@@ -161,10 +151,10 @@ export function useFinishTask(): {
 
   return {
     finish: (task, beforeId) => run(task, beforeId, false),
-    finishConversation: async (conversationId) => {
+    finishThread: async (threadId) => {
       setError(null);
       try {
-        await runConversation(conversationId, null);
+        await runThread(threadId, null);
       } catch (err) {
         setError(String(err));
       }

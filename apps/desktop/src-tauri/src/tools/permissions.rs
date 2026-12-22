@@ -1,6 +1,6 @@
-use crate::chat_context::AgentBackend;
 use crate::db;
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
@@ -18,7 +18,7 @@ pub(crate) enum PermissionKind {
     Acp,
     /// A plan-mode proposal waiting on approval (an ACP agent asking about a
     /// `switch_mode` tool call, with the plan as its text): the frontend
-    /// answers it from the chat's Plan tab, not the generic prompt, and a
+    /// answers it from the thread's Plan tab, not the generic prompt, and a
     /// rejection can carry feedback.
     Plan,
 }
@@ -46,18 +46,18 @@ impl PermissionAnswer {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PermissionRequest {
     id: String,
-    /// Which project (or sub-agent — see `permissionForSession` in
+    /// Which project (or sub-agent — see `permissionForThread` in
     /// `store.ts`) this came from, so the frontend can route the popover to
-    /// the right `ChatPanel` and glow the right sidebar row instead of
+    /// the right `ThreadView` and glow the matching nav panel row instead of
     /// showing one global modal for every project at once.
-    session_id: String,
-    /// The top-level conversation `session_id` was spawned by, when it's a
+    thread_id: String,
+    /// The top-level thread `thread_id` was spawned by, when it's a
     /// sub-agent — a sub-agent has no textarea of its own, so its request is
-    /// shown above (and glows the sidebar row of) this conversation instead.
+    /// shown above (and glows the nav panel row of) this thread instead.
     /// Resolved here, backend-side, because the frontend can't reliably: it
-    /// only hears a conversation's `subtask_start` while that conversation
+    /// only hears a thread's `sub_agent_start` while that thread
     /// is the one mounted.
-    parent_session_id: Option<String>,
+    owner_thread_id: Option<String>,
     kind: PermissionKind,
     title: String,
     detail: String,
@@ -70,7 +70,7 @@ pub(crate) struct PermissionRequest {
 
 /// AI Leash's own agent's permission levels, least access first. The same
 /// three, with the same ids, as our ACP adapters' `permission-level` option
-/// (`packages/acp-core/src/permission-levels.ts`), so a chat's level reads
+/// (`packages/acp-core/src/permission-levels.ts`), so a thread's level reads
 /// the same whichever agent runs it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PermissionLevel {
@@ -115,23 +115,23 @@ pub(crate) fn map_level(index: usize, from: usize, to: usize) -> usize {
     (index.min(from - 1) * (to - 1)) / (from - 1)
 }
 
-/// A session's level; one never set is Ask first.
-pub(crate) fn level_of(state: &AppState, session_id: &str) -> PermissionLevel {
+/// A thread's level; one never set is Ask first.
+pub(crate) fn level_of(state: &AppState, thread_id: &str) -> PermissionLevel {
     state
         .permission_levels
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .copied()
         .unwrap_or_default()
 }
 
-pub(crate) fn set_level(state: &AppState, session_id: &str, level: PermissionLevel) {
+pub(crate) fn set_level(state: &AppState, thread_id: &str, level: PermissionLevel) {
     state
         .permission_levels
         .lock()
         .unwrap()
-        .insert(session_id.to_string(), level);
+        .insert(thread_id.to_string(), level);
 }
 
 /// Whether a tool call from `caller` waits on the user's answer. Only our
@@ -140,13 +140,13 @@ pub(crate) fn set_level(state: &AppState, session_id: &str, level: PermissionLev
 /// that call, so asking again would ask twice. `project_edit`: the call only
 /// changes a file inside the project, which Auto-review runs.
 pub(crate) fn needs_prompt(
-    caller: AgentBackend,
+    caller: BackendKind,
     level: PermissionLevel,
     project_edit: bool,
 ) -> bool {
     match caller {
-        AgentBackend::Acp => false,
-        AgentBackend::Native => match level {
+        BackendKind::Acp => false,
+        BackendKind::Native => match level {
             PermissionLevel::AskFirst => true,
             PermissionLevel::AutoReview => !project_edit,
             PermissionLevel::FullAccess => false,
@@ -160,56 +160,56 @@ pub(crate) fn needs_prompt(
 pub(crate) async fn request_permission(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     kind: PermissionKind,
     project_edit: bool,
     title: String,
     detail: String,
 ) -> bool {
-    if !needs_prompt(caller, level_of(state, session_id), project_edit) {
+    if !needs_prompt(caller, level_of(state, thread_id), project_edit) {
         return true;
     }
-    prompt(app, state, session_id, kind, title, detail, None)
+    prompt(app, state, thread_id, kind, title, detail, None)
         .await
         .approved
 }
 
 /// An ACP agent's own `session/request_permission` (`acp::permissions`),
 /// with the agent's reason for it. Unlike `request_permission`, this is the
-/// agent asking the user, so it always prompts, bar a session at Full access
+/// agent asking the user, so it always prompts, bar a thread at Full access
 /// (a sub-agent given it by `spawn_sub_agent`).
 pub(crate) async fn request_permission_with_reason(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     kind: PermissionKind,
     title: String,
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
-    if level_of(state, session_id) == PermissionLevel::FullAccess {
+    if level_of(state, thread_id) == PermissionLevel::FullAccess {
         return PermissionAnswer::approved();
     }
-    prompt(app, state, session_id, kind, title, detail, reason).await
+    prompt(app, state, thread_id, kind, title, detail, reason).await
 }
 
 /// Shows the prompt and waits for `respond_permission`.
 async fn prompt(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     kind: PermissionKind,
     title: String,
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
     let id = Uuid::new_v4().to_string();
-    let parent_session_id = state
+    let owner_thread_id = state
         .sub_agent_parents
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .cloned();
     let (tx, rx) = tokio::sync::oneshot::channel();
     state
@@ -217,13 +217,13 @@ async fn prompt(
         .lock()
         .unwrap()
         .insert(id.clone(), tx);
-    crate::notifications::on_permission(app, session_id, &title);
+    crate::notifications::on_permission(app, thread_id, &title);
     let _ = app.emit(
         "permission://request",
         PermissionRequest {
             id,
-            session_id: session_id.to_string(),
-            parent_session_id,
+            thread_id: thread_id.to_string(),
+            owner_thread_id,
             kind,
             title,
             detail,
@@ -234,12 +234,12 @@ async fn prompt(
 }
 
 /// Resolves a pending request and lets every subscriber (not just whichever
-/// `ChatPanel`/popover instance happened to call this — a sub-agent's
+/// `ThreadView`/popover instance happened to call this — a sub-agent's
 /// request is answered from its *parent* project's popover, see
-/// `permissionForSession` in `store.ts`) know it's no longer pending, via
+/// `permissionForThread` in `store.ts`) know it's no longer pending, via
 /// `permission://resolved`. Frontend state (`pendingPermissions` in
-/// `store.ts`) is keyed by `sessionId`, not `id`, so the event only needs to
-/// carry `id` — the store already knows how to find which session's entry
+/// `store.ts`) is keyed by `threadId`, not `id`, so the event only needs to
+/// carry `id` — the store already knows how to find which thread's entry
 /// that belongs to. `feedback`: what to change, with a rejected plan (blank
 /// is none); an ACP agent gets it in the response's `_meta`.
 #[tauri::command]
@@ -262,39 +262,39 @@ pub fn respond_permission(
     }
 }
 
-/// Sets a session's permission level (`PermissionLevel`), from the level
-/// picker next to the model picker (`ChatToolbar.tsx`). The level itself is
+/// Sets a thread's permission level (`PermissionLevel`), from the level
+/// picker next to the model picker (`ThreadToolbar.tsx`). The level itself is
 /// in memory (`AppState::permission_levels`: enforcement has to be instant,
 /// so it can't round-trip through SQLite) and always changes, regardless of
 /// `persist`.
 ///
-/// The choice is also persisted to `conversations.permission_mode`, but only
+/// The choice is also persisted to `threads.permission_mode`, but only
 /// when `persist` is true — the frontend passes `false` when it's only
 /// forcing the level back to Ask first without touching the saved choice
-/// (the agent's own levels are in charge — see `useSessionPermissions.ts`).
-/// A still-unsent new thread never calls this at all: it has no session id
-/// until its first message, when `conversationSlice.promoteDraft` flushes
+/// (the agent's own levels are in charge — see `useThreadPermissions.ts`).
+/// A still-unsent new thread never calls this at all: it has no thread id
+/// until its first message, when `threadSlice.promoteDraft` flushes
 /// its pick.
 #[tauri::command]
 pub fn set_permission_mode(
     app: AppHandle,
     state: State<AppState>,
-    session_id: String,
+    thread_id: String,
     project_root: String,
     level: String,
     persist: bool,
 ) -> Result<(), String> {
     let level = PermissionLevel::parse(&level)
         .ok_or_else(|| format!("unknown permission level {level:?}"))?;
-    set_level(&state, &session_id, level);
+    set_level(&state, &thread_id, level);
     if persist {
-        db::set_conversation_permission_mode(&state.db, &session_id, &project_root, level.id());
-        // See `chat::history::emit_conversation_changed`'s doc comment — same
+        db::set_thread_permission_mode(&state.db, &thread_id, &project_root, level.id());
+        // See `thread::history::emit_thread_changed`'s doc comment — same
         // event, inlined rather than shared across the module boundary for
         // one call site.
         let _ = app.emit(
-            "conversation://changed",
-            json!({ "conversationId": session_id, "reason": "permission" }),
+            "thread://changed",
+            json!({ "threadId": thread_id, "reason": "permission" }),
         );
     }
     Ok(())
@@ -303,22 +303,22 @@ pub fn set_permission_mode(
 #[cfg(test)]
 mod tests {
     use super::{map_level, needs_prompt, PermissionLevel};
-    use crate::chat_context::AgentBackend;
+    use crate::thread_context::BackendKind;
 
     #[test]
     fn native_caller_is_prompted_by_level() {
         use PermissionLevel::*;
-        assert!(needs_prompt(AgentBackend::Native, AskFirst, true));
-        assert!(needs_prompt(AgentBackend::Native, AskFirst, false));
-        assert!(!needs_prompt(AgentBackend::Native, AutoReview, true));
-        assert!(needs_prompt(AgentBackend::Native, AutoReview, false));
-        assert!(!needs_prompt(AgentBackend::Native, FullAccess, false));
+        assert!(needs_prompt(BackendKind::Native, AskFirst, true));
+        assert!(needs_prompt(BackendKind::Native, AskFirst, false));
+        assert!(!needs_prompt(BackendKind::Native, AutoReview, true));
+        assert!(needs_prompt(BackendKind::Native, AutoReview, false));
+        assert!(!needs_prompt(BackendKind::Native, FullAccess, false));
     }
 
     #[test]
     fn acp_caller_is_never_prompted() {
         for level in PermissionLevel::ALL {
-            assert!(!needs_prompt(AgentBackend::Acp, level, false));
+            assert!(!needs_prompt(BackendKind::Acp, level, false));
         }
     }
 

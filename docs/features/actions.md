@@ -9,11 +9,11 @@ in a terminal, you can start it from the app whenever you need it. Your
 Actions are saved with the project, so they are available the next time you
 open that project.
 
-Actions belong to the checkout the conversation is working in. If a
-conversation uses a [worktree](./ui-shell.md#worktree-and-branch), its
+Actions belong to the checkout the thread is working in. If a
+thread uses a [worktree](./ui-shell.md#worktree-and-branch), its
 Actions are the ones in that worktree, and running or stopping an Action, from
-the sidebar or the top bar, affects that worktree rather than the main
-project folder. This stays true when you reopen the conversation later.
+the nav panel or the top bar, affects that worktree rather than the main
+project folder. This stays true when you reopen the thread later.
 
 ## Create an Action
 

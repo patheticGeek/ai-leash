@@ -1,14 +1,14 @@
-//! `@` file mentions in chat messages (#24). The user types `@path` (picked
+//! `@` file mentions in thread messages (#24). The user types `@path` (picked
 //! from the composer's file picker, `search_mentions`, or added from the
 //! file tree); on send, every `@path` in the message that names a file or
-//! folder inside the conversation's checkout is read (`resolve`) and goes
+//! folder inside the thread's checkout is read (`resolve`) and goes
 //! to the agent through `crate::file_context`: appended to the user message
 //! for our own loop (`attach_contents`), as ACP content blocks otherwise.
 //!
 //! Either way the stored message ends in a trailer (`MENTIONS_OPEN`) naming
 //! the mentioned paths, which the transcript strips and shows as chips
-//! (`src/lib/mentions.ts`) and `title_from_message` ignores. `@chat:`
-//! references (`crate::board::chat_refs`) work the same way, with a trailer
+//! (`src/lib/mentions.ts`) and `title_from_message` ignores. `@thread:`
+//! mentions (`crate::board::thread_mentions`) work the same way, with a trailer
 //! of their own that `strip_trailer` strips too.
 
 use crate::commands::IGNORED_NAMES;
@@ -197,7 +197,7 @@ pub fn attach_contents(message: &str, mentions: &[FileContext]) -> String {
     format!("{message}{}", trailer(mentions, &inner))
 }
 
-/// `message` as stored for an ACP chat: the agent got the contents as
+/// `message` as stored for an ACP thread: the agent got the contents as
 /// content blocks, so the trailer only names the paths (for the chips).
 pub fn with_paths_only(message: &str, mentions: &[FileContext]) -> String {
     if mentions.is_empty() {
@@ -207,10 +207,12 @@ pub fn with_paths_only(message: &str, mentions: &[FileContext]) -> String {
 }
 
 /// `content` without its trailers, if it has any: this file mentions one,
-/// and the chat references one before it (`board::chat_refs`).
+/// and the thread mentions one before it (`board::thread_mentions`).
 pub fn strip_trailer(content: &str) -> &str {
-    let end = [MENTIONS_OPEN, crate::board::chat_refs::CHAT_REFS_OPEN]
+    use crate::board::thread_mentions::{LEGACY_THREAD_MENTIONS_OPENS, THREAD_MENTIONS_OPEN};
+    let end = [MENTIONS_OPEN, THREAD_MENTIONS_OPEN]
         .iter()
+        .chain(LEGACY_THREAD_MENTIONS_OPENS.iter())
         .filter_map(|open| content.find(open))
         .min();
     end.map_or(content, |i| &content[..i])

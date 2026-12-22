@@ -1,7 +1,7 @@
 // The `srcdoc` an HTML preview's frame gets: the agent's HTML with a CSP and
 // a small bootstrap script in front. Kept apart from `HtmlPreview.tsx` (no
 // React) so the sandbox can be exercised on its own. The why of each piece
-// is in `HtmlPreview.tsx`'s header and docs/features/agent-chat.md.
+// is in `HtmlPreview.tsx`'s header and docs/features/threads.md.
 
 const CSP = [
   "default-src 'none'",

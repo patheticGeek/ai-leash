@@ -1,7 +1,7 @@
 use super::{diff_text, fix_literal_escapes, request_permission};
-use crate::chat_context::AgentBackend;
 use crate::context;
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State};
@@ -9,8 +9,8 @@ use tauri::{AppHandle, State};
 pub(super) async fn update_memory(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -27,7 +27,7 @@ pub(super) async fn update_memory(
             ))
         }
     };
-    if !global && !crate::commands::session_has_project(state.inner(), session_id) {
+    if !global && !crate::commands::thread_has_project(state.inner(), thread_id) {
         return Err(super::needs_project("project memory"));
     }
     let new_content = args
@@ -44,7 +44,7 @@ pub(super) async fn update_memory(
         app,
         state,
         caller,
-        session_id,
+        thread_id,
         super::PermissionKind::Edit,
         false,
         format!("Update {scope} memory"),
@@ -66,7 +66,7 @@ pub(super) async fn update_memory(
 
 pub(super) fn load_skill(
     state: &State<'_, AppState>,
-    session_id: &str,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -78,12 +78,12 @@ pub(super) fn load_skill(
         .touched_dirs
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .cloned()
         .unwrap_or_default()
         .into_iter()
         .collect();
-    let project = crate::commands::session_has_project(state.inner(), session_id).then_some(root);
+    let project = crate::commands::thread_has_project(state.inner(), thread_id).then_some(root);
     match context::load_skill_body(project, &touched, name) {
         Some(body) => Ok(body),
         None => {

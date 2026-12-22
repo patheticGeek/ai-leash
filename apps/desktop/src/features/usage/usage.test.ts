@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { QuotaSnapshot, SpendRow } from "@/lib/generated/chatEvents";
+import type { QuotaSnapshot, SpendRow } from "@/lib/generated/threadEvents";
 import {
   formatMeterFigure,
   formatResetShort,
   formatWindow,
   meterPercent,
   meterTone,
+  navPanelAgentIds,
   primaryMeters,
-  sidebarAgentIds,
-  toggleSidebarAgent,
+  toggleNavPanelAgent,
 } from "./quota";
 import {
   filterSpend,
@@ -168,7 +168,7 @@ describe("quota", () => {
   });
 });
 
-describe("the sidebar's agents", () => {
+describe("the nav panel's agents", () => {
   const snapshot = (agentId: string): QuotaSnapshot => ({
     agentId,
     agentLabel: agentId,
@@ -178,31 +178,31 @@ describe("the sidebar's agents", () => {
   const snapshots = ["claude", "copilot", "gemini"].map(snapshot);
 
   it("are the first two with a snapshot until chosen", () => {
-    expect(sidebarAgentIds(snapshots, null)).toEqual(["claude", "copilot"]);
-    expect(sidebarAgentIds([snapshot("gemini")], null)).toEqual(["gemini"]);
+    expect(navPanelAgentIds(snapshots, null)).toEqual(["claude", "copilot"]);
+    expect(navPanelAgentIds([snapshot("gemini")], null)).toEqual(["gemini"]);
   });
 
   it("are the chosen ones, in Limits' order, ignoring agents without a snapshot", () => {
-    expect(sidebarAgentIds(snapshots, ["gemini", "gone", "claude"])).toEqual([
+    expect(navPanelAgentIds(snapshots, ["gemini", "gone", "claude"])).toEqual([
       "claude",
       "gemini",
     ]);
-    expect(sidebarAgentIds(snapshots, [])).toEqual([]);
+    expect(navPanelAgentIds(snapshots, [])).toEqual([]);
   });
 
   it("are never more than two", () => {
-    expect(toggleSidebarAgent(["claude", "copilot"], "gemini", true)).toEqual([
+    expect(toggleNavPanelAgent(["claude", "copilot"], "gemini", true)).toEqual([
       "claude",
       "copilot",
     ]);
-    expect(toggleSidebarAgent(["claude"], "gemini", true)).toEqual([
+    expect(toggleNavPanelAgent(["claude"], "gemini", true)).toEqual([
       "claude",
       "gemini",
     ]);
-    expect(toggleSidebarAgent(["claude", "copilot"], "claude", false)).toEqual([
-      "copilot",
-    ]);
-    expect(toggleSidebarAgent(["claude"], "claude", true)).toEqual(["claude"]);
+    expect(toggleNavPanelAgent(["claude", "copilot"], "claude", false)).toEqual(
+      ["copilot"],
+    );
+    expect(toggleNavPanelAgent(["claude"], "claude", true)).toEqual(["claude"]);
   });
 });
 

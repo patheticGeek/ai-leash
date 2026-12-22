@@ -12,7 +12,7 @@ use rusqlite::{params, OptionalExtension};
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS terminals (
         id TEXT PRIMARY KEY,
-        session_id TEXT,
+        thread_id TEXT,
         title TEXT,
         scrollback BLOB NOT NULL DEFAULT x'',
         created_at INTEGER NOT NULL,
@@ -49,16 +49,16 @@ pub fn load_terminal(db: &Db, id: &str) -> Option<SavedTerminal> {
 }
 
 /// A shell has started in this tab: creates its row, or marks an existing
-/// one live again under the conversation it's in now. The saved output and
+/// one live again under the thread it's in now. The saved output and
 /// title are left as they were.
-pub fn start_terminal(db: &Db, id: &str, session_id: Option<&str>) {
+pub fn start_terminal(db: &Db, id: &str, thread_id: Option<&str>) {
     let conn = db.0.lock().unwrap();
     let ts = now();
     let _ = conn.execute(
-        "INSERT INTO terminals (id, session_id, created_at, updated_at)
+        "INSERT INTO terminals (id, thread_id, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?3)
-         ON CONFLICT(id) DO UPDATE SET session_id = ?2, updated_at = ?3, ended_at = NULL",
-        params![id, session_id, ts],
+         ON CONFLICT(id) DO UPDATE SET thread_id = ?2, updated_at = ?3, ended_at = NULL",
+        params![id, thread_id, ts],
     );
 }
 
@@ -116,11 +116,11 @@ pub fn prune_terminals(db: &Db, keep: &[String], live: &[String]) {
     }
 }
 
-/// A conversation was deleted: its terminals go with it.
-pub(super) fn delete_conversation_terminals(conn: &rusqlite::Connection, session_id: &str) {
+/// A thread was deleted: its terminals go with it.
+pub(super) fn delete_thread_terminals(conn: &rusqlite::Connection, thread_id: &str) {
     let _ = conn.execute(
-        "DELETE FROM terminals WHERE session_id = ?1",
-        params![session_id],
+        "DELETE FROM terminals WHERE thread_id = ?1",
+        params![thread_id],
     );
 }
 

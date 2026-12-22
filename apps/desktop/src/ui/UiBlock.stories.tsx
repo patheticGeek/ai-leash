@@ -77,7 +77,7 @@ const comparison = [
           "Re-run the flaky benchmark",
           {
             title: "Pick a default",
-            description: "Used for new chats",
+            description: "Used for new threads",
             badge: "Needs you",
           },
         ],

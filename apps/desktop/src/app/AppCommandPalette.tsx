@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
-import { conversationLabel, useConversations } from "../data/conversations";
+import { threadLabel, useThreads } from "../data/threads";
 import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { fuzzyFilter } from "../lib/fuzzyMatch";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
@@ -35,12 +35,12 @@ const styles = stylex.create({
 });
 
 interface PaletteData {
-  group: "Chats" | "Projects" | "Commands";
+  group: "Threads" | "Projects" | "Commands";
   // A lucide icon, or a registry name for a command whose button uses one.
   icon: IconType | IconName;
-  // The project, on a chat row.
+  // The project, on a thread row.
   hint?: string;
-  // A task chat's `#number`, for search.
+  // A task thread's `#number`, for search.
   taskNumber?: number;
   // A command's shortcut, as the registry spells it (`kbdKeys` draws it).
   keys?: string;
@@ -51,7 +51,7 @@ type PaletteItem = SearchableItem<PaletteData>;
 
 export interface PaletteCommands {
   newThread: () => void;
-  toggleSidebar: () => void;
+  toggleNavPanel: () => void;
   toggleSidePanel: () => void;
   settings: () => void;
   openTool: (kind: PanelTabKind) => void;
@@ -62,9 +62,9 @@ const basename = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 // The groups, in the order they show.
-const GROUPS: PaletteData["group"][] = ["Projects", "Chats", "Commands"];
+const GROUPS: PaletteData["group"][] = ["Projects", "Threads", "Commands"];
 
-// The Ctrl+K palette: jump to a project board or any open chat, or run a
+// The Ctrl+K palette: jump to a project board or any open thread, or run a
 // command. Astryx's `CommandPalette` owns the arrow keys, Enter and Escape;
 // this builds its list, grouped by `auxiliaryData.group`, and filters it
 // itself (`fuzzyFilter`: fzf's ranking, case- and separator-blind, every
@@ -72,49 +72,49 @@ const GROUPS: PaletteData["group"][] = ["Projects", "Chats", "Commands"];
 // within a group).
 export default function AppCommandPalette({
   commands,
-  isSidebarCollapsed,
+  isNavPanelCollapsed,
 }: {
   commands: PaletteCommands;
-  /** Picks the sidebar command's chevron, like its collapse button's. */
-  isSidebarCollapsed: boolean;
+  /** Picks the nav panel command's chevron, like its collapse button's. */
+  isNavPanelCollapsed: boolean;
 }) {
   const isOpen = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const recentProjects = useAppStore((s) => s.recentProjects);
-  const openConversation = useAppStore((s) => s.openConversation);
+  const openThread = useAppStore((s) => s.openThread);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
-  const conversations = useConversations();
+  const allThreads = useThreads();
   const boardSummaries = useBoardSummaries();
-  const hasSession = useAppStore((s) => s.activeSessionId !== null);
+  const hasThread = useAppStore((s) => s.activeThreadId !== null);
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
 
   const items = useMemo(() => {
     const projectName = (root: string) =>
       recentProjects.find((p) => p.path === root)?.name ?? basename(root);
 
-    // Open chats, most recent first — the sidebar's list without its
+    // Open threads, most recent first — the nav panel's list without its
     // board rows and Done group.
-    const chats: PaletteItem[] = conversations
+    const threads: PaletteItem[] = allThreads
       .filter((c) => c.role !== "project" && !c.done)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((c) => ({
-        id: `chat:${c.id}`,
-        label: conversationLabel(c),
+        id: `thread:${c.id}`,
+        label: threadLabel(c),
         auxiliaryData: {
-          group: "Chats",
+          group: "Threads",
           icon: MessagesSquare,
           hint: c.projectRoot ? projectName(c.projectRoot) : "No project",
           taskNumber: c.taskNumber ?? undefined,
-          run: () => void openConversation(c.id),
+          run: () => void openThread(c.id),
         },
       }));
 
-    // A board only for a project in use — an open chat, a board (tasks on
-    // it) or its board chat. Most recent activity (any conversation in it)
+    // A board only for a project in use — an open thread, a board (tasks on
+    // it) or its board thread. Most recent activity (any thread in it)
     // first.
     const lastActivity = new Map<string, number>();
     const inUse = new Set<string>(boardSummaries.map((b) => b.projectRoot));
-    for (const c of conversations) {
+    for (const c of allThreads) {
       if (c.projectRoot === null) continue;
       lastActivity.set(
         c.projectRoot,
@@ -122,8 +122,8 @@ export default function AppCommandPalette({
       );
       if (c.role === "project" || !c.done) inUse.add(c.projectRoot);
     }
-    // Known projects, then any a conversation still points at that was
-    // forgotten from the list (as the sidebar does).
+    // Known projects, then any a thread still points at that was
+    // forgotten from the list (as the nav panel does).
     const roots = [
       ...recentProjects.map((p) => p.path),
       ...[...inUse].filter(
@@ -135,7 +135,7 @@ export default function AppCommandPalette({
       .sort((a, b) => (lastActivity.get(b) ?? 0) - (lastActivity.get(a) ?? 0))
       .map((root) => ({
         id: `board:${root}`,
-        label: `${projectName(root)} Overview`,
+        label: `${projectName(root)} Board`,
         auxiliaryData: {
           group: "Projects",
           icon: SquareKanban,
@@ -156,12 +156,12 @@ export default function AppCommandPalette({
     const cmds: PaletteItem[] = [
       command("newThread", SquarePen, commands.newThread),
       command("focusComposer", MessageSquareText, commands.focusComposer),
-      // The sidebar's collapse chevron: left while open, right once
+      // The nav panel's collapse chevron: left while open, right once
       // collapsed (mirroring the side panel's below).
       command(
-        "toggleSidebar",
-        isSidebarCollapsed ? "chevronRight" : "chevronLeft",
-        commands.toggleSidebar,
+        "toggleNavPanel",
+        isNavPanelCollapsed ? "chevronRight" : "chevronLeft",
+        commands.toggleNavPanel,
       ),
       // The panel toggle's own chevron (`CentreBandEnd`): it points at the
       // edge the panel folds into while open, back out once closed.
@@ -172,23 +172,23 @@ export default function AppCommandPalette({
       ),
       ...PANEL_TOOL_SHORTCUTS.filter(
         // A still-unsent new thread has nothing to ask a side question about.
-        ([, kind]) => kind !== "sidechat" || hasSession,
+        ([, kind]) => kind !== "sidethread" || hasThread,
       ).map(([id, kind]) =>
         command(id, TAB_KINDS[kind].icon, () => commands.openTool(kind)),
       ),
       command("settings", SettingsIcon, commands.settings),
     ];
 
-    return [...boards, ...chats, ...cmds];
+    return [...boards, ...threads, ...cmds];
   }, [
-    conversations,
+    allThreads,
     boardSummaries,
     recentProjects,
-    hasSession,
+    hasThread,
     sidePanelOpen,
-    isSidebarCollapsed,
+    isNavPanelCollapsed,
     commands,
-    openConversation,
+    openThread,
     openProjectBoard,
   ]);
 
@@ -228,7 +228,7 @@ export default function AppCommandPalette({
         items.find((i) => i.id === id)?.auxiliaryData?.run();
       }}
       input={
-        <CommandPaletteInput placeholder="Jump to a chat, board or command…" />
+        <CommandPaletteInput placeholder="Jump to a thread, board or command…" />
       }
       emptySearchText="No matches."
       renderItem={(item) => {

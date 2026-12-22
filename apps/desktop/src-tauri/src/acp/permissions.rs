@@ -48,7 +48,7 @@ impl Ask {
 
     /// A plan-mode proposal: an agent asking to leave plan mode (a
     /// `switch_mode` tool call) with the plan as its text. Answered from the
-    /// chat's Plan tab; a rejection goes back as the agent's reject option,
+    /// thread's Plan tab; a rejection goes back as the agent's reject option,
     /// so it can revise the plan, with the user's feedback.
     fn plan(title: String, plan: String) -> Self {
         Self {
@@ -70,22 +70,22 @@ impl Ask {
 }
 
 /// Shows `ask` and waits for the user's answer.
-async fn prompt(app: &AppHandle, session_id: &str, ask: Ask) -> PermissionAnswer {
+async fn prompt(app: &AppHandle, thread_id: &str, ask: Ask) -> PermissionAnswer {
     let state = app.state::<AppState>();
     tools::request_permission_with_reason(
-        app, &state, session_id, ask.kind, ask.title, ask.detail, ask.reason,
+        app, &state, thread_id, ask.kind, ask.title, ask.detail, ask.reason,
     )
     .await
 }
 
 pub(super) async fn bridge_acp_permission(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     request: &RequestPermissionRequest,
 ) -> RequestPermissionOutcome {
     let ask = ask_v1(request);
     let kind = ask.kind;
-    let answer = prompt(app, session_id, ask).await;
+    let answer = prompt(app, thread_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
         .options
         .iter()
@@ -159,12 +159,12 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
 /// cancel, which the outcome alone doesn't tell apart from one.
 pub(super) async fn bridge_acp_permission_v2(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     request: &v2::RequestPermissionRequest,
 ) -> (v2::RequestPermissionOutcome, bool) {
     let ask = ask_v2(request);
     let kind = ask.kind;
-    let answer = prompt(app, session_id, ask).await;
+    let answer = prompt(app, thread_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
         .options
         .iter()

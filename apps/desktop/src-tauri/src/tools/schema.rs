@@ -1,8 +1,8 @@
-use crate::chat_context::ChatContext;
 use crate::context;
+use crate::thread_context::ThreadContext;
 use crate::tools::{
-    action_tools, attach_project, board_tools, chat_info, guides, main_chat, memory_tools,
-    open_file, sub_agent_tools, terminal_tools,
+    action_tools, attach_project, board_tools, guides, main_thread, memory_tools, open_file,
+    sub_agent_tools, terminal_tools, thread_info,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 pub fn tool_definitions(
     root: Option<&Path>,
     touched_dirs: &[PathBuf],
-    chat: &ChatContext,
+    thread: &ThreadContext,
 ) -> Value {
     let mut tools = json!([
         {
@@ -93,11 +93,11 @@ pub fn tool_definitions(
             "type": "function",
             "function": {
                 "name": "update_memory",
-                "description": "Add to or update your persistent memory notes, which are shown back to you under \"# Project memory\" / \"# Global memory\" in the system prompt at the start of every future session. Use this for durable facts worth remembering across conversations (user preferences, project conventions, ongoing context) — not scratch state for the current task. Call it on your own as soon as the user states a lasting preference or corrects you in a way that should apply next time; don't wait to be asked. Pass the complete new contents for the given scope, not just an addition: this replaces the whole file, and you can see its current contents (if any) already in your system prompt.",
+                "description": "Add to or update your persistent memory, which is shown back to you under \"# Project memory\" / \"# Global memory\" in the system prompt at the start of every future thread. Use this for durable facts worth remembering across threads (user preferences, project conventions, ongoing context) — not scratch state for the current task. Call it on your own as soon as the user states a lasting preference or corrects you in a way that should apply next time; don't wait to be asked. Pass the complete new contents for the given scope, not just an addition: this replaces the whole file, and you can see its current contents (if any) already in your system prompt.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "scope": { "type": "string", "enum": ["project", "global"], "description": "\"project\" for notes specific to this project only, \"global\" for notes that should apply across all projects" },
+                        "scope": { "type": "string", "enum": ["project", "global"], "description": "\"project\" for memory specific to this project only, \"global\" for memory that should apply across all projects" },
                         "content": { "type": "string", "description": "The complete new markdown contents of the memory file for this scope" }
                     },
                     "required": ["scope", "content"]
@@ -107,19 +107,19 @@ pub fn tool_definitions(
     ]);
 
     // Always offered: the built-in guides the system prompt points at, and
-    // this chat's live facts.
+    // this thread's live facts.
     if let Value::Array(arr) = &mut tools {
         for definition in terminal_tools::terminal_defs() {
             arr.push(json!({ "type": "function", "function": definition }));
         }
         arr.push(json!({ "type": "function", "function": guides::read_guide_def() }));
-        arr.push(json!({ "type": "function", "function": chat_info::chat_info_def() }));
+        arr.push(json!({ "type": "function", "function": thread_info::thread_info_def() }));
         arr.push(json!({ "type": "function", "function": open_file::open_file_def() }));
     }
 
-    // A projectless chat's root is the home directory: global skills only.
-    let project = root.filter(|_| chat.has_project());
-    let has_skills = (root.is_some() || !chat.has_project())
+    // A projectless thread's root is the home directory: global skills only.
+    let project = root.filter(|_| thread.has_project());
+    let has_skills = (root.is_some() || !thread.has_project())
         && !context::list_skills(project, touched_dirs).is_empty();
     if has_skills {
         if let Value::Array(arr) = &mut tools {
@@ -127,7 +127,7 @@ pub fn tool_definitions(
         }
     }
 
-    if chat.allows_sub_agents() {
+    if thread.allows_sub_agents() {
         if let Value::Array(arr) = &mut tools {
             for definition in [
                 sub_agent_tools::spawn_sub_agent_def(),
@@ -141,12 +141,12 @@ pub fn tool_definitions(
         }
     }
 
-    // A side chat's way into its main chat — only side chats have one.
-    if chat.is_side_chat() {
+    // A side thread's way into its main thread — only side threads have one.
+    if thread.is_side_thread() {
         if let Value::Array(arr) = &mut tools {
             for definition in [
-                main_chat::read_main_chat_def(),
-                main_chat::read_main_chat_turn_def(),
+                main_thread::read_main_thread_def(),
+                main_thread::read_main_thread_turn_def(),
             ] {
                 arr.push(json!({ "type": "function", "function": definition }));
             }
@@ -157,19 +157,19 @@ pub fn tool_definitions(
     // so the agent knows this capability exists at all and can offer to set
     // one up via create_action — list_actions itself says "No actions
     // defined for this project" when there are none.
-    // A projectless chat has neither, but can be attached to a project.
+    // A projectless thread has neither, but can be attached to a project.
     if let Value::Array(arr) = &mut tools {
-        if chat.has_project() {
+        if thread.has_project() {
             for definition in action_tools::action_defs() {
                 arr.push(json!({ "type": "function", "function": definition }));
             }
         }
         // The project's board — always on, same reasoning as Actions, but
-        // only the tools this kind of chat may use.
-        for definition in board_tools::board_defs_for(chat) {
+        // only the tools this kind of thread may use.
+        for definition in board_tools::board_defs_for(thread) {
             arr.push(json!({ "type": "function", "function": definition }));
         }
-        if chat.can_attach_to_project() {
+        if thread.can_attach_to_project() {
             arr.push(
                 json!({ "type": "function", "function": attach_project::attach_to_project_def() }),
             );
@@ -182,20 +182,20 @@ pub fn tool_definitions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat_context::{AgentBackend, ChatKind};
+    use crate::thread_context::{BackendKind, ThreadKind};
 
-    fn ctx(kind: ChatKind) -> ChatContext {
-        ChatContext {
+    fn ctx(kind: ThreadKind) -> ThreadContext {
+        ThreadContext {
             kind,
-            backend: AgentBackend::Native,
+            backend: BackendKind::Native,
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             in_worktree: false,
         }
     }
 
-    fn names_for(chat: &ChatContext) -> Vec<String> {
-        tool_definitions(None, &[], chat)
+    fn names_for(thread: &ThreadContext) -> Vec<String> {
+        tool_definitions(None, &[], thread)
             .as_array()
             .unwrap()
             .iter()
@@ -203,9 +203,9 @@ mod tests {
             .collect()
     }
 
-    fn names(kind: ChatKind) -> Vec<String> {
-        let chat = ctx(kind);
-        tool_definitions(None, &[], &chat)
+    fn names(kind: ThreadKind) -> Vec<String> {
+        let thread = ctx(kind);
+        tool_definitions(None, &[], &thread)
             .as_array()
             .unwrap()
             .iter()
@@ -213,7 +213,7 @@ mod tests {
             .collect()
     }
 
-    fn board(kind: ChatKind) -> Vec<String> {
+    fn board(kind: ThreadKind) -> Vec<String> {
         names(kind)
             .into_iter()
             .filter(|n| board_tools::BOARD_TOOLS.contains(&n.as_str()))
@@ -221,36 +221,36 @@ mod tests {
     }
 
     #[test]
-    fn board_tools_offered_per_chat_kind() {
-        let task = ChatKind::Task {
+    fn board_tools_offered_per_thread_kind() {
+        let task = ThreadKind::Task {
             number: 1,
             title: "t".into(),
             started_by_project: false,
         };
-        let sub = ChatKind::SubAgent { parent: "p".into() };
-        for kind in [ChatKind::Project, ChatKind::Plain, task, sub.clone()] {
+        let sub = ThreadKind::SubAgent { owner: "p".into() };
+        for kind in [ThreadKind::Project, ThreadKind::Plain, task, sub.clone()] {
             assert_eq!(
                 board(kind.clone()),
                 board_tools::board_tools_for(&ctx(kind.clone())),
                 "{kind:?}"
             );
         }
-        assert!(board(ChatKind::Project).contains(&"start_task".to_string()));
-        assert!(!board(ChatKind::Plain).contains(&"start_task".to_string()));
+        assert!(board(ThreadKind::Project).contains(&"start_task".to_string()));
+        assert!(!board(ThreadKind::Plain).contains(&"start_task".to_string()));
         assert_eq!(board(sub.clone()), ["list_tasks", "read_task"]);
         assert!(!names(sub).contains(&"spawn_sub_agent".to_string()));
-        assert!(names(ChatKind::Plain).contains(&"spawn_sub_agent".to_string()));
+        assert!(names(ThreadKind::Plain).contains(&"spawn_sub_agent".to_string()));
     }
 
     #[test]
-    fn only_side_chats_read_a_main_chat() {
-        let side = ChatKind::Side {
+    fn only_side_threads_read_a_main_thread() {
+        let side = ThreadKind::Side {
             main: "m".into(),
-            main_label: "a chat".into(),
+            main_label: "a thread".into(),
         };
-        let has = |kind: ChatKind| names(kind).contains(&"read_main_chat".to_string());
+        let has = |kind: ThreadKind| names(kind).contains(&"read_main_thread".to_string());
         assert!(has(side.clone()));
-        assert!(names(side.clone()).contains(&"read_main_chat_turn".to_string()));
+        assert!(names(side.clone()).contains(&"read_main_thread_turn".to_string()));
         assert!(!names(side.clone()).contains(&"spawn_sub_agent".to_string()));
         assert_eq!(
             board(side),
@@ -258,43 +258,43 @@ mod tests {
                 "list_tasks",
                 "read_task",
                 "send_message",
-                "list_chats",
-                "read_chat"
+                "list_threads",
+                "read_thread"
             ]
         );
         for kind in [
-            ChatKind::Project,
-            ChatKind::Plain,
-            ChatKind::SubAgent { parent: "p".into() },
+            ThreadKind::Project,
+            ThreadKind::Plain,
+            ThreadKind::SubAgent { owner: "p".into() },
         ] {
             assert!(!has(kind.clone()), "{kind:?}");
         }
     }
 
     #[test]
-    fn chat_info_offered_to_every_kind() {
-        let task = ChatKind::Task {
+    fn thread_info_offered_to_every_kind() {
+        let task = ThreadKind::Task {
             number: 1,
             title: "t".into(),
             started_by_project: false,
         };
-        let sub = ChatKind::SubAgent { parent: "p".into() };
-        for kind in [ChatKind::Project, ChatKind::Plain, task, sub] {
+        let sub = ThreadKind::SubAgent { owner: "p".into() };
+        for kind in [ThreadKind::Project, ThreadKind::Plain, task, sub] {
             assert!(
-                names(kind.clone()).contains(&"chat_info".to_string()),
+                names(kind.clone()).contains(&"thread_info".to_string()),
                 "{kind:?}"
             );
         }
     }
 
     #[test]
-    fn a_projectless_chat_can_attach_but_has_no_actions_or_board() {
-        let loose = |kind: ChatKind| ChatContext {
+    fn a_projectless_thread_can_attach_but_has_no_actions_or_board() {
+        let loose = |kind: ThreadKind| ThreadContext {
             project_name: String::new(),
             project_root: String::new(),
             ..ctx(kind)
         };
-        let names = names_for(&loose(ChatKind::Projectless));
+        let names = names_for(&loose(ThreadKind::Projectless));
         assert!(
             names.contains(&"attach_to_project".to_string()),
             "{names:?}"
@@ -307,12 +307,12 @@ mod tests {
                 "{missing}: {names:?}"
             );
         }
-        let sub = names_for(&loose(ChatKind::SubAgent { parent: "p".into() }));
+        let sub = names_for(&loose(ThreadKind::SubAgent { owner: "p".into() }));
         assert!(!sub.contains(&"attach_to_project".to_string()), "{sub:?}");
         assert!(!sub.contains(&"list_tasks".to_string()), "{sub:?}");
-        for kind in [ChatKind::Plain, ChatKind::Project] {
+        for kind in [ThreadKind::Plain, ThreadKind::Project] {
             assert!(!names_for(&ctx(kind)).contains(&"attach_to_project".to_string()));
         }
-        assert!(names_for(&ctx(ChatKind::Plain)).contains(&"run_action".to_string()));
+        assert!(names_for(&ctx(ThreadKind::Plain)).contains(&"run_action".to_string()));
     }
 }

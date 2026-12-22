@@ -1,7 +1,7 @@
 use super::{truncate, ToolCall, ToolCallFunction};
-use crate::chat;
 use crate::commands;
 use crate::state::AppState;
+use crate::thread;
 use serde_json::json;
 use std::path::Path;
 use std::time::Duration;
@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 /// Runs `command` to completion through `sh -c` in `cwd`, killed after
 /// `timeout` — the foreground half of the `shell` tool
-/// (`terminal_tools.rs`) and the `!command` chat escape. Its stdin is
+/// (`terminal_tools.rs`) and the `!command` thread escape. Its stdin is
 /// closed, so a command waiting for input fails instead of hanging.
 pub(super) async fn run_shell(
     command: &str,
@@ -49,23 +49,23 @@ pub(super) async fn run_shell(
     Ok(truncate(combined))
 }
 
-/// The `!command` chat-input escape (see `ChatPanel.tsx`'s `send()`) — runs
+/// The `!command` composer escape (see `ThreadView.tsx`'s `send()`) — runs
 /// `command` the same way the agent's own `shell` tool would, but skips
 /// `request_permission` entirely: the user just typed it into their own
-/// chat box, which *is* the approval, the same way a real shell doesn't ask
+/// composer, which *is* the approval, the same way a real shell doesn't ask
 /// "are you sure?" before running what you typed. Recorded as a real
 /// assistant-tool_call/tool message pair (not a bare injected message) so
 /// it renders and persists exactly like an agent-issued `shell` call — see
-/// `chat::record_sub_agent_result`, which uses the same
+/// `thread::record_sub_agent_result`, which uses the same
 /// pattern for the same reason.
 #[tauri::command]
 pub async fn run_shell_command(
     app: AppHandle,
     state: State<'_, AppState>,
-    session_id: String,
+    thread_id: String,
     command: String,
 ) -> Result<String, String> {
-    let root = commands::get_session_root(state.inner(), &session_id)?;
+    let root = commands::get_thread_cwd(state.inner(), &thread_id)?;
     let result = run_shell(
         &command,
         &root,
@@ -77,10 +77,10 @@ pub async fn run_shell_command(
     let call_id = Uuid::new_v4().to_string();
     let arguments = json!({ "command": command });
 
-    chat::push_message(
+    thread::push_message(
         &state,
-        &session_id,
-        chat::ChatMessage {
+        &thread_id,
+        thread::ChatMessage {
             role: "assistant".into(),
             content: String::new(),
             tool_calls: Some(vec![ToolCall {
@@ -95,14 +95,14 @@ pub async fn run_shell_command(
         },
     );
     let _ = app.emit(
-        &format!("chat://{session_id}/tool_call"),
-        crate::chat::events::ToolCallEvent::native(&call_id, "shell", arguments),
+        &format!("thread://{thread_id}/tool_call"),
+        crate::thread::events::ToolCallEvent::native(&call_id, "shell", arguments),
     );
 
-    chat::push_message(
+    thread::push_message(
         &state,
-        &session_id,
-        chat::ChatMessage {
+        &thread_id,
+        thread::ChatMessage {
             role: "tool".into(),
             content: result.clone(),
             tool_calls: None,
@@ -110,11 +110,11 @@ pub async fn run_shell_command(
         },
     );
     let _ = app.emit(
-        &format!("chat://{session_id}/tool_result"),
-        crate::chat::events::ToolResultEvent::new(&call_id, result.clone()),
+        &format!("thread://{thread_id}/tool_result"),
+        crate::thread::events::ToolResultEvent::new(&call_id, result.clone()),
     );
     // No turn ran, so no turn end sends what was queued behind it.
-    chat::queue::drain(&app, &session_id);
+    thread::queue::drain(&app, &thread_id);
 
     Ok(result)
 }

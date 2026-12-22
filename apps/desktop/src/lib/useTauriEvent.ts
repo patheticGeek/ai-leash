@@ -42,11 +42,11 @@ function subscribe<T>(eventName: string, handler: Handler<T>): () => void {
 
 // Shares one real Tauri `listen()` call across every component subscribed to
 // the same `eventName`, fanning each event out to all of their handlers.
-// Used by `useCurrentGitBranch` (one listener instead of one per sidebar row
+// Used by `useCurrentGitBranch` (one listener instead of one per nav panel row
 // and per open `CheckoutBar`) and `FileTree` (one listener instead of one
 // per expanded tree node). Callers still get a fresh closure every render
 // (handler is read via a ref), so no dependency array footguns. A null
-// `eventName` listens to nothing (e.g. a per-session event with no session).
+// `eventName` listens to nothing (e.g. a per-thread event with no thread).
 export function useTauriEvent<T>(
   eventName: string | null,
   handler: Handler<T>,

@@ -2,7 +2,7 @@
 //! it can be tested against update sequences in the agents' own shapes.
 //! `TurnMapper` turns each update, v1 (`map_with`) or v2 (`map_v2`, in
 //! `v2.rs`), into the same `Effect`s; `events.rs` applies them (DB rows and
-//! the frontend's `chat::events` payloads). Protocol rules only:
+//! the frontend's `thread::events` payloads). Protocol rules only:
 //!
 //! - **Message boundaries follow `messageId`.** A chunk whose `messageId`
 //!   differs from the open run's starts a new message ("A change in
@@ -28,7 +28,7 @@
 //! What a v1 agent needs beyond the protocol is in `v1_workarounds.rs`, the
 //! one place that knows how particular agents behave.
 
-use crate::chat::events::{
+use crate::thread::events::{
     CompactionEvent, Plan, PlanEvent, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
 };
 use agent_client_protocol::schema::MaybeUndefined;
@@ -512,7 +512,7 @@ fn is_terminal(status: Option<ToolCallStatus>) -> bool {
 
 /// The text shown as a finished call's result: its `content`, or failing
 /// that its `rawOutput`, marked `Error:` when the call failed (what the
-/// chat's tool rows read as a failure). A failed call reads `rawOutput`
+/// thread's tool rows read as a failure). A failed call reads `rawOutput`
 /// first: its `content` can still be the change it set out to make (a
 /// create's diff), while the reason it failed is in `rawOutput`.
 fn tool_result(

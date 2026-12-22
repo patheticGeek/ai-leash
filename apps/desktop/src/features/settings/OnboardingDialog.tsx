@@ -24,14 +24,14 @@ import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import { useAppStore } from "@/store";
 import SplitColumns from "./SplitColumns";
 import AgentsSettingsTab from "./tabs/AgentsSettingsTab";
-import { ChatBehaviourCards } from "./tabs/ChatSettingsTab";
-import { ChatDefaultsCards } from "./tabs/DefaultAgentCard";
+import { ThreadDefaultsCards } from "./tabs/DefaultAgentCard";
+import { ThreadBehaviourCards } from "./tabs/ThreadSettingsTab";
 
 const STEPS = [
   { label: "Agents", subtitle: "Choose the agents you want to work with." },
   {
-    label: "Chat",
-    subtitle: "Set how chats behave. You can change these in Settings later.",
+    label: "Thread",
+    subtitle: "Set how threads behave. You can change these in Settings later.",
   },
   { label: "Welcome", subtitle: "A few things worth knowing." },
 ];
@@ -40,12 +40,12 @@ const FEATURES: { icon: IconType; title: string; text: string }[] = [
   {
     icon: Bot,
     title: "Every agent in one place",
-    text: "Claude Code, Copilot, Gemini, Ollama or any OpenAI-compatible API: pick one per chat and switch mid-project.",
+    text: "Claude Code, Copilot, Gemini, Ollama or any OpenAI-compatible API: pick one per thread and switch mid-project.",
   },
   {
     icon: SquareKanban,
-    title: "A board where each task is its own chat",
-    text: "Plan on a board; every task gets its own agent chat in its own git worktree, so work never collides.",
+    title: "A board where each task is its own thread",
+    text: "Plan on a board; every task gets its own agent thread in its own git worktree, so work never collides.",
   },
   {
     icon: Network,
@@ -54,19 +54,19 @@ const FEATURES: { icon: IconType; title: string; text: string }[] = [
   },
   {
     icon: Workflow,
-    title: "Orchestrate from the project chat",
-    text: "The project chat plans work, starts tasks and talks to task chats in both directions, so you can steer many agents from one place.",
+    title: "Orchestrate from the project thread",
+    text: "The project thread plans work, starts tasks and talks to task threads in both directions, so you can steer many agents from one place.",
   },
   {
     icon: MessageSquarePlus,
-    title: "Side chats for quick questions",
-    text: "Ask something about what an agent is doing without derailing it: a throwaway chat beside the main one.",
+    title: "Side threads for quick questions",
+    text: "Ask something about what an agent is doing without derailing it: a throwaway thread beside the main one.",
   },
 ];
 
 // First launch: only the built-in agents are listed, so this walks through
 // setting up agents (detected CLIs as one-click presets, or a custom agent
-// or provider), the per-chat preferences, and a short welcome. It can't be
+// or provider), the per-thread preferences, and a short welcome. It can't be
 // dismissed; the last step's button finishes it. Shown only when
 // `onboardingDone` is unset and no agent can run at launch (a built-in one
 // whose CLI is installed counts).
@@ -83,11 +83,13 @@ export default function OnboardingDialog() {
   // first step also needs an agent (or provider) added to move on.
   const [formOpen, setFormOpen] = useState(false);
   const last = step === STEPS.length - 1;
-  const startNewChat = useAppStore((s) => s.startNewChat);
+  const startNewProjectlessThread = useAppStore(
+    (s) => s.startNewProjectlessThread,
+  );
   // Lands on a new thread with no project picked, with the agent just added.
   const finish = () => {
     setPreferences({ onboardingDone: true });
-    void startNewChat();
+    void startNewProjectlessThread();
   };
 
   return (
@@ -138,12 +140,12 @@ export default function OnboardingDialog() {
                 <SplitColumns
                   start={
                     <VStack gap={5}>
-                      <ChatDefaultsCards />
+                      <ThreadDefaultsCards />
                     </VStack>
                   }
                   end={
                     <VStack gap={5}>
-                      <ChatBehaviourCards />
+                      <ThreadBehaviourCards />
                     </VStack>
                   }
                 />

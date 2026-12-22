@@ -1,10 +1,10 @@
-//! The `Backend` trait: whoever answers a conversation — a native provider
-//! driven by our own agent loop (`NativeBackend`) or an external ACP agent
+//! The `Backend` trait: whoever answers a thread — the native agent (a provider
+//! driven by our own agent loop, `NativeBackend`) or an external ACP agent
 //! that runs its own (`crate::acp::AcpBackend`). Sending a message, running a
 //! sub-agent's task and handing a finished sub-agent's result back all go
-//! through it, so `chat/`, `tools/` and `mcp_bridge` never branch on which
-//! kind they're talking to. The frontend counterpart is `ChatBackend`
-//! (`src/features/chat/chatBackend.ts`).
+//! through it, so `thread/`, `tools/` and `mcp_bridge` never branch on which
+//! kind they're talking to. The frontend counterpart is `ThreadBackend`
+//! (`src/features/thread/threadBackend.ts`).
 //!
 //! Methods return boxed futures rather than using `async fn`: the trait is
 //! used as `dyn Backend`, and `async fn` in traits isn't object-safe. The
@@ -16,7 +16,7 @@ mod native;
 pub mod presets;
 pub mod registry;
 mod secrets;
-pub mod session;
+pub mod thread_commands;
 
 pub use native::NativeBackend;
 
@@ -56,7 +56,7 @@ pub struct Capabilities {
 pub trait Backend: Send + Sync {
     fn capabilities(&self) -> Capabilities;
 
-    /// The native provider and model this conversation's sub-agents run on
+    /// The native agent and model this thread's sub-agents run on
     /// when `spawn_sub_agent` names no ACP agent. For an ACP backend that's
     /// the one the frontend sent along with the agent (until the backend
     /// registry replaces it — PLAN.md, Phase 5 step 3).
@@ -67,20 +67,20 @@ pub trait Backend: Send + Sync {
     /// Nothing to do for a backend that keeps no connection.
     fn warm(&self, _app: &AppHandle, _session_id: &str) {}
 
-    /// Runs the user's `message` on `session_id`, with the files the user
+    /// Runs the user's `message` on `thread_id`, with the files the user
     /// attached to it (`crate::attachments`, stored on the message). Resolves
     /// once the turn has finished (native) or been handed to the agent
-    /// (ACP) — either way its output streams on `chat://{session_id}/...`.
+    /// (ACP) — either way its output streams on `thread://{thread_id}/...`.
     fn send<'a>(
         &'a self,
         app: &'a AppHandle,
-        session_id: &'a str,
+        thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
     ) -> BoxFuture<'a, Result<(), String>>;
 
-    /// Takes a turn on what's already been added to `session_id`'s history —
-    /// a message another agent's chat sent it (`board::messaging`), which
+    /// Takes a turn on what's already been added to `thread_id`'s history —
+    /// a message another agent's thread sent it (`board::messaging`), which
     /// that code persisted itself. Nobody typed it, so it's `autonomous`.
     /// `prompt` is that message as the agent should get it: an ACP agent
     /// keeps its own history, so it's sent there as a prompt; our own loop
@@ -88,17 +88,17 @@ pub trait Backend: Send + Sync {
     fn continue_turn<'a>(
         &'a self,
         app: &'a AppHandle,
-        session_id: &'a str,
+        thread_id: &'a str,
         prompt: String,
     ) -> BoxFuture<'a, Result<(), String>>;
 
-    /// Runs a sub-agent's one task under its own `sub_session_id` and
+    /// Runs a sub-agent's one task under its own `sub_thread_id` and
     /// resolves to its final text. `cancel_flag` is the sub-agent's Stop.
     fn run_task<'a>(
         &'a self,
         app: &'a AppHandle,
-        parent_session_id: &'a str,
-        sub_session_id: &'a str,
+        owner_thread_id: &'a str,
+        sub_thread_id: &'a str,
         prompt: &'a str,
         cancel_flag: &'a Arc<AtomicBool>,
     ) -> BoxFuture<'a, Result<String, String>>;
@@ -113,29 +113,29 @@ pub trait Backend: Send + Sync {
         Box::pin(async { Err("This agent can't retry a turn.".to_string()) })
     }
 
-    /// Summarizes `session_id`'s transcript and replaces it with the summary,
+    /// Summarizes `thread_id`'s transcript and replaces it with the summary,
     /// resolving to the summary. Only when `capabilities().compaction`.
     fn compact<'a>(
         &'a self,
         _app: &'a AppHandle,
         _session_id: &'a str,
     ) -> BoxFuture<'a, Result<String, String>> {
-        Box::pin(async { Err("This agent can't compact a conversation.".to_string()) })
+        Box::pin(async { Err("This agent can't compact a thread.".to_string()) })
     }
 
-    /// Something `session_id` started in the background has finished (a
-    /// sub-agent, a background terminal): records it in `session_id`'s
+    /// Something `thread_id` started in the background has finished (a
+    /// sub-agent, a background terminal): records it in `thread_id`'s
     /// transcript and lets this backend react to it with a new turn nobody
     /// typed.
     fn deliver_background_result<'a>(
         &'a self,
         app: &'a AppHandle,
-        session_id: &'a str,
+        thread_id: &'a str,
         result: BackgroundResult,
     ) -> BoxFuture<'a, ()>;
 }
 
-/// A finished piece of background work, as the chat that started it hears
+/// A finished piece of background work, as the thread that started it hears
 /// about it: a tool-call-shaped transcript entry (`tool`, `arguments`,
 /// `result`), and for an ACP agent a prompt of `header` then `result`.
 pub struct BackgroundResult {
@@ -145,38 +145,38 @@ pub struct BackgroundResult {
     pub result: String,
 }
 
-/// Stops whatever is running on `session_id` — the native loop's
+/// Stops whatever is running on `thread_id` — the native loop's
 /// cancellation flag and, if an ACP agent is attached, its in-flight
 /// prompt. Purely a signal: doesn't wait for the turn to notice; see
-/// `chat::cancel_and_await_idle` for that.
-pub fn cancel(state: &AppState, session_id: &str) {
-    if let Some(flag) = state.cancellations.lock().unwrap().get(session_id) {
+/// `thread::cancel_and_await_idle` for that.
+pub fn cancel(state: &AppState, thread_id: &str) {
+    if let Some(flag) = state.cancellations.lock().unwrap().get(thread_id) {
         flag.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    crate::acp::cancel(state, session_id);
+    crate::acp::cancel(state, thread_id);
 }
 
-/// Drops `session_id`'s live connection, if its backend keeps one (an ACP
+/// Drops `thread_id`'s live connection, if its backend keeps one (an ACP
 /// subprocess), without touching its history. The subprocess isn't killed
 /// outright — a turn could still be in flight — it winds down once idle,
 /// and the next message starts a fresh connection.
-pub fn disconnect(state: &AppState, session_id: &str) {
-    state.acp_sessions.lock().unwrap().remove(session_id);
+pub fn disconnect(state: &AppState, thread_id: &str) {
+    state.acp_sessions.lock().unwrap().remove(thread_id);
 }
 
-/// Forgets everything held in memory for `session_id` — its connection and
+/// Forgets everything held in memory for `thread_id` — its connection and
 /// the history/scoping state that isn't itself in SQLite, so a DB wipe
 /// alone doesn't reset it. `forget_permission_mode` is `false` for
 /// "/clear" (the id is reused and keeps its permission level) and `true`
-/// for a deleted conversation.
-pub fn close(state: &AppState, session_id: &str, forget_permission_mode: bool) {
-    disconnect(state, session_id);
-    state.chat_sessions.lock().unwrap().remove(session_id);
-    state.touched_dirs.lock().unwrap().remove(session_id);
-    crate::acp::rate_limit::cancel_timer(state, session_id);
+/// for a deleted thread.
+pub fn close(state: &AppState, thread_id: &str, forget_permission_mode: bool) {
+    disconnect(state, thread_id);
+    state.thread_messages.lock().unwrap().remove(thread_id);
+    state.touched_dirs.lock().unwrap().remove(thread_id);
+    crate::acp::rate_limit::cancel_timer(state, thread_id);
     // Cleared or deleted: its background terminals end with it.
-    crate::bg_terminals::kill_for_session(state, session_id, true);
+    crate::bg_terminals::kill_for_session(state, thread_id, true);
     if forget_permission_mode {
-        state.permission_levels.lock().unwrap().remove(session_id);
+        state.permission_levels.lock().unwrap().remove(thread_id);
     }
 }

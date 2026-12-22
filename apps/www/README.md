@@ -40,7 +40,7 @@ canonical URLs and share titles; the favicon is synced from the theme logo.
 
 The sync script also escapes raw `<`/`{` outside of code spans (Rust
 generics like `` Vec<PathBuf> `` and event-name templates like
-`` chat://{sessionId}/... `` are common throughout `docs/features/`) since
+`` thread://{threadId}/... `` are common throughout `docs/features/`) since
 MDX would otherwise try to parse them as JSX/expressions — and rewrites
 the source docs' relative markdown links into site routes (or, for links
 to non-doc repo files, into `github.com/.../blob/master/...` URLs, since

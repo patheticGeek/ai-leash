@@ -4,19 +4,19 @@
 //! `{"errorKind": "rate_limit", "rateLimit": {"resetsAt": <unix secs>,
 //! "rateLimitType": ...}}` (AI Leash's adapters send both, for Claude
 //! Code's usage limits and Copilot's rate limits and quotas;
-//! `claude-agent-acp` the second), the limit is recorded per conversation in `db::rate_limit`
+//! `claude-agent-acp` the second), the limit is recorded per thread in `db::rate_limit`
 //! — persisted, so the banner and an armed resume survive an app restart.
 //! It stays pending until a message goes out (typed, woken by the board, or
 //! the auto-resume itself) or a turn completes; board notes and the saved
 //! error row don't hide it. The user's answer to the banner is stored with
-//! the limit, so a newer limit is asked about afresh. With Settings > Chat's
+//! the limit, so a newer limit is asked about afresh. With Settings > Thread's
 //! "Resume automatically when a limit resets" on (the default), a new limit
 //! is armed as soon as it's recorded, and the banner only offers to cancel.
 
 use super::AcpCommand;
-use crate::chat::{self, ChatMessage};
 use crate::db;
 use crate::state::AppState;
+use crate::thread::{self, ChatMessage};
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 use chrono_tz::Tz;
 use regex::Regex;
@@ -25,54 +25,54 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// What kind of conversation a resume prompt goes to, which picks its
+/// What kind of thread a resume prompt goes to, which picks its
 /// wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ResumeKind {
-    /// A board task's chat.
-    TaskChat,
+    /// A board task's thread.
+    TaskThread,
     SubAgent,
-    /// The project chat or a normal chat.
-    Chat,
+    /// The project thread or any other thread.
+    Thread,
 }
 
 impl ResumeKind {
-    fn of(db: &db::Db, session_id: &str) -> Self {
-        if db::task_for_conversation(db, session_id).is_some() {
-            Self::TaskChat
-        } else if db::is_sub_agent(db, session_id) {
+    fn of(db: &db::Db, thread_id: &str) -> Self {
+        if db::task_for_thread(db, thread_id).is_some() {
+            Self::TaskThread
+        } else if db::is_sub_agent(db, thread_id) {
             Self::SubAgent
         } else {
-            Self::Chat
+            Self::Thread
         }
     }
 }
 
 /// The message sent when a limit resets. A limit belongs to the agent's
-/// login, so it lifts for every chat that uses the same agent, but the
-/// agent's own history still says its task chats and sub-agents were
+/// login, so it lifts for every thread that uses the same agent, but the
+/// agent's own history still says its task threads and sub-agents were
 /// blocked too, so a bare "continue" let it conclude they still were and do
 /// their work itself. Sub-agents have no timer of their own (their parent
-/// deals with them), so the chat that resumes is told to restart them; a
-/// task chat resumes on its own timer.
+/// deals with them), so the thread that resumes is told to restart them; a
+/// task thread resumes on its own timer.
 fn resume_prompt(kind: ResumeKind) -> &'static str {
     match kind {
-        ResumeKind::Chat => {
-            "The rate limit has reset, for this chat and for every other chat that uses the same \
-             agent, including task chats and sub-agents. Anything that failed or stopped because of it \
-             can run again. Task chats resume on their own. Sub-agents that stopped on the limit \
+        ResumeKind::Thread => {
+            "The rate limit has reset, for this thread and for every other thread that uses the same \
+             agent, including task threads and sub-agents. Anything that failed or stopped because of it \
+             can run again. Task threads resume on their own. Sub-agents that stopped on the limit \
              don't: continue them with message_sub_agent, or spawn new ones, for work that didn't \
              finish. Continue as you were, delegating as usual."
         }
-        ResumeKind::TaskChat => {
-            "The rate limit has reset, for this task chat and for every other chat that uses \
-             the same agent, including the project chat, other task chats and sub-agents. Anything that \
+        ResumeKind::TaskThread => {
+            "The rate limit has reset, for this task thread and for every other thread that uses \
+             the same agent, including the project thread, other task threads and sub-agents. Anything that \
              failed or stopped because of it can run again; spawn sub-agents again for work that \
              didn't finish. Continue as you were, delegating as usual."
         }
         ResumeKind::SubAgent => {
-            "The rate limit has reset, for this sub-agent and for every other chat that uses \
-             the same agent, including task chats and other sub-agents. Anything that failed or stopped \
+            "The rate limit has reset, for this sub-agent and for every other thread that uses \
+             the same agent, including task threads and other sub-agents. Anything that failed or stopped \
              because of it can run again. Continue as you were."
         }
     }
@@ -243,8 +243,8 @@ struct Detected {
 
 /// `None` when there's no pending limit, or the user already answered
 /// "No" / cancelled for it.
-fn detect(db: &db::Db, session_id: &str) -> Option<Detected> {
-    let pending = db::get_pending_rate_limit(db, session_id)?;
+fn detect(db: &db::Db, thread_id: &str) -> Option<Detected> {
+    let pending = db::get_pending_rate_limit(db, thread_id)?;
     if pending.armed == Some(false) {
         return None;
     }
@@ -255,7 +255,7 @@ fn detect(db: &db::Db, session_id: &str) -> Option<Detected> {
     })
 }
 
-/// `chat://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
+/// `thread://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
 /// usage limit, whichever agent it is. `message` is the agent's own words
 /// for it (they name the limit), `reset_at` epoch millis.
 #[derive(Serialize, Clone)]
@@ -277,24 +277,24 @@ impl From<Detected> for RateLimitResume {
     }
 }
 
-/// Tells the conversation's frontend the current pending-limit state
+/// Tells the thread's frontend the current pending-limit state
 /// (`null` when there is none).
-pub(crate) fn publish(app: &AppHandle, session_id: &str) {
+pub(crate) fn publish(app: &AppHandle, thread_id: &str) {
     let state = app.state::<AppState>();
-    let payload = detect(&state.db, session_id).map(RateLimitResume::from);
-    let _ = app.emit(&format!("chat://{session_id}/rate_limit"), payload);
-    refresh_sub_agent_list(app, &state.db, session_id);
+    let payload = detect(&state.db, thread_id).map(RateLimitResume::from);
+    let _ = app.emit(&format!("thread://{thread_id}/rate_limit"), payload);
+    refresh_sub_agent_list(app, &state.db, thread_id);
 }
 
 /// A sub-agent's pending limit shows in its parent's running banner
 /// (`list_sub_agents`' `rateLimitResetAt`), so its parent's list is
 /// refetched whenever the limit is recorded or cleared.
-fn refresh_sub_agent_list(app: &AppHandle, db: &db::Db, session_id: &str) {
-    if let Some(owner) = db::sub_agent_parent(db, session_id) {
+fn refresh_sub_agent_list(app: &AppHandle, db: &db::Db, thread_id: &str) {
+    if let Some(owner) = db::sub_agent_parent(db, thread_id) {
         let _ = app.emit(
-            "agent://lifecycle",
+            "sub_agent://lifecycle",
             serde_json::json!({
-                "conversationId": session_id,
+                "threadId": thread_id,
                 "ownerId": owner,
                 "lifecycle": "rate_limit",
             }),
@@ -302,15 +302,15 @@ fn refresh_sub_agent_list(app: &AppHandle, db: &db::Db, session_id: &str) {
     }
 }
 
-pub(crate) fn cancel_timer(state: &AppState, session_id: &str) {
-    if let Some(handle) = state.rate_limit_timers.lock().unwrap().remove(session_id) {
+pub(crate) fn cancel_timer(state: &AppState, thread_id: &str) {
+    if let Some(handle) = state.rate_limit_timers.lock().unwrap().remove(thread_id) {
         handle.abort();
     }
 }
 
-fn spawn_timer(app: &AppHandle, session_id: &str, reset_at: i64) {
+fn spawn_timer(app: &AppHandle, thread_id: &str, reset_at: i64) {
     let task_app = app.clone();
-    let id = session_id.to_string();
+    let id = thread_id.to_string();
     let handle = tauri::async_runtime::spawn({
         let id = id.clone();
         async move {
@@ -331,32 +331,32 @@ fn spawn_timer(app: &AppHandle, session_id: &str, reset_at: i64) {
     }
 }
 
-/// Sends the resume prompt if this conversation has an armed, due limit and
+/// Sends the resume prompt if this thread has an armed, due limit and
 /// a live ACP connection. Called when the timer fires and again whenever the
-/// conversation's session is (re)connected, since after an app restart a due
+/// thread's session is (re)connected, since after an app restart a due
 /// resume has no connection to use until then.
-pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
+pub(crate) fn try_fire(app: &AppHandle, thread_id: &str) {
     let state = app.state::<AppState>();
-    let Some(d) = detect(&state.db, session_id) else {
+    let Some(d) = detect(&state.db, thread_id) else {
         return;
     };
     if !d.armed || d.reset_at + GRACE_MS > now_ms() {
         return;
     }
-    let prompt = resume_prompt(ResumeKind::of(&state.db, session_id));
+    let prompt = resume_prompt(ResumeKind::of(&state.db, thread_id));
     let sender = state
         .acp_sessions
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .map(|s| s.sender.clone());
     let Some(sender) = sender else {
         return;
     };
     // Cleared before the prompt goes out, so a limit it hits again is
     // recorded afresh rather than wiped.
-    db::clear_pending_rate_limit(&state.db, session_id);
-    cancel_timer(&state, session_id);
+    db::clear_pending_rate_limit(&state.db, thread_id);
+    cancel_timer(&state, thread_id);
     if sender
         .send(AcpCommand::Prompt(
             prompt.into(),
@@ -369,9 +369,9 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
     {
         return;
     }
-    chat::push_message(
+    thread::push_message(
         &state,
-        session_id,
+        thread_id,
         ChatMessage {
             role: "user".into(),
             content: prompt.into(),
@@ -379,21 +379,21 @@ pub(crate) fn try_fire(app: &AppHandle, session_id: &str) {
             attachments: Vec::new(),
         },
     );
-    let _ = app.emit(&format!("chat://{session_id}/user_message"), prompt);
+    let _ = app.emit(&format!("thread://{thread_id}/user_message"), prompt);
     let _ = app.emit(
-        &format!("chat://{session_id}/rate_limit"),
+        &format!("thread://{thread_id}/rate_limit"),
         Option::<RateLimitResume>::None,
     );
-    refresh_sub_agent_list(app, &state.db, session_id);
+    refresh_sub_agent_list(app, &state.db, thread_id);
 }
 
 /// Re-arms every resume the user had armed before the app last closed.
 pub fn rearm_all(app: &AppHandle) {
     let state = app.state::<AppState>();
-    for session_id in db::armed_rate_limit_conversations(&state.db) {
-        if let Some(d) = detect(&state.db, &session_id) {
+    for thread_id in db::armed_rate_limit_threads(&state.db) {
+        if let Some(d) = detect(&state.db, &thread_id) {
             if d.armed {
-                spawn_timer(app, &session_id, d.reset_at);
+                spawn_timer(app, &thread_id, d.reset_at);
             }
         }
     }
@@ -402,18 +402,18 @@ pub fn rearm_all(app: &AppHandle) {
 /// A message is going out (typed, or a board wake), ending any pending
 /// limit. Call before the prompt is sent, so its own limit error isn't
 /// wiped.
-pub(super) fn clear(app: &AppHandle, session_id: &str) {
+pub(super) fn clear(app: &AppHandle, thread_id: &str) {
     let state = app.state::<AppState>();
-    cancel_timer(&state, session_id);
-    db::clear_pending_rate_limit(&state.db, session_id);
-    publish(app, session_id);
+    cancel_timer(&state, thread_id);
+    db::clear_pending_rate_limit(&state.db, thread_id);
+    publish(app, thread_id);
 }
 
 /// A turn completed successfully, so no limit is pending any more.
-pub(super) fn on_turn_completed(app: &AppHandle, session_id: &str) {
+pub(super) fn on_turn_completed(app: &AppHandle, thread_id: &str) {
     let state = app.state::<AppState>();
-    if db::get_pending_rate_limit(&state.db, session_id).is_some() {
-        clear(app, session_id);
+    if db::get_pending_rate_limit(&state.db, thread_id).is_some() {
+        clear(app, thread_id);
     }
 }
 
@@ -422,81 +422,81 @@ pub(super) fn on_turn_completed(app: &AppHandle, session_id: &str) {
 /// usage-limit banner, not a generic error as well.
 pub(super) fn on_prompt_error(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     error: &agent_client_protocol::Error,
 ) -> bool {
     let state = app.state::<AppState>();
-    if !record_error(&state.db, session_id, error, now_ms() / 1000) {
+    if !record_error(&state.db, thread_id, error, now_ms() / 1000) {
         return false;
     }
-    cancel_timer(&state, session_id);
+    cancel_timer(&state, thread_id);
     let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
     if auto {
-        arm(app, &state, session_id);
+        arm(app, &state, thread_id);
     }
-    publish(app, session_id);
+    publish(app, thread_id);
     true
 }
 
-/// Arms the pending limit's resume, if there is one this chat owns
+/// Arms the pending limit's resume, if there is one this thread owns
 /// (`detect`), and starts its timer.
-fn arm(app: &AppHandle, state: &AppState, session_id: &str) -> bool {
-    let Some(d) = detect(&state.db, session_id) else {
+fn arm(app: &AppHandle, state: &AppState, thread_id: &str) -> bool {
+    let Some(d) = detect(&state.db, thread_id) else {
         return false;
     };
-    db::set_rate_limit_choice(&state.db, session_id, true);
-    spawn_timer(app, session_id, d.reset_at);
+    db::set_rate_limit_choice(&state.db, thread_id, true);
+    spawn_timer(app, thread_id, d.reset_at);
     true
 }
 
 /// Stores the limit `error` reports, if it is one; `true` when it was.
 fn record_error(
     db: &db::Db,
-    session_id: &str,
+    thread_id: &str,
     error: &agent_client_protocol::Error,
     now_secs: i64,
 ) -> bool {
     let Some(hit) = limit_from_error(error, now_secs) else {
         return false;
     };
-    db::set_pending_rate_limit(db, session_id, hit.reset_at_ms, &hit.message);
+    db::set_pending_rate_limit(db, thread_id, hit.reset_at_ms, &hit.message);
     true
 }
 
 #[tauri::command]
 pub fn get_rate_limit_resume(
     state: State<'_, AppState>,
-    session_id: String,
+    thread_id: String,
 ) -> Option<RateLimitResume> {
-    detect(&state.db, &session_id).map(Into::into)
+    detect(&state.db, &thread_id).map(Into::into)
 }
 
 #[tauri::command]
 pub fn arm_rate_limit_resume(
     app: AppHandle,
     state: State<'_, AppState>,
-    session_id: String,
+    thread_id: String,
 ) -> Result<(), String> {
-    if !arm(&app, &state, &session_id) {
+    if !arm(&app, &state, &thread_id) {
         return Err("No usage limit is pending.".into());
     }
-    publish(&app, &session_id);
+    publish(&app, &thread_id);
     Ok(())
 }
 
 #[tauri::command]
-pub fn dismiss_rate_limit_resume(app: AppHandle, state: State<'_, AppState>, session_id: String) {
-    db::set_rate_limit_choice(&state.db, &session_id, false);
-    cancel_timer(&state, &session_id);
-    publish(&app, &session_id);
+pub fn dismiss_rate_limit_resume(app: AppHandle, state: State<'_, AppState>, thread_id: String) {
+    db::set_rate_limit_choice(&state.db, &thread_id, false);
+    cancel_timer(&state, &thread_id);
+    publish(&app, &thread_id);
 }
 
 /// Forgets a pending limit altogether: the X on a rate-limited sub-agent in
 /// its parent's running banner, for one that isn't needed any more. Its
 /// resume timer stops and the parent's list is refetched (`clear`).
 #[tauri::command]
-pub fn clear_rate_limit(app: AppHandle, session_id: String) {
-    clear(&app, &session_id);
+pub fn clear_rate_limit(app: AppHandle, thread_id: String) {
+    clear(&app, &thread_id);
 }
 
 #[cfg(test)]
@@ -672,10 +672,10 @@ mod tests {
         db::Db::open(path)
     }
 
-    fn say(db: &db::Db, conversation_id: &str, role: &str, content: &str) {
+    fn say(db: &db::Db, thread_id: &str, role: &str, content: &str) {
         db::save_message(
             db,
-            conversation_id,
+            thread_id,
             "/proj",
             &ChatMessage {
                 role: role.into(),
@@ -707,7 +707,7 @@ mod tests {
 
         db::set_rate_limit_choice(&db, "conv", true);
         assert!(detect(&db, "conv").unwrap().armed);
-        assert_eq!(db::armed_rate_limit_conversations(&db), vec!["conv"]);
+        assert_eq!(db::armed_rate_limit_threads(&db), vec!["conv"]);
     }
 
     #[test]
@@ -716,9 +716,9 @@ mod tests {
         record_error(&db, "conv", &real_limit_error(), 0);
         // What `clear` does when `AcpBackend::send` pushes the message.
         db::clear_pending_rate_limit(&db, "conv");
-        say(&db, "conv", "user", resume_prompt(ResumeKind::Chat));
+        say(&db, "conv", "user", resume_prompt(ResumeKind::Thread));
         assert!(detect(&db, "conv").is_none());
-        assert!(db::armed_rate_limit_conversations(&db).is_empty());
+        assert!(db::armed_rate_limit_threads(&db).is_empty());
     }
 
     #[test]
@@ -734,9 +734,9 @@ mod tests {
     }
 
     #[test]
-    fn the_resume_prompt_names_the_kind_of_chat() {
+    fn the_resume_prompt_names_the_kind_of_thread() {
         let db = temp_db();
-        assert_eq!(ResumeKind::of(&db, "conv"), ResumeKind::Chat);
+        assert_eq!(ResumeKind::of(&db, "conv"), ResumeKind::Thread);
 
         let task = db::create_task(
             &db,
@@ -747,31 +747,31 @@ mod tests {
             },
         )
         .unwrap();
-        db::set_task_conversation(&db, &task.id, Some("task-chat"), false);
-        assert_eq!(ResumeKind::of(&db, "task-chat"), ResumeKind::TaskChat);
+        db::set_task_thread(&db, &task.id, Some("task-thread"), false);
+        assert_eq!(ResumeKind::of(&db, "task-thread"), ResumeKind::TaskThread);
 
         db::record_sub_agent_started(&db, "sub", "conv", "do it", "", None);
         assert_eq!(ResumeKind::of(&db, "sub"), ResumeKind::SubAgent);
     }
 
     #[test]
-    fn every_resume_prompt_says_other_chats_are_free() {
+    fn every_resume_prompt_says_other_threads_are_free() {
         for (kind, noun) in [
-            (ResumeKind::Chat, "for this chat "),
-            (ResumeKind::TaskChat, "for this task chat "),
+            (ResumeKind::Thread, "for this thread "),
+            (ResumeKind::TaskThread, "for this task thread "),
             (ResumeKind::SubAgent, "for this sub-agent "),
         ] {
             let p = resume_prompt(kind);
             assert!(p.starts_with("The rate limit has reset, "), "{kind:?}");
             assert!(p.contains(noun), "{kind:?}");
             assert!(
-                p.contains("every other chat that uses the same agent"),
+                p.contains("every other thread that uses the same agent"),
                 "{kind:?}"
             );
-            assert!(p.contains("task chats"), "{kind:?}");
+            assert!(p.contains("task threads"), "{kind:?}");
             assert!(p.contains("sub-agents"), "{kind:?}");
             assert!(p.contains("Continue as you were"), "{kind:?}");
         }
-        assert!(resume_prompt(ResumeKind::Chat).contains("message_sub_agent"));
+        assert!(resume_prompt(ResumeKind::Thread).contains("message_sub_agent"));
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SubAgentTask } from "../../data/subAgents";
+import type { SubAgentJob } from "../../data/subAgents";
 import type { BgTerminalSummary } from "../../lib/tauriApi";
 import { dropNode, mergeLeaving, type PresentNode } from "./rowPresence";
 import {
@@ -20,20 +20,20 @@ describe("runningSummary", () => {
     expect(runningSummary(counts(0, 0))).toBe("");
     expect(runningSummary(counts(1, 0))).toBe("1 sub-agent running");
     expect(runningSummary(counts(2, 0))).toBe("2 sub-agents running");
-    expect(runningSummary(counts(0, 1))).toBe("1 background command running");
-    expect(runningSummary(counts(0, 3))).toBe("3 background commands running");
+    expect(runningSummary(counts(0, 1))).toBe("1 background terminal running");
+    expect(runningSummary(counts(0, 3))).toBe("3 background terminals running");
     expect(runningSummary(counts(2, 1))).toBe(
-      "2 sub-agents and 1 background command running",
+      "2 sub-agents and 1 background terminal running",
     );
     expect(runningSummary(counts(1, 2))).toBe(
-      "1 sub-agent and 2 background commands running",
+      "1 sub-agent and 2 background terminals running",
     );
   });
 
   it("adds the sub-agents stopped on a usage limit", () => {
     expect(runningSummary(counts(0, 0, 1))).toBe("1 sub-agent rate limited");
     expect(runningSummary(counts(1, 1, 2))).toBe(
-      "1 sub-agent and 1 background command running · 2 sub-agents rate limited",
+      "1 sub-agent and 1 background terminal running · 2 sub-agents rate limited",
     );
     expect(
       runningSummary({ subAgents: 0, commands: 0, limited: 0, limitReset: 2 }),
@@ -44,12 +44,12 @@ describe("runningSummary", () => {
 const agent = (
   id: string,
   startedAt: number,
-  status: SubAgentTask["status"] = "running",
+  status: SubAgentJob["status"] = "running",
   rateLimitResetAt?: number,
-): SubAgentTask => ({
+): SubAgentJob => ({
   rateLimitResetAt,
-  subSessionId: id,
-  parentSessionId: "chat",
+  subThreadId: id,
+  ownerThreadId: "thread",
   description: `task ${id}`,
   status,
   startedAt,
@@ -58,12 +58,12 @@ const agent = (
 
 const term = (
   id: string,
-  sessionId: string,
+  threadId: string,
   startedAt: number,
   status: BgTerminalSummary["status"] = "running",
 ): BgTerminalSummary => ({
   id,
-  sessionId,
+  threadId,
   command: `cmd ${id}`,
   title: null,
   cwd: "/",
@@ -78,13 +78,13 @@ const term = (
 describe("groupRunning", () => {
   it("puts each command under the sub-agent that started it", () => {
     const r = groupRunning(
-      "chat",
+      "thread",
       // Newest first, as `useSubAgents` returns them.
       [agent("b", 2000), agent("a", 1000)],
-      [term("t1", "a", 3), term("t2", "chat", 1), term("t3", "b", 2)],
+      [term("t1", "a", 3), term("t2", "thread", 1), term("t3", "b", 2)],
       0,
     );
-    expect(r.agents.map((g) => g.agent.subSessionId)).toEqual(["a", "b"]);
+    expect(r.agents.map((g) => g.agent.subThreadId)).toEqual(["a", "b"]);
     expect(r.agents[0].commands.map((t) => t.id)).toEqual(["t1"]);
     expect(r.agents[1].commands.map((t) => t.id)).toEqual(["t3"]);
     expect(r.own.map((t) => t.id)).toEqual(["t2"]);
@@ -98,9 +98,9 @@ describe("groupRunning", () => {
 
   it("leaves out what no longer runs", () => {
     const r = groupRunning(
-      "chat",
+      "thread",
       [agent("a", 1000, "done"), agent("b", 2000, "error")],
-      [term("t1", "chat", 1, "exited"), term("t2", "a", 2, "stopped")],
+      [term("t1", "thread", 1, "exited"), term("t2", "a", 2, "stopped")],
       0,
     );
     expect(r.agents).toEqual([]);
@@ -110,7 +110,7 @@ describe("groupRunning", () => {
 
   it("keeps a finished sub-agent whose command still runs, uncounted", () => {
     const r = groupRunning(
-      "chat",
+      "thread",
       [agent("a", 1000, "done")],
       [term("t1", "a", 1)],
       0,
@@ -128,12 +128,12 @@ describe("groupRunning", () => {
 
   it("keeps a sub-agent stopped on a usage limit, counted apart", () => {
     const r = groupRunning(
-      "chat",
+      "thread",
       [agent("a", 1000, "error", 5000), agent("b", 2000, "error")],
       [],
       4000,
     );
-    expect(r.agents.map((g) => [g.agent.subSessionId, g.status])).toEqual([
+    expect(r.agents.map((g) => [g.agent.subThreadId, g.status])).toEqual([
       ["a", "limited"],
     ]);
     expect(r.counts).toEqual({
@@ -146,7 +146,7 @@ describe("groupRunning", () => {
 
   it("tells a limit still in force from one that has reset", () => {
     const r = groupRunning(
-      "chat",
+      "thread",
       [agent("a", 1000, "error", 5000), agent("b", 2000, "done", 3000)],
       [],
       4000,
@@ -157,8 +157,8 @@ describe("groupRunning", () => {
     );
   });
 
-  it("lists a command of an unknown session as the chat's own", () => {
-    const r = groupRunning("chat", [], [term("t1", "gone", 1)], 0);
+  it("lists a command of an unknown thread as the thread's own", () => {
+    const r = groupRunning("thread", [], [term("t1", "gone", 1)], 0);
     expect(r.own.map((t) => t.id)).toEqual(["t1"]);
   });
 });

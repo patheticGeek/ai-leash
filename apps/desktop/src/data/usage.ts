@@ -7,7 +7,7 @@ import type {
   OwnerUsage,
   QuotaSnapshot,
   SpendRow,
-} from "@/lib/generated/chatEvents";
+} from "@/lib/generated/threadEvents";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
@@ -33,7 +33,7 @@ export function useQuotaSnapshots(): QuotaSnapshot[] {
   return query.data ?? NO_SNAPSHOTS;
 }
 
-// Marks what adds up chats' usage (a chat's hover card, its sub-agents,
+// Marks what adds up threads' usage (a thread's hover card, its sub-agents,
 // Settings > Usage) out of date, so it's read again: now if it's showing,
 // else the next time it is.
 export function invalidateUsage(queryClient: QueryClient): Promise<void> {
@@ -44,10 +44,10 @@ export function invalidateUsage(queryClient: QueryClient): Promise<void> {
   });
 }
 
-// Always on (`GlobalSubscriptions`): a chat's usage changed
-// (`usage://changed`: a turn of it, a side chat or a sub-agent ended; it was
-// cleared or deleted). Not left to the views that read it: the sidebar's
-// hover card is mounted only while it's open, so a side chat's turn ending
+// Always on (`GlobalSubscriptions`): a thread's usage changed
+// (`usage://changed`: a turn of it, a side thread or a sub-agent ended; it was
+// cleared or deleted). Not left to the views that read it: the nav panel's
+// hover card is mounted only while it's open, so a side thread's turn ending
 // while it was closed went unheard, and the card showed its cached figures
 // on the next hover.
 export function useUsageListener() {
@@ -57,8 +57,8 @@ export function useUsageListener() {
   });
 }
 
-// A chat's own spend, each of its sub-agents' and theirs added up
-// (`db::owner_usage`); null until read, or with no chat.
+// A thread's own spend, each of its sub-agents' and theirs added up
+// (`db::owner_usage`); null until read, or with no thread.
 export function useOwnerUsage(ownerId: string | null): OwnerUsage | null {
   const query = useQuery({
     queryKey: qk.ownerUsage(ownerId ?? ""),

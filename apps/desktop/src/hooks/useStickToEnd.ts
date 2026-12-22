@@ -89,7 +89,7 @@ export function useStickToEnd<
     // in case it was the last one (the reply finished meanwhile). The
     // window is counted from the next frame, not from the input: a long
     // main-thread task in between (a transcript re-rendering as images
-    // load, measured at ~250ms per pass in a long chat) used to use up the
+    // load, measured at ~250ms per pass in a long thread) used to use up the
     // whole window before the scroll-up's event was even dispatched, so it
     // didn't count as the user's and the view was pinned back to the end.
     const markIntent = () => {
@@ -121,7 +121,7 @@ export function useStickToEnd<
     const observer = new ResizeObserver(follow);
     observer.observe(viewport);
     // The border box, not the default content box: room left at the end as
-    // padding (the chat's floating composer, `COMPOSER_INSET_VAR`) grows
+    // padding (the thread's floating composer, `COMPOSER_INSET_VAR`) grows
     // when the composer does, and that must follow the end too, or the last
     // lines slide under the composer.
     observer.observe(content, { box: "border-box" });

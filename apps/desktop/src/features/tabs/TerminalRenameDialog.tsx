@@ -18,7 +18,7 @@ export default function TerminalRenameDialog() {
   const tabId = useAppStore((s) => s.renamingTabId);
   const tab = useAppStore((s) =>
     tabId
-      ? [...s.chatTabs, ...s.panelTabs].find((t) => t.id === tabId)
+      ? [...s.threadTabs, ...s.panelTabs].find((t) => t.id === tabId)
       : undefined,
   );
   const setRenamingTabId = useAppStore((s) => s.setRenamingTabId);

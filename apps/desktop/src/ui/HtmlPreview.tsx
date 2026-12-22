@@ -15,7 +15,7 @@ import {
 
 // A live, sandboxed render of agent-written HTML (a prototype, a mockup, a
 // small demo) — used by `Markdown`'s ```html blocks and the preview tab.
-// See docs/features/agent-chat.md ("HTML previews") for the whole model.
+// See docs/features/threads.md ("HTML previews") for the whole model.
 //
 // The sandbox, layer by layer:
 //  - `sandbox="allow-scripts allow-forms"` without `allow-same-origin`: the
@@ -92,7 +92,7 @@ export function HtmlPreviewFrame({
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   // Loads of the frame and starts of our bootstrap in it. Each document we
   // gave it boots once, so a load that isn't matched by a boot is some other
-  // page the frame navigated to. (Not "a second load": dragging the chat tab
+  // page the frame navigated to. (Not "a second load": dragging the thread tab
   // between areas moves the frame in the DOM, which reloads the same
   // document — bootstrap and all.) Compared a moment after each load, since
   // the boot message can arrive on either side of the `load` event.

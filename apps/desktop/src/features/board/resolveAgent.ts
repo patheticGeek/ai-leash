@@ -4,7 +4,7 @@ export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
   return {
     backendId: task.modelBackendId ?? null,
     model: task.model ?? null,
-    thinking: task.thinking ?? null,
+    effort: task.effort ?? null,
     agentMode: task.agentMode ?? null,
     permissionMode: task.permissionMode ?? null,
   };

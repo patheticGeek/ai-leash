@@ -1,7 +1,6 @@
 import type { StateCreator } from "zustand";
-import { getConversations } from "../data/conversations";
+import { getThreads } from "../data/threads";
 import type { PanelId } from "../features/settings/panels";
-import { chatDraftKey } from "../lib/chatDraft";
 import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import {
@@ -11,6 +10,7 @@ import {
 } from "../lib/resizableStorage";
 import { api } from "../lib/tauriApi";
 import { disposeTerminalSession } from "../lib/terminalSessions";
+import { threadDraftKey } from "../lib/threadDraft";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -23,23 +23,23 @@ export type PanelTabKind =
   | "actions"
   | "action"
   | "bgterminal"
-  | "sidechat"
+  | "sidethread"
   | "diff"
   | "plan";
 
-// Every tab kind, either area: the panel kinds above plus the chat kinds
+// Every tab kind, either area: the panel kinds above plus the thread kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
-// and side areas (see `TabDnd.tsx`) except a chat's primary Agent tab, which
+// and side areas (see `TabDnd.tsx`) except a thread's primary Agent tab, which
 // is pinned to the centre; a project's primary tab, its Board, can move
 // too (`canLeaveCentre`).
-// `projectchat` is a project's board chat, beside its Board tab
-// (`withProjectChatTab`).
+// `projectthread` is a project's board thread, beside its Board tab
+// (`withProjectThreadTab`).
 export type TabKind =
   | PanelTabKind
   | "primary"
   | "subagent"
   | "preview"
-  | "projectchat";
+  | "projectthread";
 
 export type TabArea = "center" | "side";
 
@@ -53,13 +53,13 @@ const KNOWN_TAB_KINDS = {
   actions: true,
   action: true,
   bgterminal: true,
-  sidechat: true,
+  sidethread: true,
   diff: true,
   plan: true,
   primary: true,
   subagent: true,
   preview: true,
-  projectchat: true,
+  projectthread: true,
 } satisfies Record<TabKind, true>;
 
 const KNOWN_KINDS = new Set<unknown>(Object.keys(KNOWN_TAB_KINDS));
@@ -78,15 +78,15 @@ export interface WorkspaceTab {
   /** Terminal tabs only: text typed (not executed) at the prompt on open. */
   command?: string;
   /** Sub-agent tabs only: the sub-agent session whose transcript it shows. */
-  subSessionId?: string;
-  /** Preview tabs of a chat's ```html block: the HTML itself (a file preview
+  subThreadId?: string;
+  /** Preview tabs of a thread's ```html block: the HTML itself (a file preview
    * has `path` instead). */
   html?: string;
-  /** File preview tabs: the session whose checkout `path` is read from.
-   * Side chat tabs: the main chat it was opened from. */
-  sessionId?: string;
-  /** Side chat tabs only: the side chat's own session (`SideChatTab`). */
-  sideSessionId?: string;
+  /** File preview tabs: the thread whose checkout `path` is read from.
+   * Side thread tabs: the main thread it was opened from. */
+  threadId?: string;
+  /** Side thread tabs only: the side thread's own thread (`SideThreadTab`). */
+  sideThreadId?: string;
   /** The fallback title: "Terminal 2", a file's name, an Action's name. */
   label: string;
   /** Terminal tabs: the title the shell or a program set, else what
@@ -106,10 +106,10 @@ export function tabTitle(tab: WorkspaceTab, isBoard = false): string {
 }
 
 // What `openPreviewTab` opens: a ```html block's own HTML, or an `.html`
-// file in a session's checkout.
+// file in a thread's checkout.
 export type PreviewSource =
   | { html: string; label?: string }
-  | { path: string; sessionId: string | null; label?: string };
+  | { path: string; threadId: string | null; label?: string };
 
 // A short, stable id for a block's HTML, so opening the same block twice
 // re-activates its tab instead of adding another.
@@ -122,10 +122,10 @@ function hashText(text: string): string {
   return (h >>> 0).toString(36);
 }
 
-// `panelTabs` is the side area, `chatTabs` the centre area — named for what
+// `panelTabs` is the side area, `threadTabs` the centre area — named for what
 // each held before tabs could move between them, and kept so persisted tab
 // state from earlier runs still loads.
-export interface ConversationPanelState {
+export interface ThreadPanelState {
   panelTabs: WorkspaceTab[];
   activePanelTabId: string | null;
   // Missing values inherit the current app-wide defaults.
@@ -133,74 +133,74 @@ export interface ConversationPanelState {
   rightPanelWidth?: number;
 }
 
-export interface ConversationChatState {
-  chatTabs: WorkspaceTab[];
-  activeChatTabId: string;
+export interface ThreadTabsState {
+  threadTabs: WorkspaceTab[];
+  activeThreadTabId: string;
 }
 
 export const PRIMARY_TAB_ID = "primary";
 
-export const PRIMARY_CHAT_TAB: WorkspaceTab = {
+export const PRIMARY_THREAD_TAB: WorkspaceTab = {
   id: PRIMARY_TAB_ID,
   kind: "primary",
   label: "Agent",
 };
 
-export const PROJECT_CHAT_TAB_ID = "projectchat";
+export const PROJECT_THREAD_TAB_ID = "projectthread";
 
-export const PROJECT_CHAT_TAB: WorkspaceTab = {
-  id: PROJECT_CHAT_TAB_ID,
-  kind: "projectchat",
-  label: "Project chat",
+export const PROJECT_THREAD_TAB: WorkspaceTab = {
+  id: PROJECT_THREAD_TAB_ID,
+  kind: "projectthread",
+  label: "Project thread",
 };
 
 // Whether tab `id` may move out of the centre: any but the primary tab,
-// which may only on a project's board (where it's the Board, not a chat).
-function canLeaveCentre(s: Pick<AppStore, "activeSessionId">, id: string) {
+// which may only on a project's board (where it's the Board, not a thread).
+function canLeaveCentre(s: Pick<AppStore, "activeThreadId">, id: string) {
   if (id !== PRIMARY_TAB_ID) return true;
-  const active = getConversations().find((c) => c.id === s.activeSessionId);
+  const active = getThreads().find((c) => c.id === s.activeThreadId);
   return active?.role === "project";
 }
 
-// Tabs that never close: the primary tab, and a project's chat tab.
+// Tabs that never close: the primary tab, and a project's thread tab.
 export function isPinnedTab(tab: WorkspaceTab): boolean {
-  return tab.kind === "primary" || tab.kind === "projectchat";
+  return tab.kind === "primary" || tab.kind === "projectthread";
 }
 
-// A project's board chat shows its board as the primary tab and the chat as
+// A project's board thread shows its board as the primary tab and the thread as
 // a tab of its own, which starts in the side panel (and can be dragged into
 // the centre). Adds that tab to saved (or new) tab state that lacks it,
 // selected, and leaves state that has it alone, wherever it was dragged.
-export function withProjectChatTab(
-  panel: ConversationPanelState | undefined,
-  chat: ConversationChatState | undefined,
-): { panel: ConversationPanelState; chat: ConversationChatState } {
+export function withProjectThreadTab(
+  panel: ThreadPanelState | undefined,
+  thread: ThreadTabsState | undefined,
+): { panel: ThreadPanelState; thread: ThreadTabsState } {
   const panelState = panel ?? { panelTabs: [], activePanelTabId: null };
-  const chatState = chat ?? {
-    chatTabs: [PRIMARY_CHAT_TAB],
-    activeChatTabId: PRIMARY_TAB_ID,
+  const threadState = thread ?? {
+    threadTabs: [PRIMARY_THREAD_TAB],
+    activeThreadTabId: PRIMARY_TAB_ID,
   };
-  const has = [...panelState.panelTabs, ...chatState.chatTabs].some(
-    (t) => t.kind === "projectchat",
+  const has = [...panelState.panelTabs, ...threadState.threadTabs].some(
+    (t) => t.kind === "projectthread",
   );
-  if (has) return { panel: panelState, chat: chatState };
+  if (has) return { panel: panelState, thread: threadState };
   return {
     panel: {
       ...panelState,
-      panelTabs: [PROJECT_CHAT_TAB, ...panelState.panelTabs],
-      activePanelTabId: PROJECT_CHAT_TAB_ID,
+      panelTabs: [PROJECT_THREAD_TAB, ...panelState.panelTabs],
+      activePanelTabId: PROJECT_THREAD_TAB_ID,
     },
-    chat: chatState,
+    thread: threadState,
   };
 }
 
 export type TabState = Pick<
   PanelSlice,
-  "panelTabs" | "activePanelTabId" | "chatTabs" | "activeChatTabId"
+  "panelTabs" | "activePanelTabId" | "threadTabs" | "activeThreadTabId"
 >;
 
 export function tabAreaOf(s: TabState, id: string): TabArea | null {
-  if (s.chatTabs.some((t) => t.id === id)) return "center";
+  if (s.threadTabs.some((t) => t.id === id)) return "center";
   if (s.panelTabs.some((t) => t.id === id)) return "side";
   return null;
 }
@@ -208,7 +208,7 @@ export function tabAreaOf(s: TabState, id: string): TabArea | null {
 // The file the file tree highlights: the active tab of `preferred` if it's a
 // file, else the other area's active tab if that one is.
 function activePathFor(s: TabState, preferred: TabArea): string | null {
-  const center = s.chatTabs.find((t) => t.id === s.activeChatTabId);
+  const center = s.threadTabs.find((t) => t.id === s.activeThreadTabId);
   const side = s.panelTabs.find((t) => t.id === s.activePanelTabId);
   const order = preferred === "center" ? [center, side] : [side, center];
   return order.find((t) => t?.kind === "file")?.path ?? null;
@@ -232,9 +232,9 @@ export function withoutTabs(
   remove: (t: WorkspaceTab) => boolean,
 ): Partial<AppStore> {
   const drop = (t: WorkspaceTab) => !isPinnedTab(t) && remove(t);
-  const removed = [...s.chatTabs, ...s.panelTabs].filter(drop);
+  const removed = [...s.threadTabs, ...s.panelTabs].filter(drop);
   if (removed.length === 0) return {};
-  const chatTabs = s.chatTabs.filter((t) => !drop(t));
+  const threadTabs = s.threadTabs.filter((t) => !drop(t));
   const panelTabs = s.panelTabs.filter((t) => !drop(t));
   const pick = (
     tabs: WorkspaceTab[],
@@ -250,10 +250,11 @@ export function withoutTabs(
           area,
         );
   const next: TabState = {
-    chatTabs,
+    threadTabs,
     panelTabs,
-    activeChatTabId:
-      pick(s.chatTabs, chatTabs, s.activeChatTabId, "center") ?? PRIMARY_TAB_ID,
+    activeThreadTabId:
+      pick(s.threadTabs, threadTabs, s.activeThreadTabId, "center") ??
+      PRIMARY_TAB_ID,
     activePanelTabId: pick(s.panelTabs, panelTabs, s.activePanelTabId, "side"),
   };
   const closedPaths = new Set(
@@ -270,7 +271,7 @@ export function withoutTabs(
 }
 
 // Ends the terminals among `tabs` for good: their shells and saved output.
-// For tabs that are being thrown away (a closed tab, a deleted conversation,
+// For tabs that are being thrown away (a closed tab, a deleted thread,
 // an unsent new thread left behind).
 export function endTerminalTabs(tabs: WorkspaceTab[]) {
   for (const t of tabs) {
@@ -285,32 +286,30 @@ export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
   if (kind === "action") return `action:${path}`;
   if (kind === "bgterminal") return `bgterminal:${path}`;
   if (kind === "terminal") return `terminal:${crypto.randomUUID()}`;
-  if (kind === "sidechat") return `sidechat:${crypto.randomUUID()}`;
+  if (kind === "sidethread") return `sidethread:${crypto.randomUUID()}`;
   return kind;
 }
 
-// Whether `sessionId` is a side chat open in a tab on screen. Its row is
-// hidden, so it isn't in `getConversations()`; this is how its agent and
-// permission picks know they may be saved (`setConversationBackend`,
+// Whether `threadId` is a side thread open in a tab on screen. Its row is
+// hidden, so it isn't in `getThreads()`; this is how its agent and
+// permission picks know they may be saved (`setThreadBackend`,
 // `setPermissionMode`).
-export function isOpenSideChat(s: TabState, sessionId: string): boolean {
-  return [...s.chatTabs, ...s.panelTabs].some(
-    (t) => t.kind === "sidechat" && t.sideSessionId === sessionId,
+export function isOpenSideThread(s: TabState, threadId: string): boolean {
+  return [...s.threadTabs, ...s.panelTabs].some(
+    (t) => t.kind === "sidethread" && t.sideThreadId === threadId,
   );
 }
 
-// Disk-persisted counterpart of `panelStateByConversation`/
-// `chatStateByConversation` — same shape, merged, keyed by conversation id.
-// Written only for conversations that have actually been sent (see
-// `persistActiveSessionTabState`'s doc comment), so a new/unsent thread's
+// Disk-persisted counterpart of `panelStateByThread`/
+// `threadTabsByThread` — same shape, merged, keyed by thread id.
+// Written only for threads that have actually been sent (see
+// `persistActiveThreadTabState`'s doc comment), so a new/unsent thread's
 // tabs never make it here and are gone once the app restarts. Read back at
-// module load to seed both in-memory maps, so `conversationSlice`'s existing
-// switch-time restore logic (`get().panelStateByConversation[id]` /
-// `get().chatStateByConversation[id]`) transparently picks up whatever was
+// module load to seed both in-memory maps, so `threadSlice`'s existing
+// switch-time restore logic (`get().panelStateByThread[id]` /
+// `get().threadTabsByThread[id]`) transparently picks up whatever was
 // saved on a previous run without needing its own separate restore path.
-interface PersistedTabState
-  extends ConversationPanelState,
-    ConversationChatState {}
+interface PersistedTabState extends ThreadPanelState, ThreadTabsState {}
 
 // Saved tabs of a kind this build doesn't know are dropped: tab state is
 // shared by every build on the machine (another worktree's app may have
@@ -318,18 +317,79 @@ interface PersistedTabState
 function loadPersistedTabState(): Record<string, PersistedTabState> {
   const parsed = localStorageJson.read<unknown>(LS_KEYS.tabState, {});
   if (!parsed || typeof parsed !== "object") return {};
-  const map = parsed as Record<string, PersistedTabState>;
+  const map = parsed as Record<string, Record<string, unknown>>;
   return Object.fromEntries(
-    Object.entries(map).map(([id, v]) => [id, withKnownTabs(v)]),
+    Object.entries(map).map(([id, v]) => [
+      id,
+      withKnownTabs(fromPreThreadNames(v)),
+    ]),
   );
+}
+
+// Tab state saved before "chat" became "thread" names the old kinds
+// (`sidechat`, `projectchat`), ids and fields; read it as the new ones.
+const OLD_TAB_KINDS: Record<string, TabKind> = {
+  sidechat: "sidethread",
+  projectchat: "projectthread",
+};
+// Tabs save their label, so a tab saved before the rename keeps the old
+// default name unless it's mapped here too.
+const OLD_TAB_LABELS: Record<string, string> = {
+  "Project chat": "Project thread",
+  "Side chat": "Side thread",
+  "Sub agents": "Sub-agents",
+};
+const OLD_TAB_FIELDS: [string, keyof WorkspaceTab][] = [
+  ["sessionId", "threadId"],
+  ["subSessionId", "subThreadId"],
+  ["sideSessionId", "sideThreadId"],
+];
+
+function newTabId(id: unknown): unknown {
+  if (id === "projectchat") return PROJECT_THREAD_TAB_ID;
+  if (typeof id === "string" && id.startsWith("sidechat:"))
+    return `sidethread:${id.slice("sidechat:".length)}`;
+  return id;
+}
+
+export function fromPreThreadNames(
+  v: Record<string, unknown>,
+): PersistedTabState {
+  const next: Record<string, unknown> = { ...v };
+  if (!("threadTabs" in next) && "chatTabs" in next) {
+    next.threadTabs = next.chatTabs;
+    next.activeThreadTabId = next.activeChatTabId;
+    delete next.chatTabs;
+    delete next.activeChatTabId;
+  }
+  const tabs = (list: unknown) =>
+    Array.isArray(list)
+      ? list.map((raw: Record<string, unknown>) => {
+          const tab: Record<string, unknown> = { ...raw, id: newTabId(raw.id) };
+          if (typeof tab.kind === "string" && tab.kind in OLD_TAB_KINDS)
+            tab.kind = OLD_TAB_KINDS[tab.kind];
+          if (typeof tab.label === "string" && tab.label in OLD_TAB_LABELS)
+            tab.label = OLD_TAB_LABELS[tab.label];
+          for (const [old, field] of OLD_TAB_FIELDS) {
+            if (old in tab && !(field in tab)) tab[field] = tab[old];
+            delete tab[old];
+          }
+          return tab;
+        })
+      : list;
+  next.threadTabs = tabs(next.threadTabs);
+  next.panelTabs = tabs(next.panelTabs);
+  next.activeThreadTabId = newTabId(next.activeThreadTabId);
+  next.activePanelTabId = newTabId(next.activePanelTabId);
+  return next as unknown as PersistedTabState;
 }
 
 function withKnownTabs(v: PersistedTabState): PersistedTabState {
   const next = { ...v };
-  if (Array.isArray(v.chatTabs)) {
-    next.chatTabs = v.chatTabs.filter(isKnownTab);
-    if (!next.chatTabs.some((t) => t.id === v.activeChatTabId)) {
-      next.activeChatTabId = PRIMARY_TAB_ID;
+  if (Array.isArray(v.threadTabs)) {
+    next.threadTabs = v.threadTabs.filter(isKnownTab);
+    if (!next.threadTabs.some((t) => t.id === v.activeThreadTabId)) {
+      next.activeThreadTabId = PRIMARY_TAB_ID;
     }
   }
   if (Array.isArray(v.panelTabs)) {
@@ -347,7 +407,7 @@ function savePersistedTabState(map: Record<string, PersistedTabState>) {
 
 // Tab changes (opening, switching, resizing the panel) persist often, and
 // each write parses and rewrites the whole map in localStorage; so changes
-// are kept here, per conversation (`null`: forget it), and written in one go
+// are kept here, per thread (`null`: forget it), and written in one go
 // once they've stopped for a moment, or when the window closes. The write
 // re-reads the stored map first, so another build's entries survive it.
 const TAB_STATE_SAVE_MS = 500;
@@ -383,7 +443,7 @@ const persistedTabState = loadPersistedTabState();
 void api
   .terminalPrune(
     Object.values(persistedTabState).flatMap((v) =>
-      [...(v.panelTabs ?? []), ...(v.chatTabs ?? [])]
+      [...(v.panelTabs ?? []), ...(v.threadTabs ?? [])]
         .filter((t) => t.kind === "terminal")
         .map((t) => t.id),
     ),
@@ -394,7 +454,7 @@ export interface PanelSlice {
   settingsModalOpen: boolean;
   setSettingsModalOpen: (open: boolean) => void;
   // The panel Settings opens on: the one `openSettings` asked for, else
-  // Agents. A plain open (sidebar button, shortcut) resets it, so a hint's
+  // Agents. A plain open (nav panel button, shortcut) resets it, so a hint's
   // panel doesn't stick to every later open.
   settingsPanel: PanelId;
   // The card or row title to scroll into view on that panel, if any.
@@ -403,14 +463,14 @@ export interface PanelSlice {
   // The Ctrl+K command palette (`app/AppCommandPalette.tsx`).
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
-  // Bumped to ask the main chat's message box for focus (the `/` shortcut
-  // and the palette's "Focus message box"). `ChatComposer` subscribes;
+  // Bumped to ask the main thread's message box for focus (the `/` shortcut
+  // and the palette's "Focus message box"). `ThreadComposer` subscribes;
   // where none is mounted (no project, a Board-only board) nothing does.
   composerFocusRequest: number;
   requestComposerFocus: () => void;
   // Whether the right-hand side panel is shown — app-wide, not per
-  // conversation, and remembered across restarts as the default for new
-  // conversations. Existing conversations restore their own saved value.
+  // thread, and remembered across restarts as the default for new
+  // threads. Existing threads restore their own saved value.
   sidePanelOpen: boolean;
   defaultSidePanelOpen: boolean;
   setSidePanelOpen: (open: boolean) => void;
@@ -419,29 +479,29 @@ export interface PanelSlice {
   setRightPanelWidth: (width: number) => void;
   panelTabs: WorkspaceTab[];
   activePanelTabId: string | null;
-  panelStateByConversation: Record<string, ConversationPanelState>;
-  chatTabs: WorkspaceTab[];
-  activeChatTabId: string;
-  // In-memory snapshot of every *other* conversation's chat tabs, keyed by
-  // conversation id — same role as `panelStateByConversation`, kept as a
-  // separate map for the centre area's tabs. Populated/restored by `conversationSlice`'s
-  // `openConversation`/`startNewConversation`, seeded at startup from
+  panelStateByThread: Record<string, ThreadPanelState>;
+  threadTabs: WorkspaceTab[];
+  activeThreadTabId: string;
+  // In-memory snapshot of every *other* thread's centre tabs, keyed by
+  // thread id — same role as `panelStateByThread`, kept as a
+  // separate map for the centre area's tabs. Populated/restored by `threadSlice`'s
+  // `openThread`/`startNewThread`, seeded at startup from
   // `persistedTabState` so a previous run's sub-agent tabs reappear the
-  // first time that conversation is switched into, not just after this one
+  // first time that thread is switched into, not just after this one
   // mutates its tabs again.
-  chatStateByConversation: Record<string, ConversationChatState>;
-  // Which sessions (by session id — a project's own path, for a top-level
-  // conversation) currently have a turn in flight, driven entirely by the
-  // backend's `chat://{sessionId}/generating` event rather than any
-  // frontend action — see `LeftBar.tsx`, the always-mounted subscriber.
-  generatingSessions: Record<string, boolean>;
-  // Which of those active sessions are running an *autonomous* turn right
+  threadTabsByThread: Record<string, ThreadTabsState>;
+  // Which threads (by thread id — a project's own path, for a top-level
+  // thread) currently have a turn in flight, driven entirely by the
+  // backend's `thread://{threadId}/generating` event rather than any
+  // frontend action — see `NavPanel.tsx`, the always-mounted subscriber.
+  generatingThreads: Record<string, boolean>;
+  // Which of those active threads are running an *autonomous* turn right
   // now — the model reacting to a finished background sub-agent, not
-  // anything the user just sent. `ChatPanel.tsx` uses this to avoid
+  // anything the user just sent. `ThreadView.tsx` uses this to avoid
   // showing the Stop button / blocking new sends for a turn the user isn't
-  // actually waiting on; `LeftBar.tsx`'s busy dot ignores it (any activity
+  // actually waiting on; `NavPanel.tsx`'s busy dot ignores it (any activity
   // still lights it up).
-  autonomousGeneratingSessions: Record<string, boolean>;
+  autonomousGeneratingThreads: Record<string, boolean>;
   // Opens a tab in the side area — or, if it's already open in either area,
   // activates it where it is.
   openPanelTab: (
@@ -452,15 +512,15 @@ export interface PanelSlice {
       command?: string;
     },
   ) => void;
-  // Transcript text quoted into a side chat, by its side session id, until
-  // its `ChatPanel` puts it in its message box and clears it. In memory
+  // Transcript text quoted into a side thread, by its side thread id, until
+  // its `ThreadView` puts it in its message box and clears it. In memory
   // only, so a restart doesn't insert it again.
-  sideChatQuotes: Record<string, { text: string }>;
-  // A transcript selection's Side chat button: quotes `text` into the chat
-  // on screen's open side chat (the one showing, else the newest), or a new
+  sideThreadQuotes: Record<string, { text: string }>;
+  // A transcript selection's Side thread button: quotes `text` into the thread
+  // on screen's open side thread (the one showing, else the newest), or a new
   // one when it has none, and brings that tab forward.
-  quoteInSideChat: (text: string) => void;
-  clearSideChatQuote: (sideSessionId: string) => void;
+  quoteInSideThread: (text: string) => void;
+  clearSideThreadQuote: (sideThreadId: string) => void;
   // A terminal's own title (from its shell, or derived — see
   // `TerminalPanel`), and the user's name for a tab (`null` clears it,
   // bringing the automatic title back).
@@ -474,47 +534,47 @@ export interface PanelSlice {
   renamingTabId: string | null;
   setRenamingTabId: (id: string | null) => void;
   // Same, for a sub-agent's transcript, opening in the centre area.
-  openChatTab: (subSessionId: string, label: string) => void;
+  openThreadTab: (subThreadId: string, label: string) => void;
   // Same, for an HTML preview (a ```html block or an `.html` file), opening
   // in the centre area.
   openPreviewTab: (source: PreviewSource) => void;
   // The agent's `open_file` tool (`agent://open_file`, see
-  // `useAgentOpenFile`): opens `path` in `sessionId`'s side panel — the
+  // `useAgentOpenFile`): opens `path` in `threadId`'s side panel — the
   // file's own tab, landing in Preview for Markdown, or in Source at
-  // `line`. For a conversation that isn't on screen, it's added to that
-  // conversation's saved tabs, so it's there when it's next opened.
-  openAgentFile: (sessionId: string, path: string, line?: number) => void;
+  // `line`. For a thread that isn't on screen, it's added to that
+  // thread's saved tabs, so it's there when it's next opened.
+  openAgentFile: (threadId: string, path: string, line?: number) => void;
   // A plan proposal waiting on approval (`isPlanTabRequest`): opens (or
-  // brings forward) `sessionId`'s Plan tab, opening its side panel. For a
-  // conversation that isn't on screen, it goes into that conversation's
+  // brings forward) `threadId`'s Plan tab, opening its side panel. For a
+  // thread that isn't on screen, it goes into that thread's
   // saved tabs, so the plan is there, and the panel open, when it's next
   // opened.
-  openPlanTab: (sessionId: string) => void;
+  openPlanTab: (threadId: string) => void;
   // Both take a tab in either area.
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   // Moves a tab to `index` in `area` (same area: a reorder) and activates it
-  // there. A no-op for a chat's Agent tab outside the centre.
+  // there. A no-op for a thread's Agent tab outside the centre.
   moveTab: (id: string, area: TabArea, index: number) => void;
-  setSessionGenerating: (
-    sessionId: string,
+  setThreadGenerating: (
+    threadId: string,
     generating: boolean,
     autonomous: boolean,
   ) => void;
-  // Drops a deleted conversation's saved panel-/chat-tab snapshots (both the
+  // Drops a deleted thread's saved panel-/thread-tab snapshots (both the
   // in-memory maps and their disk-persisted entry) and any leftover
   // generating/autonomous flags — called by
-  // `conversationSlice.deleteConversation`, mirroring
-  // `selectionSlice.forgetConversationBackend`/`permissionSlice.forgetPermissionMode`.
-  // The `["generating", sessionId]` query cache entry (see
+  // `threadSlice.deleteThread`, mirroring
+  // `selectionSlice.forgetThreadBackend`/`permissionSlice.forgetPermissionMode`.
+  // The `["generating", threadId]` query cache entry (see
   // `generatingQuery.ts`) needs no equivalent cleanup — React Query garbage
   // collects it on its own once nothing's observing that key anymore.
-  forgetConversationPanelState: (sessionId: string) => void;
-  // Writes the active conversation's panel preferences and tabs to disk,
+  forgetThreadPanelState: (threadId: string) => void;
+  // Writes the active thread's panel preferences and tabs to disk,
   // keyed by its id. Unsent threads are not listed and cannot be restored.
-  // Called after panel/tab changes and from `markConversationStarted` to
+  // Called after panel/tab changes and from `markThreadStarted` to
   // catch state set before the first message.
-  persistActiveSessionTabState: () => void;
+  persistActiveThreadTabState: () => void;
 }
 
 export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
@@ -555,7 +615,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     if (s.sidePanelOpen === open && s.defaultSidePanelOpen === open) return;
     localStorageJson.write(LS_KEYS.sidePanelOpen, open);
     set({ sidePanelOpen: open, defaultSidePanelOpen: open });
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
   rightPanelWidth: readPersistedResizableWidth(
     LS_KEYS.rightPanelWidth,
@@ -577,13 +637,13 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     localStorage.setItem(LS_KEYS.rightPanelWidth, String(width));
     persistResizableWidth(LS_KEYS.rightPanelWidth, width);
     set({ rightPanelWidth: width, defaultRightPanelWidth: width });
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
-  // Starts empty/primary-only before `initializeStartupSession` restores
-  // the last active conversation into these top-level fields.
+  // Starts empty/primary-only before `initializeStartupThread` restores
+  // the last active thread into these top-level fields.
   panelTabs: [],
   activePanelTabId: null,
-  panelStateByConversation: Object.fromEntries(
+  panelStateByThread: Object.fromEntries(
     Object.entries(persistedTabState).map(([id, v]) => [
       id,
       {
@@ -594,66 +654,66 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       },
     ]),
   ),
-  chatTabs: [PRIMARY_CHAT_TAB],
-  activeChatTabId: "primary",
-  chatStateByConversation: Object.fromEntries(
+  threadTabs: [PRIMARY_THREAD_TAB],
+  activeThreadTabId: "primary",
+  threadTabsByThread: Object.fromEntries(
     Object.entries(persistedTabState).map(([id, v]) => [
       id,
-      { chatTabs: v.chatTabs, activeChatTabId: v.activeChatTabId },
+      { threadTabs: v.threadTabs, activeThreadTabId: v.activeThreadTabId },
     ]),
   ),
-  generatingSessions: {},
-  autonomousGeneratingSessions: {},
-  sideChatQuotes: {},
+  generatingThreads: {},
+  autonomousGeneratingThreads: {},
+  sideThreadQuotes: {},
 
-  quoteInSideChat: (text) => {
+  quoteInSideThread: (text) => {
     const s = get();
-    const main = s.activeSessionId;
+    const main = s.activeThreadId;
     if (!main) return;
     const isOpen = (t: WorkspaceTab | undefined) =>
-      t?.kind === "sidechat" && t.sessionId === main && !!t.sideSessionId;
-    const all = [...s.chatTabs, ...s.panelTabs];
-    const showing = [s.activePanelTabId, s.activeChatTabId]
+      t?.kind === "sidethread" && t.threadId === main && !!t.sideThreadId;
+    const all = [...s.threadTabs, ...s.panelTabs];
+    const showing = [s.activePanelTabId, s.activeThreadTabId]
       .map((id) => all.find((t) => t.id === id))
       .find(isOpen);
     let tab = showing ?? all.filter(isOpen).pop();
     if (tab) {
       get().activateTab(tab.id);
     } else {
-      get().openPanelTab("sidechat");
+      get().openPanelTab("sidethread");
       tab = get().panelTabs.find((t) => t.id === get().activePanelTabId);
     }
-    const side = tab?.sideSessionId;
+    const side = tab?.sideThreadId;
     if (!side) return;
     set((st) => ({
-      sideChatQuotes: { ...st.sideChatQuotes, [side]: { text } },
+      sideThreadQuotes: { ...st.sideThreadQuotes, [side]: { text } },
     }));
   },
 
-  clearSideChatQuote: (sideSessionId) =>
+  clearSideThreadQuote: (sideThreadId) =>
     set((s) => {
-      if (!(sideSessionId in s.sideChatQuotes)) return s;
-      const { [sideSessionId]: _, ...rest } = s.sideChatQuotes;
-      return { sideChatQuotes: rest };
+      if (!(sideThreadId in s.sideThreadQuotes)) return s;
+      const { [sideThreadId]: _, ...rest } = s.sideThreadQuotes;
+      return { sideThreadQuotes: rest };
     }),
 
   openPanelTab: (kind, opts) => {
-    // Each pick is a new side chat, for the chat on screen; a still-unsent
+    // Each pick is a new side thread, for the thread on screen; a still-unsent
     // new thread has nothing to ask about yet.
-    if (kind === "sidechat") {
-      const main = get().activeSessionId;
+    if (kind === "sidethread") {
+      const main = get().activeThreadId;
       if (!main) return;
-      const id = panelTabIdFor("sidechat");
+      const id = panelTabIdFor("sidethread");
       const tab: WorkspaceTab = {
         id,
         kind,
-        sessionId: main,
-        sideSessionId: id.slice("sidechat:".length),
-        label: "Side chat",
+        threadId: main,
+        sideThreadId: id.slice("sidethread:".length),
+        label: "Side thread",
       };
       set((s) => ({ panelTabs: [...s.panelTabs, tab], activePanelTabId: id }));
       get().setSidePanelOpen(true);
-      get().persistActiveSessionTabState();
+      get().persistActiveThreadTabState();
       return;
     }
     const id =
@@ -666,9 +726,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     }
     const defaultLabels: Record<PanelTabKind, string> = {
       filetree: "Files",
-      subagents: "Sub agents",
+      subagents: "Sub-agents",
       terminal: `Terminal ${
-        [...get().chatTabs, ...get().panelTabs].filter(
+        [...get().threadTabs, ...get().panelTabs].filter(
           (t) => t.kind === "terminal",
         ).length + 1
       }`,
@@ -676,7 +736,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       actions: "Actions",
       action: opts?.label ?? "action",
       bgterminal: opts?.label ?? "Background terminal",
-      sidechat: "Side chat",
+      sidethread: "Side thread",
       diff: "Diff",
       plan: "Plan",
     };
@@ -700,10 +760,10 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       };
     });
     get().setSidePanelOpen(true);
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
 
-  openAgentFile: (sessionId, path, line) => {
+  openAgentFile: (threadId, path, line) => {
     const name = path.split(/[\\/]/).pop() ?? path;
     set((s) => ({
       fileViewModes: {
@@ -716,7 +776,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             : s.defaultFileViewMode,
       },
     }));
-    if (get().activeSessionId === sessionId) {
+    if (get().activeThreadId === threadId) {
       void get().openFile(
         path,
         name,
@@ -726,58 +786,58 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     }
     const id = panelTabIdFor("file", path);
     set((s) => {
-      const panel = s.panelStateByConversation[sessionId] ?? {
+      const panel = s.panelStateByThread[threadId] ?? {
         panelTabs: [],
         activePanelTabId: null,
       };
-      const chat = s.chatStateByConversation[sessionId] ?? {
-        chatTabs: [PRIMARY_CHAT_TAB],
-        activeChatTabId: PRIMARY_TAB_ID,
+      const thread = s.threadTabsByThread[threadId] ?? {
+        threadTabs: [PRIMARY_THREAD_TAB],
+        activeThreadTabId: PRIMARY_TAB_ID,
       };
-      const next = chat.chatTabs.some((t) => t.id === id)
-        ? { panel, chat: { ...chat, activeChatTabId: id } }
+      const next = thread.threadTabs.some((t) => t.id === id)
+        ? { panel, thread: { ...thread, activeThreadTabId: id } }
         : {
             panel: {
               panelTabs: panel.panelTabs.some((t) => t.id === id)
                 ? panel.panelTabs
                 : [...panel.panelTabs, { id, kind: "file", path, label: name }],
               activePanelTabId: id,
-            } satisfies ConversationPanelState,
-            chat,
+            } satisfies ThreadPanelState,
+            thread,
           };
-      if (getConversations().some((c) => c.id === sessionId)) {
-        queueTabStateWrite(sessionId, { ...next.panel, ...next.chat });
+      if (getThreads().some((c) => c.id === threadId)) {
+        queueTabStateWrite(threadId, { ...next.panel, ...next.thread });
       }
       return {
-        panelStateByConversation: {
-          ...s.panelStateByConversation,
-          [sessionId]: next.panel,
+        panelStateByThread: {
+          ...s.panelStateByThread,
+          [threadId]: next.panel,
         },
-        chatStateByConversation: {
-          ...s.chatStateByConversation,
-          [sessionId]: next.chat,
+        threadTabsByThread: {
+          ...s.threadTabsByThread,
+          [threadId]: next.thread,
         },
       };
     });
   },
 
-  openPlanTab: (sessionId) => {
-    if (get().activeSessionId === sessionId) {
+  openPlanTab: (threadId) => {
+    if (get().activeThreadId === threadId) {
       get().openPanelTab("plan");
       return;
     }
     const id = panelTabIdFor("plan");
     set((s) => {
-      const panel = s.panelStateByConversation[sessionId] ?? {
+      const panel = s.panelStateByThread[threadId] ?? {
         panelTabs: [],
         activePanelTabId: null,
       };
-      const chat = s.chatStateByConversation[sessionId] ?? {
-        chatTabs: [PRIMARY_CHAT_TAB],
-        activeChatTabId: PRIMARY_TAB_ID,
+      const thread = s.threadTabsByThread[threadId] ?? {
+        threadTabs: [PRIMARY_THREAD_TAB],
+        activeThreadTabId: PRIMARY_TAB_ID,
       };
-      const next = chat.chatTabs.some((t) => t.id === id)
-        ? { panel, chat: { ...chat, activeChatTabId: id } }
+      const next = thread.threadTabs.some((t) => t.id === id)
+        ? { panel, thread: { ...thread, activeThreadTabId: id } }
         : {
             panel: {
               ...panel,
@@ -786,36 +846,39 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
                 : [...panel.panelTabs, { id, kind: "plan", label: "Plan" }],
               activePanelTabId: id,
               sidePanelOpen: true,
-            } satisfies ConversationPanelState,
-            chat,
+            } satisfies ThreadPanelState,
+            thread,
           };
-      if (getConversations().some((c) => c.id === sessionId)) {
-        queueTabStateWrite(sessionId, { ...next.panel, ...next.chat });
+      if (getThreads().some((c) => c.id === threadId)) {
+        queueTabStateWrite(threadId, { ...next.panel, ...next.thread });
       }
       return {
-        panelStateByConversation: {
-          ...s.panelStateByConversation,
-          [sessionId]: next.panel,
+        panelStateByThread: {
+          ...s.panelStateByThread,
+          [threadId]: next.panel,
         },
-        chatStateByConversation: {
-          ...s.chatStateByConversation,
-          [sessionId]: next.chat,
+        threadTabsByThread: {
+          ...s.threadTabsByThread,
+          [threadId]: next.thread,
         },
       };
     });
   },
 
-  openChatTab: (subSessionId, label) => {
-    const id = `subagent:${subSessionId}`;
+  openThreadTab: (subThreadId, label) => {
+    const id = `subagent:${subThreadId}`;
     if (tabAreaOf(get(), id)) {
       get().activateTab(id);
       return;
     }
     set((s) => ({
-      chatTabs: [...s.chatTabs, { id, kind: "subagent", subSessionId, label }],
-      activeChatTabId: id,
+      threadTabs: [
+        ...s.threadTabs,
+        { id, kind: "subagent", subThreadId, label },
+      ],
+      activeThreadTabId: id,
     }));
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
 
   openPreviewTab: (source) => {
@@ -839,12 +902,12 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             id,
             kind: "preview",
             path: source.path,
-            sessionId: source.sessionId ?? undefined,
+            threadId: source.threadId ?? undefined,
             label:
               source.label ?? source.path.split(/[\\/]/).pop() ?? "Preview",
           };
-    set((s) => ({ chatTabs: [...s.chatTabs, tab], activeChatTabId: id }));
-    get().persistActiveSessionTabState();
+    set((s) => ({ threadTabs: [...s.threadTabs, tab], activeThreadTabId: id }));
+    get().persistActiveThreadTabState();
   },
 
   activateTab: (id) => {
@@ -855,39 +918,39 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       if (!area) return s;
       const next =
         area === "center"
-          ? { ...s, activeChatTabId: id }
+          ? { ...s, activeThreadTabId: id }
           : { ...s, activePanelTabId: id };
       return {
-        activeChatTabId: next.activeChatTabId,
+        activeThreadTabId: next.activeThreadTabId,
         activePanelTabId: next.activePanelTabId,
         activePath: activePathFor(next, area),
       };
     });
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
 
   closeTab: (id) => {
-    const tab = [...get().chatTabs, ...get().panelTabs].find(
+    const tab = [...get().threadTabs, ...get().panelTabs].find(
       (t) => t.id === id,
     );
     // Closing a terminal ends its shell and forgets its saved output; only
-    // this does (a conversation switch leaves it running).
+    // this does (a thread switch leaves it running).
     endTerminalTabs(
-      [...get().chatTabs, ...get().panelTabs].filter((t) => t.id === id),
+      [...get().threadTabs, ...get().panelTabs].filter((t) => t.id === id),
     );
     set((s) => withoutTabs(s, (t) => t.id === id));
-    get().persistActiveSessionTabState();
-    // A side chat is thrown away with its tab: its turn stopped, its
-    // connection closed and its rows gone (`delete_conversation`).
-    const side = tab?.kind === "sidechat" ? tab.sideSessionId : undefined;
+    get().persistActiveThreadTabState();
+    // A side thread is thrown away with its tab: its turn stopped, its
+    // connection closed and its rows gone (`delete_thread`).
+    const side = tab?.kind === "sidethread" ? tab.sideThreadId : undefined;
     if (side) {
-      void api.deleteConversation(side).catch(() => {});
-      get().forgetConversationBackend(side);
+      void api.deleteThread(side).catch(() => {});
+      get().forgetThreadBackend(side);
       get().forgetPermissionMode(side);
       try {
-        localStorage.removeItem(chatDraftKey(side));
+        localStorage.removeItem(threadDraftKey(side));
       } catch {
-        // Best-effort, as in `deleteConversation`.
+        // Best-effort, as in `deleteThread`.
       }
     }
   },
@@ -898,11 +961,11 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
         ? tabs.map((t) => (t.id === id ? { ...t, title } : t))
         : tabs;
     const s = get();
-    const chatTabs = update(s.chatTabs);
+    const threadTabs = update(s.threadTabs);
     const panelTabs = update(s.panelTabs);
-    if (chatTabs === s.chatTabs && panelTabs === s.panelTabs) return;
-    set({ chatTabs, panelTabs });
-    get().persistActiveSessionTabState();
+    if (threadTabs === s.threadTabs && panelTabs === s.panelTabs) return;
+    set({ threadTabs, panelTabs });
+    get().persistActiveThreadTabState();
   },
 
   renameTab: (id, userTitle) => {
@@ -910,12 +973,12 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const update = (tabs: WorkspaceTab[]) =>
       tabs.map((t) => (t.id === id ? { ...t, userTitle: name } : t));
     set((s) => ({
-      chatTabs: update(s.chatTabs),
+      threadTabs: update(s.threadTabs),
       panelTabs: update(s.panelTabs),
     }));
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
     const s = get();
-    const tab = [...s.chatTabs, ...s.panelTabs].find((t) => t.id === id);
+    const tab = [...s.threadTabs, ...s.panelTabs].find((t) => t.id === id);
     if (tab?.kind === "terminal") void api.terminalSetTitle(id, tabTitle(tab));
   },
 
@@ -936,111 +999,111 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     set((s) => {
       const from = tabAreaOf(s, id);
       if (!from || (area !== "center" && !canLeaveCentre(s, id))) return s;
-      const source = from === "center" ? s.chatTabs : s.panelTabs;
+      const source = from === "center" ? s.threadTabs : s.panelTabs;
       const fromIdx = source.findIndex((t) => t.id === id);
       const tab = source[fromIdx];
-      const chatTabs = s.chatTabs.filter((t) => t.id !== id);
+      const threadTabs = s.threadTabs.filter((t) => t.id !== id);
       const panelTabs = s.panelTabs.filter((t) => t.id !== id);
-      const dest = area === "center" ? chatTabs : panelTabs;
+      const dest = area === "center" ? threadTabs : panelTabs;
       dest.splice(Math.max(0, Math.min(index, dest.length)), 0, tab);
       const next: TabState = {
-        chatTabs,
+        threadTabs,
         panelTabs,
-        activeChatTabId: s.activeChatTabId,
+        activeThreadTabId: s.activeThreadTabId,
         activePanelTabId: s.activePanelTabId,
       };
-      if (area === "center") next.activeChatTabId = id;
+      if (area === "center") next.activeThreadTabId = id;
       else next.activePanelTabId = id;
       // Moved out of the area it was active in — that area falls back to
       // the tab beside where it was.
       if (from !== area) {
-        if (from === "center" && s.activeChatTabId === id) {
-          next.activeChatTabId =
-            nextActive(chatTabs, fromIdx, "center") ?? PRIMARY_TAB_ID;
+        if (from === "center" && s.activeThreadTabId === id) {
+          next.activeThreadTabId =
+            nextActive(threadTabs, fromIdx, "center") ?? PRIMARY_TAB_ID;
         } else if (from === "side" && s.activePanelTabId === id) {
           next.activePanelTabId = nextActive(panelTabs, fromIdx, "side");
         }
       }
       return { ...next, activePath: activePathFor(next, area) };
     });
-    get().persistActiveSessionTabState();
+    get().persistActiveThreadTabState();
   },
 
-  setSessionGenerating: (sessionId, generating, autonomous) =>
+  setThreadGenerating: (threadId, generating, autonomous) =>
     set((s) => {
-      const already = !!s.generatingSessions[sessionId];
-      const alreadyAutonomous = !!s.autonomousGeneratingSessions[sessionId];
+      const already = !!s.generatingThreads[threadId];
+      const alreadyAutonomous = !!s.autonomousGeneratingThreads[threadId];
       if (generating === already && autonomous === alreadyAutonomous) return s;
 
-      const next = { ...s.generatingSessions };
-      const nextAutonomous = { ...s.autonomousGeneratingSessions };
+      const next = { ...s.generatingThreads };
+      const nextAutonomous = { ...s.autonomousGeneratingThreads };
       if (generating) {
-        next[sessionId] = true;
+        next[threadId] = true;
         if (autonomous) {
-          nextAutonomous[sessionId] = true;
+          nextAutonomous[threadId] = true;
         } else {
-          delete nextAutonomous[sessionId];
+          delete nextAutonomous[threadId];
         }
       } else {
-        delete next[sessionId];
-        delete nextAutonomous[sessionId];
+        delete next[threadId];
+        delete nextAutonomous[threadId];
       }
       return {
-        generatingSessions: next,
-        autonomousGeneratingSessions: nextAutonomous,
+        generatingThreads: next,
+        autonomousGeneratingThreads: nextAutonomous,
       };
     }),
 
-  forgetConversationPanelState: (sessionId) => {
+  forgetThreadPanelState: (threadId) => {
     // Its terminals end with it (the backend drops their saved output).
     {
       const s = get();
       const tabs = [
-        ...(s.panelStateByConversation[sessionId]?.panelTabs ?? []),
-        ...(s.chatStateByConversation[sessionId]?.chatTabs ?? []),
-        ...(s.activeSessionId === sessionId
-          ? [...s.panelTabs, ...s.chatTabs]
+        ...(s.panelStateByThread[threadId]?.panelTabs ?? []),
+        ...(s.threadTabsByThread[threadId]?.threadTabs ?? []),
+        ...(s.activeThreadId === threadId
+          ? [...s.panelTabs, ...s.threadTabs]
           : []),
       ];
       endTerminalTabs(tabs);
     }
     set((s) => {
-      const panelStateByConversation = { ...s.panelStateByConversation };
-      const chatStateByConversation = { ...s.chatStateByConversation };
-      const generatingSessions = { ...s.generatingSessions };
-      const autonomousGeneratingSessions = {
-        ...s.autonomousGeneratingSessions,
+      const panelStateByThread = { ...s.panelStateByThread };
+      const threadTabsByThread = { ...s.threadTabsByThread };
+      const generatingThreads = { ...s.generatingThreads };
+      const autonomousGeneratingThreads = {
+        ...s.autonomousGeneratingThreads,
       };
-      delete panelStateByConversation[sessionId];
-      delete chatStateByConversation[sessionId];
-      delete generatingSessions[sessionId];
-      delete autonomousGeneratingSessions[sessionId];
+      delete panelStateByThread[threadId];
+      delete threadTabsByThread[threadId];
+      delete generatingThreads[threadId];
+      delete autonomousGeneratingThreads[threadId];
       return {
-        panelStateByConversation,
-        chatStateByConversation,
-        generatingSessions,
-        autonomousGeneratingSessions,
+        panelStateByThread,
+        threadTabsByThread,
+        generatingThreads,
+        autonomousGeneratingThreads,
       };
     });
-    queueTabStateWrite(sessionId, null);
-    removePersistedResizableWidth(rightPanelWidthStorageKey(sessionId));
+    queueTabStateWrite(threadId, null);
+    removePersistedResizableWidth(rightPanelWidthStorageKey(threadId));
   },
 
-  persistActiveSessionTabState: () => {
+  persistActiveThreadTabState: () => {
     const s = get();
-    const id = s.activeSessionId;
-    if (!id || !getConversations().some((c) => c.id === id)) return;
+    const id = s.activeThreadId;
+    if (!id || !getThreads().some((c) => c.id === id)) return;
     queueTabStateWrite(id, {
       panelTabs: s.panelTabs,
       activePanelTabId: s.activePanelTabId,
       sidePanelOpen: s.sidePanelOpen,
       rightPanelWidth: s.rightPanelWidth,
-      chatTabs: s.chatTabs,
-      activeChatTabId: s.activeChatTabId,
+      threadTabs: s.threadTabs,
+      activeThreadTabId: s.activeThreadTabId,
     });
     set((state) => ({
-      panelStateByConversation: {
-        ...state.panelStateByConversation,
+      panelStateByThread: {
+        ...state.panelStateByThread,
         [id]: {
           panelTabs: state.panelTabs,
           activePanelTabId: state.activePanelTabId,
@@ -1048,11 +1111,11 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
           rightPanelWidth: state.rightPanelWidth,
         },
       },
-      chatStateByConversation: {
-        ...state.chatStateByConversation,
+      threadTabsByThread: {
+        ...state.threadTabsByThread,
         [id]: {
-          chatTabs: state.chatTabs,
-          activeChatTabId: state.activeChatTabId,
+          threadTabs: state.threadTabs,
+          activeThreadTabId: state.activeThreadTabId,
         },
       },
     }));

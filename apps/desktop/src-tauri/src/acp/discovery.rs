@@ -1,6 +1,6 @@
-use crate::chat_context::ChatContext;
 use crate::mcp_bridge;
 use crate::state::{AcpSession, AppState};
+use crate::thread_context::ThreadContext;
 use agent_client_protocol::v1::schema as v1;
 use agent_client_protocol::v1::schema::{
     AvailableCommand, AvailableCommandInput, EnvVariable, McpServer, McpServerStdio,
@@ -10,16 +10,16 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 
 /// Attaches AI Leash's own MCP bridge (see `mcp_bridge`) to a new ACP
-/// session so it can delegate sub-agents and read/write memory notes, told
-/// what kind of chat it is (`CHAT_CONTEXT_ENV`) —
+/// session so it can delegate sub-agents and read/write memory, told
+/// what kind of thread it is (`THREAD_CONTEXT_ENV`) —
 /// empty if the bridge hasn't finished binding yet (`lib.rs`'s `.setup()`
 /// hook) or `current_exe()` fails, in which case the session just proceeds
 /// without those tools rather than failing to connect at all.
 pub(super) fn mcp_servers_for(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     root: &std::path::Path,
-    chat: &ChatContext,
+    thread: &ThreadContext,
 ) -> Vec<McpServer> {
     let Some(bridge) = app.state::<AppState>().mcp_bridge.lock().unwrap().clone() else {
         return Vec::new();
@@ -33,11 +33,11 @@ pub(super) fn mcp_servers_for(
             .env(vec![
                 EnvVariable::new(mcp_bridge::PORT_ENV, bridge.port.to_string()),
                 EnvVariable::new(mcp_bridge::TOKEN_ENV, bridge.token),
-                EnvVariable::new(mcp_bridge::SESSION_ID_ENV, session_id.to_string()),
+                EnvVariable::new(mcp_bridge::THREAD_ID_ENV, thread_id.to_string()),
                 EnvVariable::new(mcp_bridge::PROJECT_ROOT_ENV, root.display().to_string()),
                 EnvVariable::new(
-                    mcp_bridge::CHAT_CONTEXT_ENV,
-                    serde_json::to_string(chat).unwrap_or_default(),
+                    mcp_bridge::THREAD_CONTEXT_ENV,
+                    serde_json::to_string(thread).unwrap_or_default(),
                 ),
             ]),
     )]
@@ -67,7 +67,7 @@ pub(super) fn mcp_servers_v2(servers: &[McpServer]) -> Vec<v2::McpServer> {
 
 /// One of an agent's session config options, in a form both protocol
 /// versions map onto (`from_v1`/`from_v2`). Only `select` options are kept:
-/// the chat bar's pickers are lists of choices, and ACP's other kinds
+/// the thread toolbar's pickers are lists of choices, and ACP's other kinds
 /// (`boolean`, future ones) have nothing to pick from.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ConfigOption {
@@ -80,7 +80,7 @@ pub(super) struct ConfigOption {
     pub choices: Vec<(String, String, Option<String>)>,
 }
 
-/// The ACP categories the chat bar looks options up by.
+/// The ACP categories the thread toolbar looks options up by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ConfigCategory {
     Model,
@@ -187,7 +187,7 @@ pub(super) fn model_options_payload(option: &ConfigOption) -> serde_json::Value 
     })
 }
 
-/// The session config options the chat bar exposes, each found by its ACP
+/// The session config options the thread toolbar exposes, each found by its ACP
 /// category and set the same way, with `session/set_config_option`.
 ///
 /// ACP lets an agent advertise a "model" selector as one of its session
@@ -195,7 +195,7 @@ pub(super) fn model_options_payload(option: &ConfigOption) -> serde_json::Value 
 /// have one. When present it's always a fixed list of choices (a `Select`),
 /// never freeform text, so this is the only way a model can legitimately be
 /// set for an ACP-backed session. Mode is the agent's own permission/approval
-/// modes (e.g. "Default", "Accept Edits", "Plan Mode") — the chat bar's
+/// modes (e.g. "Default", "Accept Edits", "Plan Mode") — the thread toolbar's
 /// permission picker shows these instead of AI Leash's Ask/Bypass when an
 /// agent advertises them. ACP v2 dropped session modes as their own concept:
 /// they are only ever this config option of category `mode`.
@@ -306,7 +306,7 @@ fn set_current_mode(mode_options: &mut Option<serde_json::Value>, mode_id: &str)
 
 /// An agent can (re-)announce its slash commands at any point in a session
 /// (typically once, right after `NewSessionRequest`, but nothing stops it
-/// from changing the set mid-conversation — e.g. after `cd`-ing elsewhere),
+/// from changing the set mid-thread — e.g. after `cd`-ing elsewhere),
 /// which is why this rebuilds and re-emits the whole list rather than
 /// diffing against a previous one. `input`'s `hint` (when present) is the
 /// only shape ACP defines today — "all text typed after the command name is

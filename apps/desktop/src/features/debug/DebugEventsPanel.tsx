@@ -10,8 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Activity, MoveDiagonal2, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useConversations } from "@/data/conversations";
-import { PanelEmptyState } from "@/features/sidebar/tabs/PanelListState";
+import { useThreads } from "@/data/threads";
+import { PanelEmptyState } from "@/features/side-panel/tabs/PanelListState";
 import { JsonViewer } from "@/ui/json-viewer";
 import {
   type AcpDebugEvent,
@@ -19,7 +19,7 @@ import {
   useAppStore,
 } from "../../store";
 
-const ALL_CONVERSATIONS = "__all__";
+const ALL_THREADS = "__all__";
 
 const styles = stylex.create({
   dragHandle: {
@@ -45,7 +45,7 @@ const styles = stylex.create({
 /**
  * The devtools-style global ACP event inspector. Shows every event captured
  * app-wide since debug mode was last enabled (see `useDebugEventCapture`),
- * filterable to one conversation. Purely a view over `debugEvents` — this
+ * filterable to one thread. Purely a view over `debugEvents` — this
  * component holds no state of its own besides the filter, so closing and
  * reopening it (toggled via `debugPanelOpen`) never loses anything; only
  * turning debug mode off does.
@@ -65,25 +65,25 @@ export default function DebugEventsPanel({
   const eventsVersion = useAppStore((s) => s.debugEventsVersion);
   const events = debugEventsSnapshot(eventsVersion);
   const clearDebugEvents = useAppStore((s) => s.clearDebugEvents);
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
-  const conversations = useConversations();
-  const [filter, setFilter] = useState<string>(ALL_CONVERSATIONS);
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
+  const threads = useThreads();
+  const [filter, setFilter] = useState<string>(ALL_THREADS);
 
-  const conversationIds = useMemo(() => {
+  const threadIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const item of events) ids.add(item.sessionId);
+    for (const item of events) ids.add(item.threadId);
     return Array.from(ids);
   }, [events]);
 
   const filtered =
-    filter === ALL_CONVERSATIONS
+    filter === ALL_THREADS
       ? events
-      : events.filter((e) => e.sessionId === filter);
+      : events.filter((e) => e.threadId === filter);
 
   function labelFor(id: string) {
-    const title = conversations.find((c) => c.id === id)?.title;
+    const title = threads.find((c) => c.id === id)?.title;
     const base = title ?? `${id.slice(0, 8)}…`;
-    return id === activeSessionId ? `${base} (active)` : base;
+    return id === activeThreadId ? `${base} (active)` : base;
   }
 
   return (
@@ -128,15 +128,15 @@ export default function DebugEventsPanel({
               above this fixed panel (see `DebugDevtoolsOverlay`) without a
               z-index of its own. */}
           <Selector
-            label="Conversation"
+            label="Thread"
             isLabelHidden
             size="sm"
             width="100%"
             value={filter}
             onChange={setFilter}
             options={[
-              { value: ALL_CONVERSATIONS, label: "All conversations" },
-              ...conversationIds.map((id) => ({
+              { value: ALL_THREADS, label: "All threads" },
+              ...threadIds.map((id) => ({
                 value: id,
                 label: labelFor(id),
               })),
@@ -189,7 +189,7 @@ function DebugEventsList({ events }: { events: AcpDebugEvent[] }) {
             description={
               <VStack gap={1}>
                 <Text type="supporting" color="secondary" maxLines={1}>
-                  {item.direction} · conversation {item.sessionId}
+                  {item.direction} · thread {item.threadId}
                 </Text>
                 <VStack xstyle={styles.payload}>
                   <JsonViewer data={item.payload} defaultCollapseDepth={1} />

@@ -1,17 +1,17 @@
 //! The `ModelClient` trait: one interface every model provider (Ollama,
 //! OpenAI-compatible) implements for a single call — list models, one
-//! completion, one streamed turn. Our own agent loop (`chat/agent_loop.rs`)
-//! drives it; the conversation-level `crate::backend::Backend` sits above
+//! completion, one streamed turn. Our own agent loop (`thread/agent_loop.rs`)
+//! drives it; the thread-level `crate::backend::Backend` sits above
 //! it. Adding a provider means implementing this and returning it from
-//! `ProviderConfig::client`; nothing in `chat/` changes.
+//! `ProviderConfig::client`; nothing in `thread/` changes.
 //!
 //! Methods return boxed futures rather than using `async fn`: the trait is
 //! used as `dyn ModelClient`, and `async fn` in traits isn't object-safe.
 
 use super::ModelSummary;
 use crate::backend::{BoxFuture, Capabilities};
-use crate::chat::{ChatMessage, TurnResult};
-use crate::chat_context::ChatContext;
+use crate::thread::{ChatMessage, TurnResult};
+use crate::thread_context::ThreadContext;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -83,8 +83,8 @@ pub struct TurnRequest<'a> {
     pub cancel_flag: &'a Arc<AtomicBool>,
     pub root: Option<&'a Path>,
     pub touched_dirs: &'a [PathBuf],
-    /// What kind of chat this is; picks the sub-agent and board tools offered.
-    pub chat: &'a ChatContext,
+    /// What kind of thread this is; picks the sub-agent and board tools offered.
+    pub thread: &'a ThreadContext,
     /// Row to flush streamed text into as it arrives; `None` when there's no
     /// project root to persist under.
     pub message_id: Option<i64>,

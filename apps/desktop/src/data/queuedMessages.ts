@@ -5,24 +5,24 @@ import { qk } from "./keys";
 
 const NONE: QueuedMessage[] = [];
 
-// A conversation's message queue, as the backend keeps it (`chat/queue.rs`):
-// fetched once, then replaced by every `chat://queue` for it — the backend
+// A thread's message queue, as the backend keeps it (`thread/queue.rs`):
+// fetched once, then replaced by every `thread://queue` for it — the backend
 // sends one after each change, including the ones it makes itself when it
 // sends the head at a turn's end.
-export function useQueuedMessages(sessionId: string | null): QueuedMessage[] {
+export function useQueuedMessages(threadId: string | null): QueuedMessage[] {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: qk.queuedMessages(sessionId ?? ""),
-    queryFn: () => api.listQueuedMessages(sessionId ?? ""),
-    enabled: sessionId !== null,
+    queryKey: qk.queuedMessages(threadId ?? ""),
+    queryFn: () => api.listQueuedMessages(threadId ?? ""),
+    enabled: threadId !== null,
   });
-  useTauriEvent<{ sessionId: string; messages: QueuedMessage[] }>(
-    "chat://queue",
+  useTauriEvent<{ threadId: string; messages: QueuedMessage[] }>(
+    "thread://queue",
     (payload) =>
       queryClient.setQueryData(
-        qk.queuedMessages(payload.sessionId),
+        qk.queuedMessages(payload.threadId),
         payload.messages,
       ),
   );
-  return (sessionId && query.data) || NONE;
+  return (threadId && query.data) || NONE;
 }

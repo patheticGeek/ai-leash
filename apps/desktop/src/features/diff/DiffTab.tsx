@@ -30,12 +30,12 @@ import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";
 import { localStorageJson } from "../../store/localStorageJson";
 import { CodeBlock } from "../../ui/CodeBlock";
-import { gitMarker } from "../sidebar/tabs/gitStatus";
+import { gitMarker } from "../side-panel/tabs/gitStatus";
 import {
   PanelEmptyState,
   PanelErrorState,
   SkeletonRows,
-} from "../sidebar/tabs/PanelListState";
+} from "../side-panel/tabs/PanelListState";
 import {
   DIFF_SOURCES,
   type DiffSourceKind,
@@ -92,7 +92,7 @@ function Counts({
   );
 }
 
-// A file's row, in the Sub agents tab's compact `ListItem` shape: its
+// A file's row, in the Sub-agents tab's compact `ListItem` shape: its
 // change letter (its kind and staging on hover), its checkout-relative
 // path on one line (in full, with where a rename came from, on hover), +/-
 // counts, an open-in-editor icon and the expand chevron on
@@ -389,7 +389,7 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
   );
 }
 
-// The side panel's Diff tab: what changed in the focused conversation's
+// The side panel's Diff tab: what changed in the focused thread's
 // checkout (primary or worktree, like Files), against the base picked at
 // the top. Refreshes with the Files tab's git status
 // (`useGitStatusInvalidator`).
@@ -400,7 +400,7 @@ export default function DiffTab() {
       <PanelEmptyState
         icon={FileDiff}
         title="No checkout"
-        description="Open a project chat to see its changes."
+        description="Open a project thread to see its changes."
       />
     );
   }

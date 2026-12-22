@@ -74,7 +74,7 @@ ai-leash (Rust, acp/)  ──ACP stdio──▶  leash-agent (Node/TS)
 ```
 
 - **One process, many sessions.** ACP is multi-session, so a single bridge
-  can serve every chat. It picks the engine from `session/new` config
+  can serve every thread. It picks the engine from `session/new` config
   options or a launch flag (`leash-agent --engine copilot`). Separate
   presets per engine are simpler and keep today's one-process-per-agent
   model. Start there.
@@ -114,11 +114,11 @@ values ai-leash passes in at launch.
 
 | Area | Copilot SDK knob | Claude SDK knob | Proposed default and source |
 |---|---|---|---|
-| Project instructions | `systemMessage` (append) | `systemPrompt: {type:'preset', preset:'claude_code', append}` | Append AGENTS.md and the chat context block, which ai-leash already builds. It stops being a first-prompt prefix, and titles no longer need `strip_context_block`. |
-| Settings sources | `filesystem.trustWorkingDirectory` | `settingSources` | Vendor default: all sources. Expose it so a task chat can run "clean". |
+| Project instructions | `systemMessage` (append) | `systemPrompt: {type:'preset', preset:'claude_code', append}` | Append AGENTS.md and the thread context block, which ai-leash already builds. It stops being a first-prompt prefix, and titles no longer need `strip_context_block`. |
+| Settings sources | `filesystem.trustWorkingDirectory` | `settingSources` | Vendor default: all sources. Expose it so a task thread can run "clean". |
 | Permissions | `permissions.mode` = `manual`, with `onRequest` → ACP `session/request_permission` | `permissionMode: 'default'`, `canUseTool` | Ask, the same as ai-leash's own Ask. |
 | Questions | `interaction.askUserVariant: 'elicitation'` + `onElicitationRequest` | `onElicitation` | Route to ACP elicitation, which `acp/elicitation.rs` already handles. |
-| Autopilot | `execution.autopilot` | — | Off unless the chat type says so. This removes the "Acknowledged." summaries. |
+| Autopilot | `execution.autopilot` | — | Off unless the thread type says so. This removes the "Acknowledged." summaries. |
 | Long sessions | `state.infiniteSessions` (`backgroundCompactionThreshold`, `bufferExhaustionThreshold`) | auto-compact (CLI setting) | The SDK's documented example values (0.8 / 0.95), surfaced as one setting. |
 | Spend cap | `session.session_limits_*` (`maxAiCredits`) *(unverified)* | `maxBudgetUsd` | None by default. A per-task budget field on the board. |
 | Resilience | `onErrorOccurred` → `retry` | `fallbackModel`, `CLAUDE_CODE_MAX_RETRIES` (default 10) | Vendor defaults. Show retries as Status rows instead of hiding them. |
@@ -136,7 +136,7 @@ needs **our own extension** (see the open question on `_meta`).
 2. **Sub-agent transcripts.** Copilot tags sub-agent events with the
    envelope's `agentId` and sends `subagent.started/completed/failed`
    (with `totalTokens` and `totalToolCalls`). Claude has `SubagentStart/Stop`
-   hooks. These can map onto ai-leash's own Sub Agents tab: standard tool
+   hooks. These can map onto ai-leash's own Sub-agents tab: standard tool
    calls plus a small extension for the "child of" link.
 3. **Session list / resume / fork, the same for both vendors.**
    `client.listSessions()` and `resumeSession` on Copilot,
@@ -150,13 +150,13 @@ needs **our own extension** (see the open question on `_meta`).
    "Compacted 180k → 42k".
 5. **Cross-vendor tool policy.** One `policy.ts` runs as Copilot's
    `onPreToolUse` and Claude's `PreToolUse` hook. It can apply the same
-   deny list, path guards (worktree-only writes for task chats) and arg
+   deny list, path guards (worktree-only writes for task threads) and arg
    rewrites to both. This is the "leash" made literal.
 6. **Prompt shaping.** `onUserPromptSubmitted` / `UserPromptSubmit` can add
    context per turn, such as current task status from the board, without
    hand-editing the prompt in `process.rs`.
 7. **Structured results for board tasks.** Claude's
-   `outputFormat: {type:'json_schema'}`: a task chat's final turn can return
+   `outputFormat: {type:'json_schema'}`: a task thread's final turn can return
    `{status, summary, followUps[]}` instead of us parsing free text for the
    board's turn-end update. Copilot has no equivalent we found, so it falls
    back to text.
@@ -189,7 +189,7 @@ This is where the SDKs are most ahead of what reaches us over ACP.
   `{conversation, engine, model, in, out, reasoning, cacheRead, cacheWrite,
   costUsd?, premiumRequests?, nanoAiu?, ttftMs, durationMs, initiator
   (main|subagent), taskId?}`. Send it to the app and store it in a new
-  `usage_ledger` table, next to today's in-memory `chat::usage`, which only
+  `usage_ledger` table, next to today's in-memory `thread::usage`, which only
   holds context size.
 - **Rate limits before they bite.** `allowed_warning` + `utilization`
   lets the composer warn at around 80% instead of only reacting to the
@@ -270,7 +270,7 @@ This is where the SDKs are most ahead of what reaches us over ACP.
 3. **Claude path.** Is proxying `claude-agent-acp` OK as the starting point,
    or do you want the native SDK engine from the start (pending the login
    terms)?
-4. **Scope of "reporting".** Is it per-chat and turn summaries only, or
+4. **Scope of "reporting".** Is it per-thread and turn summaries only, or
    project and board spend dashboards too?
 
 ## Sources

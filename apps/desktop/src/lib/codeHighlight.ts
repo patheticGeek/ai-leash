@@ -14,7 +14,7 @@ import {
 import { roleHighlighter } from "./syntaxRoles";
 
 // Astryx `CodeBlock` highlighted by the editor's own parsers: every code
-// block (chat fences, tool calls, diffs, prompts) gets a custom language
+// block (thread fences, tool calls, diffs, prompts) gets a custom language
 // (`createCodeLanguage`) whose tokens come from the same Lezer parse and the
 // same tag-to-role map (`syntaxRoles.ts`) as the editor, so Astryx's own
 // regex grammars never run and code reads the same everywhere. Go through
@@ -124,7 +124,7 @@ export function useCodeLanguage(word = "plaintext", path?: string) {
   return codeLanguage(label, parser);
 }
 
-// What chat shows most, loaded at start-up so a reply's first code block
+// What a thread shows most, loaded at start-up so a reply's first code block
 // is already highlighted rather than plain for a moment.
 const COMMON = [
   "TypeScript",

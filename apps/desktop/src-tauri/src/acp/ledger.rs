@@ -1,8 +1,8 @@
 //! The usage ledger, ACP side: what an agent reports about usage and cost
 //! during a turn goes into `db::usage_ledger` as reported, and when the
-//! turn ends its total is worked out, stored, and sent to the chat
-//! (`chat://{id}/turn_report`, and `usage://changed` for the views that
-//! add chats up).
+//! turn ends its total is worked out, stored, and sent to the thread
+//! (`thread://{id}/turn_report`, and `usage://changed` for the views that
+//! add threads up).
 //!
 //! Standard ACP first, our extension only where ACP has no field:
 //! - money: `usage_update.cost`, the session's cumulative cost; the turn's
@@ -24,9 +24,9 @@
 
 use super::events::emit_acp_debug;
 use super::extension::NAMESPACE;
-use crate::chat::usage::{TokenCounts, TurnReport, UsageAmount};
 use crate::db::{self, LedgerRow};
 use crate::state::AppState;
+use crate::thread::usage::{TokenCounts, TurnReport, UsageAmount};
 use agent_client_protocol::v2::schema as v2;
 use agent_client_protocol::JsonRpcNotification;
 use serde::{Deserialize, Serialize};
@@ -305,26 +305,26 @@ fn record_row(record: &Map<String, Value>, engine: Option<String>) -> LedgerRow 
 /// cumulative figure.
 pub(super) fn on_cost(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     tally: &SharedTally,
     cost: Option<UsageAmount>,
 ) {
     let row = tally.lock().unwrap().cost(cost);
     if let Some(row) = row {
-        db::insert_ledger_row(&app.state::<AppState>().db, session_id, &row);
+        db::insert_ledger_row(&app.state::<AppState>().db, thread_id, &row);
     }
 }
 
 /// One of our ledger records.
 pub(super) fn on_record(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     tally: &SharedTally,
     n: &LedgerNotification,
 ) {
     emit_acp_debug(
         app,
-        session_id,
+        thread_id,
         "received",
         "_sh.pgd.ai-leash/ledger",
         json!(n),
@@ -336,15 +336,15 @@ pub(super) fn on_record(
         t.records.push(row.clone());
         row
     };
-    db::insert_ledger_row(&app.state::<AppState>().db, session_id, &row);
+    db::insert_ledger_row(&app.state::<AppState>().db, thread_id, &row);
 }
 
 /// The turn ended (`idle` is its idle state, when it reached one): its
-/// rows are linked to it, its total stored and sent to the chat, with the
-/// chat's new totals.
+/// rows are linked to it, its total stored and sent to the thread, with the
+/// thread's new totals.
 pub(super) fn end_turn(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     tally: &SharedTally,
     idle: Option<&v2::IdleStateUpdate>,
 ) {
@@ -368,9 +368,9 @@ pub(super) fn end_turn(
             tokens: standard_tokens(u),
             ..Default::default()
         };
-        db::insert_ledger_row(&state.db, session_id, &row);
+        db::insert_ledger_row(&state.db, thread_id, &row);
     }
-    db::close_ledger_turn(&state.db, session_id, total.as_ref());
+    db::close_ledger_turn(&state.db, thread_id, total.as_ref());
     let Some(total) = total else { return };
     let report = TurnReport {
         tokens: total.tokens.clone(),
@@ -390,8 +390,8 @@ pub(super) fn end_turn(
         permission_denials: total.permission_denials,
         compactions: total.compactions.unwrap_or(0),
     };
-    let _ = app.emit(&format!("chat://{session_id}/turn_report"), &report);
-    crate::chat::usage::emit_usage_changed(app, session_id);
+    let _ = app.emit(&format!("thread://{thread_id}/turn_report"), &report);
+    crate::thread::usage::emit_usage_changed(app, thread_id);
 }
 
 /// What our `initialize` says under `capabilities._meta`: we take ledger

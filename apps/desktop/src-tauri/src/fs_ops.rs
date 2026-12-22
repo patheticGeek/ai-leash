@@ -1,6 +1,6 @@
 //! The Files tab's edits: create a file or folder, rename, move and delete
 //! (to the OS trash). Like `list_dir`, scoped to a checkout path rather than
-//! a session. Every path must resolve inside the checkout; the checkout root
+//! a thread. Every path must resolve inside the checkout; the checkout root
 //! itself is never touched, and a symlink is renamed, moved or deleted as
 //! itself, never followed — one pointing outside the checkout is refused.
 //! The file watcher reports the changes (`fs://changed`), so the tree and the

@@ -1,7 +1,7 @@
 import { mentionToken } from "@/lib/mentions";
 // Review comments: draft notes left on a file's lines, like a GitHub PR
-// review, sent to the agent together as one chat message ("Send review").
-// The store side (per-chat, persisted) is `store/reviewSlice.ts`; the
+// review, sent to the agent together as one thread message ("Send review").
+// The store side (per-thread, persisted) is `store/reviewSlice.ts`; the
 // editor side (gutter `+`, inline threads) is `reviewEditor.ts` +
 // `FileEditorTab`; the composer's drawer is `ReviewDrawer.tsx`.
 

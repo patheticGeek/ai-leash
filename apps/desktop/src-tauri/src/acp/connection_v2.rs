@@ -10,7 +10,7 @@
 //!   carry the complete config options and command list.
 //! - **Options before the session.** When the agent advertises
 //!   `session.options` (unstable), `session/options` answers what a new
-//!   session would offer without creating one; the conversation's
+//!   session would offer without creating one; the thread's
 //!   remembered picks that it can take go out with `session/new`, or
 //!   `session/resume`, as its initial `configOptions` (a resume the agent
 //!   rejects with them is retried without). Without the capability, picks
@@ -46,9 +46,9 @@ use super::process::{
     prompt_blocks, publish_ready, retry_as_v1, set_prompt_cancel, AcpCommand, Commands, Connection,
     FirstPromptContext, TurnEnd,
 };
-use crate::chat_context::{AgentBackend, ChatContext};
 use crate::db;
 use crate::state::AppState;
+use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v2::schema as v2;
 use agent_client_protocol::v2::{ConnectionTo, InitializeOutcome};
@@ -143,7 +143,7 @@ pub(super) async fn drive(
     commands: &mut Commands<'_>,
 ) -> Result<Ended, agent_client_protocol::Error> {
     let app = conn.app.clone();
-    let session_id = conn.session_id.clone();
+    let thread_id = conn.thread_id.clone();
     let launch_command = conn.launch_command.clone();
     let cwd = conn.cwd.clone();
     let had_history = conn.had_history;
@@ -157,17 +157,17 @@ pub(super) async fn drive(
     let our_session: Arc<StdMutex<Option<String>>> = Arc::default();
 
     let notif_app = app.clone();
-    let notif_session_id = session_id.clone();
+    let notif_thread_id = thread_id.clone();
     let notif_segment = current_segment.clone();
     let notif_mapper = mapper.clone();
     let notif_suppress = suppress_replay.clone();
     let notif_ours = our_session.clone();
     let perm_app = app.clone();
-    let perm_session_id = session_id.clone();
+    let perm_thread_id = thread_id.clone();
     let elicit_app = app.clone();
-    let elicit_session_id = session_id.clone();
+    let elicit_thread_id = thread_id.clone();
     let quota_app = app.clone();
-    let quota_session_id = session_id.clone();
+    let quota_thread_id = thread_id.clone();
     // Which agent this is, once `initialize` says (`quota::agent_for`):
     // its quota snapshots are kept under it.
     let quota_agent: Arc<StdMutex<Option<super::quota::AgentRef>>> = Arc::default();
@@ -177,7 +177,7 @@ pub(super) async fn drive(
     let notif_tally = tally.clone();
     let perm_tally = tally.clone();
     let ledger_app = app.clone();
-    let ledger_session_id = session_id.clone();
+    let ledger_thread_id = thread_id.clone();
     let ledger_tally = tally.clone();
     let ledger_ours = our_session.clone();
 
@@ -189,7 +189,7 @@ pub(super) async fn drive(
                 if ours.is_some_and(|id| id != notification.session_id.to_string()) {
                     emit_acp_debug(
                         &notif_app,
-                        &notif_session_id,
+                        &notif_thread_id,
                         "received",
                         "session/update (other session)",
                         debug_json(&notification),
@@ -199,7 +199,7 @@ pub(super) async fn drive(
                 if let v2::SessionUpdate::StateUpdate(state) = &notification.update {
                     emit_acp_debug(
                         &notif_app,
-                        &notif_session_id,
+                        &notif_thread_id,
                         "received",
                         "session/update",
                         debug_json(&notification.update),
@@ -211,7 +211,7 @@ pub(super) async fn drive(
                 }
                 handle_session_update_v2(
                     &notif_app,
-                    &notif_session_id,
+                    &notif_thread_id,
                     &notif_segment,
                     &notif_mapper,
                     &notif_suppress,
@@ -226,7 +226,7 @@ pub(super) async fn drive(
             async move |request: v2::RequestPermissionRequest, responder, _cx| {
                 emit_acp_debug(
                     &perm_app,
-                    &perm_session_id,
+                    &perm_thread_id,
                     "received",
                     "session/request_permission",
                     debug_json(&request),
@@ -235,17 +235,17 @@ pub(super) async fn drive(
                 // connection's dispatch loop until it returns, and the
                 // `state_update`s and a `$/cancel_request` for this very
                 // request keep arriving while the user decides.
-                let (app, session_id) = (perm_app.clone(), perm_session_id.clone());
+                let (app, thread_id) = (perm_app.clone(), perm_thread_id.clone());
                 let tally = perm_tally.clone();
                 tauri::async_runtime::spawn(async move {
                     let (outcome, refused) =
-                        bridge_acp_permission_v2(&app, &session_id, &request).await;
+                        bridge_acp_permission_v2(&app, &thread_id, &request).await;
                     if refused {
                         tally.lock().unwrap().refused();
                     }
                     emit_acp_debug(
                         &app,
-                        &session_id,
+                        &thread_id,
                         "sent",
                         "session/request_permission_response",
                         debug_json(&outcome),
@@ -260,17 +260,17 @@ pub(super) async fn drive(
             async move |request: v2::CreateElicitationRequest, responder, _cx| {
                 emit_acp_debug(
                     &elicit_app,
-                    &elicit_session_id,
+                    &elicit_thread_id,
                     "received",
                     "elicitation/create",
                     debug_json(&request),
                 );
-                let (app, session_id) = (elicit_app.clone(), elicit_session_id.clone());
+                let (app, thread_id) = (elicit_app.clone(), elicit_thread_id.clone());
                 tauri::async_runtime::spawn(async move {
-                    let action = bridge_acp_elicitation_v2(&app, &session_id, &request).await;
+                    let action = bridge_acp_elicitation_v2(&app, &thread_id, &request).await;
                     emit_acp_debug(
                         &app,
-                        &session_id,
+                        &thread_id,
                         "sent",
                         "elicitation/create_response",
                         debug_json(&action),
@@ -289,7 +289,7 @@ pub(super) async fn drive(
             async move |notification: v2::QuotaStatusUpdateNotification, _cx| {
                 emit_acp_debug(
                     &quota_app,
-                    &quota_session_id,
+                    &quota_thread_id,
                     "received",
                     "quota/status_update",
                     debug_json(&notification),
@@ -310,7 +310,7 @@ pub(super) async fn drive(
                 if ours.is_none_or(|id| id == notification.session_id) {
                     super::ledger::on_record(
                         &ledger_app,
-                        &ledger_session_id,
+                        &ledger_thread_id,
                         &ledger_tally,
                         &notification,
                     );
@@ -332,23 +332,17 @@ pub(super) async fn drive(
                     )
                     .meta(super::ledger::client_meta()),
             );
-            emit_acp_debug(
-                &app,
-                &session_id,
-                "sent",
-                "initialize",
-                debug_json(&request),
-            );
+            emit_acp_debug(&app, &thread_id, "sent", "initialize", debug_json(&request));
             let init = match negotiate(&connection, request).await? {
                 Negotiated::V2(init) => init,
                 Negotiated::V1(why) => {
-                    emit_acp_debug(&app, &session_id, "received", "initialize/response", why);
+                    emit_acp_debug(&app, &thread_id, "received", "initialize/response", why);
                     return Ok(Ended::LowerVersion);
                 }
             };
             emit_acp_debug(
                 &app,
-                &session_id,
+                &thread_id,
                 "received",
                 "initialize/response",
                 debug_json(&init),
@@ -372,11 +366,11 @@ pub(super) async fn drive(
                 embedded_context: prompt_caps.embedded_context.is_some(),
             };
 
-            let chat = ChatContext::load(
+            let thread = ThreadContext::load(
                 &app.state::<AppState>().db,
-                &session_id,
+                &thread_id,
                 &cwd,
-                AgentBackend::Acp,
+                BackendKind::Acp,
             );
             // The standard `session.systemPrompt` setup field, when the
             // agent advertises it: the harness guidance (and, for an agent
@@ -389,20 +383,20 @@ pub(super) async fn drive(
                     "systemPromptIncludes",
                 );
                 SetupPrompt {
-                    text: crate::context::acp_system_prompt(&cwd, &chat, with_instructions),
+                    text: crate::context::acp_system_prompt(&cwd, &thread, with_instructions),
                     with_instructions,
                 }
             });
-            let mcp_servers = mcp_servers_for(&app, &session_id, &cwd, &chat);
-            // Our tools that replace the agent's own, when the chat has
+            let mcp_servers = mcp_servers_for(&app, &thread_id, &cwd, &thread);
+            // Our tools that replace the agent's own, when the thread has
             // them (through the bridge) and the agent can turn its own off.
             let provides: Vec<&str> = if !mcp_servers.is_empty()
                 && extension::reads_setup_field(init.capabilities.meta.as_ref(), "clientProvides")
             {
                 let messaging =
-                    crate::tools::board_tools::board_tools_for(&chat).contains(&"send_message");
+                    crate::tools::board_tools::board_tools_for(&thread).contains(&"send_message");
                 [
-                    chat.allows_sub_agents().then_some("subAgents"),
+                    thread.allows_sub_agents().then_some("subAgents"),
                     messaging.then_some("messaging"),
                 ]
                 .into_iter()
@@ -419,14 +413,14 @@ pub(super) async fn drive(
             let mcp_servers = mcp_servers_v2(&mcp_servers);
 
             // `session/resume` is part of v2's baseline. As on v1, a
-            // conversation with no messages yet has nothing to resume.
+            // thread with no messages yet has nothing to resume.
             let stored_agent_session_id = if !had_history {
                 let state = app.state::<AppState>();
-                db::delete_acp_agent_session_id(&state.db, &session_id, &launch_command);
+                db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
                 None
             } else {
                 let state = app.state::<AppState>();
-                db::get_acp_agent_session_id(&state.db, &session_id, &launch_command)
+                db::get_acp_agent_session_id(&state.db, &thread_id, &launch_command)
             };
             let is_fresh_session = stored_agent_session_id.is_none();
             let picks = commands.take_picks();
@@ -437,7 +431,7 @@ pub(super) async fn drive(
             // access then means a restart right before the prompt.
             let initial =
                 if session_caps.options.is_some() && (is_fresh_session || !picks.is_empty()) {
-                    pre_session_picks(&app, &session_id, &connection, &cwd, &picks).await
+                    pre_session_picks(&app, &thread_id, &connection, &cwd, &picks).await
                 } else {
                     Vec::new()
                 };
@@ -463,7 +457,7 @@ pub(super) async fn drive(
                 };
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "sent",
                     "session/resume",
                     json!({
@@ -483,7 +477,7 @@ pub(super) async fn drive(
                     Err(e) if !initial.is_empty() => {
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "session/resume/error",
                             json!({ "message": format_acp_error(&e) }),
@@ -497,7 +491,7 @@ pub(super) async fn drive(
                     Ok(resp) => {
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "session/resume/response",
                             debug_json(&resp),
@@ -511,7 +505,7 @@ pub(super) async fn drive(
                     Err(e) => {
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "session/resume/error",
                             json!({ "message": format_acp_error(&e) }),
@@ -521,9 +515,9 @@ pub(super) async fn drive(
                         // and the user is told the agent lost the
                         // context.
                         let state = app.state::<AppState>();
-                        db::delete_acp_agent_session_id(&state.db, &session_id, &launch_command);
+                        db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
                         let _ = app.emit(
-                            &format!("chat://{session_id}/acp_session_restore_failed"),
+                            &format!("thread://{thread_id}/acp_session_restore_failed"),
                             format_acp_error(&e),
                         );
                         return Ok(Ended::Closed);
@@ -539,7 +533,7 @@ pub(super) async fn drive(
                 };
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "sent",
                     "session/new",
                     json!({
@@ -561,7 +555,7 @@ pub(super) async fn drive(
                     Err(e) if !initial.is_empty() => {
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "session/new/error",
                             json!({ "message": format_acp_error(&e) }),
@@ -575,7 +569,7 @@ pub(super) async fn drive(
                 };
                 emit_acp_debug(
                     &app,
-                    &session_id,
+                    &thread_id,
                     "received",
                     "session/new/response",
                     debug_json(&response),
@@ -605,11 +599,11 @@ pub(super) async fn drive(
             // read it through one): answered off the loop, since a fresh
             // read can take a few seconds.
             if has_quota {
-                let (connection, app, session_id) =
-                    (connection.clone(), app.clone(), session_id.clone());
+                let (connection, app, thread_id) =
+                    (connection.clone(), app.clone(), thread_id.clone());
                 let agent = agent.clone();
                 tauri::async_runtime::spawn(async move {
-                    emit_acp_debug(&app, &session_id, "sent", "quota/status", json!({}));
+                    emit_acp_debug(&app, &thread_id, "sent", "quota/status", json!({}));
                     match connection
                         .send_request(v2::QuotaStatusRequest::new())
                         .block_task()
@@ -618,7 +612,7 @@ pub(super) async fn drive(
                         Ok(status) => {
                             emit_acp_debug(
                                 &app,
-                                &session_id,
+                                &thread_id,
                                 "received",
                                 "quota/status_response",
                                 debug_json(&status),
@@ -627,7 +621,7 @@ pub(super) async fn drive(
                         }
                         Err(e) => emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "received",
                             "quota/status_error",
                             debug_json(&e),
@@ -638,7 +632,7 @@ pub(super) async fn drive(
             let mut first_prompt_context = if system_prompt.is_some() {
                 FirstPromptContext::none()
             } else {
-                FirstPromptContext::new(&chat)
+                FirstPromptContext::new(&thread)
             };
 
             loop {
@@ -655,17 +649,17 @@ pub(super) async fn drive(
                     },
                     signal = state_rx.recv() => match signal {
                         Some(StateSignal::Active) => {
-                            push_turn_start(&app, &session_id, &current_segment);
-                            begin_turn(&app, &session_id, &current_segment, &mapper);
+                            push_turn_start(&app, &thread_id, &current_segment);
+                            begin_turn(&app, &thread_id, &current_segment, &mapper);
                             tally.lock().unwrap().begin_turn();
                             let cancel_notify = Arc::new(Notify::new());
-                            set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));
+                            set_prompt_cancel(&app, &thread_id, Some(cancel_notify.clone()));
                             let result =
                                 wait_for_own_turn(&mut state_rx, &cancel_notify, || {
-                                    cancel_pending_elicitations(&app, &session_id);
+                                    cancel_pending_elicitations(&app, &thread_id);
                                     emit_acp_debug(
                                         &app,
-                                        &session_id,
+                                        &thread_id,
                                         "sent",
                                         "session/cancel",
                                         json!({}),
@@ -677,7 +671,7 @@ pub(super) async fn drive(
                                 .await;
                             super::ledger::end_turn(
                                 &app,
-                                &session_id,
+                                &thread_id,
                                 &tally,
                                 result.as_ref().ok().map(|idle| &**idle),
                             );
@@ -685,7 +679,7 @@ pub(super) async fn drive(
                                 Ok(idle) => turn_end(&idle),
                                 Err(e) => TurnEnd::Failed(e),
                             };
-                            end_turn(&app, &session_id, &current_segment, end, None);
+                            end_turn(&app, &thread_id, &current_segment, end, None);
                             continue;
                         }
                         Some(StateSignal::Idle(_)) => continue,
@@ -693,11 +687,11 @@ pub(super) async fn drive(
                     },
                 };
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, chat_refs, attachments, done_tx) => {
+                    AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
                         let context = first_prompt_context.take();
                         emit_acp_debug(
                             &app,
-                            &session_id,
+                            &thread_id,
                             "sent",
                             "session/prompt",
                             json!({ "context": context, "text": text }),
@@ -706,23 +700,29 @@ pub(super) async fn drive(
                             let state = app.state::<AppState>();
                             db::set_acp_agent_session_id(
                                 &state.db,
-                                &session_id,
+                                &thread_id,
                                 &launch_command,
                                 &id,
                             );
                         }
-                        begin_turn(&app, &session_id, &current_segment, &mapper);
+                        begin_turn(&app, &thread_id, &current_segment, &mapper);
                         tally.lock().unwrap().begin_turn();
                         // Only states from here on belong to this turn.
                         while state_rx.try_recv().is_ok() {}
                         let cancel_notify = Arc::new(Notify::new());
-                        set_prompt_cancel(&app, &session_id, Some(cancel_notify.clone()));
+                        set_prompt_cancel(&app, &thread_id, Some(cancel_notify.clone()));
 
-                        let blocks: Vec<v2::ContentBlock> =
-                            prompt_blocks(context, text, &chat_refs, &files, &attachments, caps)
-                                .iter()
-                                .filter_map(same_shape)
-                                .collect();
+                        let blocks: Vec<v2::ContentBlock> = prompt_blocks(
+                            context,
+                            text,
+                            &thread_mentions,
+                            &files,
+                            &attachments,
+                            caps,
+                        )
+                        .iter()
+                        .filter_map(same_shape)
+                        .collect();
                         let prompt = connection
                             .send_request(v2::PromptRequest::new(acp_session_id.clone(), blocks))
                             .block_task();
@@ -733,7 +733,7 @@ pub(super) async fn drive(
                             |response| {
                                 emit_acp_debug(
                                     &app,
-                                    &session_id,
+                                    &thread_id,
                                     "received",
                                     "session/prompt/response",
                                     debug_json(response),
@@ -742,10 +742,10 @@ pub(super) async fn drive(
                             || {
                                 // An open form question would keep the
                                 // agent from reaching idle.
-                                cancel_pending_elicitations(&app, &session_id);
+                                cancel_pending_elicitations(&app, &thread_id);
                                 emit_acp_debug(
                                     &app,
-                                    &session_id,
+                                    &thread_id,
                                     "sent",
                                     "session/cancel",
                                     json!({}),
@@ -760,7 +760,7 @@ pub(super) async fn drive(
                         // end-of-turn figures when it reached one.
                         super::ledger::end_turn(
                             &app,
-                            &session_id,
+                            &thread_id,
                             &tally,
                             result.as_ref().ok().map(|idle| &**idle),
                         );
@@ -770,12 +770,12 @@ pub(super) async fn drive(
                             Err(e) if i32::from(e.code) == -32800 => TurnEnd::Cancelled,
                             Err(e) => TurnEnd::Failed(e),
                         };
-                        end_turn(&app, &session_id, &current_segment, end, done_tx);
+                        end_turn(&app, &thread_id, &current_segment, end, done_tx);
                         continue;
                     }
                     AcpCommand::Cancel => {
-                        emit_acp_debug(&app, &session_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&app, &session_id);
+                        emit_acp_debug(&app, &thread_id, "sent", "session/cancel", json!({}));
+                        cancel_pending_elicitations(&app, &thread_id);
                         let _ = connection.send_notification(v2::CancelSessionNotification::new(
                             acp_session_id.clone(),
                         ));
@@ -784,7 +784,7 @@ pub(super) async fn drive(
                     // Opens its turn now that nothing else runs, and runs
                     // the prompt that reacts to it next.
                     AcpCommand::Background(result) => {
-                        commands.push_front(open_background_turn(&app, &session_id, result));
+                        commands.push_front(open_background_turn(&app, &thread_id, result));
                         continue;
                     }
                     AcpCommand::SetConfig(kind, value) => vec![(kind, value, true)],
@@ -793,7 +793,7 @@ pub(super) async fn drive(
                         .map(|(kind, value)| (kind, value, false))
                         .collect(),
                 };
-                apply_configs(&app, &session_id, configs, |config_id, value| {
+                apply_configs(&app, &thread_id, configs, |config_id, value| {
                     let request = connection.send_request(v2::SetSessionConfigOptionRequest::new(
                         acp_session_id.clone(),
                         config_id.as_str(),
@@ -931,17 +931,17 @@ async fn wait_for_own_turn(
 }
 
 /// `session/options` (the agent advertised it): what a new session would
-/// offer, without creating one. Published to the chat bar right away, and
+/// offer, without creating one. Published to the thread toolbar right away, and
 /// the remembered picks it can take as they are become the new session's
 /// initial `configOptions`. A failure here just means no initial options.
 async fn pre_session_picks(
     app: &tauri::AppHandle,
-    session_id: &str,
+    thread_id: &str,
     connection: &ConnectionTo<Agent>,
     cwd: &std::path::Path,
     picks: &[(ConfigKind, String)],
 ) -> Vec<(String, String)> {
-    emit_acp_debug(app, session_id, "sent", "session/options", json!({}));
+    emit_acp_debug(app, thread_id, "sent", "session/options", json!({}));
     match connection
         .send_request(v2::SessionOptionsRequest::new(cwd.to_path_buf()))
         .block_task()
@@ -950,21 +950,21 @@ async fn pre_session_picks(
         Ok(resp) => {
             emit_acp_debug(
                 app,
-                session_id,
+                thread_id,
                 "received",
                 "session/options/response",
                 debug_json(&resp),
             );
             let options = ConfigOption::from_v2(&resp.config_options);
-            // The chat bar can show the agent's choices while the session
+            // The thread toolbar can show the agent's choices while the session
             // is still being created (not `ready` yet).
-            cache_acp_config(app, session_id, |s| apply_config_options(s, &options));
+            cache_acp_config(app, thread_id, |s| apply_config_options(s, &options));
             reconcile_picks(picks, &options)
         }
         Err(e) => {
             emit_acp_debug(
                 app,
-                session_id,
+                thread_id,
                 "received",
                 "session/options/error",
                 json!({ "message": format_acp_error(&e) }),

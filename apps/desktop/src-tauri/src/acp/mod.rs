@@ -48,8 +48,8 @@ use discovery::{format_acp_error, model_options_payload, ConfigKind, ConfigOptio
 /// a `Cancel` only when no prompt is in flight. The woken `select!` sends
 /// the turn's `session/cancel` itself, so queueing one as well sent a
 /// second, stray `session/cancel` once the cancelled turn had ended.
-pub(crate) fn cancel(state: &AppState, session_id: &str) {
-    if let Some(session) = state.acp_sessions.lock().unwrap().get(session_id) {
+pub(crate) fn cancel(state: &AppState, thread_id: &str) {
+    if let Some(session) = state.acp_sessions.lock().unwrap().get(thread_id) {
         if let Some(notify) = session.current_prompt_cancel.lock().unwrap().as_ref() {
             notify.notify_one();
             return;
@@ -58,15 +58,12 @@ pub(crate) fn cancel(state: &AppState, session_id: &str) {
     }
 }
 
-/// What `session_id`'s live connection offers right now — the same snapshot
+/// What `thread_id`'s live connection offers right now — the same snapshot
 /// `acp://session-options` publishes on every change, for a view that opens
 /// after the connection came up.
 #[tauri::command]
-pub fn get_acp_session_options(
-    state: State<'_, AppState>,
-    session_id: String,
-) -> AcpSessionOptions {
-    process::session_options(&state, &session_id)
+pub fn get_acp_session_options(state: State<'_, AppState>, thread_id: String) -> AcpSessionOptions {
+    process::session_options(&state, &thread_id)
 }
 
 /// Only meaningful once a session is already connected (send a prompt
@@ -74,48 +71,48 @@ pub fn get_acp_session_options(
 /// option — see `find_model_config_option`. Doesn't spawn a session on its
 /// own since there'd be nothing to set a model on yet.
 #[tauri::command]
-pub async fn set_session_model(
+pub async fn set_thread_model(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-    session_id: String,
+    thread_id: String,
     value: String,
 ) -> Result<(), String> {
-    send_set_config(&state, &session_id, ConfigKind::Model, value)?;
+    send_set_config(&state, &thread_id, ConfigKind::Model, value)?;
     // The new model's window may differ from the one the last usage
     // figure was measured against.
-    crate::chat::usage::forget_context_length(&app, &state, &session_id);
+    crate::thread::usage::forget_context_length(&app, &state, &thread_id);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn set_session_effort(
+pub async fn set_thread_effort(
     state: State<'_, AppState>,
-    session_id: String,
+    thread_id: String,
     value: String,
 ) -> Result<(), String> {
-    send_set_config(&state, &session_id, ConfigKind::Effort, value)
+    send_set_config(&state, &thread_id, ConfigKind::Effort, value)
 }
 
-/// The agent's own mode (see `find_mode_config_option`) — what the chat
+/// The agent's own mode (see `find_mode_config_option`) — what the thread
 /// bar's permission picker sets when the agent advertises modes.
 #[tauri::command]
-pub async fn set_session_mode(
+pub async fn set_thread_mode(
     state: State<'_, AppState>,
-    session_id: String,
+    thread_id: String,
     value: String,
 ) -> Result<(), String> {
-    send_set_config(&state, &session_id, ConfigKind::Mode, value)
+    send_set_config(&state, &thread_id, ConfigKind::Mode, value)
 }
 
 fn send_set_config(
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     kind: ConfigKind,
     value: String,
 ) -> Result<(), String> {
     let sender = {
         let sessions = state.acp_sessions.lock().unwrap();
-        sessions.get(session_id).map(|s| s.sender.clone())
+        sessions.get(thread_id).map(|s| s.sender.clone())
     };
     let sender = sender.ok_or_else(|| {
         "ACP agent process is no longer running; send a message first to start it.".to_string()

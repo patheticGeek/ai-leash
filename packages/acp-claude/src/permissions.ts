@@ -137,8 +137,8 @@ export function alwaysLabel(updates: PermissionUpdate[], cwd: string): string {
       );
   }
   return parts.length
-    ? `Always allow ${parts.join(" and ")} in this chat`
-    : "Always allow in this chat";
+    ? `Always allow ${parts.join(" and ")} in this thread`
+    : "Always allow in this thread";
 }
 
 function ruleLabel(tool: string, content: string | undefined): string {

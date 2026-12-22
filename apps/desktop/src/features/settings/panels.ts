@@ -33,7 +33,7 @@ import { formatShortcut } from "@/lib/shortcuts";
 
 export type PanelId =
   | "agents"
-  | "chat"
+  | "thread"
   | "usage"
   | "fonts"
   | "editor"
@@ -59,7 +59,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Agents",
         icon: Bot,
         description:
-          "Providers and external agents the chat bar can pick from, which one new chats start on, and the default model per chat type.",
+          "The native and external agents the thread bar can pick from, which one new threads start on, and the default model per thread type.",
       },
     ],
   },
@@ -67,18 +67,18 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
     label: "Preferences",
     panels: [
       {
-        id: "chat",
-        label: "Chat",
+        id: "thread",
+        label: "Threads",
         icon: MessagesSquare,
         description:
-          "The message box, how turns fold, usage limits and the sidebar.",
+          "The message box, how turns fold, usage limits and the nav panel.",
       },
       {
         id: "usage",
         label: "Usage",
         icon: Gauge,
         description:
-          "Your agents' limits, what they spent, and the usage cards in the sidebar.",
+          "Your agents' limits, what they spent, and the usage cards in the nav panel.",
       },
       {
         id: "fonts",
@@ -162,69 +162,70 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
       "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off",
   },
   {
-    title: "Default backend",
-    description: "The agent a new chat starts on unless you pick another",
+    title: "Default agent",
+    description: "The agent a new thread starts on unless you pick another",
     panel: "agents",
     icon: Bot,
-    keywords: "default agent new chats make default",
+    keywords: "default agent new threads make default",
   },
   {
-    title: "Default model per chat type",
-    description: "Model, effort, mode and permission for each kind of chat",
+    title: "Default model per thread type",
+    description:
+      "Model, effort, mode and permission level for each kind of thread",
     panel: "agents",
     icon: Bot,
-    row: "Default model, effort and permission",
+    row: "Default model, effort and permission level",
     keywords:
-      "default backend agent model effort thinking mode permission ask bypass side chat project chat task chat normal chat sub-agent",
+      "default backend agent model effort thinking reasoning mode permission level ask bypass side thread project thread task thread other threads sub-agent",
   },
   {
     title: "Compose mode",
     description: `${formatShortcut("enter")} adds a new line, ${formatShortcut("mod+enter")} sends`,
-    panel: "chat",
+    panel: "thread",
     icon: Keyboard,
     keywords: "send enter shortcut",
   },
   {
     title: "Max transcript width",
     description: "Choose how wide the transcript and message box can grow",
-    panel: "chat",
+    panel: "thread",
     icon: MoveHorizontal,
-    keywords: "chat messages layout full wide",
+    keywords: "thread messages layout full wide",
   },
   {
     title: "Collapse finished turns",
     description: "Fold a finished turn into one Worked for row",
-    panel: "chat",
+    panel: "thread",
     icon: ListCollapse,
   },
   {
     title: "New-thread hints",
     description: "Show a tip when a new thread opens",
-    panel: "chat",
+    panel: "thread",
     icon: Lightbulb,
     row: "Show hints",
     keywords: "tips suggestions hide",
   },
   {
-    title: "Max chat box height",
+    title: "Max message box height",
     description: "Lines the message box grows to before it scrolls",
-    panel: "chat",
+    panel: "thread",
     icon: MoveVertical,
     keywords: "composer rows lines",
   },
   {
     title: "Resume automatically when a limit resets",
-    description: "Pick a chat back up once its usage limit resets",
-    panel: "chat",
+    description: "Pick a thread back up once its usage limit resets",
+    panel: "thread",
     icon: TimerReset,
     keywords: "rate limit usage limit auto resume continue reset claude quota",
   },
   {
-    title: "Show usage in the sidebar",
+    title: "Show usage in the nav panel",
     description: "A card per agent with its main limits, above Settings",
     panel: "usage",
     icon: Gauge,
-    keywords: "quota limits rate limit bars sidebar cards claude copilot",
+    keywords: "quota limits rate limit bars nav panel cards claude copilot",
   },
   {
     title: "Limits",
@@ -244,28 +245,28 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   },
   {
     title: "Desktop notifications",
-    description: "Notify when a chat finishes or needs you",
-    panel: "chat",
+    description: "Notify when a thread finishes or needs you",
+    panel: "thread",
     icon: Bell,
     row: "Show notifications",
     keywords:
       "notify notification alert desktop os finished done permission question ask error rate limit sound taskbar dock badge attention",
   },
   {
-    title: "Sidebar chats",
-    description: "Group chats under their project, or one flat list",
-    panel: "chat",
+    title: "Nav panel threads",
+    description: "Group threads under their project, or one flat list",
+    panel: "thread",
     icon: FolderTree,
-    row: "Chats",
+    row: "Threads",
     keywords: "layout flat grouped project list",
   },
   {
-    title: "Task chats in the sidebar",
+    title: "Task threads in the nav panel",
     description: "Mixed in, grouped at the top, or hidden",
-    panel: "chat",
+    panel: "thread",
     icon: SquareKanban,
-    row: "Task chats",
-    keywords: "board hide group sidebar",
+    row: "Task threads",
+    keywords: "board hide group nav panel",
   },
   {
     title: "Interface font",
@@ -316,7 +317,7 @@ export const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   },
   {
     title: "Show IDs in the top bar",
-    description: "Project, conversation and session ids",
+    description: "Project, thread and ACP session ids",
     panel: "debug",
     icon: Fingerprint,
   },

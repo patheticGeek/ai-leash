@@ -64,9 +64,9 @@
   animation: laptop-open 1.4s cubic-bezier(.2, .7, .2, 1) both;
 }
 .laptop-screen img { display: none; width: 100%; height: auto; border-radius: 4px 4px 1px 1px; }
-#show-chat:checked ~ .laptop-screen .chat-shot,
+#show-thread:checked ~ .laptop-screen .thread-shot,
 #show-board:checked ~ .laptop-screen .board-shot,
-#show-sidechat:checked ~ .laptop-screen .sidechat-shot,
+#show-sidethread:checked ~ .laptop-screen .sidethread-shot,
 #show-commands:checked ~ .laptop-screen .commands-shot,
 #show-rate-limit:checked ~ .laptop-screen .rate-limit-shot { display: block; }
 .laptop-base {
@@ -91,14 +91,14 @@
 .carousel-controls label { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: #858589; cursor: pointer; font: 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .carousel-controls label span { font: 12px Inter, ui-sans-serif, system-ui, sans-serif; }
 .carousel-controls label:hover { color: #eee; }
-#show-chat:checked ~ .carousel-controls label[for="show-chat"],
+#show-thread:checked ~ .carousel-controls label[for="show-thread"],
 #show-board:checked ~ .carousel-controls label[for="show-board"],
-#show-sidechat:checked ~ .carousel-controls label[for="show-sidechat"],
+#show-sidethread:checked ~ .carousel-controls label[for="show-sidethread"],
 #show-commands:checked ~ .carousel-controls label[for="show-commands"],
 #show-rate-limit:checked ~ .carousel-controls label[for="show-rate-limit"] { border-color: #414143; background: #1c1c1e; color: #eee; }
-#show-chat:focus-visible ~ .carousel-controls label[for="show-chat"],
+#show-thread:focus-visible ~ .carousel-controls label[for="show-thread"],
 #show-board:focus-visible ~ .carousel-controls label[for="show-board"],
-#show-sidechat:focus-visible ~ .carousel-controls label[for="show-sidechat"],
+#show-sidethread:focus-visible ~ .carousel-controls label[for="show-sidethread"],
 #show-commands:focus-visible ~ .carousel-controls label[for="show-commands"],
 #show-rate-limit:focus-visible ~ .carousel-controls label[for="show-rate-limit"] { outline: 2px solid #eee; outline-offset: 3px; }
 @keyframes laptop-open {

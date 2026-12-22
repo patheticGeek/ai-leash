@@ -15,26 +15,26 @@ const PATH = "/proj/docs/spec.md";
 describe("openAgentFile", () => {
   beforeEach(() => {
     useAppStore.setState({
-      activeSessionId: "on-screen",
-      panelStateByConversation: {},
-      chatStateByConversation: {},
+      activeThreadId: "on-screen",
+      panelStateByThread: {},
+      threadTabsByThread: {},
       fileViewModes: {},
       defaultFileViewMode: "preview",
     });
   });
 
-  it("adds the file to another conversation's saved side tabs, in Preview", () => {
+  it("adds the file to another thread's saved side tabs, in Preview", () => {
     useAppStore.getState().openAgentFile("other", PATH);
     const s = useAppStore.getState();
-    expect(s.panelStateByConversation.other).toEqual({
+    expect(s.panelStateByThread.other).toEqual({
       panelTabs: [
         { id: `file:${PATH}`, kind: "file", path: PATH, label: "spec.md" },
       ],
       activePanelTabId: `file:${PATH}`,
     });
-    expect(s.chatStateByConversation.other.activeChatTabId).toBe("primary");
+    expect(s.threadTabsByThread.other.activeThreadTabId).toBe("primary");
     expect(s.fileViewModes[PATH]).toBe("preview");
-    // Not the conversation on screen.
+    // Not the thread on screen.
     expect(s.panelTabs).toEqual([]);
   });
 
@@ -49,7 +49,7 @@ describe("openAgentFile", () => {
     openAgentFile("other", PATH);
     openAgentFile("other", PATH, 12);
     const s = useAppStore.getState();
-    expect(s.panelStateByConversation.other.panelTabs).toHaveLength(1);
+    expect(s.panelStateByThread.other.panelTabs).toHaveLength(1);
     expect(s.fileViewModes[PATH]).toBe("source");
   });
 
@@ -61,16 +61,16 @@ describe("openAgentFile", () => {
       label: "spec.md",
     };
     useAppStore.setState({
-      chatStateByConversation: {
+      threadTabsByThread: {
         other: {
-          chatTabs: [{ id: "primary", kind: "primary", label: "Agent" }, tab],
-          activeChatTabId: "primary",
+          threadTabs: [{ id: "primary", kind: "primary", label: "Agent" }, tab],
+          activeThreadTabId: "primary",
         },
       },
     });
     useAppStore.getState().openAgentFile("other", PATH);
     const s = useAppStore.getState();
-    expect(s.chatStateByConversation.other.activeChatTabId).toBe(tab.id);
-    expect(s.panelStateByConversation.other.panelTabs).toEqual([]);
+    expect(s.threadTabsByThread.other.activeThreadTabId).toBe(tab.id);
+    expect(s.panelStateByThread.other.panelTabs).toEqual([]);
   });
 });

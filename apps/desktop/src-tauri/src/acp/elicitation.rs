@@ -20,7 +20,7 @@ use uuid::Uuid;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ElicitationRequest {
     id: String,
-    session_id: String,
+    thread_id: String,
     message: String,
     #[cfg_attr(test, ts(type = "unknown"))]
     schema: serde_json::Value,
@@ -57,14 +57,14 @@ impl From<ElicitationAnswer> for ElicitationAction {
 /// advertised in our capabilities, so an agent sending it anyway is declined.
 pub(super) async fn bridge_acp_elicitation(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     request: &CreateElicitationRequest,
 ) -> ElicitationAction {
     let ElicitationMode::Form(form) = &request.mode else {
         return ElicitationAction::Decline;
     };
     let schema = serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({}));
-    ask(app, session_id, request.message.clone(), schema).await
+    ask(app, thread_id, request.message.clone(), schema).await
 }
 
 /// `bridge_acp_elicitation` for ACP v2. The form's schema and the answer
@@ -72,14 +72,14 @@ pub(super) async fn bridge_acp_elicitation(
 /// plumbing are shared; only the request and response types differ.
 pub(super) async fn bridge_acp_elicitation_v2(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     request: &v2::CreateElicitationRequest,
 ) -> v2::ElicitationAction {
     let v2::ElicitationMode::Form(form) = &request.mode else {
         return v2::ElicitationAction::Decline;
     };
     let schema = serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({}));
-    let action = ask(app, session_id, request.message.clone(), schema).await;
+    let action = ask(app, thread_id, request.message.clone(), schema).await;
     serde_json::to_value(&action)
         .ok()
         .and_then(|v| serde_json::from_value(v).ok())
@@ -88,7 +88,7 @@ pub(super) async fn bridge_acp_elicitation_v2(
 
 async fn ask(
     app: &AppHandle,
-    session_id: &str,
+    thread_id: &str,
     message: String,
     schema: serde_json::Value,
 ) -> ElicitationAction {
@@ -98,16 +98,16 @@ async fn ask(
     state.pending_elicitations.lock().unwrap().insert(
         id.clone(),
         PendingElicitation {
-            session_id: session_id.to_string(),
+            thread_id: thread_id.to_string(),
             tx,
         },
     );
-    crate::notifications::on_ask(app, session_id);
+    crate::notifications::on_ask(app, thread_id);
     let _ = app.emit(
         "elicitation://request",
         ElicitationRequest {
             id,
-            session_id: session_id.to_string(),
+            thread_id: thread_id.to_string(),
             message,
             schema,
         },
@@ -137,18 +137,18 @@ pub fn respond_elicitation(
     }
 }
 
-/// Dismisses every form still open for `session_id` — called when the turn
+/// Dismisses every form still open for `thread_id` — called when the turn
 /// is cancelled or the connection goes away, since the agent is no longer
 /// waiting for an answer (ACP: a cancelled turn must resolve its pending
 /// client requests as cancelled) and the form would otherwise sit in the
 /// composer with nothing behind it.
-pub(super) fn cancel_pending_elicitations(app: &AppHandle, session_id: &str) {
+pub(super) fn cancel_pending_elicitations(app: &AppHandle, thread_id: &str) {
     let state = app.state::<AppState>();
     let cancelled: Vec<(String, PendingElicitation)> = {
         let mut pending = state.pending_elicitations.lock().unwrap();
         let ids: Vec<String> = pending
             .iter()
-            .filter(|(_, p)| p.session_id == session_id)
+            .filter(|(_, p)| p.thread_id == thread_id)
             .map(|(id, _)| id.clone())
             .collect();
         ids.into_iter()

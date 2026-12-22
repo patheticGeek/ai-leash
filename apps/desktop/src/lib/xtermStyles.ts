@@ -9,7 +9,7 @@ import type { Terminal } from "@xterm/xterm";
  * Left inside, every move of the terminal's element (re-attaching a kept
  * terminal to a new tab container, a tab dragged between panes) removes and
  * re-inserts three stylesheets, and WebKit restyles the whole document for
- * it: 130-250 ms per conversation switch with a terminal tab open. xterm
+ * it: 130-250 ms per thread switch with a terminal tab open. xterm
  * keeps references to the elements and still updates and removes them
  * (`dispose`) wherever they are.
  */

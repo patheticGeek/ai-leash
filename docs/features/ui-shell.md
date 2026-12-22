@@ -1,10 +1,10 @@
 # The AI Leash workspace
 
-AI Leash is arranged as a conversation workspace with three main areas:
+AI Leash's workspace has three main areas:
 
 ```text
 +----------------+----------------------------+----------------------+
-| Conversations  | Chat                       | Tools and files      |
+| Threads        | Thread                     | Tools and files      |
 |                |                            |                      |
 |                |                            |                      |
 +----------------+----------------------------+----------------------+
@@ -12,129 +12,129 @@ AI Leash is arranged as a conversation workspace with three main areas:
 +----------------+----------------------------+----------------------+
 ```
 
-The sidebar runs the full height of the window. A development or
-pull-request build shows a **DEV** or **PR** tag at the top of the sidebar,
+The nav panel runs the full height of the window. A development or
+pull-request build shows a **DEV** or **PR** tag at the top of the nav panel,
 beside the collapse button, so it's never mistaken for a release. The window
-has no title bar of its own. The chat area and the right-hand panel each open with their own
+has no title bar of its own. The thread area and the right-hand panel each open with their own
 top band, the same height and with one line under both, so together they
 read as a single bar along the top of the window, the **top bar**:
 
 ```text
-+----------+----------------------------------------+---------------------------+
-| sidebar  | Agent  sub-agent   Actions  Open  panel | Files  Terminal  +  _ [] x |
-+----------+----------------------------------------+---------------------------+
++------------+----------------------------------------+---------------------------+
+| nav panel  | Agent  sub-agent   Actions  Open  panel | Files  Terminal  +  _ [] x |
++------------+----------------------------------------+---------------------------+
 ```
 
-The chat area's band holds its tabs (see [The chat area](#the-chat-area)),
+The thread area's band holds its tabs (see [The thread area](#the-thread-area)),
 then, at its right end: the quick-run control for [Actions](./actions.md); an **Open in external editor** button (see
 [Open in external editor](#open-in-external-editor)); and the side-panel
 toggle (see [Opening and closing the panel](#opening-and-closing-the-panel)).
 The right-hand panel's band holds its tabs, its **+** button and the window
 controls. With the panel closed, the window controls move to the end of the
-chat area's band. Drag either band's empty space to move the window. The
+thread area's band. Drag either band's empty space to move the window. The
 [command palette](#command-palette) has no button here; it opens from the
-sidebar's **Search** button or **Ctrl+K**.
+nav panel's **Search** button or **Ctrl+K**.
 
-A project's overview opens as tabs like any chat: **Board** first in the
-chat area, and the **Project chat** tab in the right-hand panel (see
+A project's Board entry opens tabs like any thread: **Board** first in the
+thread area, and the **Project thread** tab in the right-hand panel (see
 [Project boards](./project-board.md)). The board keeps its own toolbar
 inside its tab, under the band, so it goes wherever the tab goes. The
 band keeps its Actions button and **Open in external editor** there, both
 acting on the project's main checkout, and the side-panel toggle works as
-on any chat. The center of the window is
-where you chat with the agent. The panel on the right contains
+on any thread. The center of the window is
+where you work with the agent. The panel on the right contains
 project tools such as files and terminals.
 
-### Collapsing the sidebar
+### Collapsing the nav panel
 
-The arrow button beside the logo at the top of the sidebar collapses it to a
-narrow strip of icons: Search, New thread, Add project, a chats icon for
-chats with no project (when there are any), a folder for each project,
+The arrow button beside the logo at the top of the nav panel collapses it to a
+narrow strip of icons: Search, New thread, Add project, a threads icon for
+threads with no project (when there are any), a folder for each project,
 Done and Settings. Point at (or click) a project's folder to open a menu with
-its board and chats; Done works the same way. While it's collapsed, the same
-button sits at the start of the chat area's band, before its tabs; click it
-to expand the sidebar again. Point at either button for a tooltip naming it
-and its shortcut ("Collapse sidebar (Ctrl+B)" / "Expand sidebar (Ctrl+B)"). The sidebar's width and whether it's collapsed are remembered,
-including after a restart. Drag the sidebar's edge to resize it.
+its board and threads; Done works the same way. While it's collapsed, the same
+button sits at the start of the thread area's band, before its tabs; click it
+to expand the nav panel again. Point at either button for a tooltip naming it
+and its shortcut ("Collapse nav panel (Ctrl+B)" / "Expand nav panel (Ctrl+B)"). The nav panel's width and whether it's collapsed are remembered,
+including after a restart. Drag the nav panel's edge to resize it.
 
-## Choosing a project and conversation
+## Choosing a project and thread
 
-The top of the sidebar is one compact line: **Search** (**Ctrl+K**, or
+The top of the nav panel is one compact line: **Search** (**Ctrl+K**, or
 **Command+K** on macOS), an outlined button filling the line that opens the
 [command palette](#command-palette), then two outlined icon buttons: **New
 thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in the current project
 (or with no project, when none is open; see
-[Chats without a project](#chats-without-a-project)), and **Add
+[Threads without a project](#threads-without-a-project)), and **Add
 project**, which asks for a folder to add. Hover an icon for its name.
-In the collapsed strip the three are icons stacked like the other rows. Below them, **Chats** lists your
-open chats without a project, when there are any, and **Projects** lists one
+In the collapsed strip the three are icons stacked like the other rows. Below them, **Threads** lists your
+open threads without a project, when there are any, and **Projects** lists one
 group per project. Each group holds:
 
-- **Overview** first, which opens that project's
-  [board](./project-board.md) and project chat. It spins while the project
-  chat is working; task counts stay on the board.
-- Then the project's conversations, most recent first. Each is one line with
-  its title; a chat started for a board task shows just the task's title,
-  without its number, to save room. Point at a chat to see a card with its
-  full title (a task's chat leads with its task there, **Task 12 · Fix app
+- **Board** first, which opens that project's
+  [board](./project-board.md) and project thread. It spins while the project
+  thread is working; task counts stay on the board.
+- Then the project's threads, most recent first. Each is one line with
+  its title; a thread started for a board task shows just the task's title,
+  without its number, to save room. Point at a thread to see a card with its
+  full title (a task's thread leads with its task there, **Task 12 · Fix app
   colours**), project, worktree (or project checkout) and branch, what it's
-  waiting for if anything, and — for a task's chat — the task's status,
-  effort and priority. Pointing at a project (in the flat
+  waiting for if anything, and — for a task's thread — the task's status,
+  size and priority. Pointing at a project (in the flat
   list) shows its full path the same way.
 
 To remove a project, point at its name and open its **⋯** menu, or
 right-click its name, and choose **Remove project**. After you confirm, the
-project is removed from AI Leash and its board and conversations are
+project is removed from AI Leash and its board and threads are
 deleted. The project's files on disk aren't touched; add the folder again
 with **Add project** to start afresh.
 
 At most five projects are listed directly: the five you opened most recently
-(opening a chat, the overview or a new thread in a project counts), always
+(opening a thread, the Board or a new thread in a project counts), always
 including the one you're in. The rest are tucked behind **More projects** at
 the end of the list, most recent first; opening one from there brings it up
 into the list and the least recently opened one moves behind **More
-projects** instead. Chats without a project have their own section and
+projects** instead. Threads without a project have their own section and
 never count toward the five; while one is open, no project is "the one
-you're in". Attaching such a chat to a project counts as opening that
+you're in". Attaching such a thread to a project counts as opening that
 project. The listed projects keep their usual order (the order
 you added them), so moving between them never reshuffles the list. The
 recency is each project's last-opened time in the database
-(`projects.last_opened_at`); the rule is `splitSidebarProjects` in
-`lib/sidebarProjects.ts`. **More projects** (and the Done group's **Show
+(`projects.last_opened_at`); the rule is `splitNavPanelProjects` in
+`lib/navPanelProjects.ts`. **More projects** (and the Done group's **Show
 all** / **Show less**, are a size smaller than the rows so they don't read as
 another project). Click a project's name (or press
 Enter or Space on it) to fold or unfold its group; there's no separate
 arrow. The app remembers which groups you folded, including after a
 restart. The active entry is highlighted.
 
-The filter button beside **Projects** chooses how chats are listed:
+The filter button beside **Projects** chooses how threads are listed:
 
-- **Chats**: **Grouped by project** (the default) lists them as above.
-  **Flat list** lists every open chat in one **Chats** section, most recent
-  first, whatever its project; point at a chat to see its project.
-  **Projects** then lists one **Overview** row per project, named after the
+- **Threads**: **Grouped by project** (the default) lists them as above.
+  **Flat list** lists every open thread in one **Threads** section, most recent
+  first, whatever its project; point at a thread to see its project.
+  **Projects** then lists one **Board** row per project, named after the
   project, with its **⋯** menu.
-  However many chats there are, **Projects** keeps room for about three
+  However many threads there are, **Projects** keeps room for about three
   rows (or all of them, if there are fewer; **More projects** counts as a
-  row) and scrolls inside it; **Chats** takes the rest of the height. In
-  code: `projectsMin1`–`projectsMin3` in `LeftBar.tsx`, a grid row minimum
+  row) and scrolls inside it; **Threads** takes the rest of the height. In
+  code: `projectsMin1`–`projectsMin3` in `NavPanel.tsx`, a grid row minimum
   of that many `--size-element-md` rows plus the list's `--spacing-0-5`
   gaps.
-- **Task chats**: mixed in with the rest, grouped at the top (of each
+- **Task threads**: mixed in with the rest, grouped at the top (of each
   project, or of the flat list), or hidden.
 
 The button is highlighted while either is changed from its default. The same
-two choices are in **Settings > Chat**.
+two choices are in **Settings > Thread**.
 
 To add another project, click **Add project** and choose a folder. You can
-then open one of its existing conversations from the sidebar or start a new
+then open one of its existing threads from the nav panel or start a new
 thread in that project with **New thread**.
 
-### Chats without a project
+### Threads without a project
 
 Not every question belongs to a project: a general question, something
 about your system, a quick lookup. **No project**, the first entry in the
-new-thread screen's project picker, starts a chat that belongs to no
+new-thread screen's project picker, starts a thread that belongs to no
 project. So does **New thread** when no project is open (on the
 start screen too), and finishing the first-launch welcome dialog lands on
 such a new thread. It runs in your home
@@ -142,40 +142,40 @@ folder and gets only your global instructions, memory and skills: no
 project `AGENTS.md`, project memory, Actions or board, and no worktree and
 branch bar. The Actions tab says so.
 
-In the grouped layout these chats are listed in their own **Chats** section
+In the grouped layout these threads are listed in their own **Threads** section
 above **Projects** (shown only while there are some; at most a third of the
 window tall, scrolling past that). In the flat layout they're in the one
-**Chats** list with **No project** in place of a project name. **New
-thread** (**Ctrl+N**) from such a chat starts another one.
+**Threads** list with **No project** in place of a project name. **New
+thread** (**Ctrl+N**) from such a thread starts another one.
 
-If the conversation turns to a project, ask the agent to attach the chat
+If the conversation turns to a project, ask the agent to attach the thread
 to it: it has an `attach_to_project` tool (see
-[tools.md](./tools.md#tie-a-chat-to-a-project)) that ties the chat to a
+[tools.md](./tools.md#tie-a-thread-to-a-project)) that ties the thread to a
 project you already have, by name or folder, or adds a new project from a
-folder. The chat then moves under that project in the sidebar straight
-away, and works like any chat there from the agent's next turn.
+folder. The thread then moves under that project in the nav panel straight
+away, and works like any thread there from the agent's next turn.
 
-Conversations that you have marked as done move into the **Done** group at
-the bottom of the sidebar, which starts folded and shows how many there are.
+Threads that you have marked as done move into the **Done** group at
+the bottom of the nav panel, which starts folded and shows how many there are.
 Click it to open it and see the most recent ones (**Show all** lists the rest), and use a
-conversation's menu to mark it as not done. A done row is the same row as an
+thread's menu to mark it as not done. A done row is the same row as an
 open one — the same title, hover card and reply age — only quieter, and always one line.
 
-The sidebar's text has a clear hierarchy without any bold, in three tones
-and two sizes: open chat and task titles are the brightest text at rest
-(a soft white short of primary, 14px; primary when hovered or opened); project names, Overview, the menu rows and Settings sit
+The nav panel's text has a clear hierarchy without any bold, in three tones
+and two sizes: open thread and task titles are the brightest text at rest
+(a soft white short of primary, 14px; primary when hovered or opened); project names, Board, the menu rows and Settings sit
 behind them in the secondary tone at 14px; section titles (**Projects**,
-**Chats**) are secondary at 12px, labels over their lists; reply ages, the
+**Threads**) are secondary at 12px, labels over their lists; reply ages, the
 Done count, the flat layout's project · branch line, **More projects** /
-**Show all** and done chats are in a third, muted tone (halfway from
-secondary to disabled), metadata at 12px. The theme colours every sidebar
-row alike, so the chat rows and metadata set their tone themselves
-(`chatTitle`, `rowLabel`, `muted`, `doneTitle` in `LeftBar.tsx`). Each conversation has a **⋯**
+**Show all** and done threads are in a third, muted tone (halfway from
+secondary to disabled), metadata at 12px. The theme colours every nav panel
+row alike, so the thread rows and metadata set their tone themselves
+(`threadTitle`, `rowLabel`, `muted`, `doneTitle` in `NavPanel.tsx`). Each thread has a **⋯**
 menu that appears when you point at it (or right-click it), with **Mark as
-done** and **Delete conversation**. Titles use the whole row; while you
-point at a chat, its **⋯** appears after its timer, which stays whole and
+done** and **Delete thread**. Titles use the whole row; while you
+point at a thread, its **⋯** appears after its timer, which stays whole and
 clear of the button; only the title gets shorter. **Settings** sits at the bottom of the
-sidebar, with **Done** pinned just above it. The **Projects** and **Chats**
+nav panel, with **Done** pinned just above it. The **Projects** and **Threads**
 titles stay in place; only the lists under them scroll, with a fade at an edge
 while there's more out of view that way.
 
@@ -197,52 +197,52 @@ tag carries a higher number. Local, dev and PR builds have no build number and
 never check. A tag in any other format, or a failed check (offline,
 rate-limited, malformed response, 5-second timeout), shows nothing.
 
-The sidebar can show activity while you are viewing another conversation. A
-blue timer at the end of a chat's row means the agent is still processing it;
+The nav panel can show activity while you are viewing another thread. A
+blue timer at the end of a thread's row means the agent is still processing it;
 it shows how long the current turn has been running, stays on one line, and
-is one type-scale step (12px) smaller than the chat's 14px title, in both the
-flat and the grouped layout. When the chat's own turn is over but its
-sub-agents or background commands still run, the spot shows a small spinner
-instead, so the chat doesn't look finished; its hover card says what runs
-("2 sub-agents running"). A project's Overview row shows its project chat's
+is one type-scale step (12px) smaller than the thread's 14px title, in both the
+flat and the grouped layout. When the thread's own turn is over but its
+sub-agents or background terminals still run, the spot shows a small spinner
+instead, so the thread doesn't look finished; its hover card says what runs
+("2 sub-agents running"). A project's Board row shows its project thread's
 working status the same way, the timer or the spinner, but never a reply
 age: idle, its end stays empty. That comes from one query for every row
-(`list_running_under_chats`, `data/runningUnder.ts`), refetched on the same
-sub-agent and background-command events as the chat's own lists. On a row
+(`list_running_under_threads`, `data/runningUnder.ts`), refetched on the same
+sub-agent and background-command events as the thread's own lists. On a row
 that isn't working at all, the same spot shows
 how long ago the agent last replied — `now`, `5m`, `2h`, `3d`, `2w`, rounded
-down — at the timer's size in the sidebar's muted tone. It comes from the
-conversation's latest assistant message (`lastReplyAt`, computed by
-`db::conversations::query_conversations`; `updatedAt` also moves on your own
+down — at the timer's size in the nav panel's muted tone. It comes from the
+thread's latest assistant message (`lastReplyAt`, computed by
+`db::threads::query_threads`; `updatedAt` also moves on your own
 messages), is refetched when a turn ends, and every row's label ticks on one
 shared minute clock (`hooks/useMinuteClock.ts`). Pointing at a row shows the
 exact time as **Last reply** in its hover card. Under a small **Cost**
 title the card also shows what was spent, in three parts that don't
-overlap: **Chat** (the chat's own turns), **Sub-agents** (its sub-agents',
-added up) and **Side chats** (its side chats', added up): each unit the
+overlap: **Thread** (the thread's own turns), **Sub-agents** (its sub-agents',
+added up) and **Side threads** (its side threads', added up): each unit the
 agents reported on its own, in the turn footers' short form (`$1.24 · 3 premium requests`), never
-added together, and only the chat's current rows (not those of before it was
-cleared). A side chat you've closed or a sub-agent you've deleted still
-counts under **Side chats** or **Sub-agents**: what it spent stays part of
-the chat's cost. A line with nothing reported is
+added together, and only the thread's current rows (not those of before it was
+cleared). A side thread you've closed or a sub-agent you've deleted still
+counts under **Side threads** or **Sub-agents**: what it spent stays part of
+the thread's cost. A line with nothing reported is
 left out, and the whole section until any is. It's read when the card opens (`get_owner_usage`), and again
 once any of those turns ends. An
-amber icon at the start of the row means that conversation is waiting for
+amber icon at the start of the row means that thread is waiting for
 you: a shield to approve a requested action, or a question mark when the
-agent has asked you a question. When chats are grouped by project it sits in the
+agent has asked you a question. When threads are grouped by project it sits in the
 row's indent, under the project's folder icon, so the title doesn't move.
 Point at it to see what's needed. Switch to it to answer; see
 [Permissions](./tools.md#why-permission-prompts-appear) for more about approvals.
 
-## The chat area
+## The thread area
 
-The **Agent** tab is the main conversation. When the agent starts a
-sub-agent, you can open that sub-agent's conversation in its own center tab
-from the **Sub Agents** panel. Sub-agent conversations are read-only, so they
+The **Agent** tab is the main thread. When the agent starts a
+sub-agent, you can open that sub-agent's thread in its own center tab
+from the **Sub-agents** panel. Sub-agent threads are read-only, so they
 are useful for following the work without interrupting it.
 
 You can switch between the Agent tab and any open sub-agent tabs at the top of
-the chat area. Sub-agent tabs can be closed when you no longer need them.
+the thread area. Sub-agent tabs can be closed when you no longer need them.
 
 ### Closing tabs
 
@@ -251,11 +251,11 @@ Every tab shows an icon before its title for its kind: a folder tree for
 **Terminal**, a play button for an Action's output (amber while it runs,
 red after a failed run, the same tones as the top bar's Actions button; it
 stays a play icon, since the tab isn't a stop control), a lightning bolt for
-**Actions**, a robot for **Sub agents** and for a sub-agent's conversation,
+**Actions**, a robot for **Sub-agents** and for a sub-agent's thread,
 a page with plus and minus for **Diff**,
-a prompt symbol for one background command's output (blue while it runs,
-green or red once it exited), an eye for a preview, two speech bubbles for a side chat, a speech bubble
-for **Agent** and **Project chat**, and a board for **Board**. Status markers
+a prompt symbol for one background terminal's output (blue while it runs,
+green or red once it exited), an eye for a preview, two speech bubbles for a side thread, a speech bubble
+for **Agent** and **Project thread**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 
 When you point at a tab you can close, or move keyboard focus onto it, its
@@ -263,65 +263,65 @@ icon turns into a **×** in the same spot, so the tab doesn't shift. To close
 a tab, click that **×** (hover it for a "Close …" tooltip), middle-click
 anywhere on the tab, or press **Ctrl+W** (**Command+W** on macOS) while the
 tab has keyboard focus. Pressing the **×** never starts a drag. Every tab
-except **Agent** (on a board, **Board** and **Project chat**) can be
+except **Agent** (on a board, **Board** and **Project thread**) can be
 closed; their icons never turn into a **×**. Reopen **Files** (or any
 other tool) from the right-hand panel's **+** button. Closing a
-[side chat](./agent-chat.md#side-chats)'s tab throws the side chat away.
+[side thread](./threads.md#side-threads)'s tab throws the side thread away.
 
-### Moving tabs between the chat area and the tool panel
+### Moving tabs between the thread area and the tool panel
 
 Drag a tab sideways in its row to reorder it. Drag it into the other area
 to move it there: drop it onto a tab to place it beside that tab, or
 anywhere else in that area to add it at the end. Any tab can move either
-way (a terminal, a file, the Files tab, a sub-agent's conversation, a
-side chat, an overview's **Board** and **Project chat**) except a chat's
-**Agent** tab, which always stays in the chat area, though you can still
-reorder it there. If an overview's tabs all leave the chat area, it shows
+way (a terminal, a file, the Files tab, a sub-agent's thread, a
+side thread, a Board entry's **Board** and **Project thread** tabs) except a thread's
+**Agent** tab, which always stays in the thread area, though you can still
+reorder it there. If a Board entry's tabs all leave the thread area, it shows
 an empty state until you drag one back. While you drag, the tab under the
 pointer looks like the tab itself (its icon and title), lifted off the
 strip; the strip's scroll arrows hide so they don't read as part of the
 preview.
 
-A chat tab (the **Agent** tab, **Project chat**, a side chat or a
-sub-agent's conversation) can also be dropped on a chat's message box to
-[reference it there](./agent-chat.md#reference-a-chat), which leaves the tab
-where it was. So that the box you're aiming for stays put, a chat tab dragged
+A thread tab (the **Agent** tab, **Project thread**, a side thread or a
+sub-agent's thread) can also be dropped on a thread's message box to
+[mention it there](./threads.md#mention-a-thread), which leaves the tab
+where it was. So that the box you're aiming for stays put, a thread tab dragged
 into the other area moves there when you drop it, not as soon as it crosses
 over.
 
 A moved tab carries on where it was: a terminal keeps its shell and
-scrollback, and a sub-agent conversation keeps streaming.
+scrollback, and a sub-agent thread keeps streaming.
 
 A tab in the background stays mounted, hidden. Terminals, Action output,
-the Files tab and chats (the main chat, the project chat, side chats and
+the Files tab and threads (the main thread, the project thread, side threads and
 sub-agents) are also paused there: `TabContentHost` wraps them in React's
 `<Activity>`, which keeps their state but stops rendering them and detaches
 their effects until they show again (the terminal reattaches and measures
 itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`. A
-chat keeps listening while paused: its transcript and the rest of its
-stream live in `features/chat/chatStreams.ts`, outside the component, held
-open by a `ChatStreamKeeper` the tab renders outside its `<Activity>`
-(`keepAlive`). A chat streaming in the background doesn't re-render, and
+thread keeps listening while paused: its transcript and the rest of its
+stream live in `features/thread/threadStreams.ts`, outside the component, held
+open by a `ThreadStreamKeeper` the tab renders outside its `<Activity>`
+(`keepAlive`). A thread streaming in the background doesn't re-render, and
 shows the whole reply so far when it's shown again. An open file
 reloads its editor, so its undo history starts over. **Ctrl+S**
 (**Command+S** on macOS) saves the file whose editor you are typing in.
 
-The last five conversations you opened, boards included, stay mounted the
-same way after you switch to another conversation, so switching back only
-shows them again: a chat's scroll position, the state of its message box
+The last five threads you opened, boards included, stay mounted the
+same way after you switch to another thread, so switching back only
+shows them again: a thread's scroll position, the state of its message box
 and what it has streamed meanwhile are all still there, and its transcript
-isn't read again; a board's cards aren't rebuilt. Each kept conversation
-has its own elements next to its tabs' — `chat:<id>` for a chat or a
-board's Board, `projectchat:<id>` for a board's project chat — and each
-sits in a hidden slot in the area its tab was last in (a board's chat in
+isn't read again; a board's cards aren't rebuilt. Each kept thread
+has its own elements next to its tabs' — `thread:<id>` for a thread or a
+board's Board, `projectthread:<id>` for a board's project thread — and each
+sits in a hidden slot in the area its tab was last in (a board's thread in
 the side panel unless you dragged it to the centre), so a switch between
-kept conversations only changes which ones are shown and nothing moves in
-the page (`keptChats` in `conversationSlice.ts`, `useKeptChats` in
-`TabContent.tsx`). Any other conversation (a new thread, or one that got
+kept threads only changes which ones are shown and nothing moves in
+the page (`keptThreads` in `threadSlice.ts`, `useKeptThreads` in
+`TabContent.tsx`). Any other thread (a new thread, or one that got
 its id from its first message and hasn't been reopened since) uses its
 tabs' elements and starts afresh on each switch.
 
-Code blocks in the conversation have a header showing the language and a copy
+Code blocks in the thread have a header showing the language and a copy
 button. Shell code blocks also have an **Open in a new terminal** button. It
 opens a terminal tab with the command typed at the prompt but not run, so you
 can review or edit it before pressing **Enter**.
@@ -329,7 +329,7 @@ can review or edit it before pressing **Enter**.
 ### Worktree and branch
 
 For projects in a git repository, a bar below the message box shows which
-worktree the conversation is working in (on the left) and which branch is
+worktree the thread is working in (on the left) and which branch is
 checked out there (on the right). Click either one to open a picker above
 it. Both pickers have a search box; use the arrow keys to move through the
 list and **Enter** to choose an entry. The current entry is checked.
@@ -344,16 +344,16 @@ list and **Enter** to choose an entry. The current entry is checked.
   in the picker itself; **Cancel** returns to the list. For a worktree in
   one click, the **New worktree** icon button beside the picker makes one
   straight away on a new branch with such a generated name, based on the
-  checked-out branch, and switches the conversation to it (if git refuses,
+  checked-out branch, and switches the thread to it (if git refuses,
   its reason shows in a toast). The worktree is fixed once you send the
-  conversation's first message; after that the worktree button is disabled,
+  thread's first message; after that the worktree button is disabled,
   its tooltip says why, and the quick-create button is gone. Until then
   the pick is remembered: leave the new thread (to copy something from
-  another chat, say) and press **New thread** again in the same project,
-  and it starts in that worktree, not the primary checkout. Opening a chat
-  in another project (or a chat with no project), sending the thread, or
+  another thread, say) and press **New thread** again in the same project,
+  and it starts in that worktree, not the primary checkout. Opening a thread
+  in another project (or a thread with no project), sending the thread, or
   the worktree being deleted forgets it (`rememberedDraftWorktree` in
-  `store/conversationSlice.ts`).
+  `store/threadSlice.ts`).
 - **Branch** lists the branches of the current worktree, the checked-out one
   first and the rest by when they were last checked out in that worktree
   (most recent first; never-checked-out branches last). Choose one to switch
@@ -378,52 +378,52 @@ more tabs than fit, the row scrolls sideways (mouse wheel, trackpad, or
 moving through the tabs with the keyboard) and fades out at the edge where
 tabs are hidden. If no
 tab is open, AI Leash displays the tab chooser automatically. New tabs open
-here, but you can drag them into the chat area; see
-[Moving tabs](#moving-tabs-between-the-chat-area-and-the-tool-panel).
+here, but you can drag them into the thread area; see
+[Moving tabs](#moving-tabs-between-the-thread-area-and-the-tool-panel).
 Opening something that is already open, such as a file, takes you to its
 tab in whichever area it is in.
 
 ### Opening and closing the panel
 
-The button at the right end of the chat area's band, just before the
+The button at the right end of the thread area's band, just before the
 right-hand panel, closes the right-hand panel (**Ctrl+J**, or **Command+J** on
-macOS, does the same). With it closed, the chat takes the full width of the
+macOS, does the same). With it closed, the thread takes the full width of the
 window; the same button, or **Ctrl+J** again, brings it back with the tabs
-it had. Each conversation remembers whether the panel is open and its width,
+it had. Each thread remembers whether the panel is open and its width,
 and restores both when you return to it or restart AI Leash. A new thread
 starts with the current default panel state and width; changing either also
-updates those defaults for conversations without saved panel state.
+updates those defaults for threads without saved panel state.
 
 Anything that opens a tool tab opens the panel again if it's closed:
 a plan arriving for your approval (the Plan tab),
-opening a file from the tree, a file chip in the chat or the review drawer,
+opening a file from the tree, a file chip in the thread or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
-an agent's `open_file` tool showing you a file in the chat you're viewing.
-Tabs dragged into the chat area stay where they are. In code the flag is
+**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
+an agent's `open_file` tool showing you a file in the thread you're viewing.
+Tabs dragged into the thread area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`) is included in
-the conversation's saved state; the app-wide `LS_KEYS.sidePanelOpen` value
-is the default for new conversations. `openPanelTab` and `activateTab` set
-the active conversation's state whenever a tab opens or comes forward in
+the thread's saved state; the app-wide `LS_KEYS.sidePanelOpen` value
+is the default for new threads. `openPanelTab` and `activateTab` set
+the active thread's state whenever a tab opens or comes forward in
 the side area, and `App.tsx` leaves the panel and its resize handle out
-while it's false. The last active conversation is restored at launch when
+while it's false. The last active thread is restored at launch when
 it still exists; if it was deleted, startup falls back to the usual new
 thread.
 
-### Tabs are remembered per conversation
+### Tabs are remembered per thread
 
-Each conversation keeps its own set of open tabs, both in the right-hand panel
-and in the chat area, in the order and area you left them, along with which
+Each thread keeps its own set of open tabs, both in the right-hand panel
+and in the thread area, in the order and area you left them, along with which
 one was active in each. The panel's open state and width are saved alongside
 the tabs.
-Switching to another conversation shows that conversation's tabs, and they
+Switching to another thread shows that thread's tabs, and they
 are restored the next time you open it, even after restarting the app.
 Terminal tabs reopen with a fresh shell rather than the previous session. A
 new thread that has not had a message sent yet is not remembered.
 
 ### Files
 
-**Files** shows the files and folders of the checkout the conversation is
+**Files** shows the files and folders of the checkout the thread is
 working in, as a tree. Click a folder to open or close it; its contents load
 the first time you open it, and stay up to date as files change on disk.
 Select a file to open it in an editor tab. Files opened from the tree appear
@@ -461,7 +461,7 @@ same way. Before a batch reaches the frontend, `WatchFilter` drops noise:
 
 What's left under a `.git` refreshes the git status (throttled) rather
 than the tree. Listing, searching, reading and saving files all run off
-the main thread, so a slow disk or a big checkout never freezes the window.
+the app's main OS thread, so a slow disk or a big checkout never freezes the window.
 
 #### Git status
 
@@ -487,7 +487,7 @@ has no row of its own; its folder is still tinted. Files and folders git
 ignores are greyed out, but you can still open and browse them.
 (`node_modules`, `target`, `dist` and `.git` stay hidden, as before.)
 
-The markers follow the checkout the conversation is working in, a task's
+The markers follow the checkout the thread is working in, a task's
 worktree as well as the main checkout, and show only the part of the repo
 that checkout covers. A folder that isn't in a git repository shows no
 markers. They stay up to date on their own: when files change on disk,
@@ -496,7 +496,7 @@ anywhere else), and when an agent's turn ends.
 
 Under the hood each refresh is a single `git status --porcelain=v2 -z
 --ignored=matching` for the whole checkout (`git_status.rs`), run off the
-main thread and throttled to at most one every half second while files keep
+app's main OS thread and throttled to at most one every half second while files keep
 changing, never one per file. It runs with `--no-optional-locks` so it never
 writes `.git/index` itself, which the file watcher would otherwise see as
 another change. A task worktree's git dir lives in the main repository's
@@ -505,7 +505,7 @@ folder too and refreshes the status when its `index` or `HEAD` changes.
 
 ### Diff
 
-**Diff** shows what changed in the conversation's checkout (a task's
+**Diff** shows what changed in the thread's checkout (a task's
 worktree or the main checkout, like **Files**), file by file. Open it from
 the tab chooser (**+**) or with **Ctrl+Shift+D**. The selector at the top picks what to compare:
 
@@ -522,7 +522,7 @@ The bar also shows how many files changed and the lines added and removed,
 and a button that collapses every file while any is open, or expands them
 all when none is. An open file's row stays pinned at the top while its diff
 scrolls past, and the diff's text can be selected and copied.
-Files are listed as compact rows, like **Sub agents**: the change letter
+Files are listed as compact rows, like **Sub-agents**: the change letter
 (the same **M**/**A**/**U**/**R**/**D** markers as **Files**), the file
 path on one line (hover it for the whole path when it's cut short, and
 where a rename came from; hover the letter to see whether it's staged), the
@@ -562,13 +562,13 @@ see [Images and PDFs](./editor.md#images-and-pdfs).
 Choose **Terminal** to open a shell in the current project. You can open more
 than one terminal; each terminal keeps its own session and scrollback while
 you switch between tabs. A terminal is an ordinary tab: it opens in this
-panel and can be dragged into the chat area and back. There is no separate
+panel and can be dragged into the thread area and back. There is no separate
 bottom terminal drawer. See [Terminal](./terminal.md).
 
-### Sub agents
+### Sub-agents
 
-The **Sub agents** tab lists the sub-agent tasks created for the current
-conversation, newest first. Each row starts with a status dot (pulsing while
+The **Sub-agents** tab lists the sub-agent tasks created for the current
+thread, newest first. Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed, amber while it is stopped on a
 usage limit), then the task's description with how long it has run beside
 it, and on the second line its status in words ("Running", "Finished",
@@ -577,14 +577,14 @@ limited · reset 3:05 PM" once the limit has reset), what it has spent, its
 model and when it started, so a long title or long figures don't crowd each
 other. A sub-agent cut off by quitting the app reads "Failed"; its last
 message says it was interrupted. The spend is the sub-agent's own (its
-conversation's usage ledger rows), each reported unit on its own in the turn
+thread's usage ledger rows), each reported unit on its own in the turn
 footers' short form, and is left out until it reports any; the tab shows no
-total (the chat's hover card in the sidebar has it). It updates when a turn
+total (the thread's hover card in the nav panel has it). It updates when a turn
 ends. The list scrolls when it exceeds the tab's height. Select a
-row to open its conversation in the center area.
+row to open its thread in the center area.
 
 A running sub-agent has a stop button on its row. A finished one has a **⋯**
-menu with **Open its conversation** and **Delete**, which removes it from
+menu with **Open its thread** and **Delete**, which removes it from
 the list.
 
 Before any sub-agent has run, the tab says so and explains that they appear
@@ -594,14 +594,14 @@ offers **Try again**.
 
 ### Plan
 
-**Plan** shows the conversation's plan-mode proposal: the plan the agent
+**Plan** shows the thread's plan-mode proposal: the plan the agent
 wrote, as Markdown, under a one-line status (waiting for your approval,
 approved or rejected). While the agent waits on it, the approval card sits
 at the bottom of the tab: **Approve**, **Reject** and **Reject with
 feedback**, keyboard-first like a permission prompt (see [Plans and to-do
-lists](./agent-chat.md#plans-and-to-do-lists)). When an agent asks you to
+lists](./threads.md#plans-and-to-do-lists)). When an agent asks you to
 approve a plan, AI Leash opens this tab by itself (or brings it forward,
-wherever it is) and opens the panel if it's closed; for a conversation
+wherever it is) and opens the panel if it's closed; for a thread
 that isn't on screen, the tab is added to its saved tabs. Its icon is
 amber while the plan waits. It isn't in the tab chooser: only a plan opens
 it, by itself as above or with **Open** on the plan's row in the
@@ -621,26 +621,26 @@ keep an eye on it without losing your other terminal sessions. See
 ### Tab chooser
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
-the panel: a list with one row each for Files, Terminal, Sub agents, Actions,
-Diff, Plan and Side chat, each with a short description and its shortcut. Every tool is
-always listed; one that can't be used right now is greyed out (Side chat in a
-new thread that hasn't been sent yet). Each Side chat pick opens a new one.
-The Sub agents row shows how many sub-agents are running in this
-conversation. Choosing a row opens that tab; switching to another tab closes
+the panel: a list with one row each for Files, Terminal, Sub-agents, Actions,
+Diff, Plan and Side thread, each with a short description and its shortcut. Every tool is
+always listed; one that can't be used right now is greyed out (Side thread in a
+new thread that hasn't been sent yet). Each Side thread pick opens a new one.
+The Sub-agents row shows how many sub-agents are running in this
+thread. Choosing a row opens that tab; switching to another tab closes
 the chooser.
 
 ## Resizing the workspace
 
-Drag the dividers between the conversation sidebar, chat area, and right-hand
+Drag the dividers between the thread nav panel, thread area, and right-hand
 panel to change their widths. AI Leash remembers those widths for the next
 time you use the app.
 
-Each width is held by the component that draws its pane (`SidebarShell` and
+Each width is held by the component that draws its pane (`NavPanelShell` and
 `SidePanelRegion` in `app/ShellRegions.tsx`), not by `App`: Astryx's
 `useResizable` re-renders its owner on every pointer move, so a drag
-re-renders only that pane, never the chat. The sidebar's collapse state
+re-renders only that pane, never the thread. The nav panel's collapse state
 reaches the centre's band, the palette and the shortcuts through
-`SidebarCollapseContext`. Likewise the app-wide listeners live in
+`NavPanelCollapseContext`. Likewise the app-wide listeners live in
 `app/GlobalSubscriptions.tsx`, a component that renders nothing, so what
 they subscribe to doesn't re-render the shell. The floating composer's
 height reaches the transcript as a CSS variable (`composerInset.ts`), not as
@@ -654,18 +654,18 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 |---|---|
 | **Ctrl+K** | Open or close the [command palette](#command-palette) |
 | **Ctrl+N** | New thread in the current project (no project if none is open) |
-| **Ctrl+B** | Collapse or expand the sidebar |
+| **Ctrl+B** | Collapse or expand the nav panel |
 | **Ctrl+J** | [Open or close the right-hand panel](#opening-and-closing-the-panel) |
 | **Ctrl+,** | Open Settings |
 | **Ctrl+Shift+F** | Open the panel's **Files** tab |
 | **Ctrl+Shift+T** | Open a new **Terminal** tab |
-| **Ctrl+Shift+S** | Open the panel's **Sub agents** tab |
+| **Ctrl+Shift+S** | Open the panel's **Sub-agents** tab |
 | **Ctrl+Shift+A** | Open the panel's **Actions** tab |
 | **Ctrl+Shift+D** | Open the panel's **[Diff](#diff)** tab |
-| **Ctrl+Shift+C** | Open a new [side chat](./agent-chat.md#side-chats) for the chat in front |
+| **Ctrl+Shift+C** | Open a new [side thread](./threads.md#side-threads) for the thread in front |
 | **/** | Focus the message box |
-| **R** | [Quote](./agent-chat.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
-| **S** | Quote the selected transcript text into the chat's open [side chat](./agent-chat.md#side-chats) (a new one if none is open), while the **Side chat** button shows (not in a side chat) |
+| **R** | [Quote](./threads.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
+| **S** | Quote the selected transcript text into the thread's open [side thread](./threads.md#side-threads) (a new one if none is open), while the **Side thread** button shows (not in a side thread) |
 | **Esc** | Dismiss the **Quote** button (clears the selection) |
 
 While you're typing in a terminal or the file editor, only **Ctrl+K**
@@ -678,10 +678,10 @@ focused tab), **Ctrl+S** (save the file) and undo/redo work as before; see
 not while you're in a text field, a select, the terminal or the file editor,
 and not while a dialog, menu or popover (the command palette, Settings, a
 picker) is open. There it types a `/` as usual. It focuses the message box
-of the chat in front without typing a `/` (on a board, the project chat's,
+of the thread in front without typing a `/` (on a board, the project thread's,
 bringing its tab forward first), so it doesn't open the
-[slash-command menu](./agent-chat.md#slash-commands); type `/` again in the
-box for that. A side chat's message box never takes it. With no message
+[slash-command menu](./threads.md#slash-commands); type `/` again in the
+box for that. A side thread's message box never takes it. With no message
 box in front (no project open, a sub-agent transcript or a file tab in the
 centre) it does nothing. While the message box is empty and not focused, a small dimmed
 **/** key sits at the end of its first line as a reminder; it goes away once
@@ -691,7 +691,7 @@ the same key.
 The shortcuts live in one place, `apps/desktop/src/lib/shortcuts.ts`: each has an id, a
 label and its keys in the format Astryx's `Kbd` takes (`mod+k`, where `mod`
 is Command on macOS and Ctrl elsewhere). The same string draws the key
-badges in the palette, the sidebar and the message box (through `kbdKeys`),
+badges in the palette, the nav panel and the message box (through `kbdKeys`),
 the text in tooltips (`formatShortcut`, `withShortcut`) and the matching.
 Keys are shown as symbols on every platform: ⌘ on macOS and ⌃ for Ctrl on
 Linux and Windows, ⇧ for Shift, ⌥ for Option on macOS (Alt stays a word
@@ -718,33 +718,33 @@ typed rather than the physical key, so it follows the keyboard layout.
 `.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
 `:popover-open` element that is or holds a dialog, menu or listbox, which
 leaves tooltips and toasts out). **/** runs `requestComposerFocus`, a counter
-in the store (`panelSlice.ts`) that the mounted `ChatComposer` subscribes to
-(`useComposerFocusRequest`, which a side chat's composer opts out of with
-`takesFocusRequests`); `ShellCommands` only bumps it when the primary chat tab is
-in front, or on a board after activating the project chat's tab.
+in the store (`panelSlice.ts`) that the mounted `ThreadComposer` subscribes to
+(`useComposerFocusRequest`, which a side thread's composer opts out of with
+`takesFocusRequests`); `ShellCommands` only bumps it when the primary thread tab is
+in front, or on a board after activating the project thread's tab.
 
 ## Command palette
 
 Press **Ctrl+K** (**Command+K** on macOS), or click **Search** at the top of
-the sidebar, to open the command palette. Type to filter, use the arrow
+the nav panel, to open the command palette. Type to filter, use the arrow
 keys to move and **Enter** to choose, or click a row. **Escape** or a click
 outside closes it. It lists, in three groups, in this order:
 
-- **Projects**: the overview (board and project chat) of each project in
-  use, as "*project* Overview" (in use: an open chat, tasks on its board or
-  a project chat), most recent activity first.
-- **Chats**: every open (not done) chat in every project, most recent first,
+- **Projects**: the Board (board and project thread) of each project in
+  use, as "*project* Board" (in use: an open thread, tasks on its board or
+  a project thread), most recent activity first.
+- **Threads**: every open (not done) thread in every project, most recent first,
   with its project's name (or **No project**) at the end of the row. Choose one to switch to it.
-  Typing a project's name finds its chats too.
-- **Commands**: New thread, Focus message box, Toggle sidebar, Toggle side panel, Open Files,
-  Open Terminal, Open Sub agents, Open Actions, New side chat and Settings,
-  each with its shortcut. New side chat is left out in a new thread that
+  Typing a project's name finds its threads too.
+- **Commands**: New thread, Focus message box, Toggle nav panel, Toggle side panel, Open Files,
+  Open Terminal, Open Sub-agents, Open Actions, New side thread and Settings,
+  each with its shortcut. New side thread is left out in a new thread that
   hasn't been sent yet.
 
 Matching is fzf's own algorithm (the `fzf` package, fzf-for-js), the same
 one the `@` file picker ranks with, and forgiving. Case doesn't matter, and `-`, `_`, `/`,
 `.`, `#` and spaces all count as the same separator, so `ai leash` finds
-every chat in `ai-leash`. Every word you type has to match somewhere in the
+every thread in `ai-leash`. Every word you type has to match somewhere in the
 row's title, project name, `#task` number or group name (each word may hit
 a different one); a word that matches nothing hides the row. Within a word
 the letters may be skipped over, so `alsh` finds `ai-leash`. Within each
@@ -763,10 +763,10 @@ which handles the keys; the list and its filtering are ours, through its
 ## Appearance
 
 AI Leash uses a dark appearance throughout the app, including the window
-controls, chat, editors, and terminals. There is currently no light theme or
+controls, thread, editors, and terminals. There is currently no light theme or
 appearance switch. The interface is built on the Astryx `neutral` look
 (monochrome, no accent colour), made near-black with pure neutral greys (no
-blue tint): the chat and board, the darkest, are `#0f0f10`; the sidebar
+blue tint): the thread and board, the darkest, are `#0f0f10`; the nav panel
 and the right-hand panel either side are a step up at `#161617`; cards,
 menus and popovers are `#1c1c1e`; with `#ededef` primary
 and `#a1a1a8` secondary text. Key badges are ghost keycaps — transparent with a thin border and muted text. Corners are smaller than stock: 6px on
@@ -774,7 +774,7 @@ buttons and inputs, 10px on cards, menus and dialogs. Tooltips are dark
 too, drawn like a popover: the `#1c1c1e` popover background, `#ededef`
 primary text and the popover's low shadow (which in dark mode carries a
 faint 1px light edge), rather than Astryx's stock inverted (light) tooltip. App chrome (tabs,
-sidebar rows and small buttons, pickers and inputs) uses 12px text around
+nav panel rows and small buttons, pickers and inputs) uses 12px text around
 14px content. The theme lives in the `@ai-leash/theme` package
 (`packages/theme/themes/ai-leash/`, which the app imports) and is changed
 only through `pnpm exec astryx experimental theme editor` (run in
@@ -784,14 +784,14 @@ only through `pnpm exec astryx experimental theme editor` (run in
 
 ## Settings
 
-Open **Settings** from the gear at the bottom of the sidebar. It is one
+Open **Settings** from the gear at the bottom of the nav panel. It is one
 dialog (Astryx's `settings-dialog` template, `apps/desktop/src/features/settings/`): a
 side nav on the left and the selected panel on the right, with a close
 button pinned to the panel's top corner. The nav has three groups:
 
-- **Agents**: the agents the chat bar can pick from; see
-  [Agent chat](./agent-chat.md#built-in-providers).
-- **Preferences**: **Chat**, **Usage** (see [Usage](#usage)), **Fonts**,
+- **Agents**: the agents the thread bar can pick from; see
+  [Threads](./threads.md#native-agent-providers).
+- **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**,
   **External editor**, **Files**, **Terminal** and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
@@ -813,23 +813,23 @@ holds something you haven't saved, when it asks **Discard changes?** first.
 **Settings > Usage** is one page with everything about usage
 (`features/settings/tabs/UsageSettingsTab.tsx`):
 
-- **Show usage in the sidebar** (on by default): the quota cards below,
+- **Show usage in the nav panel** (on by default): the quota cards below,
   on or off for all of them.
 - **Limits**: every agent that has reported its account's quota, compact:
   the agent's name as a small heading, then one tight row per meter as it
   sent them — its name, a thin bar for the percent used (amber on a
   warning, red once the limit is reached), the figure (used / limit, or
   the percent when there's no amount) and when it resets ("resets in 3h",
-  "resets 1 Jan"). Beside the agent's name, **Show in sidebar** picks
-  whose card the sidebar shows: two at most, so once two are checked the
+  "resets 1 Jan"). Beside the agent's name, **Show in nav panel** picks
+  whose card the nav panel shows: two at most, so once two are checked the
   others' checkboxes are disabled and say why on hover or focus. Until you
   pick, the first two agents with a snapshot are shown; the choice is the
-  `sidebarUsageAgents` preference (agent ids; one with no snapshot any
+  `navPanelUsageAgents` preference (agent ids; one with no snapshot any
   more is ignored). A pool gets a small heading of its own when it has more
   to say than its one meter's row: several meters (Copilot's premium
   requests and its additional usage), a description ("Using additional
   usage", "Unlimited") or a state (used up, unavailable). Under it, when
-  the snapshot came in. The last snapshot is kept across restarts. An empty state says limits show up once a chat with an
+  the snapshot came in. The last snapshot is kept across restarts. An empty state says limits show up once a thread with an
   agent that reports them starts.
 - **Spend**, for the last 24 hours, 7 days or 30 days (**Day** / **Week** /
   **Month**, in whole local hours and days), narrowed by **Project** (All
@@ -844,15 +844,15 @@ holds something you haven't saved, when it asks **Discard changes?** first.
   a bar chart over the period (hourly for a day, daily otherwise) of one
   unit at a time, picked above it when there's more than one; and a
   breakdown table by project, agent and model, with turns and a column per
-  unit. It counts the turns of chats that were cleared or deleted since
-  (see [Usage reporting](./agent-chat.md#usage-reporting)). Loading shows
+  unit. It counts the turns of threads that were cleared or deleted since
+  (see [Usage reporting](./threads.md#usage-reporting)). Loading shows
   placeholders; a period with nothing in it says so.
 
-With the setting on, the foot of the sidebar, in the same list as
+With the setting on, the foot of the nav panel, in the same list as
 **Settings** and just above it, holds one small outlined card for each of the agents picked under Limits
 (the first two until you pick) that has sent a quota snapshot, side by
 side in one row in Limits' order
-(`features/usage/UsageSidebarCards.tsx`). A card shows only the agent's
+(`features/usage/UsageNavPanelCards.tsx`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:
 Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
 requests (and its additional usage while that's being used). A bar turns
@@ -860,9 +860,9 @@ amber when the agent reports a warning and red once the limit is reached.
 The cards in the row are all as tall as the tallest, so a one-bar card
 lines up with a two-bar one. Hover a card for everything, in the same
 compact rows as Settings > Usage's Limits: one line per meter, with every
-pool, the reset times and the snapshot's time. The cards hide while the sidebar is
+pool, the reset times and the snapshot's time. The cards hide while the nav panel is
 collapsed and until an agent has reported a snapshot. See
-[Account quota](./agent-chat.md#account-quota) for where the figures come
+[Account quota](./threads.md#account-quota) for where the figures come
 from.
 
 ## Dialogs
@@ -887,27 +887,27 @@ immediately and are remembered in the app's config folder
 (`preferences.json`, with a `.dev` suffix in development builds), so they
 survive a restart and are not tied to the window.
 
-- **Chat**: turn on **Compose mode** to make **Enter** insert a new line in
+- **Thread**: turn on **Compose mode** to make **Enter** insert a new line in
   the message box and **Ctrl+Enter** (**Command+Enter** on macOS) send the message. It is off by
-  default, when **Enter** sends and **Shift+Enter** adds a new line. **Max chat
+  default, when **Enter** sends and **Shift+Enter** adds a new line. **Max thread
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
   transcript and message box to SM (800 px), MD (912 px, the default), LG
   (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
   SM and MD). **Collapse finished turns** folds a finished
   turn's thinking, tool calls and earlier messages into one "Worked for" row.
-  One card under a single heading, with one row per chat type (side chat, project chat, sub-agent, task and normal
-  chat) sets the global agent/model, thinking effort, and permission (or the
-  agent's own mode) used when a chat has no explicit choice, with the chat
-  footer's pickers in a row under the description. Thinking and permission
-  follow the picked agent's cached options; "Backend default" leaves it all to
-  the backend.
+  One card under a single heading, with one row per thread type (side thread, project thread, sub-agent, task and other
+  threads) sets the global agent/model, effort, and permission level (or the
+  agent's own mode) used when a thread has no explicit choice, with the thread
+  footer's pickers in a row under the description. Effort and permission
+  follow the picked agent's cached options; "<Agent>'s default" leaves it all to
+  the agent.
   These settings are app-wide, not board-specific, and explicit
-  conversation, task, or sub-agent choices take precedence.
+  thread, task, or sub-agent choices take precedence.
   **Handing a task back** has the global **Summarise work when a task is
   handed back** switch (on by default; it used to be a per-board setting).
-  Under **Sidebar**, **Chats** and **Task chats** are the same choices as
-  the sidebar's filter button (grouped by project or a flat list; task chats
+  Under **Nav panel**, **Threads** and **Task threads** are the same choices as
+  the nav panel's filter button (grouped by project or a flat list; task threads
   mixed in, at the top or hidden).
 - **Fonts**: choose a font family and size for **Interface text** and for
   **Code text**. See [Fonts](#fonts).
@@ -939,7 +939,7 @@ falls back to the built-in one.
 ## Open in external editor
 
 The top bar has an **Open in external editor** button (code icon) that opens the active
-conversation's checkout (the project root, or its worktree) in an external
+thread's checkout (the project root, or its worktree) in an external
 editor. **Settings > External editor** sets the command it runs — `code` by default; any
 launcher on your shell's `PATH` works (`zed`, `cursor`, `idea`, `code -n`).
 The checkout path is appended as the last argument. The command is split

@@ -16,17 +16,17 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     api: {
       ...actual.api,
       setProjectRoot: () => Promise.resolve("project-id"),
-      setConversationRoot: () => Promise.resolve(),
+      setThreadRoot: () => Promise.resolve(),
       setViewRoot,
-      getChatsRoot: () => Promise.resolve("/home/me"),
-      listConversations: () => Promise.resolve([]),
+      getThreadsRoot: () => Promise.resolve("/home/me"),
+      listThreads: () => Promise.resolve([]),
       listGitWorktrees: () => Promise.resolve(worktrees),
     },
   };
 });
 
 const { useAppStore } = await import("./index");
-const { setConversations } = await import("../data/conversations");
+const { setThreads } = await import("../data/threads");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
 queryClient.setQueryData(qk.preferences, {});
@@ -41,33 +41,33 @@ describe("a new thread's worktree", () => {
       { path: "/proj/a", branch: "main", isPrimary: true },
       { path: WT, branch: "feature", isPrimary: false },
     ];
-    setConversations(() => []);
+    setThreads(() => []);
     useAppStore.setState({ draft: null, rememberedDraftWorktree: null });
-    await useAppStore.getState().startNewConversation("/proj/a");
+    await useAppStore.getState().startNewThread("/proj/a");
     useAppStore.getState().setDraftWorktree(WT);
   });
 
   it("is kept for the next new thread in the same project", async () => {
-    await useAppStore.getState().startNewConversation("/proj/a");
+    await useAppStore.getState().startNewThread("/proj/a");
     expect(useAppStore.getState().draft?.worktreePath).toBe(WT);
     expect(setViewRoot).toHaveBeenLastCalledWith(WT);
   });
 
   it("is dropped once another project is opened", async () => {
-    await useAppStore.getState().startNewConversation("/proj/b");
-    await useAppStore.getState().startNewConversation("/proj/a");
+    await useAppStore.getState().startNewThread("/proj/b");
+    await useAppStore.getState().startNewThread("/proj/a");
     expect(useAppStore.getState().draft?.worktreePath).toBeNull();
   });
 
   it("is dropped once the thread is sent", async () => {
     useAppStore.getState().promoteDraft();
-    await useAppStore.getState().startNewConversation("/proj/a");
+    await useAppStore.getState().startNewThread("/proj/a");
     expect(useAppStore.getState().draft?.worktreePath).toBeNull();
   });
 
   it("is dropped if the worktree is gone", async () => {
     worktrees = worktrees.filter((w) => w.isPrimary);
-    await useAppStore.getState().startNewConversation("/proj/a");
+    await useAppStore.getState().startNewThread("/proj/a");
     expect(useAppStore.getState().draft?.worktreePath).toBeNull();
   });
 });

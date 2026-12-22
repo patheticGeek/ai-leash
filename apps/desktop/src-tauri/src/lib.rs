@@ -6,8 +6,6 @@ mod backend;
 mod bench;
 mod bg_terminals;
 mod board;
-mod chat;
-mod chat_context;
 mod commands;
 mod context;
 mod crashlog;
@@ -29,6 +27,8 @@ mod pty;
 mod run;
 mod state;
 mod terminals;
+mod thread;
+mod thread_context;
 mod tools;
 mod updates;
 
@@ -140,7 +140,7 @@ pub fn run() {
             app.asset_protocol_scope()
                 .allow_directory(attachments::root(), true)?;
             // Staged attachments no message references (removed before
-            // sending, or their conversation deleted).
+            // sending, or their thread deleted).
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 attachments::sweep(&handle.state::<state::AppState>().db);
@@ -151,9 +151,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::set_project_root,
             commands::get_project_root,
-            commands::set_conversation_root,
+            commands::set_thread_root,
             commands::set_view_root,
-            commands::get_chats_root,
+            commands::get_threads_root,
             commands::list_dir,
             fs_ops::open_checkout_folder,
             fs_ops::reveal_checkout_entry,
@@ -191,10 +191,10 @@ pub fn run() {
             git::delete_git_branch,
             git::checkout_git_branch,
             git::watch_git_branch,
-            pty::pty_spawn,
-            pty::pty_write,
-            pty::pty_resize,
-            pty::pty_kill,
+            pty::terminal_spawn,
+            pty::terminal_write,
+            pty::terminal_resize,
+            pty::terminal_kill,
             pty::terminal_set_title,
             pty::terminal_save_output,
             pty::terminal_close,
@@ -207,40 +207,40 @@ pub fn run() {
             backend::registry::list_backend_models,
             backend::registry::model_supports_vision,
             backend::registry::check_backend_connection,
-            backend::session::send_prompt,
-            backend::session::retry_last,
-            backend::session::compact_conversation,
-            backend::session::warm_session,
-            chat::cancel_prompt,
-            chat::queue::queue_message,
-            chat::queue::list_queued_messages,
-            chat::queue::edit_queued_message,
-            chat::queue::remove_queued_message,
-            chat::queue::move_queued_message,
-            chat::queue::send_queued_message_now,
-            chat::history::load_conversation_history,
-            chat::history::set_message_duration,
-            chat::history::get_conversation_title,
-            chat::history::set_conversation_title,
-            chat::history::set_conversation_done,
-            chat::history::set_conversation_backend,
-            chat::clear_conversation,
-            chat::usage::get_context_usage,
-            chat::usage::get_usage_report,
-            chat::usage::get_owner_usage,
+            backend::thread_commands::send_prompt,
+            backend::thread_commands::retry_last,
+            backend::thread_commands::compact_thread,
+            backend::thread_commands::warm_thread,
+            thread::cancel_prompt,
+            thread::queue::queue_message,
+            thread::queue::list_queued_messages,
+            thread::queue::edit_queued_message,
+            thread::queue::remove_queued_message,
+            thread::queue::move_queued_message,
+            thread::queue::send_queued_message_now,
+            thread::history::load_thread_history,
+            thread::history::set_message_duration,
+            thread::history::get_thread_title,
+            thread::history::set_thread_title,
+            thread::history::set_thread_done,
+            thread::history::set_thread_backend,
+            thread::clear_thread,
+            thread::usage::get_context_usage,
+            thread::usage::get_usage_report,
+            thread::usage::get_owner_usage,
             acp::quota::get_quota_snapshots,
-            chat::history::list_sub_agents,
-            chat::history::get_sub_agent,
-            chat::history::find_sub_agent,
-            chat::history::list_running_under_chats,
-            chat::history::delete_sub_agent,
-            chat::history::list_conversations,
-            chat::history::list_projects,
-            chat::history::delete_conversation,
-            chat::history::open_side_chat,
+            thread::history::list_sub_agents,
+            thread::history::get_sub_agent,
+            thread::history::find_sub_agent,
+            thread::history::list_running_under_threads,
+            thread::history::delete_sub_agent,
+            thread::history::list_threads,
+            thread::history::list_projects,
+            thread::history::delete_thread,
+            thread::history::open_side_thread,
             board::get_board,
             board::list_board_summaries,
-            board::open_project_chat,
+            board::open_project_thread,
             board::create_task,
             board::update_task,
             board::move_task,
@@ -262,9 +262,9 @@ pub fn run() {
             acp::rate_limit::dismiss_rate_limit_resume,
             acp::rate_limit::clear_rate_limit,
             acp::get_acp_session_options,
-            acp::set_session_model,
-            acp::set_session_effort,
-            acp::set_session_mode,
+            acp::set_thread_model,
+            acp::set_thread_effort,
+            acp::set_thread_mode,
             acp::get_acp_agent_catalog,
             actions::list_actions,
             actions::create_action,
@@ -279,7 +279,7 @@ pub fn run() {
             crashlog::get_crash_log,
             crashlog::clear_crash_log,
             updates::check_for_update,
-            notifications::set_visible_chats,
+            notifications::set_visible_threads,
         ])
         .build(context)
         .expect("error while building tauri application")
@@ -313,7 +313,7 @@ pub fn run() {
                     })
                     .collect();
                 for id in pty_ids {
-                    let _ = pty::pty_kill(state.clone(), id);
+                    let _ = pty::terminal_kill(state.clone(), id);
                 }
                 // Agents' background terminals too (`bg_terminals.rs`).
                 bg_terminals::stop_all(&state);

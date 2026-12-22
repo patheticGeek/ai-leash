@@ -29,17 +29,17 @@ import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
-  TASK_EFFORTS,
   TASK_PRIORITIES,
+  TASK_SIZES,
   TASK_STATUSES,
 } from "../../data/board";
 import { useDiscardGuard } from "../../hooks/useDiscardGuard";
 import type {
-  ConversationSummary,
   Epic,
-  TaskEffort,
   TaskPriority,
+  TaskSize,
   TaskStatus,
+  ThreadSummary,
 } from "../../lib/tauriApi";
 import { useCopyToClipboard } from "../../lib/useCopyToClipboard";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
@@ -168,7 +168,7 @@ export function ModalSection({
 export interface TaskFields {
   status: TaskStatus;
   priority: TaskPriority | null;
-  effort: TaskEffort | null;
+  size: TaskSize | null;
   epicId: string | null;
 }
 
@@ -183,15 +183,15 @@ const PRIORITY_OPTIONS = TASK_PRIORITIES.map((p) => ({
   label: PRIORITY_LABELS[p],
 }));
 
-const EFFORT_OPTIONS = TASK_EFFORTS.map((e) => ({
+const SIZE_OPTIONS = TASK_SIZES.map((e) => ({
   value: e,
   label: e.toUpperCase(),
 }));
 
 // The template's label-less field row: status (with its column's dot),
-// priority (its Badge), effort and epic (its Token). Empty fields show an
+// priority (its Badge), size and epic (its Token). Empty fields show an
 // icon and a placeholder. `canClearPriority` is for drafting — a task
-// always has a priority once it exists; effort and epic can be cleared
+// always has a priority once it exists; size and epic can be cleared
 // any time.
 export function TaskFieldRow({
   value,
@@ -248,14 +248,14 @@ export function TaskFieldRow({
         />
       )}
       <Selector
-        label="Effort"
+        label="Size"
         isLabelHidden
         hasClear
-        placeholder="Effort"
+        placeholder="Size"
         startIcon={Scale}
-        value={value.effort}
-        onChange={(v) => onChange({ effort: v as TaskEffort | null })}
-        options={EFFORT_OPTIONS}
+        value={value.size}
+        onChange={(v) => onChange({ size: v as TaskSize | null })}
+        options={SIZE_OPTIONS}
       />
       <Selector
         label="Epic"
@@ -311,21 +311,21 @@ function LiveBranch({ path }: { path: string }) {
   );
 }
 
-// The rail's Checkout group: where the task's chat runs. Before it starts
+// The rail's Checkout group: where the task's thread runs. Before it starts
 // that's still to come; after, the worktree (or the project's checkout)
 // and what it has checked out, read live.
 export function CheckoutSection({
-  conversation,
+  thread,
   isStarted,
   projectRoot,
   sharedCheckout,
 }: {
-  conversation: ConversationSummary | undefined;
+  thread: ThreadSummary | undefined;
   isStarted: boolean;
   projectRoot: string;
   sharedCheckout: boolean;
 }) {
-  const worktree = conversation?.worktreePath ?? null;
+  const worktree = thread?.worktreePath ?? null;
   return (
     <ModalSection title="Checkout">
       <MetadataList>

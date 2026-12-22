@@ -7,12 +7,12 @@
 //! frontend shows it with the same `run://output` stream and `run_snapshot`
 //! (the run's id is the terminal's id).
 //!
-//! A terminal belongs to the chat that started it (`session_id`) and is
-//! listed under its owner (`owner_id`: the parent chat for a sub-agent's,
-//! so it shows in the chat the user is looking at). It's kept after its
+//! A terminal belongs to the thread that started it (`thread_id`) and is
+//! listed under its owner (`owner_id`: the parent thread for a sub-agent's,
+//! so it shows in the thread the user is looking at). It's kept after its
 //! process ends so its output and exit code stay readable, up to
 //! `MAX_FINISHED_PER_OWNER` finished ones per owner. Processes end with the
-//! chat (`kill_for_session`, from `backend::close` when it's cleared or
+//! thread (`kill_for_session`, from `backend::close` when it's cleared or
 //! deleted), with the ACP connection that created them (`release_acp`), and
 //! with the app (`stop_all`).
 
@@ -46,7 +46,7 @@ pub enum Origin {
 
 pub struct BgTerminal {
     pub id: String,
-    pub session_id: String,
+    pub thread_id: String,
     pub owner_id: String,
     /// The command as shown to the user (and to the agent in listings).
     pub command: String,
@@ -61,8 +61,8 @@ pub struct BgTerminal {
     /// The ACP agent released it (`terminal/release`): it no longer answers
     /// `terminal/*`, but stays listed for the user.
     released: AtomicBool,
-    /// Its chat no longer wants to hear that it ended: the agent stopped it
-    /// itself, or the chat was closed (`watch_exit`).
+    /// Its thread no longer wants to hear that it ended: the agent stopped it
+    /// itself, or the thread was closed (`watch_exit`).
     quiet: AtomicBool,
     /// ACP's `outputByteLimit`: how much of the end `terminal/output` keeps.
     pub output_byte_limit: Option<u64>,
@@ -85,7 +85,7 @@ impl BgTerminal {
         self.quiet.load(Ordering::Acquire)
     }
 
-    /// Don't tell its chat when it ends (see `terminal_tools::watch_exit`).
+    /// Don't tell its thread when it ends (see `terminal_tools::watch_exit`).
     pub fn silence(&self) {
         self.quiet.store(true, Ordering::Release);
     }
@@ -163,12 +163,12 @@ impl BgTerminals {
             .collect()
     }
 
-    /// The terminals `session_id` itself started, oldest first.
-    pub fn for_session(&self, session_id: &str) -> Vec<Arc<BgTerminal>> {
+    /// The terminals `thread_id` itself started, oldest first.
+    pub fn for_session(&self, thread_id: &str) -> Vec<Arc<BgTerminal>> {
         let mut list: Vec<_> = self
             .all()
             .into_iter()
-            .filter(|t| t.session_id == session_id)
+            .filter(|t| t.thread_id == thread_id)
             .collect();
         list.sort_by_key(|t| (t.run.lock().unwrap().started_at, t.id.clone()));
         list
@@ -193,7 +193,7 @@ impl BgTerminals {
 
 /// What to start.
 pub struct Spec {
-    pub session_id: String,
+    pub thread_id: String,
     pub command: PtyCommand,
     /// See `BgTerminal::title`.
     pub title: Option<String>,
@@ -209,7 +209,7 @@ pub struct Spec {
 #[serde(rename_all = "camelCase")]
 struct ChangedEvent<'a> {
     owner_id: &'a str,
-    session_id: &'a str,
+    thread_id: &'a str,
     terminal_id: &'a str,
 }
 
@@ -218,7 +218,7 @@ fn emit_changed(app: &AppHandle, term: &BgTerminal) {
         "bg-terminal://changed",
         ChangedEvent {
             owner_id: &term.owner_id,
-            session_id: &term.session_id,
+            thread_id: &term.thread_id,
             terminal_id: &term.id,
         },
     );
@@ -278,14 +278,14 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         .sub_agent_parents
         .lock()
         .unwrap()
-        .get(&spec.session_id)
+        .get(&spec.thread_id)
         .cloned()
-        .unwrap_or_else(|| spec.session_id.clone());
+        .unwrap_or_else(|| spec.thread_id.clone());
     let run: RunHandle = Arc::new(Mutex::new(Run::with_label(id.clone(), now(), "command")));
     let (exited, _) = watch::channel(false);
     let term = Arc::new(BgTerminal {
         id: id.clone(),
-        session_id: spec.session_id,
+        thread_id: spec.thread_id,
         owner_id,
         command: display_command(&spec.command),
         title: clean_title(spec.title.as_deref()),
@@ -318,7 +318,7 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
     // A command that ended before its pty id was recorded couldn't drop
     // its handle in `on_process_end`.
     if ended_already {
-        let _ = pty::pty_kill(app.state::<AppState>(), pty_id);
+        let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
     }
 
     state
@@ -345,7 +345,7 @@ fn on_process_end(app: &AppHandle, term: &BgTerminal, code: Option<u32>) {
     };
     term.exited.send_replace(true);
     if !pty_id.is_empty() {
-        let _ = pty::pty_kill(app.state::<AppState>(), pty_id);
+        let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
     }
     emit_changed(app, term);
 }
@@ -365,7 +365,7 @@ pub fn stop(app: &AppHandle, term: &Arc<BgTerminal>) -> bool {
         let finished = term.run.lock().unwrap().finish_stopped(None);
         if finished {
             term.exited.send_replace(true);
-            let _ = pty::pty_kill(app.state::<AppState>(), pty_id);
+            let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
             emit_changed(&app, &term);
         }
     });
@@ -388,11 +388,11 @@ fn mark_stopped(state: &AppState, term: &BgTerminal) -> Option<String> {
     Some(pty_id)
 }
 
-/// The chat was cleared or deleted (`backend::close`): its terminals'
+/// The thread was cleared or deleted (`backend::close`): its terminals'
 /// processes are killed, and with `forget` the terminals themselves are
 /// dropped too.
-pub fn kill_for_session(state: &AppState, session_id: &str, forget: bool) {
-    for term in state.bg_terminals.for_session(session_id) {
+pub fn kill_for_session(state: &AppState, thread_id: &str, forget: bool) {
+    for term in state.bg_terminals.for_session(thread_id) {
         term.silence();
         mark_stopped(state, &term);
         if forget {
@@ -521,7 +521,7 @@ pub fn keep_tail(text: &mut String, max: usize) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct BgTerminalSummary {
     pub id: String,
-    pub session_id: String,
+    pub thread_id: String,
     pub command: String,
     pub title: Option<String>,
     pub cwd: String,
@@ -540,7 +540,7 @@ fn summary(term: &BgTerminal) -> BgTerminalSummary {
     let run = term.run.lock().unwrap();
     BgTerminalSummary {
         id: term.id.clone(),
-        session_id: term.session_id.clone(),
+        thread_id: term.thread_id.clone(),
         command: term.command.clone(),
         title: term.title.clone(),
         cwd: term.cwd.clone(),
@@ -556,7 +556,7 @@ fn summary(term: &BgTerminal) -> BgTerminalSummary {
     }
 }
 
-/// The background terminals listed under a chat, newest first.
+/// The background terminals listed under a thread, newest first.
 #[tauri::command]
 pub fn list_bg_terminals(state: State<AppState>, owner_id: String) -> Vec<BgTerminalSummary> {
     let mut list: Vec<_> = state
@@ -644,10 +644,10 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn term_titled(id: &str, title: Option<&str>) -> Arc<BgTerminal> {
-        let t = term(id, "chat", 0, None);
+        let t = term(id, "thread", 0, None);
         Arc::new(BgTerminal {
             id: t.id.clone(),
-            session_id: t.session_id.clone(),
+            thread_id: t.thread_id.clone(),
             owner_id: t.owner_id.clone(),
             command: t.command.clone(),
             title: clean_title(title),
@@ -669,7 +669,7 @@ pub(crate) mod tests {
         let (exited, _) = watch::channel(ended.is_some());
         Arc::new(BgTerminal {
             id: id.into(),
-            session_id: owner.into(),
+            thread_id: owner.into(),
             owner_id: owner.into(),
             command: "true".into(),
             title: None,
@@ -694,13 +694,17 @@ pub(crate) mod tests {
     #[test]
     fn prune_drops_only_the_oldest_finished_beyond_the_cap() {
         let mut terms: Vec<_> = (0..MAX_FINISHED_PER_OWNER + 3)
-            .map(|i| term(&format!("f{i}"), "chat", i as i64, Some(100 + i as i64)))
+            .map(|i| term(&format!("f{i}"), "thread", i as i64, Some(100 + i as i64)))
             .collect();
-        terms.push(term("live", "chat", 0, None));
+        terms.push(term("live", "thread", 0, None));
         terms.push(term("other", "elsewhere", 0, Some(1)));
         let reg = registry(terms);
-        prune(&reg, "chat");
-        let ids: Vec<String> = reg.for_owner("chat").iter().map(|t| t.id.clone()).collect();
+        prune(&reg, "thread");
+        let ids: Vec<String> = reg
+            .for_owner("thread")
+            .iter()
+            .map(|t| t.id.clone())
+            .collect();
         assert_eq!(ids.len(), MAX_FINISHED_PER_OWNER + 1);
         assert!(ids.contains(&"live".to_string()), "running is kept");
         for gone in ["f0", "f1", "f2"] {
@@ -711,7 +715,7 @@ pub(crate) mod tests {
 
     #[test]
     fn plain_output_leaves_out_the_end_line() {
-        let t = term("t", "chat", 0, None);
+        let t = term("t", "thread", 0, None);
         t.run
             .lock()
             .unwrap()
@@ -727,7 +731,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn wait_exit_wakes_when_the_process_ends() {
-        let t = term("t", "chat", 0, None);
+        let t = term("t", "thread", 0, None);
         assert!(!t.wait_exit(Some(Duration::from_millis(10))).await);
         let waiter = {
             let t = t.clone();

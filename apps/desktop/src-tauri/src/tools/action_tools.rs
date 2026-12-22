@@ -1,7 +1,7 @@
 use super::request_permission;
 use crate::actions;
-use crate::chat_context::AgentBackend;
 use crate::state::AppState;
+use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
 use tauri::{AppHandle, State};
@@ -9,8 +9,8 @@ use tauri::{AppHandle, State};
 pub(super) async fn create_action(
     app: &AppHandle,
     state: &State<'_, AppState>,
-    caller: AgentBackend,
-    session_id: &str,
+    caller: BackendKind,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
@@ -26,7 +26,7 @@ pub(super) async fn create_action(
         app,
         state,
         caller,
-        session_id,
+        thread_id,
         super::PermissionKind::Edit,
         false,
         format!("Add action `{action_name}`"),

@@ -37,7 +37,13 @@ const MIGRATIONS: &[Migration] = &[
     v18_quota_snapshots,
     v19_ledger_roles,
     v20_sub_agent_runtime,
+    v21_thread_names,
 ];
+
+/// The version `v21_thread_names` leaves a database at: from here on the
+/// tables and columns have their thread names, so `Db::open` creates the
+/// baseline schema with those instead of `legacy_baseline`.
+pub(super) const THREAD_NAMES_AT_VERSION: usize = 21;
 
 /// The version `v3_drop_sub_agents` leaves a database at — `Db::open`'s
 /// baseline schema checks this before creating `sub_agents`, since v1/v2
@@ -52,8 +58,19 @@ pub(super) fn user_version(conn: &Connection) -> usize {
 }
 
 pub(super) fn run(conn: &Connection) {
+    run_until(conn, MIGRATIONS.len());
+}
+
+/// Applies the migrations past the stored version up to `version`; `run`
+/// goes all the way, the tests stop early to build an older database.
+pub(super) fn run_until(conn: &Connection, version: usize) {
     let current: usize = user_version(conn);
-    for (index, migration) in MIGRATIONS.iter().enumerate().skip(current) {
+    for (index, migration) in MIGRATIONS
+        .iter()
+        .enumerate()
+        .skip(current)
+        .take(version.saturating_sub(current))
+    {
         let tx = conn
             .unchecked_transaction()
             .expect("failed to start schema migration");
@@ -409,7 +426,7 @@ fn v11_follow_events(conn: &Connection) {
 /// backend — see `db::queued_messages`. The baseline schema creates the
 /// table too; this covers a database that was opened before it existed.
 fn v12_queued_messages(conn: &Connection) {
-    conn.execute_batch(super::queued_messages::SCHEMA)
+    conn.execute_batch(LEGACY_QUEUED_MESSAGES_SCHEMA)
         .expect("failed to create queued_messages");
 }
 
@@ -494,7 +511,7 @@ fn v15_started_by_project(conn: &Connection) {
 /// The baseline schema creates the table too; this covers a database that
 /// was opened before it existed.
 fn v16_usage_ledger(conn: &Connection) {
-    conn.execute_batch(super::usage_ledger::SCHEMA)
+    conn.execute_batch(LEGACY_USAGE_LEDGER_SCHEMA)
         .expect("failed to create usage_ledger");
 }
 
@@ -504,13 +521,13 @@ fn v16_usage_ledger(conn: &Connection) {
 /// before get their conversation's links as they are now. Idempotent, so it
 /// can run on a database another branch's migration already touched.
 fn v17_ledger_links(conn: &Connection) {
-    for column in super::usage_ledger::LINK_COLUMNS {
+    for column in LEGACY_LINK_COLUMNS {
         let (name, definition) = column.split_once(' ').expect("column and type");
         add_column_if_missing(conn, "usage_ledger", name, definition);
     }
-    conn.execute_batch(super::usage_ledger::SCHEMA)
+    conn.execute_batch(LEGACY_USAGE_LEDGER_SCHEMA)
         .expect("failed to index usage_ledger");
-    super::usage_ledger::backfill_links(conn);
+    legacy_backfill_links(conn);
 }
 
 /// Each agent's last account-quota snapshot (Wave 10), see `db::quota`.
@@ -526,7 +543,7 @@ fn v18_quota_snapshots(conn: &Connection) {
 /// chat after the side chat is deleted, see `db::usage_ledger`.
 fn v19_ledger_roles(conn: &Connection) {
     add_column_if_missing(conn, "usage_ledger", "conversation_role", "TEXT");
-    super::usage_ledger::backfill_roles(conn);
+    legacy_backfill_roles(conn);
 }
 
 /// What a sub-agent runs on (its agent, model, effort, mode and permission
@@ -535,6 +552,348 @@ fn v19_ledger_roles(conn: &Connection) {
 /// Guarded by `add_column_if_missing` so it stays safe to renumber.
 fn v20_sub_agent_runtime(conn: &Connection) {
     add_column_if_missing(conn, "conversations", "sub_agent_runtime", "TEXT");
+}
+
+/// The thread rename: the chat unit is a *thread* everywhere now (see
+/// `docs/features/threads.md`), so the schema says so too. `conversations`
+/// becomes `threads`; every `conversation_id` (and `owner_`/`from_`
+/// variant) becomes `thread_id`; `parent_conversation_id`, which records
+/// where a branch was forked from, becomes `branched_from_id`;
+/// `terminals.session_id` (a thread id) becomes `thread_id`; the
+/// conversation's `backend` (a registry id since v4) becomes `backend_id`;
+/// a task's size estimate `effort` becomes `size` (a thread's and a queued
+/// message's `effort` stay: that is the reasoning effort); task and board
+/// agent defaults' JSON `thinking` (their reasoning effort) becomes
+/// `effort`; and the ledger's `conversation_role` becomes `thread_role`. Indexes named after the old
+/// tables or columns are rebuilt under new names.
+///
+/// `Db::open` creates the baseline schema with these names only for a
+/// database already at this version (`THREAD_NAMES_AT_VERSION`); older
+/// ones get the old names first (`legacy_baseline`), which every earlier
+/// migration expects, so an old `conversations` table never comes back.
+/// Each step checks its table and column first, so a database missing a
+/// table (one built by hand in a test) still migrates.
+fn v21_thread_names(conn: &Connection) {
+    if has_table(conn, "conversations") {
+        conn.execute("ALTER TABLE conversations RENAME TO threads", [])
+            .expect("failed to rename conversations to threads");
+    }
+    for (table, old, new) in [
+        ("threads", "owner_conversation_id", "owner_thread_id"),
+        ("threads", "parent_conversation_id", "branched_from_id"),
+        ("threads", "backend", "backend_id"),
+        ("messages", "conversation_id", "thread_id"),
+        ("messages", "from_conversation_id", "from_thread_id"),
+        ("acp_agent_sessions", "conversation_id", "thread_id"),
+        ("rate_limits", "conversation_id", "thread_id"),
+        ("tasks", "conversation_id", "thread_id"),
+        ("tasks", "effort", "size"),
+        ("queued_messages", "conversation_id", "thread_id"),
+        ("usage_ledger", "conversation_id", "thread_id"),
+        ("usage_ledger", "owner_conversation_id", "owner_thread_id"),
+        ("usage_ledger", "conversation_role", "thread_role"),
+        ("terminals", "session_id", "thread_id"),
+    ] {
+        if has_table(conn, table) && has_column(conn, table, old) {
+            conn.execute(
+                &format!("ALTER TABLE {table} RENAME COLUMN {old} TO {new}"),
+                [],
+            )
+            .unwrap_or_else(|e| panic!("failed to rename {table}.{old}: {e}"));
+        }
+    }
+    for (table, column) in [
+        ("tasks", "agent_defaults"),
+        ("projects", "board_agent_defaults"),
+    ] {
+        if has_table(conn, table) && has_column(conn, table, column) {
+            conn.execute(
+                &format!(
+                    "UPDATE {table} SET {column} = json_remove(
+                         json_set({column}, '$.effort', json_extract({column}, '$.thinking')),
+                         '$.thinking')
+                     WHERE json_valid({column}) AND json_type({column}, '$.thinking') IS NOT NULL"
+                ),
+                [],
+            )
+            .unwrap_or_else(|e| panic!("failed to rename {table}.{column}'s thinking: {e}"));
+        }
+    }
+    conn.execute_batch(
+        "
+        DROP INDEX IF EXISTS idx_conversations_project;
+        DROP INDEX IF EXISTS idx_conversations_owner;
+        DROP INDEX IF EXISTS idx_conversations_owner_name;
+        DROP INDEX IF EXISTS idx_messages_conversation;
+        DROP INDEX IF EXISTS idx_tasks_conversation;
+        DROP INDEX IF EXISTS idx_queued_messages_conversation;
+        DROP INDEX IF EXISTS idx_usage_ledger_conversation;
+        ",
+    )
+    .expect("failed to drop the old thread indexes");
+    for (table, columns, sql) in [
+        (
+            "threads",
+            &["project_id", "updated_at"][..],
+            "CREATE INDEX IF NOT EXISTS idx_threads_project ON threads(project_id, updated_at)",
+        ),
+        (
+            "threads",
+            &["owner_thread_id"][..],
+            "CREATE INDEX IF NOT EXISTS idx_threads_owner ON threads(owner_thread_id)",
+        ),
+        (
+            "threads",
+            &["owner_thread_id", "name"][..],
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_threads_owner_name
+                 ON threads(owner_thread_id, name)
+                 WHERE owner_thread_id IS NOT NULL AND name IS NOT NULL",
+        ),
+        (
+            "messages",
+            &["thread_id"][..],
+            "CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id, id)",
+        ),
+        (
+            "tasks",
+            &["thread_id"][..],
+            "CREATE INDEX IF NOT EXISTS idx_tasks_thread ON tasks(thread_id)",
+        ),
+        (
+            "queued_messages",
+            &["thread_id", "position"][..],
+            "CREATE INDEX IF NOT EXISTS idx_queued_messages_thread
+                 ON queued_messages(thread_id, position, id)",
+        ),
+        (
+            "usage_ledger",
+            &["thread_id", "turn_id"][..],
+            "CREATE INDEX IF NOT EXISTS idx_usage_ledger_thread
+                 ON usage_ledger(thread_id, turn_id)",
+        ),
+    ] {
+        if has_table(conn, table) && columns.iter().all(|c| has_column(conn, table, c)) {
+            conn.execute(sql, [])
+                .unwrap_or_else(|e| panic!("failed to index {table}: {e}"));
+        }
+    }
+}
+
+/// The baseline schema as it was before `v21_thread_names`, with the old
+/// table and column names every earlier migration expects. Frozen: never
+/// change it. `Db::open` runs it (and nothing with the new names) on a
+/// database below `THREAD_NAMES_AT_VERSION`, a brand-new one included.
+pub(super) fn legacy_baseline(conn: &Connection) {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS projects (
+            id TEXT PRIMARY KEY,
+            root_path TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            last_opened_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_projects_last_opened
+            ON projects(last_opened_at, updated_at);
+        CREATE TABLE IF NOT EXISTS conversations (
+            id TEXT PRIMARY KEY,
+            project_root TEXT NOT NULL,
+            project_id TEXT,
+            title TEXT,
+            done INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id TEXT NOT NULL REFERENCES conversations(id),
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            tool_calls TEXT,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id);
+        CREATE TABLE IF NOT EXISTS acp_agent_sessions (
+            conversation_id TEXT NOT NULL,
+            launch_command TEXT NOT NULL,
+            agent_session_id TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (conversation_id, launch_command)
+        );
+        CREATE TABLE IF NOT EXISTS rate_limits (
+            conversation_id TEXT PRIMARY KEY,
+            reset_at_ms INTEGER NOT NULL,
+            kind TEXT,
+            message TEXT NOT NULL,
+            armed INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS action_last_run (
+            checkout_path TEXT PRIMARY KEY,
+            action_id TEXT NOT NULL,
+            ran_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS terminals (
+            id TEXT PRIMARY KEY,
+            session_id TEXT,
+            title TEXT,
+            scrollback BLOB NOT NULL DEFAULT x'',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            ended_at INTEGER
+        );
+        ",
+    )
+    .expect("failed to initialize history database schema");
+    conn.execute_batch(LEGACY_QUEUED_MESSAGES_SCHEMA)
+        .expect("failed to initialize queued_messages table");
+    conn.execute_batch(LEGACY_USAGE_LEDGER_SCHEMA)
+        .expect("failed to initialize usage_ledger table");
+    conn.execute_batch(super::quota::SCHEMA)
+        .expect("failed to initialize quota_snapshots table");
+    // Legacy table `v1_legacy_columns`/`v2_conversation_graph` still need
+    // to see — only created for a database that hasn't reached v3 yet
+    // (which drops it for good); see `DROPS_SUB_AGENTS_AT_VERSION`.
+    if user_version(conn) < DROPS_SUB_AGENTS_AT_VERSION {
+        conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS sub_agents (
+                id TEXT PRIMARY KEY,
+                parent_session_id TEXT NOT NULL,
+                description TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                status TEXT NOT NULL,
+                result TEXT,
+                started_at INTEGER NOT NULL,
+                finished_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_sub_agents_parent
+                ON sub_agents(parent_session_id, started_at);
+            ",
+        )
+        .expect("failed to initialize legacy sub_agents table");
+    }
+}
+
+/// `queued_messages` before `v21_thread_names` (v12 and the legacy
+/// baseline). Frozen.
+const LEGACY_QUEUED_MESSAGES_SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS queued_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        attachments TEXT,
+        backend_id TEXT NOT NULL,
+        model TEXT NOT NULL,
+        effort TEXT,
+        agent_mode TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_queued_messages_conversation
+        ON queued_messages(conversation_id, position, id);
+";
+
+/// `usage_ledger` before `v21_thread_names` (v16, v17 and the legacy
+/// baseline). Frozen.
+const LEGACY_USAGE_LEDGER_SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS usage_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT NOT NULL,
+        turn_id INTEGER,
+        scope TEXT NOT NULL,
+        source TEXT NOT NULL,
+        engine TEXT,
+        model TEXT,
+        sub_agent TEXT,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        reasoning_tokens INTEGER,
+        cache_read_tokens INTEGER,
+        cache_write_tokens INTEGER,
+        cost_amount REAL,
+        cost_unit TEXT,
+        premium_requests REAL,
+        ai_credits REAL,
+        duration_ms INTEGER,
+        ttft_ms INTEGER,
+        permission_denials INTEGER,
+        compactions INTEGER,
+        details TEXT,
+        created_at INTEGER NOT NULL,
+        project_id TEXT,
+        task_id TEXT,
+        owner_conversation_id TEXT,
+        backend_id TEXT,
+        detached_at INTEGER,
+        conversation_role TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_usage_ledger_conversation
+        ON usage_ledger(conversation_id, turn_id);
+    CREATE INDEX IF NOT EXISTS idx_usage_ledger_time
+        ON usage_ledger(scope, created_at);
+";
+
+/// The ledger's link columns added after the table first shipped, for
+/// `v17_ledger_links`. Frozen.
+const LEGACY_LINK_COLUMNS: [&str; 5] = [
+    "project_id TEXT",
+    "task_id TEXT",
+    "owner_conversation_id TEXT",
+    "backend_id TEXT",
+    "detached_at INTEGER",
+];
+
+/// Fills in the links of ledger rows recorded before they were kept (v17):
+/// each conversation's project, task (or its nearest owner's) and owner as
+/// they are now. Frozen, with the pre-v21 names.
+fn legacy_backfill_links(conn: &Connection) {
+    let ids: Vec<String> = conn
+        .prepare("SELECT DISTINCT conversation_id FROM usage_ledger WHERE project_id IS NULL")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap_or_default();
+    for id in ids {
+        let links: (Option<String>, Option<String>, Option<String>) = conn
+            .query_row(
+                "WITH RECURSIVE up(id, depth) AS (
+                     SELECT ?1, 0
+                     UNION ALL
+                     SELECT c.owner_conversation_id, up.depth + 1
+                     FROM up JOIN conversations c ON c.id = up.id
+                     WHERE c.owner_conversation_id IS NOT NULL AND up.depth < 32
+                 )
+                 SELECT
+                     (SELECT c.project_id FROM up JOIN conversations c ON c.id = up.id
+                      WHERE c.project_id IS NOT NULL ORDER BY up.depth LIMIT 1),
+                     (SELECT t.id FROM up JOIN tasks t ON t.conversation_id = up.id
+                      ORDER BY up.depth LIMIT 1),
+                     (SELECT owner_conversation_id FROM conversations WHERE id = ?1)",
+                [&id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap_or_default();
+        let _ = conn.execute(
+            "UPDATE usage_ledger SET project_id = ?2, task_id = ?3, owner_conversation_id = ?4
+             WHERE conversation_id = ?1 AND project_id IS NULL",
+            rusqlite::params![id, links.0, links.1, links.2],
+        );
+    }
+}
+
+/// Fills `conversation_role` on ledger rows recorded before it existed
+/// (v19), from the conversations still there. Frozen, with the pre-v21
+/// names.
+fn legacy_backfill_roles(conn: &Connection) {
+    let _ = conn.execute(
+        "UPDATE usage_ledger SET conversation_role =
+             (SELECT role FROM conversations c WHERE c.id = usage_ledger.conversation_id)
+         WHERE conversation_role IS NULL",
+        [],
+    );
 }
 
 fn has_table(conn: &Connection, table: &str) -> bool {
@@ -605,17 +964,19 @@ mod tests {
 
         assert_eq!(user_version(&conn), MIGRATIONS.len());
         for (table, column) in [
-            ("conversations", "project_id"),
-            ("conversations", "title"),
-            ("conversations", "worktree_path"),
-            ("conversations", "done"),
-            ("conversations", "owner_conversation_id"),
-            ("conversations", "finished_at"),
+            ("threads", "project_id"),
+            ("threads", "title"),
+            ("threads", "worktree_path"),
+            ("threads", "done"),
+            ("threads", "owner_thread_id"),
+            ("threads", "finished_at"),
             ("messages", "duration_seconds"),
+            ("messages", "thread_id"),
         ] {
             assert!(has_column(&conn, table, column), "{table}.{column}");
         }
-        assert!(!has_column(&conn, "conversations", "branch_name"));
+        assert!(!has_column(&conn, "threads", "branch_name"));
+        assert!(!has_table(&conn, "conversations"));
         // v1 adds sub_agents.model/effort (needed by v2's backfill) and v3
         // drops the table outright once nothing reads it anymore — by the
         // time every migration's run, it should simply be gone.
@@ -629,7 +990,7 @@ mod tests {
             .unwrap();
         assert!(!table_exists);
         let kept: i64 = conn
-            .query_row("SELECT count(*) FROM conversations", [], |r| r.get(0))
+            .query_row("SELECT count(*) FROM threads", [], |r| r.get(0))
             .unwrap();
         assert_eq!(kept, 1);
     }
@@ -671,8 +1032,9 @@ mod tests {
     #[test]
     fn v13_drops_the_project_with_an_empty_root() {
         let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
-        drop(super::super::Db::open(path.clone()));
         let conn = Connection::open(&path).unwrap();
+        legacy_baseline(&conn);
+        run_until(&conn, 12);
         conn.execute_batch(
             "INSERT INTO projects (id, root_path, name, created_at, updated_at)
                  VALUES ('nameless', '', '', 1, 1), ('real', '/a', 'a', 1, 1);
@@ -680,7 +1042,6 @@ mod tests {
                  VALUES ('loose', '', 'nameless', 1, 1), ('kept', '/a', 'real', 1, 1);",
         )
         .unwrap();
-        conn.pragma_update(None, "user_version", 12).unwrap();
         drop(conn);
 
         let db = super::super::Db::open(path);
@@ -688,13 +1049,11 @@ mod tests {
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].id, "real");
         assert_eq!(
-            super::super::get_conversation(&db, "loose")
-                .unwrap()
-                .project_id,
+            super::super::get_thread(&db, "loose").unwrap().project_id,
             None
         );
         assert_eq!(
-            super::super::get_conversation(&db, "kept")
+            super::super::get_thread(&db, "kept")
                 .unwrap()
                 .project_id
                 .as_deref(),
@@ -763,7 +1122,8 @@ mod tests {
         .unwrap();
         conn.pragma_update(None, "user_version", 7).unwrap();
 
-        run(&conn);
+        // Up to just before the thread rename, which these old names predate.
+        run_until(&conn, 20);
 
         let ids: Vec<String> = conn
             .prepare("SELECT id FROM conversations ORDER BY id")
@@ -810,7 +1170,8 @@ mod tests {
         // Land on v1's shape first: v2 is the migration under test.
         conn.pragma_update(None, "user_version", 1).unwrap();
 
-        run(&conn);
+        // Up to just before the thread rename, which these old names predate.
+        run_until(&conn, 20);
 
         let row = |id: &str| -> (Option<String>, i64, Option<String>, String, String) {
             conn.query_row(
@@ -911,7 +1272,8 @@ mod tests {
         )
         .unwrap();
 
-        run(&conn);
+        // Up to just before the thread rename, which these old names predate.
+        run_until(&conn, 20);
 
         let messages = |id: &str| -> Vec<(String, String)> {
             conn.prepare(

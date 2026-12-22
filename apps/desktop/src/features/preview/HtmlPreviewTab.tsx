@@ -20,29 +20,29 @@ const styles = stylex.create({
 
 type Loaded = { html: string; error?: undefined } | { error: string };
 
-// Reads a file preview's `.html` from its session's checkout. `null` while
+// Reads a file preview's `.html` from its thread's checkout. `null` while
 // loading.
-function useFileHtml(path: string | undefined, sessionId: string | null) {
+function useFileHtml(path: string | undefined, threadId: string | null) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const load = useCallback(() => {
     if (!path) return;
     setLoaded(null);
     api
-      .readFileText(sessionId, path)
+      .readFileText(threadId, path)
       .then((html) => setLoaded({ html }))
       .catch((e) => setLoaded({ error: String(e) }));
-  }, [path, sessionId]);
+  }, [path, threadId]);
   useEffect(load, [load]);
   return { loaded, reload: load };
 }
 
-// A full-size HTML preview in a tab of its own: a chat ```html block
+// A full-size HTML preview in a tab of its own: a thread ```html block
 // (`tab.html`) or an `.html` file the agent wrote (`tab.path`, re-read on
 // Reload). Same sandbox as the inline preview — see `ui/HtmlPreview.tsx`.
 export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
   const file = useFileHtml(
     tab.html === undefined ? tab.path : undefined,
-    tab.sessionId ?? null,
+    tab.threadId ?? null,
   );
   const { copy, copied } = useCopyToClipboard();
   const saveHtml = useSaveHtml();
@@ -59,7 +59,7 @@ export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
         dividers={["bottom"]}
         startContent={
           <Text type="supporting" color="secondary" maxLines={1}>
-            {tab.path ?? "HTML from the chat"}
+            {tab.path ?? "HTML from the thread"}
           </Text>
         }
         endContent={

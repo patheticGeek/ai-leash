@@ -2,7 +2,7 @@
 //!
 //! Project rows are deliberately lightweight for now. Files such as
 //! `AGENTS.md`, memory, skills, and actions remain under the project root;
-//! this table gives persisted conversations a stable owner that is separate
+//! this table gives persisted threads a stable owner that is separate
 //! from the current filesystem path.
 
 use super::{now, Db};
@@ -64,9 +64,9 @@ pub(super) fn existing_project_id(conn: &Connection, root_path: &str) -> Option<
     .ok()
 }
 
-/// The project id a conversation in `root_path` belongs to, created on first
-/// use, or `None` for a projectless chat (`root_path` empty — see
-/// `conversations::ConversationSummary::project_root`), which has none.
+/// The project id a thread in `root_path` belongs to, created on first
+/// use, or `None` for a projectless thread (`root_path` empty — see
+/// `threads::ThreadSummary::project_root`), which has none.
 pub(super) fn project_id_for(conn: &Connection, root_path: &str) -> Option<String> {
     (!root_path.is_empty()).then(|| ensure_project_connection(conn, root_path))
 }

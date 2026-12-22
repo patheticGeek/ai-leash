@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 pub const TASK_STATUSES: &[&str] = &["backlog", "todo", "in_progress", "review", "done"];
 pub const TASK_PRIORITIES: &[&str] = &["urgent", "high", "medium", "low"];
-pub const TASK_EFFORTS: &[&str] = &["xs", "s", "m", "l", "xl"];
+pub const TASK_SIZES: &[&str] = &["xs", "s", "m", "l", "xl"];
 
 /// Gap between consecutive positions after a renumber, and for a card
 /// appended to the end of a column.
@@ -34,7 +34,7 @@ const POSITION_STEP: f64 = 1024.0;
 /// Below this, two neighbours are renumbered before a card goes between.
 const MIN_GAP: f64 = 1e-6;
 
-/// Overrides for a task chat. The legacy task `backend_id` is ignored;
+/// Overrides for a task thread. The legacy task `backend_id` is ignored;
 /// `model_backend_id` associates a saved model selection with its provider.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -43,8 +43,9 @@ pub struct AgentDefaults {
     pub backend_id: Option<String>,
     pub model_backend_id: Option<String>,
     pub model: Option<String>,
-    /// Reasoning effort.
-    pub thinking: Option<String>,
+    /// Reasoning effort. Stored as `thinking` before the effort rename.
+    #[serde(alias = "thinking")]
+    pub effort: Option<String>,
     /// AI Leash's own permission level (`tools::PermissionLevel`'s ids).
     pub permission_mode: Option<String>,
     /// An ACP agent's own mode, for agents that offer modes.
@@ -59,7 +60,7 @@ impl AgentDefaults {
             backend_id: keep(self.backend_id),
             model_backend_id: keep(self.model_backend_id),
             model: keep(self.model),
-            thinking: keep(self.thinking),
+            effort: keep(self.effort),
             permission_mode: keep(self.permission_mode),
             agent_mode: keep(self.agent_mode),
         };
@@ -67,7 +68,7 @@ impl AgentDefaults {
             check(
                 mode,
                 &["ask-first", "auto-review", "full-access"],
-                "permission mode",
+                "permission level",
             )?;
         }
         Ok(cleaned)
@@ -99,24 +100,24 @@ pub struct Task {
     pub description: String,
     pub status: String,
     pub priority: String,
-    pub effort: Option<String>,
+    pub size: Option<String>,
     pub position: f64,
-    /// The task's chat, once it has been started.
-    pub conversation_id: Option<String>,
-    /// Whether the project chat started it (`start_task`). Its chat then
-    /// reports to the project chat with `send_message` when it's done; one
+    /// The task's thread, once it has been started.
+    pub thread_id: Option<String>,
+    /// Whether the project thread started it (`start_task`). Its thread then
+    /// reports to the project thread with `send_message` when it's done; one
     /// the user started doesn't. Set at each start, never changed after.
     pub started_by_project: bool,
     pub created_at: i64,
     pub updated_at: i64,
     pub started_at: Option<i64>,
     pub completed_at: Option<i64>,
-    /// Which agent its chat starts with, where it differs from the board's.
+    /// Which agent its thread starts with, where it differs from the board's.
     pub agent: AgentDefaults,
 }
 
 const TASK_COLUMNS: &str = "id, project_id, epic_id, number, title, description, status, \
-     priority, effort, position, conversation_id, started_by_project, created_at, \
+     priority, size, position, thread_id, started_by_project, created_at, \
      updated_at, started_at, completed_at, agent_defaults";
 
 fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
@@ -129,9 +130,9 @@ fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
         description: row.get(5)?,
         status: row.get(6)?,
         priority: row.get(7)?,
-        effort: row.get(8)?,
+        size: row.get(8)?,
         position: row.get(9)?,
-        conversation_id: row.get(10)?,
+        thread_id: row.get(10)?,
         started_by_project: row.get(11)?,
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
@@ -151,7 +152,7 @@ pub struct TaskPatch {
     pub status: Option<String>,
     pub priority: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
-    pub effort: Option<Option<String>>,
+    pub size: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     pub epic_id: Option<Option<String>>,
     /// Replaces the task's agent defaults as a whole.
@@ -177,7 +178,7 @@ pub struct NewTask {
     pub description: String,
     pub status: Option<String>,
     pub priority: Option<String>,
-    pub effort: Option<String>,
+    pub size: Option<String>,
     pub epic_id: Option<String>,
     #[serde(default)]
     pub agent: AgentDefaults,
@@ -301,12 +302,12 @@ pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
     get_task_connection(&conn, reference).filter(|t| t.project_id == project_id)
 }
 
-/// The task a conversation was started for, if any.
-pub fn task_for_conversation(db: &Db, conversation_id: &str) -> Option<Task> {
+/// The task a thread was started for, if any.
+pub fn task_for_thread(db: &Db, thread_id: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
     conn.query_row(
-        &format!("SELECT {TASK_COLUMNS} FROM tasks WHERE conversation_id = ?1"),
-        params![conversation_id],
+        &format!("SELECT {TASK_COLUMNS} FROM tasks WHERE thread_id = ?1"),
+        params![thread_id],
         task_from_row,
     )
     .optional()
@@ -350,7 +351,7 @@ pub fn count_done_tasks(db: &Db, project_root: &str) -> i64 {
     .unwrap_or(0)
 }
 
-/// How many tasks one project has in each column — the sidebar's Project
+/// How many tasks one project has in each column — the nav panel's Project
 /// boards rows show the in-progress and review counts.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -411,8 +412,8 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
     let priority = new.priority.as_deref().unwrap_or("medium");
     check(status, TASK_STATUSES, "status")?;
     check(priority, TASK_PRIORITIES, "priority")?;
-    if let Some(effort) = new.effort.as_deref() {
-        check(effort, TASK_EFFORTS, "effort")?;
+    if let Some(size) = new.size.as_deref() {
+        check(size, TASK_SIZES, "size")?;
     }
     let agent = new.agent.clone().cleaned()?;
 
@@ -435,7 +436,7 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
     let position = end_of_column(&tx, &project_id, status);
     tx.execute(
         "INSERT INTO tasks
-         (id, project_id, epic_id, number, title, description, status, priority, effort,
+         (id, project_id, epic_id, number, title, description, status, priority, size,
           position, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
         params![
@@ -447,7 +448,7 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
             new.description.trim(),
             status,
             priority,
-            new.effort,
+            new.size,
             position,
             ts
         ],
@@ -479,8 +480,8 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
     if let Some(priority) = patch.priority.as_deref() {
         check(priority, TASK_PRIORITIES, "priority")?;
     }
-    if let Some(Some(effort)) = &patch.effort {
-        check(effort, TASK_EFFORTS, "effort")?;
+    if let Some(Some(size)) = &patch.size {
+        check(size, TASK_SIZES, "size")?;
     }
     if let Some(Some(epic_id)) = &patch.epic_id {
         check_epic(&conn, &current.project_id, epic_id)?;
@@ -499,7 +500,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
     let ts = now();
     conn.execute(
         "UPDATE tasks SET title = ?2, description = ?3, status = ?4, priority = ?5,
-             effort = ?6, epic_id = ?7, position = ?8, updated_at = ?9
+             size = ?6, epic_id = ?7, position = ?8, updated_at = ?9
          WHERE id = ?1",
         params![
             task_id,
@@ -510,7 +511,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
                 .map_or(current.description.as_str(), str::trim),
             status,
             patch.priority.unwrap_or(current.priority),
-            patch.effort.unwrap_or(current.effort),
+            patch.size.unwrap_or(current.size),
             patch.epic_id.unwrap_or(current.epic_id),
             position,
             ts
@@ -626,53 +627,43 @@ fn move_task_connection(
     get_task_connection(conn, task_id).ok_or_else(|| "no such task".into())
 }
 
-/// Complete the task and its linked conversation in one database commit.
+/// Complete the task and its linked thread in one database commit.
 pub fn finish_task_records(
     db: &Db,
     task_id: &str,
     before_id: Option<&str>,
-    expected_conversation: Option<&str>,
+    expected_thread: Option<&str>,
 ) -> Result<Task, String> {
     let mut conn = db.0.lock().unwrap();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     let current = get_task_connection(&tx, task_id).ok_or("no such task")?;
-    if expected_conversation.is_some()
-        && current.conversation_id.as_deref() != expected_conversation
-    {
-        return Err("the task's conversation has changed".into());
+    if expected_thread.is_some() && current.thread_id.as_deref() != expected_thread {
+        return Err("the task's thread has changed".into());
     }
     let task = move_task_connection(&tx, task_id, "done", before_id)?;
-    if let Some(id) = &task.conversation_id {
+    if let Some(id) = &task.thread_id {
         let changed = tx
-            .execute(
-                "UPDATE conversations SET done = 1 WHERE id = ?1",
-                params![id],
-            )
+            .execute("UPDATE threads SET done = 1 WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
         if changed != 1 {
-            return Err("the task's conversation no longer exists".into());
+            return Err("the task's thread no longer exists".into());
         }
     }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(task)
 }
 
-/// Links a task to the chat it was started in, and records who started it.
-pub fn set_task_conversation(
-    db: &Db,
-    task_id: &str,
-    conversation_id: Option<&str>,
-    started_by_project: bool,
-) {
+/// Links a task to the thread it was started in, and records who started it.
+pub fn set_task_thread(db: &Db, task_id: &str, thread_id: Option<&str>, started_by_project: bool) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "UPDATE tasks SET conversation_id = ?2, started_by_project = ?3, updated_at = ?4
+        "UPDATE tasks SET thread_id = ?2, started_by_project = ?3, updated_at = ?4
          WHERE id = ?1",
-        params![task_id, conversation_id, started_by_project, now()],
+        params![task_id, thread_id, started_by_project, now()],
     );
 }
 
-/// Other tasks in `project_root` that are in progress with a chat — in a
+/// Other tasks in `project_root` that are in progress with a thread — in a
 /// project that isn't a git repo they all share its one checkout.
 pub fn running_tasks(db: &Db, project_root: &str, except_task_id: &str) -> Vec<Task> {
     let conn = db.0.lock().unwrap();
@@ -680,7 +671,7 @@ pub fn running_tasks(db: &Db, project_root: &str, except_task_id: &str) -> Vec<T
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT {TASK_COLUMNS} FROM tasks
          WHERE project_id = ?1 AND id != ?2 AND status = 'in_progress'
-           AND conversation_id IS NOT NULL
+           AND thread_id IS NOT NULL
          ORDER BY number"
     )) else {
         return vec![];
@@ -697,13 +688,13 @@ pub fn delete_task(db: &Db, task_id: &str) -> Option<Task> {
     Some(task)
 }
 
-/// Forgets a deleted conversation's link from its task. The task itself
+/// Forgets a deleted thread's link from its task. The task itself
 /// stays on the board and can be started again.
-pub(super) fn unlink_conversation(conn: &Connection, conversation_id: &str) {
+pub(super) fn unlink_thread(conn: &Connection, thread_id: &str) {
     let _ = conn.execute(
-        "UPDATE tasks SET conversation_id = NULL, started_by_project = 0
-         WHERE conversation_id = ?1",
-        params![conversation_id],
+        "UPDATE tasks SET thread_id = NULL, started_by_project = 0
+         WHERE thread_id = ?1",
+        params![thread_id],
     );
 }
 
@@ -748,8 +739,8 @@ pub fn set_parallel_main_checkout_tasks(db: &Db, project_root: &str, allowed: bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::ChatMessage;
-    use crate::db::{create_epic, delete_conversation, delete_epic, save_message, NewEpic};
+    use crate::db::{create_epic, delete_epic, delete_thread, save_message, NewEpic};
+    use crate::thread::ChatMessage;
 
     fn temp_db() -> Db {
         let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", Uuid::new_v4()));
@@ -836,11 +827,11 @@ mod tests {
             ..new("a")
         };
         assert!(create_task(&db, "/proj", bad_status).is_err());
-        let bad_effort = NewTask {
-            effort: Some("huge".into()),
+        let bad_size = NewTask {
+            size: Some("huge".into()),
             ..new("a")
         };
-        assert!(create_task(&db, "/proj", bad_effort).is_err());
+        assert!(create_task(&db, "/proj", bad_size).is_err());
         let bad_epic = NewTask {
             epic_id: Some("nope".into()),
             ..new("a")
@@ -912,12 +903,12 @@ mod tests {
     }
 
     #[test]
-    fn finishing_task_commits_chat_and_task_together() {
+    fn finishing_task_commits_thread_and_task_together() {
         let db = temp_db();
         let task = create_task(&db, "/proj", new("a")).unwrap();
         save_message(
             &db,
-            "chat",
+            "thread",
             "/proj",
             &ChatMessage {
                 role: "user".into(),
@@ -926,32 +917,32 @@ mod tests {
                 attachments: Vec::new(),
             },
         );
-        set_task_conversation(&db, &task.id, Some("chat"), true);
+        set_task_thread(&db, &task.id, Some("thread"), true);
         move_task(&db, &task.id, "review", None).unwrap();
-        assert!(super::super::set_conversation_done(&db, "chat", true).is_err());
-        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+        assert!(super::super::set_thread_done(&db, "thread", true).is_err());
+        assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
         assert!(finish_task_records(&db, &task.id, None, Some("different")).is_err());
-        assert!(finish_task_records(&db, &task.id, Some("missing"), Some("chat")).is_err());
+        assert!(finish_task_records(&db, &task.id, Some("missing"), Some("thread")).is_err());
         assert_eq!(get_task(&db, &task.id).unwrap().status, "review");
-        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+        assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
-        let done = finish_task_records(&db, &task.id, None, Some("chat")).unwrap();
+        let done = finish_task_records(&db, &task.id, None, Some("thread")).unwrap();
         assert_eq!(done.status, "done");
         assert!(done.completed_at.is_some());
-        assert!(super::super::get_conversation(&db, "chat").unwrap().done);
-        super::super::set_conversation_done(&db, "chat", false).unwrap();
+        assert!(super::super::get_thread(&db, "thread").unwrap().done);
+        super::super::set_thread_done(&db, "thread", false).unwrap();
         assert_eq!(get_task(&db, &task.id).unwrap().status, "done");
-        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+        assert!(!super::super::get_thread(&db, "thread").unwrap().done);
     }
 
     #[test]
-    fn failed_chat_write_rolls_back_task_completion() {
+    fn failed_thread_write_rolls_back_task_completion() {
         let db = temp_db();
         let task = create_task(&db, "/proj", new("a")).unwrap();
         save_message(
             &db,
-            "chat",
+            "thread",
             "/proj",
             &ChatMessage {
                 role: "user".into(),
@@ -960,28 +951,28 @@ mod tests {
                 attachments: Vec::new(),
             },
         );
-        set_task_conversation(&db, &task.id, Some("chat"), false);
+        set_task_thread(&db, &task.id, Some("thread"), false);
         {
             let conn = db.0.lock().unwrap();
             conn.execute_batch(
-                "CREATE TRIGGER reject_done BEFORE UPDATE OF done ON conversations
+                "CREATE TRIGGER reject_done BEFORE UPDATE OF done ON threads
                 BEGIN SELECT RAISE(ABORT, 'rejected'); END;",
             )
             .unwrap();
         }
-        assert!(finish_task_records(&db, &task.id, None, Some("chat")).is_err());
+        assert!(finish_task_records(&db, &task.id, None, Some("thread")).is_err());
         let task = get_task(&db, &task.id).unwrap();
         assert_eq!(task.status, "todo");
         assert!(task.completed_at.is_none());
-        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+        assert!(!super::super::get_thread(&db, "thread").unwrap().done);
     }
 
     #[test]
-    fn ordinary_conversation_can_be_completed_and_reopened() {
+    fn ordinary_thread_can_be_completed_and_reopened() {
         let db = temp_db();
         save_message(
             &db,
-            "chat",
+            "thread",
             "/proj",
             &ChatMessage {
                 role: "user".into(),
@@ -990,10 +981,10 @@ mod tests {
                 attachments: Vec::new(),
             },
         );
-        super::super::set_conversation_done(&db, "chat", true).unwrap();
-        assert!(super::super::get_conversation(&db, "chat").unwrap().done);
-        super::super::set_conversation_done(&db, "chat", false).unwrap();
-        assert!(!super::super::get_conversation(&db, "chat").unwrap().done);
+        super::super::set_thread_done(&db, "thread", true).unwrap();
+        assert!(super::super::get_thread(&db, "thread").unwrap().done);
+        super::super::set_thread_done(&db, "thread", false).unwrap();
+        assert!(!super::super::get_thread(&db, "thread").unwrap().done);
     }
 
     #[test]
@@ -1012,7 +1003,7 @@ mod tests {
             &db,
             "/proj",
             NewTask {
-                effort: Some("m".into()),
+                size: Some("m".into()),
                 epic_id: Some(epic.id.clone()),
                 ..new("a")
             },
@@ -1022,12 +1013,12 @@ mod tests {
         let patch: TaskPatch = serde_json::from_str(r#"{"title":"renamed"}"#).unwrap();
         let a = update_task(&db, &a.id, patch).unwrap();
         assert_eq!(a.title, "renamed");
-        assert_eq!(a.effort.as_deref(), Some("m"));
+        assert_eq!(a.size.as_deref(), Some("m"));
         assert_eq!(a.epic_id.as_deref(), Some(epic.id.as_str()));
 
-        let patch: TaskPatch = serde_json::from_str(r#"{"effort":null,"epicId":null}"#).unwrap();
+        let patch: TaskPatch = serde_json::from_str(r#"{"size":null,"epicId":null}"#).unwrap();
         let a = update_task(&db, &a.id, patch).unwrap();
-        assert_eq!((a.effort, a.epic_id), (None, None));
+        assert_eq!((a.size, a.epic_id), (None, None));
     }
 
     #[test]
@@ -1058,7 +1049,7 @@ mod tests {
     }
 
     #[test]
-    fn deleting_a_conversation_or_epic_leaves_its_tasks() {
+    fn deleting_a_thread_or_epic_leaves_its_tasks() {
         let db = temp_db();
         let epic = create_epic(
             &db,
@@ -1080,7 +1071,7 @@ mod tests {
         .unwrap();
         save_message(
             &db,
-            "chat",
+            "thread",
             "/proj",
             &ChatMessage {
                 role: "user".into(),
@@ -1089,14 +1080,14 @@ mod tests {
                 attachments: Vec::new(),
             },
         );
-        set_task_conversation(&db, &a.id, Some("chat"), true);
-        assert_eq!(task_for_conversation(&db, "chat").unwrap().id, a.id);
+        set_task_thread(&db, &a.id, Some("thread"), true);
+        assert_eq!(task_for_thread(&db, "thread").unwrap().id, a.id);
 
-        delete_conversation(&db, "chat");
+        delete_thread(&db, "thread");
         delete_epic(&db, &epic.id);
 
         let a = get_task(&db, &a.id).unwrap();
-        assert_eq!(a.conversation_id, None);
+        assert_eq!(a.thread_id, None);
         assert!(!a.started_by_project);
         assert_eq!(a.epic_id, None);
     }
@@ -1138,8 +1129,8 @@ mod tests {
         for t in [&a, &b, &c] {
             move_task(&db, &t.id, "in_progress", None).unwrap();
         }
-        set_task_conversation(&db, &a.id, Some("chat-a"), false);
-        set_task_conversation(&db, &b.id, Some("chat-b"), false);
+        set_task_thread(&db, &a.id, Some("thread-a"), false);
+        set_task_thread(&db, &b.id, Some("thread-b"), false);
 
         let others: Vec<_> = running_tasks(&db, "/proj", &a.id)
             .into_iter()
@@ -1149,13 +1140,23 @@ mod tests {
     }
 
     #[test]
+    fn agent_defaults_saved_with_thinking_read_as_effort() {
+        let old: AgentDefaults =
+            serde_json::from_str(r#"{"model":"m","thinking":"high"}"#).unwrap();
+        assert_eq!(old.effort.as_deref(), Some("high"));
+        let saved = serde_json::to_value(&old).unwrap();
+        assert_eq!(saved["effort"], "high");
+        assert!(saved.get("thinking").is_none());
+    }
+
+    #[test]
     fn agent_defaults_round_trip_on_tasks() {
         let db = temp_db();
         let agent = AgentDefaults {
             backend_id: Some("claude".into()),
             model_backend_id: Some("provider".into()),
             model: Some(" ".into()),
-            thinking: Some("high".into()),
+            effort: Some("high".into()),
             permission_mode: Some("full-access".into()),
             agent_mode: None,
         };
@@ -1174,7 +1175,7 @@ mod tests {
 
         let patch: TaskPatch = serde_json::from_str(r#"{"title":"b"}"#).unwrap();
         let a = update_task(&db, &a.id, patch).unwrap();
-        assert_eq!(a.agent.thinking.as_deref(), Some("high"), "untouched");
+        assert_eq!(a.agent.effort.as_deref(), Some("high"), "untouched");
         let patch: TaskPatch = serde_json::from_str(r#"{"agent":{}}"#).unwrap();
         assert!(update_task(&db, &a.id, patch).unwrap().agent.is_empty());
     }

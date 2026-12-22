@@ -10,7 +10,7 @@ import type {
   QuotaMeterView,
   QuotaPoolView,
   QuotaSnapshot,
-} from "@/lib/generated/chatEvents";
+} from "@/lib/generated/threadEvents";
 import MeterBar from "@/ui/MeterBar";
 import {
   formatMeterFigure,
@@ -25,7 +25,7 @@ import {
 // per meter — its name, a thin bar, the figure (used / limit, or %) and when
 // it resets — under a small heading per pool when the pool has more to say
 // than its one meter's row (its state, a description, several meters). The
-// columns line up across the whole snapshot. The sidebar card's hover card
+// columns line up across the whole snapshot. The nav panel card's hover card
 // and Settings > Usage's Limits show the same thing.
 
 const styles = stylex.create({

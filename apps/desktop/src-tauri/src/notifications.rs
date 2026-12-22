@@ -1,19 +1,19 @@
-//! Desktop notifications when a chat needs the user or finishes (Task 134).
+//! Desktop notifications when a thread needs the user or finishes (Task 134).
 //! See `docs/features/notifications.md`.
 //!
 //! Driven from the backend, where every trigger already passes through one
-//! place, so it works for every chat, on screen or not, native or ACP:
+//! place, so it works for every thread, on screen or not, native or ACP:
 //!
-//! - **Turn ended**: `on_turn_end`, from `chat::agent_loop`'s and
+//! - **Turn ended**: `on_turn_end`, from `thread::agent_loop`'s and
 //!   `acp::process`'s turn ends, after `board::messaging::on_turn_end`.
 //! - **Permission**: `on_permission`, from `tools::permissions`, the one
 //!   path every native and ACP permission request takes.
 //! - **Ask**: `on_ask`, from `acp::elicitation`'s form requests.
 //!
-//! Nothing is sent for a chat the user is looking at: the window is focused
-//! and the frontend reported the chat as on screen (`set_visible_chats`).
+//! Nothing is sent for a thread the user is looking at: the window is focused
+//! and the frontend reported the thread as on screen (`set_visible_threads`).
 //! Clicking a notification focuses the window and asks the frontend to open
-//! the chat (`notification://open`).
+//! the thread (`notification://open`).
 //!
 //! Notifications go through `notify-rust` directly, not
 //! `tauri-plugin-notification`: the plugin drops click actions on desktop,
@@ -67,7 +67,7 @@ pub enum TurnOutcome {
     RateLimited,
 }
 
-/// A burst of the same event on one chat (several permission requests in a
+/// A burst of the same event on one thread (several permission requests in a
 /// row, a retry failing straight away) makes one notification, not several.
 const COALESCE: Duration = Duration::from_secs(5);
 /// A permission request's title can be a whole command.
@@ -77,10 +77,10 @@ const TITLE_CHARS: usize = 60;
 pub struct NotificationState {
     /// Whether the app's window has focus (`RunEvent::WindowEvent`).
     focused: AtomicBool,
-    /// Conversations the frontend shows right now: the centre tab's chat and
-    /// the side panel's, when they're chats.
+    /// Threads the frontend shows right now: the centre tab's thread and
+    /// the side panel's, when they're threads.
     visible: Mutex<HashSet<String>>,
-    /// Last notification per (conversation, trigger), for `COALESCE`.
+    /// Last notification per (thread, trigger), for `COALESCE`.
     last: Mutex<HashMap<(String, Trigger), Instant>>,
 }
 
@@ -95,9 +95,8 @@ impl Default for NotificationState {
 }
 
 impl NotificationState {
-    fn on_screen(&self, conversation_id: &str) -> bool {
-        self.focused.load(Ordering::Relaxed)
-            && self.visible.lock().unwrap().contains(conversation_id)
+    fn on_screen(&self, thread_id: &str) -> bool {
+        self.focused.load(Ordering::Relaxed) && self.visible.lock().unwrap().contains(thread_id)
     }
 
     /// Records a notification for `key` at `now`, or `false` if one went
@@ -113,10 +112,10 @@ impl NotificationState {
     }
 }
 
-/// The frontend reports which conversations are on screen whenever that
-/// changes (`useVisibleChatsReporter`).
+/// The frontend reports which threads are on screen whenever that
+/// changes (`useNotifications.ts`).
 #[tauri::command]
-pub fn set_visible_chats(state: State<AppState>, ids: Vec<String>) {
+pub fn set_visible_threads(state: State<AppState>, ids: Vec<String>) {
     *state.notifications.visible.lock().unwrap() = ids.into_iter().collect();
 }
 
@@ -135,20 +134,20 @@ pub fn set_focused(app: &AppHandle, focused: bool) {
     }
 }
 
-/// A turn on `session_id` ended. `continues` is whether another turn
+/// A turn on `thread_id` ended. `continues` is whether another turn
 /// started straight away on it (a queued message, a board message), in
 /// which case only a failure is worth saying.
-pub fn on_turn_end(app: &AppHandle, session_id: &str, outcome: TurnOutcome, continues: bool) {
+pub fn on_turn_end(app: &AppHandle, thread_id: &str, outcome: TurnOutcome, continues: bool) {
     let state = app.state::<AppState>();
-    let Some(conversation) = db::get_conversation(&state.db, session_id) else {
+    let Some(thread) = db::get_thread(&state.db, thread_id) else {
         return;
     };
     // A sub-agent's result goes to its parent, whose own turn end is what
     // matters.
-    if conversation.role.as_deref() == Some("sub-agent") {
+    if thread.role.as_deref() == Some("sub-agent") {
         return;
     }
-    let task = db::task_for_conversation(&state.db, session_id);
+    let task = db::task_for_thread(&state.db, thread_id);
     let (trigger, reason) = match outcome {
         TurnOutcome::Cancelled => return,
         TurnOutcome::Failed => (Trigger::Error, "Turn failed".to_string()),
@@ -158,8 +157,8 @@ pub fn on_turn_end(app: &AppHandle, session_id: &str, outcome: TurnOutcome, cont
                 return;
             }
             let in_review = task.as_ref().is_some_and(|t| t.status == "review");
-            // A task the project chat started reports to it; the project
-            // chat's own turn end is the one to hear about. Unless it's
+            // A task the project thread started reports to it; the project
+            // thread's own turn end is the one to hear about. Unless it's
             // done and waiting for the user's review.
             if task.as_ref().is_some_and(|t| t.started_by_project) && !in_review {
                 return;
@@ -172,46 +171,41 @@ pub fn on_turn_end(app: &AppHandle, session_id: &str, outcome: TurnOutcome, cont
             (Trigger::Complete, reason.to_string())
         }
     };
-    notify(app, session_id, trigger, reason);
+    notify(app, thread_id, trigger, reason);
 }
 
-/// A tool call on `session_id` (or a sub-agent of it) is waiting for
+/// A tool call on `thread_id` (or a sub-agent of it) is waiting for
 /// approval. `title` is the request's own title ("Run shell command", a
 /// tool name), kept to one short line.
-pub fn on_permission(app: &AppHandle, session_id: &str, title: &str) {
+pub fn on_permission(app: &AppHandle, thread_id: &str, title: &str) {
     let reason = format!("Needs permission: {}", one_line(title, TITLE_CHARS));
-    notify(app, session_id, Trigger::Permission, reason);
+    notify(app, thread_id, Trigger::Permission, reason);
 }
 
-/// The agent on `session_id` asked the user a question (an elicitation).
-pub fn on_ask(app: &AppHandle, session_id: &str) {
-    notify(
-        app,
-        session_id,
-        Trigger::Ask,
-        "Asked a question".to_string(),
-    );
+/// The agent on `thread_id` asked the user a question (an elicitation).
+pub fn on_ask(app: &AppHandle, thread_id: &str) {
+    notify(app, thread_id, Trigger::Ask, "Asked a question".to_string());
 }
 
-/// The conversation the user answers `session_id` in: a sub-agent's
-/// requests are shown in its parent's chat.
-fn top_level(state: &AppState, session_id: &str) -> String {
+/// The thread the user answers `thread_id` in: a sub-agent's
+/// requests are shown in its parent's thread.
+fn top_level(state: &AppState, thread_id: &str) -> String {
     state
         .sub_agent_parents
         .lock()
         .unwrap()
-        .get(session_id)
+        .get(thread_id)
         .cloned()
-        .unwrap_or_else(|| session_id.to_string())
+        .unwrap_or_else(|| thread_id.to_string())
 }
 
-fn notify(app: &AppHandle, session_id: &str, trigger: Trigger, body: String) {
+fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
     let state = app.state::<AppState>();
     let prefs = state.preferences.lock().unwrap().clone();
     if !trigger.enabled(&prefs) {
         return;
     }
-    let target = top_level(&state, session_id);
+    let target = top_level(&state, thread_id);
     if state.notifications.on_screen(&target) {
         return;
     }
@@ -221,7 +215,7 @@ fn notify(app: &AppHandle, session_id: &str, trigger: Trigger, body: String) {
     {
         return;
     }
-    let title = chat_title(&state, &target);
+    let title = thread_title(&state, &target);
     if prefs.notify_attention && trigger.blocks() {
         if let Some(window) = main_window(app) {
             let _ = window.request_user_attention(Some(UserAttentionType::Informational));
@@ -230,19 +224,19 @@ fn notify(app: &AppHandle, session_id: &str, trigger: Trigger, body: String) {
     show(app, target, title, body, prefs.notification_sound);
 }
 
-/// "Task 12: Fix the build" for a task chat, else the chat's title, else
+/// "Task 12: Fix the build" for a task thread, else the thread's title, else
 /// its project's folder name.
-fn chat_title(state: &AppState, conversation_id: &str) -> String {
-    if let Some(task) = db::task_for_conversation(&state.db, conversation_id) {
+fn thread_title(state: &AppState, thread_id: &str) -> String {
+    if let Some(task) = db::task_for_thread(&state.db, thread_id) {
         return format!("Task {}: {}", task.number, task.title);
     }
-    let conversation = db::get_conversation(&state.db, conversation_id);
-    let project = conversation.as_ref().and_then(|c| {
+    let thread = db::get_thread(&state.db, thread_id);
+    let project = thread.as_ref().and_then(|c| {
         std::path::Path::new(&c.project_root)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
     });
-    match conversation {
+    match thread {
         Some(c) if c.role.as_deref() == Some("project") => {
             format!("{} board", project.unwrap_or_default())
                 .trim()
@@ -252,7 +246,7 @@ fn chat_title(state: &AppState, conversation_id: &str) -> String {
             .title
             .filter(|t| !t.trim().is_empty())
             .or(project)
-            .unwrap_or_else(|| "New chat".into()),
+            .unwrap_or_else(|| "New thread".into()),
         None => "AI Leash".into(),
     }
 }
@@ -271,21 +265,18 @@ fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.webview_windows().into_values().next()
 }
 
-/// Brings the window up and asks the frontend to open `conversation_id`.
-fn open_chat(app: &AppHandle, conversation_id: &str) {
+/// Brings the window up and asks the frontend to open `thread_id`.
+fn open_thread(app: &AppHandle, thread_id: &str) {
     if let Some(window) = main_window(app) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
-    let _ = app.emit(
-        "notification://open",
-        json!({ "conversationId": conversation_id }),
-    );
+    let _ = app.emit("notification://open", json!({ "threadId": thread_id }));
 }
 
 /// Shows the notification and waits, on a thread of its own, for a click.
-fn show(app: &AppHandle, conversation_id: String, title: String, body: String, sound: bool) {
+fn show(app: &AppHandle, thread_id: String, title: String, body: String, sound: bool) {
     let app = app.clone();
     std::thread::spawn(move || {
         let mut notification = notify_rust::Notification::new();
@@ -300,7 +291,7 @@ fn show(app: &AppHandle, conversation_id: String, title: String, body: String, s
         };
         handle.wait_for_action(|action| {
             if action == "default" {
-                open_chat(&app, &conversation_id);
+                open_thread(&app, &thread_id);
             }
         });
     });
@@ -354,13 +345,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_burst_on_one_chat_makes_one_notification() {
+    fn a_burst_on_one_thread_makes_one_notification() {
         let state = NotificationState::default();
         let t0 = Instant::now();
         let key = ("c1".to_string(), Trigger::Permission);
         assert!(state.claim(key.clone(), t0));
         assert!(!state.claim(key.clone(), t0 + Duration::from_secs(1)));
-        // Another chat, or another trigger on the same chat, still goes.
+        // Another thread, or another trigger on the same thread, still goes.
         assert!(state.claim(("c2".to_string(), Trigger::Permission), t0));
         assert!(state.claim(("c1".to_string(), Trigger::Complete), t0));
         // And the same one again once the window has passed.
@@ -368,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn on_screen_needs_focus_and_the_chat_shown() {
+    fn on_screen_needs_focus_and_the_thread_shown() {
         let state = NotificationState::default();
         state.visible.lock().unwrap().insert("c1".into());
         assert!(state.on_screen("c1"));

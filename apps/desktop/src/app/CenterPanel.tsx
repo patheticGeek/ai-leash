@@ -19,8 +19,8 @@ import TabStrip from "../features/tabs/TabStrip";
 import TopBand from "../features/tabs/TopBand";
 import { useTabDropArea } from "../features/tabs/useTabDnd";
 import { useAppStore } from "../store";
+import { useNavPanelCollapseContext } from "./navPanelCollapse";
 import { pickAndAddProject } from "./projectActions";
-import { useSidebarCollapseContext } from "./sidebarCollapse";
 import { CentreBandEnd, CentreBandStart } from "./TopBar";
 
 const styles = stylex.create({
@@ -60,9 +60,9 @@ function NoProjectState() {
           Start with a project
         </Heading>
         <Text color="secondary" justify="center">
-          Open a local folder to give your agent context, tools, and a
-          conversation that stays with the project. Or start a chat with no
-          project, for a general question.
+          Open a local folder to give your agent context, tools, and a thread
+          that stays with the project. Or start a thread with no project, for a
+          general question.
         </Text>
         <HStack gap={2} paddingBlock={3} hAlign="center" wrap="wrap">
           <Button
@@ -75,11 +75,14 @@ function NoProjectState() {
             variant="secondary"
             label="New thread"
             icon={<SquarePen size={15} />}
-            onClick={() => void useAppStore.getState().startNewChat()}
+            onClick={() =>
+              void useAppStore.getState().startNewProjectlessThread()
+            }
           />
         </HStack>
         <Text type="supporting" size="xsm" color="secondary">
-          You can also use New thread and Add project at the top of the sidebar.
+          You can also use New thread and Add project at the top of the nav
+          panel.
         </Text>
       </VStack>
     </Center>
@@ -90,17 +93,17 @@ function NoProjectState() {
 // none, then the palette, actions and panel toggle — see `TopBand`), then
 // the selected tab's body.
 export default function CenterPanel() {
-  const sidebarCollapse = useSidebarCollapseContext();
-  const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const navPanelCollapse = useNavPanelCollapseContext();
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
   const hasDraft = useAppStore((s) => s.draft !== null);
-  const chatTabs = useAppStore((s) => s.chatTabs);
-  const activeChatTabId = useAppStore((s) => s.activeChatTabId);
+  const threadTabs = useAppStore((s) => s.threadTabs);
+  const activeThreadTabId = useAppStore((s) => s.activeThreadTabId);
   const activateTab = useAppStore((s) => s.activateTab);
   const dropRef = useTabDropArea("center");
 
-  const bandStart = <CentreBandStart sidebarCollapse={sidebarCollapse} />;
+  const bandStart = <CentreBandStart navPanelCollapse={navPanelCollapse} />;
 
-  if (!activeSessionId && !hasDraft) {
+  if (!activeThreadId && !hasDraft) {
     return (
       <VStack xstyle={styles.fill}>
         <TopBand start={bandStart} end={<CentreBandEnd />} />
@@ -114,16 +117,16 @@ export default function CenterPanel() {
   return (
     <VStack ref={dropRef} xstyle={styles.fill}>
       <TabStrip
-        label="Chat tabs"
-        tabs={chatTabs}
-        value={activeChatTabId}
+        label="Thread tabs"
+        tabs={threadTabs}
+        value={activeThreadTabId}
         onSelect={activateTab}
         startContent={bandStart}
         endContent={<CentreBandEnd />}
       />
       <VStack xstyle={styles.body}>
         {/* On a board every tab can move to the side panel, leaving none. */}
-        {chatTabs.length === 0 ? (
+        {threadTabs.length === 0 ? (
           <Center padding={6} xstyle={styles.fill}>
             <EmptyState
               icon={<Icon icon={PanelsTopLeft} size="lg" color="secondary" />}
@@ -132,7 +135,11 @@ export default function CenterPanel() {
             />
           </Center>
         ) : (
-          <TabBody tabs={chatTabs} activeId={activeChatTabId} area="center" />
+          <TabBody
+            tabs={threadTabs}
+            activeId={activeThreadTabId}
+            area="center"
+          />
         )}
       </VStack>
     </VStack>

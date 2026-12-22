@@ -1,6 +1,6 @@
 //! Command-latency benchmark for comparing build profiles (#86). Runs the
-//! Rust side of the commands the UI calls most (sidebar list, opening a
-//! chat, the board, the `@` picker), and the JSON encoding Tauri does on
+//! Rust side of the commands the UI calls most (nav panel list, opening a
+//! thread, the board, the `@` picker), and the JSON encoding Tauri does on
 //! the way back, against a copy of a real history database. Ignored by
 //! default; run it under each profile to compare:
 //!
@@ -37,7 +37,7 @@ fn bench_commands() {
     println!("profile: {profile}");
     let db = crate::db::Db::open(path.into());
 
-    let convs = crate::db::list_all_conversations(&db);
+    let convs = crate::db::list_all_threads(&db);
     let biggest = convs
         .iter()
         .map(|c| (crate::db::load_messages(&db, &c.id).len(), c.id.clone()))
@@ -50,8 +50,8 @@ fn bench_commands() {
         .unwrap_or_default();
     let n = crate::db::load_messages(&db, &biggest).len();
 
-    time("list_all_conversations + json", 20, || {
-        serde_json::to_string(&crate::db::list_all_conversations(&db)).unwrap()
+    time("list_all_threads + json", 20, || {
+        serde_json::to_string(&crate::db::list_all_threads(&db)).unwrap()
     });
     time(&format!("load_messages ({n} msgs) + json"), 10, || {
         serde_json::to_string(&crate::db::load_messages(&db, &biggest)).unwrap()
@@ -63,8 +63,8 @@ fn bench_commands() {
         serde_json::to_string(&crate::db::board_summaries(&db)).unwrap()
     });
     let repo = env!("CARGO_MANIFEST_DIR").to_string() + "/../../..";
-    time("search_mentions (this repo, \"chat\")", 5, || {
-        crate::mentions::search_mentions(repo.clone(), "chat".into())
+    time("search_mentions (this repo, \"thread\")", 5, || {
+        crate::mentions::search_mentions(repo.clone(), "thread".into())
     });
     time("search_files (this repo, \"tsx\")", 5, || {
         crate::commands::search_files_blocking(repo.clone(), "tsx".into())

@@ -1,8 +1,8 @@
-//! `open_file`: the agent shows the user a file in the chat's side panel
+//! `open_file`: the agent shows the user a file in the thread's side panel
 //! (the file viewer tab; Markdown opens in its rendered Preview) — e.g. a
 //! spec it just wrote, for the user to review right there. Offered to the
 //! native agent and, relayed over the MCP bridge, to ACP agents; either way
-//! the path is confined to the chat's own checkout.
+//! the path is confined to the thread's own checkout.
 //!
 //! The UI side is the `agent://open_file` event, handled by
 //! `useAgentOpenFile` in the frontend.
@@ -19,9 +19,9 @@ pub(crate) const EVENT: &str = "agent://open_file";
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OpenFilePayload {
-    /// The top-level conversation whose side panel the file opens in — a
+    /// The top-level thread whose side panel the file opens in — a
     /// sub-agent's is its parent's, which is the one with a panel.
-    pub session_id: String,
+    pub thread_id: String,
     /// Absolute, canonical path — what the file tree and editor key on.
     pub path: String,
     pub line: Option<u64>,
@@ -37,7 +37,7 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
     let resolved = commands::resolve_within_root(root, path).map_err(|e| {
         if e == "path escapes project root" {
             format!(
-                "`{path}` is outside this chat's checkout ({})",
+                "`{path}` is outside this thread's checkout ({})",
                 root.display()
             )
         } else {
@@ -63,13 +63,13 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
 pub(super) fn open_file(
     app: &AppHandle,
     state: &AppState,
-    session_id: &str,
+    thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
     let (path, line) = resolve(root, args)?;
     let payload = OpenFilePayload {
-        session_id: commands::top_level_session_id(state, session_id),
+        thread_id: commands::top_level_thread_id(state, thread_id),
         path: path.display().to_string(),
         line,
     };
@@ -111,7 +111,7 @@ fn is_markdown(path: &Path) -> bool {
 pub(crate) fn open_file_def() -> Value {
     json!({
         "name": "open_file",
-        "description": "Open a file for the user in the file viewer of this chat's side panel, so they can read or review it without leaving the chat. Markdown files open as a rendered preview; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this chat's checkout.",
+        "description": "Open a file for the user in the file viewer of this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -151,7 +151,7 @@ mod tests {
         let root = tmp();
         let outside = resolve(&root, &json!({ "path": "../" })).unwrap_err();
         assert!(
-            outside.contains("outside this chat's checkout"),
+            outside.contains("outside this thread's checkout"),
             "{outside}"
         );
         let abs = resolve(&root, &json!({ "path": "/etc/hostname" })).unwrap_err();

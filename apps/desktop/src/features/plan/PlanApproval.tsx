@@ -2,8 +2,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { ShieldAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { focusComposerAfterAnswer } from "../chat/components/popovers/focusComposerAfterAnswer";
-import PromptCard, { ButtonKbd } from "../chat/components/popovers/PromptCard";
+import { focusComposerAfterAnswer } from "../thread/components/popovers/focusComposerAfterAnswer";
+import PromptCard, {
+  ButtonKbd,
+} from "../thread/components/popovers/PromptCard";
 
 // The Plan tab's approval card: the plan-mode proposal's permission request
 // (`isPlanTabRequest`), on the prompt card every "waiting on you" surface

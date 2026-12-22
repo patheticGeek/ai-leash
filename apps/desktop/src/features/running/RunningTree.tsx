@@ -110,9 +110,9 @@ function RowEnd({ node, now }: { node: PresentNode; now: number }) {
         <IconButton
           variant="ghost"
           size="sm"
-          label={node.kind === "sub-agent" ? "Stop sub-agent" : "Stop command"}
+          label={node.kind === "sub-agent" ? "Stop sub-agent" : "Stop terminal"}
           tooltip={
-            node.kind === "sub-agent" ? "Stop sub-agent" : "Stop command"
+            node.kind === "sub-agent" ? "Stop sub-agent" : "Stop terminal"
           }
           icon={<Icon icon={Square} size="sm" />}
           onClick={(e) => {

@@ -1,28 +1,28 @@
-//! Sub-agent queries. A sub-agent is just a `conversations` row owned by
-//! whoever spawned it (`owner_conversation_id`), `hidden` from the sidebar,
+//! Sub-agent queries. A sub-agent is just a `threads` row owned by
+//! whoever spawned it (`owner_thread_id`), `hidden` from the nav panel,
 //! `role = 'sub-agent'` (see `record_sub_agent_started`) — its transcript
-//! lives in `messages` like any other session, its prompt is that
+//! lives in `messages` like any other thread, its prompt is that
 //! transcript's own first user message, and its result is guaranteed (by
-//! `chat::run_sub_agent`/`AcpBackend::run_task`, which push a message for
+//! `thread::run_sub_agent`/`AcpBackend::run_task`, which push a message for
 //! it either way, even a synthesized "no response"/error one) to be the
 //! last assistant one. There used to be a dedicated `sub_agents` table for
 //! this; migration v3 retired it once every field it held had a home here
 //! instead (see `db/migrations.rs`'s doc comment on `v3_drop_sub_agents`).
-//! This file is only the handful of queries the Sub Agents sidebar and
+//! This file is only the handful of queries the Sub-agents tab and
 //! `spawn_sub_agent`/`read_sub_agent` tools need shaped around that.
 
-use super::conversations::wipe_conversation_and_sub_agents;
+use super::threads::wipe_thread_and_sub_agents;
 use super::{now, Db};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
-/// One row of `list_sub_agents_for_parent` — as shown in the Sub Agents
-/// sidebar.
+/// One row of `list_sub_agents_for_parent` — as shown in the Sub-agents
+/// tab.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SubAgentSummary {
     pub id: String,
-    pub parent_session_id: String,
+    pub owner_thread_id: String,
     pub description: String,
     pub status: String,
     pub started_at: i64,
@@ -39,8 +39,8 @@ pub struct SubAgentMeta {
     pub status: String,
 }
 
-/// `conversations.lifecycle` ("idle|running|waiting|stopped|failed|archived",
-/// shared with every other conversation) read back as the narrower
+/// `threads.lifecycle` ("idle|running|waiting|stopped|failed|archived",
+/// shared with every other thread) read back as the narrower
 /// "running"|"done"|"error" the frontend's `SubAgentSummary`/`SubAgentMeta`
 /// have always used. `"stopped"` (the normal finished case) and anything
 /// unexpected both read as `"done"` rather than silently dropping the row.
@@ -53,8 +53,8 @@ fn status_from_lifecycle(lifecycle: &str) -> String {
     .to_string()
 }
 
-/// Records a sub-agent starting: its conversation row, owned by
-/// `parent_session_id`, hidden from the sidebar, `role = 'sub-agent'`. The
+/// Records a sub-agent starting: its thread row, owned by
+/// `owner_thread_id`, hidden from the nav panel, `role = 'sub-agent'`. The
 /// row is written here rather than left to the sub-agent's first message so
 /// ownership never depends on write order (`messages::save_message`'s
 /// upsert leaves these columns alone). `description` doubles as the row's
@@ -62,7 +62,7 @@ fn status_from_lifecycle(lifecycle: &str) -> String {
 pub fn record_sub_agent_started(
     db: &Db,
     id: &str,
-    parent_session_id: &str,
+    owner_thread_id: &str,
     description: &str,
     model: &str,
     effort: Option<&str>,
@@ -71,25 +71,25 @@ pub fn record_sub_agent_started(
     let ts = now();
     let (project_root, project_id): (String, Option<String>) = conn
         .query_row(
-            "SELECT project_root, project_id FROM conversations WHERE id = ?1",
-            params![parent_session_id],
+            "SELECT project_root, project_id FROM threads WHERE id = ?1",
+            params![owner_thread_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .unwrap_or_default();
     let _ = conn.execute(
-        "INSERT INTO conversations
+        "INSERT INTO threads
          (id, project_root, project_id, created_at, updated_at,
-          owner_conversation_id, hidden, role, lifecycle, title, model, effort)
+          owner_thread_id, hidden, role, lifecycle, title, model, effort)
          VALUES (?1, ?2, ?3, ?4, ?4, ?5, 1, 'sub-agent', 'running', ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET
-             owner_conversation_id = ?5, hidden = 1, role = 'sub-agent', lifecycle = 'running',
+             owner_thread_id = ?5, hidden = 1, role = 'sub-agent', lifecycle = 'running',
              title = ?6, model = ?7, effort = ?8",
         params![
             id,
             project_root,
             project_id,
             ts,
-            parent_session_id,
+            owner_thread_id,
             description,
             model,
             effort
@@ -97,7 +97,7 @@ pub fn record_sub_agent_started(
     );
 }
 
-/// Records a sub-agent finishing. Callers (`chat::run_sub_agent`,
+/// Records a sub-agent finishing. Callers (`thread::run_sub_agent`,
 /// `AcpBackend::run_task`) already guarantee the transcript's own last
 /// message is whatever result they're about to hand back to their caller —
 /// this only needs to flip `lifecycle` and stamp `finished_at`.
@@ -109,7 +109,7 @@ pub fn record_sub_agent_finished(db: &Db, id: &str, status: &str) {
         "stopped"
     };
     let _ = conn.execute(
-        "UPDATE conversations SET lifecycle = ?1, finished_at = ?2 WHERE id = ?3",
+        "UPDATE threads SET lifecycle = ?1, finished_at = ?2 WHERE id = ?3",
         params![lifecycle, now(), id],
     );
 }
@@ -119,7 +119,7 @@ pub fn record_sub_agent_finished(db: &Db, id: &str, status: &str) {
 pub fn record_sub_agent_resumed(db: &Db, id: &str) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "UPDATE conversations SET lifecycle = 'running', finished_at = NULL WHERE id = ?1",
+        "UPDATE threads SET lifecycle = 'running', finished_at = NULL WHERE id = ?1",
         params![id],
     );
 }
@@ -129,7 +129,7 @@ pub fn record_sub_agent_resumed(db: &Db, id: &str) {
 pub fn save_sub_agent_runtime(db: &Db, id: &str, runtime: &str) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "UPDATE conversations SET sub_agent_runtime = ?2 WHERE id = ?1 AND role = 'sub-agent'",
+        "UPDATE threads SET sub_agent_runtime = ?2 WHERE id = ?1 AND role = 'sub-agent'",
         params![id, runtime],
     );
 }
@@ -139,7 +139,7 @@ pub fn save_sub_agent_runtime(db: &Db, id: &str, runtime: &str) {
 pub fn get_sub_agent_runtime(db: &Db, id: &str) -> Option<String> {
     let conn = db.0.lock().unwrap();
     conn.query_row(
-        "SELECT sub_agent_runtime FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+        "SELECT sub_agent_runtime FROM threads WHERE id = ?1 AND role = 'sub-agent'",
         params![id],
         |row| row.get::<_, Option<String>>(0),
     )
@@ -151,7 +151,7 @@ pub fn get_sub_agent_runtime(db: &Db, id: &str) -> Option<String> {
 #[derive(Debug, PartialEq)]
 pub struct InterruptedSubAgent {
     pub id: String,
-    pub parent_session_id: String,
+    pub owner_thread_id: String,
     pub description: String,
 }
 
@@ -168,15 +168,15 @@ pub fn interrupt_running_sub_agents(
         let conn = db.0.lock().unwrap();
         let rows = conn
             .prepare(
-                "SELECT id, owner_conversation_id, title, project_root FROM conversations \
-                 WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_conversation_id IS NOT NULL",
+                "SELECT id, owner_thread_id, title, project_root FROM threads \
+                 WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_thread_id IS NOT NULL",
             )
             .and_then(|mut stmt| {
                 stmt.query_map([], |row| {
                     Ok((
                         InterruptedSubAgent {
                             id: row.get(0)?,
-                            parent_session_id: row.get(1)?,
+                            owner_thread_id: row.get(1)?,
                             description: row
                                 .get::<_, Option<String>>(2)?
                                 .unwrap_or_else(|| "Sub-agent".into()),
@@ -188,10 +188,10 @@ pub fn interrupt_running_sub_agents(
             })
             .unwrap_or_default();
         let _ = conn.execute(
-            "UPDATE conversations SET lifecycle = 'failed', finished_at = COALESCE(
-                 (SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = conversations.id),
+            "UPDATE threads SET lifecycle = 'failed', finished_at = COALESCE(
+                 (SELECT MAX(m.created_at) FROM messages m WHERE m.thread_id = threads.id),
                  created_at)
-             WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_conversation_id IS NOT NULL",
+             WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_thread_id IS NOT NULL",
             [],
         );
         rows
@@ -203,7 +203,7 @@ pub fn interrupt_running_sub_agents(
                 db,
                 &sub.id,
                 &project_root,
-                &crate::chat::ChatMessage {
+                &crate::thread::ChatMessage {
                     role: "assistant".into(),
                     content: result(&sub.id),
                     tool_calls: None,
@@ -221,9 +221,9 @@ fn query_sub_agents(
     params: &[&dyn rusqlite::ToSql],
 ) -> Vec<SubAgentSummary> {
     let sql = format!(
-        "SELECT c.id, c.owner_conversation_id, c.title, c.lifecycle, c.created_at, c.finished_at, \
+        "SELECT c.id, c.owner_thread_id, c.title, c.lifecycle, c.created_at, c.finished_at, \
          c.model, c.effort, r.reset_at_ms \
-         FROM conversations c LEFT JOIN rate_limits r ON r.conversation_id = c.id \
+         FROM threads c LEFT JOIN rate_limits r ON r.thread_id = c.id \
          {where_clause} ORDER BY c.created_at DESC"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
@@ -233,7 +233,7 @@ fn query_sub_agents(
         let lifecycle: String = row.get(3)?;
         Ok(SubAgentSummary {
             id: row.get(0)?,
-            parent_session_id: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            owner_thread_id: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
             description: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
             status: status_from_lifecycle(&lifecycle),
             started_at: row.get(4)?,
@@ -257,20 +257,20 @@ fn query_sub_agents(
 
 pub fn list_sub_agents_for_parent(
     db: &Db,
-    parent_session_id: &str,
+    owner_thread_id: &str,
     limit: usize,
 ) -> Vec<SubAgentSummary> {
     let conn = db.reader();
     let mut items = query_sub_agents(
         &conn,
-        "WHERE c.owner_conversation_id = ?1 AND c.role = 'sub-agent'",
-        params![parent_session_id],
+        "WHERE c.owner_thread_id = ?1 AND c.role = 'sub-agent'",
+        params![owner_thread_id],
     );
     items.truncate(limit);
     items
 }
 
-/// One sub-agent by its own id, whoever spawned it: a chat reference's chip
+/// One sub-agent by its own id, whoever spawned it: a thread mention's chip
 /// names it and opens it in its parent (`get_sub_agent`). `None` if `id`
 /// isn't a sub-agent.
 pub fn get_sub_agent(db: &Db, id: &str) -> Option<SubAgentSummary> {
@@ -285,8 +285,8 @@ pub fn get_sub_agent(db: &Db, id: &str) -> Option<SubAgentSummary> {
 }
 
 /// The one sub-agent whose id starts with `handle` (hex digits and dashes,
-/// at least six, as `@chat:` tokens and `list_chats` handles are), whoever
-/// spawned it: an agent reply's `@chat:<handle>` chip names it
+/// at least six, as `@thread:` tokens and `list_threads` handles are), whoever
+/// spawned it: an agent reply's `@thread:<handle>` chip names it
 /// (`find_sub_agent`). `None` for anything else, no match, or a handle more
 /// than one sub-agent's id starts with.
 pub fn find_sub_agent_by_handle(db: &Db, handle: &str) -> Option<SubAgentSummary> {
@@ -303,14 +303,14 @@ pub fn find_sub_agent_by_handle(db: &Db, handle: &str) -> Option<SubAgentSummary
     (found.len() == 1).then(|| found.remove(0))
 }
 
-/// How many sub-agents are running under each conversation that has any,
-/// for the sidebar's "still working" status (`list_running_under_chats`).
+/// How many sub-agents are running under each thread that has any,
+/// for the nav panel's "still working" status (`list_running_under_threads`).
 pub fn running_sub_agent_counts(db: &Db) -> Vec<(String, usize)> {
     let conn = db.reader();
     let Ok(mut stmt) = conn.prepare(
-        "SELECT owner_conversation_id, COUNT(*) FROM conversations \
-         WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_conversation_id IS NOT NULL \
-         GROUP BY owner_conversation_id",
+        "SELECT owner_thread_id, COUNT(*) FROM threads \
+         WHERE role = 'sub-agent' AND lifecycle = 'running' AND owner_thread_id IS NOT NULL \
+         GROUP BY owner_thread_id",
     ) else {
         return vec![];
     };
@@ -319,12 +319,12 @@ pub fn running_sub_agent_counts(db: &Db) -> Vec<(String, usize)> {
         .unwrap_or_default()
 }
 
-/// The conversation that spawned sub-agent `id` — `None` if `id` isn't a
+/// The thread that spawned sub-agent `id` — `None` if `id` isn't a
 /// sub-agent.
 pub fn sub_agent_parent(db: &Db, id: &str) -> Option<String> {
     let conn = db.0.lock().unwrap();
     conn.query_row(
-        "SELECT owner_conversation_id FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+        "SELECT owner_thread_id FROM threads WHERE id = ?1 AND role = 'sub-agent'",
         params![id],
         |row| row.get::<_, Option<String>>(0),
     )
@@ -332,11 +332,11 @@ pub fn sub_agent_parent(db: &Db, id: &str) -> Option<String> {
     .flatten()
 }
 
-/// Whether `id` is a sub-agent's conversation.
+/// Whether `id` is a sub-agent's thread.
 pub fn is_sub_agent(db: &Db, id: &str) -> bool {
     let conn = db.0.lock().unwrap();
     conn.query_row(
-        "SELECT 1 FROM conversations WHERE id = ?1 AND role = 'sub-agent'",
+        "SELECT 1 FROM threads WHERE id = ?1 AND role = 'sub-agent'",
         params![id],
         |_| Ok(()),
     )
@@ -344,38 +344,34 @@ pub fn is_sub_agent(db: &Db, id: &str) -> bool {
 }
 
 /// Deletes one sub-agent and everything it owns (see
-/// `conversations::wipe_conversation_and_sub_agents`). Intended for finished
+/// `threads::wipe_thread_and_sub_agents`). Intended for finished
 /// (`done`/`error`) sub-agents only — the frontend's delete button only
 /// offers this once a sub-agent is no longer `running`, since a still-running
 /// one may still be writing messages for this id and would otherwise
 /// resurrect a row right after this deletes it.
 pub fn delete_sub_agent(db: &Db, id: &str) {
     let conn = db.0.lock().unwrap();
-    wipe_conversation_and_sub_agents(&conn, id);
+    wipe_thread_and_sub_agents(&conn, id);
 }
 
-/// Looks up `id` only if it was spawned by `parent_session_id` — a
-/// conversation can never read another's sub-agent, even given its exact id.
+/// Looks up `id` only if it was spawned by `owner_thread_id` — a
+/// thread can never read another's sub-agent, even given its exact id.
 /// `prompt` is the transcript's own first user message (empty in the brief
 /// window between `record_sub_agent_started` and that message actually
 /// landing — self-healing, nothing reads it that fast in practice).
-pub fn get_sub_agent_for_parent(
-    db: &Db,
-    parent_session_id: &str,
-    id: &str,
-) -> Option<SubAgentMeta> {
+pub fn get_sub_agent_for_parent(db: &Db, owner_thread_id: &str, id: &str) -> Option<SubAgentMeta> {
     let conn = db.0.lock().unwrap();
     let lifecycle: String = conn
         .query_row(
-            "SELECT lifecycle FROM conversations
-             WHERE id = ?1 AND owner_conversation_id = ?2 AND role = 'sub-agent'",
-            params![id, parent_session_id],
+            "SELECT lifecycle FROM threads
+             WHERE id = ?1 AND owner_thread_id = ?2 AND role = 'sub-agent'",
+            params![id, owner_thread_id],
             |row| row.get(0),
         )
         .ok()?;
     let prompt: String = conn
         .query_row(
-            "SELECT content FROM messages WHERE conversation_id = ?1 AND role = 'user' \
+            "SELECT content FROM messages WHERE thread_id = ?1 AND role = 'user' \
              ORDER BY id ASC LIMIT 1",
             params![id],
             |row| row.get(0),
@@ -390,18 +386,18 @@ pub fn get_sub_agent_for_parent(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::ChatMessage;
     use crate::db::save_message;
+    use crate::thread::ChatMessage;
 
     fn temp_db() -> Db {
         let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         Db::open(path)
     }
 
-    fn push(db: &Db, conversation_id: &str, role: &str, content: &str) {
+    fn push(db: &Db, thread_id: &str, role: &str, content: &str) {
         save_message(
             db,
-            conversation_id,
+            thread_id,
             "/proj",
             &ChatMessage {
                 role: role.into(),
@@ -456,11 +452,11 @@ mod tests {
 
         let sub = get_sub_agent(&db, "sub-1").expect("a sub-agent");
         assert_eq!(
-            (sub.parent_session_id.as_str(), sub.description.as_str()),
+            (sub.owner_thread_id.as_str(), sub.description.as_str()),
             ("parent", "Check the tests")
         );
         assert_eq!(sub.status, "running");
-        // Not a top-level chat, and not by a prefix.
+        // Not a top-level thread, and not by a prefix.
         assert!(get_sub_agent(&db, "parent").is_none());
         assert!(get_sub_agent(&db, "sub-").is_none());
     }
@@ -549,20 +545,20 @@ mod tests {
     #[test]
     fn running_sub_agents_are_counted_per_owner() {
         let db = temp_db();
-        record_sub_agent_started(&db, "a1", "chat-a", "t", "m", None);
-        record_sub_agent_started(&db, "a2", "chat-a", "t", "m", None);
-        record_sub_agent_started(&db, "b1", "chat-b", "t", "m", None);
+        record_sub_agent_started(&db, "a1", "thread-a", "t", "m", None);
+        record_sub_agent_started(&db, "a2", "thread-a", "t", "m", None);
+        record_sub_agent_started(&db, "b1", "thread-b", "t", "m", None);
         record_sub_agent_finished(&db, "b1", "done");
         assert_eq!(
             running_sub_agent_counts(&db),
-            vec![("chat-a".to_string(), 2)]
+            vec![("thread-a".to_string(), 2)]
         );
     }
 
     #[test]
     fn saves_and_reads_back_a_sub_agents_runtime() {
         let db = temp_db();
-        record_sub_agent_started(&db, "sub", "chat", "task", "m", None);
+        record_sub_agent_started(&db, "sub", "thread", "task", "m", None);
         assert_eq!(get_sub_agent_runtime(&db, "sub"), None);
         save_sub_agent_runtime(&db, "sub", r#"{"backendId":"claude-code"}"#);
         assert_eq!(
@@ -570,16 +566,16 @@ mod tests {
             Some(r#"{"backendId":"claude-code"}"#)
         );
         // Only sub-agents carry one.
-        save_sub_agent_runtime(&db, "chat", "{}");
-        assert_eq!(get_sub_agent_runtime(&db, "chat"), None);
+        save_sub_agent_runtime(&db, "thread", "{}");
+        assert_eq!(get_sub_agent_runtime(&db, "thread"), None);
     }
 
     #[test]
     fn startup_marks_sub_agents_left_running_as_failed() {
         let db = temp_db();
-        record_sub_agent_started(&db, "cut-off", "chat", "count files", "m", None);
+        record_sub_agent_started(&db, "cut-off", "thread", "count files", "m", None);
         push(&db, "cut-off", "user", "count the files");
-        record_sub_agent_started(&db, "finished", "chat", "other", "m", None);
+        record_sub_agent_started(&db, "finished", "thread", "other", "m", None);
         push(&db, "finished", "assistant", "3 files");
         record_sub_agent_finished(&db, "finished", "done");
 
@@ -589,11 +585,11 @@ mod tests {
             interrupted,
             vec![InterruptedSubAgent {
                 id: "cut-off".into(),
-                parent_session_id: "chat".into(),
+                owner_thread_id: "thread".into(),
                 description: "count files".into(),
             }]
         );
-        let meta = get_sub_agent_for_parent(&db, "chat", "cut-off").unwrap();
+        let meta = get_sub_agent_for_parent(&db, "thread", "cut-off").unwrap();
         assert_eq!(meta.status, "error");
         let messages = crate::db::load_messages(&db, "cut-off");
         let last = messages.last().unwrap();
@@ -601,7 +597,7 @@ mod tests {
             (last.role.as_str(), last.content.as_str()),
             ("assistant", "Error: cut-off interrupted")
         );
-        assert!(list_sub_agents_for_parent(&db, "chat", 50)
+        assert!(list_sub_agents_for_parent(&db, "thread", 50)
             .iter()
             .all(|s| s.finished_at.is_some()));
         assert_eq!(running_sub_agent_counts(&db), vec![]);
@@ -613,8 +609,9 @@ mod tests {
     #[test]
     fn a_stopped_sub_agent_reports_its_pending_limit() {
         let db = temp_db();
-        record_sub_agent_started(&db, "sub", "chat", "task", "llama3", None);
-        let reset_at = |db: &Db| list_sub_agents_for_parent(db, "chat", 50)[0].rate_limit_reset_at;
+        record_sub_agent_started(&db, "sub", "thread", "task", "llama3", None);
+        let reset_at =
+            |db: &Db| list_sub_agents_for_parent(db, "thread", 50)[0].rate_limit_reset_at;
         assert_eq!(reset_at(&db), None);
 
         crate::db::set_pending_rate_limit(&db, "sub", 1_000, "limit");

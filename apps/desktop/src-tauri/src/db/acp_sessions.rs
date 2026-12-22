@@ -1,8 +1,8 @@
-//! `acp_agent_sessions` table access — remembers, per (conversation,
+//! `acp_agent_sessions` table access — remembers, per (thread,
 //! launch_command), the agent-native session id an ACP agent handed back
 //! from `session/new`, so a later connection can offer it to `session/load`
 //! instead of always starting the agent with a blank context. Keyed by
-//! `launch_command` too, not just `conversation_id`, since one conversation
+//! `launch_command` too, not just `thread_id`, since one thread
 //! can switch ACP agents over its lifetime (see `ensure_acp_session`'s doc
 //! comment in `acp/process.rs`) and each agent has its own independent
 //! session store — Claude Code's session id means nothing to Copilot's.
@@ -11,11 +11,11 @@ use super::{now, Db};
 use rusqlite::params;
 
 /// A session id minted by an ACP agent (the `sessionId` in its `session/new`
-/// response). Distinct from ai-leash's own conversation id, which is what
+/// response). Distinct from ai-leash's own thread id, which is what
 /// every event name, `AppState` map and DB table keys on — this one only ever
 /// crosses the wire to the agent (`session/load`, `session/prompt`,
 /// `session/cancel`) and is stored here. A newtype rather than a bare
-/// `String` so it can't be passed where a conversation id is expected (or the
+/// `String` so it can't be passed where a thread id is expected (or the
 /// reverse): both are strings, and `get_acp_agent_session_id`'s neighbours
 /// take several of them positionally.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,16 +32,16 @@ impl AgentSessionId {
 }
 
 /// Looks up the agent-native session id last stored for this
-/// conversation/agent pair, if any.
+/// thread/agent pair, if any.
 pub fn get_acp_agent_session_id(
     db: &Db,
-    conversation_id: &str,
+    thread_id: &str,
     launch_command: &str,
 ) -> Option<AgentSessionId> {
     let conn = db.0.lock().unwrap();
     conn.query_row(
-        "SELECT agent_session_id FROM acp_agent_sessions WHERE conversation_id = ?1 AND launch_command = ?2",
-        params![conversation_id, launch_command],
+        "SELECT agent_session_id FROM acp_agent_sessions WHERE thread_id = ?1 AND launch_command = ?2",
+        params![thread_id, launch_command],
         |row| row.get::<_, String>(0),
     )
     .ok()
@@ -49,25 +49,25 @@ pub fn get_acp_agent_session_id(
 }
 
 /// Records the agent-native session id handed back by a fresh
-/// `session/new` call, so the next connection for this conversation/agent
+/// `session/new` call, so the next connection for this thread/agent
 /// pair can try to resume it instead.
 ///
-/// An agent session id may back only one conversation (a unique index, so two
-/// conversations can never prompt the same agent session); a write that would
+/// An agent session id may back only one thread (a unique index, so two
+/// threads can never prompt the same agent session); a write that would
 /// break that is rejected and the id simply isn't stored.
 pub fn set_acp_agent_session_id(
     db: &Db,
-    conversation_id: &str,
+    thread_id: &str,
     launch_command: &str,
     agent_session_id: &AgentSessionId,
 ) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "INSERT INTO acp_agent_sessions (conversation_id, launch_command, agent_session_id, updated_at)
+        "INSERT INTO acp_agent_sessions (thread_id, launch_command, agent_session_id, updated_at)
          VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(conversation_id, launch_command) DO UPDATE SET agent_session_id = ?3, updated_at = ?4",
+         ON CONFLICT(thread_id, launch_command) DO UPDATE SET agent_session_id = ?3, updated_at = ?4",
         params![
-            conversation_id,
+            thread_id,
             launch_command,
             agent_session_id.as_str(),
             now()
@@ -77,13 +77,13 @@ pub fn set_acp_agent_session_id(
 
 /// Drops a stored agent-native session id — called once `session/load`
 /// rejects it (expired or otherwise unknown to the agent now), so the next
-/// connection attempt for this conversation/agent pair falls straight
+/// connection attempt for this thread/agent pair falls straight
 /// through to `session/new` instead of repeating the same failed resume.
-pub fn delete_acp_agent_session_id(db: &Db, conversation_id: &str, launch_command: &str) {
+pub fn delete_acp_agent_session_id(db: &Db, thread_id: &str, launch_command: &str) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "DELETE FROM acp_agent_sessions WHERE conversation_id = ?1 AND launch_command = ?2",
-        params![conversation_id, launch_command],
+        "DELETE FROM acp_agent_sessions WHERE thread_id = ?1 AND launch_command = ?2",
+        params![thread_id, launch_command],
     );
 }
 
@@ -95,8 +95,8 @@ pub fn delete_acp_agent_session_id(db: &Db, conversation_id: &str, launch_comman
 pub fn copy_acp_agent_sessions(db: &Db, from: &str, to: &str) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "INSERT OR IGNORE INTO acp_agent_sessions (conversation_id, launch_command, agent_session_id, updated_at)
-         SELECT conversation_id, ?2, agent_session_id, updated_at FROM acp_agent_sessions WHERE launch_command = ?1",
+        "INSERT OR IGNORE INTO acp_agent_sessions (thread_id, launch_command, agent_session_id, updated_at)
+         SELECT thread_id, ?2, agent_session_id, updated_at FROM acp_agent_sessions WHERE launch_command = ?1",
         params![from, to],
     );
 }

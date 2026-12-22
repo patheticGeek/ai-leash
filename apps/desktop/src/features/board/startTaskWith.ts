@@ -1,8 +1,8 @@
 import { type AgentDefaults, api, type Task } from "../../lib/tauriApi";
 
-// Starts `task`'s chat (and worktree) with `agent` — what this dialog's
+// Starts `task`'s thread (and worktree) with `agent` — what this dialog's
 // Start does, and the task modals' Start / "Start it right away" with the
-// task's saved settings. Resolves to the chat's id.
+// task's saved settings. Resolves to the thread's id.
 export function startTaskWith(
   task: Task,
   agent: AgentDefaults,
@@ -10,7 +10,7 @@ export function startTaskWith(
   return api.startTask(task.id, {
     backendId: agent.backendId ?? undefined,
     model: agent.model ?? undefined,
-    effort: agent.thinking ?? null,
+    effort: agent.effort ?? null,
     agentMode: agent.agentMode ?? null,
     permissionLevel: agent.permissionMode ?? undefined,
   });
