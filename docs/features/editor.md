@@ -219,6 +219,9 @@ on a pull request:
 3. Type your comment in the box that opens under those lines and select
    **Comment** (or press **Ctrl+Enter**). **Escape** cancels.
 
+The box is as wide as the panel, and stays in view when you scroll long lines
+sideways.
+
 Comments show in the file under the lines they're on, and those lines are
 highlighted. Use the pencil to edit a comment and the bin to delete it.
 They're drafts until you send them with **Send review** in the thread; see

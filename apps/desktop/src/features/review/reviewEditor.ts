@@ -10,6 +10,7 @@ import {
   EditorView,
   GutterMarker,
   gutter,
+  ViewPlugin,
   WidgetType,
 } from "@codemirror/view";
 import { Plus } from "lucide-react";
@@ -79,6 +80,54 @@ class CommentThreadWidget extends WidgetType {
   }
 }
 
+// The width a comment thread gets: the editor's visible text column, from the
+// gutters to the panel's edge. The content box itself is as wide as the file's
+// longest line, so a thread filling that would put its buttons out of view.
+// Kept as CSS variables on the scroller, which `theme` reads.
+const visibleColumn = ViewPlugin.fromClass(
+  class {
+    private readonly observer: ResizeObserver;
+    private gutters: HTMLElement | null = null;
+    private readonly measure = {
+      key: this,
+      read: (view: EditorView) => {
+        const gutters = view.scrollDOM.querySelector<HTMLElement>(
+          ":scope > .cm-gutters-before",
+        );
+        // They widen as the line numbers gain digits.
+        if (gutters !== this.gutters) {
+          if (this.gutters) this.observer.unobserve(this.gutters);
+          if (gutters) this.observer.observe(gutters);
+          this.gutters = gutters;
+        }
+        const start = gutters?.offsetWidth ?? 0;
+        return { start, width: view.scrollDOM.clientWidth - start };
+      },
+      write: (
+        { start, width }: { start: number; width: number },
+        view: EditorView,
+      ) => {
+        // Hidden under Preview: keep the last width.
+        if (width <= 0) return;
+        const { style } = view.scrollDOM;
+        style.setProperty("--comment-thread-start", `${start}px`);
+        style.setProperty("--comment-thread-width", `${width}px`);
+      },
+    };
+
+    constructor(view: EditorView) {
+      this.observer = new ResizeObserver(() =>
+        view.requestMeasure(this.measure),
+      );
+      this.observer.observe(view.scrollDOM);
+    }
+
+    destroy() {
+      this.observer.disconnect();
+    }
+  },
+);
+
 const commentedLine = Decoration.line({ class: "cm-review-line" });
 const draggedLine = Decoration.line({ class: "cm-review-drag" });
 
@@ -133,6 +182,12 @@ const theme = EditorView.theme({
   ".cm-review-line": { backgroundColor: "var(--color-accent-muted)" },
   ".cm-review-drag": { backgroundColor: "var(--color-accent-muted)" },
   ".cm-comment-thread": {
+    // As wide as the panel shows, and in place while long lines scroll
+    // sideways (`visibleColumn`).
+    position: "sticky",
+    insetInlineStart: "var(--comment-thread-start, 0px)",
+    width: "var(--comment-thread-width, 100%)",
+    boxSizing: "border-box",
     // The editor's mono font and pre whitespace stop at the thread.
     fontFamily: "var(--al-font-sans)",
     fontSize: "var(--al-font-size-base)",
@@ -233,7 +288,7 @@ export function reviewExtension({
     },
   });
 
-  return [plusGutter, commentThreads, drag, theme];
+  return [plusGutter, commentThreads, drag, visibleColumn, theme];
 }
 
 // Puts `commentThreads` under the editor's lines, replacing the ones there.
