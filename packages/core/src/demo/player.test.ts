@@ -1,0 +1,390 @@
+import { describe, expect, it } from "vitest";
+import {
+  createScenarioPlayer,
+  type DemoClock,
+  type PlayerState,
+  sceneStateAt,
+} from "./player.ts";
+import type { DemoScenario, DemoScene, DemoStep } from "./scenario.ts";
+
+// A clock that moves only when told to, running what's due in time order.
+function fakeClock() {
+  let now = 0;
+  let seq = 0;
+  let timers: { at: number; seq: number; fn: () => void }[] = [];
+  const clock: DemoClock = {
+    now: () => now,
+    schedule(fn, ms) {
+      const timer = { at: now + ms, seq: seq++, fn };
+      timers.push(timer);
+      return () => {
+        timers = timers.filter((t) => t !== timer);
+      };
+    },
+  };
+  function advance(ms: number) {
+    const end = now + ms;
+    for (;;) {
+      const due = timers
+        .filter((t) => t.at <= end)
+        .sort((a, b) => a.at - b.at || a.seq - b.seq)[0];
+      if (!due) break;
+      timers = timers.filter((t) => t !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = end;
+  }
+  return { clock, advance, pending: () => timers.length };
+}
+
+const chunk = (at: number, text: string): DemoStep => ({
+  at,
+  kind: "event",
+  event: { type: "chunk", payload: text },
+});
+
+function scene(id: string, steps: DemoStep[], extra: Partial<DemoScene> = {}) {
+  return {
+    id,
+    title: id,
+    thread: { id: `${id}-thread`, title: `Thread ${id}` },
+    steps,
+    ...extra,
+  };
+}
+
+const SCENARIO: DemoScenario = {
+  version: 1,
+  title: "Demo",
+  scenes: [
+    scene("one", [
+      { at: 0, kind: "user", action: { type: "type", text: "Hi!", cps: 10 } },
+      { at: 400, kind: "user", action: { type: "send" } },
+      chunk(500, "Hello"),
+      chunk(600, ", there"),
+      { at: 700, kind: "event", event: { type: "done", payload: null } },
+    ]),
+    scene("two", [chunk(0, "Second"), chunk(1000, " scene")]),
+  ],
+};
+
+function start(scenario = SCENARIO, loop = false) {
+  const { clock, advance, pending } = fakeClock();
+  const states: PlayerState[] = [];
+  const player = createScenarioPlayer({
+    scenario,
+    clock,
+    onState: (s) => states.push(s),
+    loop,
+    epoch: 1_000_000,
+  });
+  const last = () => states[states.length - 1];
+  const thread = (id = "one-thread") => last().scene.threads[id];
+  const text = (id?: string) =>
+    thread(id).state.entries.map((e) =>
+      e.kind === "text" ? `${e.role}:${e.content}` : e.kind,
+    );
+  return { player, advance, pending, states, last, thread, text };
+}
+
+describe("createScenarioPlayer", () => {
+  it("starts paused at the first scene's start", () => {
+    const { last, pending } = start();
+    expect(last()).toMatchObject({
+      sceneId: "one",
+      position: 0,
+      duration: 700,
+      playing: false,
+      ended: false,
+    });
+    expect(pending()).toBe(0);
+  });
+
+  it("types into the composer a character at a time, then sends it", () => {
+    const { player, advance, thread, text } = start();
+    player.play();
+    expect(thread().composer).toBe("");
+    advance(100);
+    expect(thread().composer).toBe("H");
+    advance(100);
+    expect(thread().composer).toBe("Hi");
+    advance(150);
+    expect(thread().composer).toBe("Hi!");
+    advance(50);
+    expect(thread().composer).toBe("");
+    expect(thread().running).toBe(true);
+    expect(text()).toEqual(["user:Hi!"]);
+  });
+
+  it("applies events in order, through the transcript reducer", () => {
+    const { player, advance, states, text } = start();
+    player.play();
+    advance(550);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello"]);
+    advance(100);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello, there"]);
+    advance(50);
+    // The scene's end is shown before the next scene starts.
+    const end = states.findLast((s) => s.sceneId === "one");
+    const thread = end?.scene.threads["one-thread"];
+    expect(end?.position).toBe(700);
+    expect(thread?.running).toBe(false);
+    // The entries' times count from the epoch.
+    expect(thread?.state.entries[1]).toMatchObject({ time: 1_000_500 });
+    expect(thread?.state.turnEndedAt).toBe(1_000_700);
+  });
+
+  it("moves on to the next scene, and ends after the last", () => {
+    const { player, advance, last, text } = start();
+    player.play();
+    advance(700);
+    expect(last()).toMatchObject({ sceneId: "two", position: 0 });
+    expect(text("two-thread")).toEqual(["assistant:Second"]);
+    advance(1000);
+    expect(last()).toMatchObject({
+      sceneId: "two",
+      position: 1000,
+      playing: false,
+      ended: true,
+    });
+    expect(text("two-thread")).toEqual(["assistant:Second scene"]);
+  });
+
+  it("loops back to the first scene", () => {
+    const { player, advance, last } = start(SCENARIO, true);
+    player.play();
+    advance(1700);
+    expect(last()).toMatchObject({
+      sceneId: "one",
+      position: 0,
+      playing: true,
+    });
+    advance(700);
+    expect(last().sceneId).toBe("two");
+  });
+
+  it("plays faster or slower", () => {
+    const { player, advance, last, text } = start();
+    player.setSpeed(2);
+    player.play();
+    advance(250);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello"]);
+    expect(last().position).toBe(500);
+    // Slower: the next 100 ms of the scene take 200.
+    player.setSpeed(0.5);
+    advance(199);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello"]);
+    advance(1);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello, there"]);
+    expect(() => player.setSpeed(0)).toThrow(RangeError);
+  });
+
+  it("pauses and resumes where it was", () => {
+    const { player, advance, last, text, pending } = start();
+    player.play();
+    advance(520);
+    player.pause();
+    expect(last()).toMatchObject({ playing: false, position: 520 });
+    expect(pending()).toBe(0);
+    advance(10_000);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello"]);
+    player.play();
+    advance(79);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello"]);
+    advance(1);
+    expect(text()).toEqual(["user:Hi!", "assistant:Hello, there"]);
+  });
+
+  it("seeks deterministically: the same state as playing there", () => {
+    const played = start();
+    played.player.play();
+    played.advance(650);
+    played.player.pause();
+
+    const sought = start();
+    sought.player.seek(400);
+    sought.player.seek(650);
+    expect(sought.last().scene).toEqual(played.last().scene);
+    expect(sought.last().scene).toEqual(
+      sceneStateAt(SCENARIO.scenes[0], 650, 1_000_000),
+    );
+    // Backwards too: rebuilt from the scene's start.
+    sought.player.seek(150);
+    expect(sought.thread().composer).toBe("H");
+    expect(sought.text()).toEqual([]);
+  });
+
+  it("seeks to a scene, and keeps playing if it was", () => {
+    const { player, advance, last, text } = start();
+    player.play();
+    player.seekToScene("two");
+    expect(last()).toMatchObject({ sceneId: "two", playing: true });
+    advance(1000);
+    expect(text("two-thread")).toEqual(["assistant:Second scene"]);
+    expect(() => player.seekToScene("nope")).toThrow(RangeError);
+  });
+
+  it("replays from the start when played after the end", () => {
+    const { player, advance, last } = start();
+    player.play();
+    advance(5000);
+    expect(last().ended).toBe(true);
+    player.play();
+    expect(last()).toMatchObject({ sceneId: "one", position: 0, ended: false });
+  });
+
+  it("stops for good once disposed", () => {
+    const { player, advance, states, pending } = start();
+    player.play();
+    player.dispose();
+    const count = states.length;
+    advance(5000);
+    player.seek(100);
+    expect(states).toHaveLength(count);
+    expect(pending()).toBe(0);
+  });
+
+  it("holds a scene's end for its duration", () => {
+    const { player, advance, last } = start({
+      ...SCENARIO,
+      scenes: [scene("held", [chunk(0, "x")], { duration: 3000 })],
+    });
+    player.play();
+    advance(2999);
+    expect(last().playing).toBe(true);
+    advance(1);
+    expect(last().ended).toBe(true);
+  });
+
+  it("doesn't spin on a looped scenario with no length", () => {
+    const { player, last } = start(
+      { ...SCENARIO, scenes: [scene("empty", [chunk(0, "x")])] },
+      true,
+    );
+    player.play();
+    expect(last().ended).toBe(true);
+  });
+});
+
+describe("a scene's user actions", () => {
+  const card = (id: string, status: "todo" | "in_progress" | "done") => ({
+    id,
+    number: Number(id.slice(1)),
+    title: id,
+    status,
+  });
+  const base = scene(
+    "s",
+    [
+      {
+        at: 0,
+        kind: "event",
+        event: {
+          type: "permission_request",
+          payload: {
+            id: "p",
+            threadId: "s-thread",
+            ownerThreadId: null,
+            kind: "shell",
+            title: "Run",
+            detail: "ls",
+          },
+        },
+      },
+      {
+        at: 10,
+        kind: "user",
+        action: { type: "answer_permission", approved: true },
+      },
+      {
+        at: 20,
+        kind: "user",
+        action: { type: "move_card", card: "t1", to: "done" },
+      },
+      {
+        at: 30,
+        kind: "user",
+        action: { type: "move_card", card: "t3", to: "todo", index: 0 },
+      },
+      {
+        at: 40,
+        kind: "user",
+        action: { type: "open_side_thread", thread: "side" },
+      },
+      {
+        at: 40,
+        kind: "user",
+        thread: "side",
+        action: { type: "type", text: "ok", cps: 200 },
+      },
+      { at: 50, kind: "user", action: { type: "open_palette", query: "Run" } },
+      { at: 60, kind: "user", action: { type: "close_palette" } },
+      {
+        at: 70,
+        kind: "event",
+        event: {
+          type: "tool_call",
+          payload: {
+            id: "c",
+            name: "spawn_sub_agent",
+            arguments: {},
+            kind: null,
+            locations: [],
+          },
+        },
+      },
+      {
+        at: 80,
+        kind: "event",
+        event: {
+          type: "sub_agent_start",
+          payload: {
+            callId: "c",
+            subThreadId: "sub",
+            description: "Look",
+            prompt: "Find it",
+            model: "m",
+            effort: null,
+          },
+        },
+      },
+      {
+        at: 90,
+        kind: "event",
+        thread: "sub",
+        event: { type: "chunk", payload: "Found" },
+      },
+      { at: 95, kind: "event", event: { type: "title", payload: "Renamed" } },
+    ],
+    {
+      sideThreads: [{ id: "side", title: "Side" }],
+      board: [
+        card("t1", "todo"),
+        card("t2", "todo"),
+        card("t3", "in_progress"),
+      ],
+    },
+  );
+
+  it("answer prompts, move cards, open threads and the palette", () => {
+    expect(sceneStateAt(base, 0).permission?.id).toBe("p");
+    expect(sceneStateAt(base, 10).permission).toBeNull();
+    expect(
+      sceneStateAt(base, 30).board.map((c) => `${c.id}:${c.status}`),
+    ).toEqual(["t3:todo", "t2:todo", "t1:done"]);
+    const at50 = sceneStateAt(base, 50);
+    expect(at50.sideThread).toBe("side");
+    expect(at50.threads.side.composer).toBe("ok");
+    expect(at50.palette).toEqual({ query: "Run" });
+    expect(sceneStateAt(base, 60).palette).toBeNull();
+  });
+
+  it("follow a sub-agent's thread and the agent's own title", () => {
+    const at95 = sceneStateAt(base, 95);
+    expect(
+      at95.subAgents.sub.map((e) => e.kind === "text" && e.content),
+    ).toEqual(["Find it", "Found"]);
+    expect(at95.threads["s-thread"].meta.title).toBe("Renamed");
+  });
+});

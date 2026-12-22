@@ -1,8 +1,5 @@
-import {
-  availableCommands,
-  pickedMentionsIn,
-  pickedThreadsIn,
-} from "@ai-leash/core/text";
+import { availableCommands } from "@ai-leash/core/text";
+import { userEntry } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
 import { UiSendContext } from "@ai-leash/ui/primitives";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -330,18 +327,7 @@ export default function ThreadView({
     const id = threadId ?? (await startThread(text, attachments));
     if (!id) return;
     if (threadId) {
-      setEntries((prev) => [
-        ...prev,
-        {
-          kind: "text",
-          role: "user",
-          content: text,
-          time: Date.now(),
-          mentions: pickedMentionsIn(text),
-          threads: pickedThreadsIn(text),
-          ...(attachments.length > 0 ? { attachments } : {}),
-        },
-      ]);
+      setEntries((prev) => [...prev, userEntry(text, Date.now(), attachments)]);
       setSending(true);
     }
     try {
@@ -373,15 +359,7 @@ export default function ThreadView({
     if (text !== undefined) {
       setThreadStreamEntries(id, (prev) => [
         ...prev,
-        {
-          kind: "text",
-          role: "user",
-          content: text,
-          time: Date.now(),
-          mentions: pickedMentionsIn(text),
-          threads: pickedThreadsIn(text),
-          ...(attachments.length > 0 ? { attachments } : {}),
-        },
+        userEntry(text, Date.now(), attachments),
       ]);
       setSending(true);
     }

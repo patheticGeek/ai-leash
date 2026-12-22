@@ -1036,6 +1036,20 @@ replay short update sequences in the shapes `copilot --acp`,
 a break (`breakMessage`), patches calls (`updateToolCall`) and places plans
 (`applyPlan`).
 
+Every `thread://{id}/<type>` event a thread listens to goes through one pure
+function, `applyThreadEvent` in `@ai-leash/core/transcript`'s
+`threadEvents.ts`, over a `ThreadEvent` union of them all (`{ type:
+"chunk", payload }`). It has two halves because the desktop applies them
+at different moments: `applyEntriesEvent` (the transcript, batched once per
+frame in `features/thread/threadStreams.ts`) and `threadStateChanges` (plans,
+usage, the error banner and the rest, applied at once). What reaches
+outside the thread's own state stays in `threadStreams.ts`: an agent-picked
+`title` goes to the store, a `sub_agent_start` seeds the sub-agent's thread
+in the store and follows its stream (`applySubAgentEvent`), and a `done`
+re-reads a transcript opened mid-turn. The web demo replays recorded
+threads through the same function (`@ai-leash/core/demo`, see
+`debug-mode.md`), so it can't drift from the app.
+
 #### One shape per event
 
 The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
@@ -1124,8 +1138,9 @@ each kind, whichever agent sent them (the frontend renders one plan shape,
 
 Each thread has its own: switching threads shows that thread's to-do list and,
 in its own side panel, its plan. Both come back after a restart, from the
-saved `plan` rows (`lib/threadPlans.ts`'s `plansFromMessages`; removing an
-earlier turn's plan writes a removal row for this).
+saved `plan` rows (`plansFromMessages` in `@ai-leash/core/transcript`'s
+`threadPlans.ts`; removing an earlier turn's plan writes a removal row for
+this).
 
 Under the hood, a permission request about a `switch_mode` tool call that
 carries text (the plan, as the request's description or the call's

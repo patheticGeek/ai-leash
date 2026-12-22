@@ -1,3 +1,8 @@
+import {
+  type TodoList,
+  todoProgress,
+  todoSummary,
+} from "@ai-leash/core/transcript";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -6,11 +11,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ListChecks } from "lucide-react";
 import type { AnimationEvent } from "react";
-import {
-  type TodoList,
-  todoProgress,
-  todoSummary,
-} from "../../../../lib/threadPlans";
 import { PlanDetail } from "../messages/ToolDetail";
 
 const styles = stylex.create({

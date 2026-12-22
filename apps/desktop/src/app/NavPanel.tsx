@@ -61,6 +61,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clapperboard,
   Download,
   Folder,
   FolderMinus,
@@ -106,6 +107,10 @@ import {
 import { PriorityBadge } from "../features/board/TaskMeta";
 import { STATUS_DOT } from "../features/board/taskColors";
 import { useFinishTask } from "../features/board/useFinishTask";
+import {
+  type ExportDemoScenario,
+  useExportDemoScenario,
+} from "../features/debug/useExportDemoScenario";
 import { useMentionThread } from "../features/thread/hooks/useMentionThread";
 import { useMinuteClock, useSecondClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
@@ -763,6 +768,7 @@ const ThreadRow = memo(function ThreadRow({
   onDelete,
   onToggleDone,
   onMention,
+  onExportDemo,
 }: {
   thread: ThreadSummary;
   projectName: string;
@@ -775,6 +781,8 @@ const ThreadRow = memo(function ThreadRow({
   onToggleDone: (id: string) => void;
   // "Mention in thread": its `@thread:` token into the message box.
   onMention: (id: string) => void;
+  // Debug mode's "Export as demo scenario" (absent while it's off).
+  onExportDemo?: ExportDemoScenario;
 }) {
   const onClick = () => onOpen(thread.id);
   // Start reading the transcript on press, ahead of the click (see
@@ -831,6 +839,21 @@ const ThreadRow = memo(function ThreadRow({
           icon: <AtSign size={14} />,
           onClick: () => onMention(thread.id),
         },
+        ...(onExportDemo
+          ? [
+              { type: "divider" as const },
+              {
+                label: "Export as demo scenario…",
+                icon: <Clapperboard size={14} />,
+                onClick: () => onExportDemo(thread, { scrub: true }),
+              },
+              {
+                label: "Export as demo scenario, unscrubbed…",
+                icon: <Clapperboard size={14} />,
+                onClick: () => onExportDemo(thread, { scrub: false }),
+              },
+            ]
+          : []),
         { type: "divider" },
         {
           label: "Delete thread",
@@ -1650,6 +1673,7 @@ export default function NavPanel({
     [setThreadDone],
   );
   const mentionThread = useMentionThread();
+  const exportDemo = useExportDemoScenario() ?? undefined;
 
   const threadRow = (c: ThreadSummary) => (
     <ThreadRow
@@ -1662,6 +1686,7 @@ export default function NavPanel({
       onDelete={setPendingDelete}
       onToggleDone={finishRow}
       onMention={mentionThread}
+      onExportDemo={exportDemo}
     />
   );
 
@@ -1745,6 +1770,7 @@ export default function NavPanel({
                           onDelete={setPendingDelete}
                           onToggleDone={reopenRow}
                           onMention={mentionThread}
+                          onExportDemo={exportDemo}
                         />
                       ))}
                       {doneThreads.length > DEFAULT_VISIBLE_DONE && (

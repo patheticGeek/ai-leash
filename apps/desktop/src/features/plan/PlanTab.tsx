@@ -1,17 +1,17 @@
-import { NO_PLANS, shownProposal } from "../../lib/threadPlans";
+import { NO_PLANS, shownProposal } from "@ai-leash/core/transcript";
 import { planRequestFor, useAppStore } from "../../store";
 import { useThreadStreamField } from "../thread/hooks/useThreadStream";
 import { setThreadStreamError } from "../thread/threadStreams";
 import PlanView from "./PlanView";
 
 // The side panel's Plan tab: the active thread's plan-mode proposal, from its
-// stream (`plans.proposal`, `lib/threadPlans.ts`), with Approve / Reject on it
-// while the agent waits (`planRequestFor`). It opens by itself when a plan
-// arrives for approval (`addPendingPermission` → `openPlanTab`), and a
-// plan's transcript row opens it too. Per thread: the panel's tabs are the
-// thread's own, and this reads whichever thread is on screen. An answer that
-// doesn't reach the agent shows in the thread's error banner, as a
-// permission prompt's does.
+// stream (`plans.proposal`, `threadPlans.ts` in `@ai-leash/core/transcript`),
+// with Approve / Reject on it while the agent waits (`planRequestFor`). It
+// opens by itself when a plan arrives for approval (`addPendingPermission` →
+// `openPlanTab`), and a plan's transcript row opens it too. Per thread: the
+// panel's tabs are the thread's own, and this reads whichever thread is on
+// screen. An answer that doesn't reach the agent shows in the thread's error
+// banner, as a permission prompt's does.
 export default function PlanTab() {
   const threadId = useAppStore((s) => s.activeThreadId);
   const plans = useThreadStreamField(threadId, "plans") ?? NO_PLANS;

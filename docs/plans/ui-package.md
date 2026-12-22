@@ -107,9 +107,9 @@ Each container hook in desktop (`useChatInput`, `useChatSession`, …) **stays i
 
 ### 4. The demo replays real recorded threads
 
-- **Scenario format (`core/demo`):** an ordered list of `{ at: ms, event }`. Here `event` is the **same event types the backend already emits** (`chat://…` payloads from `chatEvents.ts`), plus a few scripted user actions: type in the composer, approve, drag a card.
-- **Player:** it feeds the events through the same `chatEntries` reducer the desktop uses. That means the demo can't drift from how the real app renders.
-- **Recorder:** a debug-mode command in desktop, "Export thread as demo scenario". It writes the thread's persisted events and timings to JSON. Scenarios are then real sessions, trimmed by hand, and stored in `apps/demo/scenarios/`.
+- **Scenario format (`core/demo`, `version: 1`):** scenes, each a thread (with optional side threads and board cards) and an ordered list of steps `{ at: ms, kind: "event", event }` or `{ at, kind: "user", action }`. Here `event` is the **same event types the backend already emits**: a `ThreadEvent` (`{ type, payload }`, a `thread://{id}/<type>` payload from `threadEvents.ts`), or a `permission://`/`elicitation://` request. The user actions are scripted: type in the composer, send, approve or deny, answer a form, move a card, open a side thread, open the command palette. `parseScenario` checks a file and says where it's wrong.
+- **Player:** `createScenarioPlayer` feeds the events through the same `applyThreadEvent` (`core/transcript`, over the `threadEntries` reducer) the desktop's `threadStreams.ts` uses. That means the demo can't drift from how the real app renders. Core has no timers: the demo passes its clock. Play, pause, speed, seek (rebuilt from the scene's start, so deterministic) and loop.
+- **Recorder:** a debug-mode command in desktop, "Export as demo scenario" in a thread's nav panel menu. It turns the thread's persisted messages back into events and user actions, with times made up from the messages' timestamps by a documented rule (`core/demo/record.ts`), optionally scrubbed of the home folder, username and paths outside the project, and saves JSON. Scenarios are then real threads, trimmed by hand, and stored in `apps/demo/scenarios/`.
 
 ### 5. Strict boundaries, enforced by tools rather than reviews
 

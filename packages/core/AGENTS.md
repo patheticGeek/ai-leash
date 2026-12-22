@@ -34,11 +34,16 @@ src/types/        the shapes of the app's data
   workspace.ts    projects, files, git, terminals, Actions
   preferences.ts  the Rust-owned preferences
 src/transcript/   a thread's transcript as data: the event/message reducer
-                  (threadEntries), turn and activity grouping (entryGrouping),
-                  PanelEntry, usage figures
+                  (threadEntries), a whole `thread://` event applied to a
+                  thread's state (threadEvents: applyThreadEvent), its
+                  current plans (threadPlans), turn and activity grouping
+                  (entryGrouping), PanelEntry, usage figures
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
                   fuzzy matching
+src/demo/         the web demo's recorded threads: the scenario format and
+                  parseScenario (scenario), the player (player), a saved
+                  thread as a scenario (record) and its scrubber (scrub)
 ```
 
 Each folder has an `index.ts` barrel. Tests sit next to their file
@@ -49,6 +54,48 @@ pnpm --filter @ai-leash/core typecheck   # tsc --noEmit
 pnpm --filter @ai-leash/core test        # vitest run
 ```
 
+### Thread events: `applyThreadEvent`
+
+`transcript/threadEvents.ts` is the one place a thread's `thread://{id}/<type>`
+events change its state. `ThreadEvent` is a union of them all, `{ type,
+payload }`, with `type` the event's name and `payload` its body
+(`ThreadEventPayloads` maps one to the other; `THREAD_EVENT_TYPES` lists
+them). `applyThreadEvent(state, event, now)` returns the new `ThreadState`
+(entries, plans, usage, error, …); `now` stamps what it adds, so a replay is
+deterministic. It is two halves, `applyEntriesEvent` and
+`threadStateChanges`, because the desktop (`features/thread/threadStreams.ts`)
+batches the entries per frame and applies the rest at once; a sub-agent's
+own stream takes `applySubAgentEvent` over `SUB_AGENT_EVENT_TYPES`. A new
+`thread://` event goes into the union and these functions, not into a
+listener in an app.
+
+### Demo scenarios: `@ai-leash/core/demo`
+
+The web demo replays real threads, exported from the desktop app in debug
+mode (`docs/features/debug-mode.md`). The pieces:
+
+- `DemoScenario` (`scenario.ts`, `version: 1`): scenes, each a thread
+  (`DemoThreadMeta`), optional side threads and board cards, and steps
+  `{ at, kind: "event", event }` (a `ThreadEvent`, or a
+  `permission_request`/`elicitation_request` prompt) or `{ at, kind:
+  "user", action }` (`UserAction`: `type`, `send`, `answer_permission`,
+  `answer_elicitation`, `move_card`, `open_side_thread`, `open_palette`,
+  `close_palette`). A step's optional `thread` routes it to a side thread
+  or a sub-agent. A change old files can't be read with bumps `version`.
+- `parseScenario(json)`: a hand-written guard that throws a
+  `ScenarioError` naming the path (`scenes[0].steps[3].event.type: …`) and
+  returns the steps sorted by `at`.
+- `createScenarioPlayer({ scenario, clock, onState, loop, epoch })`:
+  `play`, `pause`, `setSpeed`, `seekToScene`, `seek` (rebuilt from the
+  scene's start, so deterministic), `getState`, `dispose`. Core has no
+  timers: the caller passes a `DemoClock` (`now()` and `schedule(fn, ms)`
+  returning a cancel). `sceneStateAt(scene, ms)` is the same state without
+  a player.
+- `scenarioFromMessages` (`record.ts`) turns a saved thread into a scene,
+  with the timing rule its header documents; `scrubScenario` (`scrub.ts`)
+  takes the user's home folder, username and paths outside the project
+  out of it.
+
 ## Public entry points
 
 Consumers import only through the `exports` map in `package.json`:
@@ -57,6 +104,7 @@ Consumers import only through the `exports` map in `package.json`:
 import type { Task, PersistedMessage } from "@ai-leash/core/types";
 import { messagesToEntries, groupEntries } from "@ai-leash/core/transcript";
 import { taskLabel, splitInlineMentions } from "@ai-leash/core/text";
+import { createScenarioPlayer, parseScenario } from "@ai-leash/core/demo";
 ```
 
 Deep imports (`@ai-leash/core/src/...`) don't resolve, for TypeScript,
