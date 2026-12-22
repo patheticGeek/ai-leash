@@ -94,6 +94,9 @@ const styles = stylex.create({
     "--color-text-secondary": colorVars["--color-text-disabled"],
     "--color-text-primary": colorVars["--color-text-disabled"],
   },
+  // `SideNavItem` puts a row's children in a grid whose column grows to the
+  // longest name in it; sized by the row instead, a long one is cut.
+  nested: { contain: "inline-size" },
   // The branch a drag would drop into, with its children.
   dropTarget: {
     backgroundColor: colorVars["--color-background-muted"],
@@ -307,18 +310,20 @@ function TreeLevel({
               ]}
             >
               {children.length > 0 ? (
-                <TreeLevel
-                  nodes={children}
-                  level={level + 1}
-                  list={list}
-                  expandedIds={expandedIds}
-                  selectedId={selectedId}
-                  onActivate={onActivate}
-                  menuLabel={menuLabel}
-                  onExpandedChange={onExpandedChange}
-                  size={size}
-                  onExited={onExited}
-                />
+                <VStack xstyle={styles.nested}>
+                  <TreeLevel
+                    nodes={children}
+                    level={level + 1}
+                    list={list}
+                    expandedIds={expandedIds}
+                    selectedId={selectedId}
+                    onActivate={onActivate}
+                    menuLabel={menuLabel}
+                    onExpandedChange={onExpandedChange}
+                    size={size}
+                    onExited={onExited}
+                  />
+                </VStack>
               ) : undefined}
             </SideNavItem>
             {node.field && (

@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
+import { RunningTree } from "../panels/RunningTree";
 import RunningBanner from "./RunningBanner";
 import { NOW } from "./storyFixtures";
 import ThreadBanners from "./ThreadBanners";
@@ -135,5 +136,66 @@ export const Running: Story = {
     await expect(canvas.queryByText("Audit the auth flow")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { expanded: false }));
     await expect(canvas.getByText("Audit the auth flow")).toBeVisible();
+  },
+};
+
+const LONG_COMMAND =
+  "cd /home/dev/projects/studio && pnpm --filter @studio/web exec playwright test --project=chromium --reporter=line 2>&1 | tail -40";
+
+// Long names are cut at the row's end, its time and buttons still in view,
+// for the thread's own terminals and one nested under a sub-agent.
+export const RunningLongNames: Story = {
+  args: {
+    running: (
+      <RunningBanner
+        threadId="story"
+        summary="1 sub-agent and 2 background terminals running"
+        isWorking
+      >
+        {(content) => (
+          <RunningTree
+            label="Running"
+            now={NOW}
+            nodes={[
+              {
+                id: "a1",
+                kind: "sub-agent",
+                label: `Review the sign-in flow. ${LONG_COMMAND}`,
+                status: "running",
+                startedAt: NOW - 180_000,
+                onOpen: fn(),
+                onStop: fn(),
+                children: [
+                  {
+                    id: "c1",
+                    kind: "command",
+                    label: LONG_COMMAND,
+                    status: "running",
+                    startedAt: NOW - 60_000,
+                    onOpen: fn(),
+                    onStop: fn(),
+                  },
+                ],
+              },
+              {
+                id: "c2",
+                kind: "command",
+                label: LONG_COMMAND,
+                status: "running",
+                startedAt: NOW - 90_000,
+                onOpen: fn(),
+                onStop: fn(),
+              },
+            ]}
+            xstyle={content.xstyle}
+            onAnimationEnd={content.onAnimationEnd}
+          />
+        )}
+      </RunningBanner>
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { expanded: false }));
+    await expect(canvas.getAllByRole("treeitem")).toHaveLength(3);
   },
 };
