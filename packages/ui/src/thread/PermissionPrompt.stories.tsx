@@ -1,0 +1,70 @@
+import { VStack } from "@astryxdesign/core/Stack";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, waitFor } from "storybook/test";
+import PermissionPrompt from "./PermissionPrompt";
+import { shellRequest } from "./storyFixtures";
+
+const editRequest = {
+  ...shellRequest,
+  id: "ask-edit",
+  ownerThreadId: "story",
+  threadId: "sub-agent",
+  kind: "edit" as const,
+  title: "Edit src/app.ts",
+  detail: Array.from({ length: 20 }, (_, i) =>
+    i % 2 ? `+ const added${i} = ${i};` : `- const removed${i} = ${i};`,
+  ).join("\n"),
+  reason: "The layout redirects twice.\nThis drops the second one.",
+};
+
+const meta = {
+  title: "Thread/PermissionPrompt",
+  component: PermissionPrompt,
+  args: { requests: [shellRequest], onRespond: fn(), onAnswered: fn() },
+  decorators: [
+    (Story) => (
+      <VStack width={560}>
+        <Story />
+      </VStack>
+    ),
+  ],
+} satisfies Meta<typeof PermissionPrompt>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// It takes the focus itself. Enter does nothing until it has armed, then
+// allows once.
+export const ShellCommand: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Wants to run a command")).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    await waitFor(async () => {
+      await userEvent.keyboard("{Enter}");
+      await expect(args.onRespond).toHaveBeenCalledWith(true, "ask-shell");
+    });
+    await expect(args.onAnswered).toHaveBeenCalled();
+  },
+};
+
+export const LongEditFromSubAgent: Story = {
+  args: { requests: [editRequest] },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("from a sub-agent")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Show all/ }));
+    await expect(canvas.queryByRole("button", { name: /Show all/ })).toBeNull();
+  },
+};
+
+// `]` steps to the second; Escape denies the one on screen.
+export const Several: Story = {
+  args: { requests: [shellRequest, editRequest] },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.keyboard("]");
+    await expect(canvas.getByText("Wants to edit a file")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(args.onRespond).toHaveBeenCalledWith(false, "ask-edit");
+    await expect(args.onAnswered).not.toHaveBeenCalled();
+  },
+};

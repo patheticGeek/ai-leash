@@ -1,10 +1,11 @@
 import type { Attachment } from "@ai-leash/core/types";
+import { AttachmentChips, PendingThumbnail } from "@ai-leash/ui/thread";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { Token } from "@astryxdesign/core/Token";
 import { Paperclip } from "lucide-react";
 import { useState } from "react";
+import { api } from "@/lib/tauriApi";
 import type { PendingAttachment } from "../../hooks/useAttachments";
-import AttachmentChips, { PendingThumbnail } from "../messages/AttachmentChips";
 
 // The composer's drawer of files attached in the box (`useAttachments`):
 // a chip per staged file, a thumbnail per one still being read, and a
@@ -36,6 +37,9 @@ export default function AttachmentsDrawer({
     >
       <AttachmentChips
         attachments={attachments}
+        onOpenFile={(id, isReveal) =>
+          void api.openAttachment(id, isReveal).catch(() => {})
+        }
         onRemove={onRemove}
         isInDrawer
       />

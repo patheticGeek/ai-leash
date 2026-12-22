@@ -346,6 +346,13 @@ and grid patterns, the way VS Code's lists and Linear behave.
   row the user is in is `aria-current` in navigation (the nav panel) and
   `aria-selected` in a picker. Rows carry `aria-keyshortcuts="Shift+F10"`
   when they have a menu.
+- **A transcript is one tab stop too**, though its rows aren't a list. Its
+  own controls (tool-call rows, a message line's toggle and link, Show more,
+  a footer's Copy and Retry, Preview / Open) take one stop between them:
+  Tab lands on the one focused last, else the latest, and ↑ ↓ move from one
+  to the next (`useTranscriptFocus`). Links, chips and code blocks inside a
+  message are its content and keep their own stops. A new control in a row
+  spreads `transcriptControl`.
 - **Which primitive** (all in `@ai-leash/ui/primitives`, never a list of
   your own):
   - `RowList`: a flat list of `SideNavItem` rows (threads, sub-agents,
@@ -404,7 +411,8 @@ you" surface follows `PromptCard` (`features/thread/components/popovers/`):
   button's light fill; `ButtonKbd` points Kbd's tokens at the button's own
   foreground, dimmed, so it reads on every variant. Keys go through
   `kbdKeys`.
-- Keys, one scheme for every prompt (`lib/promptKeys.ts`): `Enter` = the
+- Keys, one scheme for every prompt (`promptKeys.ts` in
+  `packages/ui/src/thread/`): `Enter` = the
   primary option, `Esc` = refuse (deny, decline), `1`–`9` = the options or
   choices in the order shown, `[`/`]` = step through several pending
   prompts. Each option shows its key. No letter keys, so a text
@@ -432,7 +440,7 @@ you" surface follows `PromptCard` (`features/thread/components/popovers/`):
 - Left is the agent's work; right is what comes into the thread. Your own
   messages are filled bubbles there. Anything that arrives from elsewhere
   (another thread's message or note, a sub-agent's result) goes on the right
-  too, as a `MessageLine` (`features/thread/components/messages/`); what the
+  too, as a `MessageLine` (`packages/ui/src/thread/`); what the
   agent sends elsewhere (a message to another thread, a sub-agent's task) is
   the same line on the left, in its turn, at the turn's text edge
   (`isOutgoing`), never folded into Worked for. Don't
@@ -635,7 +643,7 @@ gives the file the whole tab and floats its few controls over it:
   the board's Done column scrolls to it).
 - Something that comes and goes with a value (the pinned to-do list, the
   Plan tab's approval card and its plan) uses `usePresence`
-  (`hooks/usePresence.ts`): it arrives at `--duration-medium` on
+  (`@ai-leash/ui/thread`): it arrives at `--duration-medium` on
   `--ease-entrance`, leaves the same way back at `--duration-exit` on
   `--ease-exit` while still showing its last value, and fades in place
   under Reduce Motion. Never let it vanish without its exit.

@@ -1,5 +1,6 @@
 import { taskLabel } from "@ai-leash/core/text";
 import type { ThreadSummary } from "@ai-leash/core/types";
+import { TranscriptState } from "@ai-leash/ui/thread";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatSystemMessage } from "@astryxdesign/core/Chat";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -12,7 +13,6 @@ import { getPreferences } from "../../data/preferences";
 import { useThreadSummary } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
 import { isPermissionMode, useAppStore, type WorkspaceTab } from "../../store";
-import TranscriptState from "./components/messages/TranscriptState";
 import ThreadView from "./ThreadView";
 
 const styles = stylex.create({

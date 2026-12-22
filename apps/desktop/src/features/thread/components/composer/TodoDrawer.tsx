@@ -3,6 +3,7 @@ import {
   todoProgress,
   todoSummary,
 } from "@ai-leash/core/transcript";
+import { PlanDetail } from "@ai-leash/ui/thread";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -11,7 +12,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ListChecks } from "lucide-react";
 import type { AnimationEvent } from "react";
-import { PlanDetail } from "../messages/ToolDetail";
 
 const styles = stylex.create({
   // The summary takes the row and cuts the current item, not the count.

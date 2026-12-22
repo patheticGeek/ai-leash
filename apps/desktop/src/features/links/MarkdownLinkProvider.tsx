@@ -97,8 +97,11 @@ export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
   const linkHost: UiHost = {
     ...host,
     openLink,
-    openPath: (path, line) =>
-      openPath(path, line ? { startLine: line, endLine: line } : undefined),
+    openPath: (path, line, endLine) =>
+      openPath(
+        path,
+        line ? { startLine: line, endLine: endLine ?? line } : undefined,
+      ),
   };
 
   return <UiHostProvider host={linkHost}>{children}</UiHostProvider>;

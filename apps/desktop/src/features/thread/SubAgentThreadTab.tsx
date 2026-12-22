@@ -2,6 +2,7 @@ import {
   messagesToEntries,
   reconcileWithPersisted,
 } from "@ai-leash/core/transcript";
+import { useTurnDurations } from "@ai-leash/ui/thread";
 import { ChatSystemMessage } from "@astryxdesign/core/Chat";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -11,8 +12,7 @@ import { useEffect, useState } from "react";
 import { useSubAgents } from "../../data/subAgents";
 import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
-import ThreadEntryList from "./components/messages/ThreadEntryList";
-import { useTurnDurations } from "./hooks/useTurnDurations";
+import ThreadTranscript from "./containers/ThreadTranscript";
 
 const styles = stylex.create({
   fill: { height: "100%", minHeight: 0 },
@@ -27,7 +27,7 @@ const STATUS = {
   error: { variant: "error", label: "Failed" },
 } as const;
 
-// A sub-agent's own transcript: the very `ThreadEntryList` a top-level
+// A sub-agent's own transcript: the very `ThreadTranscript` a top-level
 // thread's `ThreadView` renders, with the same props and density, so
 // it looks and behaves exactly like the main thread minus the composer
 // (grouping, metadata rows, fades, scroll-to-bottom, opening at the end,
@@ -122,7 +122,7 @@ export default function SubAgentThreadTab({
         </ChatSystemMessage>
       </VStack>
       <VStack xstyle={styles.transcript}>
-        <ThreadEntryList
+        <ThreadTranscript
           cacheKey={subThreadId}
           entries={entries}
           // Live events can fill a running sub-agent's thread before its

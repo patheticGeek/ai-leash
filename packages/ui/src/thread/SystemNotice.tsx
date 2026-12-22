@@ -1,0 +1,94 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import {
+  ChatSystemMessage,
+  type ChatSystemMessageVariant,
+} from "@astryxdesign/core/Chat";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import * as stylex from "@stylexjs/stylex";
+import { type ReactNode, useState } from "react";
+import { transcriptControl } from "./useTranscriptFocus";
+
+const styles = stylex.create({
+  // Fixed parts of the line: never squeezed.
+  fixed: { flexShrink: 0 },
+});
+
+// Which notices (by `persistKey`) the user opened or closed, for the rest of
+// the session, so one stays as left when the transcript remounts (switching
+// threads, reopening a tab).
+const remembered = new Map<string, boolean>();
+
+interface SystemNoticeProps {
+  /** Shown before the label (`default` only: a divider shows none). */
+  icon?: ReactNode;
+  label: string;
+  /**
+   * `divider` puts the line between two rules across the transcript, for
+   * something that splits the thread (a compaction).
+   */
+  variant?: ChatSystemMessageVariant;
+  /** Whether the detail starts open. Defaults to closed. */
+  isDefaultOpen?: boolean;
+  /** Remembers the open state under this key for the session. */
+  persistKey?: string;
+  /** What Show reveals under the line; omit for a plain notice. */
+  children?: ReactNode;
+}
+
+// A non-sender line in the transcript (the system prompt with an icon, a
+// compaction as a divider) as an Astryx `ChatSystemMessage`. With
+// `children` it gets a Show / Hide button that opens the detail in a muted
+// card under it — rendered only while open, so a long summary or prompt
+// isn't in the DOM until asked for.
+export default function SystemNotice({
+  icon,
+  label,
+  variant = "default",
+  isDefaultOpen = false,
+  persistKey,
+  children,
+}: SystemNoticeProps) {
+  const [isOpen, setIsOpen] = useState(
+    () =>
+      (persistKey !== undefined ? remembered.get(persistKey) : undefined) ??
+      isDefaultOpen,
+  );
+  const toggle = () => {
+    const next = !isOpen;
+    if (persistKey) remembered.set(persistKey, next);
+    setIsOpen(next);
+  };
+  const hasDetail = children != null;
+  return (
+    <VStack gap={2} width="100%">
+      <ChatSystemMessage variant={variant} icon={icon}>
+        {/* A divider's label is a plain block: this keeps the button on the
+            text's line, spaced as the default variant's own row spaces it. */}
+        <HStack gap={1.5} vAlign="center">
+          <Text type="supporting" color="secondary">
+            {label}
+          </Text>
+          {hasDetail && (
+            <Button
+              {...transcriptControl}
+              variant="ghost"
+              size="sm"
+              label={isOpen ? "Hide" : "Show"}
+              aria-expanded={isOpen}
+              xstyle={styles.fixed}
+              onClick={toggle}
+            />
+          )}
+        </HStack>
+      </ChatSystemMessage>
+      {hasDetail && isOpen && (
+        <Card variant="muted" padding={3}>
+          {children}
+        </Card>
+      )}
+    </VStack>
+  );
+}

@@ -1,4 +1,5 @@
 import { projectName, threadSourceLabel } from "@ai-leash/core/text";
+import type { ThreadSource } from "@ai-leash/ui/thread";
 import { createContext, useContext } from "react";
 import { useSubAgent } from "../../../data/subAgents";
 import {
@@ -22,25 +23,11 @@ export function useTranscriptProjectRoot(): string | null {
   return provided === undefined ? active : provided;
 }
 
-export interface ThreadSource {
-  /** The thread's name: "Task 42 · Fix login", "Project thread", its title, a
-   * side thread's tab title, a sub-agent's description (its tab's title);
-   * "deleted thread" once it's gone, "another thread" for no id. */
-  label: string;
-  /** For a sub-agent, the thread that spawned it, named the same way. */
-  subAgentOf?: string;
-  /** Its project's name (or "No project"), only when it isn't the
-   * transcript's own project. */
-  project?: string;
-  /** `loading` until the thread list has come in once. */
-  status: "found" | "deleted" | "loading";
-}
-
 // How a thread another one points at is named (the sender of a message, a
 // mentioned thread's chip): any listed thread, a side thread open in a tab (its
 // row is hidden, so it isn't listed), or a sub-agent (hidden too), looked
 // up by its id once the list has loaded without it (`useSubAgent`), with
-// its parent's name and project. See `threadSourceLabel`.
+// its parent's name and project (`ThreadSource`). See `threadSourceLabel`.
 export function useThreadSource(id: string | null | undefined): ThreadSource {
   const thread = useThreadSummary(id);
   const isLoaded = useThreadsLoaded();
@@ -85,10 +72,4 @@ export function useThreadSource(id: string | null | undefined): ThreadSource {
     };
   }
   return { label: "deleted thread", status: "deleted" };
-}
-
-// The thread's name with its project, when that's another one:
-// "Task 12 · Fix login · other-project".
-export function threadSourceText({ label, project }: ThreadSource): string {
-  return project ? `${label} · ${project}` : label;
 }

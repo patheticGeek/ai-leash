@@ -140,7 +140,8 @@
                       "@tauri-apps/**",
                       "zustand",
                       "zustand/**",
-                      "@tanstack/**",
+                      "@tanstack/*query*",
+                      "@tanstack/*query*/**",
                       "@ai-leash/desktop/**"
                     ],
                     "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
@@ -186,7 +187,8 @@
                       "@tauri-apps/**",
                       "zustand",
                       "zustand/**",
-                      "@tanstack/**",
+                      "@tanstack/*query*",
+                      "@tanstack/*query*/**",
                       "@ai-leash/desktop/**"
                     ],
                     "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
@@ -217,11 +219,16 @@
         "!apps/desktop/src/features/board/AgentFields.tsx",
         "!apps/desktop/src/features/board/taskModal.tsx",
         "!apps/desktop/src/features/board/useFinishTask.tsx",
-        "!apps/desktop/src/features/thread/**",
+        "!apps/desktop/src/features/thread/ThreadView.tsx",
+        "!apps/desktop/src/features/thread/SideThreadTab.tsx",
+        "!apps/desktop/src/features/thread/SubAgentThreadTab.tsx",
+        "!apps/desktop/src/features/thread/components/composer/**",
+        "!apps/desktop/src/features/thread/components/empty-states/**",
+        "!apps/desktop/src/features/thread/components/popovers/**",
+        "!apps/desktop/src/features/thread/hooks/useMentionThread.ts",
         "!apps/desktop/src/features/debug/**",
         "!apps/desktop/src/features/diff/**",
         "!apps/desktop/src/features/links/**",
-        "!apps/desktop/src/features/plan/**",
         "!apps/desktop/src/features/preview/**",
         "!apps/desktop/src/features/review/**",
         "!apps/desktop/src/features/running/**",

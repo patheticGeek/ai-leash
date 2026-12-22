@@ -1,0 +1,223 @@
+import type { PanelEntry } from "@ai-leash/core/transcript";
+import type {
+  Attachment,
+  PermissionRequestPayload,
+  TurnReport,
+} from "@ai-leash/core/types";
+import { staticThreads, type ThreadSurface } from "./threadSurface";
+
+// Fixture transcripts and what's around them, for this folder's stories.
+
+/** The stories' "now": every time below is before it. */
+export const NOW = Date.UTC(2026, 0, 12, 15, 30);
+const MINUTE = 60_000;
+
+export const PROJECT_THREAD = "0a11c0de-0000-4000-8000-000000000001";
+export const TASK_THREAD = "7a5c0de0-0000-4000-8000-000000000002";
+export const SUB_AGENT = "5ab00000-0000-4000-8000-000000000003";
+
+export const surface: ThreadSurface = {
+  ResolveThread: staticThreads([
+    { id: PROJECT_THREAD, label: "Project thread", recipient: "project" },
+    {
+      id: TASK_THREAD,
+      label: "Task 12 · Fix the login redirect",
+      project: "website",
+      recipient: "task 12",
+    },
+  ]),
+  subAgents: [
+    { id: SUB_AGENT, description: "Audit the auth flow", status: "done" },
+  ],
+  checkoutPath: "/repo",
+  currentPlanText: null,
+};
+
+export const PLAN_TEXT = `# Add a Plan tab
+
+Show the agent's plan-mode proposal in the side panel, with Approve and
+Reject on it, instead of the composer's permission prompt.
+
+## Steps
+
+1. Carry the permission's kind (\`plan\`) from Rust.
+2. Keep each thread's plans in its stream state.
+3. Open the Plan tab when a plan arrives for approval.
+
+\`\`\`ts
+openPlanTab(threadId);
+\`\`\`
+
+## Risks
+
+- A third-party agent may ask without sending its plan: show the request's
+  own text then.
+`;
+
+const report: TurnReport = {
+  tokens: { input: 55_100, output: 840, cacheRead: 52_000 },
+  costs: [],
+  compactions: 0,
+};
+
+/** Two finished turns: tools and thinking, then the reply. */
+export const thread: PanelEntry[] = [
+  {
+    kind: "text",
+    role: "user",
+    content: "Why does the login page redirect twice? See @src/auth/login.ts",
+    mentions: ["src/auth/login.ts"],
+    time: NOW - 20 * MINUTE,
+    report,
+  },
+  { kind: "thinking", content: "The guard may run twice.", done: true },
+  {
+    kind: "tool",
+    callId: "c1",
+    name: "read_file",
+    args: { path: "src/auth/login.ts" },
+    result: "export function login() {}",
+  },
+  {
+    kind: "tool",
+    callId: "c2",
+    name: "run_shell_command",
+    args: { command: "pnpm test auth" },
+    result: "12 passed",
+  },
+  {
+    kind: "text",
+    role: "assistant",
+    content:
+      "The guard runs on both the **route** and the layout, so a signed-out visit redirects twice.\n\n```ts\nif (!session) redirect('/login');\n```\n\nRemoving it from the layout fixes it.",
+    time: NOW - 19 * MINUTE,
+    durationSeconds: 62,
+  },
+  {
+    kind: "text",
+    role: "user",
+    content: "Do that, and add a test.",
+    time: NOW - 10 * MINUTE,
+  },
+  {
+    kind: "tool",
+    callId: "c3",
+    name: "edit_file",
+    args: { path: "src/layout.ts" },
+    result: "- if (!session) redirect('/login');",
+  },
+  {
+    kind: "text",
+    role: "assistant",
+    content: "Done: the layout no longer redirects, and a test covers it.",
+    time: NOW - 9 * MINUTE,
+    durationSeconds: 48,
+  },
+];
+
+/** A turn still running: a command with live output, no reply yet. */
+export const running: PanelEntry[] = [
+  ...thread,
+  {
+    kind: "text",
+    role: "user",
+    content: "Now run the whole suite.",
+    time: NOW - 65_000,
+  },
+  {
+    kind: "tool",
+    callId: "c4",
+    name: "run_shell_command",
+    args: { command: "pnpm test" },
+    liveOutput: "42 passed so far",
+  },
+];
+
+/** What passes between this thread and others, and its sub-agents. */
+export const betweenThreads: PanelEntry[] = [
+  {
+    kind: "text",
+    role: "user",
+    content: "Please pick up the redirect bug.",
+    from: PROJECT_THREAD,
+    time: NOW - 12 * MINUTE,
+  },
+  {
+    kind: "note",
+    from: TASK_THREAD,
+    content: "",
+    notice: "started",
+    time: NOW - 11 * MINUTE,
+  },
+  {
+    kind: "tool",
+    callId: "m1",
+    name: "send_message",
+    args: { to: "Task 12", message: "Are you touching the layout?" },
+    result: "Sent",
+  },
+  {
+    kind: "tool",
+    callId: "s1",
+    name: "spawn_sub_agent",
+    args: {
+      jobs: [
+        {
+          description: "Audit the auth flow",
+          prompt: "List every redirect in src/auth.",
+        },
+      ],
+    },
+    result: "started",
+  },
+  {
+    kind: "tool",
+    callId: "s2",
+    name: "sub_agent_result",
+    args: { sub_thread_id: SUB_AGENT, description: "Audit the auth flow" },
+    result: "Three redirects, two of them duplicates.",
+  },
+  {
+    kind: "tool",
+    callId: "s3",
+    name: "message_sub_agent",
+    args: {
+      sub_agent: SUB_AGENT.slice(0, 8),
+      message: "Which one is safe to drop?",
+    },
+    result: "Sent",
+  },
+  {
+    kind: "text",
+    role: "assistant",
+    content: `The audit found the duplicate. @thread:${TASK_THREAD.slice(0, 8)} is fixing the layout.`,
+    time: NOW - 5 * MINUTE,
+  },
+];
+
+export function attachment(overrides: Partial<Attachment>): Attachment {
+  return {
+    id: "file",
+    kind: "text",
+    name: "notes.md",
+    mime: "text/markdown",
+    size: 2048,
+    originalPath: "/home/me/notes.md",
+    storedPath: "/data/attachments/notes.md",
+    storedSize: 2048,
+    width: null,
+    height: null,
+    downscaled: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+export const shellRequest: PermissionRequestPayload = {
+  id: "ask-shell",
+  threadId: "story",
+  ownerThreadId: null,
+  kind: "shell",
+  title: "Run shell command",
+  detail: "pnpm install && pnpm test",
+};

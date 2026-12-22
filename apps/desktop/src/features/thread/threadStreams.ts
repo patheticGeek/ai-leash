@@ -70,7 +70,7 @@ export type RateLimitState = RateLimitResume;
 // shown again.
 export interface ThreadStreamState extends ThreadState {
   // Until this is true an empty `entries` means "not loaded yet", not "no
-  // messages" — `ThreadEntryList` holds off on its empty state until then.
+  // messages" — `ThreadTranscript` holds off on its empty state until then.
   historyLoaded: boolean;
   // Why the saved transcript couldn't be read, if it couldn't; the
   // transcript shows it with a Try again (`reloadThreadHistory`).

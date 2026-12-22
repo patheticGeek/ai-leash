@@ -142,7 +142,7 @@ Check it with Node directly: `node -e 'import("./src/text/index.ts").then((m) =>
 
 If something you want to move here needs one of these, it isn't core:
 split out the pure part and leave the rest in the app (as `slashCommands.ts`
-here and the React `SlashCommandsContext` in the desktop app are split).
+here and the React `ThreadCommandsContext` in ui are split).
 
 Core is also type-checked as part of each app that imports it, with that
 app's `lib` setting: the desktop app's is `ES2020`, so newer built-ins

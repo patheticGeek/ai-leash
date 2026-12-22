@@ -1,0 +1,139 @@
+import { VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, waitFor } from "storybook/test";
+import { createStaticUiHost, UiHostProvider } from "../host";
+import RunningBanner from "./RunningBanner";
+import { NOW } from "./storyFixtures";
+import ThreadBanners from "./ThreadBanners";
+
+let time = NOW;
+const host = createStaticUiHost({ now: () => time });
+
+const meta = {
+  title: "Thread/ThreadBanners",
+  component: ThreadBanners,
+  args: {
+    rateLimit: null,
+    autoResumeArmed: false,
+    onArmAutoResume: fn(),
+    onDismissRateLimit: fn(),
+    helpOpen: false,
+    commands: [],
+    onCloseHelp: fn(),
+  },
+  decorators: [
+    (Story) => (
+      <UiHostProvider host={host}>
+        <VStack width={640} gap={2}>
+          <Story />
+        </VStack>
+      </UiHostProvider>
+    ),
+  ],
+} satisfies Meta<typeof ThreadBanners>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// Errors first, then warnings.
+export const Notices: Story = {
+  args: {
+    notices: {
+      threadError: "The provider closed the connection.",
+      onDismissThreadError: fn(),
+      onContinue: fn(),
+      acpRestoreFailed: "Session not found",
+      onRetryAcpSession: fn(),
+      acpHistoryTruncated: true,
+      acpAgentLabel: "Copilot",
+    },
+    noVisionModel: "llama3.2",
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Continue" }));
+    await expect(args.notices?.onContinue).toHaveBeenCalled();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Start a new agent session" }),
+    );
+    await expect(args.notices?.onRetryAcpSession).toHaveBeenCalled();
+    await expect(canvas.getByText("This model can't see images")).toBeVisible();
+  },
+};
+
+export const RateLimited: Story = {
+  args: {
+    rateLimit: {
+      message: "You've hit your 5-hour limit.",
+      resetAt: NOW + 3_600_000,
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(/You've hit your 5-hour limit\. Resume/),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Yes, resume automatically" }),
+    );
+    await expect(args.onArmAutoResume).toHaveBeenCalled();
+  },
+};
+
+// The countdown reads the host's clock.
+export const ResumingAutomatically: Story = {
+  args: {
+    rateLimit: { message: "", resetAt: NOW + 3_600_000 },
+    autoResumeArmed: true,
+  },
+  play: async ({ canvas }) => {
+    time = NOW + 3_540_000;
+    await waitFor(
+      () => expect(canvas.getByText(/resuming in 1:00/)).toBeVisible(),
+      { timeout: 2500 },
+    );
+    time = NOW;
+  },
+};
+
+export const Help: Story = {
+  args: {
+    helpOpen: true,
+    commands: [
+      { name: "clear", description: "Clear the thread", hint: null },
+      { name: "review", description: "Review a pull request", hint: "[pr]" },
+    ],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("!command")).toBeVisible();
+    await expect(canvas.getByText("/review")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Close help" }));
+    await expect(args.onCloseHelp).toHaveBeenCalled();
+  },
+};
+
+// Collapsed at first; opening it shows what the app put in it.
+export const Running: Story = {
+  args: {
+    running: (
+      <RunningBanner
+        threadId="story"
+        summary="1 sub-agent and 1 background terminal running"
+        isWorking
+      >
+        {(content) => (
+          <VStack
+            xstyle={content.xstyle}
+            onAnimationEnd={content.onAnimationEnd}
+          >
+            <Text>Audit the auth flow</Text>
+          </VStack>
+        )}
+      </RunningBanner>
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText("Audit the auth flow")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { expanded: false }));
+    await expect(canvas.getByText("Audit the auth flow")).toBeVisible();
+  },
+};

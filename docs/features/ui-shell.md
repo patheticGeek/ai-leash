@@ -688,7 +688,7 @@ reaches the centre's band, the palette and the shortcuts through
 `NavPanelCollapseContext`. Likewise the app-wide listeners live in
 `app/GlobalSubscriptions.tsx`, a component that renders nothing, so what
 they subscribe to doesn't re-render the shell. The floating composer's
-height reaches the transcript as a CSS variable (`composerInset.ts`), not as
+height reaches the transcript as a CSS variable (`COMPOSER_INSET_VAR` in `@ai-leash/ui/thread`), not as
 state, so typing a long message doesn't re-render the transcript.
 
 ## Keyboard shortcuts

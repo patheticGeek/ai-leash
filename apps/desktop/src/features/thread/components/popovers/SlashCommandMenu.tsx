@@ -1,7 +1,7 @@
 import type { AcpCommandInfo } from "@ai-leash/core/types";
+import { commandIcon, isLocalCommand, MenuRow } from "@ai-leash/ui/thread";
 import type { RefObject } from "react";
-import ComposerMenu, { MenuRow } from "./ComposerMenu";
-import { commandIcon, isLocalCommand } from "./commandIcon";
+import ComposerMenu from "./ComposerMenu";
 
 export interface SlashCommandMenuProps {
   matches: AcpCommandInfo[];

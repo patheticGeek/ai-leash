@@ -344,8 +344,8 @@ measured. When rows above what you're reading change height that way, the
 view moves with them, so what you're reading stays put. Each thread's
 measured heights are remembered (for the 50 most recently opened), so
 reopening one lays it out at its real size from the first frame.
-(`useVirtualRows` in `hooks/useVirtualRows.ts`, over
-`@tanstack/virtual-core`, driving the rows of `ThreadEntryList.tsx` between
+(`useVirtualRows` in `packages/ui/src/thread/`, over
+`@tanstack/virtual-core`, driving the rows of `ThreadTranscript.tsx` between
 two spacers so the list's own gap still spaces them; following the end
 stays `useStickToEnd`'s.)
 
@@ -1514,7 +1514,8 @@ Beside it, every thread but a side thread also shows a **Side thread** button
 open [side thread](#side-threads) (the one showing, else the newest) and brings
 its tab forward, or opens a new side thread for it when none is open.
 
-`QuoteSelection` (`components/messages/`), mounted inside `ThreadView`'s
+`QuoteSelection` (`packages/ui/src/thread/`; `features/thread/containers/`
+binds its shortcuts), mounted inside `ThreadView`'s
 transcript element, watches `selectionchange` (and scroll and resize) and
 measures the selection's range against that element and the composer's
 inset (`COMPOSER_INSET_VAR`). The transcript is virtualized, so rows scrolled
@@ -1816,8 +1817,8 @@ like `messaging::looks_like_handle`; any case), checked before a file's
 `:12` lines so an all-digit handle isn't taken for one. `Markdown` turns
 those into `threadmention` elements, drawn through `ThreadMentionBadgeContext`
 (`packages/ui/src/primitives/markdownContexts.ts`) by `ThreadMentionChip`
-(`features/thread/components/messages/ThreadMentionChip.tsx`). The chip names the
-thread with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
+(`packages/ui/src/thread/`). The desktop app looks up the name for it
+(`containers/ResolveThread.tsx`) with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
 pure `threadSourceLabel`/`projectName` in `packages/core/src/text/threadSource.ts`), the same hook
 the **Message from** line's sender (`FromThread`) uses. It looks the thread up
 in the thread list, or among the open side thread tabs, whose rows are hidden.
@@ -1862,7 +1863,7 @@ just the threads its trailer lists.
 Under the hood, a remark step (`remarkThreadMentions`,
 `packages/core/src/text/threadMentionTokens.ts`) marks each candidate token, and
 `Markdown` draws it through `ThreadMentionContext`, which the transcript
-(`ThreadEntryList`) supplies and a user message's bubble turns off. Without a
+(`ThreadTranscript`) supplies and a user message's bubble turns off. Without a
 provider (a file's Preview, the task dialog) tokens aren't looked for.
 
 ## Attach images and files
@@ -2154,7 +2155,7 @@ has counts — the built-in ones and those the connected agent advertises
 command the agent doesn't offer stays plain text. In the bubble it's
 Astryx's `ThreadTokenizedText` with the command as its token, drawn inline by
 `Markdown`'s `command` prop (`remarkLeadingCommand`); `ThreadView` hands the
-transcript the thread's commands through `SlashCommandsContext`. In the box,
+transcript the thread's commands (`ThreadTranscript`'s `commands`). In the box,
 which is a plain textarea that can't style part of its text,
 `CommandHighlight` (`ComposerInput.tsx`) lays the same neutral fill under
 the command's glyphs, following the textarea's font, text origin and

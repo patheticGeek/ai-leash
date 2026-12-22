@@ -44,7 +44,7 @@ const HEIGHT_OPTIONS = Array.from(
   },
 );
 
-// Keep in step with `threadWidthStyles` (`features/thread/threadWidth.stylex.ts`).
+// Keep in step with `transcriptWidthStyles` (`@ai-leash/ui/thread`).
 const TRANSCRIPT_WIDTH_OPTIONS = [
   { value: "sm", label: "SM", px: 800 },
   { value: "md", label: "MD", px: 912 },
