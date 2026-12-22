@@ -69,6 +69,9 @@ export interface RowFrameProps {
   // Names the menu and the ⋯ ("Thread options").
   menuLabel: string;
   actions?: readonly RowAction[];
+  // The ⋯ shows at rest too and takes its own room (a board card), instead
+  // of appearing over the row's end. Its menu still mounts on reveal only.
+  isMoreAlwaysShown?: boolean;
   // Shown on hovering the row (not on focus: the menu is the keyboard's).
   hoverCard?: ReactNode;
   // Extra attributes for the row's wrapper, e.g. a drag source's.
@@ -83,6 +86,7 @@ export function RowFrame({
   rowId,
   menuLabel,
   actions = [],
+  isMoreAlwaysShown = false,
   hoverCard,
   frameProps,
   children,
@@ -121,20 +125,71 @@ export function RowFrame({
       const row = frame.querySelector<HTMLElement>(
         `[data-row-id="${CSS.escape(rowId)}"]`,
       );
-      if (row && active !== row && !active.closest("[data-row-id]")) {
+      // Not from a nested row, or a field the menu opened in this one. On a
+      // card the ⋯ sits inside the row element itself.
+      const owner = active.closest("[data-row-id]");
+      if (
+        row &&
+        active !== row &&
+        (owner === null || owner === row) &&
+        !active.matches("input, textarea, [contenteditable='true']")
+      ) {
         row.focus();
       }
     }, 0);
   };
 
+  const more = isRevealed ? (
+    <DropdownMenu
+      button={{
+        label: menuLabel,
+        icon: moreIcon,
+        variant: "ghost",
+        size: "sm",
+        isIconOnly: true,
+        tooltip: menuLabel,
+        tabIndex: -1,
+      }}
+      hasChevron={false}
+      alignment="end"
+      items={items}
+      isMenuOpen={isMoreOpen}
+      onOpenChange={onMoreOpenChange}
+    />
+  ) : isMoreAlwaysShown ? (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      tabIndex={-1}
+      label={menuLabel}
+      icon={moreIcon}
+    />
+  ) : null;
+
+  const inlineButtons = inline.map((action) => (
+    <IconButton
+      key={action.id}
+      variant="ghost"
+      size="sm"
+      tabIndex={-1}
+      label={action.label}
+      tooltip={action.label}
+      icon={action.icon ? <Icon icon={action.icon} size="sm" /> : moreIcon}
+      isDisabled={action.isDisabled}
+      onClick={action.onSelect}
+    />
+  ));
+
   const buttons = hasActions ? (
     <HStack
       as="span"
       aria-hidden
-      xstyle={[
-        styles.anchor,
-        isRevealed && styles.anchorOpen(inline.length + 1),
-      ]}
+      xstyle={
+        !isMoreAlwaysShown && [
+          styles.anchor,
+          isRevealed && styles.anchorOpen(inline.length + 1),
+        ]
+      }
       // A click on a button acts without taking focus from the row.
       onMouseDown={(e: MouseEvent) => e.preventDefault()}
       onMouseEnter={revealProps.onMouseEnter}
@@ -142,40 +197,18 @@ export function RowFrame({
       onFocus={revealProps.onFocus}
       onBlur={revealProps.onBlur}
     >
-      {isRevealed && (
-        <HStack as="span" xstyle={styles.end}>
-          {inline.map((action) => (
-            <IconButton
-              key={action.id}
-              variant="ghost"
-              size="sm"
-              tabIndex={-1}
-              label={action.label}
-              tooltip={action.label}
-              icon={
-                action.icon ? <Icon icon={action.icon} size="sm" /> : moreIcon
-              }
-              isDisabled={action.isDisabled}
-              onClick={action.onSelect}
-            />
-          ))}
-          <DropdownMenu
-            button={{
-              label: menuLabel,
-              icon: moreIcon,
-              variant: "ghost",
-              size: "sm",
-              isIconOnly: true,
-              tooltip: menuLabel,
-              tabIndex: -1,
-            }}
-            hasChevron={false}
-            alignment="end"
-            items={items}
-            isMenuOpen={isMoreOpen}
-            onOpenChange={onMoreOpenChange}
-          />
-        </HStack>
+      {isMoreAlwaysShown ? (
+        <>
+          {isRevealed && inlineButtons}
+          {more}
+        </>
+      ) : (
+        isRevealed && (
+          <HStack as="span" xstyle={styles.end}>
+            {inlineButtons}
+            {more}
+          </HStack>
+        )
       )}
     </HStack>
   ) : undefined;

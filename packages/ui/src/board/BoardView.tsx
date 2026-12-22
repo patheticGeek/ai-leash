@@ -1,4 +1,9 @@
-import type { Epic, Task, TaskStatus } from "@ai-leash/core/types";
+import {
+  columnTasks,
+  STATUS_LABELS,
+  TASK_STATUSES,
+} from "@ai-leash/core/board";
+import type { Board, Epic, Task, TaskStatus } from "@ai-leash/core/types";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -25,12 +30,12 @@ import {
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import {
-  closestCorners,
   DndContext,
   type DragEndEvent,
   type DragMoveEvent,
   DragOverlay,
   type DragStartEvent,
+  KeyboardSensor,
   PointerSensor,
   useDroppable,
   useSensor,
@@ -66,35 +71,23 @@ import {
   useState,
 } from "react";
 import {
-  columnTasks,
-  moveTask,
-  STATUS_LABELS,
-  TASK_STATUSES,
-  useBoard,
-} from "../../data/board";
-import { useHasOpened } from "../../hooks/useHasOpened";
-import { LS_KEYS } from "../../lib/localStorageKeys";
-import { api } from "../../lib/tauriApi";
+  type BoardColumnProps,
+  type UseBoardGridFocusReturn,
+  useBoardGridFocus,
+} from "../primitives/useBoardGridFocus";
 import {
-  dragPointer,
-  endThreadDrag,
-  moveThreadDrag,
-  startThreadDrag,
-} from "../../lib/threadDrop";
-import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
-import { useAppStore } from "../../store";
-import { useMentionThread } from "../thread/hooks/useMentionThread";
-import BoardSettingsDialog from "./BoardSettingsDialog";
+  columnDropId,
+  createKeyboardDrag,
+  type DropCell,
+  type DropData,
+  dragAnnouncements,
+  dropBefore,
+  dropData,
+} from "./boardDrag";
 import { useBoardFit } from "./boardFit";
-import EpicsDialog from "./EpicsDialog";
-import NewTaskDialog from "./NewTaskDialog";
-import StartTaskDialog from "./StartTaskDialog";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
-import TaskDetailsDialog from "./TaskDetailsDialog";
 import { EpicToken } from "./TaskMeta";
 import { STATUS_DOT } from "./taskColors";
-import { useBoardViewPrefs } from "./useBoardViewPrefs";
-import { useFinishTask } from "./useFinishTask";
 
 // A status column's minimum width, in px: the kanban-board template's
 // COLUMN_WIDTH (Astryx has no size token this large). Columns never go
@@ -251,17 +244,60 @@ const COLUMN_META: Record<
 const ALL_EPICS = "all";
 const NO_EPIC = "none";
 
-// Which swimlanes are collapsed, as `${projectRoot}\n${lane key}` (an epic
-// id, or "none"), remembered across restarts.
-function readCollapsedLanes(): Set<string> {
-  try {
-    const stored = JSON.parse(
-      localStorage.getItem(LS_KEYS.boardCollapsedLanes) ?? "[]",
-    );
-    return new Set(Array.isArray(stored) ? stored : []);
-  } catch {
-    return new Set();
-  }
+// How a board is filtered and laid out: what the app remembers per project.
+export interface BoardViewPrefs {
+  // "all", "none" (tasks with no epic) or an epic id.
+  epicFilter: string;
+  groupByEpic: boolean;
+  // Whether the Done column is expanded (collapsed to a strip otherwise).
+  showDone: boolean;
+  // Whether done tasks older than 30 days are loaded.
+  includeOlderDone: boolean;
+}
+
+// Where a card was moved to.
+export interface TaskMove {
+  status: TaskStatus;
+  // The card it lands before; null for the column's end.
+  beforeId: string | null;
+  // Its new epic (null: none), only when it was dropped in another swimlane.
+  epicId?: string | null;
+}
+
+// A dragged card's thread, offered to a drop target outside the board (a
+// composer, which takes it as a mention). `onEnd` gets the pointer where it
+// was dropped, or null when the drag was cancelled or a keyboard's, and
+// returns true when a target took it: the card then stays where it was.
+export interface BoardThreadDrag {
+  onStart: (threadId: string) => void;
+  onMove: (point: { x: number; y: number }) => void;
+  onEnd: (point: { x: number; y: number } | null) => boolean;
+}
+
+export interface BoardViewProps {
+  // Undefined while it loads.
+  board: Board | undefined;
+  prefs: BoardViewPrefs;
+  onPrefsChange: (patch: Partial<BoardViewPrefs>) => void;
+  // The folded swimlanes: epic ids, or "none".
+  collapsedLanes: ReadonlySet<string>;
+  onToggleLane: (lane: string) => void;
+  // The threads with a turn running, by id, and when it started (ms since
+  // the epoch, null if unknown).
+  workingThreads: Readonly<Record<string, number | null>>;
+  // A failed move or start, above the columns.
+  error?: { title: string; message: string } | null;
+  onDismissError?: () => void;
+  onOpenTask: (task: Task) => void;
+  onStartTask: (task: Task) => void;
+  onOpenThread: (threadId: string) => void;
+  onMentionThread: (threadId: string) => void;
+  onMoveTask: (task: Task, move: TaskMove) => void;
+  onNewTask: (at: { status: TaskStatus; epicId: string | null }) => void;
+  onOpenEpics: () => void;
+  // Left out: no board settings button.
+  onOpenSettings?: () => void;
+  threadDrag?: BoardThreadDrag;
 }
 
 // A swimlane: every task (`epicId` undefined, the ungrouped board), one
@@ -275,9 +311,6 @@ interface Lane {
 
 // The ungrouped board's one lane.
 const WHOLE_BOARD: Lane = { key: ALL_EPICS, epicId: undefined, label: "" };
-
-const columnDropId = (lane: string, status: TaskStatus) =>
-  `column:${lane}:${status}`;
 
 function ColumnHeader({
   status,
@@ -354,7 +387,7 @@ function DoneStrip({
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: columnDropId(lane, "done"),
-    data: { type: "column", lane, status: "done" },
+    data: { type: "column", lane, status: "done" } satisfies DropData,
   });
   return (
     <Card
@@ -403,6 +436,9 @@ function CardList({
   tasks,
   epicsById,
   showEpic,
+  workingThreads,
+  columnProps,
+  getCardProps,
   handlers,
   isEmptyStateShown,
   footer,
@@ -412,6 +448,9 @@ function CardList({
   tasks: Task[];
   epicsById: Map<string, Epic>;
   showEpic: boolean;
+  workingThreads: BoardViewProps["workingThreads"];
+  columnProps: BoardColumnProps;
+  getCardProps: UseBoardGridFocusReturn["getCardProps"];
   handlers: TaskCardHandlers;
   // The column's EmptyState when it has no cards (not in swimlane cells,
   // which stay a slim drop target instead).
@@ -420,7 +459,7 @@ function CardList({
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: columnDropId(lane, status),
-    data: { type: "column", lane, status },
+    data: { type: "column", lane, status } satisfies DropData,
   });
   const meta = COLUMN_META[status];
   return (
@@ -437,16 +476,32 @@ function CardList({
         items={tasks.map((t) => t.id)}
         strategy={verticalListSortingStrategy}
       >
-        {tasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            lane={lane}
-            epic={task.epicId ? epicsById.get(task.epicId) : undefined}
-            showEpic={showEpic}
-            handlers={handlers}
-          />
-        ))}
+        {/* The listbox holds the cards only, not the column's footer. */}
+        {tasks.length > 0 && (
+          <VStack gap={2} {...columnProps}>
+            {tasks.map((task) => {
+              const since = task.threadId
+                ? workingThreads[task.threadId]
+                : undefined;
+              return (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  lane={lane}
+                  epic={task.epicId ? epicsById.get(task.epicId) : undefined}
+                  showEpic={showEpic}
+                  isWorking={since !== undefined}
+                  workingSince={since ?? null}
+                  rowProps={getCardProps(task.id, {
+                    label: task.title,
+                    hasMenu: true,
+                  })}
+                  handlers={handlers}
+                />
+              );
+            })}
+          </VStack>
+        )}
       </SortableContext>
       {isEmptyStateShown && tasks.length === 0 && (
         <EmptyState
@@ -467,7 +522,7 @@ function CardList({
 function CollapsedDoneCell({ lane }: { lane: string }) {
   const { setNodeRef, isOver } = useDroppable({
     id: columnDropId(lane, "done"),
-    data: { type: "column", lane, status: "done" },
+    data: { type: "column", lane, status: "done" } satisfies DropData,
   });
   return (
     <VStack
@@ -482,74 +537,56 @@ function CollapsedDoneCell({ lane }: { lane: string }) {
   );
 }
 
-type Editing =
-  | { kind: "details"; taskId: string }
-  | { kind: "new"; status: TaskStatus; epicId: string | null };
+// Where the pointer is during a drag: where it went down plus how far the
+// drag has moved. Null for a keyboard drag.
+function dragPoint(e: DragMoveEvent): { x: number; y: number } | null {
+  if (!(e.activatorEvent instanceof PointerEvent)) return null;
+  return {
+    x: e.activatorEvent.clientX + e.delta.x,
+    y: e.activatorEvent.clientY + e.delta.y,
+  };
+}
 
 // One project's Kanban board, on the kanban-board template: Backlog → Todo →
 // In progress → Review → Done, the last collapsed to a narrow strip until
-// opened. Cards drag between columns, and between epic swimlanes when grouped.
-export default function BoardView({ projectRoot }: { projectRoot: string }) {
-  const [prefs, setPrefs] = useBoardViewPrefs(projectRoot);
+// opened. Cards drag between columns, and between epic swimlanes when grouped,
+// by pointer or keyboard. The cards are one tab stop (`useBoardGridFocus`).
+export default function BoardView({
+  board,
+  prefs,
+  onPrefsChange,
+  collapsedLanes,
+  onToggleLane,
+  workingThreads,
+  error,
+  onDismissError,
+  onOpenTask,
+  onStartTask,
+  onOpenThread,
+  onMentionThread,
+  onMoveTask,
+  onNewTask,
+  onOpenEpics,
+  onOpenSettings,
+  threadDrag,
+}: BoardViewProps) {
   // `showDone` is whether the Done column is expanded.
   const { showDone: isDoneExpanded, groupByEpic, includeOlderDone } = prefs;
-  const setDoneExpanded = (showDone: boolean) => setPrefs({ showDone });
-  // Opening Done from its strip scrolls the board to its end, so the column
-  // you just opened is in view rather than past the right edge. Only once
-  // it has rendered (the effect below), and only when opened by hand — not
-  // when a board loads with Done already open.
-  const scrollerRef = useRef<HTMLElement>(null);
-  const scrollToDone = useRef(false);
-  const expandDone = () => {
-    scrollToDone.current = true;
-    setDoneExpanded(true);
-  };
-  useEffect(() => {
-    if (!isDoneExpanded || !scrollToDone.current) return;
-    scrollToDone.current = false;
-    const el = scrollerRef.current;
-    el?.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
-  }, [isDoneExpanded]);
   const [pickedEpic, setPickedEpic] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [epicsOpen, setEpicsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState<Task | null>(null);
-  const [starting, setStarting] = useState<Task | null>(null);
-  // The dialogs mount when first opened (`useHasOpened`).
-  const hasOpened = {
-    newTask: useHasOpened(editing?.kind === "new"),
-    details: useHasOpened(editing?.kind === "details"),
-    start: useHasOpened(starting !== null),
-    settings: useHasOpened(settingsOpen),
-    epics: useHasOpened(epicsOpen),
-  };
-  const [collapsedLanes, setCollapsedLanes] = useState(readCollapsedLanes);
-  const laneId = (lane: Lane) => `${projectRoot}\n${lane.key}`;
-  const toggleLane = (lane: Lane) =>
-    setCollapsedLanes((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(laneId(lane))) next.add(laneId(lane));
-      localStorage.setItem(
-        LS_KEYS.boardCollapsedLanes,
-        JSON.stringify([...next]),
-      );
-      return next;
-    });
-  const [boardError, setBoardError] = useState<{
-    title: string;
-    message: string;
-  } | null>(null);
-  const openThread = useAppStore((s) => s.openThread);
-  const mentionThread = useMentionThread();
-  const { finish, dialog: finishDialog } = useFinishTask();
-  const board = useBoard(projectRoot, includeOlderDone);
-  // No branch: not a git repository (or a detached HEAD), so tasks share the
-  // main checkout instead of getting worktrees.
-  const sharedCheckout = useCurrentGitBranch(projectRoot) === null;
-  // A small threshold, so a click still opens the card.
+  const [keyboardDrag] = useState(createKeyboardDrag);
   const sensors = useSensors(
+    // A small threshold, so a click still opens the card.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    // Space only: Enter opens the card.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: keyboardDrag.coordinateGetter,
+      keyboardCodes: {
+        start: ["Space"],
+        cancel: ["Escape"],
+        end: ["Space", "Enter"],
+      },
+    }),
   );
 
   const tasks = board?.tasks ?? [];
@@ -615,6 +652,53 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
       laneTasks(lane).some((t) => shownStatuses.includes(t.status)),
   );
 
+  // The board as cells, lane by lane: what the arrows move through, and
+  // where a card lifted by keyboard can go (the collapsed Done included).
+  const isGrouped = groupByEpic && lanes.length > 0;
+  const openLanes = isGrouped
+    ? lanes.filter((lane) => !collapsedLanes.has(lane.key))
+    : [WHOLE_BOARD];
+  const cells = openLanes.flatMap((lane) =>
+    statuses.map((status) => ({
+      id: columnDropId(lane.key, status),
+      lane: lane.key,
+      label:
+        lane.epicId === undefined
+          ? STATUS_LABELS[status]
+          : `${lane.label}, ${STATUS_LABELS[status]}`,
+      cardIds: shownStatuses.includes(status)
+        ? columnTasks(laneTasks(lane), status).map((t) => t.id)
+        : [],
+    })),
+  ) satisfies DropCell[];
+  useEffect(() => keyboardDrag.setCells(cells));
+  const { boardProps, getColumnProps, getCardProps } = useBoardGridFocus({
+    columns: cells,
+    onActivate: (id) => {
+      const task = tasks.find((t) => t.id === id);
+      if (task) onOpenTask(task);
+    },
+    isDisabled: dragging !== null,
+  });
+
+  // Opening Done from its strip scrolls the board to its end, so the column
+  // you just opened is in view rather than past the right edge. Only once
+  // it has rendered (the effect below), and only when opened by hand — not
+  // when a board loads with Done already open.
+  const { ref: scrollerRef, ...scrollerProps } = boardProps;
+  const scrollToDone = useRef(false);
+  const setDoneExpanded = (showDone: boolean) => onPrefsChange({ showDone });
+  const expandDone = () => {
+    scrollToDone.current = true;
+    setDoneExpanded(true);
+  };
+  useEffect(() => {
+    if (!isDoneExpanded || !scrollToDone.current) return;
+    scrollToDone.current = false;
+    const el = scrollerRef.current;
+    el?.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
+  }, [isDoneExpanded, scrollerRef]);
+
   const doneCount = board?.doneCount ?? 0;
   const doneShown = tasks.filter((t) => t.status === "done").length;
   const olderDoneHidden = doneCount - doneShown;
@@ -628,54 +712,45 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
         size="sm"
         label={`Load ${olderDoneHidden} older`}
         tooltip="Done tasks older than 30 days"
-        onClick={() => setPrefs({ includeOlderDone: true })}
+        onClick={() => onPrefsChange({ includeOlderDone: true })}
       />
     ) : null;
 
-  function move(task: Task, status: TaskStatus, beforeId: string | null) {
-    setBoardError(null);
-    // Into Done from elsewhere: finishing removes the task's worktree.
-    const done =
-      status === "done" && task.status !== "done"
-        ? finish(task, beforeId)
-        : moveTask(projectRoot, task.id, status, beforeId);
-    done.catch((err) =>
-      setBoardError({ title: "Couldn't move the task", message: String(err) }),
-    );
-  }
-
-  // A card with a thread can also be dropped on a thread's composer, in either
-  // area, to mention its thread there (`@thread:<handle>`, `lib/threadDrop.ts`):
-  // the composer sits outside this `DndContext`, so the pointer is checked
-  // against it on every move, and a drop on it leaves the card where it was.
-  function onDragStart({ active }: DragStartEvent) {
+  // A card with a thread can also be dropped on a composer, in either area,
+  // to mention its thread there (`threadDrag`): the composer sits outside
+  // this `DndContext`, so the app gets the pointer on every move, and a drop
+  // it takes leaves the card where it was.
+  function onDragStart({ active, activatorEvent }: DragStartEvent) {
     const task = tasks.find((t) => t.id === active.id) ?? null;
     setDragging(task);
-    if (task?.threadId) startThreadDrag(task.threadId);
+    if (activatorEvent instanceof KeyboardEvent) {
+      keyboardDrag.start(String(active.id));
+    } else if (task?.threadId) {
+      threadDrag?.onStart(task.threadId);
+    }
   }
 
   function onDragMove(e: DragMoveEvent) {
     if (!dragging?.threadId) return;
-    const p = dragPointer(e);
-    if (p) moveThreadDrag(p.x, p.y);
+    const point = dragPoint(e);
+    if (point) threadDrag?.onMove(point);
   }
 
   function onDragCancel() {
     setDragging(null);
-    endThreadDrag();
+    keyboardDrag.stop();
+    threadDrag?.onEnd(null);
   }
 
-  // Works out the target column and the card to land before, then moves
-  // (and re-epics, when dropped into another swimlane).
+  // Works out the target column and the card to land before (and its new
+  // epic, when dropped into another swimlane).
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
     setDragging(null);
-    const p = dragPointer(e);
-    if (endThreadDrag(p?.x, p?.y)) return;
+    keyboardDrag.stop();
+    if (threadDrag?.onEnd(dragPoint(e))) return;
     const task = tasks.find((t) => t.id === active.id);
-    const data = over?.data.current as
-      | { type: "column" | "task"; lane: string; status: TaskStatus }
-      | undefined;
+    const data = dropData(over);
     if (!task || !over || !data || over.id === active.id) return;
     // The swimlanes' header-row Done strip drops into Done without
     // changing the card's epic, like the ungrouped board.
@@ -683,55 +758,56 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
       lanes.find((l) => l.key === data.lane) ??
       (data.lane === ALL_EPICS ? WHOLE_BOARD : undefined);
     if (!lane) return;
-    const column = columnTasks(laneTasks(lane), data.status);
-    let beforeId: string | null = null;
-    if (data.type === "task") {
-      const overIndex = column.findIndex((t) => t.id === over.id);
-      const fromIndex = column.findIndex((t) => t.id === task.id);
-      // Dragging down within the same column lands after the hovered
-      // card, as the sortable preview shows it.
-      beforeId =
-        fromIndex !== -1 && fromIndex < overIndex
-          ? (column[overIndex + 1]?.id ?? null)
-          : String(over.id);
-    }
-    const epicChanged =
-      lane.epicId !== undefined && lane.epicId !== task.epicId;
-    // Already right there: same column, same card after it.
-    const index = column.findIndex((t) => t.id === task.id);
-    const unmoved =
-      index !== -1 && (column[index + 1]?.id ?? null) === beforeId;
-    if (epicChanged) {
-      void api.updateTask(task.id, { epicId: lane.epicId ?? null });
-    }
-    if (unmoved) return;
-    move(task, data.status, beforeId);
+    const beforeId = dropBefore(
+      columnTasks(laneTasks(lane), data.status),
+      task.id,
+      data.type === "task" ? String(over.id) : null,
+    );
+    if (beforeId === undefined) return;
+    onMoveTask(task, {
+      status: data.status,
+      beforeId,
+      ...(lane.epicId !== undefined && lane.epicId !== task.epicId
+        ? { epicId: lane.epicId }
+        : {}),
+    });
   }
 
   // One stable object for every card, so the `memo`'d cards don't all
-  // re-render whenever the board does (a drag moving, a filter changing);
-  // `move` is read through a ref, as it closes over this render's state.
-  const moveRef = useRef(move);
+  // re-render whenever the board does (a filter changing, a turn starting);
+  // the callbacks are read through a ref.
+  const latest = {
+    onOpenTask,
+    onStartTask,
+    onOpenThread,
+    onMentionThread,
+    onMoveTask,
+  };
+  const callbacks = useRef(latest);
   useEffect(() => {
-    moveRef.current = move;
+    callbacks.current = latest;
   });
   const handlers = useMemo<TaskCardHandlers>(
     () => ({
-      onOpen: (task) => setEditing({ kind: "details", taskId: task.id }),
-      onStart: (task) => setStarting(task),
+      onOpen: (task) => callbacks.current.onOpenTask(task),
+      onStart: (task) => callbacks.current.onStartTask(task),
       onOpenThread: (task) => {
-        if (task.threadId) void openThread(task.threadId);
+        if (task.threadId) {
+          callbacks.current.onOpenThread(task.threadId);
+        }
       },
       onMentionThread: (task) => {
-        if (task.threadId) mentionThread(task.threadId);
+        if (task.threadId) {
+          callbacks.current.onMentionThread(task.threadId);
+        }
       },
-      onMove: (task, status) => moveRef.current(task, status, null),
+      onMove: (task, status) =>
+        callbacks.current.onMoveTask(task, { status, beforeId: null }),
     }),
-    [openThread, mentionThread],
+    [],
   );
 
-  const newTask = () =>
-    setEditing({ kind: "new", status: "todo", epicId: filterEpicId });
+  const newTask = () => onNewTask({ status: "todo", epicId: filterEpicId });
   // The board's controls, in its own toolbar under the tab strip (the
   // kanban template's header): the count and epic filter at its start; the
   // tools and New task at its end. Short of room (the board's width, which
@@ -767,7 +843,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
         value={epicFilter}
         onChange={(epicFilter) => {
           setPickedEpic(epicFilter);
-          setPrefs({ epicFilter });
+          onPrefsChange({ epicFilter });
         }}
         options={[
           { value: ALL_EPICS, label: "All epics" },
@@ -792,7 +868,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
             size="sm"
             isIconOnly
             isPressed={groupByEpic}
-            onPressedChange={(groupByEpic) => setPrefs({ groupByEpic })}
+            onPressedChange={(groupByEpic) => onPrefsChange({ groupByEpic })}
             icon={<Icon icon={Rows3} size="sm" />}
           />
           <IconButton
@@ -801,16 +877,16 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
             label="Epics"
             tooltip="Epics"
             icon={<Icon icon={Layers} size="sm" />}
-            onClick={() => setEpicsOpen(true)}
+            onClick={onOpenEpics}
           />
-          {sharedCheckout && (
+          {onOpenSettings && (
             <IconButton
               variant="ghost"
               size="sm"
               label="Board settings"
               tooltip="Board settings"
               icon={<Icon icon={Settings2} size="sm" />}
-              onClick={() => setSettingsOpen(true)}
+              onClick={onOpenSettings}
             />
           )}
         </>
@@ -826,20 +902,20 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
               endContent: groupByEpic ? (
                 <Icon icon={Check} size="sm" />
               ) : undefined,
-              onClick: () => setPrefs({ groupByEpic: !groupByEpic }),
+              onClick: () => onPrefsChange({ groupByEpic: !groupByEpic }),
             },
             { type: "divider" },
             {
               label: "Epics",
               icon: <Icon icon={Layers} size="sm" />,
-              onClick: () => setEpicsOpen(true),
+              onClick: onOpenEpics,
             },
-            ...(sharedCheckout
+            ...(onOpenSettings
               ? [
                   {
                     label: "Board settings",
                     icon: <Icon icon={Settings2} size="sm" />,
-                    onClick: () => setSettingsOpen(true),
+                    onClick: onOpenSettings,
                   },
                 ]
               : []),
@@ -868,7 +944,13 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
   );
 
   const columns = (
-    <HStack ref={scrollerRef} gap={4} xstyle={styles.boardColumns}>
+    <HStack
+      ref={scrollerRef}
+      {...scrollerProps}
+      aria-label="Tasks"
+      gap={4}
+      xstyle={styles.boardColumns}
+    >
       {statuses.map((status) => {
         const cards = columnTasks(filtered, status);
         if (status === "done" && !isDoneExpanded) {
@@ -896,9 +978,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                   <ColumnHeader
                     status={status}
                     count={cards.length}
-                    onAdd={() =>
-                      setEditing({ kind: "new", status, epicId: filterEpicId })
-                    }
+                    onAdd={() => onNewTask({ status, epicId: filterEpicId })}
                     onCollapse={
                       status === "done"
                         ? () => setDoneExpanded(false)
@@ -915,6 +995,11 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                     tasks={cards}
                     epicsById={epicsById}
                     showEpic
+                    workingThreads={workingThreads}
+                    columnProps={getColumnProps(
+                      columnDropId(ALL_EPICS, status),
+                    )}
+                    getCardProps={getCardProps}
                     handlers={handlers}
                     isEmptyStateShown
                     footer={status === "done" ? loadOlder : null}
@@ -929,7 +1014,12 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
   );
 
   const swimlanes = (
-    <VStack ref={scrollerRef} xstyle={styles.swimScroll}>
+    <VStack
+      ref={scrollerRef}
+      {...scrollerProps}
+      aria-label="Tasks"
+      xstyle={styles.swimScroll}
+    >
       <VStack
         xstyle={
           isDoneExpanded
@@ -951,9 +1041,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                 <ColumnHeader
                   status={status}
                   count={columnTasks(filtered, status).length}
-                  onAdd={() =>
-                    setEditing({ kind: "new", status, epicId: filterEpicId })
-                  }
+                  onAdd={() => onNewTask({ status, epicId: filterEpicId })}
                   onCollapse={
                     status === "done" ? () => setDoneExpanded(false) : undefined
                   }
@@ -965,7 +1053,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
         {lanes.map((lane, li) => {
           const inLane = laneTasks(lane);
           const isLast = li === lanes.length - 1;
-          const isCollapsed = collapsedLanes.has(laneId(lane));
+          const isCollapsed = collapsedLanes.has(lane.key);
           const count = inLane.filter((t) =>
             shownStatuses.includes(t.status),
           ).length;
@@ -985,7 +1073,7 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                         size="sm"
                       />
                     }
-                    onClick={() => toggleLane(lane)}
+                    onClick={() => onToggleLane(lane.key)}
                   />
                   {lane.epic ? (
                     <EpicToken epic={lane.epic} size="md" />
@@ -1012,6 +1100,11 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
                         tasks={columnTasks(inLane, status)}
                         epicsById={epicsById}
                         showEpic={false}
+                        workingThreads={workingThreads}
+                        columnProps={getColumnProps(
+                          columnDropId(lane.key, status),
+                        )}
+                        getCardProps={getCardProps}
                         handlers={handlers}
                         isEmptyStateShown={false}
                         footer={status === "done" && isLast ? loadOlder : null}
@@ -1026,117 +1119,73 @@ export default function BoardView({ projectRoot }: { projectRoot: string }) {
     </VStack>
   );
 
+  const draggingSince = dragging?.threadId
+    ? workingThreads[dragging.threadId]
+    : undefined;
+
   return (
-    <>
-      <Layout
-        ref={rootRef}
-        height="fill"
-        header={
-          <LayoutHeader padding={4}>
-            <Toolbar
-              label="Board actions"
-              gap={2}
-              startContent={toolbarStart}
-              endContent={toolbarEnd}
-            />
-          </LayoutHeader>
-        }
-        content={
-          <LayoutContent padding={0} isScrollable={false}>
-            <VStack height="100%">
-              {/* The tab says where you are; this names the region for
+    <Layout
+      ref={rootRef}
+      height="fill"
+      header={
+        <LayoutHeader padding={4}>
+          <Toolbar
+            label="Board actions"
+            gap={2}
+            startContent={toolbarStart}
+            endContent={toolbarEnd}
+          />
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent padding={0} isScrollable={false}>
+          <VStack height="100%">
+            {/* The tab says where you are; this names the region for
                   screen readers. */}
-              <VisuallyHidden as="h1">Tasks</VisuallyHidden>
-              {boardError && (
-                <Banner
-                  status="error"
-                  container="section"
-                  title={boardError.title}
-                  description={boardError.message}
-                  isDismissable
-                  onDismiss={() => setBoardError(null)}
-                />
-              )}
-              <StackItem size="fill" xstyle={styles.fillArea}>
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCorners}
-                  onDragStart={onDragStart}
-                  onDragMove={onDragMove}
-                  onDragEnd={onDragEnd}
-                  onDragCancel={onDragCancel}
-                >
-                  {groupByEpic && lanes.length > 0 ? swimlanes : columns}
-                  <DragOverlay dropAnimation={null}>
-                    {dragging && (
-                      <FloatingTaskCard
-                        task={dragging}
-                        epic={
-                          dragging.epicId
-                            ? epicsById.get(dragging.epicId)
-                            : undefined
-                        }
-                        showEpic={!groupByEpic}
-                        // DragOverlay sizes itself to the card picked up.
-                        width="100%"
-                      />
-                    )}
-                  </DragOverlay>
-                </DndContext>
-              </StackItem>
-            </VStack>
-          </LayoutContent>
-        }
-      />
-      {hasOpened.newTask && (
-        <NewTaskDialog
-          open={editing?.kind === "new"}
-          onOpenChange={(open) => !open && setEditing(null)}
-          projectRoot={projectRoot}
-          epics={epics}
-          status={editing?.kind === "new" ? editing.status : undefined}
-          epicId={editing?.kind === "new" ? editing.epicId : undefined}
-          sharedCheckout={sharedCheckout}
-          onStartFailed={(message) =>
-            setBoardError({ title: "Couldn't start the task", message })
-          }
-        />
-      )}
-      {hasOpened.details && (
-        <TaskDetailsDialog
-          task={
-            editing?.kind === "details"
-              ? (tasks.find((t) => t.id === editing.taskId) ?? null)
-              : null
-          }
-          onClose={() => setEditing(null)}
-          projectRoot={projectRoot}
-          epics={epics}
-          sharedCheckout={sharedCheckout}
-          onFinish={(task) => finish(task, null)}
-        />
-      )}
-      {hasOpened.start && (
-        <StartTaskDialog task={starting} onClose={() => setStarting(null)} />
-      )}
-      {finishDialog}
-      {hasOpened.settings && (
-        <BoardSettingsDialog
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          projectRoot={projectRoot}
-          board={board}
-          sharedCheckout={sharedCheckout}
-        />
-      )}
-      {hasOpened.epics && (
-        <EpicsDialog
-          open={epicsOpen}
-          onOpenChange={setEpicsOpen}
-          projectRoot={projectRoot}
-          epics={epics}
-        />
-      )}
-    </>
+            <VisuallyHidden as="h1">Tasks</VisuallyHidden>
+            {error && (
+              <Banner
+                status="error"
+                container="section"
+                title={error.title}
+                description={error.message}
+                isDismissable
+                onDismiss={onDismissError}
+              />
+            )}
+            <StackItem size="fill" xstyle={styles.fillArea}>
+              <DndContext
+                sensors={sensors}
+                collisionDetection={keyboardDrag.collisionDetection}
+                accessibility={{ announcements: dragAnnouncements }}
+                onDragStart={onDragStart}
+                onDragMove={onDragMove}
+                onDragEnd={onDragEnd}
+                onDragCancel={onDragCancel}
+              >
+                {isGrouped ? swimlanes : columns}
+                <DragOverlay dropAnimation={null}>
+                  {dragging && (
+                    <FloatingTaskCard
+                      task={dragging}
+                      epic={
+                        dragging.epicId
+                          ? epicsById.get(dragging.epicId)
+                          : undefined
+                      }
+                      showEpic={!groupByEpic}
+                      isWorking={draggingSince !== undefined}
+                      workingSince={draggingSince}
+                      // DragOverlay sizes itself to the card picked up.
+                      width="100%"
+                    />
+                  )}
+                </DragOverlay>
+              </DndContext>
+            </StackItem>
+          </VStack>
+        </LayoutContent>
+      }
+    />
   );
 }

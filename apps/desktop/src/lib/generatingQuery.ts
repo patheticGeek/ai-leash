@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "../data/keys";
 import { useAppStore } from "../store";
 import { api } from "./tauriApi";
@@ -48,14 +48,32 @@ const IDLE: GeneratingState = {
 // to a thread) would otherwise re-run `queryFn`, which always returns
 // `IDLE`, silently stomping the correct `{active: true}` back to `false`
 // even though the backend never said the turn ended.
+const generatingQuery = (threadId: string) => ({
+  queryKey: qk.generating(threadId),
+  queryFn: () => IDLE,
+  staleTime: Infinity,
+  gcTime: Infinity,
+});
+
 export function useGenerating(threadId: string): GeneratingState {
-  const query = useQuery({
-    queryKey: qk.generating(threadId),
-    queryFn: () => IDLE,
-    staleTime: Infinity,
-    gcTime: Infinity,
+  return useQuery(generatingQuery(threadId)).data ?? IDLE;
+}
+
+// Of these threads, the ones with a turn running, each with when it started:
+// what the board's cards show. Keeps its identity until one of them starts
+// or stops (React Query shares `combine`'s result structurally).
+export function useWorkingThreads(
+  threadIds: string[],
+): Record<string, number | null> {
+  return useQueries({
+    queries: threadIds.map(generatingQuery),
+    combine: (results) =>
+      Object.fromEntries(
+        results.flatMap(({ data }, i) =>
+          data?.active ? [[threadIds[i], data.startedAtMs]] : [],
+        ),
+      ) as Record<string, number | null>,
   });
-  return query.data ?? IDLE;
 }
 
 // One shared `thread://generating` listener for the whole app, mounted once at

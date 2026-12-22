@@ -13,6 +13,7 @@ import type {
   TaskStatus,
   ThreadSummary,
 } from "@ai-leash/core/types";
+import { EpicToken, PriorityBadge, STATUS_DOT } from "@ai-leash/ui/board";
 import { useCopyToClipboard } from "@ai-leash/ui/primitives";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -44,8 +45,6 @@ import {
 import { useDiscardGuard } from "../../hooks/useDiscardGuard";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { projectName } from "./projectName";
-import { EpicToken, PriorityBadge } from "./TaskMeta";
-import { STATUS_DOT } from "./taskColors";
 
 const MODAL_WIDTH = 1120;
 const RAIL_WIDTH = 320;

@@ -1,4 +1,5 @@
 import type { Epic } from "@ai-leash/core/types";
+import { EPIC_COLORS, hexTokenColor } from "@ai-leash/ui/board";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -20,7 +21,6 @@ import { Archive, ArchiveRestore, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useDiscardGuard } from "../../hooks/useDiscardGuard";
 import { api } from "../../lib/tauriApi";
-import { EPIC_COLORS, hexTokenColor } from "./taskColors";
 
 const COLOR_OPTIONS = EPIC_COLORS.map((c) => ({
   value: c.hex,

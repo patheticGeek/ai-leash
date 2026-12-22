@@ -5,6 +5,7 @@ import type {
   TaskPatch,
   ThreadSummary,
 } from "@ai-leash/core/types";
+import { STATUS_DOT } from "@ai-leash/ui/board";
 import { Markdown, MetaText } from "@ai-leash/ui/primitives";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -38,7 +39,6 @@ import AgentFields, { AgentSummary } from "./AgentFields";
 import { projectName } from "./projectName";
 import { resolveAgent } from "./resolveAgent";
 import { startTaskWith } from "./startTaskWith";
-import { STATUS_DOT } from "./taskColors";
 import {
   CheckoutSection,
   ModalSection,

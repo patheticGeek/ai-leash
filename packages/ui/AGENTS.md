@@ -37,6 +37,10 @@ src/primitives/   the hand-written pieces Astryx has no component for, each
                   primitives: RowList, TreeRows, useBoardGridFocus,
                   useRowList, RowFrame (+ rowActions). index.ts is the
                   barrel
+src/board/        a project's board: BoardView (toolbar, columns, swimlanes),
+                  TaskCard, TaskMeta, taskColors, boardFit, boardDrag (drop
+                  targets and the keyboard's drag); boardFixture.ts is the
+                  stories' board
 src/host/         the UiHost context (decision 3 of the plan, "UiHost"
                   below): uiHost.ts (the interface, useUiHost,
                   createStaticUiHost), UiHostProvider.tsx
@@ -50,7 +54,7 @@ src/stories.test.tsx  runs every story's play function under vitest
 scripts/check-react-compiler.mjs  the `check-react-compiler` bin
 ```
 
-Later tasks add `src/thread/`, `src/board/`, `src/nav/` and `src/shell/`,
+Later tasks add `src/thread/`, `src/nav/` and `src/shell/`,
 each with its own entry in `exports`.
 
 ## Commands
@@ -70,6 +74,7 @@ Consumers import only through the `exports` map in `package.json`:
 ```ts
 import { Markdown, CodeBlock, MetaText } from "@ai-leash/ui/primitives";
 import { UiHostProvider, useUiHost } from "@ai-leash/ui/host";
+import { BoardView } from "@ai-leash/ui/board";
 import { aiLeashUiPlugins } from "@ai-leash/ui/vite";
 ```
 

@@ -61,9 +61,29 @@ collapsed strip finishes it, just like dropping it into the open column.
 
 Drag a card to reorder it within a column or to move it to another one.
 While you drag, the card follows the pointer and a dashed placeholder
-marks where it came from. A card's **⋯** menu can also move it one
-column either way (**Move to** the column before or after its own). The
-card shows a pointer cursor, since clicking it opens it.
+marks where it came from. A card's menu can also move it to the end of
+any other column (**Move to ▸**). The card shows a pointer cursor, since
+clicking it opens it.
+
+### Keyboard
+
+The board's cards are one tab stop: Tab goes to the last card you were on
+(at first, the first card), and the next Tab leaves the cards. The columns'
+own buttons (**ⓘ**, **+**, the Done strip, a swimlane's fold) are ordinary
+tab stops.
+
+| Key | On a card |
+| --- | --- |
+| ↑ ↓ | the card above or below; grouped by epic, on into the next epic's row |
+| ← → | the next column that has cards |
+| Home End | the column's first or last card |
+| Typing | the next card whose title starts with it |
+| Enter | open the task |
+| Shift+F10, Menu | the card's menu, which also has its **Start** and thread buttons |
+| Space | lift the card: arrows move it (through empty columns and the collapsed Done too), Space or Enter drops it, Esc puts it back |
+
+A moved card keeps focus in its new place. If it's no longer shown (dropped
+in the collapsed Done, say), focus goes to a card next to where it was.
 
 ## Tasks
 
@@ -372,6 +392,16 @@ only for the session; a restart loads recent done tasks again.
 
 ## How it's built
 
+The board is `BoardView` in `packages/ui/src/board/` (`@ai-leash/ui/board`):
+the toolbar, columns, swimlanes, cards, dragging and keyboard, from plain
+data and callbacks. The desktop's container is
+`features/board/BoardTab.tsx`: it loads the board, remembers its layout
+(`useBoardViewPrefs`, `useCollapsedLanes`), says which threads are working
+(`useWorkingThreads`), makes the moves, takes a dragged card's thread to
+the composers (`threadDrag`) and opens the dialogs, which are still in that
+folder. Column order, labels and where a moved card lands (`placeTask`) are
+`@ai-leash/core/board`.
+
 The board is the Astryx `kanban-board` template (`BoardView.tsx`)
 without its header row: the template's toolbar is merged into the
 window's top band, so the board has one bar of chrome, not two.
@@ -403,7 +433,7 @@ in the grid's `min-width`. Expanded or not is the per-project `showDone`
 pref (the stored name predates the column; it means "Done column
 expanded"). Cards (`TaskCard.tsx`) are `Card`s with a priority
 `Badge`, a `Heading` title, an epic `Token` (`TaskMeta.tsx` maps the
-epic's stored hex colour onto a Token colour) and a `MoreMenu`. Swimlanes
+epic's stored hex colour onto a Token colour) and the `RowFrame` ⋯ menu. Swimlanes
 are one CSS grid with one column per status. Its first row, the column
 headers, is `position: sticky; top: 0`. Each lane is then a header row
 spanning every column (`grid-column: 1 / -1`: a `Divider` and the epic
@@ -417,15 +447,21 @@ Collapsed lanes are stored in `LS_KEYS.boardCollapsedLanes` as
 
 Drag and drop is still dnd-kit (`PointerSensor` with a 6px threshold, so
 a click still opens the card; `closestCorners`; one `SortableContext`
-per column or lane cell). The card being dragged stays in place as the
+per column or lane cell). Its `KeyboardSensor` starts on Space only, since
+Enter opens the card, and moves by the board's own order
+(`nextDropTarget` in `boardDrag.ts`) rather than by geometry, which would
+skip a tall empty column. `useBoardGridFocus` is suspended while a card is
+lifted. The card being dragged stays in place as the
 template's ghost, and `DragOverlay` shows a copy on `elevation="high"`.
 
 Showing the board again after a thread switch costs mostly WebKit
 restyling every element it has, so the board keeps that count down. A
-card leaves out its actions menu and its buttons' tooltips until the
-pointer first enters it or focus reaches it (`isLive` in `TaskCard.tsx`;
-Astryx renders both even while closed, half a card's elements), showing
-a plain `…` button that looks the same in the meantime. The board's
+card leaves out its ⋯ menu and its buttons' tooltips until it's hovered or
+focused (`RowFrame`'s `isRevealed`; Astryx renders both even while closed,
+half a card's elements), showing a plain `…` button that looks the same in
+the meantime. Its right-click menu mounts on first open. dnd-kit's
+transform is on an element outside the `RowFrame`, so a drag re-renders
+only that, and the `ContextMenu`'s anchor moves with its card. The board's
 dialogs mount when first opened (`useHasOpened`) and stay mounted so they
 can animate shut. A recently opened board stays mounted across thread
 switches, like a thread (see [UI shell](./ui-shell.md)).

@@ -1,20 +1,10 @@
+import type { BoardViewPrefs } from "@ai-leash/ui/board";
 import { useSyncExternalStore } from "react";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { localStorageJson } from "../../store/localStorageJson";
 
-// How one project's board is filtered and laid out. `epicFilter` is "all",
-// "none" (tasks with no epic) or an epic id.
-export interface BoardViewPrefs {
-  epicFilter: string;
-  groupByEpic: boolean;
-  // Whether the Done column is expanded (collapsed to a strip otherwise).
-  // Named `showDone` for the stored prefs written before it was a column.
-  showDone: boolean;
-  // Whether done tasks older than 30 days are loaded. Kept per project for
-  // this session only: it costs a bigger fetch, so a restart starts lean.
-  includeOlderDone: boolean;
-}
-
+// `includeOlderDone` is kept per project for this session only: it costs a
+// bigger fetch, so a restart starts lean.
 type Persisted = Omit<BoardViewPrefs, "includeOlderDone">;
 
 const DEFAULTS: BoardViewPrefs = {
