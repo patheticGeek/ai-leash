@@ -308,8 +308,7 @@ Use the stock variants only, by role:
 - Composer menus (`/` commands, `@` files and threads) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
   hint or `Kbd` at the end, palette group headings and footer. Build them
-  on `ComposerMenu`/`MenuRow` (`features/thread/components/popovers/`), not a
-  new list.
+  on `ComposerMenu`/`MenuRow` (`@ai-leash/ui`), not a new list.
 
 ### Lists and keyboard
 
@@ -361,6 +360,13 @@ and grid patterns, the way VS Code's lists and Linear behave.
   to the next (`useTranscriptFocus`). Links, chips and code blocks inside a
   message are its content and keep their own stops. A new control in a row
   spreads `transcriptControl`.
+- **The message box has one stop per part**: each drawer's rows, the text,
+  its controls, Send. The controls (attach, the pickers, context usage, Send
+  review, Queue) are a toolbar, ← → Home End inside (`useComposerToolbar`; a
+  new control spreads `composerControl`). A drawer's chips are one list
+  (`ChipRows`): ← → between them, Enter opens, Delete removes, and removing
+  the last puts focus in the text. The `/` and `@` menus are comboboxes:
+  focus stays in the text.
 - **Which primitive** (all in `@ai-leash/ui/primitives`, never a list of
   your own):
   - `RowList`: a flat list of `SideNavItem` rows (threads, sub-agents,
@@ -371,6 +377,7 @@ and grid patterns, the way VS Code's lists and Linear behave.
     (rename) and a drop-target outline. The file tree looks like the nav
     panel: indentation and folder icons, no guide lines.
   - `useBoardGridFocus`: the board's columns of cards.
+  - `ChipRows`: a wrapping row of chips (attached files, queued messages).
   - `useRowList` + `RowFrame`: rows that aren't a `SideNavItem` (two-line
     rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
     `useRowList` gives the list's and each row's props. A row that isn't an
@@ -382,7 +389,7 @@ and grid patterns, the way VS Code's lists and Linear behave.
 ### Prompts that need the user
 
 A permission ask, an agent's question, or any new "the agent is waiting on
-you" surface follows `PromptCard` (`features/thread/components/popovers/`):
+you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 
 - It takes the composer's place as one compact card (`Card elevation=low
   padding={3}`, gap 2 inside) with the card's normal border — no amber

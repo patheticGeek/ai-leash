@@ -2,7 +2,8 @@
 // transcript itself (`ThreadTranscript`), its states and rows; the banner
 // stack above the composer (`ThreadBanners`); the prompts that wait on the
 // user (`PermissionPrompt`, `ElicitationPrompt`) and the plan view
-// (`PlanView`); and the pieces the composer shares with them.
+// (`PlanView`); the panel that lays a thread out (`ThreadPanel`, and a side
+// thread's and a sub-agent's); and the pieces the composer shares with them.
 
 export type { Presence } from "../primitives/usePresence";
 export { presenceXstyle, usePresence } from "../primitives/usePresence";
@@ -25,11 +26,21 @@ export { default as QuoteSelection } from "./QuoteSelection";
 export type { RateLimit } from "./RateLimitBanner";
 export type { RunningBannerProps } from "./RunningBanner";
 export { default as RunningBanner } from "./RunningBanner";
+export {
+  SideThreadEmpty,
+  SideThreadError,
+  SideThreadLine,
+  SideThreadLoading,
+} from "./SideThread";
+export type { SubAgentPanelProps } from "./SubAgentPanel";
+export { default as SubAgentPanel } from "./SubAgentPanel";
 export type { ThreadBannersProps } from "./ThreadBanners";
 export { default as ThreadBanners } from "./ThreadBanners";
+export type { ThreadPanelProps } from "./ThreadPanel";
+export { default as ThreadPanel } from "./ThreadPanel";
 export type { ThreadTranscriptProps } from "./ThreadTranscript";
 export { default as ThreadTranscript } from "./ThreadTranscript";
-export { PlanDetail } from "./ToolDetail";
+export { PlanDetail, PlanItemIcon } from "./ToolDetail";
 export type { TranscriptNoticesProps } from "./TranscriptNotices";
 export { default as TranscriptState } from "./TranscriptState";
 export type {
@@ -42,5 +53,7 @@ export type {
 } from "./threadSurface";
 export { NO_SURFACE, staticThreads, threadSourceText } from "./threadSurface";
 export { transcriptWidthStyles } from "./transcriptWidth.stylex";
+export type { ComposerInset } from "./useComposerInset";
+export { useComposerInset } from "./useComposerInset";
 export { useHostClock } from "./useHostClock";
 export { useTurnDurations } from "./useTurnDurations";

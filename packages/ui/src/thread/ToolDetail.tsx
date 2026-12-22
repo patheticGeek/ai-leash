@@ -118,6 +118,12 @@ const ITEM_ICON: Record<
   cancelled: { icon: CircleSlash, color: "tertiary" },
 };
 
+// A checklist item's status, as its icon.
+export function PlanItemIcon({ status }: { status: PlanItemStatus }) {
+  const { icon, color } = ITEM_ICON[status];
+  return <Icon icon={icon} color={color} size="sm" />;
+}
+
 // A plan row's expanded detail: its checklist, one item per line with its
 // status as the icon, or the proposal's text.
 export function PlanDetail({ plan }: { plan: Plan }) {
@@ -129,13 +135,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: items have no id, and a list is replaced whole
           key={i}
           label={item.content}
-          startContent={
-            <Icon
-              icon={ITEM_ICON[item.status].icon}
-              color={ITEM_ICON[item.status].color}
-              size="sm"
-            />
-          }
+          startContent={<PlanItemIcon status={item.status} />}
         />
       ))}
     </List>

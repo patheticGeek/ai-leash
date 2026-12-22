@@ -1662,7 +1662,7 @@ shared `apps/desktop/src-tauri/src/file_context.rs` (size caps, `native_block` f
 native agent, `acp_blocks` for ACP), which any feature that attaches files
 to a prompt should use. The frontend side (`packages/core/src/text/mentions.ts`,
 `useMentionPicker`, `MentionMenu`) mirrors the slash-command menu, and
-both are built on `ComposerMenu` (`popovers/ComposerMenu.tsx`): the command
+both are built on `ComposerMenu` (`@ai-leash/ui`): the command
 palette's own parts (`CommandPaletteItem`, `CommandPaletteGroup`,
 `CommandPaletteEmpty`, `CommandPaletteFooter`) used standalone in the
 popover above the input, so their rows, highlight and footer match the

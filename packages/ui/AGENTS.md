@@ -34,13 +34,17 @@ src/primitives/   the hand-written pieces Astryx has no component for, each
                   MetaText, MeterBar, ProgressRing, ImageView, PdfView
                   (+ pdfjs), MediaBar (+ zoom), json-viewer, Logo,
                   ErrorBoundary, useCopyToClipboard, and the list
-                  primitives: RowList, TreeRows, useBoardGridFocus,
+                  primitives: RowList, TreeRows, ChipRows, useBoardGridFocus,
                   useRowList, RowFrame (+ rowActions). index.ts is the
                   barrel
 src/board/        a project's board: BoardView (toolbar, columns, swimlanes),
                   TaskCard, TaskMeta, taskColors, boardFit, boardDrag (drop
                   targets and the keyboard's drag); boardFixture.ts is the
                   stories' board
+src/composer/     the dock under a transcript ("Composer" below):
+                  ComposerView and its drawers, menus and pickers,
+                  checkout/ (CheckoutBar), the new-thread screen
+                  (NewThreadHero, StartsWithRow)
 src/panels/       the side panel's tabs (SubAgentsPanel, ActionsPanel,
                   FilesPanel, FileView, DiffPanel, HtmlPreviewPanel),
                   TabStrip, RunningTree, the review drawer, the ACP Events
@@ -56,7 +60,8 @@ src/host/         the UiHost context (decision 3 of the plan, "UiHost"
                   createStaticUiHost), UiHostProvider.tsx
 src/thread/       a thread's transcript and what sits around it ("Thread"
                   below): ThreadTranscript and its rows, ThreadBanners,
-                  the prompts, PlanView, QuoteSelection
+                  the prompts, PlanView, QuoteSelection, ThreadPanel (the
+                  layout around the composer)
 src/nav/          the nav panel: NavPanel (projects, threads, Done, the icon
                   rail) and its rows ThreadRow, ProjectRow, BoardRow,
                   ThreadHoverCard, ProjectHoverCard; tones.ts holds the rows' text colours;
@@ -100,6 +105,7 @@ import { WorkspaceShell, Pane, TopBand } from "@ai-leash/ui/shell";
 import { FilesPanel, TabStrip } from "@ai-leash/ui/panels";
 import { ThreadPalette } from "@ai-leash/ui/palette";
 import { SettingsDialog } from "@ai-leash/ui/settings";
+import { ComposerView, CheckoutBar } from "@ai-leash/ui/composer";
 import { aiLeashUiPlugins } from "@ai-leash/ui/vite";
 ```
 
@@ -222,6 +228,20 @@ A row's own button or link spreads `transcriptControl`, and an Astryx
 
 `useVirtualRows` uses `@tanstack/virtual-core`, the one `@tanstack` import
 allowed here: it positions DOM rows and fetches nothing.
+
+## Composer
+
+`ComposerView` is controlled: the text (`value`, `onChange`), what's
+attached and queued, and whether a turn runs (`isRunning`) are all props, so
+a script can drive it. It calls `onSend` for whatever is in the box; the app
+decides what that means. It holds only what's open and highlighted: the slash
+menu is its own (`commands`), the `@` menu's matches are the app's
+(`mentions`), and it handles both menus' keys. Parts left out (`attachments`,
+`queue`, `toolbar`…) aren't there.
+
+`ThreadPanel` (in `thread`) puts it under a `ThreadTranscript`;
+`useComposerInset` tells the transcript how much room to leave. `thread`
+never imports `composer`.
 
 ## UiHost
 

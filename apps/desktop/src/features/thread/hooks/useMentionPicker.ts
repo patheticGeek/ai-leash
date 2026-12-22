@@ -11,7 +11,7 @@ import {
   threadMentionText,
   threadSourceLabel,
 } from "@ai-leash/core/text";
-import type { MentionCandidate } from "@ai-leash/core/types";
+import type { ComposerMentions, MentionOption } from "@ai-leash/ui/composer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent,
@@ -23,11 +23,7 @@ import {
 import { qk } from "../../../data/keys";
 import { useMentionThreads } from "../../../data/threads";
 import { api } from "../../../lib/tauriApi";
-
-// One row of the `@` menu: a file or folder of the checkout, or a thread.
-export type MentionItem =
-  | { kind: "file"; candidate: MentionCandidate }
-  | { kind: "thread"; id: string; label: string; isSide: boolean };
+import { fileIcon } from "../../tabs/fileIcon";
 
 // What `@thread:` starts: a query for threads only.
 const THREAD_PREFIX = "thread:";
@@ -35,8 +31,8 @@ const THREAD_PREFIX = "thread:";
 // `mentions.rs`).
 const MAX_THREADS = 50;
 
-// The `@` file picker's state for `ThreadComposer` (#24), the counterpart to
-// `useSlashCommands`: typing `@` (at the start or after a space) opens it
+// The `@` file picker's data for `ThreadComposer` (#24), which `ComposerView`
+// shows as its `mentions`: typing `@` (at the start or after a space) opens it
 // over the files and folders of the thread's checkout (`search_mentions`,
 // fuzzy and `.gitignore`-aware), filtered by what follows the `@` up to the
 // caret. Picking writes `@path ` into the text — the message's token for it,
@@ -106,10 +102,15 @@ export function useMentionPicker(
     staleTime: 5_000,
   });
   const mentionable = useMentionThreads(threadId, open);
-  const files: MentionItem[] = searchFiles
-    ? (search.data ?? []).map((candidate) => ({ kind: "file", candidate }))
+  const files: MentionOption[] = searchFiles
+    ? (search.data ?? []).map(({ path, isDir }) => ({
+        kind: "file",
+        path,
+        isDir,
+        icon: isDir ? undefined : fileIcon(path),
+      }))
     : [];
-  const threads: MentionItem[] = open
+  const threads: MentionOption[] = open
     ? fuzzyFilter(
         isThreadsOnly ? debounced.slice(THREAD_PREFIX.length) : debounced,
         mentionable,
@@ -147,20 +148,16 @@ export function useMentionPicker(
     });
   }
 
-  function pathOf(c: MentionCandidate) {
-    return c.isDir ? `${c.path}/` : c.path;
-  }
-
   // Replaces the `@query` being typed with the picked file's or thread's
   // token.
-  function accept(item: MentionItem) {
+  function accept(option: MentionOption) {
     if (tokenStart < 0) return;
     let mention: string;
-    if (item.kind === "thread") {
-      rememberThreadMention(item.id);
-      mention = threadMentionText(item.id);
+    if (option.kind === "thread") {
+      rememberThreadMention(option.id);
+      mention = threadMentionText(option.id);
     } else {
-      const path = pathOf(item.candidate);
+      const path = option.isDir ? `${option.path}/` : option.path;
       rememberMention(path);
       mention = mentionToken(path);
     }
@@ -238,46 +235,23 @@ export function useMentionPicker(
     return true;
   }
 
-  // The menu's keys, then Backspace over a picked token — run first in the
-  // composer's keydown; true if the key was handled here.
+  // `ComposerView`'s `onInputKeyDown`: Backspace over a picked token. The
+  // menu's own keys are the view's.
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
-    const handled = (() => {
-      if (showPopover) {
-        if (e.key === "ArrowDown") {
-          setIndex((i) => Math.min(i + 1, matches.length - 1));
-          return true;
-        }
-        if (e.key === "ArrowUp") {
-          setIndex((i) => Math.max(i - 1, 0));
-          return true;
-        }
-        if (e.key === "Tab" || e.key === "Enter") {
-          const c = matches[activeIndex];
-          if (c) accept(c);
-          return true;
-        }
-        if (e.key === "Escape") {
-          setDismissed(tokenStart);
-          return true;
-        }
-      }
-      return e.key === "Backspace" && backspace();
-    })();
-    if (handled) e.preventDefault();
-    return handled;
+    if (e.key !== "Backspace" || !backspace()) return false;
+    e.preventDefault();
+    return true;
   }
 
-  return {
-    showPopover,
-    syncCaret,
-    onKeyDown,
-    insertThreadMention,
-    // `MentionMenu`'s props, but for its anchor.
-    menu: {
-      matches,
-      activeIndex,
-      onSelect: accept,
-      onActiveIndexChange: setIndex,
-    },
-  };
+  const menu: ComposerMentions | null = showPopover
+    ? {
+        matches,
+        activeIndex,
+        onSelect: accept,
+        onActiveIndexChange: setIndex,
+        onDismiss: () => setDismissed(tokenStart),
+      }
+    : null;
+
+  return { menu, syncCaret, onKeyDown, insertThreadMention };
 }

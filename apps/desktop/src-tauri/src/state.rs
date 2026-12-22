@@ -258,7 +258,7 @@ pub struct AppState {
     /// Each thread's permission level (`tools::permissions::PermissionLevel`;
     /// missing is Ask first), which `request_permission` checks before
     /// prompting. Set by the `set_permission_mode` command from the level
-    /// picker next to the model picker (`ThreadToolbar.tsx`), by a task thread's
+    /// picker next to the model picker (`ComposerToolbar.tsx`), by a task thread's
     /// start, and for a sub-agent by `spawn_sub_agent`, mapped from its
     /// parent's level.
     pub permission_levels: Mutex<HashMap<String, crate::tools::PermissionLevel>>,

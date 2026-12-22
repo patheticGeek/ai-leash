@@ -2,30 +2,12 @@ import {
   messagesToEntries,
   reconcileWithPersisted,
 } from "@ai-leash/core/transcript";
-import { useTurnDurations } from "@ai-leash/ui/thread";
-import { ChatSystemMessage } from "@astryxdesign/core/Chat";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
-import { VStack } from "@astryxdesign/core/VStack";
-import * as stylex from "@stylexjs/stylex";
+import { SubAgentPanel, useTurnDurations } from "@ai-leash/ui/thread";
 import { useEffect, useState } from "react";
 import { useSubAgents } from "../../data/subAgents";
 import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import ThreadTranscript from "./containers/ThreadTranscript";
-
-const styles = stylex.create({
-  fill: { height: "100%", minHeight: 0 },
-  // The status line stays put above the transcript, which scrolls under it.
-  header: { flexShrink: 0, paddingBlock: spacingVars["--spacing-2"] },
-  transcript: { flexGrow: 1, minHeight: 0 },
-});
-
-const STATUS = {
-  running: { variant: "accent", label: "Running" },
-  done: { variant: "success", label: "Finished" },
-  error: { variant: "error", label: "Failed" },
-} as const;
 
 // A sub-agent's own transcript: the very `ThreadTranscript` a top-level
 // thread's `ThreadView` renders, with the same props and density, so
@@ -102,26 +84,14 @@ export default function SubAgentThreadTab({
     running ? (task?.startedAt ?? null) : null,
     task?.endedAt ?? null,
   );
-  const dot = STATUS[task?.status ?? "done"];
   const model = task?.model
     ? `${task.model}${task.effort ? ` (${task.effort})` : ""}`
     : null;
   return (
-    <VStack xstyle={styles.fill}>
-      <VStack xstyle={styles.header}>
-        <ChatSystemMessage
-          icon={
-            <StatusDot
-              variant={dot.variant}
-              label={dot.label}
-              isPulsing={running}
-            />
-          }
-        >
-          {["Sub-agent", model, dot.label].filter(Boolean).join(" · ")}
-        </ChatSystemMessage>
-      </VStack>
-      <VStack xstyle={styles.transcript}>
+    <SubAgentPanel
+      status={task?.status ?? "done"}
+      model={model}
+      transcript={
         <ThreadTranscript
           cacheKey={subThreadId}
           entries={entries}
@@ -138,7 +108,7 @@ export default function SubAgentThreadTab({
           turnDurations={turnDurations}
           replyStartedAt={running ? (task?.startedAt ?? null) : null}
         />
-      </VStack>
-    </VStack>
+      }
+    />
   );
 }

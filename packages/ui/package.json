@@ -16,6 +16,10 @@
       "types": "./src/board/index.ts",
       "default": "./src/board/index.ts"
     },
+    "./composer": {
+      "types": "./src/composer/index.ts",
+      "default": "./src/composer/index.ts"
+    },
     "./host": {
       "types": "./src/host/index.ts",
       "default": "./src/host/index.ts"

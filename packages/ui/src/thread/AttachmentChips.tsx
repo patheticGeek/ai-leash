@@ -15,15 +15,25 @@ import {
   FileText,
   FileWarning,
   FolderOpen,
+  Maximize2,
+  X,
 } from "lucide-react";
 import {
   type MouseEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { type UiHost, useUiHost } from "../host";
+import {
+  ChipOption,
+  type ChipOptionProps,
+  type ChipRow,
+  ChipRows,
+  type RowAction,
+} from "../primitives";
 import { attachmentWarning } from "./attachmentWarning";
 
 const styles = stylex.create({
@@ -165,12 +175,26 @@ function ImageChip({
   attachment,
   onOpen,
   onRemove,
+  option,
 }: {
   attachment: Attachment;
   onOpen: () => void;
   onRemove?: () => void;
+  // Set when it's a row of the composer drawer's list (`ChipRows`).
+  option?: ChipOptionProps;
 }) {
   const image = useImage(attachment);
+  const thumbnail = (
+    <Thumbnail
+      src={image.status === "error" ? undefined : image.url}
+      isLoading={image.status === "loading"}
+      alt={attachment.name}
+      label={attachment.name}
+      onClick={onOpen}
+      onRemove={onRemove}
+      xstyle={styles.thumbnail}
+    />
+  );
   return (
     <Tooltip
       content={
@@ -185,15 +209,7 @@ function ImageChip({
       }
       delay={400}
     >
-      <Thumbnail
-        src={image.status === "error" ? undefined : image.url}
-        isLoading={image.status === "loading"}
-        alt={attachment.name}
-        label={attachment.name}
-        onClick={onOpen}
-        onRemove={onRemove}
-        xstyle={styles.thumbnail}
-      />
+      {option ? <ChipOption {...option}>{thumbnail}</ChipOption> : thumbnail}
     </Tooltip>
   );
 }
@@ -204,10 +220,12 @@ function FileChip({
   attachment,
   onOpen,
   onRemove,
+  option,
 }: {
   attachment: Attachment;
   onOpen?: (isReveal: boolean) => void;
   onRemove?: () => void;
+  option?: ChipOptionProps;
 }) {
   const warning = attachmentWarning(attachment);
   const icon = warning ? (
@@ -227,104 +245,112 @@ function FileChip({
     description: `Attached file ${attachment.name}`,
     onRemove,
   } as const;
-  if (!onOpen) {
-    return (
-      <Tooltip content={details(attachment)} delay={400}>
-        <Token {...token} />
-      </Tooltip>
-    );
-  }
-  return (
+  const inTooltip = (chip: ReactNode) => (
     <Tooltip content={details(attachment)} delay={400}>
-      <DropdownMenu
-        placement="above"
-        hasChevron={false}
-        menuWidth="max-content"
-        items={[
-          {
-            label: "Open",
-            icon: <ExternalLink size={14} />,
-            onClick: () => onOpen(false),
-          },
-          {
-            label: "Show in folder",
-            icon: <FolderOpen size={14} />,
-            onClick: () => onOpen(true),
-          },
-        ]}
-        // The menu would open on press and keep the release from light-
-        // dismissing it by making the trigger its `popovertarget` for the
-        // press. That only works on a <button>, and a Token's root is a
-        // <span> (its real button is invisible inside), so the release
-        // closed the menu it had just opened. Instead the chip opens it
-        // after its click has been fully handled (a task later), when no
-        // engine's light dismiss is still to run. A press on the chip of
-        // an open menu has already light-dismissed it, so that click
-        // doesn't reopen it.
-        renderTrigger={({
-          onClick,
-          onPointerDown: _pressOpen,
-          onClickCapture: _pressHold,
-          ...props
-        }) => (
-          <Token
-            {...props}
-            {...token}
-            onPointerDown={() => {
-              wasOpenAtPress.current = props["aria-expanded"];
-            }}
-            onClick={(e) => {
-              if (wasOpenAtPress.current) {
-                wasOpenAtPress.current = false;
-                return;
-              }
-              const click = e as MouseEvent<HTMLElement>;
-              window.setTimeout(() => onClick(click), 0);
-            }}
-          />
-        )}
-      />
+      {option ? <ChipOption {...option}>{chip}</ChipOption> : chip}
     </Tooltip>
+  );
+  if (!onOpen) return inTooltip(<Token {...token} />);
+  return inTooltip(
+    <DropdownMenu
+      placement="above"
+      hasChevron={false}
+      menuWidth="max-content"
+      items={[
+        {
+          label: "Open",
+          icon: <ExternalLink size={14} />,
+          onClick: () => onOpen(false),
+        },
+        {
+          label: "Show in folder",
+          icon: <FolderOpen size={14} />,
+          onClick: () => onOpen(true),
+        },
+      ]}
+      // The menu would open on press and keep the release from light-
+      // dismissing it by making the trigger its `popovertarget` for the
+      // press. That only works on a <button>, and a Token's root is a
+      // <span> (its real button is invisible inside), so the release
+      // closed the menu it had just opened. Instead the chip opens it
+      // after its click has been fully handled (a task later), when no
+      // engine's light dismiss is still to run. A press on the chip of
+      // an open menu has already light-dismissed it, so that click
+      // doesn't reopen it.
+      renderTrigger={({
+        onClick,
+        onPointerDown: _pressOpen,
+        onClickCapture: _pressHold,
+        ...props
+      }) => (
+        <Token
+          {...props}
+          {...token}
+          onPointerDown={() => {
+            wasOpenAtPress.current = props["aria-expanded"];
+          }}
+          onClick={(e) => {
+            if (wasOpenAtPress.current) {
+              wasOpenAtPress.current = false;
+              return;
+            }
+            const click = e as MouseEvent<HTMLElement>;
+            window.setTimeout(() => onClick(click), 0);
+          }}
+        />
+      )}
+    />,
   );
 }
 
 // The files attached to a message (#73) — in the composer before it's sent
 // (`onRemove` set: each chip has a remove button) and under the sent user
 // message. Images are thumbnails that open in a lightbox (a gallery of this
-// message's images); other files are tokens that open or reveal the file.
+// message's images); other files are tokens that open or reveal the file. In
+// the composer's drawer they're one list (`ChipRows`): Enter opens an image or
+// a file's menu, Delete removes.
 export default function AttachmentChips({
   attachments,
   onOpenFile,
   onRemove,
   isInDrawer = false,
+  onFocusLost,
+  children,
 }: {
   attachments: Attachment[];
   // Opens a file that isn't an image, or shows it in its folder
   // (`isReveal`); without it those chips have no menu.
   onOpenFile?: (id: string, isReveal: boolean) => void;
   onRemove?: (id: string) => void;
-  // In the composer's drawer, which lays its content out itself.
+  // In the composer's drawer.
   isInDrawer?: boolean;
+  // In the drawer: the last chip was removed with focus on it.
+  onFocusLost?: () => void;
+  // What follows the chips (a `PendingThumbnail`).
+  children?: ReactNode;
 }) {
   const imageAttachments = attachments.filter((a) => a.kind === "image");
   const [viewing, setViewing] = useState<number | null>(null);
-  const chips = attachments.map((a) =>
-    a.kind === "image" ? (
+  const chip = (a: Attachment, option?: ChipOptionProps) => {
+    const common = {
+      attachment: a,
+      onRemove: onRemove && (() => onRemove(a.id)),
+      option,
+    };
+    return a.kind === "image" ? (
       <ImageChip
         key={a.id}
-        attachment={a}
+        {...common}
         onOpen={() => setViewing(imageAttachments.indexOf(a))}
-        onRemove={onRemove && (() => onRemove(a.id))}
       />
     ) : (
       <FileChip
         key={a.id}
-        attachment={a}
+        {...common}
         onOpen={onOpenFile && ((isReveal) => onOpenFile(a.id, isReveal))}
-        onRemove={onRemove && (() => onRemove(a.id))}
       />
-    ),
-  );
+    );
+  };
   const lightbox = viewing !== null && (
     <ImageViewer
       images={imageAttachments}
@@ -333,19 +359,79 @@ export default function AttachmentChips({
       onClose={() => setViewing(null)}
     />
   );
-  if (isInDrawer) {
+  if (!isInDrawer) {
     return (
-      <>
-        {chips}
+      <HStack gap={1} wrap="wrap" xstyle={styles.row}>
+        {attachments.map((a) => chip(a))}
+        {children}
         {lightbox}
-      </>
+      </HStack>
     );
   }
+
+  const actionsOf = (a: Attachment): RowAction[] => {
+    const actions: RowAction[] = [];
+    if (a.kind === "image") {
+      actions.push({
+        id: "view",
+        label: "View",
+        icon: Maximize2,
+        onSelect: () => setViewing(imageAttachments.indexOf(a)),
+      });
+    } else if (onOpenFile) {
+      actions.push(
+        {
+          id: "open",
+          label: "Open",
+          icon: ExternalLink,
+          onSelect: () => onOpenFile(a.id, false),
+        },
+        {
+          id: "reveal",
+          label: "Show in folder",
+          icon: FolderOpen,
+          onSelect: () => onOpenFile(a.id, true),
+        },
+      );
+    }
+    if (onRemove) {
+      actions.push({
+        id: "remove",
+        label: "Remove",
+        icon: X,
+        shortcut: "Delete",
+        isSeparated: true,
+        onSelect: () => onRemove(a.id),
+      });
+    }
+    return actions;
+  };
+  const rows: ChipRow[] = attachments.map((a) => ({
+    id: a.id,
+    label: a.name,
+    actions: actionsOf(a),
+    onActivate:
+      a.kind === "image"
+        ? () => setViewing(imageAttachments.indexOf(a))
+        : undefined,
+    render: (option) => chip(a, option),
+  }));
   return (
-    <HStack gap={1} wrap="wrap" xstyle={styles.row}>
-      {chips}
+    <>
+      {rows.length > 0 ? (
+        <ChipRows
+          label="Attached files"
+          menuLabel="Attachment options"
+          rows={rows}
+          onFocusLost={onFocusLost}
+        >
+          {children}
+        </ChipRows>
+      ) : (
+        children
+      )}
       {lightbox}
-    </HStack>
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useToast } from "@astryxdesign/core/Toast";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback } from "react";
 import { requestThreadMention } from "@/lib/threadDrop";
 

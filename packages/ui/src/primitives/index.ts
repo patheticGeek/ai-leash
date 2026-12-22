@@ -1,12 +1,15 @@
 // `@ai-leash/ui/primitives`: the hand-written pieces Astryx has no component
 // for (each with a story next to it), the list primitives every list of rows
-// is built from (`RowList`, `TreeRows`, `useRowList`, `RowFrame`,
+// is built from (`RowList`, `TreeRows`, `ChipRows`, `useRowList`, `RowFrame`,
 // `useBoardGridFocus`: one tab stop, arrows inside), and the few helpers
 // behind them that the apps use too: code languages and syntax roles (the
 // editor), the clipboard hook.
 
+export { useToast } from "@astryxdesign/core/Toast";
 export type { ChartProps, ChartSeries } from "./Chart";
 export { default as Chart } from "./Chart";
+export type { ChipOptionProps, ChipRow, ChipRowsProps } from "./ChipRows";
+export { ChipOption, ChipRows } from "./ChipRows";
 export type { CodeBlockProps } from "./CodeBlock";
 export { CodeBlock } from "./CodeBlock";
 export { preloadCodeLanguages } from "./codeHighlight";
