@@ -133,8 +133,15 @@ impl Backend for NativeBackend {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let state = app.state::<AppState>();
+            state.background_results.push(thread_id, result);
             thread::await_idle(&state, thread_id).await;
-            thread::open_background_turn(app, thread_id, &result);
+            // Whichever was waiting first takes every result that came in
+            // meanwhile, so one turn reacts to them all.
+            let results = state.background_results.take(thread_id);
+            if results.is_empty() {
+                return;
+            }
+            thread::open_background_turn(app, thread_id, &results);
             // Nobody typed this turn — the model reacting to the result on
             // its own — so it's `autonomous`, and a failure has already been
             // shown on the thread's error event.

@@ -352,6 +352,32 @@ describe("a turn's saved time", () => {
     ]);
   });
 
+  it("keeps results that came in together in one turn", () => {
+    const result = (name: string) =>
+      [
+        { id: name, function: { name, arguments: "{}" } },
+      ] as PersistedMessage["toolCalls"];
+    const entries = messagesToEntries([
+      row("user", "hi", null),
+      row("assistant", "started", null),
+      row("turn_start", "", null),
+      row("assistant", "", null, result("sub_agent_result")),
+      row("tool", "reviewed", null),
+      row("assistant", "", null, result("terminal_exited")),
+      row("tool", "exited with code 1", null),
+      row("assistant", "both are in", null),
+    ]);
+    expect(entries.map((e) => e.kind)).toEqual([
+      "text",
+      "text",
+      "turn_start",
+      "tool",
+      "tool",
+      "text",
+    ]);
+    expect(entries[4]).toMatchObject({ result: "exited with code 1" });
+  });
+
   it("goes on the turn's last reply text when it has one", () => {
     const entries = messagesToEntries([
       row("user", "hi", null),

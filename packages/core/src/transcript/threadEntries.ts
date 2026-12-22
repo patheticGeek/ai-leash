@@ -482,12 +482,15 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
       // A background result opens the turn reacting to it, after a
       // `turn_start` (`thread::open_background_turn`); a thread saved before
       // those were written gets one here, so that turn still shows, folds
-      // and is timed apart from the one before.
+      // and is timed apart from the one before. Results that came in together
+      // share the turn the first one opened.
+      const last = entries[entries.length - 1];
       if (
         message.toolCalls?.some((call) =>
           BACKGROUND_RESULT_TOOLS.has(call.function.name),
         ) &&
-        entries[entries.length - 1]?.kind !== "turn_start"
+        last?.kind !== "turn_start" &&
+        !(last?.kind === "tool" && BACKGROUND_RESULT_TOOLS.has(last.name))
       ) {
         entries.push({ kind: "turn_start", time: message.createdAt * 1000 });
       }

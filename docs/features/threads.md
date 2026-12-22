@@ -889,8 +889,12 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   instead of folding into the new turn's work. On ACP the result goes on
   the connection's command queue (`AcpCommand::Background`) and its turn
   opens when the loop gets to it, after the turn running then and anything
-  queued before it, so two results that come in together each open their
-  own turn. A thread saved before these rows were written gets one when it
+  queued before it. It takes every other result waiting by then with it
+  (`Commands::take_background`; the native agent's wait in
+  `AppState::background_results`), so results that come in while the agent
+  works open one turn together: a line each in the transcript, one prompt
+  for the agent. A result that comes in while the thread is idle starts its
+  turn at once. A thread saved before these rows were written gets one when it
   loads (`messagesToEntries`), before each background result.
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.

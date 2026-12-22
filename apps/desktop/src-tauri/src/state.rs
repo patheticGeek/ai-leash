@@ -190,6 +190,7 @@ pub struct AppState {
     /// Which queued message is on its way, and which threads were
     /// stopped — see `thread::queue`.
     pub message_queue: crate::thread::queue::QueueGate,
+    pub background_results: crate::backend::PendingResults,
     /// Directories each thread's agent has touched via its tools (read_file,
     /// edit_file, write_file, list_dir, grep), used to scope AGENTS.md/skills
     /// discovery to subfolders the agent is actually working in.

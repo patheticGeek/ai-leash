@@ -325,6 +325,7 @@ pub(crate) mod tests {
             generating: Mutex::new(HashSet::new()),
             mailroom: Default::default(),
             message_queue: Default::default(),
+            background_results: Default::default(),
             touched_dirs: Mutex::new(HashMap::new()),
             context_usage: Mutex::new(HashMap::new()),
             thread_locks: Mutex::new(HashMap::new()),

@@ -157,21 +157,23 @@ pub(crate) fn save_turn_start(app: &AppHandle, thread_id: &str) {
     let _ = app.emit(&format!("thread://{thread_id}/turn_start"), ());
 }
 
-/// A background result (a sub-agent's, a background terminal's exit)
-/// starts the turn that reacts to it, for both backends: a `turn_start`,
-/// then the result. Call it only once the thread is idle and that turn is
+/// Background results (a sub-agent's, a background terminal's exit)
+/// start the turn that reacts to them, for both backends: a `turn_start`,
+/// then each result. Call it only once the thread is idle and that turn is
 /// about to run, so the marker can't land inside another turn.
-pub(crate) fn open_background_turn(app: &AppHandle, thread_id: &str, result: &BackgroundResult) {
+pub(crate) fn open_background_turn(app: &AppHandle, thread_id: &str, results: &[BackgroundResult]) {
     save_turn_start(app, thread_id);
     let state = app.state::<AppState>();
-    record_background_result(
-        app,
-        &state,
-        thread_id,
-        result.tool,
-        result.arguments.clone(),
-        &result.result,
-    );
+    for result in results {
+        record_background_result(
+            app,
+            &state,
+            thread_id,
+            result.tool,
+            result.arguments.clone(),
+            &result.result,
+        );
+    }
 }
 
 /// Persists and emits the `sub_agent_result` tool-call/tool-result pair a
