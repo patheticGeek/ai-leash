@@ -10,9 +10,10 @@ for the native agent and external (ACP) agents alike.
 | Event | Notification | On by default |
 |---|---|---|
 | A turn finishes and the agent waits for you | **Finished**, or **Ready for review** for a task thread whose task is in Review | Yes |
+| A built-in agent stops at its iteration limit and waits for Continue | **Stopped at the iteration limit** (under the switch for finished turns) | Yes |
 | The agent asks you a question | **Asked a question** | Yes |
 | A tool call needs your approval | **Needs permission:** and what it wants to do, such as **Needs permission: Run shell command** | Yes |
-| A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit** | No |
+| A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit** | Yes |
 
 The title is the thread's name: `Task 12: Fix the build` for a task thread,
 `<project> board` for a project thread, otherwise the thread's title.
@@ -82,7 +83,9 @@ not a thread is mounted in the UI:
   the prompt loop in `acp/process.rs` (ACP agents), after
   `board::messaging::on_turn_end`, which reports whether another turn started
   straight away. A failed ACP turn counts as a rate limit when
-  `acp::rate_limit` recorded one for it.
+  `acp::rate_limit` recorded one for it. A native turn that ran out of
+  iterations ends with `agent_loop::LoopError::at_iteration_limit`, which
+  counts as finished, not failed.
 - permission requests: `prompt` in `tools/permissions.rs`, which every
   permission prompt the user sees goes through: built-in tools, and an ACP
   agent's own `session/request_permission` (`acp/permissions.rs`). Calls

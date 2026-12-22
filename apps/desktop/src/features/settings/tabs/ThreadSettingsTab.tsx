@@ -187,7 +187,7 @@ const NOTIFICATION_TRIGGERS = [
     title: "When a turn finishes",
     icon: CircleCheck,
     description:
-      "The agent stopped and is waiting for you, or a task thread is ready for review.",
+      "The agent stopped and is waiting for you, a task thread is ready for review, or the agent stopped at its iteration limit.",
   },
   {
     key: "notifyOnAsk",

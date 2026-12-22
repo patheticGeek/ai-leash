@@ -180,7 +180,7 @@ impl Default for Preferences {
             notify_on_complete: true,
             notify_on_ask: true,
             notify_on_permission: true,
-            notify_on_error: false,
+            notify_on_error: true,
             notification_sound: false,
             notify_attention: true,
         }

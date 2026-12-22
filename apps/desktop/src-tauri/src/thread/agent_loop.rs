@@ -77,6 +77,7 @@ pub(super) async fn run_with_cancellation(
     // After the reply is saved, which the board's turn-ended update quotes.
     let continues = crate::board::messaging::on_turn_end(app, thread_id);
     let outcome = match &result {
+        Err(e) if e.at_iteration_limit => crate::notifications::TurnOutcome::IterationLimit,
         Err(_) => crate::notifications::TurnOutcome::Failed,
         Ok(()) if cancel_flag.load(std::sync::atomic::Ordering::SeqCst) => {
             crate::notifications::TurnOutcome::Cancelled
@@ -84,7 +85,32 @@ pub(super) async fn run_with_cancellation(
         Ok(()) => crate::notifications::TurnOutcome::Completed,
     };
     crate::notifications::on_turn_end(app, thread_id, outcome, continues);
-    result
+    result.map_err(|e| e.message)
+}
+
+/// Why `run_agent_loop` stopped without an answer. `message` has already
+/// gone to the thread as its error.
+#[derive(Debug)]
+pub(crate) struct LoopError {
+    pub message: String,
+    /// It ran out of iterations: nothing failed, it waits for the user's
+    /// Continue.
+    pub at_iteration_limit: bool,
+}
+
+impl From<String> for LoopError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            at_iteration_limit: false,
+        }
+    }
+}
+
+impl std::fmt::Display for LoopError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -95,7 +121,7 @@ pub(super) async fn run_agent_loop(
     scope_id: &str,
     native: &NativeBackend,
     cancel_flag: &Arc<AtomicBool>,
-) -> Result<(), String> {
+) -> Result<(), LoopError> {
     let model = native.model.as_str();
     let effort = native.effort.as_deref();
     // What the tools this loop runs see as the thread's backend —
@@ -184,12 +210,12 @@ pub(super) async fn run_agent_loop(
                 Err(BackendError::Transient(e)) => {
                     let msg = format!("The provider kept failing even after retrying ({e}). If the model produces malformed tool calls, simplify the request or switch to a model that handles tool calling more reliably.");
                     let _ = app.emit(&error_event, &msg);
-                    return Err(msg);
+                    return Err(msg.into());
                 }
                 Err(e) => {
                     let msg = e.message().to_string();
                     let _ = app.emit(&error_event, &msg);
-                    return Err(msg);
+                    return Err(msg.into());
                 }
             }
         };
@@ -304,7 +330,10 @@ pub(super) async fn run_agent_loop(
     let msg =
         format!("Stopped after {iteration_limit} agent iterations without finishing. Send Continue to keep going.");
     let _ = app.emit(&error_event, &msg);
-    Err(msg)
+    Err(LoopError {
+        message: msg,
+        at_iteration_limit: true,
+    })
 }
 
 /// Rebuilds the guidance (with its "This thread" section) and AGENTS.md/
