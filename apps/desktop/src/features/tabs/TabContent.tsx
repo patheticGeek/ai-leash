@@ -1,3 +1,4 @@
+import { HtmlPreviewContext, RunCommandContext } from "@ai-leash/ui/primitives";
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -10,8 +11,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { HtmlPreviewContext } from "@/ui/htmlPreviewContext";
-import { RunCommandContext } from "@/ui/markdownContexts";
 import { useThreads } from "../../data/threads";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import {

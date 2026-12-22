@@ -47,7 +47,8 @@ const styles = stylex.create({
     flexShrink: 0,
     color: colorVars["--color-text-disabled"],
   },
-  // Values in the code palette (`lib/codeTheme.ts`), as in code blocks.
+  // Values in the code palette (the desktop app's `lib/codeTheme.ts`), as
+  // in code blocks.
   key: { color: "var(--color-syntax-property)" },
   punctuation: { color: "var(--color-syntax-punctuation)" },
   count: {

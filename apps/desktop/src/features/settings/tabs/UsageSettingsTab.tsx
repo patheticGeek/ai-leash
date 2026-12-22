@@ -1,4 +1,5 @@
 import { formatAmount } from "@ai-leash/core/transcript";
+import { Chart } from "@ai-leash/ui/primitives";
 import { Card } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -39,7 +40,6 @@ import {
   summarizeSpend,
 } from "@/features/usage/spend";
 import { useAgentName } from "@/features/usage/useAgentName";
-import Chart from "@/ui/Chart";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 
 const styles = stylex.create({

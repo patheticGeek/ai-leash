@@ -15,7 +15,7 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import type { ReactNode } from "react";
-import { MAX_ZOOM, MIN_ZOOM, stepZoom, type Zoom } from "../lib/zoom";
+import { MAX_ZOOM, MIN_ZOOM, stepZoom, type Zoom } from "./zoom";
 
 const styles = stylex.create({
   // Floats over the content's bottom-right corner, clear of its scrollbar,

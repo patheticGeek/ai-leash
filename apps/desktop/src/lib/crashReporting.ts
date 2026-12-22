@@ -1,3 +1,4 @@
+import type { ErrorInfo } from "react";
 import { api } from "./tauriApi";
 
 // Best-effort, fire-and-forget — a crash handler that can itself throw (or
@@ -23,8 +24,12 @@ export function installCrashReporting() {
   });
 }
 
-// Called from `ErrorBoundary`'s `componentDidCatch` — a render-time crash
-// React itself caught, as opposed to the two cases above.
-export function reportReactError(message: string, stack?: string) {
-  report("react_error_boundary", message, stack);
+// `ErrorBoundary`'s `onError` (`main.tsx`): a render-time crash React itself
+// caught, as opposed to the two cases above.
+export function reportReactError(error: Error, info: ErrorInfo) {
+  report(
+    "react_error_boundary",
+    error.message,
+    error.stack ?? info.componentStack ?? undefined,
+  );
 }

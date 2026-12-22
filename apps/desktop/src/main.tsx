@@ -1,5 +1,6 @@
 // First: declares the cascade-layer order every other stylesheet lands in.
 import "./index.css";
+import { ErrorBoundary, preloadCodeLanguages } from "@ai-leash/ui/primitives";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -10,11 +11,9 @@ import App from "./app/App";
 import { defaultThemeSlug, themeModes, themes } from "./astryx-themes";
 import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
-import { preloadCodeLanguages } from "./lib/codeHighlight";
-import { installCrashReporting } from "./lib/crashReporting";
+import { installCrashReporting, reportReactError } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
-import ErrorBoundary from "./ui/ErrorBoundary";
 
 installCrashReporting();
 
@@ -24,7 +23,7 @@ installCrashReporting();
 await Promise.all([bootPreferences(), bootBackends()]);
 installFontPreferences();
 // Thread's common code languages, so its first code blocks are highlighted
-// (`lib/codeHighlight.ts`).
+// (@ai-leash/ui's `codeHighlight.ts`).
 preloadCodeLanguages();
 
 // StrictMode is opt-in (`VITE_STRICT_MODE=1 pnpm tauri dev`): its double
@@ -36,7 +35,7 @@ const Strict =
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <Strict>
-    <ErrorBoundary>
+    <ErrorBoundary onError={reportReactError}>
       {/* Renders a `display: contents` wrapper, so layout is untouched. */}
       <Theme
         theme={themes[defaultThemeSlug]}

@@ -1,7 +1,7 @@
 # packages/core
 
 `@ai-leash/core`: the types and pure logic every app shares. Today that is
-the desktop app (`apps/desktop`); next come `@ai-leash/ui`, the web demo
+the desktop app (`apps/desktop`) and `@ai-leash/ui`; next come the web demo
 (`apps/demo`) and a Tauri v2 mobile app (see `docs/plans/ui-package.md`).
 The repo root's `AGENTS.md` has the repo-wide context. Paths here are
 relative to `packages/core/`.
@@ -18,8 +18,8 @@ apps/desktop, apps/demo, apps/mobile   data, Tauri, stores
 
 Code belongs here when it is plain data in, plain data out: the shape of a
 thread, task or event, and functions that parse, reduce, group or format
-them. Anything that renders, listens, stores or calls the backend stays in
-the app (or, once it exists, in `@ai-leash/ui`).
+them. Anything that renders goes in `@ai-leash/ui` (`packages/ui`);
+anything that listens, stores or calls the backend stays in the app.
 
 ## Layout
 
@@ -85,7 +85,7 @@ Check it with Node directly: `node -e 'import("./src/text/index.ts").then((m) =>
 | Rule | Enforced by |
 |---|---|
 | No DOM and no Node APIs (`window`, `document`, `localStorage`, `console`, `process`, `fs`…) | `tsconfig.json`: `lib: ["ES2024"]`, `types: []`. They don't type-check here at all. |
-| No React, Astryx, StyleX, Tauri, zustand, React Query, `node:*`, and no `@ai-leash/desktop` or `@ai-leash/ui` | Biome `noRestrictedImports` (the `packages/core/**` override in the root `biome.json`), and pnpm's strict `node_modules`: a package not in this `package.json` doesn't resolve |
+| No React, Astryx, StyleX, Tauri, zustand, React Query, `node:*`, and no `@ai-leash/desktop` or `@ai-leash/ui` | Biome `noRestrictedImports` (the `packages/core/**` override in the root `biome.jsonc`), and pnpm's strict `node_modules`: a package not in this `package.json` doesn't resolve |
 | Only declared runtime dependencies | `package.json` `dependencies` is just `fzf` (for `fuzzyMatch`); add one only if it is itself pure |
 | Consumers use the public entries | the `exports` map |
 | Runs under Node type stripping | `erasableSyntaxOnly`, `verbatimModuleSyntax`, `.ts` relative imports (Biome `useImportExtensions`) |

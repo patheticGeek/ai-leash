@@ -3,17 +3,12 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Theme } from "@astryxdesign/core/theme";
 import type { Preview } from "@storybook/react-vite";
 import { themes } from "storybook/theming";
-import {
-  themes as astryxThemes,
-  defaultThemeSlug,
-  themeModes,
-} from "../src/astryx-themes";
-import "../src/index.css";
+import { themes as astryxThemes, defaultThemeSlug } from "../src/astryx-themes";
 import "./storybook.css";
 
-// ai-leash is dark-only (see `color-scheme: dark` in index.css), so stories
-// render in the app's own Astryx theme, the way `main.tsx` mounts it, instead
-// of following Storybook's light/dark toggle.
+// ai-leash is dark-only (see `color-scheme: dark` in storybook.css), so
+// stories render in the app's own Astryx theme, the way the desktop app's
+// `main.tsx` mounts it, instead of following Storybook's light/dark toggle.
 const preview: Preview = {
   tags: ["autodocs"],
   parameters: {
@@ -38,10 +33,7 @@ const preview: Preview = {
   },
   decorators: [
     (Story) => (
-      <Theme
-        theme={astryxThemes[defaultThemeSlug]}
-        mode={themeModes[defaultThemeSlug] ?? "dark"}
-      >
+      <Theme theme={astryxThemes[defaultThemeSlug]} mode="dark">
         <LayerProvider>
           <VStack padding={6}>
             <Story />

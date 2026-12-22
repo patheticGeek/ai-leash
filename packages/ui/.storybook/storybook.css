@@ -1,0 +1,63 @@
+/* The page-level CSS the stories need, as the desktop app's
+   `apps/desktop/src/index.css` sets it up there (ui ships no stylesheet of
+   its own: each app owns its page). Keep the shared parts in step with it:
+   the layer order, Astryx's CSS, the fonts and the font bridge, and the diff
+   `CodeBlock` rule. Left out: index.css's body lock (no scroll, no text
+   selection), which the canvas and docs pages don't want. */
+
+/* Astryx's cascade-layer order, pinned before any other CSS can introduce a
+   layer of its own. Our StyleX output is unlayered, so it sits above all
+   three (see `classNamePrefix` in `src/vite.ts`). */
+@layer reset, astryx-base, astryx-theme;
+
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* The font-preference bridge's defaults (the app overwrites them at runtime
+   from Settings > Preferences > Fonts). `--al-code-size` is read by the code
+   surfaces (Markdown code, the JSON viewer). */
+:root {
+  --al-font-sans:
+    "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  --al-font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", "SFMono-Regular", "SF Mono",
+    Consolas, "Liberation Mono", Menlo, monospace;
+  --al-font-size-base: 14px;
+  --al-code-size: 12px;
+
+  color-scheme: dark;
+}
+
+[data-astryx-theme] {
+  --font-family-body: var(--al-font-sans);
+  --font-family-heading: var(--al-font-sans);
+  --font-family-code: var(--al-font-mono);
+  --font-size-base: var(--al-font-size-base);
+}
+
+/* Storybook paints its own backdrop over body — use the dark scheme's
+   system colours instead, like the app's body. */
+html,
+body,
+.sb-show-main,
+.sb-main-centered,
+.sb-main-padded,
+.sb-main-fullscreen {
+  background-color: Canvas;
+}
+
+body {
+  color: CanvasText;
+  font-family: var(--al-font-sans);
+}
+
+/* Diff code blocks (Astryx `CodeBlock` with `isDiff`): start a hunk's `@@`
+   line in the +/- column, not the code column (see index.css for why). */
+[data-diff="header"] > [data-diff-marker] {
+  display: none;
+}
+[data-diff="header"] > [data-diff-marker] + * {
+  grid-column: 1 / -1;
+}

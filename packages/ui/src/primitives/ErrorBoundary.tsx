@@ -10,8 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { RotateCcw } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { defaultThemeSlug, themeModes, themes } from "../astryx-themes";
-import { reportReactError } from "../lib/crashReporting";
+import { defaultThemeSlug, themes } from "../astryx-themes";
 
 const styles = stylex.create({
   screen: {
@@ -35,6 +34,9 @@ const styles = stylex.create({
 
 interface Props {
   children: ReactNode;
+  /** Called once per caught crash, to log it (the desktop app sends it to
+   * its crash log). */
+  onError?: (error: Error, info: ErrorInfo) => void;
 }
 
 interface State {
@@ -43,9 +45,10 @@ interface State {
 
 // A render-time crash anywhere in the tree would otherwise just white-screen
 // the whole app with nothing on screen to explain why. This catches it,
-// reports it to the same backend crash log a panic writes to (see
-// `crashReporting.ts`/`crashlog.rs`), and shows a fallback with a way to get
-// back to a working state instead of a blank window.
+// hands it to `onError` (the desktop app reports it to the same backend
+// crash log a panic writes to, see its `crashReporting.ts`/`crashlog.rs`),
+// and shows a fallback with a way to get back to a working state instead of
+// a blank window.
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 
@@ -54,21 +57,16 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    reportReactError(
-      error.message,
-      error.stack ?? info.componentStack ?? undefined,
-    );
+    this.props.onError?.(error, info);
   }
 
   render() {
     if (this.state.error) {
-      // Its own `Theme`: in `main.tsx` this boundary sits outside the app's,
-      // so a crash anywhere still gets the leash theme.
+      // Its own `Theme`: in the app's `main.tsx` this boundary sits outside
+      // the app's, so a crash anywhere still gets the leash theme (dark-only,
+      // like the app).
       return (
-        <Theme
-          theme={themes[defaultThemeSlug]}
-          mode={themeModes[defaultThemeSlug] ?? "dark"}
-        >
+        <Theme theme={themes[defaultThemeSlug]} mode="dark">
           <VStack
             gap={3}
             hAlign="center"

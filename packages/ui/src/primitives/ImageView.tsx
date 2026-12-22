@@ -12,14 +12,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { MediaBar, ZoomControls } from "./MediaBar";
 import {
   clampZoom,
   fitScale,
   wheelZoomFactor,
   type Zoom,
   zoomForKey,
-} from "../lib/zoom";
-import { MediaBar, ZoomControls } from "./MediaBar";
+} from "./zoom";
 
 const styles = stylex.create({
   host: {

@@ -1,3 +1,4 @@
+import { JsonViewer } from "@ai-leash/ui/primitives";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -12,7 +13,6 @@ import { Activity, MoveDiagonal2, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useThreads } from "@/data/threads";
 import { PanelEmptyState } from "@/features/side-panel/tabs/PanelListState";
-import { JsonViewer } from "@/ui/json-viewer";
 import {
   type AcpDebugEvent,
   debugEventsSnapshot,

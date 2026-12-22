@@ -1,0 +1,47 @@
+// `@ai-leash/ui/primitives`: the hand-written pieces Astryx has no component
+// for (each with a story next to it), and the few helpers behind them that
+// the apps use too: code languages and syntax roles (the editor), the
+// clipboard hook.
+
+export type { ChartProps, ChartSeries } from "./Chart";
+export { default as Chart } from "./Chart";
+export type { CodeBlockProps } from "./CodeBlock";
+export { CodeBlock } from "./CodeBlock";
+export { preloadCodeLanguages } from "./codeHighlight";
+export {
+  isMarkdownFile,
+  languageForFile,
+  markdownWithFences,
+} from "./codeLanguages";
+export { default as ErrorBoundary } from "./ErrorBoundary";
+export type { HtmlPreviewFrameProps } from "./HtmlPreview";
+export { HtmlPreviewFrame } from "./HtmlPreview";
+export type { HtmlPreviewActions } from "./htmlPreviewContext";
+export { HtmlPreviewContext } from "./htmlPreviewContext";
+export { default as ImageView } from "./ImageView";
+export { JsonViewer } from "./json-viewer";
+export { default as Logo } from "./Logo";
+export { default as Markdown } from "./Markdown";
+export { MediaBar, ZoomControls } from "./MediaBar";
+export type { MetaTextProps } from "./MetaText";
+export { default as MetaText } from "./MetaText";
+export type { MeterBarProps, MeterBarVariant } from "./MeterBar";
+export { default as MeterBar } from "./MeterBar";
+export {
+  LinkBaseContext,
+  LinkOpenerContext,
+  MentionBadgeContext,
+  RunCommandContext,
+  ThreadMentionBadgeContext,
+  ThreadMentionTokenContext,
+} from "./markdownContexts";
+export { default as PdfView } from "./PdfView";
+export type { ProgressRingProps, ProgressRingVariant } from "./ProgressRing";
+export { default as ProgressRing } from "./ProgressRing";
+export type { SyntaxRole } from "./syntaxRoles";
+export { SYNTAX_ROLES } from "./syntaxRoles";
+export type { UiBlockProps } from "./UiBlock";
+export { default as UiBlock } from "./UiBlock";
+export { UiSendContext } from "./uiBlockContext";
+export { useCopyToClipboard } from "./useCopyToClipboard";
+export type { Zoom } from "./zoom";

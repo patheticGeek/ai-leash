@@ -1,4 +1,5 @@
 import type { PermissionRequestPayload } from "@ai-leash/core/types";
+import { CodeBlock } from "@ai-leash/ui/primitives";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -15,7 +16,6 @@ import {
   planRequestFor,
   useAppStore,
 } from "../../../../store";
-import { CodeBlock } from "../../../../ui/CodeBlock";
 import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
 import PromptCard, { ButtonKbd } from "./PromptCard";
 

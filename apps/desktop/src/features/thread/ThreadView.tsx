@@ -4,6 +4,7 @@ import {
   pickedThreadsIn,
 } from "@ai-leash/core/text";
 import type { Attachment } from "@ai-leash/core/types";
+import { UiSendContext } from "@ai-leash/ui/primitives";
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -20,7 +21,6 @@ import { useGenerating } from "../../lib/generatingQuery";
 import { api } from "../../lib/tauriApi";
 import { getThreadsRoot } from "../../lib/threadsRoot";
 import { useAppStore } from "../../store";
-import { UiSendContext } from "../../ui/uiBlockContext";
 import ThreadComposer from "./components/composer/ThreadComposer";
 import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";

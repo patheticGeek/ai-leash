@@ -2,6 +2,7 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
+import { expect } from "storybook/test";
 import MetaText from "./MetaText";
 
 const styles = stylex.create({
@@ -18,7 +19,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("1h 24m")).toBeVisible();
+  },
+};
 
 // In a narrow row beside a long title: the title truncates, the time stays
 // on one line.

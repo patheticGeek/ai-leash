@@ -1,3 +1,4 @@
+import { LinkOpenerContext } from "@ai-leash/ui/primitives";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Stack";
 import { useToast } from "@astryxdesign/core/Toast";
@@ -6,7 +7,6 @@ import { routeLink } from "../../lib/markdownLinks";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";
-import { LinkOpenerContext } from "../../ui/markdownContexts";
 
 function nameOf(path: string): string {
   return path.split("/").pop() || path;

@@ -1,3 +1,4 @@
+import { Markdown } from "@ai-leash/ui/primitives";
 import { ChatMessageBubble } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useClickableContainer } from "@astryxdesign/core/hooks";
@@ -11,7 +12,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import Markdown from "../../../../ui/Markdown";
 import { rowIcon, turnInset } from "./turnInset";
 
 const styles = stylex.create({

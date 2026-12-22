@@ -1,3 +1,4 @@
+import { SYNTAX_ROLES } from "@ai-leash/ui/primitives";
 import {
   HighlightStyle,
   syntaxHighlighting,
@@ -12,13 +13,13 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { SYNTAX_ROLES } from "./syntaxRoles";
 
-// The app's one code palette is the Astryx theme's `--color-syntax-*`
-// tokens: Astryx `CodeBlock` (thread code blocks, tool calls) paints with them,
-// the terminal resolves them for its ANSI colours (`terminalTheme.ts`), and
-// the editor colours CodeMirror's highlight tags with them through the one
-// tag-to-role map in `syntaxRoles.ts`, which code blocks use too. Change the colours in the theme (`astryx experimental theme editor`),
+// The app's one code palette is the Astryx theme's `--color-syntax-*` tokens:
+// Astryx `CodeBlock` (thread code blocks, tool calls) paints with them, the
+// terminal resolves them for its ANSI colours (`terminalTheme.ts`), and the
+// editor colours CodeMirror's highlight tags with them through the one
+// tag-to-role map in @ai-leash/ui's `syntaxRoles.ts`, which code blocks use
+// too. Change the colours in the theme (`astryx experimental theme editor`),
 // never here.
 const syntax = (name: string) => `var(--color-syntax-${name})`;
 const PRIMARY = "var(--color-text-primary)";

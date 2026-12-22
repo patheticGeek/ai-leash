@@ -43,12 +43,13 @@ import Chart from "./Chart";
 import { CodeBlock } from "./CodeBlock";
 import { UiSendContext } from "./uiBlockContext";
 
-// Renders a ```ui block from an agent's reply (the spec is `lib/uiSpec.ts`)
-// with Astryx components, in place of the fenced code `Markdown` would
-// otherwise show. While the block is still streaming it's a placeholder; an
-// invalid block (bad JSON, unknown node, wrong field type) or one that
-// throws while rendering falls back to its raw source with the error above
-// it. Hand-written, as Astryx has no "render this JSON tree" component.
+// Renders a ```ui block from an agent's reply (the spec is
+// `@ai-leash/core/text`'s `uiSpec.ts`) with Astryx components, in place of the
+// fenced code `Markdown` would otherwise show. While the block is still
+// streaming it's a placeholder; an invalid block (bad JSON, unknown node, wrong
+// field type) or one that throws while rendering falls back to its raw source
+// with the error above it. Hand-written, as Astryx has no "render this JSON
+// tree" component.
 
 const styles = stylex.create({
   block: { marginBlock: spacingVars["--spacing-2"], minWidth: 0 },

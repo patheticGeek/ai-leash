@@ -1,8 +1,12 @@
+/* The app's page CSS. @ai-leash/ui's Storybook needs the same page, so
+   `packages/ui/.storybook/storybook.css` repeats the layer order, the
+   imports, the font bridge and the diff rule: change both together. */
+
 /* Astryx's cascade-layer order. Every Astryx stylesheet registers it too;
    naming it here first, in the first stylesheet the page loads (`main.tsx`
    imports this before anything else), pins it before any other CSS can
    introduce a layer of its own. Our StyleX output is unlayered, so it sits
-   above all three — see `classNamePrefix` in `vite.config.ts`. */
+   above all three — see `classNamePrefix` in @ai-leash/ui's `src/vite.ts`. */
 @layer reset, astryx-base, astryx-theme;
 
 @import "@astryxdesign/core/reset.css";

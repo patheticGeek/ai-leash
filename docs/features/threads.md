@@ -382,7 +382,7 @@ The routing is one function, `routeLink` in `lib/markdownLinks.ts`
 (external, file, preview or outside), called by `MarkdownLinkProvider`
 (`features/links/`, at the app root) through `LinkOpenerContext`; a
 Markdown file's Preview sets the base folder with `LinkBaseContext`
-(`ui/markdownContexts.ts`). `Markdown` keeps `file://` URLs, which
+(`packages/ui/src/primitives/markdownContexts.ts`). `Markdown` keeps `file://` URLs, which
 react-markdown's default URL filter would blank.
 
 ## Choose who answers
@@ -1454,9 +1454,9 @@ in sync, and a test checks the guide covers every node type.
 
 Rich blocks render anywhere the app shows an agent's Markdown, including
 sub-agent results and task descriptions; the choice buttons only work in a
-thread transcript. The renderer is `apps/desktop/src/ui/UiBlock.tsx` (Astryx components
-throughout) with a small SVG chart in `apps/desktop/src/ui/Chart.tsx`, since Astryx has no
-chart component; both have Storybook stories.
+thread transcript. The renderer is `packages/ui/src/primitives/UiBlock.tsx` (Astryx components
+throughout) with a small SVG chart in `packages/ui/src/primitives/Chart.tsx`, since Astryx
+has no chart component; both have Storybook stories.
 
 ## Send, stop, and queue messages
 
@@ -1799,7 +1799,7 @@ token whose handle is a whole id or the start of one (six characters at least,
 like `messaging::looks_like_handle`; any case), checked before a file's
 `:12` lines so an all-digit handle isn't taken for one. `Markdown` turns
 those into `threadmention` elements, drawn through `ThreadMentionBadgeContext`
-(`ui/markdownContexts.ts`) by `ThreadMentionChip`
+(`packages/ui/src/primitives/markdownContexts.ts`) by `ThreadMentionChip`
 (`features/thread/components/messages/ThreadMentionChip.tsx`). The chip names the
 thread with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
 pure `threadSourceLabel`/`projectName` in `packages/core/src/text/threadSource.ts`), the same hook

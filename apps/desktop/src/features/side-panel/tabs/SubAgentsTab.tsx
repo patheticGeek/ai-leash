@@ -4,6 +4,7 @@ import {
   formatTime,
 } from "@ai-leash/core/text";
 import { spendFigures } from "@ai-leash/core/transcript";
+import { MetaText } from "@ai-leash/ui/primitives";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
@@ -17,7 +18,6 @@ import { Bot, ExternalLink, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type SubAgentJob, useSubAgentsQuery } from "@/data/subAgents";
 import { useOwnerUsage } from "@/data/usage";
-import MetaText from "@/ui/MetaText";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 import {

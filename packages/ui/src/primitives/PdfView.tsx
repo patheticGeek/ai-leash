@@ -15,9 +15,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { clampZoom, wheelZoomFactor, type Zoom, zoomForKey } from "../lib/zoom";
 import { MediaBar, ZoomControls } from "./MediaBar";
 import { openPdf, type PdfDocument } from "./pdfjs";
+import { clampZoom, wheelZoomFactor, type Zoom, zoomForKey } from "./zoom";
 
 const styles = stylex.create({
   host: {

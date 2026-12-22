@@ -33,7 +33,6 @@ import ReactMarkdown, {
 } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { useCopyToClipboard } from "@/lib/useCopyToClipboard";
 import { CodeBlock as HighlightedCode } from "./CodeBlock";
 import {
   MarkdownSourceContext,
@@ -49,6 +48,7 @@ import {
   ThreadMentionTokenContext,
 } from "./markdownContexts";
 import UiBlock from "./UiBlock";
+import { useCopyToClipboard } from "./useCopyToClipboard";
 
 // Flattens a rendered node back to the source text it came from.
 function nodeText(node: ReactNode): string {
@@ -97,7 +97,7 @@ const styles = stylex.create({
   },
   // The code palette's own background (`--color-syntax-background`, from
   // the theme), the one the editor and terminal use too — see
-  // `lib/codeTheme.ts`.
+  // the desktop app's `lib/codeTheme.ts`.
   codeBlock: {
     marginBlock: 0,
     marginBlockEnd: blockGap,
@@ -318,9 +318,9 @@ function UiFence({
   );
 }
 
-// A link: a local file opens in the app (`LinkOpenerContext`, which routes
-// it with `lib/markdownLinks.ts`), anything else in a new window — the system
-// browser — as before.
+// A link: a local file opens in the app (`LinkOpenerContext`, which the
+// desktop app routes with its `lib/markdownLinks.ts`), anything else in a
+// new window — the system browser — as before.
 function Link({ href, children, ...props }: ComponentProps<"a">) {
   const open = useContext(LinkOpenerContext);
   const base = useContext(LinkBaseContext);
@@ -573,8 +573,9 @@ const tokenComponents = {
 } as Components;
 
 // A fenced ```ui block is rendered as rich UI (`UiBlock`, spec in
-// `lib/uiSpec.ts`). `isStreaming` says the text is still growing, so an
-// unclosed ```ui block shows a placeholder instead of its partial JSON.
+// `@ai-leash/core/text`'s `uiSpec.ts`). `isStreaming` says the text is still
+// growing, so an unclosed ```ui block shows a placeholder instead of its
+// partial JSON.
 // `mentions`: a sent user message's attached paths, drawn inline as
 // badges (via `MentionBadgeContext`) where the text tags them.
 // `threads`: the threads it mentions (`@thread:<handle>`), likewise drawn inline

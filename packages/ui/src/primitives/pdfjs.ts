@@ -25,17 +25,20 @@ export function loadPdfJs(): Promise<PdfJsModule> {
 // fonts), the 14 standard fonts, and its wasm decoders (JPEG 2000 images,
 // ICC colour). Bundled as hashed assets and fetched only when a PDF asks,
 // through `BundledDataFactory` — pdf.js would otherwise want a directory
-// URL, which a hashed build doesn't have.
+// URL, which a hashed build doesn't have. The globs are relative to this
+// file (this package's own `node_modules/pdfjs-dist`), so they find the same
+// files whichever app compiles it.
+const PDFJS_DIR = "../../node_modules/pdfjs-dist";
 const ASSETS: Record<string, () => Promise<unknown>> = {
-  ...import.meta.glob("/node_modules/pdfjs-dist/cmaps/*", {
+  ...import.meta.glob("../../node_modules/pdfjs-dist/cmaps/*", {
     query: "?url",
     import: "default",
   }),
-  ...import.meta.glob("/node_modules/pdfjs-dist/standard_fonts/*", {
+  ...import.meta.glob("../../node_modules/pdfjs-dist/standard_fonts/*", {
     query: "?url",
     import: "default",
   }),
-  ...import.meta.glob("/node_modules/pdfjs-dist/wasm/*", {
+  ...import.meta.glob("../../node_modules/pdfjs-dist/wasm/*", {
     query: "?url",
     import: "default",
   }),
@@ -56,8 +59,7 @@ export class BundledDataFactory {
     kind: string;
     filename: string;
   }): Promise<Uint8Array> {
-    const load =
-      ASSETS[`/node_modules/pdfjs-dist/${ASSET_DIRS[kind]}/${filename}`];
+    const load = ASSETS[`${PDFJS_DIR}/${ASSET_DIRS[kind]}/${filename}`];
     if (!load) throw new Error(`No bundled pdf.js file ${kind} ${filename}`);
     const url = (await load()) as string;
     const response = await fetch(url);

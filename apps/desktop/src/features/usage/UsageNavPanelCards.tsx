@@ -1,3 +1,4 @@
+import { MeterBar } from "@ai-leash/ui/primitives";
 import { Card } from "@astryxdesign/core/Card";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -8,7 +9,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { usePreference } from "@/data/preferences";
 import { useQuotaSnapshots } from "@/data/usage";
-import MeterBar from "@/ui/MeterBar";
 import QuotaDetails from "./QuotaDetails";
 import {
   meterPercent,

@@ -71,7 +71,7 @@ Ordered: when two conflict, the earlier one wins.
 - **Rows that mix long and short text** (a title, name, path or branch
   beside a time, count, figure, tag or button) never break the short part.
   - Short metadata — a duration ("1h 24m"), time, "2 of 5", "12 files", a
-    figure — is `MetaText` (`ui/MetaText.tsx`): one line at its own width,
+    figure — is `MetaText` (`packages/ui/src/primitives/MetaText.tsx`): one line at its own width,
     never wrapping at its space or shrinking. A plain `Text` in a flex row
     shrinks along with a long neighbour and then wraps ("1h" over "24m").
   - Buttons, tags and tokens that must stay whole sit in a static
@@ -134,10 +134,11 @@ Ordered: when two conflict, the earlier one wins.
 - Code has one palette, the theme's `--color-syntax-*` tokens (set in the
   theme editor, dark mode: raised `#161617` background, dimmed comments and
   punctuation). Every code surface reads it: thread code blocks and tool
-  calls (Astryx `CodeBlock`, always through `ui/CodeBlock`, which
-  highlights with the editor's own parsers, `lib/codeHighlight.ts`), the
+  calls (Astryx `CodeBlock`, always through `@ai-leash/ui/primitives`'
+  `CodeBlock`, which highlights with the editor's own parsers,
+  `codeHighlight.ts` there), the
   file editor (CodeMirror, through `lib/codeTheme.ts`; both take their
-  tag-to-colour roles from `lib/syntaxRoles.ts`), the terminal's background, text and 16 ANSI colours
+  tag-to-colour roles from ui's `syntaxRoles.ts`), the terminal's background, text and 16 ANSI colours
   (`lib/terminalTheme.ts`) and the JSON viewer. Don't add a stock editor
   theme (One Dark etc.) or hard-code token colours; change the palette in
   the theme and every surface follows. Diffs are Astryx `CodeBlock` with
@@ -147,7 +148,7 @@ Ordered: when two conflict, the earlier one wins.
   prop for it). Markdown source in the editor shows
   hierarchy the same way the app does: prose in `secondary`, headings and
   bold in `primary` (headings stepped by size, weight 500), marks dimmed.
-  Rendered Markdown (`ui/Markdown.tsx`, thread and file Preview) does the
+  Rendered Markdown (`packages/ui/src/primitives/Markdown.tsx`, thread and file Preview) does the
   same: headings `primary`, 1.5/1.3/1.15em, weight 500, more space above
   than below; a `--spacing-3` gap between blocks; list items a step apart.
   A file's Preview adds document margins and a rule under h1/h2.
@@ -442,7 +443,7 @@ you" surface follows `PromptCard` (`features/thread/components/popovers/`):
 ### Context meter
 
 - The composer's context meter (`ContextUsage`, beside Send) is a ghost
-  `sm` Button: a `ProgressRing` (`src/ui`, Astryx has no determinate
+  `sm` Button: a `ProgressRing` (`@ai-leash/ui/primitives`, Astryx has no determinate
   circle) for how full the context window is, in `ProgressBar`'s variant
   colours (accent, warning from 75%, error from 90%), and one short
   figure: the context percentage, else the tokens in context. Its
@@ -472,7 +473,7 @@ you" surface follows `PromptCard` (`features/thread/components/popovers/`):
   small outlined `Card`s side by side, each at most half the row so a
   lone card doesn't span the nav panel, stretched to the tallest card's
   height, each only the agent's name (supporting, secondary, one line) and
-  a thin `MeterBar` (`src/ui`, Astryx's `ProgressBar` track can't be made
+  a thin `MeterBar` (`@ai-leash/ui/primitives`, Astryx's `ProgressBar` track can't be made
   thin) per primary meter. No times, labels or percentages on the card.
   Two cards at most: Limits' per-agent **Show in nav panel** is a `sm`
   `CheckboxInput` beside the agent's heading, and once two are checked the
@@ -548,7 +549,8 @@ you" surface follows `PromptCard` (`features/thread/components/popovers/`):
 ### Media tabs
 
 A file tab that shows a file rather than editing it (an image, a PDF, an
-SVG's Preview: `ui/ImageView.tsx`, `ui/PdfView.tsx`, `MediaFileTab.tsx`)
+SVG's Preview: `ImageView` and `PdfView` in `@ai-leash/ui/primitives`,
+`MediaFileTab.tsx`)
 gives the file the whole tab and floats its few controls over it:
 
 - Top-right corner: what to do with the file — the Preview/Source switch
@@ -560,7 +562,7 @@ gives the file the whole tab and floats its few controls over it:
   `Page 3 of 12 · 1.2 MB`), then its controls — `ghost` `sm` icon buttons
   with tooltips naming their key, the zoom as a percentage, and a small
   `SegmentedControl` for **Fit** / **100%**. Never a toolbar row.
-- Zoom works the same in every viewer (`lib/zoom.ts`): fit by default,
+- Zoom works the same in every viewer (`packages/ui/src/primitives/zoom.ts`): fit by default,
   steps for the buttons and `+` `-` `0` `1` keys (handled by the focused
   viewer, not a document listener), smooth Ctrl+scroll and pinch.
 - States: a `Skeleton` in the content's shape while reading; an

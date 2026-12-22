@@ -13,6 +13,7 @@ import type {
   TaskStatus,
   ThreadSummary,
 } from "@ai-leash/core/types";
+import { useCopyToClipboard } from "@ai-leash/ui/primitives";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -41,7 +42,6 @@ import {
   TASK_STATUSES,
 } from "../../data/board";
 import { useDiscardGuard } from "../../hooks/useDiscardGuard";
-import { useCopyToClipboard } from "../../lib/useCopyToClipboard";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { projectName } from "./projectName";
 import { EpicToken, PriorityBadge } from "./TaskMeta";

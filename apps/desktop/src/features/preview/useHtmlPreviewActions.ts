@@ -1,9 +1,9 @@
+import type { HtmlPreviewActions } from "@ai-leash/ui/primitives";
 import { useToast } from "@astryxdesign/core/Toast";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useMemo } from "react";
 import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
-import type { HtmlPreviewActions } from "../../ui/htmlPreviewContext";
 
 // "Save as file" for an HTML preview: a native Save dialog, then the write.
 export function useSaveHtml() {

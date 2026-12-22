@@ -1,3 +1,11 @@
+import {
+  ImageView,
+  isMarkdownFile,
+  LinkBaseContext,
+  languageForFile,
+  Markdown,
+  markdownWithFences,
+} from "@ai-leash/ui/primitives";
 import { Banner } from "@astryxdesign/core/Banner";
 import {
   SegmentedControl,
@@ -28,19 +36,11 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  isMarkdownFile,
-  languageForFile,
-  markdownWithFences,
-} from "../../../lib/codeLanguages";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
 import { folderOf } from "../../../lib/markdownLinks";
 import { reviewCommentsFor, useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
-import ImageView from "../../../ui/ImageView";
-import Markdown from "../../../ui/Markdown";
-import { LinkBaseContext } from "../../../ui/markdownContexts";
 import CommentThread from "../../review/CommentThread";
 import {
   anchorComment,
@@ -100,9 +100,9 @@ function scrollFraction(el: HTMLElement): number {
   return max > 0 ? el.scrollTop / max : 0;
 }
 
-// A file's highlighting (`lib/codeLanguages.ts`): what the editor starts
-// with, and the language still loading, if any — each loads the first time
-// a file needs it, then is at hand for every later file.
+// A file's highlighting (@ai-leash/ui's `codeLanguages.ts`): what the editor
+// starts with, and the language still loading, if any — each loads the first
+// time a file needs it, then is at hand for every later file.
 function languageFor(path: string): {
   now: Extension;
   later: Promise<Extension> | null;

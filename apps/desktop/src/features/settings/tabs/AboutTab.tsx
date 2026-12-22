@@ -1,5 +1,7 @@
 // About: the wordmark and tagline, then a Build card (version, commit, app
 // id) and a Links card (source, website), opened in the system browser.
+
+import { Logo } from "@ai-leash/ui/primitives";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -15,7 +17,6 @@ import {
   Tag,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import Logo from "../../../ui/Logo";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 
 const GITHUB_URL = "https://github.com/patheticGeek/ai-leash";

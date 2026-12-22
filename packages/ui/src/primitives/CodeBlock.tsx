@@ -2,7 +2,7 @@ import {
   CodeBlock as AstryxCodeBlock,
   type CodeBlockProps as AstryxCodeBlockProps,
 } from "@astryxdesign/core/CodeBlock";
-import { useCodeLanguage } from "../lib/codeHighlight";
+import { useCodeLanguage } from "./codeHighlight";
 
 export type CodeBlockProps = Omit<
   AstryxCodeBlockProps,
@@ -16,7 +16,7 @@ export type CodeBlockProps = Omit<
 };
 
 /** Astryx `CodeBlock`, highlighted by the editor's parsers rather than its
- * own grammars (`lib/codeHighlight.ts`), so code reads the same here as in
+ * own grammars (`codeHighlight.ts`), so code reads the same here as in
  * the editor. Use this, never `@astryxdesign/core/CodeBlock` directly. */
 export function CodeBlock({ language, path, ...props }: CodeBlockProps) {
   const codeLanguage = useCodeLanguage(language, path);

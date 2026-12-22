@@ -1,0 +1,238 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.5.12/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!**/apps/www",
+      "!!**/src-tauri",
+      "!!**/themes",
+      "!!**/src/themes",
+      "!!**/src/astryx-themes.ts",
+      "!!**/src/types/generated"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useImportExtensions": "error"
+      },
+      "style": {
+        "useComponentExportOnlyModules": {
+          "level": "error",
+          "options": {
+            "allowConstantExport": true
+          }
+        },
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there)."
+            }
+          }
+        }
+      }
+    }
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double"
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.stories.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useComponentExportOnlyModules": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**", "!packages/core/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useImportExtensions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@ai-leash/desktop": "@ai-leash/core is pure TS shared by every app: it can't import an app (see packages/core/AGENTS.md).",
+                  "@ai-leash/ui": "@ai-leash/core sits below @ai-leash/ui: ui imports core, never the other way (see packages/core/AGENTS.md)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@astryxdesign/**",
+                      "@stylexjs/**",
+                      "@tauri-apps/**",
+                      "zustand",
+                      "zustand/**",
+                      "@tanstack/**",
+                      "@ai-leash/desktop/**",
+                      "@ai-leash/ui/**",
+                      "node:*"
+                    ],
+                    "message": "@ai-leash/core is pure TS: no React, DOM, Node, Astryx, StyleX, Tauri, stores or React Query (see packages/core/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    // @ai-leash/ui has no data access (packages/ui/AGENTS.md). Its CodeBlock
+    // wrapper and highlighter are the two files that may import Astryx's
+    // CodeBlock, in the override after this one, which repeats the rest.
+    {
+      "includes": ["packages/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there).",
+                  "@ai-leash/desktop": "@ai-leash/ui has no data access: it can't import an app (see packages/ui/AGENTS.md)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@tauri-apps/**",
+                      "zustand",
+                      "zustand/**",
+                      "@tanstack/**",
+                      "@ai-leash/desktop/**"
+                    ],
+                    "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/ui/src/primitives/CodeBlock.tsx",
+        "packages/ui/src/primitives/codeHighlight.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@ai-leash/desktop": "@ai-leash/ui has no data access: it can't import an app (see packages/ui/AGENTS.md)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@tauri-apps/**",
+                      "zustand",
+                      "zustand/**",
+                      "@tanstack/**",
+                      "@ai-leash/desktop/**"
+                    ],
+                    "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    // No markup in apps (docs/plans/ui-package.md, decision 5): the desktop
+    // app renders @ai-leash/ui views and holds the data, so it imports no
+    // Astryx and no StyleX. The "!" lines are the allowlist: the folders and
+    // files that still have markup of their own. Each extraction task deletes
+    // the lines for what it moves to packages/ui; the epic is done when the
+    // list is empty. The CodeBlock path is repeated here because an
+    // override's options replace the root ones.
+    {
+      "includes": [
+        "apps/desktop/src/**",
+        "!apps/desktop/src/main.tsx",
+        "!apps/desktop/src/app/**",
+        "!apps/desktop/src/hooks/**",
+        "!apps/desktop/src/lib/terminalTheme.ts",
+        "!apps/desktop/src/features/actions/**",
+        "!apps/desktop/src/features/board/**",
+        "!apps/desktop/src/features/thread/**",
+        "!apps/desktop/src/features/debug/**",
+        "!apps/desktop/src/features/diff/**",
+        "!apps/desktop/src/features/links/**",
+        "!apps/desktop/src/features/plan/**",
+        "!apps/desktop/src/features/preview/**",
+        "!apps/desktop/src/features/review/**",
+        "!apps/desktop/src/features/running/**",
+        "!apps/desktop/src/features/settings/**",
+        "!apps/desktop/src/features/side-panel/**",
+        "!apps/desktop/src/features/tabs/**",
+        "!apps/desktop/src/features/usage/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there)."
+                },
+                "patterns": [
+                  {
+                    "group": ["@astryxdesign/**", "@stylexjs/stylex"],
+                    "message": "No markup in apps: render @ai-leash/ui views and pass them data and callbacks (see packages/ui/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -15,14 +15,14 @@ import {
   turnFigures,
 } from "@ai-leash/core/transcript";
 import type { TurnReport } from "@ai-leash/core/types";
-import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
-import { memo, useContext } from "react";
-import Markdown from "../../../../ui/Markdown";
 import {
+  Markdown,
   MentionBadgeContext,
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
-} from "../../../../ui/markdownContexts";
+} from "@ai-leash/ui/primitives";
+import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
+import { memo, useContext } from "react";
 import { SlashCommandsContext } from "../../slashCommandsContext";
 import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterThreadMessage } from "./FromThread";
