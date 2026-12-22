@@ -31,10 +31,10 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   },
   {
     id: "collapse",
-    text: "Finished turns fold into one “Worked for” row so the reply stays easy to find. Prefer to watch every step? Turn it off.",
+    text: "The agent’s earlier steps fold into one row, so its latest message stays easy to find. Prefer to watch every step? Turn it off.",
     panel: "thread",
     linkLabel: "Thread settings",
-    setting: "Collapse finished turns",
+    setting: "Collapse the agent's steps",
   },
   {
     id: "actions",

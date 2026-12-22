@@ -47,6 +47,15 @@ const BACKGROUND_RESULT_TOOLS = new Set([
   "terminal_exited",
 ]);
 
+function isBackgroundResult(message: PersistedMessage | undefined): boolean {
+  return (
+    message?.role === "assistant" &&
+    (message.toolCalls ?? []).some((c) =>
+      BACKGROUND_RESULT_TOOLS.has(c.function.name),
+    )
+  );
+}
+
 // `text` in pieces of a few words, whitespace kept, for streaming.
 export function streamPieces(text: string): string[] {
   const words = text.match(/\s*\S+\s*/g) ?? (text ? [text] : []);
@@ -237,8 +246,11 @@ export function scenarioFromMessages(
       case "assistant": {
         const calls = message.toolCalls ?? [];
         if (
-          calls.some((c) => BACKGROUND_RESULT_TOOLS.has(c.function.name)) &&
-          lastEntry !== "turn_start"
+          isBackgroundResult(message) &&
+          lastEntry !== "turn_start" &&
+          // Results that came in together share one turn: each is a call and
+          // its `tool` row.
+          !isBackgroundResult(messages[i - 2])
         ) {
           items.push(...endTurn());
           items.push(event({ type: "turn_start", payload: null }));

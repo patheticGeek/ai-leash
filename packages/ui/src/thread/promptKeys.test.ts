@@ -85,6 +85,26 @@ describe("promptKeyAction", () => {
     });
   });
 
+  it("goes on when Enter lands on the choice already picked", () => {
+    expect(
+      promptKeyAction(key("Enter"), ctx({ ...BUTTON, isPicked: true })),
+    ).toEqual({ type: "primary" });
+  });
+
+  it("moves the pick with the arrows only where the prompt allows it", () => {
+    const canMove = { canMove: true };
+    expect(promptKeyAction(key("ArrowDown"), ctx(CARD))).toBeNull();
+    expect(promptKeyAction(key("ArrowDown"), ctx(CARD, canMove))).toEqual({
+      type: "move",
+      delta: 1,
+    });
+    expect(promptKeyAction(key("ArrowUp"), ctx(BUTTON, canMove))).toEqual({
+      type: "move",
+      delta: -1,
+    });
+    expect(promptKeyAction(key("ArrowUp"), ctx(TEXT, canMove))).toBeNull();
+  });
+
   it("treats a focused radio as a choice, not a text field", () => {
     expect(promptKeyAction(key("Enter"), ctx(RADIO))).toEqual({
       type: "primary",

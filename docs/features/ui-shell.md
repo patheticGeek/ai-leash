@@ -605,6 +605,14 @@ but not shown. Every file starts closed, whatever the comparison; a
 closed file costs nothing to show. Picking another comparison updates the
 selector at once and loads its list behind it.
 
+Its lines take review comments, like a file's in the editor: hover a line and
+select the **+** beside it, or drag the **+** for a range. It's the same
+comment in both places, so one left here on a line the file still has also
+shows in its file tab, and the other way round when the diff shows that line.
+A removed line can be commented on too; that comment shows only here, and its
+chip in the message box opens this tab. See
+[Send a code review](./threads.md#send-a-code-review).
+
 The diff refreshes on its own at the same moments as the **Files** tab's git
 status: files changing, git operations and a turn ending. Your last choice
 of comparison is remembered.
@@ -922,7 +930,7 @@ holds something you haven't saved, when it asks **Discard changes?** first.
 With the setting on, the foot of the nav panel, in the same list as
 **Settings** and just above it, holds one small outlined card for each of the agents picked under Limits
 (the first two until you pick) that has sent a quota snapshot, side by
-side in one row in Limits' order
+side in one row in the order you checked them, which stays put as new figures come in
 (`UsageCards` in `packages/ui/src/panels/`). A card shows only the agent's
 name and a thin bar for each meter the agent marked primary, in its order:
 Claude Code's 5-hour then weekly limit, GitHub Copilot's monthly premium
@@ -966,8 +974,10 @@ survive a restart and are not tied to the window.
   scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
   transcript and message box to SM (800 px), MD (912 px, the default), LG
   (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
-  SM and MD). **Collapse finished turns** folds a finished
-  turn's thinking, tool calls and earlier messages into one "Worked for" row.
+  SM and MD). **Collapse the agent's steps** folds a turn's
+  thinking, tool calls and earlier messages into one row: "Earlier steps"
+  while it runs, under which its latest message and running tools stay on
+  show, then "Worked for".
   One card under a single heading, with one row per thread type (side thread, project thread, sub-agent, task and other
   threads) sets the global agent/model, effort, and permission level (or the
   agent's own mode) used when a thread has no explicit choice, with the thread

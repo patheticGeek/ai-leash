@@ -310,7 +310,8 @@ another one.
   `terminal_exited` tool entry (`thread::open_background_turn`) and runs it,
   nobody having typed it; the ACP backend queues it on the connection
   (`AcpCommand::Background`), which opens the turn the same way when it
-  gets to it and sends the agent a prompt. The frontend shows the entry as
+  gets to it and sends the agent a prompt. Results that came in while a
+  turn ran open the next one together. The frontend shows the entry as
   `packages/ui/src/thread/TerminalExit.tsx`. `stop_terminal`, `backend::close` and app exit
   `silence()` a terminal first, so it ends without a notice. The frontend
   banner is `features/thread/containers/RunningBanner.tsx`, which groups the

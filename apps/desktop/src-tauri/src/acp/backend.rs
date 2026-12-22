@@ -333,8 +333,9 @@ impl Backend for AcpBackend {
     /// (`AcpCommand::Background`): the connection opens its turn
     /// (`process::open_background_turn`) only once it gets to it, after the
     /// turn running now and anything queued before it, so its `turn_start`
-    /// and result rows can't land inside another turn, and two results that
-    /// come in together each open their own turn. If the connection was
+    /// and result rows can't land inside another turn. Results that came in
+    /// while a turn ran open the next one together
+    /// (`Commands::take_background`). If the connection was
     /// dropped meanwhile, this reconnects, like sending does.
     fn deliver_background_result<'a>(
         &'a self,

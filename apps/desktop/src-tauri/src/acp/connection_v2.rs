@@ -781,10 +781,12 @@ pub(super) async fn drive(
                         ));
                         continue;
                     }
-                    // Opens its turn now that nothing else runs, and runs
-                    // the prompt that reacts to it next.
+                    // Opens its turn now that nothing else runs, with the
+                    // other results that came in meanwhile, and runs the
+                    // prompt that reacts to them next.
                     AcpCommand::Background(result) => {
-                        commands.push_front(open_background_turn(&app, &thread_id, result));
+                        let results = commands.take_background(result);
+                        commands.push_front(open_background_turn(&app, &thread_id, results));
                         continue;
                     }
                     AcpCommand::SetConfig(kind, value) => vec![(kind, value, true)],

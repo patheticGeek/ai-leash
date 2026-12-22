@@ -47,6 +47,8 @@ interface ActivityGroupProps {
   indices: number[];
   /** Whether the run's last step is the transcript's last entry. */
   endsTranscript: boolean;
+  /** What the running turn is doing now: never hides any of it. */
+  isLive?: boolean;
 }
 
 // A run of consecutive thinking/tool entries (`groupActivity`): one
@@ -58,10 +60,15 @@ interface ActivityGroupProps {
 // the turn's left edge (`turnInset`). Its parent keys it on the run's first
 // index, which stays stable as long as `entries` only ever grows (it does),
 // so the expanded state can live here.
-function ActivityGroup({ steps, indices, endsTranscript }: ActivityGroupProps) {
+function ActivityGroup({
+  steps,
+  indices,
+  endsTranscript,
+  isLive = false,
+}: ActivityGroupProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const last = steps.length - 1;
-  const hidden = hiddenSteps(steps.length);
+  const hidden = isLive ? 0 : hiddenSteps(steps.length);
   const from = hidden > 0 && !isExpanded ? last : 0;
   return (
     <VStack xstyle={styles.group}>
@@ -104,6 +111,7 @@ function ActivityGroup({ steps, indices, endsTranscript }: ActivityGroupProps) {
 function sameRun(prev: ActivityGroupProps, next: ActivityGroupProps) {
   if (prev.steps.length !== next.steps.length) return false;
   if (prev.endsTranscript !== next.endsTranscript) return false;
+  if (prev.isLive !== next.isLive) return false;
   return next.steps.every(
     (step, n) => prev.steps[n] === step && prev.indices[n] === next.indices[n],
   );

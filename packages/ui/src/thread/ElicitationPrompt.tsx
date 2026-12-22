@@ -32,6 +32,7 @@ import {
   elicitationSteps,
 } from "./elicitationForm";
 import PromptCard, { ButtonKbd, type PromptQueue } from "./PromptCard";
+import { isInPromptScope } from "./promptFocus";
 import {
   currentPromptIndex,
   MAX_NUMBERED_OPTIONS,
@@ -359,27 +360,37 @@ function ElicitationForm({
 
   const step = steps[stepIndex];
   const isLast = stepIndex === steps.length - 1;
+  const isOneOf = step?.field.kind === "choice" && !step.field.multiple;
 
   // Focus the step's first field: when the form appears (after `PromptCard`
-  // has focused itself — child effects run first) and on each new step. Not
-  // while the user's typing elsewhere: then focus is outside the card and
-  // stays there.
+  // has focused itself — child effects run first) and on each new step. A
+  // one-of choice leaves focus on the card, whose keys pick: on a row, Enter
+  // would pick that row rather than go on. Not while the user's typing
+  // elsewhere: then focus is outside the card and stays there.
   const bodyRef = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: stepIndex is a trigger-only dep — a new step means new fields to focus
   useEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
     const active = body.ownerDocument.activeElement;
-    const isOurs =
-      !active ||
-      active === body.ownerDocument.body ||
-      active.contains(body) ||
-      body.contains(active);
-    if (!isOurs) return;
-    body
-      .querySelector<HTMLElement>("input, textarea, ul button")
-      ?.focus({ preventScroll: true });
+    const card = body.closest<HTMLElement>('[role="region"]');
+    if (!card) return;
+    const isNowhere = !active || active === body.ownerDocument.body;
+    if (isNowhere ? !isInPromptScope(card) : !card.contains(active)) return;
+    const field = isOneOf
+      ? null
+      : body.querySelector<HTMLElement>("input, textarea");
+    (field ?? card).focus({ preventScroll: true });
   }, [stepIndex]);
+
+  // A long list scrolls to the choice a key picked.
+  const picked = isOneOf ? values[step.field.name]?.[0] : undefined;
+  useEffect(() => {
+    if (picked === undefined) return;
+    bodyRef.current
+      ?.querySelector('[aria-current="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
 
   function setValue(name: string, value: string[]) {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -482,6 +493,22 @@ function ElicitationForm({
     }
   }
 
+  // ↑/↓: the choice before or after the picked one, round both ends.
+  function movePick(delta: 1 | -1) {
+    if (!choiceField) return;
+    const { choices } = choiceField;
+    const current = values[choiceField.name]?.[0];
+    const at = choices.findIndex((c) => c.value === current);
+    const next =
+      at < 0
+        ? delta === 1
+          ? 0
+          : choices.length - 1
+        : stepPromptIndex(at, choices.length, delta);
+    const choice = choices[next];
+    if (choice) setValue(choiceField.name, [choice.value]);
+  }
+
   const title = request.schema.title;
   // The header line is one line, so the form's title goes in the body,
   // wrapped in full, and the header just says which question this is.
@@ -507,6 +534,7 @@ function ElicitationForm({
           onRespond({ action: "accept", content: {} });
         } else advance();
       }}
+      onMove={isOneOf ? movePick : undefined}
       headerEnd={
         <IconButton
           variant="ghost"

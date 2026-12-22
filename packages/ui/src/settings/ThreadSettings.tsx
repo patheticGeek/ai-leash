@@ -147,12 +147,12 @@ export function ThreadBehaviourCards({
           }
         />
         <SettingsRow
-          title="Collapse finished turns"
+          title="Collapse the agent's steps"
           icon={ListCollapse}
-          description="Once the agent finishes, its thinking, tool calls and messages before the final reply fold into one expandable “Worked for” row."
+          description="While the agent works, only its latest message and what it’s running now stay on show; earlier steps fold into one expandable row. Once it finishes, everything before the final reply folds into “Worked for”."
           control={
             <Switch
-              label="Collapse finished turns"
+              label="Collapse the agent's steps"
               isLabelHidden
               value={values.collapseFinishedTurns}
               onChange={(collapseFinishedTurns) =>

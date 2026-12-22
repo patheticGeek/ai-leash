@@ -103,6 +103,10 @@ export const qk = {
   gitDiffsOf: (checkoutPath: string) => ["git-diff", checkoutPath] as const,
   gitDiff: (checkoutPath: string, source: string) =>
     ["git-diff", checkoutPath, source] as const,
+  // A commented file's text, to place its comments in the diff; under the same
+  // prefix, so both are read again together.
+  gitDiffText: (checkoutPath: string, path: string) =>
+    ["git-diff", checkoutPath, "text", path] as const,
   preferences: ["preferences"] as const,
   // Every project row in the database with its `lastOpenedAt` — the
   // nav panel's recency (`data/projects.ts`).

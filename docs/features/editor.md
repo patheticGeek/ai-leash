@@ -219,12 +219,18 @@ on a pull request:
 3. Type your comment in the box that opens under those lines and select
    **Comment** (or press **Ctrl+Enter**). **Escape** cancels.
 
+The box is as wide as the panel, and stays in view when you scroll long lines
+sideways.
+
 Comments show in the file under the lines they're on, and those lines are
 highlighted. Use the pencil to edit a comment and the bin to delete it.
 They're drafts until you send them with **Send review** in the thread; see
 [Send a code review](./threads.md#send-a-code-review). They belong to the
 thread, so a new thread's files can take comments once its first
 message is sent.
+
+The [Diff tab](./ui-shell.md#diff) takes comments the same way, and shows the
+ones made here on lines it lists.
 
 When the file changes, a comment moves with its lines. If those lines are
 edited, it's marked outdated and stays at its original line.

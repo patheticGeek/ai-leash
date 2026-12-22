@@ -8,7 +8,7 @@ import { useAgentName } from "./useAgentName";
 // The foot of the nav panel, in Settings' own list just above it (Settings >
 // Usage's "Show usage in the nav panel"): a card per agent chosen under Limits
 // ("Show in nav panel", at most two; the first two until chosen) that has sent
-// a quota snapshot, in Limits' order.
+// a quota snapshot, in the order they were checked.
 export default function UsageNavPanelCards() {
   const isShown = usePreference("showUsageInSidebar");
   const chosen = usePreference("sidebarUsageAgents");
@@ -20,8 +20,8 @@ export default function UsageNavPanelCards() {
   return (
     <UsageCards
       now={now}
-      agents={snapshots
-        .filter((s) => shown.includes(s.agentId))
+      agents={shown
+        .flatMap((id) => snapshots.find((s) => s.agentId === id) ?? [])
         .map((snapshot) => ({
           name: agentName(snapshot.agentId, snapshot.agentLabel),
           snapshot,

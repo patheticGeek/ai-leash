@@ -9,17 +9,20 @@
 //   they're shown, each with its `Kbd` badge;
 // - Enter takes the primary option (allow once / next / submit);
 // - Escape says no (deny / decline);
+// - ↑ and ↓ move the pick in a one-of question;
 // - `[` and `]` step through several pending prompts.
 //
-// The prompt's own `onKeyDown` runs this, so keys only act while focus is
-// inside a prompt — never on the user's typing elsewhere. Inside the prompt,
-// a text field keeps every character key (numbers and brackets type), and
-// only Enter and Escape act there; Enter on a button is left to the button.
+// `PromptCard` runs this for keys inside the card, and for keys elsewhere in
+// its thread that aren't typing (see there). Inside the prompt, a text field keeps every
+// character key (numbers and brackets type), and only Enter and Escape act
+// there; Enter on a button is left to the button, unless it's the choice
+// already picked: then it goes on, as Enter anywhere else in the card does.
 
 export type PromptKeyAction =
   | { type: "option"; index: number }
   | { type: "primary" }
   | { type: "refuse" }
+  | { type: "move"; delta: 1 | -1 }
   | { type: "previous" }
   | { type: "next" };
 
@@ -41,6 +44,8 @@ export interface PromptKeyTarget {
   type?: string;
   role?: string | null;
   isContentEditable?: boolean;
+  // A choice's row that's the picked one (`aria-current`).
+  isPicked?: boolean;
 }
 
 export interface PromptKeyContext {
@@ -50,6 +55,8 @@ export interface PromptKeyContext {
   optionCount: number;
   // How many prompts are waiting; `[`/`]` only act with more than one.
   queueLength: number;
+  // ↑/↓ move the pick: a one-of question, with focus inside its card.
+  canMove?: boolean;
 }
 
 // Input types that take typed text. A checkbox or radio input is a choice,
@@ -118,12 +125,18 @@ export function promptKeyAction(
   if (e.key === "Enter") {
     // A held Enter from the message the user was sending must not run on.
     if (e.repeat || e.shiftKey) return null;
-    if (isActivatingTarget(ctx.target)) return null;
+    if (isActivatingTarget(ctx.target) && !ctx.target?.isPicked) return null;
     return { type: "primary" };
   }
 
-  // Everything below is a character: it types in a text field.
-  if (isTextEntryTarget(ctx.target) || e.repeat) return null;
+  // Everything below types, or moves the caret, in a text field.
+  if (isTextEntryTarget(ctx.target)) return null;
+
+  if (ctx.canMove && !e.shiftKey) {
+    if (e.key === "ArrowDown") return { type: "move", delta: 1 };
+    if (e.key === "ArrowUp") return { type: "move", delta: -1 };
+  }
+  if (e.repeat) return null;
 
   if (/^[1-9]$/.test(e.key)) {
     const index = Number(e.key) - 1;
@@ -184,5 +197,6 @@ export function promptKeyTarget(
     type: typeof el.type === "string" ? el.type : undefined,
     role: el.getAttribute("role"),
     isContentEditable: el.isContentEditable,
+    isPicked: el.getAttribute("aria-current") === "true",
   };
 }

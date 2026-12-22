@@ -22,10 +22,12 @@ pub use native::NativeBackend;
 
 use crate::attachments::Attachment;
 use crate::state::AppState;
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::Mutex;
 use tauri::AppHandle;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -145,6 +147,28 @@ pub struct BackgroundResult {
     pub result: String,
 }
 
+/// The native agent's background results waiting for their thread's turn to
+/// end, in the order they came in (an ACP agent's wait on its connection's
+/// command queue).
+#[derive(Default)]
+pub struct PendingResults(Mutex<HashMap<String, Vec<BackgroundResult>>>);
+
+impl PendingResults {
+    pub fn push(&self, thread_id: &str, result: BackgroundResult) {
+        self.0
+            .lock()
+            .unwrap()
+            .entry(thread_id.to_string())
+            .or_default()
+            .push(result);
+    }
+
+    /// Everything waiting for `thread_id`, which then has nothing waiting.
+    pub fn take(&self, thread_id: &str) -> Vec<BackgroundResult> {
+        self.0.lock().unwrap().remove(thread_id).unwrap_or_default()
+    }
+}
+
 /// Stops whatever is running on `thread_id` — the native loop's
 /// cancellation flag and, if an ACP agent is attached, its in-flight
 /// prompt. Purely a signal: doesn't wait for the turn to notice; see
@@ -178,5 +202,33 @@ pub fn close(state: &AppState, thread_id: &str, forget_permission_mode: bool) {
     crate::bg_terminals::kill_for_session(state, thread_id, true);
     if forget_permission_mode {
         state.permission_levels.lock().unwrap().remove(thread_id);
+    }
+}
+
+#[cfg(test)]
+mod pending_results_tests {
+    use super::*;
+
+    #[test]
+    fn takes_a_threads_results_once_in_order() {
+        let pending = PendingResults::default();
+        for (thread, id) in [("a", "1"), ("b", "2"), ("a", "3")] {
+            pending.push(
+                thread,
+                BackgroundResult {
+                    tool: "terminal_exited",
+                    arguments: serde_json::Value::Null,
+                    header: String::new(),
+                    result: id.into(),
+                },
+            );
+        }
+        let ids = |thread| -> Vec<String> {
+            pending.take(thread).into_iter().map(|r| r.result).collect()
+        };
+        assert_eq!(ids("a"), ["1", "3"]);
+        // Another waiter on the same thread finds nothing left to run.
+        assert!(ids("a").is_empty());
+        assert_eq!(ids("b"), ["2"]);
     }
 }

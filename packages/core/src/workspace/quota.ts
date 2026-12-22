@@ -118,17 +118,37 @@ export function formatStatus(m: QuotaMeterView): string | null {
 /** The nav panel fits two quota cards side by side (Rust's cap too). */
 export const MAX_NAV_PANEL_AGENTS = 2;
 
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
- * The agents whose card the nav panel shows, in the snapshots' (Limits')
- * order: the chosen ones that still have a snapshot, or the first two with
- * one while nothing has been chosen (`sidebarUsageAgents` null).
+ * The snapshots with `next` in place of its agent's last one, by agent name
+ * as the backend lists them (`db/quota.rs`), so an update never moves an
+ * agent.
+ */
+export function withQuotaSnapshot(
+  snapshots: readonly QuotaSnapshot[],
+  next: QuotaSnapshot,
+): QuotaSnapshot[] {
+  return [...snapshots.filter((s) => s.agentId !== next.agentId), next].sort(
+    (a, b) =>
+      compareText(a.agentLabel, b.agentLabel) ||
+      compareText(a.agentId, b.agentId),
+  );
+}
+
+/**
+ * The agents whose card the nav panel shows: the chosen ones that still have
+ * a snapshot, in the order they were checked, or the first two in Limits'
+ * order while nothing has been chosen (`sidebarUsageAgents` null).
  */
 export function navPanelAgentIds(
   snapshots: QuotaSnapshot[],
   chosen: string[] | null,
 ): string[] {
   const ids = snapshots.map((s) => s.agentId);
-  return (chosen ? ids.filter((id) => chosen.includes(id)) : ids).slice(
+  return (chosen ? chosen.filter((id) => ids.includes(id)) : ids).slice(
     0,
     MAX_NAV_PANEL_AGENTS,
   );

@@ -437,13 +437,18 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Keys, one scheme for every prompt (`promptKeys.ts` in
   `packages/ui/src/thread/`): `Enter` = the
   primary option, `Esc` = refuse (deny, decline), `1`–`9` = the options or
-  choices in the order shown, `[`/`]` = step through several pending
-  prompts. Each option shows its key. No letter keys, so a text
+  choices in the order shown, `↑`/`↓` = move the pick in a one-of question,
+  `[`/`]` = step through several pending prompts. Each option shows its key. No letter keys, so a text
   field inside a prompt types normally; there only `Enter`/`Esc`/`Tab` act.
-- Keys are handled by the card's own `onKeyDown`, so they act only while
-  focus is inside it — not a document listener. The card focuses itself
-  when a prompt appears unless the user is typing in another field, the
-  terminal or the editor; it ignores `Enter` and numbers for a moment after
+- The keys a prompt shows work anywhere in its own thread (a click on a
+  message takes focus out of the card), except while typing in a field, with a
+  dialog or menu open, or on a control reached by keyboard that takes the key
+  itself. Elsewhere (Files and the other side-panel tabs, the nav panel,
+  Settings) they do nothing. A surface that holds prompts spreads
+  `promptScopeProps`; `PromptCard` does the rest, so don't add listeners of
+  your own. The card focuses itself when a prompt appears only if the user is
+  in its thread or just opened it, and not while they're typing;
+  it ignores `Enter` and numbers for a moment after
   appearing (an `Enter` meant for the message box mustn't approve
   anything); answering sends focus back to the message box.
 - Several pending: show "1 of 3" with previous/next in the header; answer
@@ -502,8 +507,10 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   with no closing reply puts them on its **Worked for** row, after the
   activity summary: a finished turn always folds its work into that row,
   reply or not, so a turn that stopped at a refused or failed tool call
-  shows that row (with its time), never its bare steps. Only the turn
-  still running stays unfolded. Never a new row, badge or card for them. Only figures
+  shows that row (with its time), never its bare steps. The turn
+  still running shows its latest message and the steps running now, under one
+  **Earlier steps** row for the rest (`groupRunning`), which becomes the
+  **Worked for** row. Never a new row, badge or card for them. Only figures
   the agent reported, and never zero ones; amounts in different units
   (money, premium requests, AI credits) each stand on their own and are
   never added up or converted (`usageFigures.ts`).

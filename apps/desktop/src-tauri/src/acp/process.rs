@@ -2,7 +2,7 @@ use super::attachments::PromptCaps;
 use super::discovery::{apply_config_options, format_acp_error, ConfigKind, ConfigOption};
 use super::elicitation::cancel_pending_elicitations;
 use super::events::{close_segment, debug_json, emit_acp_debug, CurrentSegment, SharedMapper};
-use crate::backend::NativeBackend;
+use crate::backend::{BackgroundResult, NativeBackend};
 use crate::commands;
 use crate::db;
 use crate::mcp_bridge;
@@ -55,28 +55,32 @@ pub(crate) enum AcpCommand {
     ApplyPicks(Vec<(ConfigKind, String)>),
     /// A background result (a sub-agent's, a background terminal's exit)
     /// for the agent to react to: when the loop gets to it, it opens the
-    /// turn in our transcript and becomes that turn's `Prompt`
+    /// turn in our transcript, with every other one waiting by then
+    /// (`Commands::take_background`), and becomes that turn's `Prompt`
     /// (`open_background_turn`).
-    Background(crate::backend::BackgroundResult),
+    Background(BackgroundResult),
 }
 
-/// Opens the turn a background result starts — its `turn_start` and result
-/// rows (`thread::open_background_turn`) — and returns the prompt that runs
-/// it: the result's header, then the result. Called by the connection loop
+/// Opens the one turn these background results start — its `turn_start` and
+/// their rows (`thread::open_background_turn`) — and returns the prompt that
+/// runs it (`background_prompt`). Called by the connection loop
 /// when it gets to the `AcpCommand::Background`, so nothing else is running.
 pub(super) fn open_background_turn(
     app: &AppHandle,
     thread_id: &str,
-    result: crate::backend::BackgroundResult,
+    results: Vec<BackgroundResult>,
 ) -> AcpCommand {
-    crate::thread::open_background_turn(app, thread_id, &result);
-    AcpCommand::Prompt(
-        format!("{}\n\n{}", result.header, result.result),
-        vec![],
-        vec![],
-        vec![],
-        None,
-    )
+    crate::thread::open_background_turn(app, thread_id, &results);
+    AcpCommand::Prompt(background_prompt(&results), vec![], vec![], vec![], None)
+}
+
+/// Each result's header, then the result, in the order they came in.
+fn background_prompt(results: &[BackgroundResult]) -> String {
+    results
+        .iter()
+        .map(|r| format!("{}\n\n{}", r.header, r.result))
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// A prompt's content blocks: the message text, then the thread's context
@@ -509,7 +513,8 @@ pub(super) fn retry_as_v1(error: &agent_client_protocol::Error) -> bool {
 
 /// A connection's command channel, plus commands taken off it early and
 /// still to run: the v2 setup reads the remembered picks queued ahead of
-/// the first prompt (`take_picks`) before creating its session.
+/// the first prompt (`take_picks`) before creating its session, and a
+/// background result takes the others waiting with it (`take_background`).
 pub(super) struct Commands<'a> {
     rx: &'a mut mpsc::UnboundedReceiver<AcpCommand>,
     backlog: VecDeque<AcpCommand>,
@@ -533,9 +538,7 @@ impl<'a> Commands<'a> {
     /// Every `ApplyPicks` already queued, merged in order; whatever else is
     /// queued stays queued, in order.
     pub(super) fn take_picks(&mut self) -> Vec<(ConfigKind, String)> {
-        while let Ok(cmd) = self.rx.try_recv() {
-            self.backlog.push_back(cmd);
-        }
+        self.fill_backlog();
         let mut picks = Vec::new();
         self.backlog.retain_mut(|cmd| match cmd {
             AcpCommand::ApplyPicks(p) => {
@@ -545,6 +548,28 @@ impl<'a> Commands<'a> {
             _ => true,
         });
         picks
+    }
+
+    /// `first`, just taken off the queue, and every other background result
+    /// already queued, in order: they came in while a turn ran, and one turn
+    /// reacts to them all. Whatever else is queued stays queued, in order.
+    pub(super) fn take_background(&mut self, first: BackgroundResult) -> Vec<BackgroundResult> {
+        self.fill_backlog();
+        let mut results = vec![first];
+        for cmd in std::mem::take(&mut self.backlog) {
+            match cmd {
+                AcpCommand::Background(result) => results.push(result),
+                other => self.backlog.push_back(other),
+            }
+        }
+        results
+    }
+
+    /// Moves what's on the channel so far to the backlog.
+    fn fill_backlog(&mut self) {
+        while let Ok(cmd) = self.rx.try_recv() {
+            self.backlog.push_back(cmd);
+        }
     }
 
     /// Runs `cmd` before anything still queued.
@@ -796,6 +821,50 @@ pub(super) fn publish_ready(
 mod tests {
     use super::*;
     use crate::thread_context::{BackendKind, ThreadKind};
+
+    fn background(id: &str) -> BackgroundResult {
+        BackgroundResult {
+            tool: "terminal_exited",
+            arguments: json!({ "id": id }),
+            header: format!("[{id} ended]"),
+            result: format!("{id} output"),
+        }
+    }
+
+    fn prompt(text: &str) -> AcpCommand {
+        AcpCommand::Prompt(text.into(), vec![], vec![], vec![], None)
+    }
+
+    #[tokio::test]
+    async fn background_results_waiting_together_go_as_one_prompt() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut commands = Commands::new(&mut rx);
+        let _ = tx.send(AcpCommand::Background(background("t1")));
+        let _ = tx.send(prompt("typed"));
+        let _ = tx.send(AcpCommand::Background(background("t2")));
+        let _ = tx.send(AcpCommand::Background(background("t3")));
+
+        let Some(AcpCommand::Background(first)) = commands.next().await else {
+            panic!("expected the first result");
+        };
+        let results = commands.take_background(first);
+        assert_eq!(
+            background_prompt(&results),
+            "[t1 ended]\n\nt1 output\n\n[t2 ended]\n\nt2 output\n\n[t3 ended]\n\nt3 output"
+        );
+
+        // The message typed meanwhile is still next, and a later result
+        // starts afresh.
+        let _ = tx.send(AcpCommand::Background(background("t4")));
+        assert!(matches!(
+            commands.next().await,
+            Some(AcpCommand::Prompt(text, ..)) if text == "typed"
+        ));
+        let Some(AcpCommand::Background(next)) = commands.next().await else {
+            panic!("expected the later result");
+        };
+        assert_eq!(commands.take_background(next).len(), 1);
+    }
 
     fn task_thread() -> ThreadContext {
         ThreadContext {

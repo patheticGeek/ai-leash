@@ -17,9 +17,9 @@ export interface ReviewDrawerProps {
   onDelete: (comment: ReviewComment) => void;
 }
 
-// The composer's drawer of draft review comments (left in the file editor):
+// The composer's drawer of draft review comments (left in the file editor or the Diff tab):
 // one token per comment, `path:lines`, its text in the tooltip. Clicking one
-// opens its file; × deletes it. "Send review" is beside Send, since the
+// opens its file (the app decides where a removed line's goes); × deletes it. "Send review" is beside Send, since the
 // drawer can collapse.
 export function ReviewDrawer({
   comments,
@@ -40,7 +40,7 @@ export function ReviewDrawer({
           delay={600}
         >
           <Token
-            label={`${relativePath(c.path, checkoutPath)}:${shortLine(c.startLine, c.endLine)}`}
+            label={`${relativePath(c.path, checkoutPath)}:${shortLine(c.startLine, c.endLine)}${c.isRemoved ? " (removed)" : ""}`}
             icon={<MessageSquare size={14} />}
             onClick={() => onOpen(c)}
             onRemove={() => onDelete(c)}

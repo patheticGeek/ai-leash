@@ -13,12 +13,17 @@ export default function ReviewDrawer({
 }) {
   const checkoutPath = useActiveCheckoutPath();
   const openFile = useAppStore((s) => s.openFile);
+  const openPanelTab = useAppStore((s) => s.openPanelTab);
   const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
   return (
     <ReviewDrawerView
       comments={comments}
       checkoutPath={checkoutPath}
-      onOpen={(c) => void openFile(c.path, c.path.split("/").pop() ?? c.path)}
+      onOpen={(c) => {
+        // Removed lines are only in the diff.
+        if (c.isRemoved) openPanelTab("diff");
+        else void openFile(c.path, c.path.split("/").pop() ?? c.path);
+      }}
       onDelete={(c) => deleteReviewComment(threadId, c.id)}
     />
   );
