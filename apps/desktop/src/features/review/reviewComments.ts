@@ -1,4 +1,4 @@
-import { mentionToken } from "@/lib/mentions";
+import { mentionToken } from "@ai-leash/core/text";
 // Review comments: draft notes left on a file's lines, like a GitHub PR
 // review, sent to the agent together as one thread message ("Send review").
 // The store side (per-thread, persisted) is `store/reviewSlice.ts`; the

@@ -1,3 +1,5 @@
+import { formatBytes } from "@ai-leash/core/text";
+import type { Attachment } from "@ai-leash/core/types";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Lightbox } from "@astryxdesign/core/Lightbox";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
@@ -22,8 +24,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { formatBytes } from "../../../../lib/format";
-import { type Attachment, api } from "../../../../lib/tauriApi";
+import { api } from "../../../../lib/tauriApi";
 import { attachmentWarning } from "./attachmentWarning";
 
 const styles = stylex.create({

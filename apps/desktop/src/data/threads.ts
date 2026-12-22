@@ -1,7 +1,8 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type { ThreadSummary } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
-import { taskLabel } from "../lib/taskLabel";
-import { api, type ThreadSummary } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 

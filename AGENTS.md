@@ -13,8 +13,9 @@ behavior changes.
 This is a pnpm workspace. Each app has its own `AGENTS.md` with the
 rules for working in it (`apps/desktop/AGENTS.md`: the Astryx-only UI,
 StyleX, theme, icons; `apps/www/AGENTS.md`: the docs site;
-`packages/theme/AGENTS.md`: the theme editor and the logos); this file
-holds what applies repo-wide.
+`packages/theme/AGENTS.md`: the theme editor and the logos;
+`packages/core/AGENTS.md`: the pure shared types and logic and their
+boundary rules); this file holds what applies repo-wide.
 
 ## Layout
 
@@ -30,6 +31,13 @@ apps/www/         Nextra docs site (@ai-leash/www); content under
                   docs/features/ and the logos in packages/theme —
                   never edit generated files directly, edit the source
                   and re-sync
+packages/core/    @ai-leash/core: pure TypeScript shared by every app,
+                  shipped as .ts source: types/ (the data's shapes,
+                  incl. the ts-rs types generated from the Rust events),
+                  transcript/ (the transcript reducer, grouping, usage)
+                  and text/ (mentions, links, quotes, slash commands,
+                  the ```ui spec, labels, formatting, fuzzy matching).
+                  No React, DOM, Node or Tauri
 packages/theme/   @ai-leash/theme: the Astryx theme (editor source +
                   generated app copy) and both logo SVGs, shared by
                   both apps

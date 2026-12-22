@@ -1,8 +1,8 @@
+import type { ActionSummary } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { attachActionTerminal } from "../../../lib/actionTerminals";
-import type { ActionSummary } from "../../../lib/tauriApi";
 import { terminalStyles } from "../../../lib/terminalTheme";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
 import { useActions } from "../../actions/useActions";

@@ -1,4 +1,5 @@
-import { type AgentDefaults, api, type Task } from "../../lib/tauriApi";
+import type { AgentDefaults, Task } from "@ai-leash/core/types";
+import { api } from "../../lib/tauriApi";
 
 // Starts `task`'s thread (and worktree) with `agent` — what this dialog's
 // Start does, and the task modals' Start / "Start it right away" with the

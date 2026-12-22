@@ -1,10 +1,10 @@
+import type { AcpCommandInfo } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CommandPaletteGroup } from "@astryxdesign/core/CommandPalette";
 import { HStack } from "@astryxdesign/core/HStack";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { SquareTerminal } from "lucide-react";
-import type { AcpCommandInfo } from "../../../../lib/tauriApi";
 import { MenuRow } from "../popovers/ComposerMenu";
 import { commandIcon, isLocalCommand } from "../popovers/commandIcon";
 

@@ -1,5 +1,5 @@
-import type { TurnReport } from "@/lib/generated/threadEvents";
-import type { PanelEntry } from "./threadStreams";
+import type { TurnReport } from "../types/generated/threadEvents.ts";
+import type { PanelEntry } from "./panelEntry.ts";
 
 // The assistant text entries that are the last chunk of their reply group,
 // and so show the copy/timestamp/"Worked for" footer — a turn's reply can be

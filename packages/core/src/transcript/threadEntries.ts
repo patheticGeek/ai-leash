@@ -1,3 +1,4 @@
+import { splitMentions } from "../text/mentions.ts";
 import type {
   CompactionEvent,
   Plan,
@@ -7,9 +8,12 @@ import type {
   ToolOutputEvent,
   ToolResultEvent,
   TurnReport,
-} from "./generated/threadEvents";
-import { splitMentions } from "./mentions";
-import type { Attachment, FollowNotice, PersistedMessage } from "./tauriApi";
+} from "../types/generated/threadEvents.ts";
+import type {
+  Attachment,
+  FollowNotice,
+  PersistedMessage,
+} from "../types/threads.ts";
 
 export interface TextEntry {
   kind: "text";

@@ -1,3 +1,4 @@
+import type { ActionSummary } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { ButtonGroup } from "@astryxdesign/core/ButtonGroup";
 import {
@@ -12,7 +13,7 @@ import { ChevronDown } from "lucide-react";
 import { RunIcon } from "../features/actions/RunIcon";
 import { runState } from "../features/actions/runState";
 import { useActions } from "../features/actions/useActions";
-import { type ActionSummary, api } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useAppStore } from "../store";
 
 // The action last run in this checkout (persisted by the backend, so it

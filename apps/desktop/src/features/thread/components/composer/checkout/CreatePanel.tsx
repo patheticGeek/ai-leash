@@ -1,3 +1,4 @@
+import type { GitBranch } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
@@ -6,7 +7,6 @@ import { Heading } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import type { GitBranch } from "@/lib/tauriApi";
 
 // The inline "create" view shared by both checkout pickers — the list view
 // swaps for it and Cancel swaps back, so creating stays anchored to the bar:

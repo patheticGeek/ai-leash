@@ -1,10 +1,10 @@
+import { formatDuration } from "@ai-leash/core/text";
+import type { PanelEntry } from "@ai-leash/core/transcript";
 import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { formatDuration } from "@/lib/format";
-import type { PanelEntry } from "../../threadStreams";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 

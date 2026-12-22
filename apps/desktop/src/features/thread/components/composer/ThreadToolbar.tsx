@@ -1,6 +1,6 @@
+import type { AcpModeOptions } from "@ai-leash/core/types";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
-import type { AcpModeOptions } from "../../../../lib/tauriApi";
 import type { PermissionMode } from "../../../../store";
 import EffortPickerPopover from "../popovers/EffortPickerPopover";
 import ModelPickerPopover, {

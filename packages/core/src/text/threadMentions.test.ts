@@ -5,7 +5,7 @@ import {
   splitInlineMentions,
   splitMentions,
   threadMentionText,
-} from "./mentions";
+} from "./mentions.ts";
 
 // The trailers as `mentions.rs` and `board/thread_mentions.rs` write them.
 const threadMentions = (ids: string[], inner = "") =>

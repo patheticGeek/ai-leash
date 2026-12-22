@@ -1,10 +1,11 @@
+import type { StartingContext } from "@ai-leash/core/types";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { useQuery } from "@tanstack/react-query";
 import { qk } from "@/data/keys";
-import { api, type StartingContext } from "@/lib/tauriApi";
+import { api } from "@/lib/tauriApi";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 

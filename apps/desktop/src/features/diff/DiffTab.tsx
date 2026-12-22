@@ -1,3 +1,4 @@
+import type { GitDiffFile } from "@ai-leash/core/types";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -25,7 +26,7 @@ import MetaText from "@/ui/MetaText";
 import { qk } from "../../data/keys";
 import { mediaTypeFor } from "../../lib/fileKinds";
 import { LS_KEYS } from "../../lib/localStorageKeys";
-import { api, type GitDiffFile } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";
 import { localStorageJson } from "../../store/localStorageJson";

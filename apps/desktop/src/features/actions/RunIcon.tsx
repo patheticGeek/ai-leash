@@ -1,6 +1,6 @@
+import type { ActionSummary } from "@ai-leash/core/types";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Play, Square } from "lucide-react";
-import type { ActionSummary } from "../../lib/tauriApi";
 import { runState } from "./runState";
 
 // Play, or Stop while running, tinted by the run's state — the same tones

@@ -14,6 +14,7 @@
 // backend runs on is otherwise not shown — to the user each is "an agent",
 // the same framing the thread bar's picker uses.
 
+import type { BackendConfig, NativeSettings } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
@@ -46,7 +47,6 @@ import {
   useKeyStorageError,
 } from "../../../data/backends";
 import { isEdited } from "../../../hooks/useDiscardGuard";
-import type { BackendConfig, NativeSettings } from "../../../lib/tauriApi";
 import AgentSetupCard, { AddAgentButtons } from "../AgentSetupCard";
 import { SettingsCard, SettingsRow } from "../SettingsCard";
 import SplitColumns from "../SplitColumns";

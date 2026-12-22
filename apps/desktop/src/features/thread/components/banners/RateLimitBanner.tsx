@@ -1,9 +1,9 @@
+import { formatClockTime } from "@ai-leash/core/text";
+import type { RateLimitResume } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useEffect, useState } from "react";
-import { formatClockTime } from "@/lib/format";
-import type { RateLimitResume } from "@/lib/generated/threadEvents";
 
 // The agent's usage limit: its own words for it (they name the limit) and
 // when it resets.

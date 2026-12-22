@@ -1,14 +1,14 @@
+import type {
+  Board,
+  BoardSummary,
+  Task,
+  TaskPriority,
+  TaskSize,
+  TaskStatus,
+} from "@ai-leash/core/types";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
-import {
-  api,
-  type Board,
-  type BoardSummary,
-  type Task,
-  type TaskPriority,
-  type TaskSize,
-  type TaskStatus,
-} from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 

@@ -1,9 +1,6 @@
-import { formatDateTime } from "@/lib/format";
-import type {
-  QuotaMeterView,
-  QuotaSnapshot,
-} from "@/lib/generated/threadEvents";
-import { formatAmount } from "../thread/usageFigures";
+import { formatDateTime } from "@ai-leash/core/text";
+import { formatAmount } from "@ai-leash/core/transcript";
+import type { QuotaMeterView, QuotaSnapshot } from "@ai-leash/core/types";
 
 // Words and bars for the agents' account quota (`acp/quota.rs`). Rendered
 // from what each agent sent, never from what we know about it: the nav panel's

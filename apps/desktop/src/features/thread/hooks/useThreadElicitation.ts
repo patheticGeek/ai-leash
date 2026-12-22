@@ -1,4 +1,5 @@
-import { api, type ElicitationAnswer } from "../../../lib/tauriApi";
+import type { ElicitationAnswer } from "@ai-leash/core/types";
+import { api } from "../../../lib/tauriApi";
 import { elicitationForThread, useAppStore } from "../../../store";
 
 // Whichever form the agent is currently asking this thread to fill in

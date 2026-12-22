@@ -1,5 +1,5 @@
+import type { ElicitationRequestPayload } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
-import type { ElicitationRequestPayload } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 
 // The oldest form still open for `threadId`, if any. An agent may have

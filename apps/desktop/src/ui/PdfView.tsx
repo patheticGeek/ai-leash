@@ -1,3 +1,4 @@
+import { formatBytes } from "@ai-leash/core/text";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -14,7 +15,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { formatBytes } from "../lib/format";
 import { clampZoom, wheelZoomFactor, type Zoom, zoomForKey } from "../lib/zoom";
 import { MediaBar, ZoomControls } from "./MediaBar";
 import { openPdf, type PdfDocument } from "./pdfjs";

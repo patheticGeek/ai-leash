@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PlanEvent } from "./generated/threadEvents";
-import type { PersistedMessage } from "./tauriApi";
+import type { PlanEvent } from "../types/generated/threadEvents.ts";
+import type { PersistedMessage } from "../types/threads.ts";
 import {
   appendChunk,
   appendCompaction,
@@ -15,7 +15,7 @@ import {
   type Entry,
   messagesToEntries,
   updateToolCall,
-} from "./threadEntries";
+} from "./threadEntries.ts";
 
 function event(notice: PersistedMessage["notice"]): PersistedMessage {
   return {

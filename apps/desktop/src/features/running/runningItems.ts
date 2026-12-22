@@ -1,5 +1,5 @@
+import type { BgTerminalSummary } from "@ai-leash/core/types";
 import type { SubAgentJob } from "../../data/subAgents";
-import type { BgTerminalSummary } from "../../lib/tauriApi";
 
 // What runs under one thread, as a hierarchy: its sub-agents, each with the
 // background terminals it started, then the thread's own background terminals.

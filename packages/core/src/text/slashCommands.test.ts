@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableCommands, leadingCommand } from "./slashCommands";
+import { availableCommands, leadingCommand } from "./slashCommands.ts";
 
 const agent = [
   { name: "acc-def", description: "", hint: null },

@@ -1,8 +1,9 @@
+import { taskLabel } from "@ai-leash/core/text";
+import type { Task, WorktreeChanges } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { type ReactNode, useState } from "react";
 import { getThreads, refreshThreads } from "../../data/threads";
-import { taskLabel } from "../../lib/taskLabel";
-import { api, type Task, type WorktreeChanges } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 
 interface Pending {

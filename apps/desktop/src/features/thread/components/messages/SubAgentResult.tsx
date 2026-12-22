@@ -1,9 +1,8 @@
+import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
 import { Text } from "@astryxdesign/core/Text";
 import { Bot } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
-import { isToolError } from "../../../../lib/threadEntries";
 import { useAppStore } from "../../../../store";
-import type { PanelEntry } from "../../threadStreams";
 import MessageLine, { LineLink } from "./MessageLine";
 
 function argString(args: unknown, key: string): string | undefined {

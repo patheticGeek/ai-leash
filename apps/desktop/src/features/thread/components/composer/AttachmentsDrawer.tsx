@@ -1,8 +1,8 @@
+import type { Attachment } from "@ai-leash/core/types";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { Token } from "@astryxdesign/core/Token";
 import { Paperclip } from "lucide-react";
 import { useState } from "react";
-import type { Attachment } from "../../../../lib/tauriApi";
 import type { PendingAttachment } from "../../hooks/useAttachments";
 import AttachmentChips, { PendingThumbnail } from "../messages/AttachmentChips";
 

@@ -1,3 +1,5 @@
+import { COMPACT_COMMAND, LOCAL_COMMANDS } from "@ai-leash/core/text";
+import type { AcpCommandInfo } from "@ai-leash/core/types";
 import {
   Bot,
   CircleHelp,
@@ -6,8 +8,6 @@ import {
   Shrink,
   SquareSlash,
 } from "lucide-react";
-import type { AcpCommandInfo } from "../../../../lib/tauriApi";
-import { COMPACT_COMMAND, LOCAL_COMMANDS } from "../../slashCommands";
 
 // The app's own commands' icons; an agent's commands all get the slash.
 const LOCAL_ICONS: Record<string, LucideIcon> = {

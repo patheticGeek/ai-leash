@@ -1,3 +1,4 @@
+import type { DetectedAgentCli } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -7,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Cloud, Plus, Server, SquareTerminal } from "lucide-react";
 import { saveBackend, useBackends } from "../../data/backends";
 import { qk } from "../../data/keys";
-import { api, type DetectedAgentCli } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 
 // Agent CLIs found on PATH, each added in one click as its ACP preset (the
 // same ids and commands as Rust's `presets::CLI_PRESETS`, so adding one that

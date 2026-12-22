@@ -1,3 +1,9 @@
+import { formatDateTime } from "@ai-leash/core/text";
+import type {
+  QuotaMeterView,
+  QuotaPoolView,
+  QuotaSnapshot,
+} from "@ai-leash/core/types";
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
@@ -5,12 +11,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
-import { formatDateTime } from "@/lib/format";
-import type {
-  QuotaMeterView,
-  QuotaPoolView,
-  QuotaSnapshot,
-} from "@/lib/generated/threadEvents";
 import MeterBar from "@/ui/MeterBar";
 import {
   formatMeterFigure,

@@ -3,8 +3,8 @@
 // (`ThreadMentionChip`) and the `@` picker's thread rows. Pure, so the hook
 // (`useThreadSource`) and the picker share it.
 
-import { taskLabel } from "./taskLabel";
-import type { ThreadSummary } from "./tauriApi";
+import type { ThreadSummary } from "../types/threads.ts";
+import { taskLabel } from "./taskLabel.ts";
 
 // The project thread, a task by number and title ("Task 42 · Fix login"), or
 // a thread by title.

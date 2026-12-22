@@ -1,6 +1,6 @@
+import type { PanelEntry } from "@ai-leash/core/transcript";
 import { Text } from "@astryxdesign/core/Text";
 import { SquareTerminal } from "lucide-react";
-import type { PanelEntry } from "../../threadStreams";
 import MessageLine from "./MessageLine";
 import { terminalExitContent, terminalExitLabel } from "./terminalExitText";
 

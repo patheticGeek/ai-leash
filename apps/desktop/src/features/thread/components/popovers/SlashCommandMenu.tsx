@@ -1,5 +1,5 @@
+import type { AcpCommandInfo } from "@ai-leash/core/types";
 import type { RefObject } from "react";
-import type { AcpCommandInfo } from "../../../../lib/tauriApi";
 import ComposerMenu, { MenuRow } from "./ComposerMenu";
 import { commandIcon, isLocalCommand } from "./commandIcon";
 

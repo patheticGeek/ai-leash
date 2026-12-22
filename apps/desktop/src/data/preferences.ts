@@ -1,7 +1,8 @@
+import type { Preferences } from "@ai-leash/core/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { queryClient } from "../lib/queryClient";
-import { api, type Preferences } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 
 // UI bounds and the size the font scale is measured against. Rust

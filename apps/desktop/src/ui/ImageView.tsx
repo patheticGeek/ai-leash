@@ -1,3 +1,4 @@
+import { formatBytes } from "@ai-leash/core/text";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -11,7 +12,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { formatBytes } from "../lib/format";
 import {
   clampZoom,
   fitScale,

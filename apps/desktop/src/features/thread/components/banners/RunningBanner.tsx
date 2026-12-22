@@ -1,3 +1,4 @@
+import type { BgTerminalSummary } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -14,7 +15,7 @@ import {
 import { bgTerminalName, useBgTerminals } from "../../../../data/bgTerminals";
 import { useSubAgents } from "../../../../data/subAgents";
 import { type Presence, usePresence } from "../../../../hooks/usePresence";
-import { api, type BgTerminalSummary } from "../../../../lib/tauriApi";
+import { api } from "../../../../lib/tauriApi";
 import { useAppStore } from "../../../../store";
 import RunningTree from "../../../running/RunningTree";
 import {

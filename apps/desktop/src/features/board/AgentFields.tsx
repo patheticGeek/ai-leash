@@ -1,3 +1,8 @@
+import type {
+  AgentDefaults,
+  TaskAgentSettings,
+  ThreadSummary,
+} from "@ai-leash/core/types";
 import {
   MetadataList,
   MetadataListItem,
@@ -24,11 +29,6 @@ import {
 } from "../../data/backends";
 import { usePreference } from "../../data/preferences";
 import { useAcpAgentCatalog } from "../../lib/acpCatalogQuery";
-import type {
-  AgentDefaults,
-  TaskAgentSettings,
-  ThreadSummary,
-} from "../../lib/tauriApi";
 import { isPermissionMode } from "../../store";
 import EffortPickerPopover from "../thread/components/popovers/EffortPickerPopover";
 import ModelPickerPopover, {

@@ -1,6 +1,7 @@
+import type { RunningUnder } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { runningSummary } from "../features/running/runningItems";
-import { api, type RunningUnder } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 
 const NONE: Record<string, RunningUnder> = {};

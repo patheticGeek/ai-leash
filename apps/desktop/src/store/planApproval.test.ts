@@ -1,3 +1,4 @@
+import type { PermissionRequestPayload } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The store's slices read and write tab state through localStorage.
@@ -15,8 +16,6 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauriApi")>();
   return { ...actual, api: { ...actual.api, respondPermission } };
 });
-
-import type { PermissionRequestPayload } from "../lib/tauriApi";
 
 const { useAppStore, planRequestFor, promptPermissionsForThread } =
   await import("./index");

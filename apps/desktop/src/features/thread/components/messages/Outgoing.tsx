@@ -1,11 +1,10 @@
+import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Bot, Send } from "lucide-react";
 import { useSubAgents } from "@/data/subAgents";
 import { useThreadSummary, useThreads } from "@/data/threads";
-import { isToolError } from "../../../../lib/threadEntries";
 import { useAppStore } from "../../../../store";
-import type { PanelEntry } from "../../threadStreams";
 import FromThread from "./FromThread";
 import MessageLine from "./MessageLine";
 import { SubAgentName } from "./SubAgentResult";

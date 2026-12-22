@@ -1,5 +1,5 @@
+import type { AcpCommandInfo } from "@ai-leash/core/types";
 import { useEffect, useState } from "react";
-import type { AcpCommandInfo } from "../../../lib/tauriApi";
 
 // Slash-command autocomplete: only triggers when the *entire* input is "/"
 // followed by a run of non-space characters — i.e. the user is still typing

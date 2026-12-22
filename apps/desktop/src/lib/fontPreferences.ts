@@ -1,6 +1,6 @@
+import type { Preferences } from "@ai-leash/core/types";
 import type { Terminal } from "@xterm/xterm";
 import { getPreferences, subscribePreferences } from "../data/preferences";
-import type { Preferences } from "./tauriApi";
 
 // The built-in stacks, also what `index.css` falls back to before this runs.
 export const DEFAULT_SANS_STACK =

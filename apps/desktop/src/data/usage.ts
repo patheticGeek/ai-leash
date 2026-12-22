@@ -1,13 +1,9 @@
+import type { OwnerUsage, QuotaSnapshot, SpendRow } from "@ai-leash/core/types";
 import {
   type QueryClient,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type {
-  OwnerUsage,
-  QuotaSnapshot,
-  SpendRow,
-} from "@/lib/generated/threadEvents";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";

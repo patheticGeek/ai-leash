@@ -1,3 +1,4 @@
+import { formatTokenCount } from "@ai-leash/core/text";
 import { Button } from "@astryxdesign/core/Button";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -5,7 +6,6 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { formatTokenCount } from "@/lib/format";
 import ProgressRing from "@/ui/ProgressRing";
 
 const styles = stylex.create({

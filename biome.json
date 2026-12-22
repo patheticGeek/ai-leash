@@ -14,7 +14,7 @@
       "!!**/themes",
       "!!**/src/themes",
       "!!**/src/astryx-themes.ts",
-      "!!**/src/lib/generated"
+      "!!**/src/types/generated"
     ]
   },
   "formatter": {
@@ -26,6 +26,9 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "correctness": {
+        "useImportExtensions": "error"
+      },
       "style": {
         "useComponentExportOnlyModules": {
           "level": "error",
@@ -64,6 +67,54 @@
         "rules": {
           "style": {
             "useComponentExportOnlyModules": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**", "!packages/core/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useImportExtensions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@ai-leash/desktop": "@ai-leash/core is pure TS shared by every app: it can't import an app (see packages/core/AGENTS.md).",
+                  "@ai-leash/ui": "@ai-leash/core sits below @ai-leash/ui: ui imports core, never the other way (see packages/core/AGENTS.md)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@astryxdesign/**",
+                      "@stylexjs/**",
+                      "@tauri-apps/**",
+                      "zustand",
+                      "zustand/**",
+                      "@tanstack/**",
+                      "@ai-leash/desktop/**",
+                      "@ai-leash/ui/**",
+                      "node:*"
+                    ],
+                    "message": "@ai-leash/core is pure TS: no React, DOM, Node, Astryx, StyleX, Tauri, stores or React Query (see packages/core/AGENTS.md)."
+                  }
+                ]
+              }
+            }
           }
         }
       }

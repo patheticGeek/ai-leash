@@ -1,3 +1,4 @@
+import { fuzzyFilter, taskSearchText } from "@ai-leash/core/text";
 import {
   CommandPalette,
   CommandPaletteInput,
@@ -22,9 +23,7 @@ import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
 import { threadLabel, useThreads } from "../data/threads";
 import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
-import { fuzzyFilter } from "../lib/fuzzyMatch";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
-import { taskSearchText } from "../lib/taskLabel";
 import { type PanelTabKind, useAppStore } from "../store";
 
 const styles = stylex.create({

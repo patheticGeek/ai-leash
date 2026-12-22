@@ -1,7 +1,8 @@
+import type { ActionSummary } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { qk } from "../../data/keys";
 import { queryClient } from "../../lib/queryClient";
-import { type ActionSummary, api } from "../../lib/tauriApi";
+import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";

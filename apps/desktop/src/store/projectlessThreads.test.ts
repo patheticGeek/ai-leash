@@ -1,3 +1,4 @@
+import type { ThreadSummary } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = new Map<string, string>();
@@ -35,8 +36,6 @@ vi.mock("../data/threadHistory", () => ({
   forgetPrefetchedThreadHistory: vi.fn(),
   prefetchThreadHistory: vi.fn(() => Promise.resolve()),
 }));
-
-import type { ThreadSummary } from "../lib/tauriApi";
 
 const { useAppStore } = await import("./index");
 const { getThreads, setThreads } = await import("../data/threads");

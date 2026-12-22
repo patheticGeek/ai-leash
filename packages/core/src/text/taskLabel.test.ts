@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fuzzyScore } from "./fuzzyMatch";
-import { taskLabel, taskSearchText } from "./taskLabel";
+import { fuzzyScore } from "./fuzzyMatch.ts";
+import { taskLabel, taskSearchText } from "./taskLabel.ts";
 
 describe("taskLabel", () => {
   it("writes a task number as Task N", () => {

@@ -1,5 +1,6 @@
+import type { QueuedMessage } from "@ai-leash/core/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type QueuedMessage } from "../lib/tauriApi";
+import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 

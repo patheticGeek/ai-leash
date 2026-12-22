@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRelativeAge, formatTokenCount } from "./format";
+import { formatRelativeAge, formatTokenCount } from "./format.ts";
 
 describe("formatTokenCount", () => {
   it.each([

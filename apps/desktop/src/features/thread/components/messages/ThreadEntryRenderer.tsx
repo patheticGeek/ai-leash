@@ -1,28 +1,29 @@
-import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
-import { memo, useContext } from "react";
-import type { TurnReport } from "@/lib/generated/threadEvents";
 import {
   type InlineMention,
   type InlineThreadMention,
   isInlineThreadMention,
+  leadingCommand,
   splitInlineMentions,
-} from "../../../../lib/mentions";
-import Markdown from "../../../../ui/Markdown";
-import {
-  MentionBadgeContext,
-  ThreadMentionBadgeContext,
-  ThreadMentionTokenContext,
-} from "../../../../ui/markdownContexts";
+} from "@ai-leash/core/text";
 import {
   isOutgoingMessage,
   isSubAgentMessage,
   isSubAgentResult,
   isSubAgentSpawn,
   isTerminalExit,
-} from "../../entryGrouping";
-import { leadingCommand, SlashCommandsContext } from "../../slashCommands";
-import type { PanelEntry } from "../../threadStreams";
-import { turnFigures } from "../../usageFigures";
+  type PanelEntry,
+  turnFigures,
+} from "@ai-leash/core/transcript";
+import type { TurnReport } from "@ai-leash/core/types";
+import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
+import { memo, useContext } from "react";
+import Markdown from "../../../../ui/Markdown";
+import {
+  MentionBadgeContext,
+  ThreadMentionBadgeContext,
+  ThreadMentionTokenContext,
+} from "../../../../ui/markdownContexts";
+import { SlashCommandsContext } from "../../slashCommandsContext";
 import AttachmentChips from "./AttachmentChips";
 import { FollowEventRow, InterThreadMessage } from "./FromThread";
 import MentionChips, { MentionToken } from "./MentionChips";

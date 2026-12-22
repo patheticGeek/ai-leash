@@ -1,3 +1,15 @@
+import {
+  formatDateTime,
+  formatDuration,
+  formatRelativeAge,
+} from "@ai-leash/core/text";
+import { ownerSpendLines } from "@ai-leash/core/transcript";
+import type {
+  ElicitationRequestPayload,
+  PermissionRequestPayload,
+  Preferences,
+  UpdateInfo,
+} from "@ai-leash/core/types";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Button } from "@astryxdesign/core/Button";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
@@ -75,7 +87,6 @@ import {
   useState,
 } from "react";
 import { useOwnerUsage } from "@/data/usage";
-import { ownerSpendLines } from "@/features/thread/usageFigures";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
 import { STATUS_LABELS, useBoard, useBoardSummaries } from "../data/board";
 import { usePreference, useSetPreferences } from "../data/preferences";
@@ -98,20 +109,9 @@ import { useFinishTask } from "../features/board/useFinishTask";
 import { useMentionThread } from "../features/thread/hooks/useMentionThread";
 import { useMinuteClock, useSecondClock } from "../hooks/useMinuteClock";
 import { BUILD_LABEL } from "../lib/buildChannel";
-import {
-  formatDateTime,
-  formatDuration,
-  formatRelativeAge,
-} from "../lib/format";
 import { useGenerating } from "../lib/generatingQuery";
 import { splitNavPanelProjects } from "../lib/navPanelProjects";
 import { kbdKeys, SHORTCUTS, withShortcut } from "../lib/shortcuts";
-import type {
-  ElicitationRequestPayload,
-  PermissionRequestPayload,
-  Preferences,
-  UpdateInfo,
-} from "../lib/tauriApi";
 import { api } from "../lib/tauriApi";
 import { threadDragSource } from "../lib/threadDrop";
 import { useCurrentGitBranch } from "../lib/useCurrentGitBranch";

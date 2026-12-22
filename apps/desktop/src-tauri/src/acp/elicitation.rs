@@ -13,8 +13,8 @@ use uuid::Uuid;
 /// `elicitation://request`: a form an agent wants filled in. `schema` is
 /// the request's `requestedSchema` passed through as-is (it already
 /// serializes to the JSON Schema subset the wire format defines), so the
-/// frontend types it once (`ElicitationSchema` in `tauriApi.ts`) instead of
-/// us mirroring every property kind in a second Rust struct.
+/// frontend types it once (`ElicitationSchema` in `@ai-leash/core/types`)
+/// instead of us mirroring every property kind in a second Rust struct.
 #[derive(Serialize, Clone)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

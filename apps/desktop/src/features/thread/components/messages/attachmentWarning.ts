@@ -1,4 +1,4 @@
-import type { Attachment } from "../../../../lib/tauriApi";
+import type { Attachment } from "@ai-leash/core/types";
 
 // Set when the agent won't get the whole file.
 export function attachmentWarning(a: Attachment): string | null {

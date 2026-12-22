@@ -1,3 +1,4 @@
+import type { Attachment } from "@ai-leash/core/types";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -8,7 +9,7 @@ import {
   useState,
 } from "react";
 import { filePathsIn } from "../../../lib/fileUris";
-import { type Attachment, api } from "../../../lib/tauriApi";
+import { api } from "../../../lib/tauriApi";
 
 // A file being copied into the attachments folder, shown as a loading chip.
 export interface PendingAttachment {

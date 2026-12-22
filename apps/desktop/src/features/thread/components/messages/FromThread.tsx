@@ -1,10 +1,10 @@
+import type { FollowNotice } from "@ai-leash/core/types";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Hand, Inbox, Play, Undo2 } from "lucide-react";
-import type { FollowNotice } from "../../../../lib/tauriApi";
 import { threadSourceText, useThreadSource } from "../../hooks/useThreadSource";
 import { showThread } from "../../showThread";
 import MessageLine, { LineLink } from "./MessageLine";

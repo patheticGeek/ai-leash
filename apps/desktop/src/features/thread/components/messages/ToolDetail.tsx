@@ -1,3 +1,5 @@
+import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import type { Plan, PlanItemStatus } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -11,16 +13,10 @@ import {
   Eye,
   type LucideIcon,
 } from "lucide-react";
-import type {
-  Plan,
-  PlanItemStatus,
-} from "../../../../lib/generated/threadEvents";
-import { isToolError } from "../../../../lib/threadEntries";
 import { useAppStore } from "../../../../store";
 import { CodeBlock } from "../../../../ui/CodeBlock";
 import Markdown from "../../../../ui/Markdown";
 import { useThreadStreamField } from "../../hooks/useThreadStream";
-import type { PanelEntry } from "../../threadStreams";
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
 // module exports no components and this one only components (Fast Refresh).

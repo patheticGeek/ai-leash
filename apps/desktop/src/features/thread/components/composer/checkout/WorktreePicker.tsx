@@ -1,3 +1,4 @@
+import type { GitWorktree } from "@ai-leash/core/types";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
@@ -13,7 +14,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { FolderGit2, FolderPlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type GitWorktree } from "@/lib/tauriApi";
+import { api } from "@/lib/tauriApi";
 import { useAsyncAction } from "../../../hooks/useAsyncAction";
 import { useGitBranches } from "../../../hooks/useGitBranches";
 import { PICKER_WIDTH } from "./BranchPicker";

@@ -1,3 +1,4 @@
+import { hiddenSteps, type PanelEntry } from "@ai-leash/core/transcript";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -10,8 +11,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { memo, useState } from "react";
-import { hiddenSteps } from "../../entryGrouping";
-import type { PanelEntry } from "../../threadStreams";
 import { toolCallFor } from "./toolCalls";
 import { turnInset } from "./turnInset";
 

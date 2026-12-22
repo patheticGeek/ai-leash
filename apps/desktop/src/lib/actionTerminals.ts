@@ -1,3 +1,4 @@
+import type { ActionSummary } from "@ai-leash/core/types";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { getPreferences } from "@/data/preferences";
@@ -8,7 +9,7 @@ import {
 } from "./fontPreferences";
 import { attachRunOutput } from "./runOutput";
 import { terminalKeyFilter } from "./shortcuts";
-import { type ActionSummary, api } from "./tauriApi";
+import { api } from "./tauriApi";
 import { terminalTheme } from "./terminalTheme";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";

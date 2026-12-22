@@ -11,11 +11,11 @@
 
 import type {
   PermissionRequest,
+  PersistedMessage,
   PlanApproval,
   PlanEvent,
   PlanItem,
-} from "./generated/threadEvents";
-import type { PersistedMessage } from "./tauriApi";
+} from "@ai-leash/core/types";
 
 export interface TodoList {
   planId: string;

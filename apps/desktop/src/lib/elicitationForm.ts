@@ -3,7 +3,7 @@ import type {
   ElicitationEnumOption,
   ElicitationPropertySchema,
   ElicitationSchema,
-} from "./tauriApi";
+} from "@ai-leash/core/types";
 
 // Turns an ACP elicitation schema into the one-question-per-property form
 // `ElicitationPrompt` renders with `Questionnaire`, and turns the submitted

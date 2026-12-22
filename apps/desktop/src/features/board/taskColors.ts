@@ -1,7 +1,7 @@
+import type { Epic, TaskStatus } from "@ai-leash/core/types";
 import type { StatusDot } from "@astryxdesign/core/StatusDot";
 import type { Token } from "@astryxdesign/core/Token";
 import type { ComponentProps } from "react";
-import type { Epic, TaskStatus } from "../../lib/tauriApi";
 
 // A column's StatusDot, as the kanban-board template colours them.
 export const STATUS_DOT: Record<

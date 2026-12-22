@@ -1,10 +1,10 @@
+import type { InlineMention } from "@ai-leash/core/text";
 import { HStack } from "@astryxdesign/core/Stack";
 import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { FileText, Folder } from "lucide-react";
-import type { InlineMention } from "../../../../lib/mentions";
 import { useActiveCheckoutPath } from "../../../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../../../store";
 import ThreadMentionChip from "./ThreadMentionChip";

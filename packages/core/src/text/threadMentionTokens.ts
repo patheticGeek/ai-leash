@@ -11,7 +11,7 @@ import {
   looksLikeHandle,
   TRAILING_PUNCTUATION,
   threadMentionHandle,
-} from "./mentions";
+} from "./mentions.ts";
 
 // One `@thread:<handle>` token: its handle, the text it was written as
 // ("@thread:1a2b3c4d"), and whether it was an inline code span of its own

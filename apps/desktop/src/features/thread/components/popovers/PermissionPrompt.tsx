@@ -1,3 +1,4 @@
+import type { PermissionRequestPayload } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -9,7 +10,6 @@ import {
   stepPromptIndex,
   truncateLines,
 } from "../../../../lib/promptKeys";
-import type { PermissionRequestPayload } from "../../../../lib/tauriApi";
 import {
   permissionsForThread,
   planRequestFor,

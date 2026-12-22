@@ -1,5 +1,5 @@
+import { formatDuration } from "@ai-leash/core/text";
 import { useSecondClock } from "../../hooks/useMinuteClock";
-import { formatDuration } from "../../lib/format";
 
 // How long its thread's turn has been running ("3m 12s"); ticks once a
 // second, on the clock every running card shares. Also the task details
