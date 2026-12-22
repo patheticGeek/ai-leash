@@ -32,13 +32,18 @@ You don't get one when:
   task is in Review, its own thread notifies too. A task you started
   yourself notifies like any thread.
 - **It's a sub-agent's turn.** Its result goes back to the thread that
-  started it. A sub-agent's permission request notifies under that thread.
+  started it. A sub-agent's permission request notifies under that thread,
+  even while you look at the sub-agent's own tab: it's answered above the
+  thread's composer, which that tab doesn't show.
 
 A burst of the same event on one thread (several approvals in a row) makes one
 notification, not one each.
 
-Clicking a notification brings AI Leash to the front and opens that thread, or
-for a side thread, the thread whose side panel holds it.
+Clicking a notification brings AI Leash to the front and opens that thread
+on its Agent tab, where its questions and approvals (and its sub-agents')
+wait, even if the thread was already open on another tab. A project thread
+opens on its Project thread tab rather than the Board, and a side thread in
+the thread whose side panel holds it, on its tab.
 
 ## Settings
 
