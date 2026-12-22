@@ -1,0 +1,184 @@
+import type { PermissionRequestPayload } from "@ai-leash/core/types";
+import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import * as stylex from "@stylexjs/stylex";
+import { ShieldAlert } from "lucide-react";
+import { useState } from "react";
+import { CodeBlock } from "../primitives";
+import PromptCard, { ButtonKbd } from "./PromptCard";
+import {
+  currentPromptIndex,
+  stepPromptIndex,
+  truncateLines,
+} from "./promptKeys";
+
+export interface PermissionPromptProps {
+  // Every request waiting on this thread, its own and its sub-agents',
+  // oldest first. Nothing renders without one.
+  requests: PermissionRequestPayload[];
+  // `requestId`: the request on screen, which the user may have stepped to.
+  onRespond: (approved: boolean, requestId: string) => void;
+  // The last one was answered, so the composer is about to be back: where
+  // the app puts the focus.
+  onAnswered?: () => void;
+}
+
+// The header's short label, by kind.
+const KIND_HEADING: Record<PermissionRequestPayload["kind"], string> = {
+  shell: "Wants to run a command",
+  edit: "Wants to edit a file",
+  acp: "Wants to use a tool",
+  // Shown here only where no plan view answers it (a side thread, a
+  // sub-agent).
+  plan: "Wants to start on a plan",
+};
+
+// A long command or diff shows this many lines until "Show all".
+const COLLAPSED_LINES = 12;
+
+const styles = stylex.create({
+  // The agent's reason in full, its line breaks kept (plain text).
+  reason: { whiteSpace: "pre-wrap" },
+});
+
+// The options, in number-key order. The backend answers yes or no: an ACP
+// agent's own options collapse to allow-once (or allow-always if that's all
+// it offers) and a cancel (`acp/permissions.rs`), so there's no "always"
+// here to offer yet.
+const OPTIONS = [
+  { approved: true, label: "Allow once" },
+  { approved: false, label: "Deny" },
+] as const;
+
+// The permission ask, in the composer's place on its card surface (see
+// `PromptCard`). Always shown while there's a request (no open/close state
+// of its own); the app decides *whether* to render it. A thread's own
+// request and its sub-agents' can wait at once: they're stepped through with
+// `[`/`]`.
+export default function PermissionPrompt({
+  requests,
+  ...props
+}: PermissionPromptProps) {
+  if (requests.length === 0) return null;
+  return <PermissionQueue queue={requests} {...props} />;
+}
+
+function PermissionQueue({
+  queue,
+  onRespond,
+  onAnswered,
+}: Omit<PermissionPromptProps, "requests"> & {
+  queue: PermissionRequestPayload[];
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const index = currentPromptIndex(
+    queue.map((r) => r.id),
+    selectedId,
+  );
+  const shown = queue[index] ?? queue[0];
+
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const isExpanded = expandedId === shown.id;
+  const detail = isExpanded
+    ? { text: shown.detail, hiddenLines: 0 }
+    : truncateLines(shown.detail, COLLAPSED_LINES);
+
+  function respond(approved: boolean) {
+    onRespond(approved, shown.id);
+    if (queue.length <= 1) onAnswered?.();
+  }
+
+  const isSubAgent = shown.ownerThreadId != null;
+  const who = isSubAgent ? "A sub-agent" : "The agent";
+  // A plain shell request's title is just "Run shell command": the command
+  // itself is the detail. Others name their target ("Edit src/app.ts"), and
+  // so do the terminal tools' shell requests ("Run command in the
+  // background", "Type into background terminal `npm run dev`").
+  const target =
+    shown.kind === "shell" && shown.title === "Run shell command"
+      ? null
+      : shown.title;
+
+  return (
+    <PromptCard
+      promptId={shown.id}
+      icon={ShieldAlert}
+      label="Permission request"
+      heading={KIND_HEADING[shown.kind]}
+      detail={isSubAgent ? "from a sub-agent" : undefined}
+      announcement={`${who} needs approval: ${shown.title}. Enter allows once, Escape denies.`}
+      queue={{
+        index,
+        count: queue.length,
+        onStep: (delta) =>
+          setSelectedId(
+            queue[stepPromptIndex(index, queue.length, delta)]?.id ?? null,
+          ),
+      }}
+      optionCount={OPTIONS.length}
+      onKeyAction={(action) => {
+        if (action.type === "primary") respond(true);
+        else if (action.type === "refuse") respond(false);
+        else {
+          const option = OPTIONS[action.index];
+          if (option) respond(option.approved);
+        }
+      }}
+      actions={
+        <>
+          <Button
+            variant="primary"
+            size="sm"
+            label="Allow once"
+            tooltip="Allow once (Enter or 1)"
+            endContent={<ButtonKbd keys="enter" />}
+            onClick={() => respond(true)}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            label="Deny"
+            tooltip="Deny (Esc or 2)"
+            endContent={<ButtonKbd keys="escape" />}
+            onClick={() => respond(false)}
+          />
+        </>
+      }
+    >
+      <VStack gap={1.5}>
+        {target && (
+          <Text type="code" size="sm" maxLines={1}>
+            {target}
+          </Text>
+        )}
+        {shown.detail && (
+          <CodeBlock
+            code={detail.text}
+            language={shown.kind === "shell" ? "bash" : "plaintext"}
+            // An edit's detail is "+ added" / "- removed" / "  context" lines.
+            isDiff={shown.kind === "edit"}
+            isWrapped={shown.kind !== "edit"}
+            hasLanguageLabel={false}
+            size="sm"
+            width="100%"
+            maxHeight="40vh"
+          />
+        )}
+        {detail.hiddenLines > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            label={`Show all (${detail.hiddenLines} more ${detail.hiddenLines === 1 ? "line" : "lines"})`}
+            onClick={() => setExpandedId(shown.id)}
+          />
+        )}
+        {shown.reason && (
+          <Text size="sm" color="secondary" xstyle={styles.reason}>
+            {shown.reason}
+          </Text>
+        )}
+      </VStack>
+    </PromptCard>
+  );
+}

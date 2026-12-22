@@ -19,13 +19,13 @@ export const desktopUiHost: UiHost = createStaticUiHost({
   openExternal: (url) => {
     openUrl(url).catch((e) => console.error(`Couldn't open ${url}:`, e));
   },
-  openPath: (path, line) => {
+  openPath: (path, line, endLine) => {
     useAppStore
       .getState()
       .openFile(
         path,
         nameOf(path),
-        line ? { startLine: line, endLine: line } : undefined,
+        line ? { startLine: line, endLine: endLine ?? line } : undefined,
       )
       .catch((e) => console.error(`Couldn't open ${path}:`, e));
   },

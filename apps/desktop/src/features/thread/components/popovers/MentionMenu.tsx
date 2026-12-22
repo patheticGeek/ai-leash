@@ -1,8 +1,9 @@
+import { MenuRow } from "@ai-leash/ui/thread";
 import { Folder, MessagesSquare } from "lucide-react";
 import type { RefObject } from "react";
 import { fileIcon } from "../../../tabs/fileIcon";
 import type { MentionItem } from "../../hooks/useMentionPicker";
-import ComposerMenu, { MenuRow } from "./ComposerMenu";
+import ComposerMenu from "./ComposerMenu";
 
 function keyOf(item: MentionItem): string {
   return item.kind === "file"

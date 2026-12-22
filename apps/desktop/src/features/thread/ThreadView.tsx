@@ -2,6 +2,11 @@ import { availableCommands } from "@ai-leash/core/text";
 import { userEntry } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
 import { UiSendContext } from "@ai-leash/ui/primitives";
+import {
+  COMPOSER_INSET_VAR,
+  transcriptWidthStyles,
+  useTurnDurations,
+} from "@ai-leash/ui/thread";
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -21,22 +26,18 @@ import { useAppStore } from "../../store";
 import ThreadComposer from "./components/composer/ThreadComposer";
 import NewThreadHero from "./components/empty-states/NewThreadHero";
 import StartsWithRow from "./components/empty-states/StartsWithRow";
-import QuoteSelection from "./components/messages/QuoteSelection";
-import ThreadEntryList from "./components/messages/ThreadEntryList";
-import { COMPOSER_INSET_VAR } from "./composerInset";
+import QuoteSelection from "./containers/QuoteSelection";
+import ThreadTranscript from "./containers/ThreadTranscript";
 import { useBackendWarmup } from "./hooks/useBackendWarmup";
 import { useThread } from "./hooks/useThread";
 import { TranscriptProjectContext } from "./hooks/useThreadSource";
 import { useThreadStream } from "./hooks/useThreadStream";
-import { useTurnDurations } from "./hooks/useTurnDurations";
-import { SlashCommandsContext } from "./slashCommandsContext";
 import {
   setThreadStreamEntries,
   setThreadStreamError,
   startNewThreadStream,
   whenThreadStreamListening,
 } from "./threadStreams";
-import { threadWidthStyles } from "./threadWidth.stylex";
 
 const styles = stylex.create({
   // The floating composer is positioned against this, so it's as wide as
@@ -91,7 +92,7 @@ export default function ThreadView({
   // thread's focus shortcut.
   sideThread?: boolean;
   // Shown at the top of the transcript, where the system prompt line goes
-  // (`ThreadEntryList`'s `leading`).
+  // (`ThreadTranscript`'s `leading`).
   leading?: ReactNode;
   // An empty transcript's state, in place of the default one.
   emptyState?: ReactNode;
@@ -153,7 +154,7 @@ export default function ThreadView({
   // The composer floats over the bottom of the transcript; this is how much
   // room the transcript leaves for it (see `ThreadComposer`'s `onHeightChange`).
   // Set straight on the transcript's element as `COMPOSER_INSET_VAR`, which
-  // `ThreadEntryList` reads, not kept as state: the composer resizes as you
+  // `ThreadTranscript` reads, not kept as state: the composer resizes as you
   // type, and each change re-rendered the whole transcript.
   const transcriptRef = useRef<HTMLDivElement>(null);
   const composerKind = compact ? "compact" : "regular";
@@ -225,7 +226,7 @@ export default function ThreadView({
 
   const { reconnect } = useBackendWarmup(threadId, backend);
   // This thread's commands, so its sent messages that ran one show it
-  // highlighted (`SlashCommandsContext`).
+  // highlighted (`ThreadTranscript`'s `commands`).
   const slashCommands = availableCommands(
     backend.caps.compaction,
     session.agentCommands,
@@ -429,7 +430,7 @@ export default function ThreadView({
           isNewThread &&
             !compact &&
             !isNarrowWidth &&
-            threadWidthStyles[transcriptWidth],
+            transcriptWidthStyles[transcriptWidth],
         ]}
       >
         {isNewThread ? (
@@ -441,24 +442,23 @@ export default function ThreadView({
           <VStack ref={transcriptRef} xstyle={styles.transcript}>
             <TranscriptProjectContext.Provider value={projectRoot}>
               <UiSendContext.Provider value={uiSend}>
-                <SlashCommandsContext.Provider value={slashCommands}>
-                  <ThreadEntryList
-                    cacheKey={threadId ?? undefined}
-                    entries={entries}
-                    leading={leading}
-                    emptyState={emptyState}
-                    systemPrompt={systemPrompt}
-                    historyLoaded={historyLoaded}
-                    historyError={historyError}
-                    onReloadHistory={reloadHistory}
-                    sending={sending}
-                    allowRetry={backend.caps.retry}
-                    turnDurations={turnDurations}
-                    replyStartedAt={replyStartedAt}
-                    onRetry={retry}
-                    isCompact={compact}
-                  />
-                </SlashCommandsContext.Provider>
+                <ThreadTranscript
+                  commands={slashCommands}
+                  cacheKey={threadId ?? undefined}
+                  entries={entries}
+                  leading={leading}
+                  emptyState={emptyState}
+                  systemPrompt={systemPrompt}
+                  historyLoaded={historyLoaded}
+                  historyError={historyError}
+                  onReloadHistory={reloadHistory}
+                  sending={sending}
+                  allowRetry={backend.caps.retry}
+                  turnDurations={turnDurations}
+                  replyStartedAt={replyStartedAt}
+                  onRetry={retry}
+                  isCompact={compact}
+                />
               </UiSendContext.Provider>
             </TranscriptProjectContext.Provider>
             <QuoteSelection

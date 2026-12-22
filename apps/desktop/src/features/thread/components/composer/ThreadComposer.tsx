@@ -7,6 +7,13 @@ import {
 } from "@ai-leash/core/text";
 import { showsTodoList } from "@ai-leash/core/transcript";
 import type { AcpCommandInfo, Attachment } from "@ai-leash/core/types";
+import {
+  type RateLimit,
+  ThreadBanners,
+  type TranscriptNoticesProps,
+  transcriptWidthStyles,
+  usePresence,
+} from "@ai-leash/ui/thread";
 import { Button } from "@astryxdesign/core/Button";
 import {
   ChatComposer as AstryxChatComposer,
@@ -20,7 +27,6 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
 import { useElementHeight } from "@/hooks/useElementHeight";
-import { usePresence } from "@/hooks/usePresence";
 import { formatShortcut } from "@/lib/shortcuts";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import { api } from "../../../../lib/tauriApi";
@@ -34,6 +40,9 @@ import {
   relativePath,
   reviewMentions,
 } from "../../../review/reviewComments";
+import ElicitationPrompt from "../../containers/ElicitationPrompt";
+import PermissionPrompt from "../../containers/PermissionPrompt";
+import RunningBanner from "../../containers/RunningBanner";
 import { useAttachments } from "../../hooks/useAttachments";
 import { useComposerFocusRequest } from "../../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../../hooks/useMentionPicker";
@@ -45,13 +54,7 @@ import { useThreadElicitation } from "../../hooks/useThreadElicitation";
 import { useThreadInput } from "../../hooks/useThreadInput";
 import { useThreadPermissions } from "../../hooks/useThreadPermissions";
 import { useThreadStreamField } from "../../hooks/useThreadStream";
-import { threadWidthStyles } from "../../threadWidth.stylex";
-import type { RateLimit } from "../banners/RateLimitBanner";
-import ThreadBanners from "../banners/ThreadBanners";
-import type { TranscriptNoticesProps } from "../banners/TranscriptNotices";
-import ElicitationPrompt from "../popovers/ElicitationPrompt";
 import MentionMenu from "../popovers/MentionMenu";
-import PermissionPrompt from "../popovers/PermissionPrompt";
 import SlashCommandMenu from "../popovers/SlashCommandMenu";
 import AttachmentsDrawer from "./AttachmentsDrawer";
 import ComposerInput from "./ComposerInput";
@@ -519,11 +522,11 @@ export default function ThreadComposer({
         styles.dock,
         floating && styles.floating,
         compact ? styles.compact : styles.column,
-        threadWidthStyles[compact ? "full" : transcriptWidth],
+        transcriptWidthStyles[compact ? "full" : transcriptWidth],
       ]}
     >
       <ThreadBanners
-        threadId={threadId}
+        running={<RunningBanner threadId={threadId} />}
         notices={notices}
         rateLimit={rateLimit.rateLimit}
         autoResumeArmed={rateLimit.autoResumeArmed}

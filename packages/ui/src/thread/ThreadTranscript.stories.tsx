@@ -1,0 +1,269 @@
+import {
+  applyThreadEvent,
+  EMPTY_THREAD_STATE,
+  type PanelEntry,
+  type ThreadEvent,
+  userEntry,
+} from "@ai-leash/core/transcript";
+import { VStack } from "@astryxdesign/core/Stack";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, waitFor } from "storybook/test";
+import { createStaticUiHost, UiHostProvider } from "../host";
+import {
+  attachment,
+  betweenThreads,
+  NOW,
+  PLAN_TEXT,
+  PROJECT_THREAD,
+  running,
+  SUB_AGENT,
+  surface,
+  TASK_THREAD,
+  thread,
+} from "./storyFixtures";
+import ThreadTranscript from "./ThreadTranscript";
+
+const openPath = fn();
+const host = createStaticUiHost({
+  now: () => NOW,
+  openPath,
+  copyText: async () => {},
+});
+
+const onOpenThread = fn();
+const onOpenSubAgent = fn();
+const onPreviewFile = fn();
+const onOpenPlan = fn();
+
+const meta = {
+  title: "Thread/ThreadTranscript",
+  component: ThreadTranscript,
+  args: {
+    entries: thread,
+    sending: false,
+    surface: {
+      ...surface,
+      onOpenThread,
+      onOpenSubAgent,
+      onPreviewFile,
+      onOpenPlan,
+      currentPlanText: PLAN_TEXT,
+    },
+  },
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story) => (
+      <UiHostProvider host={host}>
+        <VStack height="80vh" width="100%">
+          <Story />
+        </VStack>
+      </UiHostProvider>
+    ),
+  ],
+} satisfies Meta<typeof ThreadTranscript>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// The transcript's own controls that Tab stops at.
+function tabStops(root: HTMLElement): Element[] {
+  return Array.from(
+    root.querySelectorAll(
+      '[data-transcript-control], [data-transcript-tool-rows] > div > [role="button"]',
+    ),
+  ).filter((el) => el.getAttribute("tabindex") === "0");
+}
+
+// One tab stop for every row's controls, however many messages: the latest
+// first, ↑ and ↓ between them, and Tab comes back to the one left.
+export const Thread: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(
+      canvas.getByText(/the layout no longer redirects/),
+    ).toBeVisible();
+    const copies = canvas.getAllByRole("button", { name: "Copy" });
+    await waitFor(() => expect(tabStops(canvasElement)).toHaveLength(1));
+    const [latest] = tabStops(canvasElement);
+    (latest as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    const above = canvasElement.ownerDocument.activeElement;
+    await expect(above).not.toBe(latest);
+    await expect(tabStops(canvasElement)).toEqual([above]);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(latest).toHaveFocus();
+    await expect(copies.length).toBeGreaterThan(1);
+  },
+};
+
+// With work unfolded, each tool call is a row; an `.html` file has Preview,
+// the current plan has Open, and a mention opens through the host.
+export const Work: Story = {
+  args: {
+    collapseFinishedTurns: false,
+    entries: [
+      ...thread,
+      {
+        kind: "text",
+        role: "user",
+        content: "Mock it up.",
+        time: NOW - 60_000,
+      },
+      {
+        kind: "tool",
+        callId: "h1",
+        name: "write_file",
+        args: { path: "mockups/login.html" },
+        result: "Wrote mockups/login.html",
+      },
+      {
+        kind: "plan",
+        planId: "plan",
+        plan: { kind: "text", text: PLAN_TEXT, approval: "pending" },
+      },
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Preview" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(onPreviewFile).toHaveBeenCalledWith("mockups/login.html");
+    await userEvent.click(canvas.getByRole("button", { name: "Open" }));
+    await expect(onOpenPlan).toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: /login\.ts/ }));
+    await expect(openPath).toHaveBeenCalledWith(
+      "/repo/src/auth/login.ts",
+      undefined,
+      undefined,
+    );
+  },
+};
+
+// The running turn's time counts from the message that opened it, on the
+// host's clock.
+export const Running: Story = {
+  args: { entries: running, sending: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/1m 5s/)).toBeVisible();
+  },
+};
+
+// Other threads and sub-agents by name, each opened through the surface.
+export const BetweenThreads: Story = {
+  args: { entries: betweenThreads },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getAllByRole("button", { name: "Project thread" })[0],
+    );
+    await expect(onOpenThread).toHaveBeenCalledWith(PROJECT_THREAD);
+    await userEvent.click(
+      canvas.getAllByRole("button", { name: "Audit the auth flow" })[0],
+    );
+    await expect(onOpenSubAgent).toHaveBeenCalledWith(
+      SUB_AGENT,
+      "Audit the auth flow",
+    );
+    // Its job by the handle the call gave.
+    await expect(canvas.getByText("Messaged sub-agent")).toBeVisible();
+    await expect(
+      canvas.getAllByRole("button", { name: "Audit the auth flow" }),
+    ).toHaveLength(3);
+    const chips = canvas.getAllByRole("button", {
+      name: /Task 12 · Fix the login redirect/,
+    });
+    await userEvent.click(chips[chips.length - 1]);
+    await expect(onOpenThread).toHaveBeenCalledWith(TASK_THREAD);
+    const [toggle] = canvas.getAllByRole("button", { name: "Show message" });
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.getByText("Please pick up the redirect bug."),
+    ).toBeVisible();
+  },
+};
+
+// With no surface the names are plain text and nothing is a dead control.
+export const NoSurface: Story = {
+  args: { entries: betweenThreads, surface: undefined },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText("Audit the auth flow")[0]).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "Audit the auth flow" }),
+    ).toBeNull();
+  },
+};
+
+// A `ThreadState` built from the backend's own events, as the demo player
+// builds it, drives the transcript with nothing else.
+const events: ThreadEvent[] = [
+  { type: "thinking", payload: "Let me look." },
+  {
+    type: "tool_call",
+    payload: {
+      id: "e1",
+      name: "read_file",
+      arguments: { path: "README.md" },
+      kind: null,
+      locations: [],
+    },
+  },
+  { type: "tool_result", payload: { id: "e1", result: "# ai-leash" } },
+  { type: "chunk", payload: "It's a **leash**" },
+  { type: "chunk", payload: " for agents." },
+  { type: "done", payload: null },
+];
+const played = events.reduce(
+  (state, event) => applyThreadEvent(state, event, NOW),
+  {
+    ...EMPTY_THREAD_STATE,
+    entries: [userEntry("What is this?", NOW - 5000)] as PanelEntry[],
+  },
+);
+
+export const FromThreadState: Story = {
+  args: { entries: played.entries, surface: undefined },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("What is this?")).toBeVisible();
+    await expect(canvas.getByText(/for agents\./)).toBeVisible();
+  },
+};
+
+export const WithAttachments: Story = {
+  args: {
+    entries: [
+      {
+        ...userEntry("/review this", NOW, [
+          attachment({}),
+          attachment({ id: "log", name: "build.log", truncated: true }),
+        ]),
+      },
+      { kind: "compaction", summary: "We fixed the redirect.", time: NOW },
+    ],
+    commands: [{ name: "review", description: "Review", hint: null }],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getAllByText(/build\.log/)[0]).toBeVisible();
+    canvas.getByRole("button", { name: /Show/ }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("We fixed the redirect.")).toBeVisible();
+  },
+};
+
+// A side thread's narrow column.
+export const Compact: Story = { args: { isCompact: true } };
+
+export const LongTranscript: Story = {
+  args: {
+    entries: Array.from({ length: 200 }, () => thread).flat(),
+  },
+};
+
+export const LoadFailed: Story = {
+  args: {
+    entries: [],
+    historyError: "The database is locked",
+    onReloadHistory: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(args.onReloadHistory).toHaveBeenCalled();
+  },
+};

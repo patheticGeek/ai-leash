@@ -22,8 +22,8 @@ export interface UiHost {
    */
   openLink: (href: string, base: string | null) => boolean;
   /** Opens a local file in the app (the side panel's editor), at `line`
-   * when given (1-based). */
-  openPath: (path: string, line?: number) => void;
+   * when given (1-based), to `endLine` for a range. */
+  openPath: (path: string, line?: number, endLine?: number) => void;
   /** Puts `text` on the clipboard. */
   copyText: (text: string) => Promise<void>;
   /** A URL the page can load a local file from (an attachment's stored

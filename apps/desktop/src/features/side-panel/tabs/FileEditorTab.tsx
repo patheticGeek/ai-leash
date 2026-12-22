@@ -78,7 +78,7 @@ const styles = stylex.create({
   // comment threads survive the switch.
   hidden: { display: "none" },
   // A plain scrolling box, not `ScrollableArea`, which ignores a `scrollTop`
-  // written before it has measured (see `ThreadEntryList`'s viewport).
+  // written before it has measured (see `ThreadTranscript`'s viewport).
   preview: {
     flexGrow: 1,
     flexBasis: 0,

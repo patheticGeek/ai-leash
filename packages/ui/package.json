@@ -20,6 +20,10 @@
       "types": "./src/host/index.ts",
       "default": "./src/host/index.ts"
     },
+    "./thread": {
+      "types": "./src/thread/index.ts",
+      "default": "./src/thread/index.ts"
+    },
     "./vite": {
       "types": "./src/vite.ts",
       "default": "./src/vite.ts"
@@ -60,6 +64,7 @@
     "@replit/codemirror-lang-svelte": "^6.0.0",
     "@rolldown/plugin-babel": "^0.2.4",
     "@stylexjs/unplugin": "^0.19.2",
+    "@tanstack/virtual-core": "^3.21.0",
     "@vitejs/plugin-react": "^6.0.2",
     "babel-plugin-react-compiler": "^1.0.0",
     "codemirror-lang-hcl": "^0.3.0",

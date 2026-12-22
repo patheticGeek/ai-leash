@@ -311,9 +311,9 @@ another one.
   nobody having typed it; the ACP backend queues it on the connection
   (`AcpCommand::Background`), which opens the turn the same way when it
   gets to it and sends the agent a prompt. The frontend shows the entry as
-  `thread/components/messages/TerminalExit.tsx`. `stop_terminal`, `backend::close` and app exit
+  `packages/ui/src/thread/TerminalExit.tsx`. `stop_terminal`, `backend::close` and app exit
   `silence()` a terminal first, so it ends without a notice. The frontend
-  banner is `thread/components/banners/RunningBanner.tsx`, which groups the
+  banner is `features/thread/containers/RunningBanner.tsx`, which groups the
   commands by `BgTerminalSummary.threadId` (the thread or sub-agent that
   started each one).
 - The agent-facing tools are in `tools/terminal_tools.rs`, shared by the
