@@ -43,7 +43,8 @@ pub use messages::{
     PersistedMessage, StreamingWrite,
 };
 pub use projects::{
-    ensure_project, list_projects, project_root_for_id, touch_project, ProjectSummary,
+    ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
+    project_root_for_id, set_project_icon, touch_project, ProjectSummary,
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
@@ -354,7 +355,7 @@ mod tests {
 
     /// No table, column or index is left with a pre-thread name.
     fn assert_thread_names(db: &Db) {
-        assert_eq!(user_version(db), migrations::THREAD_NAMES_AT_VERSION);
+        assert!(user_version(db) >= migrations::THREAD_NAMES_AT_VERSION);
         assert!(!table_exists(db, "conversations"));
         assert!(table_exists(db, "threads"));
         for table in [

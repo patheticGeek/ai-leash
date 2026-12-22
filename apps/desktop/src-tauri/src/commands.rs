@@ -311,6 +311,11 @@ fn set_project_root_blocking(
     let root_string = root.display().to_string();
     let project_id = db::ensure_project(&state.db, &root_string);
     db::touch_project(&state.db, &root_string);
+    // A project opened for the first time (just added) gets its icon now.
+    if !db::project_icon_checked(&state.db, &root_string) {
+        let icon = crate::project_icon::find_project_icon(&root);
+        db::set_project_icon(&state.db, &root_string, icon.as_deref());
+    }
     *state.project_root.lock().unwrap() = Some(root);
 
     // First root of the process is the earliest point ACP catalog discovery

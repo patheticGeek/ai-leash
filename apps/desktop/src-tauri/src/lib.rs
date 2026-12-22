@@ -23,6 +23,7 @@ mod notifications;
 mod paths;
 mod platform;
 mod preferences;
+mod project_icon;
 mod provider;
 mod pty;
 mod run;
@@ -146,6 +147,12 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || {
                 attachments::sweep(&handle.state::<state::AppState>().db);
             });
+            // Every project's icon, looked for again once per start, in the
+            // background so startup doesn't wait on the folders.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                project_icon::refresh_all(&handle);
+            });
 
             Ok(())
         })
@@ -239,6 +246,7 @@ pub fn run() {
             thread::history::list_mention_threads,
             thread::history::get_thread,
             thread::history::list_projects,
+            thread::history::project_icon,
             thread::history::delete_thread,
             thread::history::open_side_thread,
             board::get_board,

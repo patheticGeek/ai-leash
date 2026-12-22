@@ -79,8 +79,14 @@ the board. Under it are the project's threads, most recent first. Each is one li
   full title (a task's thread leads with its task there, **Task 12 · Fix app
   colours**), project, worktree (or project checkout) and branch, what it's
   waiting for if anything, and — for a task's thread — the task's status,
-  size and priority. Pointing at a project (in the flat
-  list) shows its full path the same way.
+  size and priority. Pointing at a project's row (grouped or in the flat
+  list) shows a card for the project the same way: its name, what its
+  project thread is doing or waiting for, its folder and current branch,
+  how many open threads it has, its board's tasks by column (**2 in progress
+  · 1 in review · 4 todo**; Done left out), when the project thread last
+  replied, and the project thread's **Cost** (its own, its sub-agents' and
+  its side threads', as on a thread's card). Pointing at its threads shows
+  theirs instead.
 
 To fold or unfold a group, point at the project's row: its folder icon turns
 into a chevron (pointing right while folded, down while open); click the
@@ -133,6 +139,40 @@ two choices are in **Settings > Thread**.
 To add another project, click **Add project** and choose a folder. You can
 then open one of its existing threads from the nav panel or start a new
 thread in that project with **New thread**.
+
+### Project icons
+
+A project shows its own icon in the nav panel, where the folder icon would
+be (its group's row, its row in the flat list, its icon on the collapsed
+strip), when its folder has one. AI Leash looks for it when you add the
+project, and again for every project once each time the app starts, in the
+background, so startup doesn't wait on it (`project_icon::refresh_all`,
+started from `lib.rs`'s setup). That picks up an icon added, replaced by
+one earlier in the order below, or removed since the last start; when any
+changed it emits `projects://changed` and the nav panel refetches. Editing
+the icon file itself shows on the next start too, since the image is read
+fresh each run. A project with no icon keeps the folder.
+
+It takes the first of these that is a file (`ICON_CANDIDATES` in
+`project_icon.rs`): `favicon.svg`, `favicon.ico`, `favicon.png`, the same
+three under `public/`, `app/favicon.ico`, `app/favicon.png`, `app/icon.svg`,
+`app/icon.png`, `app/icon.ico`, `src/favicon.ico`, `src/favicon.svg`,
+`src/app/favicon.ico`, `src/app/icon.svg`, `src/app/icon.png`,
+`assets/icon.svg`, `assets/icon.png`, `assets/logo.svg`, `assets/logo.png`
+and `.idea/icon.svg`. Failing those, it reads `index.html`,
+`public/index.html`, `app/routes/__root.tsx`, `src/routes/__root.tsx`,
+`app/root.tsx`, `src/root.tsx` and `src/index.html` for an icon link: a
+`<link rel="icon" href="…">` tag (`rel="shortcut icon"` too) or route
+metadata such as `{ rel: "icon", href: "…" }`. The `href` is looked up in
+the project, then under `public/`; a remote or inline icon, a path that
+leaves the project or a file that isn't an image (SVG, ICO, PNG, JPEG,
+WebP, GIF) doesn't count.
+
+What it found is kept on the project's row (`projects.icon_path`, relative
+to the root, and `icon_checked_at`, unset until a project is first looked
+at), returned with the project list
+(`list_projects`) and read as a `data:` URL by `project_icon`
+(`useProjectIcon` in `data/projects.ts`).
 
 ### Threads without a project
 

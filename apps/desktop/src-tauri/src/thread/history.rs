@@ -311,6 +311,19 @@ pub async fn list_projects(app: AppHandle) -> Result<Vec<db::ProjectSummary>, St
     off_main(&app, |_, state| Ok(db::list_projects(&state.db))).await
 }
 
+/// The project at `project_root`'s icon as a `data:` URL, or `None` when it
+/// has none (or it can't be read). See `project_icon.rs`.
+#[tauri::command]
+pub async fn project_icon(app: AppHandle, project_root: String) -> Result<Option<String>, String> {
+    off_main(&app, move |_, state| {
+        let icon = db::project_icon_path(&state.db, &project_root);
+        Ok(icon.and_then(|icon| {
+            crate::project_icon::icon_data_url(std::path::Path::new(&project_root), &icon)
+        }))
+    })
+    .await
+}
+
 /// Removes one thread from the nav panel for good — its own row plus
 /// every sub-agent it spawned (see `db::delete_thread`'s doc comment),
 /// and each of their in-memory backend state too (same

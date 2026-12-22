@@ -2,6 +2,7 @@ import { useAcpSessionOptionsListener } from "../data/acpSessionOptions";
 import { useBackendModels, useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
+import { useProjectsListener } from "../data/projects";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useThreadsListener } from "../data/threads";
 import { useUsageListener } from "../data/usage";
@@ -37,6 +38,7 @@ export default function GlobalSubscriptions() {
   // Always on — keeps the thread list query live off the backend's
   // `thread://changed` event (see its comment).
   useThreadsListener();
+  useProjectsListener();
   // Always on — an agent tied a thread without a project to one
   // (`attach_to_project`): the nav panel moves it, and if it's the thread shown,
   // its project becomes the open one.
