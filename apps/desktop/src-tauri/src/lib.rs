@@ -235,6 +235,8 @@ pub fn run() {
             thread::history::list_running_under_threads,
             thread::history::delete_sub_agent,
             thread::history::list_threads,
+            thread::history::list_mention_threads,
+            thread::history::get_thread,
             thread::history::list_projects,
             thread::history::delete_thread,
             thread::history::open_side_thread,

@@ -111,6 +111,25 @@ pub fn list_sub_agent_threads(db: &Db) -> Vec<ThreadSummary> {
     query_threads(&conn, "c.role = 'sub-agent'", params![])
 }
 
+/// The threads the composer's `@` picker offers in thread `thread_id`: the
+/// top-level threads of its own project (the ones `list_all_threads` lists
+/// there; projectless threads share the empty root), and its own side
+/// threads. Never `thread_id` itself.
+pub fn list_mention_threads(db: &Db, thread_id: &str) -> Vec<ThreadSummary> {
+    let conn = db.reader();
+    query_threads(
+        &conn,
+        "c.id <> ?1 AND ( \
+             (c.role = 'side' AND c.owner_thread_id = ?1) \
+             OR (c.project_root = (SELECT s.project_root FROM threads s WHERE s.id = ?1) \
+                 AND c.hidden = 0 AND (c.role IS NOT 'project' OR c.id = ( \
+                     SELECT p.id FROM threads p \
+                     WHERE p.project_id = c.project_id AND p.role = 'project' \
+                     ORDER BY p.created_at LIMIT 1))))",
+        params![thread_id],
+    )
+}
+
 /// One thread's row, hidden or not.
 pub fn get_thread(db: &Db, thread_id: &str) -> Option<ThreadSummary> {
     let conn = db.0.lock().unwrap();

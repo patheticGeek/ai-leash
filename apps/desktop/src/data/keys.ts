@@ -24,6 +24,15 @@ export const qk = {
   // same query rather than a second fetch, so there is no separate
   // `["thread", id]` key yet (see PLAN.md's Phase 3 note on this).
   threads: ["threads", "list"] as const,
+  // The `@` picker's threads in one thread: its project's threads and its own
+  // side threads (`data/threads.ts`'s `useMentionThreads`). Under
+  // `threadsAll`, so `thread://changed` refreshes it with the list.
+  mentionThreads: (threadId: string) =>
+    ["threads", "mention", threadId] as const,
+  // One thread's row by id, hidden or not (`useThreadRow`): a side thread's,
+  // which the list leaves out. Under `threadsAll` too.
+  threadRow: (threadId: string) => ["threads", "row", threadId] as const,
+  threadsAll: ["threads"] as const,
   // Under the owner's `["thread", id]` prefix, so clearing/deleting
   // the owner can sweep it with the rest of that thread's data.
   subAgents: (ownerId: string) => ["thread", ownerId, "sub-agents"] as const,

@@ -47,6 +47,8 @@ import {
   Archive,
   AtSign,
   Check,
+  ChevronDown,
+  ChevronRight,
   Download,
   Folder,
   FolderMinus,
@@ -900,14 +902,26 @@ const ThreadRow = memo(function ThreadRow({
   );
 });
 
-// A project group's first row, Board, or (in the flat layout) a row of
-// the Projects section named after its project. It opens the project's
-// board view (the Board and Project thread tabs); that view is its board thread
-// (`threadId`, once it exists), so the row shows that thread's working status
-// (`WorkingStatus`: its timer, or a spinner for its sub-agents and
-// commands) before the ⋯ (SideNavItem puts `actions` last). No task counts: they competed with
-// the thread rows' status for attention; the board itself shows them. Once
-// that thread exists the row drags it onto a composer (`lib/threadDrop.ts`).
+// Whether a project thread has a working status to show, as a thread row
+// shows it: the timer while its turn runs, a spinner while only its
+// sub-agents or background commands do. Never a reply age: the board isn't a
+// thread to catch up on. Its rows put `WorkingStatus` in their end slot only
+// while this holds, as an empty end slot still adds a row gap.
+function useIsWorking(threadId: string | undefined): boolean {
+  const { active, startedAtMs } = useGenerating(threadId ?? "");
+  const runningUnder = useRunningUnder(threadId);
+  return (active && startedAtMs != null) || runningUnder !== "";
+}
+
+// A row that opens a project's board view (the Board and Project thread
+// tabs): Board, first in a project's flyout on the icon rail, or (in the flat
+// layout) a row of the Projects section named after its project. Expanded and
+// grouped, the project's own row does this instead (`ProjectGroup`). The view
+// is the project's board thread (`threadId`, once it exists), so the row
+// shows that thread's working status (`useIsWorking`) before the ⋯
+// (SideNavItem puts `actions` last). No task counts: they competed with the
+// thread rows' status for attention; the board itself shows them. Once that
+// thread exists the row drags it onto a composer (`lib/threadDrop.ts`).
 function BoardRow({
   label = "Board",
   threadId,
@@ -921,14 +935,7 @@ function BoardRow({
   onClick: () => void;
   actions?: ReactNode;
 }) {
-  // The project thread's working status, as a thread row shows it: the timer
-  // while its turn runs, a spinner while only its sub-agents or background
-  // commands do. Never a reply age: the board isn't a thread to
-  // catch up on. Only while there's something to show, as an empty end slot
-  // still adds a row gap.
-  const { active, startedAtMs } = useGenerating(threadId ?? "");
-  const runningUnder = useRunningUnder(threadId);
-  const isWorking = (active && startedAtMs != null) || runningUnder !== "";
+  const isWorking = useIsWorking(threadId);
   return (
     <SideNavItem
       label={label}
@@ -946,20 +953,37 @@ function BoardRow({
   );
 }
 
-// A project group in the nav panel. Its header row has a ⋯ menu (Remove
-// project) revealed on hover/focus — like a thread row's — and the same menu
-// on right-click. Unlike `RevealRow`, the reveal and right-click are wired to
-// the header row alone (via `SideNavItem`'s rest props, which land on its
-// primary element), so pointing at or right-clicking one of the group's
-// threads doesn't bring up the project's menu.
+// A project group in the nav panel. Its header row is the project's board:
+// named after the project, it opens the board view (the Board and Project
+// thread tabs), is selected while that's the active thread, shows the
+// project thread's working status (`useIsWorking`) and, once that thread
+// exists, drags it onto a composer (`lib/threadDrop.ts`). It has a ⋯ menu
+// (Mention in thread, Remove project) revealed on hover/focus, like a thread
+// row's, and the same menu on right-click. Unlike `RevealRow`, the reveal
+// and right-click are wired to the header row alone (via `SideNavItem`'s
+// rest props, which land on its primary element), so pointing at or
+// right-clicking one of the group's threads doesn't bring up the project's
+// menu.
 //
-// No `collapsible`: that always draws a chevron in the row. The whole header
-// row is the fold toggle instead (a button, so Enter/Space work), and a
-// folded group just renders no children. On the icon
-// rail the children always render, as the folder's flyout. Done works the
-// same way.
+// Folding: the row's folder icon gives way to a chevron (right when folded,
+// down when open) while the pointer is over the row or it has keyboard
+// focus, in the same box, so nothing shifts. The row is a button, so the
+// chevron can't be one (a button in a button is invalid): like a tab's ×
+// (`StripTab`), it's a button-role element in the icon slot with its own
+// name and tooltip and no tab stop. The keyboard path is ArrowRight /
+// ArrowLeft on the row, announced through `aria-keyshortcuts`. No
+// `collapsible`: that always draws a chevron at the row's end. A folded
+// group just renders no children.
+//
+// On the icon rail the row is the folder's flyout trigger instead, so the
+// caller puts a Board row (`BoardRow`) first in `children`, before the
+// threads; folding doesn't apply there.
 function ProjectGroup({
   project,
+  boardThreadId,
+  isBoardSelected,
+  onOpenBoard,
+  onMention,
   isCollapsed,
   onCollapsedChange,
   onRemove,
@@ -967,6 +991,11 @@ function ProjectGroup({
   isRail,
 }: {
   project: RecentProject;
+  // The project's board thread, once it exists.
+  boardThreadId: string | undefined;
+  isBoardSelected: boolean;
+  onOpenBoard: () => void;
+  onMention: (threadId: string) => void;
   isCollapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   onRemove: () => void;
@@ -977,28 +1006,99 @@ function ProjectGroup({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [isKeyboardFocused, setIsKeyboardFocused] = useState(false);
+  const toggleRef = useRef<HTMLElement>(null);
+  const isWorking = useIsWorking(boardThreadId);
   const focusProps = {
     onFocus: () => setIsFocused(true),
     onBlur: () => setIsFocused(false),
   };
+  if (isRail) {
+    return (
+      <SideNavItem label={project.name} icon={Folder} collapsible={false}>
+        {children}
+      </SideNavItem>
+    );
+  }
+  const toggle = () => onCollapsedChange(!isCollapsed);
+  const toggleLabel = isCollapsed ? "Expand project" : "Collapse project";
+  const icon =
+    isHovered || isKeyboardFocused ? (
+      <>
+        <HStack
+          as="span"
+          ref={toggleRef}
+          role="button"
+          tabIndex={-1}
+          aria-label={toggleLabel}
+          align="center"
+          // No drag, no press feedback, no focus move off the row.
+          onPointerDown={(e: React.PointerEvent) => {
+            if (e.button === 0) e.stopPropagation();
+          }}
+          onMouseDown={(e: React.MouseEvent) => {
+            if (e.button === 0) e.preventDefault();
+          }}
+          onClick={(e: React.MouseEvent) => {
+            e.stopPropagation();
+            toggle();
+          }}
+        >
+          <Icon
+            icon={isCollapsed ? ChevronRight : ChevronDown}
+            size="sm"
+            color="secondary"
+          />
+        </HStack>
+        <Tooltip anchorRef={toggleRef} content={toggleLabel} />
+      </>
+    ) : (
+      Folder
+    );
   return (
     <Stack>
       <SideNavItem
         label={project.name}
-        icon={Folder}
+        icon={icon}
+        isSelected={isBoardSelected}
+        onClick={onOpenBoard}
         // `collapsible={false}`: with children, the default still adds a
         // separate chevron toggle. Astryx then clears `aria-expanded` on the
         // row, so the fold state is announced as a description instead.
         collapsible={false}
-        onClick={() => onCollapsedChange(!isCollapsed)}
         aria-description={isCollapsed ? "Collapsed" : "Expanded"}
+        aria-keyshortcuts="ArrowRight ArrowLeft"
+        onKeyDown={(e: React.KeyboardEvent) => {
+          if (e.key === "ArrowRight" && isCollapsed) {
+            e.preventDefault();
+            onCollapsedChange(false);
+          } else if (e.key === "ArrowLeft" && !isCollapsed) {
+            e.preventDefault();
+            onCollapsedChange(true);
+          }
+        }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        onContextMenu={(e) => {
+        onContextMenu={(e: React.MouseEvent) => {
           e.preventDefault();
           setIsMenuOpen(true);
         }}
-        {...focusProps}
+        onFocus={(e: React.FocusEvent<HTMLElement>) => {
+          setIsFocused(true);
+          // Keyboard focus only: a click also focuses the row, and that
+          // shouldn't leave its chevron showing once the pointer moves off.
+          setIsKeyboardFocused(e.currentTarget.matches(":focus-visible"));
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+          setIsKeyboardFocused(false);
+        }}
+        {...(boardThreadId && threadDragSource(boardThreadId))}
+        endContent={
+          boardThreadId && isWorking ? (
+            <WorkingStatus threadId={boardThreadId} />
+          ) : undefined
+        }
         actions={
           <HStack
             as="span"
@@ -1013,6 +1113,16 @@ function ProjectGroup({
                 isMenuOpen={isMenuOpen}
                 onOpenChange={setIsMenuOpen}
                 items={[
+                  ...(boardThreadId
+                    ? [
+                        {
+                          label: "Mention in thread",
+                          icon: <AtSign size={14} />,
+                          onClick: () => onMention(boardThreadId),
+                        },
+                        { type: "divider" as const },
+                      ]
+                    : []),
                   {
                     label: "Remove project",
                     icon: <FolderMinus size={14} />,
@@ -1025,7 +1135,7 @@ function ProjectGroup({
           </HStack>
         }
       >
-        {(isRail || !isCollapsed) && children}
+        {!isCollapsed && children}
       </SideNavItem>
     </Stack>
   );
@@ -1722,15 +1832,23 @@ export default function NavPanel({
                   }
                   onRemove={() => setPendingRemove(p)}
                   isRail={collapse.isCollapsed}
+                  boardThreadId={boardThread?.id}
+                  isBoardSelected={
+                    !!boardThread && boardThread.id === activeThreadId
+                  }
+                  onOpenBoard={() => void openProjectBoard(p.path)}
+                  onMention={mentionThread}
                 >
                   <VStack gap={1} xstyle={styles.nested}>
-                    <BoardRow
-                      threadId={boardThread?.id}
-                      isSelected={
-                        !!boardThread && boardThread.id === activeThreadId
-                      }
-                      onClick={() => void openProjectBoard(p.path)}
-                    />
+                    {collapse.isCollapsed && (
+                      <BoardRow
+                        threadId={boardThread?.id}
+                        isSelected={
+                          !!boardThread && boardThread.id === activeThreadId
+                        }
+                        onClick={() => void openProjectBoard(p.path)}
+                      />
+                    )}
                     {threadsFor(p.path).map(threadRow)}
                   </VStack>
                 </ProjectGroup>

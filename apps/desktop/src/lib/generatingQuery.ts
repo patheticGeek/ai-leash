@@ -92,8 +92,10 @@ export function useGeneratingListener() {
           api.setMessageDuration(payload.threadId, seconds).catch(() => {});
         }
         // The turn's replies are on disk now: refetch the list so the row's
-        // `lastReplyAt` (the nav panel's reply age) catches up.
-        void queryClient.invalidateQueries({ queryKey: qk.threads });
+        // `lastReplyAt` (the nav panel's reply age) catches up, and every
+        // other thread query with it (a side thread's title, from its first
+        // message or its agent, names its tab: `useThreadRow`).
+        void queryClient.invalidateQueries({ queryKey: qk.threadsAll });
       }
       const startedAtMs = payload.active ? Date.now() : null;
       const before = queryClient.getQueryData<GeneratingState>(key);

@@ -244,6 +244,11 @@ Use the stock variants only, by role:
   registry chevron, mirrored).
 - Every tab has its kind's icon at its start; hovering or keyboard-focusing
   a closable tab turns that icon into ×. The Agent tab never closes.
+- A foldable nav panel row whose click does something else (a project's
+  row opens its board) folds from its icon: hovering or keyboard-focusing
+  the row turns its icon into a chevron (right folded, down open), a
+  button-role element in the icon slot like a tab's ×, with ArrowRight /
+  ArrowLeft on the row as the keyboard path (`ProjectGroup`).
 
 ### Tabs
 

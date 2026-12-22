@@ -34,12 +34,7 @@ import { useSubAgents } from "@/data/subAgents";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
 import { defaultThemeSlug, themes } from "../../astryx-themes";
 import { useGenerating } from "../../lib/generatingQuery";
-import {
-  planRequestFor,
-  tabTitle,
-  useAppStore,
-  type WorkspaceTab,
-} from "../../store";
+import { planRequestFor, useAppStore, type WorkspaceTab } from "../../store";
 import { isPinnedTab } from "../../store/panelSlice";
 import { RunIcon } from "../actions/RunIcon";
 import { useActions } from "../actions/useActions";
@@ -49,6 +44,7 @@ import TopBand from "./TopBand";
 import { clipTitle, isClippedTitle, tabIcon } from "./tabKinds";
 import { tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";
+import { useTabTitle } from "./useTabTitle";
 
 // The highlight sits mid-image and the image is 3x the text's width, so at
 // both ends of the sweep the text only sees flat dim text — the loop restarts
@@ -222,7 +218,7 @@ function StripTab({
     tabThreadId(tab, s.activeThreadId, isBoard),
   );
   const mentionThread = useMentionThread();
-  const title = tabTitle(tab, isBoard);
+  const title = useTabTitle(tab, isBoard);
   // A side thread's own turn (its thread isn't the strip's).
   const sideRunning = useGenerating(
     tab.kind === "sidethread" ? (tab.sideThreadId ?? "") : "",

@@ -1119,6 +1119,13 @@ export const api = {
   deleteSubAgent: (subThreadId: string) =>
     invoke<void>("delete_sub_agent", { subThreadId }),
   listThreads: () => invoke<ThreadSummary[]>("list_threads"),
+  // The `@` picker's threads in `threadId`: its project's threads and its own
+  // side threads (`list_mention_threads`).
+  // One thread's row, hidden or not, or null once it's gone (`get_thread`).
+  getThread: (threadId: string) =>
+    invoke<ThreadSummary | null>("get_thread", { threadId }),
+  listMentionThreads: (threadId: string) =>
+    invoke<ThreadSummary[]>("list_mention_threads", { threadId }),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
   deleteThread: (threadId: string) =>
     invoke<void>("delete_thread", { threadId }),

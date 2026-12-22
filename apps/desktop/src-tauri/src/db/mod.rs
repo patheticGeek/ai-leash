@@ -74,9 +74,9 @@ pub use terminals::{
 };
 pub use threads::{
     attach_thread_to_project, clear_thread, delete_thread, ensure_project_thread, get_thread,
-    get_thread_title, list_all_threads, list_sub_agent_threads, set_thread_backend,
-    set_thread_done, set_thread_permission_mode, set_thread_title, set_thread_worktree,
-    thread_worktree, ThreadSummary,
+    get_thread_title, list_all_threads, list_mention_threads, list_sub_agent_threads,
+    set_thread_backend, set_thread_done, set_thread_permission_mode, set_thread_title,
+    set_thread_worktree, thread_worktree, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
