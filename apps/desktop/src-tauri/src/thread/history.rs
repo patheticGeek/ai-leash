@@ -278,6 +278,32 @@ pub async fn list_threads(app: AppHandle) -> Result<Vec<db::ThreadSummary>, Stri
     off_main(&app, |_, state| Ok(db::list_all_threads(&state.db))).await
 }
 
+/// One thread's row, hidden or not (a side thread's, for its tab's title);
+/// `None` once it's gone. See `db::get_thread`.
+#[tauri::command]
+pub async fn get_thread(
+    app: AppHandle,
+    thread_id: String,
+) -> Result<Option<db::ThreadSummary>, String> {
+    off_main(&app, move |_, state| {
+        Ok(db::get_thread(&state.db, &thread_id))
+    })
+    .await
+}
+
+/// The threads the composer's `@` picker offers in `thread_id`: its
+/// project's threads and its own side threads. See `db::list_mention_threads`.
+#[tauri::command]
+pub async fn list_mention_threads(
+    app: AppHandle,
+    thread_id: String,
+) -> Result<Vec<db::ThreadSummary>, String> {
+    off_main(&app, move |_, state| {
+        Ok(db::list_mention_threads(&state.db, &thread_id))
+    })
+    .await
+}
+
 /// Lists canonical projects for future project-management UI. The current
 /// frontend still owns its existing project picker and does not call this yet.
 #[tauri::command]

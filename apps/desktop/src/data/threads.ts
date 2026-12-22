@@ -42,6 +42,35 @@ export function useThreads(): ThreadSummary[] {
   return data ?? [];
 }
 
+// The threads the composer's `@` picker offers in thread `threadId`: its
+// project's top-level threads and its own side threads, never itself
+// (`list_mention_threads`). Kept live with the list by `useThreadsListener`.
+export function useMentionThreads(
+  threadId: string | null,
+  enabled: boolean,
+): ThreadSummary[] {
+  const { data } = useQuery({
+    queryKey: qk.mentionThreads(threadId ?? ""),
+    queryFn: () => api.listMentionThreads(threadId ?? ""),
+    enabled: enabled && !!threadId,
+  });
+  return data ?? [];
+}
+
+// One thread's row by id, hidden or not, for a thread the list leaves out
+// (a side thread, for its tab's title). Kept live with the list by
+// `useThreadsListener` and a turn's end (`useGeneratingListener`).
+export function useThreadRow(
+  threadId: string | null | undefined,
+): ThreadSummary | null | undefined {
+  const { data } = useQuery({
+    queryKey: qk.threadRow(threadId ?? ""),
+    queryFn: () => api.getThread(threadId ?? ""),
+    enabled: !!threadId,
+  });
+  return data;
+}
+
 // Whether the list has loaded at least once, so a thread missing from
 // it is gone (deleted) rather than not fetched yet.
 export function useThreadsLoaded(): boolean {
@@ -155,7 +184,7 @@ export function useThreadsListener() {
   useTauriEvent<{ threadId: string; reason: string }>(
     "thread://changed",
     () => {
-      void queryClient.invalidateQueries({ queryKey: qk.threads });
+      void queryClient.invalidateQueries({ queryKey: qk.threadsAll });
     },
   );
 }

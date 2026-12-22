@@ -1331,7 +1331,11 @@ you're in, so you don't clutter or derail it. Open one from the right-hand
 panel's **+** (the **Side thread** card), **Ctrl+Shift+C**, **New side thread**
 in the command palette, in any sent thread: a normal thread, a task's thread or
 the project thread. Each opens a new one, as a **Side thread** tab in the
-right-hand panel. Like any tab it can be dragged into the thread area. A
+right-hand panel. Once the side thread has a title (from your first message,
+or the one its agent sets), the tab shows that title instead, as do the tab
+while you drag it and the chips that name the side thread (`useTabTitle`,
+which reads the hidden row through `get_thread`; it refreshes with the thread
+list and when a turn ends). Like any tab it can be dragged into the thread area. A
 line at the top of its transcript says which thread it belongs to (its
 "main thread"): #83, the project thread, or the thread's title.
 
@@ -1660,7 +1664,7 @@ shows and `read_thread` and `send_message` take). **Backspace** right after it
 removes the whole token, like a picked file. You can drag:
 
 - **A nav panel row**: any thread, task thread or projectless thread, from any
-  project, and a project's Board row (its project thread).
+  project, and a project's own row (its project thread).
 - **A thread tab**: the Agent tab, the Project thread tab, a side thread or a
   sub-agent's transcript tab.
 - **A board task card** that has a thread.
@@ -1675,10 +1679,15 @@ the thread's own, or says to open another thread when there's none.
 
 Or pick it from the `@` menu: after the files, the menu lists the threads
 whose title matches what you typed after the `@`, under a **Threads** heading
-(the files then get a **Files** one). A thread's row has the thread icon, its name
-(**Task 12 · *title***, **Project thread** or its title) and its project, muted.
-Any thread the nav panel lists counts, from any project or none, but not the
-thread you're typing in; done threads too. Type `@thread:` to list only threads,
+(the files then get a **Files** one). A thread's row has the thread icon and its
+name (**Task 12 · *title***, **Project thread** or its title); a side thread's
+says **Side thread**, muted. It lists only the threads of the project you're
+typing in (the nav panel's threads there, done ones too, and its project
+thread; for a thread without a project, the other threads without one) and
+the side threads of the thread you're typing in, never that thread itself.
+A side thread's box lists its project's threads the same way. The list
+comes from `list_mention_threads` (`db::list_mention_threads`) and refreshes
+on `thread://changed` with the nav panel's. Type `@thread:` to list only threads,
 filtered by what follows. The threads are matched with the command palette's
 fuzzy matcher (`lib/fuzzyMatch.ts`) on their name, most recent first among
 equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in

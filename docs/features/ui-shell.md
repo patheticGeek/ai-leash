@@ -51,7 +51,7 @@ The arrow button beside the logo at the top of the nav panel collapses it to a
 narrow strip of icons: Search, New thread, Add project, a threads icon for
 threads with no project (when there are any), a folder for each project,
 Done and Settings. Point at (or click) a project's folder to open a menu with
-its board and threads; Done works the same way. While it's collapsed, the same
+its **Board** and threads; Done works the same way. While it's collapsed, the same
 button sits at the start of the thread area's band, before its tabs; click it
 to expand the nav panel again. Point at either button for a tooltip naming it
 and its shortcut ("Collapse nav panel (Ctrl+B)" / "Expand nav panel (Ctrl+B)"). The nav panel's width and whether it's collapsed are remembered,
@@ -68,12 +68,12 @@ thread** (**Ctrl+N**, or **Command+N** on macOS), which starts a new thread in t
 project**, which asks for a folder to add. Hover an icon for its name.
 In the collapsed strip the three are icons stacked like the other rows. Below them, **Threads** lists your
 open threads without a project, when there are any, and **Projects** lists one
-group per project. Each group holds:
-
-- **Board** first, which opens that project's
-  [board](./project-board.md) and project thread. It spins while the project
-  thread is working; task counts stay on the board.
-- Then the project's threads, most recent first. Each is one line with
+group per project. A group's first row is the project itself, with a folder
+icon and its name: click it to open that project's
+[board](./project-board.md) and project thread (it's highlighted while
+that's open, and you can drag it onto a message box to mention the project
+thread). It shows the project thread's working status; task counts stay on
+the board. Under it are the project's threads, most recent first. Each is one line with
   its title; a thread started for a board task shows just the task's title,
   without its number, to save room. Point at a thread to see a card with its
   full title (a task's thread leads with its task there, **Task 12 · Fix app
@@ -82,8 +82,14 @@ group per project. Each group holds:
   size and priority. Pointing at a project (in the flat
   list) shows its full path the same way.
 
-To remove a project, point at its name and open its **⋯** menu, or
-right-click its name, and choose **Remove project**. After you confirm, the
+To fold or unfold a group, point at the project's row: its folder icon turns
+into a chevron (pointing right while folded, down while open); click the
+chevron. From the keyboard, focus the row (the chevron shows then too) and
+press **Right arrow** to unfold or **Left arrow** to fold.
+
+A project row's **⋯** menu (point at it, or right-click it) has **Mention in
+thread**, once its project thread exists, and **Remove project**. To remove a
+project, choose **Remove project**. After you confirm, the
 project is removed from AI Leash and its board and threads are
 deleted. The project's files on disk aren't touched; add the folder again
 with **Add project** to start afresh.
@@ -102,9 +108,7 @@ recency is each project's last-opened time in the database
 (`projects.last_opened_at`); the rule is `splitNavPanelProjects` in
 `lib/navPanelProjects.ts`. **More projects** (and the Done group's **Show
 all** / **Show less**, are a size smaller than the rows so they don't read as
-another project). Click a project's name (or press
-Enter or Space on it) to fold or unfold its group; there's no separate
-arrow. The app remembers which groups you folded, including after a
+another project). The app remembers which groups you folded, including after a
 restart. The active entry is highlighted.
 
 The filter button beside **Projects** chooses how threads are listed:
@@ -204,7 +208,8 @@ is one type-scale step (12px) smaller than the thread's 14px title, in both the
 flat and the grouped layout. When the thread's own turn is over but its
 sub-agents or background terminals still run, the spot shows a small spinner
 instead, so the thread doesn't look finished; its hover card says what runs
-("2 sub-agents running"). A project's Board row shows its project thread's
+("2 sub-agents running"). A project's row (or its Board row, in the flat
+list and on the icon rail) shows its project thread's
 working status the same way, the timer or the spinner, but never a reply
 age: idle, its end stays empty. That comes from one query for every row
 (`list_running_under_threads`, `data/runningUnder.ts`), refetched on the same

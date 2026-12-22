@@ -1,6 +1,10 @@
 import { createContext, useContext } from "react";
 import { useSubAgent } from "../../../data/subAgents";
-import { useThreadSummary, useThreadsLoaded } from "../../../data/threads";
+import {
+  useThreadRow,
+  useThreadSummary,
+  useThreadsLoaded,
+} from "../../../data/threads";
 import { projectName, threadSourceLabel } from "../../../lib/threadSource";
 import { tabTitle, useAppStore } from "../../../store";
 
@@ -47,6 +51,8 @@ export function useThreadSource(id: string | null | undefined): ThreadSource {
         )
       : undefined,
   );
+  // A side thread's own title, which names its tab (`useTabTitle`).
+  const sideRow = useThreadRow(sideTab?.sideThreadId);
   const subAgent = useSubAgent(id, isLoaded && !thread && !sideTab);
   const parent = useThreadSummary(subAgent?.ownerThreadId);
   const recentProjects = useAppStore((s) => s.recentProjects);
@@ -62,7 +68,10 @@ export function useThreadSource(id: string | null | undefined): ThreadSource {
       status: "found",
     };
   }
-  if (sideTab) return { label: tabTitle(sideTab), status: "found" };
+  if (sideTab) {
+    const label = (!sideTab.userTitle && sideRow?.title) || tabTitle(sideTab);
+    return { label, status: "found" };
+  }
   if (!isLoaded || subAgent === undefined) {
     return { label: "Thread", status: "loading" };
   }

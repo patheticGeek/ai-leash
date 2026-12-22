@@ -90,8 +90,8 @@ pub fn side_threads_of(db: &Db, main_id: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::db::{
-        clear_thread, delete_thread, get_thread, list_all_threads, load_messages, save_message,
-        set_thread_worktree,
+        clear_thread, delete_thread, get_thread, list_all_threads, list_mention_threads,
+        load_messages, save_message, set_thread_worktree,
     };
     use crate::thread::ChatMessage;
 
@@ -164,5 +164,34 @@ mod tests {
         delete_thread(&db, "main");
         assert!(get_thread(&db, "side").is_none());
         assert!(load_messages(&db, "side").is_empty());
+    }
+
+    #[test]
+    fn the_mention_picker_lists_its_projects_threads_and_its_own_side_threads() {
+        let db = temp_db();
+        say(&db, "main", "hello");
+        say(&db, "sibling", "hello");
+        let elsewhere = ChatMessage {
+            role: "user".into(),
+            content: "hi".into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        save_message(&db, "elsewhere", "/proj/other", &elsewhere);
+        ensure_side_thread(&db, "mine", "main").unwrap();
+        ensure_side_thread(&db, "theirs", "sibling").unwrap();
+
+        let ids = |id: &str| {
+            let mut ids: Vec<String> = list_mention_threads(&db, id)
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(ids("main"), ["mine", "sibling"]);
+        // A side thread has none of its own; it sees its project's threads.
+        assert_eq!(ids("mine"), ["main", "sibling"]);
+        assert_eq!(ids("elsewhere"), Vec::<String>::new());
     }
 }

@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { qk } from "../../../data/keys";
-import { useThreads } from "../../../data/threads";
+import { useMentionThreads } from "../../../data/threads";
 import { fuzzyFilter } from "../../../lib/fuzzyMatch";
 import {
   isPickedMention,
@@ -21,13 +21,12 @@ import {
   threadMentionText,
 } from "../../../lib/mentions";
 import { api, type MentionCandidate } from "../../../lib/tauriApi";
-import { projectName, threadSourceLabel } from "../../../lib/threadSource";
-import { useAppStore } from "../../../store";
+import { threadSourceLabel } from "../../../lib/threadSource";
 
 // One row of the `@` menu: a file or folder of the checkout, or a thread.
 export type MentionItem =
   | { kind: "file"; candidate: MentionCandidate }
-  | { kind: "thread"; id: string; label: string; project: string };
+  | { kind: "thread"; id: string; label: string; isSide: boolean };
 
 // What `@thread:` starts: a query for threads only.
 const THREAD_PREFIX = "thread:";
@@ -44,8 +43,9 @@ const MAX_THREADS = 50;
 // file tree's "Mention in thread" (`requestMention`) and a row dropped on it,
 // and writes in a mentioned thread's `@thread:<handle> ` (`insertThreadMention`, for a
 // thread dropped on the composer or "Mention in thread", `lib/threadDrop.ts`).
-// After the files it lists the threads whose title matches (any project, not
-// `threadId`'s own), and picking one writes its `@thread:<handle> `; a query
+// After the files it lists the threads whose title matches: the threads of
+// `threadId`'s project and its own side threads (`useMentionThreads`), and
+// picking one writes its `@thread:<handle> `; a query
 // starting `thread:` lists threads only.
 export function useMentionPicker(
   input: string,
@@ -104,15 +104,14 @@ export function useMentionPicker(
     placeholderData: keepPreviousData,
     staleTime: 5_000,
   });
-  const allThreads = useThreads();
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const mentionable = useMentionThreads(threadId, open);
   const files: MentionItem[] = searchFiles
     ? (search.data ?? []).map((candidate) => ({ kind: "file", candidate }))
     : [];
   const threads: MentionItem[] = open
     ? fuzzyFilter(
         isThreadsOnly ? debounced.slice(THREAD_PREFIX.length) : debounced,
-        allThreads.filter((c) => c.id !== threadId),
+        mentionable,
         (c) => [threadSourceLabel(c)],
       )
         .slice(0, MAX_THREADS)
@@ -120,7 +119,7 @@ export function useMentionPicker(
           kind: "thread",
           id: c.id,
           label: threadSourceLabel(c),
-          project: projectName(c.projectRoot, recentProjects),
+          isSide: c.role === "side",
         }))
     : [];
   const matches = [...files, ...threads];

@@ -23,17 +23,13 @@ import {
   moveThreadDrag,
   startThreadDrag,
 } from "../../lib/threadDrop";
-import {
-  type TabArea,
-  tabTitle,
-  useAppStore,
-  type WorkspaceTab,
-} from "../../store";
+import { type TabArea, useAppStore, type WorkspaceTab } from "../../store";
 import { tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { clipTitle, tabIcon } from "./tabKinds";
 import { tabThreadId } from "./tabThread";
 import { AREA_PREFIX, isAreaDropId } from "./useTabDnd";
+import { useTabTitle } from "./useTabTitle";
 
 const styles = stylex.create({
   // As big as the tab picked up (DragOverlay sizes itself to it), with no
@@ -178,13 +174,20 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
                 size="sm"
                 color="secondary"
               />
-              <Text type="label" size="xsm" maxLines={1}>
-                {clipTitle(tabTitle(dragging, isBoard))}
-              </Text>
+              <GhostTitle tab={dragging} isBoard={isBoard} />
             </HStack>
           </Card>
         )}
       </DragOverlay>
     </DndContext>
+  );
+}
+
+// The dragged tab's title, named as its tab is (`useTabTitle`).
+function GhostTitle({ tab, isBoard }: { tab: WorkspaceTab; isBoard: boolean }) {
+  return (
+    <Text type="label" size="xsm" maxLines={1}>
+      {clipTitle(useTabTitle(tab, isBoard))}
+    </Text>
   );
 }

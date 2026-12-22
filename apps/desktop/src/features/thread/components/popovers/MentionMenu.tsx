@@ -21,8 +21,9 @@ function groupOf(item: MentionItem): string {
 // its tab icon (`fileIcon`; a folder for a directory), its name, then its
 // folder muted and truncating. The threads whose title matches follow under
 // a **Threads** heading (the files then get a **Files** one): the palette's
-// thread icon, the thread's name ("Task 12 · title", "Project thread", a title)
-// and its project muted. The file search runs in the backend and returns
+// thread icon and the thread's name ("Task 12 · title", "Project thread", a
+// title); a side thread's is marked as one, muted. They're all this
+// thread's project's, so no project is named. The file search runs in the backend and returns
 // paths only, so there are no match positions to mark.
 export default function MentionMenu({
   matches,
@@ -55,7 +56,7 @@ export default function MentionMenu({
             <MenuRow
               icon={MessagesSquare}
               label={item.label}
-              detail={item.project}
+              detail={item.isSide ? "Side thread" : undefined}
             />
           );
         }
