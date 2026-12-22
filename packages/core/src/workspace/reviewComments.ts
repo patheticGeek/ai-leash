@@ -3,7 +3,7 @@ import { mentionToken } from "../text/index.ts";
 // review, sent to the agent together as one thread message ("Send review").
 // The store side (per-thread, persisted) is `store/reviewSlice.ts`; the
 // editor side (gutter `+`, inline threads) is `reviewEditor.ts` +
-// `FileEditorTab`; the composer's drawer is `ReviewDrawer.tsx`.
+// `FileEditorTab`, the Diff tab's is `DiffLines.tsx`; the composer's drawer is `ReviewDrawer.tsx`.
 
 export interface ReviewComment {
   id: string;
@@ -17,6 +17,9 @@ export interface ReviewComment {
   snippet: string;
   body: string;
   createdAt: number;
+  // Left in the Diff tab on lines the change removed: the numbers and snippet
+  // are the old file's, and the current file has no such lines.
+  isRemoved?: boolean;
 }
 
 // Where a comment sits in a file's current text.
@@ -112,7 +115,14 @@ function isInCheckout(relPath: string): boolean {
 // The commented files a review mentions (attaches): those inside the
 // checkout, by path relative to it, once each.
 export function reviewMentions(comments: AnchoredComment[]): string[] {
-  return [...new Set(comments.map((c) => c.relPath).filter(isInCheckout))];
+  return [
+    ...new Set(
+      comments
+        .filter((c) => !c.comment.isRemoved)
+        .map((c) => c.relPath)
+        .filter(isInCheckout),
+    ),
+  ];
 }
 
 // A fence longer than any backtick run in `code`, so a snippet holding
@@ -143,8 +153,8 @@ export interface AnchoredComment {
 // overall note. The `@path:lines` token attaches the whole file once (#24,
 // `src-tauri/src/mentions.rs` drops the line range), so the code itself
 // isn't quoted — except for an outdated comment (its lines say something
-// else now) and a file outside the checkout (it can't be attached), which
-// quote the code they're about. Plain markdown, so it reads the same to a
+// else now), a removed line's (the file no longer has it) and a file outside
+// the checkout (it can't be attached), which quote the code they're about. Plain markdown, so it reads the same to a
 // native or an ACP agent.
 export function formatReview(comments: AnchoredComment[], note: string) {
   const n = comments.length;
@@ -161,16 +171,20 @@ export function formatReview(comments: AnchoredComment[], note: string) {
   }
   let i = 0;
   for (const [relPath, fileComments] of byFile) {
-    const attached = isInCheckout(relPath);
     for (const { comment, anchor, code } of fileComments) {
       i++;
+      const { isRemoved = false } = comment;
+      const attached = isInCheckout(relPath) && !isRemoved;
       const { startLine: start, endLine: end } = anchor;
       const where = attached
         ? `${mentionToken(relPath)}:${start === end ? start : `${start}-${end}`}`
-        : `\`${relPath}\` ${lineLabel(start, end)}`;
-      const lines = [
-        `### ${i}. ${where}${anchor.outdated ? " (outdated: these lines have changed since; the quote is what they said)" : ""}`,
-      ];
+        : `\`${relPath}\` ${isRemoved ? "removed " : ""}${lineLabel(start, end)}`;
+      const note = anchor.outdated
+        ? " (outdated: these lines have changed since; the quote is what they said)"
+        : isRemoved
+          ? " (no longer in the file; the quote is what was removed)"
+          : "";
+      const lines = [`### ${i}. ${where}${note}`];
       if (anchor.outdated || !attached) lines.push(quoted(code));
       lines.push(comment.body.trim());
       parts.push(lines.join("\n"));

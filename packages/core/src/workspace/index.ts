@@ -6,6 +6,7 @@
 export * from "./backends.ts";
 export * from "./bgTerminalState.ts";
 export * from "./diffModel.ts";
+export * from "./diffRows.ts";
 export * from "./gitMarkers.ts";
 export * from "./preferences.ts";
 export * from "./quota.ts";

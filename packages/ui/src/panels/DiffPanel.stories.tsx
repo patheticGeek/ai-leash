@@ -5,7 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
-import { expect, waitFor } from "storybook/test";
+import { expect, fireEvent, waitFor } from "storybook/test";
+import type { DiffReview } from "./DiffLines";
 import { DiffPanel, NoDiffPanel } from "./DiffPanel";
 
 const styles = stylex.create({
@@ -47,7 +48,41 @@ const DIFF: GitDiff = {
   ],
 };
 
-function Demo({ diff }: { diff: GitDiff | null | undefined }) {
+const anchor = (line: number) => ({
+  startLine: line,
+  endLine: line,
+  outdated: false,
+});
+const comment = {
+  path: "/r/src/login.ts",
+  startLine: 2,
+  endLine: 2,
+  createdAt: 0,
+};
+const COMMENTS: DiffReview["comments"] = [
+  {
+    comment: { ...comment, id: "new", snippet: "", body: "Name it better." },
+    anchor: anchor(2),
+  },
+  {
+    comment: {
+      ...comment,
+      id: "old",
+      snippet: 'go("/");',
+      body: "Why drop this?",
+      isRemoved: true,
+    },
+    anchor: anchor(2),
+  },
+];
+
+function Demo({
+  diff,
+  comments,
+}: {
+  diff: GitDiff | null | undefined;
+  comments?: DiffReview["comments"];
+}) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
   const [last, setLast] = useState("none");
   return (
@@ -61,6 +96,18 @@ function Demo({ diff }: { diff: GitDiff | null | undefined }) {
           onRetry={() => setLast("retry")}
           canOpenFile={() => true}
           onOpenFile={(path) => setLast(`open ${path}`)}
+          review={
+            comments && {
+              saveKeys: "⌃↵",
+              comments,
+              onAdd: (_, { startLine, endLine, isRemoved }, body) =>
+                setLast(
+                  `add ${isRemoved ? "removed " : ""}${startLine}-${endLine} ${body}`,
+                ),
+              onEdit: (id) => setLast(`edit ${id}`),
+              onDelete: (id) => setLast(`delete ${id}`),
+            }
+          }
         />
       </VStack>
       <Text type="supporting">Last: {last}</Text>
@@ -108,6 +155,45 @@ export const Keyboard: Story = {
     await expect(
       canvas.getByText("Last: open /r/src/login.ts"),
     ).toBeInTheDocument();
+  },
+};
+
+// Comments sit under their lines. The `+` beside a line, dragged down one,
+// opens the box for both.
+export const Comments: Story = {
+  args: { comments: COMMENTS },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("treeitem", { name: /login\.ts/ }));
+    await expect(
+      await canvas.findByText("Comment on removed line 2"),
+    ).toBeInTheDocument();
+    await expect(canvas.getByText("Comment on line 2")).toBeInTheDocument();
+    const row = (n: number) => {
+      const line = canvasElement.querySelectorAll("[data-line]")[n];
+      if (!line) throw new Error(`no row ${n}`);
+      return line;
+    };
+    const gutter = canvasElement.querySelector("[data-diff-gutter]");
+    if (!gutter) throw new Error("no gutter");
+    // Points at a row by hand, as the tests' DOM lays nothing out.
+    const { elementFromPoint } = document;
+    let under = row(3);
+    document.elementFromPoint = () => under;
+    try {
+      const pointer = { button: 0, pointerId: 1 };
+      gutter.setPointerCapture = () => {};
+      await fireEvent.pointerDown(gutter, pointer);
+      under = row(4);
+      await fireEvent.pointerMove(gutter, pointer);
+      await fireEvent.pointerUp(gutter, pointer);
+    } finally {
+      document.elementFromPoint = elementFromPoint;
+    }
+    await userEvent.type(
+      await canvas.findByRole("textbox"),
+      "Both?{Control>}{Enter}{/Control}",
+    );
+    await expect(canvas.getByText("Last: add 2-3 Both?")).toBeInTheDocument();
   },
 };
 

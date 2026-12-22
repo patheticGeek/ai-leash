@@ -69,8 +69,8 @@ function CommentForm({
   );
 }
 
-// One inline comment thread under a file's lines in the editor (the app
-// portals it into a block widget of its editor): a draft review comment
+// One inline comment thread under a file's lines, in the editor (the app
+// portals it into a block widget of its editor) or the Diff tab: a draft review comment
 // with Edit / Delete, or, with no `body`, the box for a new one.
 export function CommentThread({
   saveKeys,
@@ -78,6 +78,7 @@ export function CommentThread({
   endLine,
   body,
   isOutdated = false,
+  isRemoved = false,
   onSave,
   onCancel,
   onDelete,
@@ -89,13 +90,15 @@ export function CommentThread({
   // Undefined: a new comment being written.
   body?: string;
   isOutdated?: boolean;
+  // On lines the change removed (the Diff tab), numbered as they were.
+  isRemoved?: boolean;
   onSave: (body: string) => void;
   // A new comment's Cancel.
   onCancel?: () => void;
   onDelete?: () => void;
 }) {
   const [isEditing, setIsEditing] = useState(body === undefined);
-  const where = lineLabel(startLine, endLine);
+  const where = `${isRemoved ? "removed " : ""}${lineLabel(startLine, endLine)}`;
   const heading = isOutdated
     ? `Comment on ${where} · outdated, the code changed`
     : `Comment on ${where}`;

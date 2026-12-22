@@ -126,7 +126,7 @@ export default function FileEditorTab({ path }: { path: string }) {
   const comments = useMemo(
     () =>
       allComments
-        .filter((c) => c.path === path)
+        .filter((c) => c.path === path && !c.isRemoved)
         .map((comment) => ({
           comment,
           anchor: anchorComment(comment, content ?? ""),

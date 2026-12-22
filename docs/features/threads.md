@@ -2009,7 +2009,8 @@ as `[image: <mime>]`.
 You can review the agent's work like a pull request. In a file tab, hover the
 line numbers and select the **+** beside a line to comment on it, or drag the
 **+** up or down to comment on a range of lines (see
-[Comment on lines](./editor.md#comment-on-lines)). Comments are drafts: they
+[Comment on lines](./editor.md#comment-on-lines)). The same works on the lines
+in the [Diff tab](./ui-shell.md#diff). Comments are drafts: they
 belong to the thread the file is open in and are kept until you send
 them, even across restarts.
 
@@ -2024,9 +2025,10 @@ once, the way [`@` mentions](#mention-files-with-) attach files: its
 contents for the native agent and an ACP resource for external agents. In
 the sent message, each comment's heading shows its file and lines as a badge
 (`AppShell.tsx:12-18`); select it to open the file at those lines. There are
-two exceptions, which quote the code
+three exceptions, which quote the code
 they're about: an outdated comment (see below), since its lines now say
-something else, and a comment on a file outside the thread's working
+something else; a comment on a line the change removed, which the file no
+longer has; and a comment on a file outside the thread's working
 directory, which can't be attached and is named by its plain path and lines.
 Once it's sent, those comments are cleared.
 

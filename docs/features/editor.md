@@ -229,6 +229,9 @@ They're drafts until you send them with **Send review** in the thread; see
 thread, so a new thread's files can take comments once its first
 message is sent.
 
+The [Diff tab](./ui-shell.md#diff) takes comments the same way, and shows the
+ones made here on lines it lists.
+
 When the file changes, a comment moves with its lines. If those lines are
 edited, it's marked outdated and stays at its original line.
 

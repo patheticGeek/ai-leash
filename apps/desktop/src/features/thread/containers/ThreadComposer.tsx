@@ -303,6 +303,16 @@ export default function ThreadComposer({
     const { openFiles } = useAppStore.getState();
     const anchored = await Promise.all(
       comments.map(async (comment): Promise<AnchoredComment> => {
+        const relPath = relativePath(comment.path, checkoutPath);
+        if (comment.isRemoved) {
+          const { startLine, endLine, snippet } = comment;
+          return {
+            comment,
+            anchor: { startLine, endLine, outdated: false },
+            code: snippet,
+            relPath,
+          };
+        }
         let content = openFiles.find((f) => f.path === comment.path)?.content;
         if (content === undefined) {
           content = await api
@@ -324,7 +334,7 @@ export default function ThreadComposer({
             anchor.outdated || content === undefined
               ? comment.snippet
               : linesOf(content, anchor.startLine, anchor.endLine),
-          relPath: relativePath(comment.path, checkoutPath),
+          relPath,
         };
       }),
     );

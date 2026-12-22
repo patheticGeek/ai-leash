@@ -28,11 +28,11 @@ import {
   FolderX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { CodeBlock } from "../primitives/CodeBlock";
 import MetaText from "../primitives/MetaText";
 import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import { type UseRowListReturn, useRowList } from "../primitives/useRowList";
+import { DiffLines, type DiffReview } from "./DiffLines";
 import {
   PanelEmptyState,
   PanelErrorState,
@@ -62,12 +62,6 @@ const styles = stylex.create({
   // The body turns text selection off app-wide; code is meant to be selected
   // and copied.
   selectable: { userSelect: "text", WebkitUserSelect: "text" },
-  // CodeBlock pads its code (and bleeds its row tints) by `--spacing-4` on
-  // each side; half that keeps a narrow side panel's diff on the code.
-  // Scoped to these blocks, so the theme's spacing is untouched elsewhere.
-  // (`minWidth: 0` just lets the block shrink in its column; it's here
-  // because StyleX's types reject a style made only of a custom property.)
-  tightCode: { "--spacing-4": spacingVars["--spacing-2"], minWidth: 0 },
 });
 
 export interface DiffPanelProps {
@@ -84,6 +78,9 @@ export interface DiffPanelProps {
   // False for a file no tab can show; a deleted one is never offered.
   canOpenFile: (file: GitDiffFile) => boolean;
   onOpenFile: (path: string, name: string) => void;
+  // Comments on its lines; without it (no thread to send them to) there are
+  // none.
+  review?: DiffReview;
 }
 
 // The side panel's Diff tab: what changed in a checkout, against the base
@@ -100,6 +97,7 @@ export function DiffPanel({
   onRetry,
   canOpenFile,
   onOpenFile,
+  review,
 }: DiffPanelProps) {
   const files = diff?.files ?? [];
   // Files start closed (a closed file mounts no code block, so a big diff
@@ -159,6 +157,7 @@ export function DiffPanel({
         onOpenChange={setOpen}
         canOpenFile={canOpenFile}
         onOpenFile={onOpenFile}
+        review={review}
       />
     );
   }
@@ -260,6 +259,7 @@ function DiffFiles({
   onOpenChange,
   canOpenFile,
   onOpenFile,
+  review,
 }: {
   files: readonly GitDiffFile[];
   checkoutPath: string;
@@ -267,6 +267,7 @@ function DiffFiles({
   onOpenChange: (path: string, isOpen: boolean) => void;
   canOpenFile: (file: GitDiffFile) => boolean;
   onOpenFile: (path: string, name: string) => void;
+  review?: DiffReview;
 }) {
   const list = useRowList({
     ids: files.map((f) => f.path),
@@ -305,7 +306,7 @@ function DiffFiles({
               />
             </VStack>
             {/* Mounted only while open: a closed file costs nothing. */}
-            {isOpen && <FileHunks file={file} />}
+            {isOpen && <FileHunks file={file} review={review} />}
           </VStack>
         );
       })}
@@ -420,9 +421,14 @@ function Counts({
   );
 }
 
-// An open file's diff: every hunk, `@@` lines included, in one code block
-// with no header, so the whole file scrolls as one. Or why there's none.
-function FileHunks({ file }: { file: GitDiffFile }) {
+// An open file's diff, or why there's none.
+function FileHunks({
+  file,
+  review,
+}: {
+  file: GitDiffFile;
+  review?: DiffReview;
+}) {
   let note: string | null = null;
   if (file.isBinary) note = "Binary file, not shown.";
   else if (file.isTooLarge) note = "Too large to show here.";
@@ -439,17 +445,7 @@ function FileHunks({ file }: { file: GitDiffFile }) {
           {note}
         </Text>
       ) : (
-        <CodeBlock
-          code={file.hunks.map((h) => `${h.header}\n${h.text}`).join("\n")}
-          isDiff
-          path={file.path}
-          hasLanguageLabel={false}
-          hasCopyButton={false}
-          size="sm"
-          container="section"
-          width="100%"
-          xstyle={styles.tightCode}
-        />
+        <DiffLines file={file} review={review} />
       )}
     </VStack>
   );

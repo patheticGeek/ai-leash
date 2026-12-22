@@ -605,6 +605,14 @@ but not shown. Every file starts closed, whatever the comparison; a
 closed file costs nothing to show. Picking another comparison updates the
 selector at once and loads its list behind it.
 
+Its lines take review comments, like a file's in the editor: hover a line and
+select the **+** beside it, or drag the **+** for a range. It's the same
+comment in both places, so one left here on a line the file still has also
+shows in its file tab, and the other way round when the diff shows that line.
+A removed line can be commented on too; that comment shows only here, and its
+chip in the message box opens this tab. See
+[Send a code review](./threads.md#send-a-code-review).
+
 The diff refreshes on its own at the same moments as the **Files** tab's git
 status: files changing, git operations and a turn ending. Your last choice
 of comparison is remembered.
