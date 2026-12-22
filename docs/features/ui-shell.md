@@ -79,8 +79,9 @@ the board. Under it are the project's threads, most recent first. Each is one li
   full title (a task's thread leads with its task there, **Task 12 · Fix app
   colours**), project, worktree (or project checkout) and branch, what it's
   waiting for if anything, and — for a task's thread — the task's status,
-  size and priority. Pointing at a project (in the flat
-  list) shows its full path the same way.
+  size and priority. Pointing at a project's row (grouped or in the flat
+  list) shows its name and full path the same way; pointing at its threads
+  shows theirs instead.
 
 To fold or unfold a group, point at the project's row: its folder icon turns
 into a chevron (pointing right while folded, down while open); click the
@@ -133,6 +134,35 @@ two choices are in **Settings > Thread**.
 To add another project, click **Add project** and choose a folder. You can
 then open one of its existing threads from the nav panel or start a new
 thread in that project with **New thread**.
+
+### Project icons
+
+A project shows its own icon in the nav panel, where the folder icon would
+be (its group's row, its row in the flat list, its icon on the collapsed
+strip), when its folder has one. AI Leash looks for it when you add the
+project, and once for a project added before icons existed, the first time
+the nav panel lists projects. It looks again whenever the file it found
+before is gone. A project with no icon keeps the folder.
+
+It takes the first of these that is a file (`ICON_CANDIDATES` in
+`project_icon.rs`): `favicon.svg`, `favicon.ico`, `favicon.png`, the same
+three under `public/`, `app/favicon.ico`, `app/favicon.png`, `app/icon.svg`,
+`app/icon.png`, `app/icon.ico`, `src/favicon.ico`, `src/favicon.svg`,
+`src/app/favicon.ico`, `src/app/icon.svg`, `src/app/icon.png`,
+`assets/icon.svg`, `assets/icon.png`, `assets/logo.svg`, `assets/logo.png`
+and `.idea/icon.svg`. Failing those, it reads `index.html`,
+`public/index.html`, `app/routes/__root.tsx`, `src/routes/__root.tsx`,
+`app/root.tsx`, `src/root.tsx` and `src/index.html` for an icon link: a
+`<link rel="icon" href="…">` tag (`rel="shortcut icon"` too) or route
+metadata such as `{ rel: "icon", href: "…" }`. The `href` is looked up in
+the project, then under `public/`; a remote or inline icon, a path that
+leaves the project or a file that isn't an image (SVG, ICO, PNG, JPEG,
+WebP, GIF) doesn't count.
+
+What it found is kept on the project's row (`projects.icon_path`, relative
+to the root, and `icon_checked_at`), returned with the project list
+(`list_projects`) and read as a `data:` URL by `project_icon`
+(`useProjectIcon` in `data/projects.ts`).
 
 ### Threads without a project
 

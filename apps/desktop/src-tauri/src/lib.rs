@@ -22,6 +22,7 @@ mod mentions;
 mod notifications;
 mod paths;
 mod preferences;
+mod project_icon;
 mod provider;
 mod pty;
 mod run;
@@ -238,6 +239,7 @@ pub fn run() {
             thread::history::list_mention_threads,
             thread::history::get_thread,
             thread::history::list_projects,
+            thread::history::project_icon,
             thread::history::delete_thread,
             thread::history::open_side_thread,
             board::get_board,

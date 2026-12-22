@@ -306,9 +306,37 @@ pub async fn list_mention_threads(
 
 /// Lists canonical projects for future project-management UI. The current
 /// frontend still owns its existing project picker and does not call this yet.
+///
+/// Looks for each project's icon first where that's due: once for a project
+/// never looked at (those added before icons existed), and again for one
+/// whose icon file is gone. See `project_icon.rs`.
 #[tauri::command]
 pub async fn list_projects(app: AppHandle) -> Result<Vec<db::ProjectSummary>, String> {
-    off_main(&app, |_, state| Ok(db::list_projects(&state.db))).await
+    off_main(&app, |_, state| {
+        for (root, icon) in db::projects_to_check_for_icon(&state.db) {
+            let root_path = std::path::Path::new(&root);
+            if icon.is_some_and(|icon| root_path.join(icon).is_file()) {
+                continue;
+            }
+            let found = crate::project_icon::find_project_icon(root_path);
+            db::set_project_icon(&state.db, &root, found.as_deref());
+        }
+        Ok(db::list_projects(&state.db))
+    })
+    .await
+}
+
+/// The project at `project_root`'s icon as a `data:` URL, or `None` when it
+/// has none (or it can't be read). See `project_icon.rs`.
+#[tauri::command]
+pub async fn project_icon(app: AppHandle, project_root: String) -> Result<Option<String>, String> {
+    off_main(&app, move |_, state| {
+        let icon = db::project_icon_path(&state.db, &project_root);
+        Ok(icon.and_then(|icon| {
+            crate::project_icon::icon_data_url(std::path::Path::new(&project_root), &icon)
+        }))
+    })
+    .await
 }
 
 /// Removes one thread from the nav panel for good — its own row plus

@@ -20,6 +20,9 @@ pub struct ProjectSummary {
     pub created_at: i64,
     pub updated_at: i64,
     pub last_opened_at: Option<i64>,
+    /// The project's icon, relative to its root (`project_icon.rs`), or
+    /// `None` when it has none or hasn't been looked for yet.
+    pub icon_path: Option<String>,
 }
 
 fn project_name(root_path: &str) -> String {
@@ -100,7 +103,7 @@ pub fn touch_project(db: &Db, root_path: &str) {
 pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
     let conn = db.reader();
     let Ok(mut stmt) = conn.prepare(
-        "SELECT id, root_path, name, created_at, updated_at, last_opened_at
+        "SELECT id, root_path, name, created_at, updated_at, last_opened_at, icon_path
          FROM projects ORDER BY COALESCE(last_opened_at, updated_at) DESC",
     ) else {
         return vec![];
@@ -113,10 +116,59 @@ pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
             created_at: row.get(3)?,
             updated_at: row.get(4)?,
             last_opened_at: row.get(5)?,
+            icon_path: row.get(6)?,
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
     .unwrap_or_default()
+}
+
+/// Projects whose folder to look in for an icon: those never looked in,
+/// and those whose icon was found before (the caller looks again when that
+/// file is gone), as `(root, icon_path)`.
+pub fn projects_to_check_for_icon(db: &Db) -> Vec<(String, Option<String>)> {
+    let conn = db.reader();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT root_path, icon_path FROM projects
+         WHERE icon_checked_at IS NULL OR icon_path IS NOT NULL",
+    ) else {
+        return vec![];
+    };
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+}
+
+/// Whether `root_path`'s folder has been looked in for an icon.
+pub fn project_icon_checked(db: &Db, root_path: &str) -> bool {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT icon_checked_at IS NOT NULL FROM projects WHERE root_path = ?1",
+        params![root_path],
+        |row| row.get(0),
+    )
+    .unwrap_or(false)
+}
+
+/// Records what looking in `root_path`'s folder for an icon found.
+pub fn set_project_icon(db: &Db, root_path: &str, icon_path: Option<&str>) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE projects SET icon_path = ?1, icon_checked_at = ?2 WHERE root_path = ?3",
+        params![icon_path, now(), root_path],
+    );
+}
+
+/// `root_path`'s icon, relative to it, if one was found.
+pub fn project_icon_path(db: &Db, root_path: &str) -> Option<String> {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT icon_path FROM projects WHERE root_path = ?1",
+        params![root_path],
+        |row| row.get(0),
+    )
+    .ok()
+    .flatten()
 }
 
 #[cfg(test)]

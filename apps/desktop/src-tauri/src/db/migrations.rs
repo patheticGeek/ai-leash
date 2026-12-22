@@ -38,6 +38,7 @@ const MIGRATIONS: &[Migration] = &[
     v19_ledger_roles,
     v20_sub_agent_runtime,
     v21_thread_names,
+    v22_project_icons,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -552,6 +553,15 @@ fn v19_ledger_roles(conn: &Connection) {
 /// Guarded by `add_column_if_missing` so it stays safe to renumber.
 fn v20_sub_agent_runtime(conn: &Connection) {
     add_column_if_missing(conn, "conversations", "sub_agent_runtime", "TEXT");
+}
+
+/// A project's icon (`project_icon.rs`): `icon_path`, the image found in its
+/// folder (relative to the root), and `icon_checked_at`, when the folder was
+/// last looked in. `NULL` there means never, so existing projects are looked
+/// at once on the next project listing (`thread::history::list_projects`).
+fn v22_project_icons(conn: &Connection) {
+    add_column_if_missing(conn, "projects", "icon_path", "TEXT");
+    add_column_if_missing(conn, "projects", "icon_checked_at", "INTEGER");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see
