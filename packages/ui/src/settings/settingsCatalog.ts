@@ -226,10 +226,11 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     keywords: "thread messages layout full wide",
   },
   {
-    title: "Collapse finished turns",
-    description: "Fold a finished turn into one Worked for row",
+    title: "Collapse the agent's steps",
+    description: "Fold what the agent has done into one row",
     panel: "thread",
     icon: ListCollapse,
+    keywords: "finished turns worked for earlier running tool calls",
   },
   {
     title: "New-thread hints",

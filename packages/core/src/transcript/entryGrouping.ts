@@ -92,14 +92,27 @@ export function turnReportPlacement(
 
 export type ActivityItem =
   | { kind: "single"; index: number }
-  | { kind: "activitygroup"; indices: number[] };
+  // `live`: what the running turn is doing right now, every step shown
+  // however many there are. A number, the group's place among them, as its
+  // steps come and go.
+  | { kind: "activitygroup"; indices: number[]; live?: number };
 
 export type RenderItem =
   | ActivityItem
   // `replyIndex` is the reply text that closes the folded work, where
   // `turnDurations` keys the turn's time; null for work a background result
-  // cut short before any reply (see `groupEntries`).
-  | { kind: "work"; indices: number[]; replyIndex: number | null };
+  // cut short before any reply (see `groupEntries`). `isRunning`: the turn is
+  // still going, and this is what it has done so far; `start` is then the
+  // index its fold will start at once the turn ends. The steps in it can come
+  // to start earlier than they did (the message a turn opens with joins them
+  // when the next one starts), so the row is keyed on `start`.
+  | {
+      kind: "work";
+      indices: number[];
+      replyIndex: number | null;
+      isRunning?: true;
+      start?: number;
+    };
 
 // The tool entries that stand for a sub-agent: the `spawn_sub_agent` call
 // that starts one (or several) and the `sub_agent_result` entry its finished
@@ -248,16 +261,81 @@ export function firstIndex(item: RenderItem): number {
   return item.kind === "single" ? item.index : item.indices[0];
 }
 
+// Still going: a tool call with no result yet, a plan waiting on the user, a
+// thought being streamed.
+function isRunningStep(entry: PanelEntry, isLast: boolean): boolean {
+  if (entry.kind === "tool") return entry.result === undefined;
+  if (entry.kind === "plan") {
+    return entry.plan.kind === "text" && entry.plan.approval === "pending";
+  }
+  return entry.kind === "thinking" && isLast && !entry.done;
+}
+
+// A stretch of the running turn, cut down to what the agent is up to: its
+// latest message (`message`, the whole turn's: a compaction can split a turn,
+// and the stretch before it has nothing current to say), the steps running now (or, between steps, the latest one),
+// and what it sent elsewhere, in order. Everything else is one `work` item
+// before them, which the finished turn's fold then takes over from in place.
+function groupRunning(
+  entries: PanelEntry[],
+  turn: number[],
+  message: number,
+): RenderItem[] {
+  const last = entries.length - 1;
+  const running = turn.filter(
+    (i) => !isOutgoing(entries[i]) && isRunningStep(entries[i], i === last),
+  );
+  // Between steps the one just done stands in, so the row doesn't come and go.
+  const latest = turn[turn.length - 1];
+  if (
+    running.length === 0 &&
+    latest === last &&
+    latest !== message &&
+    !isOutgoing(entries[latest])
+  ) {
+    running.push(latest);
+  }
+  const runningNow = new Set(running);
+  const isShown = (i: number) =>
+    i === message || runningNow.has(i) || isOutgoing(entries[i]);
+  const work = turn.filter((i) => !isShown(i));
+  const hasWork = work.some(
+    (i) => entries[i].kind === "thinking" || entries[i].kind === "tool",
+  );
+  const items: RenderItem[] = hasWork
+    ? [
+        {
+          kind: "work",
+          indices: work,
+          replyIndex: null,
+          isRunning: true,
+          start: turn.find((i) => !isOutgoing(entries[i])),
+        },
+      ]
+    : [];
+  let live = 0;
+  for (const item of groupActivity(
+    entries,
+    hasWork ? turn.filter(isShown) : turn,
+  )) {
+    items.push(
+      item.kind === "activitygroup" ? { ...item, live: live++ } : item,
+    );
+  }
+  return items;
+}
+
 // Like `groupActivity`, but a finished turn's work — everything between the
 // user's message and the trailing run of assistant text that closes the
 // reply (thinking, tool calls, intermediate text) — is folded into a single
 // `work` item (see `WorkSummary`), leaving only that final text, which is
 // where the agent's summary/result lives, on show. The turn still in flight
-// (`sending`) is left alone so its progress stays visible, as is a turn
-// with no tool/thinking activity. A finished turn that didn't end on
+// (`sending`) folds what it has done so far and keeps what it's up to on show
+// (`groupRunning`). A turn with no tool/thinking activity is left alone. A
+// finished turn that didn't end on
 // assistant text (cancelled, stopped at a refused tool call, failed
 // mid-tool) folds whole, with `replyIndex` null: its "Worked for" row is
-// all it shows. With `collapse` off (the "Collapse finished turns"
+// all it shows. With `collapse` off (the "Collapse the agent's steps"
 // preference) this is just `groupActivity`.
 //
 // What the agent sends elsewhere (`isOutgoing`: a `send_message`, a
@@ -295,8 +373,10 @@ export function groupEntries(
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
   let lastUser = -1;
+  let lastMessage = -1;
   entries.forEach((e, i) => {
     if (isUserText(e)) lastUser = i;
+    if (isReplyText(e)) lastMessage = i;
   });
   let start = 0;
   while (start < entries.length) {
@@ -347,6 +427,8 @@ export function groupEntries(
       });
       for (const i of sent) items.push({ kind: "single", index: i });
       items.push(...groupActivity(entries, tail));
+    } else if (inFlight) {
+      items.push(...groupRunning(entries, turn, lastMessage));
     } else {
       items.push(...groupActivity(entries, turn));
     }
@@ -410,10 +492,14 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
       }
     }
     const last = rows[rows.length - 1];
-    if (last?.kind === "assistant") last.items.push(item);
+    if (last?.kind === "assistant") {
+      last.items.push(item);
+      last.key = String(Math.min(Number(last.key), firstIndex(item)));
+    }
     // Keyed on the turn's first entry whatever its first item is, since
     // that item changes kind as the turn finishes (its work folding into
-    // `work`): the row must not remount for that.
+    // `work`, ahead of what the turn began with): the row must not remount
+    // for that.
     else {
       rows.push({
         kind: "assistant",

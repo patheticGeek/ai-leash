@@ -292,7 +292,7 @@ with `useUiHost()`:
   variables (`--al-code-size`, `--al-font-*`), whose defaults are in
   `src/styles/page.css`; they change without re-rendering
   anything. A preference that changes what a view does (transcript width,
-  collapsing finished turns) is a prop, read by the app's container with
+  collapsing the agent's steps) is a prop, read by the app's container with
   `usePreference`.
 - **One host per app, at its root**: `UiRoot`'s `host`, above its
   `ErrorBoundary` (which reports through it). A nested `UiHostProvider` refines it for a

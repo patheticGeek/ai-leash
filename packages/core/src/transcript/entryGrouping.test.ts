@@ -35,6 +35,13 @@ const tool = (name = "read_file"): PanelEntry => ({
   name,
   args: {},
 });
+const done = (name = "read_file"): PanelEntry => ({
+  kind: "tool",
+  callId: name,
+  name,
+  args: {},
+  result: "ok",
+});
 const thinking = (): PanelEntry => ({
   kind: "thinking",
   content: "hmm",
@@ -181,11 +188,11 @@ describe("outgoing messages", () => {
     ]);
   });
 
-  it("don't fold the turn still running", () => {
+  it("stay on show in the turn still running", () => {
     const entries = [user(), tool(), reply("looking"), tool("send_message")];
     expect(groupEntries(entries, true, true)).toEqual([
       { kind: "single", index: 0 },
-      { kind: "activitygroup", indices: [1] },
+      { kind: "activitygroup", indices: [1], live: 0 },
       { kind: "single", index: 2 },
       { kind: "single", index: 3 },
     ]);
@@ -246,6 +253,123 @@ describe("outgoing messages", () => {
       expect(isOutgoing(tool(name))).toBe(false);
       expect(isSubAgentEntry(tool(name))).toBe(false);
     }
+  });
+});
+
+describe("the turn still running", () => {
+  it("shows its latest message and every tool running, over the rest", () => {
+    const entries = [
+      user(),
+      thinking(),
+      done(),
+      reply("looking"),
+      done(),
+      reply("found it"),
+      done(),
+      tool("a"),
+      tool("b"),
+      tool("c"),
+    ];
+    expect(groupEntries(entries, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      {
+        kind: "work",
+        indices: [1, 2, 3, 4, 6],
+        replyIndex: null,
+        isRunning: true,
+        start: 1,
+      },
+      { kind: "single", index: 5 },
+      { kind: "activitygroup", indices: [7, 8, 9], live: 0 },
+    ]);
+  });
+
+  it("shows the step just done until the next one starts", () => {
+    const entries = [user(), done(), reply("looking"), done(), done()];
+    expect(groupEntries(entries, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      {
+        kind: "work",
+        indices: [1, 3],
+        replyIndex: null,
+        isRunning: true,
+        start: 1,
+      },
+      { kind: "single", index: 2 },
+      { kind: "activitygroup", indices: [4], live: 0 },
+    ]);
+  });
+
+  it("shows only the message while one is written", () => {
+    const entries = [user(), done(), reply("looking"), done(), reply("so")];
+    expect(groupEntries(entries, true, true)).toEqual([
+      { kind: "single", index: 0 },
+      {
+        kind: "work",
+        indices: [1, 2, 3],
+        replyIndex: null,
+        isRunning: true,
+        start: 1,
+      },
+      { kind: "single", index: 4 },
+    ]);
+  });
+
+  it("keeps its row's key when it began with something sent", () => {
+    const entries = [user(), tool("spawn_sub_agent"), done(), tool()];
+    const items = groupEntries(entries, true, true);
+    expect(items[1]).toMatchObject({ kind: "work", indices: [2] });
+    expect(toRows(entries, items)[1].key).toBe("1");
+  });
+
+  it("keeps its fold's start when the message it opened with joins it", () => {
+    const entries = [user(), reply("on it"), done(), done()];
+    const start = (e: PanelEntry[], sending: boolean) => {
+      const work = groupEntries(e, sending, true).find(
+        (item) => item.kind === "work",
+      );
+      return work?.kind === "work" && (work.start ?? work.indices[0]);
+    };
+    expect(start(entries, true)).toBe(1);
+    expect(start([...entries, reply("found it")], true)).toBe(1);
+    expect(start([...entries, reply("found it")], false)).toBe(1);
+  });
+
+  it("shows one message when a compaction splits it", () => {
+    const compaction: PanelEntry = { kind: "compaction", time: 0 };
+    const entries = [user(), reply("one"), done(), compaction, done()];
+    // nothing said since: the message from before it is still the latest
+    expect(groupEntries(entries, true, true)).toContainEqual({
+      kind: "single",
+      index: 1,
+    });
+    expect(
+      groupEntries([...entries, reply("two"), tool()], true, true),
+    ).toEqual([
+      { kind: "single", index: 0 },
+      {
+        kind: "work",
+        indices: [1, 2],
+        replyIndex: null,
+        isRunning: true,
+        start: 1,
+      },
+      { kind: "single", index: 3 },
+      {
+        kind: "work",
+        indices: [4],
+        replyIndex: null,
+        isRunning: true,
+        start: 4,
+      },
+      { kind: "single", index: 5 },
+      { kind: "activitygroup", indices: [6], live: 0 },
+    ]);
+  });
+
+  it("shows every step with folding off", () => {
+    const entries = [user(), done(), reply("looking"), tool()];
+    expect(groupEntries(entries, true, false)).toEqual(groupActivity(entries));
   });
 });
 
@@ -313,7 +437,7 @@ describe("a turn the agent started on its own", () => {
       { kind: "work", indices: [1], replyIndex: 2 },
       { kind: "single", index: 2 },
       { kind: "single", index: 3 },
-      { kind: "activitygroup", indices: [4] },
+      { kind: "activitygroup", indices: [4], live: 0 },
     ]);
     expect([...visibleFinalChunks(entries, true)]).toEqual([2]);
   });
@@ -375,7 +499,7 @@ describe("a turn a background result starts", () => {
       { kind: "single", index: 2 },
       { kind: "single", index: 3 },
       { kind: "single", index: 4 },
-      { kind: "activitygroup", indices: [5] },
+      { kind: "activitygroup", indices: [5], live: 0 },
     ]);
     expect([...visibleFinalChunks(running, true)]).toEqual([2]);
   });
@@ -421,13 +545,19 @@ describe("compactions", () => {
     ]);
   });
 
-  it("leave the turn still running unfolded", () => {
-    const entries = [user(), tool(), compaction(), tool()];
+  it("split the turn still running too", () => {
+    const entries = [user(), done(), compaction(), tool()];
     expect(groupEntries(entries, true, true)).toEqual([
       { kind: "single", index: 0 },
-      { kind: "activitygroup", indices: [1] },
+      {
+        kind: "work",
+        indices: [1],
+        replyIndex: null,
+        isRunning: true,
+        start: 1,
+      },
       { kind: "single", index: 2 },
-      { kind: "activitygroup", indices: [3] },
+      { kind: "activitygroup", indices: [3], live: 0 },
     ]);
   });
 });
@@ -487,10 +617,10 @@ describe("a finished turn with no reply", () => {
     ]);
   });
 
-  it("stays unfolded while it runs", () => {
+  it("shows the call while it runs", () => {
     expect(groupEntries(refused, true, true)).toEqual([
       { kind: "single", index: 0 },
-      { kind: "activitygroup", indices: [1] },
+      { kind: "activitygroup", indices: [1], live: 0 },
     ]);
   });
 

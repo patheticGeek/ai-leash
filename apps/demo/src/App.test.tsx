@@ -55,7 +55,10 @@ it("plays a scene through the real views", async () => {
   expect(button(/^Pause$/)).toBeDefined();
 
   await advance(13_000);
-  expect(text()).toContain("A sub-agent can review accessibility");
+  // The latest message, with the ones before it behind "Earlier steps".
+  expect(text()).toContain("Now the tests.");
+  expect(text()).toContain("Earlier steps");
+  expect(text()).not.toContain("A sub-agent can review accessibility");
   expect(text()).toContain("1 sub-agent running");
   const allow = button(/Allow once/);
   expect(allow).toBeDefined();

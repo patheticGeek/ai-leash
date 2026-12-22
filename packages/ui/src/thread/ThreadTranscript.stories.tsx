@@ -170,6 +170,60 @@ export const Running: Story = {
   },
 };
 
+// A turn well under way: its latest message and what's running now, with
+// everything before behind "Earlier steps".
+export const RunningFolded: Story = {
+  args: {
+    entries: [
+      ...running.slice(0, -1),
+      {
+        kind: "tool",
+        callId: "f1",
+        name: "read_file",
+        args: { path: "package.json" },
+        result: "{}",
+      },
+      {
+        kind: "text",
+        role: "assistant",
+        content: "Two suites here.",
+        time: NOW - 50_000,
+      },
+      {
+        kind: "tool",
+        callId: "f2",
+        name: "run_shell_command",
+        args: { command: "pnpm lint" },
+        result: "clean",
+      },
+      {
+        kind: "text",
+        role: "assistant",
+        content: "Lint is clean. Running **both suites** now.",
+        time: NOW - 40_000,
+      },
+      ...["pnpm test:ui", "pnpm test:core", "cargo test"].map(
+        (command, i): PanelEntry => ({
+          kind: "tool",
+          callId: `r${i}`,
+          name: "run_shell_command",
+          args: { command },
+        }),
+      ),
+    ],
+    sending: true,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/Lint is clean/)).toBeVisible();
+    for (const command of ["pnpm test:ui", "pnpm test:core", "cargo test"]) {
+      await expect(canvas.getByText(command)).toBeVisible();
+    }
+    await expect(canvas.queryByText("Two suites here.")).toBeNull();
+    await userEvent.click(canvas.getByText("Earlier steps"));
+    await expect(canvas.getByText("Two suites here.")).toBeVisible();
+  },
+};
+
 // Other threads and sub-agents by name, each opened through the surface.
 export const BetweenThreads: Story = {
   args: { entries: betweenThreads },

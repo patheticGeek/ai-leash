@@ -22,7 +22,7 @@ const styles = stylex.create({
 });
 
 interface WorkSummaryProps {
-  /** The finished turn's work, before its final reply. */
+  /** The turn's work: before its final reply, or so far while it runs. */
   steps: PanelEntry[];
   /** The index in the transcript's `entries` of its first step. */
   firstIndex: number;
@@ -33,6 +33,8 @@ interface WorkSummaryProps {
    * reply to show them in its footer: added after the activity summary.
    */
   figures?: string[];
+  /** The turn is still going: "Earlier steps", as nothing's final yet. */
+  isRunning?: boolean;
   /** Renders the work itself once expanded, grouped as usual. */
   children: ReactNode;
 }
@@ -42,7 +44,8 @@ interface WorkSummaryProps {
 // `ChatToolCalls` row so the transcript shows just the user's message and
 // the reply's closing text (its summary/result). A turn with no closing
 // reply adds its figures to the row ("· $0.42 · 1 permission denial"),
-// since there's no footer for them. Its detail is the work itself, grouped as it was
+// since there's no footer for them. A running turn's row is "Earlier steps",
+// over what the agent is up to, and turns into this one when it ends. Its detail is the work itself, grouped as it was
 // while running (`ActivityGroup`s and intermediate replies). The row owns
 // its open state; its parent keys it on the work's first index, which
 // stays stable as long as `entries` only ever grows (it does).
@@ -51,6 +54,7 @@ export default function WorkSummary({
   firstIndex,
   turnDuration,
   figures = [],
+  isRunning = false,
   children,
 }: WorkSummaryProps) {
   const summary = [activitySummary(steps), ...figures]
@@ -63,8 +67,9 @@ export default function WorkSummary({
       calls={[
         {
           key: `work-${firstIndex}`,
-          name:
-            turnDuration !== undefined
+          name: isRunning
+            ? "Earlier steps"
+            : turnDuration !== undefined
               ? `Worked for ${formatDuration(turnDuration)}`
               : "Worked",
           target: summary || undefined,

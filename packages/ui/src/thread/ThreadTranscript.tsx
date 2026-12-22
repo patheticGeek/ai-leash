@@ -211,9 +211,13 @@ function noop() {}
 
 // Keyed on an item's first index, which stays stable as long as `entries`
 // only ever grows (it does).
+function workStart(item: Exclude<RenderItem, { kind: "single" }>): number {
+  return (item.kind === "work" ? item.start : undefined) ?? item.indices[0];
+}
+
 function itemKey(item: RenderItem): string {
   if (item.kind === "single") return String(item.index);
-  return `${item.kind}-${item.indices[0]}`;
+  return `${item.kind}-${workStart(item)}`;
 }
 
 // Whether the viewport is scrolled away from its top (drives the top fade).
@@ -463,7 +467,10 @@ export default function ThreadTranscript({
   function renderActivity(item: ActivityItem): ReactNode {
     return item.kind === "activitygroup" ? (
       <ActivityGroup
-        key={itemKey(item)}
+        // One group however the steps in it come and go, so an opened one
+        // stays open while others finish.
+        key={item.live !== undefined ? `live-${item.live}` : itemKey(item)}
+        isLive={item.live !== undefined}
         steps={item.indices.map((i) => entries[i])}
         indices={item.indices}
         endsTranscript={
@@ -481,7 +488,8 @@ export default function ThreadTranscript({
       <WorkSummary
         key={itemKey(item)}
         steps={item.indices.map((i) => entries[i])}
-        firstIndex={item.indices[0]}
+        firstIndex={workStart(item)}
+        isRunning={item.isRunning}
         turnDuration={
           item.replyIndex !== null
             ? turnDurations[item.replyIndex]

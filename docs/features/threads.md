@@ -69,7 +69,7 @@ stepper above its content shows three steps, with Back / Next buttons:
    holds unsaved input.
 2. **Thread** — the per-thread settings in two columns: the default agent
    and the default model, effort and permission for each kind of thread (from
-   Settings → Agents) on the left, and compose mode, message box height, collapse finished turns and
+   Settings → Agents) on the left, and compose mode, message box height, collapse the agent's steps and
    new-thread hints on the right.
 3. **Welcome** — four things worth knowing: staying in control of tool calls,
    Actions, project boards, and `AGENTS.md`/memory/skills. **Get started**
@@ -125,7 +125,7 @@ list; adding one from there closes the form.
 
 **Hints.** Each time the screen opens it shows one random calm hint under
 the heading, with a link: a different agent per thread type, `/compact` summaries,
-collapsing finished turns, Actions, and permission levels per thread type, plus easy-to-miss
+collapsing the agent's steps, Actions, and permission levels per thread type, plus easy-to-miss
 settings: side threads, Compose mode, the external editor, fonts and Debug mode. The Actions hint
 link fills the message box with a request to find actions worth adding;
 the others open the relevant Settings panel, scrolled to that setting (Settings search results do the same). A plain open of Settings (nav panel button, shortcut) always starts on Agents. **Settings → Thread → New
@@ -238,17 +238,24 @@ reacts to it: the reply before it keeps its own footer and **Worked for**
 time, and its line sits on the right, outside any fold, like an incoming
 message (**Sub-agent finished**, or **Terminal finished**, **failed** or
 **stopped** with the command's title; open it for the status and the last
-of the output). The steps before it fold into their own **Worked** row (once the turn is over, and without a
-time if no reply came before the result), the result sits after it, and the
+of the output). The steps before it fold into their own **Worked** row (**Earlier steps** while the turn
+runs; without a time if no reply came before the result), the result sits after it, and the
 steps after it fold into the next one. For example, a finished turn
 `[you, thought, read, spawn, grep, result, edit, reply]` shows as *you ·
 Worked (1 thought · 2 tools used) · Sub-agent started · Sub-agent finished
-· Worked for … (1 tool used) · reply*; while it is still running, the steps
-show as groups instead: *you · [thought, read] · Sub-agent started · [grep]
-· Sub-agent finished · [edit] · reply*.
-While the agent is still working, its steps stay visible as they happen. To
-keep every step on show instead, turn off **Collapse finished turns** in
-Settings > Thread.
+· Worked for … (1 tool used) · reply*.
+
+While the agent is still working you see what it's up to rather than
+everything it has done: its latest message, and under it every tool call
+running right now (between steps, the one that just finished; or
+"Thinking…"). What came before sits above them in one **Earlier steps** row
+("4 tools used · 2 messages"); click it for all of it. When a new message
+starts, the one before joins that row, and when the turn ends the row becomes
+**Worked for**, still open if you opened it. If the agent compacts partway
+through a turn, the steps on each side get a row of their own, but only its
+latest message shows. Sub-agents it started and
+messages it sent stay on show here too. To keep every step on show instead,
+turn off **Collapse the agent's steps** in Settings > Thread.
 
 Your messages are bubbles on the right; the agent's replies have no avatar
 and use the transcript's full width. Everything in an agent's turn shares one

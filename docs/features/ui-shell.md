@@ -974,8 +974,10 @@ survive a restart and are not tied to the window.
   scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
   transcript and message box to SM (800 px), MD (912 px, the default), LG
   (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
-  SM and MD). **Collapse finished turns** folds a finished
-  turn's thinking, tool calls and earlier messages into one "Worked for" row.
+  SM and MD). **Collapse the agent's steps** folds a turn's
+  thinking, tool calls and earlier messages into one row: "Earlier steps"
+  while it runs, under which its latest message and running tools stay on
+  show, then "Worked for".
   One card under a single heading, with one row per thread type (side thread, project thread, sub-agent, task and other
   threads) sets the global agent/model, effort, and permission level (or the
   agent's own mode) used when a thread has no explicit choice, with the thread
