@@ -15,7 +15,6 @@ export default function BgTerminalTab({ terminalId }: { terminalId: string }) {
     <RunTerminal
       runId={terminal ? terminal.id : null}
       livePtyId={terminal?.ptyId ?? null}
-      command={terminal?.command}
     />
   );
 }

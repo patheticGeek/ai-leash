@@ -159,8 +159,8 @@ It goes away once nothing is running; there's no list of finished ones.
 
 Selecting a row opens the command's output in a terminal tab of its own in the
 side panel. Its first line is the command that was run, after a dimmed `$`,
-as a shell echoes it at its prompt (written by the tab, `RunTerminal`'s
-`command`, not into the output, so `read_terminal` still returns the output
+as a shell echoes it at its prompt (written by the tab, in
+`attachRunOutput`, not into the output, so `read_terminal` still returns the output
 alone). It follows the output live and keeps it after the command
 ends; while the command runs you can type into it, as in an Action's
 terminal. The tab's icon is blue while the command runs, green after a

@@ -36,7 +36,7 @@ import type {
   QuotaSnapshot,
   RateLimitResume,
   RunningUnder,
-  RunOutputChunk,
+  RunSnapshot,
   SpendRow,
   StartingContext,
   StartTaskOptions,
@@ -513,7 +513,7 @@ export const api = {
   // Everything a run still holds — see `runOutput.ts` for how a terminal
   // stitches this together with live `run://output` chunks.
   runSnapshot: (runId: string) =>
-    invoke<RunOutputChunk>("run_snapshot", { runId }),
+    invoke<RunSnapshot>("run_snapshot", { runId }),
   listBgTerminals: (ownerId: string) =>
     invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
   stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),

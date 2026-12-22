@@ -297,13 +297,16 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         .get(&spec.thread_id)
         .cloned()
         .unwrap_or_else(|| spec.thread_id.clone());
-    let run: RunHandle = Arc::new(Mutex::new(Run::with_label(id.clone(), now(), "command")));
+    let command = display_command(&spec.command);
+    let mut run = Run::with_label(id.clone(), now(), "command");
+    run.command = Some(command.clone());
+    let run: RunHandle = Arc::new(Mutex::new(run));
     let (exited, _) = watch::channel(false);
     let term = Arc::new(BgTerminal {
         id: id.clone(),
         thread_id: spec.thread_id,
         owner_id,
-        command: display_command(&spec.command),
+        command,
         title: clean_title(spec.title.as_deref()),
         cwd: spec.cwd.display().to_string(),
         origin: spec.origin,

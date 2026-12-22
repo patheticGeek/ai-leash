@@ -7,7 +7,7 @@
 
 use crate::db;
 use crate::pty;
-use crate::run::{Run, RunHandle, RunOutputChunk};
+use crate::run::{Run, RunHandle, RunSnapshot};
 use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
 use serde::{Deserialize, Serialize};
@@ -156,7 +156,9 @@ pub fn run_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, Str
     }
 
     let run_id = Uuid::new_v4().to_string();
-    let run: RunHandle = Arc::new(StdMutex::new(Run::new(run_id.clone(), now())));
+    let mut run = Run::new(run_id.clone(), now());
+    run.command = Some(def.command.clone());
+    let run: RunHandle = Arc::new(StdMutex::new(run));
     let on_data_run = run.clone();
     let on_exit_run = run.clone();
     let on_exit_app = app.clone();
@@ -449,12 +451,13 @@ pub fn stop_action_cmd(
     stop_action(&app, &root, &id)
 }
 
-/// Everything a run still holds, as a `run://output`-shaped chunk — what a
-/// terminal writes first when it attaches, before following `run://output`
-/// from the chunk's end (see `ActionTerminalTab.tsx`). Works for a finished
-/// run too. Errors if the run is gone (the Action was run again or deleted).
+/// Everything a run still holds, as a `run://output`-shaped chunk, and its
+/// command: what a terminal writes first when it attaches, before following
+/// `run://output` from the chunk's end (see `runOutput.ts`). Works for a
+/// finished run too. Errors if the run is gone (the Action was run again or
+/// deleted).
 #[tauri::command]
-pub fn run_snapshot(state: State<AppState>, run_id: String) -> Result<RunOutputChunk, String> {
+pub fn run_snapshot(state: State<AppState>, run_id: String) -> Result<RunSnapshot, String> {
     // An agent's background terminal's run, or an Action's.
     let run = state
         .bg_terminals
@@ -462,7 +465,10 @@ pub fn run_snapshot(state: State<AppState>, run_id: String) -> Result<RunOutputC
         .or_else(|| state.runs.by_id(&run_id))
         .ok_or("no such run")?;
     let run = run.lock().unwrap();
-    Ok(run.chunk_since(None))
+    Ok(RunSnapshot {
+        chunk: run.chunk_since(None),
+        command: run.command.clone(),
+    })
 }
 
 #[cfg(test)]

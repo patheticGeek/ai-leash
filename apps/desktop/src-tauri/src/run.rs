@@ -106,6 +106,10 @@ pub struct Run {
     /// `[command exited]` for an agent's background terminal
     /// (`bg_terminals.rs`).
     pub label: &'static str,
+    /// The command line this run was started with, which its terminal shows
+    /// above the output (`actions::run_snapshot`). Kept here because an
+    /// Action's command can be edited after it ran.
+    pub command: Option<String>,
     /// Offset where the process's own output ended — just before the end
     /// line. `None` while it's still running. What agent-facing reads use
     /// so they don't repeat the status the header already gives.
@@ -126,6 +130,7 @@ impl Run {
             process_ended: false,
             output: RunOutput::default(),
             label: "action",
+            command: None,
             content_end: None,
         }
     }
@@ -212,8 +217,18 @@ impl Run {
     }
 }
 
+/// What `actions::run_snapshot` returns: the output a run still holds, and
+/// the command that produced it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunSnapshot {
+    #[serde(flatten)]
+    pub chunk: RunOutputChunk,
+    pub command: Option<String>,
+}
+
 /// Payload of `run://output`: `data` (base64) is the run's output starting
-/// at byte `offset`. Also the shape `actions::run_snapshot` returns, so a
+/// at byte `offset`. `actions::run_snapshot` has the same fields, so a
 /// terminal can treat a snapshot and a live chunk the same way — write
 /// whatever part of it lies past what it has already written.
 #[derive(Serialize, Clone)]
@@ -396,5 +411,22 @@ mod tests {
             run.output.since(None).1,
             b"done\r\n\x1b[90m[action exited] exit code: 0\x1b[0m\r\n"
         );
+    }
+
+    #[test]
+    fn a_snapshot_is_a_chunk_with_the_command() {
+        let mut run = Run::new("r".into(), 0);
+        run.command = Some("npm test".into());
+        run.output.append(b"ok");
+        let snapshot = RunSnapshot {
+            chunk: run.chunk_since(None),
+            command: run.command.clone(),
+        };
+        let json = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(json["runId"], "r");
+        assert_eq!(json["offset"], 0);
+        assert_eq!(json["command"], "npm test");
+        // The command isn't part of the output agents read.
+        assert_eq!(run.output.since(None).1, b"ok");
     }
 }
