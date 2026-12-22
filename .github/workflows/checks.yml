@@ -8,20 +8,62 @@ on:
       - "docs/**"
       - "README.md"
       - ".github/workflows/docs.yml"
+  # Every PR runs this workflow, so its required checks always report: the
+  # `changes` job skips the ones a PR can't affect, and a job skipped by its
+  # `if` counts as passing. (A `paths-ignore` here would leave them
+  # "expected" forever on a docs-only PR.)
   pull_request:
-    paths-ignore:
-      - "apps/www/**"
-      - "docs/**"
-      - "README.md"
-      - ".github/workflows/docs.yml"
 
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # Which checks a PR needs, from the files it changes (the merge commit
+  # against its first parent: the base as it is now). A push to master runs
+  # them all.
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.areas.outputs.frontend }}
+      rust: ${{ steps.areas.outputs.rust }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Sort changed files into areas
+        id: areas
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          # The frontend: everything but the backend and what docs.yml
+          # checks (the docs site and the docs it's built from).
+          if echo "$files" | grep -qvE '^(apps/desktop/src-tauri/|apps/www/|docs/|README\.md$|\.github/workflows/docs\.yml$)'; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The backend, and the files outside it its build and tests read
+          # (`include_str!` in backend/presets.rs and tools/guides.rs, the
+          # generated-types test in thread/events.rs).
+          if echo "$files" | grep -qE '^(apps/desktop/src-tauri/|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
   frontend:
     name: Frontend (lint + typecheck + compiler check + ui tests)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -67,6 +109,8 @@ jobs:
 
   rust:
     name: Tauri (fmt + clippy + test)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -120,6 +164,8 @@ jobs:
   # the backend still compiles on the other platforms the app ships for.
   rust-platforms:
     name: Tauri cargo check (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
