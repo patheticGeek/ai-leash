@@ -1,6 +1,7 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useEffect } from "react";
+import { promptScopeProps, trackPlace } from "./promptFocus";
 import { transcriptWidthStyles } from "./transcriptWidth.stylex";
 
 const styles = stylex.create({
@@ -61,8 +62,10 @@ export default function ThreadPanel({
   // At SM and MD a new thread keeps its 720 px landing column; wider widths
   // widen it to match.
   const isLandingColumn = isCompact || width === "sm" || width === "md";
+  useEffect(() => trackPlace(document), []);
   return (
     <VStack
+      {...promptScopeProps}
       padding={isNewThread ? 6 : undefined}
       hAlign={isNewThread ? "center" : undefined}
       xstyle={[styles.panel, isNewThread && styles.landing]}

@@ -12,16 +12,24 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import {
-  type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { useUiHost } from "../host";
 import { MetaText } from "../primitives";
 import {
-  isTextEntryTarget,
+  isInPromptScope,
+  isLayerOpen,
+  isOnOpenThreadRow,
+  isPointerFocus,
+  isTypingIn,
+  registerPromptCard,
+  trackPlace,
+} from "./promptFocus";
+import {
   type PromptKeyAction,
   promptKeyAction,
   promptKeyTarget,
@@ -92,10 +100,7 @@ function isTypingElsewhere(card: HTMLElement): boolean {
   const active = card.ownerDocument.activeElement;
   if (!active || active === card.ownerDocument.body) return false;
   if (card.contains(active)) return false;
-  return (
-    isTextEntryTarget(promptKeyTarget(active)) ||
-    active.closest(".xterm, .cm-editor") !== null
-  );
+  return isTypingIn(active);
 }
 
 // What a permission ask or an agent's question looks like: it takes the
@@ -106,11 +111,14 @@ function isTypingElsewhere(card: HTMLElement): boolean {
 // content, then one row of small buttons, primary first, each with its key
 // (`ButtonKbd`). The composer swaps it in.
 //
-// It owns the prompt keyboard (`promptKeys.ts`): keys act only while
-// focus is inside the card, so nothing the user types elsewhere is taken.
-// When a prompt appears (a new `promptId`) the card focuses itself — unless
-// the user is typing in another field, the terminal or the editor — and says
-// what it's asking through the live region.
+// It owns the prompt keyboard (`promptKeys.ts`). The keys it shows work
+// anywhere in its own thread (`promptScopeProps`) — a click on a message moves
+// focus out of the card, and they mustn't die with that — except while typing,
+// with a dialog or menu open, or on a control reached by keyboard that takes
+// the key itself. Outside the thread (the side panel's Files, the nav panel,
+// Settings) they do nothing. When a prompt appears (a new `promptId`) the card
+// focuses itself if the user is in its thread or just opened it, never from
+// somewhere else, and says what it's asking through the live region.
 export default function PromptCard({
   promptId,
   icon,
@@ -124,6 +132,7 @@ export default function PromptCard({
   queue,
   optionCount,
   onKeyAction,
+  onMove,
 }: {
   // Changes when a different request is on screen: re-focus, re-announce,
   // re-arm.
@@ -144,8 +153,10 @@ export default function PromptCard({
   // How many numbered options the number keys pick from.
   optionCount: number;
   onKeyAction: (
-    action: Exclude<PromptKeyAction, { type: "previous" | "next" }>,
+    action: Exclude<PromptKeyAction, { type: "previous" | "next" | "move" }>,
   ) => void;
+  // ↑/↓ inside the card, for a question with one answer to pick.
+  onMove?: (delta: 1 | -1) => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const announce = useAnnounce({ hasReplace: true });
@@ -176,22 +187,40 @@ export default function PromptCard({
       ? formatDuration((clock.now - clock.since) / 1000)
       : null;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: promptId is a trigger-only dep — a new request on screen is focused and announced again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: promptId is a trigger-only dep — a new request on screen is announced again
   useEffect(() => {
     announce(announcement);
-    const card = cardRef.current;
-    if (!card || isTypingElsewhere(card)) return;
-    if (card.contains(card.ownerDocument.activeElement)) return;
-    card.focus({ preventScroll: true });
   }, [promptId, announcement, announce]);
 
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const action = promptKeyAction(e.nativeEvent, {
-      target: promptKeyTarget(e.target),
+  // Focus goes to the card itself even from one of its own buttons: the one
+  // that answered the last request would otherwise take Enter for this one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: promptId is a trigger-only dep — a new request on screen is focused again
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || isTypingElsewhere(card)) return;
+    if (!isInPromptScope(card) && !isOnOpenThreadRow(card.ownerDocument)) {
+      return;
+    }
+    card.focus({ preventScroll: true });
+  }, [promptId]);
+
+  // What a mouse click last focused, while it still has focus.
+  const clickedRef = useRef<EventTarget | null>(null);
+
+  function onKey(e: KeyboardEvent, isInside: boolean) {
+    const action = promptKeyAction(e, {
+      target:
+        e.target === clickedRef.current ? null : promptKeyTarget(e.target),
       optionCount,
       queueLength: queue?.count ?? 1,
+      canMove: isInside && onMove !== undefined,
     });
     if (!action) return;
+    if (action.type === "move") {
+      e.preventDefault();
+      onMove?.(action.delta);
+      return;
+    }
     if (action.type === "previous" || action.type === "next") {
       e.preventDefault();
       queue?.onStep(action.type === "next" ? 1 : -1);
@@ -203,6 +232,54 @@ export default function PromptCard({
     onKeyAction(action);
   }
 
+  const onKeyRef = useRef(onKey);
+  useLayoutEffect(() => {
+    onKeyRef.current = onKey;
+  });
+
+  // Keys pressed outside the card.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const doc = card.ownerDocument;
+    trackPlace(doc);
+    const unregister = registerPromptCard(card);
+    // Read before anything handles the key: an Escape that closes a menu
+    // mustn't go on to refuse the request.
+    let isBlocked = false;
+    const isOutside = (e: KeyboardEvent) =>
+      !(e.target instanceof Node && card.contains(e.target));
+    const onCapture = (e: KeyboardEvent) => {
+      isBlocked =
+        isTypingIn(e.target) || isLayerOpen(doc) || !isInPromptScope(card);
+      // Ahead of the message or row a click left focus on, which would take
+      // Enter for itself.
+      if (
+        !isBlocked &&
+        e.key === "Enter" &&
+        isOutside(e) &&
+        e.target === clickedRef.current
+      ) {
+        onKeyRef.current(e, false);
+      }
+    };
+    const onBubble = (e: KeyboardEvent) => {
+      if (!isBlocked && isOutside(e)) onKeyRef.current(e, false);
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      clickedRef.current = isPointerFocus(e.target) ? e.target : null;
+    };
+    doc.addEventListener("focusin", onFocusIn);
+    doc.addEventListener("keydown", onCapture, true);
+    doc.addEventListener("keydown", onBubble);
+    return () => {
+      unregister();
+      doc.removeEventListener("focusin", onFocusIn);
+      doc.removeEventListener("keydown", onCapture, true);
+      doc.removeEventListener("keydown", onBubble);
+    };
+  }, []);
+
   return (
     <Card
       ref={cardRef}
@@ -211,7 +288,7 @@ export default function PromptCard({
       role="region"
       aria-label={label}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
+      onKeyDown={(e) => onKey(e.nativeEvent, true)}
       xstyle={styles.card}
     >
       <VStack gap={2}>

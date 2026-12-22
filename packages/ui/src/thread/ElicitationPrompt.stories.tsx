@@ -117,6 +117,21 @@ export const LongMultilineOptions: Story = {
   },
 };
 
+// All by keyboard: ↓ moves the pick, and Enter submits it rather than picking
+// the first row again.
+export const ArrowsAndEnter: Story = {
+  play: async ({ args, userEvent }) => {
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await waitFor(async () => {
+      await userEvent.keyboard("{Enter}");
+      await expect(args.onRespond).toHaveBeenCalledWith(
+        { action: "accept", content: { question_1: "new-table" } },
+        "story-single",
+      );
+    });
+  },
+};
+
 export const MultiSelect: Story = {
   args: { requests: [multiSelect] },
   play: async ({ canvas, userEvent }) => {

@@ -23,6 +23,7 @@ import {
 import { Markdown } from "../primitives";
 import { usePresence } from "../primitives/usePresence";
 import PlanApproval from "./PlanApproval";
+import { promptScopeProps } from "./promptFocus";
 
 const styles = stylex.create({
   // The body turns text selection off app-wide (`index.css`); a plan is
@@ -107,6 +108,7 @@ export default function PlanView({
   const status = STATUS[plan.value.approval ?? "none"];
   return (
     <Layout
+      {...promptScopeProps}
       height="fill"
       header={
         <LayoutHeader padding={0}>

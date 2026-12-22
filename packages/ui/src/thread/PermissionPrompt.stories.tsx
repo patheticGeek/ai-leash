@@ -1,7 +1,10 @@
-import { VStack } from "@astryxdesign/core/Stack";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
 import PermissionPrompt from "./PermissionPrompt";
+import { promptScopeProps } from "./promptFocus";
 import { shellRequest } from "./storyFixtures";
 
 const editRequest = {
@@ -54,6 +57,35 @@ export const LongEditFromSubAgent: Story = {
     await expect(canvas.getByText("from a sub-agent")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: /Show all/ }));
     await expect(canvas.queryByRole("button", { name: /Show all/ })).toBeNull();
+  },
+};
+
+// The keys work anywhere in the prompt's thread, but not from a field, nor
+// from another part of the window, which also keeps its focus.
+export const FocusElsewhere: Story = {
+  decorators: [
+    (Story) => (
+      <HStack gap={4}>
+        <VStack gap={2} {...promptScopeProps}>
+          <Button label="Message" />
+          <TextInput label="Notes" value="" onChange={() => {}} />
+          <Story />
+        </VStack>
+        <Button label="File" />
+      </HStack>
+    ),
+  ],
+  play: async ({ args, canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "File" }).focus();
+    // Past the moment a new prompt ignores its keys.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await userEvent.keyboard("1{Escape}");
+    canvas.getByRole("textbox").focus();
+    await userEvent.keyboard("1{Escape}");
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    canvas.getByRole("button", { name: "Message" }).focus();
+    await userEvent.keyboard("1");
+    await expect(args.onRespond).toHaveBeenCalledWith(true, "ask-shell");
   },
 };
 
