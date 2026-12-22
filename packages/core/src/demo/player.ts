@@ -8,6 +8,7 @@
 // (`sceneStateAt`), so seeking is deterministic: the player rebuilds from
 // the scene's start.
 
+import type { PanelEntry } from "../transcript/panelEntry.ts";
 import type { Entry } from "../transcript/threadEntries.ts";
 import {
   applySubAgentEvent,
@@ -59,6 +60,8 @@ export interface SceneState {
   board: DemoCard[];
   // The side thread open beside the main one.
   sideThread: string | null;
+  // The text selected in a thread's transcript.
+  selection: { thread: string; text: string } | null;
   // The command palette, while open, with what's typed in it.
   palette: { query: string } | null;
 }
@@ -94,6 +97,7 @@ function initialState(scene: DemoScene): Built {
       elicitation: null,
       board: scene.board ?? [],
       sideThread: null,
+      selection: null,
       palette: null,
     },
     typing: {},
@@ -142,6 +146,27 @@ function finishTyping(built: Built, id: string): Built {
 
 const TURN_STARTS = new Set(["user_message", "agent_message", "turn_start"]);
 const TURN_ENDS = new Set(["done", "error"]);
+
+// The turn that just ended with its time on it, where a saved transcript has
+// it: on its last reply, or on what opened it when it had none.
+function timeTurn(entries: PanelEntry[], now: number): PanelEntry[] {
+  let reply = -1;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.kind === "text" && e.role === "assistant") {
+      if (reply < 0) reply = i;
+    } else if (e.kind === "text" || e.kind === "turn_start") {
+      const durationSeconds = Math.round((now - e.time) / 1000);
+      const at = reply < 0 ? i : reply;
+      return entries.map((entry, index) =>
+        index === at && (entry.kind === "text" || entry.kind === "turn_start")
+          ? { ...entry, durationSeconds }
+          : entry,
+      );
+    }
+  }
+  return entries;
+}
 
 function moveCard(
   board: DemoCard[],
@@ -211,6 +236,15 @@ function applyStep(
           ? false
           : thread.running,
     }));
+    if (TURN_ENDS.has(event.type)) {
+      next = withThread(next, id, (thread) => ({
+        ...thread,
+        state: {
+          ...thread.state,
+          entries: timeTurn(thread.state.entries, now),
+        },
+      }));
+    }
     // A sub-agent's thread starts with its prompt, as the desktop seeds it.
     if (event.type === "sub_agent_start") {
       next = {
@@ -270,6 +304,15 @@ function applyStep(
       };
     case "open_side_thread":
       return { ...built, scene: { ...built.scene, sideThread: action.thread } };
+    case "select_text":
+      return {
+        ...built,
+        scene: {
+          ...built.scene,
+          selection:
+            action.text === null ? null : { thread: id, text: action.text },
+        },
+      };
     case "open_palette":
       return {
         ...built,

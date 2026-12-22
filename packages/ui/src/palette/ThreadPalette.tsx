@@ -2,6 +2,7 @@ import { fuzzyFilter } from "@ai-leash/core/text";
 import {
   CommandPalette,
   CommandPaletteInput,
+  useCommandPaletteContext,
 } from "@astryxdesign/core/CommandPalette";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -13,6 +14,7 @@ import type {
 } from "@astryxdesign/core/Typeahead";
 import * as stylex from "@stylexjs/stylex";
 import type { LucideIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 const styles = stylex.create({
   // The label takes the row and truncates; the project and key badges keep
@@ -41,12 +43,32 @@ export interface ThreadPaletteProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   items: readonly CommandPaletteItem[];
+  // Types into the search for the user (the web demo's script): each new
+  // value replaces what's there, and the user can type on from it.
+  query?: string;
 }
 
 type PaletteOption = SearchableItem<{
   item: CommandPaletteItem;
   group: string;
 }>;
+
+// Puts each new `query` in the palette's search, which the palette itself
+// holds. Rendered inside it, for its context.
+function ScriptedQuery({ isOpen, query }: { isOpen: boolean; query: string }) {
+  const setSearch = useCommandPaletteContext()?.setSearch;
+  const latest = useRef(setSearch);
+  useEffect(() => {
+    latest.current = setSearch;
+  });
+  useEffect(() => {
+    if (!isOpen) return;
+    // After the palette's own effects: opening starts from an empty search,
+    // and new `items` in the same render are searched for the query it had.
+    queueMicrotask(() => latest.current?.(query));
+  }, [isOpen, query]);
+  return null;
+}
 
 // The Ctrl+K palette: jump to a project board or any open thread, or run a
 // command. Astryx's `CommandPalette` owns the arrow keys, Enter and Escape;
@@ -57,6 +79,7 @@ export function ThreadPalette({
   isOpen,
   onOpenChange,
   items,
+  query,
 }: ThreadPaletteProps) {
   const options: PaletteOption[] = items.map((item) => ({
     id: item.id,
@@ -92,7 +115,12 @@ export function ThreadPalette({
       // The palette closes itself after a choice; this runs it.
       onValueChange={(id) => items.find((i) => i.id === id)?.onSelect()}
       input={
-        <CommandPaletteInput placeholder="Jump to a thread, board or command…" />
+        <>
+          <CommandPaletteInput placeholder="Jump to a thread, board or command…" />
+          {query !== undefined && (
+            <ScriptedQuery isOpen={isOpen} query={query} />
+          )}
+        </>
       }
       emptySearchText="No matches."
       renderItem={(option) => {

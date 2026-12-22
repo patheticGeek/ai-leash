@@ -1,0 +1,35 @@
+/* `@ai-leash/ui/app.css`: an app's whole page (the desktop app, the web
+   demo). Import it first, before anything else: `page.css` declares the
+   cascade-layer order every other stylesheet lands in. */
+
+@import "./page.css";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The page behind the app: the theme's tokens live on the `Theme` element
+   inside #root, not here, so the body takes the dark scheme's system
+   colours until the shell paints over it. */
+body {
+  background-color: Canvas;
+  color: CanvasText;
+  font-family: var(--al-font-sans);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Form controls and CodeMirror's contenteditable content need real text
+   selection to be usable at all (typing/cursor placement relies on native
+   selection) — xterm.js is unaffected either way, it draws its own
+   selection overlay rather than relying on this. */
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}

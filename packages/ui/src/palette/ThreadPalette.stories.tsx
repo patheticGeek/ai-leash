@@ -7,7 +7,7 @@ import { useState } from "react";
 import { expect, screen, waitFor } from "storybook/test";
 import { type CommandPaletteItem, ThreadPalette } from "./ThreadPalette";
 
-function Demo() {
+function Demo({ query }: { query?: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [last, setLast] = useState("none");
   const items: CommandPaletteItem[] = [
@@ -41,7 +41,12 @@ function Demo() {
     <VStack gap={2}>
       <Button label="Open palette" onClick={() => setIsOpen(true)} />
       <Text type="supporting">Last: {last}</Text>
-      <ThreadPalette isOpen={isOpen} onOpenChange={setIsOpen} items={items} />
+      <ThreadPalette
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        items={items}
+        query={query}
+      />
     </VStack>
   );
 }
@@ -73,5 +78,21 @@ export const Keyboard: Story = {
     await waitFor(() =>
       expect(canvas.getByText("Last: login")).toBeInTheDocument(),
     );
+  },
+};
+
+// A script's `query` filters as typing does, and the user can type on.
+export const ScriptedQuery: Story = {
+  args: { query: "log" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Open palette" }));
+    const input = await screen.findByPlaceholderText(/Jump to a thread/);
+    await waitFor(() => expect(input).toHaveValue("log"));
+    await waitFor(() => expect(screen.queryByText("Settings")).toBeNull());
+    await userEvent.type(input, "in");
+    await expect(input).toHaveValue("login");
+    await expect(
+      screen.getByText("Fix the login redirect"),
+    ).toBeInTheDocument();
   },
 };

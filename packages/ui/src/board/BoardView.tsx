@@ -298,6 +298,9 @@ export interface BoardViewProps {
   // Left out: no board settings button.
   onOpenSettings?: () => void;
   threadDrag?: BoardThreadDrag;
+  // Scrolls the columns sideways to show this one, whenever it changes (the
+  // web demo, where a card is about to move there). Not with swimlanes.
+  visibleStatus?: TaskStatus;
 }
 
 // A swimlane: every task (`epicId` undefined, the ungrouped board), one
@@ -569,6 +572,7 @@ export default function BoardView({
   onOpenEpics,
   onOpenSettings,
   threadDrag,
+  visibleStatus,
 }: BoardViewProps) {
   // `showDone` is whether the Done column is expanded.
   const { showDone: isDoneExpanded, groupByEpic, includeOlderDone } = prefs;
@@ -698,6 +702,29 @@ export default function BoardView({
     const el = scrollerRef.current;
     el?.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
   }, [isDoneExpanded, scrollerRef]);
+
+  const visibleColumn =
+    visibleStatus && !isGrouped ? statuses.indexOf(visibleStatus) : -1;
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const column = scroller?.children[visibleColumn];
+    if (!scroller || !column) return;
+    // Not `scrollIntoView`: it scrolls everything around the board too, up
+    // to the page a framed demo sits in.
+    const view = scroller.getBoundingClientRect();
+    const box = column.getBoundingClientRect();
+    const gutter =
+      Number.parseFloat(getComputedStyle(scroller).paddingLeft) || 0;
+    const past = box.right + gutter - view.right;
+    const before = box.left - gutter - view.left;
+    const left = past > 0 ? past : Math.min(before, 0);
+    const isStill = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (left !== 0) {
+      scroller.scrollBy({ left, behavior: isStill ? "auto" : "smooth" });
+    }
+  }, [visibleColumn, scrollerRef]);
 
   const doneCount = board?.doneCount ?? 0;
   const doneShown = tasks.filter((t) => t.status === "done").length;

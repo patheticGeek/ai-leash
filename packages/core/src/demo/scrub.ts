@@ -163,6 +163,10 @@ function scrubAction(action: UserAction, o: ScrubOptions): UserAction {
         : action;
     case "answer_elicitation":
       return { ...action, answer: scrubValue(action.answer, o) };
+    case "select_text":
+      return action.text !== null
+        ? { ...action, text: scrubText(action.text, o) }
+        : action;
     case "open_palette":
       return action.query !== undefined
         ? { ...action, query: scrubText(action.query, o) }

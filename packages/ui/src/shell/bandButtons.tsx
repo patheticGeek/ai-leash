@@ -39,3 +39,29 @@ export function OpenTabButton({ onClick }: { onClick: () => void }) {
     />
   );
 }
+
+// Ends the centre's band: folds the side panel away or brings it back. The
+// chevron is the nav panel's, mirrored: it points at the edge the panel folds
+// into while open. `shortcut` is the key as text ("⌃J").
+export function SidePanelToggle({
+  isOpen,
+  onOpenChange,
+  shortcut,
+}: {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  shortcut?: string;
+}) {
+  const action = isOpen ? "Close side panel" : "Open side panel";
+  const label = shortcut ? `${action} (${shortcut})` : action;
+  return (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      label={label}
+      tooltip={label}
+      icon={<Icon icon={isOpen ? "chevronRight" : "chevronLeft"} size="sm" />}
+      onClick={() => onOpenChange(!isOpen)}
+    />
+  );
+}

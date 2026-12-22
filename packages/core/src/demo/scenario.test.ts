@@ -133,9 +133,9 @@ describe("parseScenario", () => {
     );
     expect(
       bad((j) => {
-        j.scenes[0].steps[0].at = -1;
+        j.scenes[0].steps[0].at = "0" as never;
       }),
-    ).toBe("scenes[0].steps[0].at: expected a number ≥ 0, got -1");
+    ).toBe('scenes[0].steps[0].at: expected a number, got "0"');
     expect(
       bad((j) => {
         j.scenes[0].steps[0].kind = "click";
@@ -197,6 +197,24 @@ describe("parseScenario", () => {
     expect(
       bad({ at: 0, kind: "user", thread: "sub", action: { type: "send" } }),
     ).toBe('scenes[0].steps[8].thread: no thread "sub" in the scene');
+  });
+
+  it("checks a card's optional fields", () => {
+    const withCard = (extra: object) => {
+      const json = valid();
+      Object.assign(json.scenes[0].board[0], extra);
+      return json;
+    };
+    const full = { priority: "high", size: "m", epic: "e1", thread: "side" };
+    expect(parseScenario(withCard(full)).scenes[0].board?.[0]).toMatchObject(
+      full,
+    );
+    expect(errorFor(withCard({ priority: "huge" }))).toBe(
+      'scenes[0].board[0].priority: expected one of urgent, high, medium, low, got "huge"',
+    );
+    expect(errorFor(withCard({ thread: "x" }))).toBe(
+      'scenes[0].board[0].thread: no thread "x" in the scene',
+    );
   });
 
   it("rejects a scene id used twice", () => {

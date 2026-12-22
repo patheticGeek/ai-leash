@@ -1,8 +1,8 @@
 # packages/core
 
 `@ai-leash/core`: the types and pure logic every app shares. Today that is
-the desktop app (`apps/desktop`) and `@ai-leash/ui`; next come the web demo
-(`apps/demo`) and a Tauri v2 mobile app (see `docs/plans/ui-package.md`).
+the desktop app (`apps/desktop`), the web demo (`apps/demo`) and
+`@ai-leash/ui`; next comes a Tauri v2 mobile app (see `docs/plans/ui-package.md`).
 The repo root's `AGENTS.md` has the repo-wide context. Paths here are
 relative to `packages/core/`.
 
@@ -78,16 +78,17 @@ listener in an app.
 
 ### Demo scenarios: `@ai-leash/core/demo`
 
-The web demo replays real threads, exported from the desktop app in debug
-mode (`docs/features/debug-mode.md`). The pieces:
+The web demo (`apps/demo`) replays threads in one format, which the desktop
+app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
 
 - `DemoScenario` (`scenario.ts`, `version: 1`): scenes, each a thread
   (`DemoThreadMeta`), optional side threads and board cards, and steps
   `{ at, kind: "event", event }` (a `ThreadEvent`, or a
   `permission_request`/`elicitation_request` prompt) or `{ at, kind:
   "user", action }` (`UserAction`: `type`, `send`, `answer_permission`,
-  `answer_elicitation`, `move_card`, `open_side_thread`, `open_palette`,
-  `close_palette`). A step's optional `thread` routes it to a side thread
+  `answer_elicitation`, `move_card`, `open_side_thread`, `select_text`,
+  `open_palette`, `close_palette`). `at` is ms from the scene's start,
+  negative for what the scene opens on. A step's optional `thread` routes it to a side thread
   or a sub-agent. A change old files can't be read with bumps `version`.
 - `parseScenario(json)`: a hand-written guard that throws a
   `ScenarioError` naming the path (`scenes[0].steps[3].event.type: …`) and

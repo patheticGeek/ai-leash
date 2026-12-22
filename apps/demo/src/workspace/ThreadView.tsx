@@ -1,0 +1,264 @@
+// One thread: its transcript with the composer over its end, in the centre
+// or (`isCompact`) in the side panel.
+
+import type { DemoThreadState } from "@ai-leash/core/demo";
+import { insertQuote } from "@ai-leash/core/text";
+import type { SubAgentJob } from "@ai-leash/core/workspace";
+import {
+  CheckoutBar,
+  ComposerView,
+  NewThreadHero,
+  PERMISSION_LEVEL_OPTIONS,
+  StartsWithRow,
+} from "@ai-leash/ui/composer";
+import {
+  PermissionPrompt,
+  QuoteSelection,
+  SideThreadEmpty,
+  SideThreadLine,
+  ThreadBanners,
+  ThreadPanel,
+  type ThreadSurface,
+  ThreadTranscript,
+  useComposerInset,
+} from "@ai-leash/ui/thread";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  ACTIONS,
+  branchesFor,
+  checkoutOf,
+  MODELS,
+  PROJECT,
+  ResolveThread,
+  ROOT,
+  WORKTREES,
+} from "./project";
+import { Running } from "./Running";
+import {
+  answersPermission,
+  armsAutoResume,
+  opensSideThread,
+  turnStartedAt,
+} from "./sceneData";
+import { selectText } from "./selectText";
+import type { Demo } from "./useDemo";
+
+// The agent of a thread that names none, and what the scenarios call it.
+const NATIVE_AGENT = "Native agent";
+const NOTHING_SENT = "This is a scripted demo: no agent runs here.";
+const NO_REPOSITORY = "This demo has no repository behind it.";
+
+// What a git picker does with a pick: it shows the reason it can't.
+const noRepository = () => Promise.reject(NO_REPOSITORY);
+const nothing = () => {};
+
+const STARTS_WITH = {
+  agentsMd: ["AGENTS.md"],
+  globalMemory: false,
+  projectMemory: true,
+  skills: 1,
+  actions: ACTIONS.length,
+};
+
+export function ThreadView({
+  demo,
+  thread,
+  subAgents,
+  isCompact = false,
+  sideOf = null,
+}: {
+  demo: Demo;
+  thread: DemoThreadState;
+  subAgents: SubAgentJob[];
+  isCompact?: boolean;
+  // A side thread's main thread, by name.
+  sideOf?: string | null;
+}) {
+  const { scene, shown, visitor, change, say, skipTo, openThread } = demo;
+  const { id, agent = NATIVE_AGENT } = thread.meta;
+  const { entries, plans, usage, rateLimit } = thread.state;
+  const isAcp = agent !== NATIVE_AGENT;
+  const checkout = checkoutOf(id);
+  const isNewThread =
+    !isCompact && entries.length === 0 && id === scene.thread.id;
+
+  const { transcriptRef, onComposerHeight } = useComposerInset(isCompact);
+  const startedAt = turnStartedAt(thread);
+  const [model, setModel] = useState(thread.meta.model ?? null);
+  const [permission, setPermission] = useState("auto-review");
+
+  // The script's selection, while it leads.
+  const selected =
+    shown.selection?.thread === id && !demo.isHeld ? shown.selection.text : "";
+  useEffect(() => {
+    const root = transcriptRef.current;
+    if (root && selected) return selectText(root, selected);
+  }, [selected, transcriptRef]);
+
+  const text = visitor.drafts[id] ?? thread.composer;
+  const setDraft = (draft: string) =>
+    change({ drafts: { ...visitor.drafts, [id]: draft } });
+
+  const surface: ThreadSurface = {
+    ResolveThread,
+    onOpenThread: openThread,
+    subAgents: subAgents.map(({ subThreadId, description, status }) => ({
+      id: subThreadId,
+      description,
+      status,
+    })),
+    onOpenSubAgent: (subAgentId) =>
+      change({ subAgentId, sideTab: `sub-agent:${subAgentId}` }),
+    checkoutPath: checkout.path,
+    currentPlanText: null,
+  };
+
+  let prompt: ReactNode;
+  if (shown.permission?.threadId === id) {
+    prompt = (
+      <PermissionPrompt
+        requests={[shown.permission]}
+        onRespond={(isApproved) => {
+          if (!isApproved) {
+            say("The agent would carry on without it. This demo allows it.");
+          }
+          skipTo(answersPermission, NOTHING_SENT);
+        }}
+      />
+    );
+  }
+
+  return (
+    <ThreadPanel
+      isNewThread={isNewThread}
+      isCompact={isCompact}
+      transcriptRef={transcriptRef}
+      hero={
+        <NewThreadHero
+          projectRoot={ROOT}
+          recentProjects={[{ path: ROOT, name: PROJECT }]}
+          onSelectProject={nothing}
+          onAddProject={() => say("The app adds a folder on your computer.")}
+        />
+      }
+      footer={
+        <StartsWithRow
+          context={STARTS_WITH}
+          acpAgentLabel={isAcp ? agent : null}
+        />
+      }
+      transcript={
+        <>
+          <ThreadTranscript
+            cacheKey={`${scene.id}:${id}`}
+            entries={entries}
+            sending={thread.running}
+            replyStartedAt={startedAt}
+            allowRetry={false}
+            isCompact={isCompact}
+            leading={sideOf && <SideThreadLine mainName={sideOf} />}
+            emptyState={sideOf && <SideThreadEmpty mainName={sideOf} />}
+            surface={surface}
+          />
+          <QuoteSelection
+            root={transcriptRef}
+            onQuote={(quoted) =>
+              setDraft(
+                insertQuote(text, text.length, text.length, quoted).value,
+              )
+            }
+            onSideThread={
+              sideOf
+                ? undefined
+                : () =>
+                    skipTo(
+                      opensSideThread,
+                      "The Side thread scene shows what this opens.",
+                    )
+            }
+          />
+        </>
+      }
+      composer={
+        <ComposerView
+          value={text}
+          onChange={setDraft}
+          onSend={() => say(NOTHING_SENT)}
+          onStop={() => say(NOTHING_SENT)}
+          isRunning={thread.running}
+          isFloating={!isNewThread}
+          isCompact={isCompact}
+          onHeightChange={onComposerHeight}
+          todo={plans.todo}
+          usage={
+            usage && {
+              usedTokens: usage.prompt + usage.completion,
+              contextLength: usage.contextLength ?? null,
+            }
+          }
+          attachments={{
+            items: [],
+            onAttach: () => say("The app attaches files from your computer."),
+            onRemove: nothing,
+          }}
+          toolbar={{
+            model: {
+              options: MODELS,
+              activeKey: model,
+              label: model ?? "Model",
+              onSelect: setModel,
+            },
+            permission: {
+              options: PERMISSION_LEVEL_OPTIONS,
+              value: permission,
+              onSelect: setPermission,
+              isWarning: permission === "full-access",
+            },
+          }}
+          prompt={prompt}
+          banners={
+            <ThreadBanners
+              rateLimit={visitor.isRateLimitHidden ? null : rateLimit}
+              autoResumeArmed={rateLimit?.armed ?? false}
+              onArmAutoResume={() => skipTo(armsAutoResume, NOTHING_SENT)}
+              onDismissRateLimit={() => change({ isRateLimitHidden: true })}
+              helpOpen={false}
+              commands={[]}
+              onCloseHelp={nothing}
+              running={
+                <Running demo={demo} threadId={id} subAgents={subAgents} />
+              }
+            />
+          }
+          checkout={
+            !isCompact && (
+              <CheckoutBar
+                worktree={{
+                  worktrees: WORKTREES,
+                  activePath: checkout.path,
+                  projectRoot: ROOT,
+                  branches: branchesFor(checkout.branch),
+                  isEditable: isNewThread,
+                  onOpen: nothing,
+                  onSelect: () => say(NO_REPOSITORY),
+                  onCreate: noRepository,
+                  onDelete: noRepository,
+                  onQuickCreate: noRepository,
+                  suggestBranchName: () => "quiet-harbour",
+                }}
+                branch={{
+                  branch: checkout.branch,
+                  branches: branchesFor(checkout.branch),
+                  onOpen: nothing,
+                  onSelect: noRepository,
+                  onCreate: noRepository,
+                  onDelete: noRepository,
+                }}
+              />
+            )
+          }
+        />
+      }
+    />
+  );
+}

@@ -267,6 +267,36 @@ describe("createScenarioPlayer", () => {
   });
 });
 
+describe("a scene's turns", () => {
+  it("keep their time once over, on the reply or on what opened them", () => {
+    const user = (at: number, content: string): DemoStep => ({
+      at,
+      kind: "event",
+      event: { type: "user_message", payload: content },
+    });
+    const done = (at: number): DemoStep => ({
+      at,
+      kind: "event",
+      event: { type: "done", payload: null },
+    });
+    // The first turn is from before the scene.
+    const timed = scene("timed", [
+      user(-42_000, "Go"),
+      chunk(-41_000, "Done"),
+      done(-2_000),
+      user(1_000, "Again"),
+      done(4_000),
+    ]);
+    const seconds = (t: number) =>
+      sceneStateAt(timed, t, 100_000).threads["timed-thread"].state.entries.map(
+        (e) => e.kind === "text" && e.durationSeconds,
+      );
+    expect(seconds(0)).toEqual([undefined, 40]);
+    expect(seconds(1_000)).toEqual([undefined, 40, undefined]);
+    expect(seconds(4_000)).toEqual([undefined, 40, 3]);
+  });
+});
+
 describe("a scene's user actions", () => {
   const card = (id: string, status: "todo" | "in_progress" | "done") => ({
     id,
@@ -318,6 +348,8 @@ describe("a scene's user actions", () => {
         thread: "side",
         action: { type: "type", text: "ok", cps: 200 },
       },
+      { at: 45, kind: "user", action: { type: "select_text", text: "Found" } },
+      { at: 46, kind: "user", action: { type: "select_text", text: null } },
       { at: 50, kind: "user", action: { type: "open_palette", query: "Run" } },
       { at: 60, kind: "user", action: { type: "close_palette" } },
       {
@@ -373,6 +405,11 @@ describe("a scene's user actions", () => {
     expect(
       sceneStateAt(base, 30).board.map((c) => `${c.id}:${c.status}`),
     ).toEqual(["t3:todo", "t2:todo", "t1:done"]);
+    expect(sceneStateAt(base, 45).selection).toEqual({
+      thread: "s-thread",
+      text: "Found",
+    });
+    expect(sceneStateAt(base, 46).selection).toBeNull();
     const at50 = sceneStateAt(base, 50);
     expect(at50.sideThread).toBe("side");
     expect(at50.threads.side.composer).toBe("ok");

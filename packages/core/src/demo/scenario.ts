@@ -15,7 +15,7 @@ import {
   THREAD_EVENT_TYPES,
   type ThreadEvent,
 } from "../transcript/index.ts";
-import type { TaskStatus } from "../types/board.ts";
+import type { TaskPriority, TaskSize, TaskStatus } from "../types/board.ts";
 import type { PermissionRequest } from "../types/generated/threadEvents.ts";
 import type {
   Attachment,
@@ -63,6 +63,14 @@ export interface DemoCard {
   number: number;
   title: string;
   status: TaskStatus;
+  priority?: TaskPriority;
+  // Its size, as a task's.
+  size?: TaskSize;
+  // The id of its epic, which the app knows the title and colour of.
+  epic?: string;
+  // The thread working on it, one of the scene's: the card shows a running
+  // turn there.
+  thread?: string;
 }
 
 // Things the app shows that aren't a thread's `thread://` events: a
@@ -86,12 +94,16 @@ export type UserAction =
   // Opens one of the scene's side threads beside the main one; null closes
   // it.
   | { type: "open_side_thread"; thread: string | null }
+  // Selects `text` in the thread's transcript, as if to quote it; null
+  // clears the selection.
+  | { type: "select_text"; text: string | null }
   | { type: "open_palette"; query?: string }
   | { type: "close_palette" };
 
 export type UserActionType = UserAction["type"];
 
-// `at`: ms from the scene's start. `thread`: which thread it's for, by id:
+// `at`: ms from the scene's start; negative for what happened before it, which
+// the scene opens on (a turn already under way, with its real age). `thread`: which thread it's for, by id:
 // the scene's own (the default), a side thread, or (for an event) a
 // sub-agent's, by the `subThreadId` its `sub_agent_start` gave it.
 export type DemoStep =
@@ -140,6 +152,15 @@ const TASK_STATUSES: readonly TaskStatus[] = [
   "review",
   "done",
 ];
+
+const TASK_PRIORITIES: readonly TaskPriority[] = [
+  "urgent",
+  "high",
+  "medium",
+  "low",
+];
+
+const TASK_SIZES: readonly TaskSize[] = ["xs", "s", "m", "l", "xl"];
 
 const PROMPT_EVENT_TYPES = ["permission_request", "elicitation_request"];
 
@@ -217,6 +238,7 @@ const USER_ACTION_TYPES: readonly UserActionType[] = [
   "answer_elicitation",
   "move_card",
   "open_side_thread",
+  "select_text",
   "open_palette",
   "close_palette",
 ];
@@ -300,6 +322,23 @@ function num(o: Json, key: string, path: string, optional = false) {
   }
 }
 
+function oneOf(
+  o: Json,
+  key: string,
+  values: readonly string[],
+  path: string,
+  optional = false,
+) {
+  const v = o[key];
+  if (v === undefined && optional) return;
+  if (!values.includes(v as string)) {
+    throw new ScenarioError(
+      `${path}.${key}`,
+      `expected one of ${values.join(", ")}, got ${shown(v)}`,
+    );
+  }
+}
+
 function threadMeta(v: unknown, path: string): DemoThreadMeta {
   if (!isObject(v)) {
     throw new ScenarioError(path, `expected an object, got ${shown(v)}`);
@@ -317,12 +356,11 @@ function card(v: unknown, path: string): DemoCard {
   str(v, "id", path);
   num(v, "number", path);
   str(v, "title", path);
-  if (!TASK_STATUSES.includes(v.status as TaskStatus)) {
-    throw new ScenarioError(
-      `${path}.status`,
-      `expected one of ${TASK_STATUSES.join(", ")}, got ${shown(v.status)}`,
-    );
-  }
+  oneOf(v, "status", TASK_STATUSES, path);
+  oneOf(v, "priority", TASK_PRIORITIES, path, true);
+  oneOf(v, "size", TASK_SIZES, path, true);
+  str(v, "epic", path, true);
+  str(v, "thread", path, true);
   return v as unknown as DemoCard;
 }
 
@@ -399,12 +437,7 @@ function action(v: unknown, path: string, scene: DemoScene): UserAction {
           `no card ${shown(v.card)} on the scene's board`,
         );
       }
-      if (!TASK_STATUSES.includes(v.to as TaskStatus)) {
-        throw new ScenarioError(
-          `${path}.to`,
-          `expected one of ${TASK_STATUSES.join(", ")}, got ${shown(v.to)}`,
-        );
-      }
+      oneOf(v, "to", TASK_STATUSES, path);
       num(v, "index", path, true);
       break;
     case "open_side_thread":
@@ -417,6 +450,9 @@ function action(v: unknown, path: string, scene: DemoScene): UserAction {
           `no side thread ${shown(v.thread)} in the scene`,
         );
       }
+      break;
+    case "select_text":
+      if (v.text !== null) str(v, "text", path);
       break;
     case "open_palette":
       str(v, "query", path, true);
@@ -456,6 +492,14 @@ function scene(v: unknown, path: string): DemoScene {
   const board = (v.board as unknown[] | undefined)?.map((c, i) =>
     card(c, `${path}.board[${i}]`),
   );
+  board?.forEach((c, i) => {
+    if (c.thread !== undefined && !threadIds.has(c.thread)) {
+      throw new ScenarioError(
+        `${path}.board[${i}].thread`,
+        `no thread ${shown(c.thread)} in the scene`,
+      );
+    }
+  });
   num(v, "duration", path, true);
   if (!Array.isArray(v.steps)) {
     throw new ScenarioError(`${path}.steps`, "expected an array");
@@ -481,7 +525,12 @@ function scene(v: unknown, path: string): DemoScene {
     if (!isObject(s)) {
       throw new ScenarioError(at, `expected an object, got ${shown(s)}`);
     }
-    num(s, "at", at);
+    if (typeof s.at !== "number" || !Number.isFinite(s.at)) {
+      throw new ScenarioError(
+        `${at}.at`,
+        `expected a number, got ${shown(s.at)}`,
+      );
+    }
     str(s, "thread", at, true);
     const thread = s.thread as string | undefined;
     if (s.kind === "event") {

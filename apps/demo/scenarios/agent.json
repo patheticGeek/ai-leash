@@ -1,0 +1,1147 @@
+{
+  "version": 1,
+  "title": "Agent thread",
+  "scenes": [
+    {
+      "id": "agent",
+      "title": "Agent thread",
+      "thread": {
+        "id": "task-1",
+        "title": "Polish the welcome flow",
+        "project": "studio",
+        "agent": "Native agent",
+        "model": "qwen3-coder:30b"
+      },
+      "duration": 32000,
+      "steps": [
+        {
+          "at": 500,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Polish the welcome screen and make the first-run flow easier to navigate. Check the changes for accessibility, too.",
+            "cps": 60
+          }
+        },
+        {
+          "at": 2800,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 3300,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "The first screen "
+          }
+        },
+        {
+          "at": 3370,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "has two buttons "
+          }
+        },
+        {
+          "at": 3440,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "of the same "
+          }
+        },
+        {
+          "at": 3510,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "weight. One should "
+          }
+        },
+        {
+          "at": 3580,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "lead. I can "
+          }
+        },
+        {
+          "at": 3650,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "hand the accessibility "
+          }
+        },
+        {
+          "at": 3720,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "check to a "
+          }
+        },
+        {
+          "at": 3790,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "sub-agent and keep "
+          }
+        },
+        {
+          "at": 3860,
+          "kind": "event",
+          "event": {
+            "type": "thinking",
+            "payload": "going."
+          }
+        },
+        {
+          "at": 4200,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll simplify the "
+          }
+        },
+        {
+          "at": 4285,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "welcome screen and "
+          }
+        },
+        {
+          "at": 4300,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 11800,
+              "completionTokens": 240,
+              "contextLength": 65536
+            }
+          }
+        },
+        {
+          "at": 4370,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "keep the setup "
+          }
+        },
+        {
+          "at": 4455,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "action clear. A "
+          }
+        },
+        {
+          "at": 4540,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "sub-agent can review "
+          }
+        },
+        {
+          "at": 4625,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "accessibility while I "
+          }
+        },
+        {
+          "at": 4710,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "work."
+          }
+        },
+        {
+          "at": 5300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c1",
+              "name": "spawn_sub_agent",
+              "arguments": {
+                "jobs": [
+                  {
+                    "description": "Accessibility review",
+                    "prompt": "Review the welcome screen in src/components/Welcome.tsx for accessibility: headings, labels, focus order, visible focus and contrast. Don't edit anything; report what needs to change and why."
+                  }
+                ]
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 5600,
+          "kind": "event",
+          "event": {
+            "type": "sub_agent_start",
+            "payload": {
+              "callId": "c1",
+              "subThreadId": "sub-a11y",
+              "description": "Accessibility review",
+              "prompt": "Review the welcome screen in src/components/Welcome.tsx for accessibility: headings, labels, focus order, visible focus and contrast. Don't edit anything; report what needs to change and why.",
+              "model": "qwen3-coder:30b",
+              "effort": null
+            }
+          }
+        },
+        {
+          "at": 5700,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c1",
+              "result": "Spawned 1 sub-agent(s): Accessibility review. Results will be appended to this thread as each finishes."
+            }
+          }
+        },
+        {
+          "at": 6100,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c2",
+              "name": "read_file",
+              "arguments": {
+                "path": "src/components/Welcome.tsx"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 6400,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll read the "
+          }
+        },
+        {
+          "at": 6485,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "component, then check "
+          }
+        },
+        {
+          "at": 6570,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "it as a "
+          }
+        },
+        {
+          "at": 6600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c2",
+              "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>\n    </main>\n  );\n}\n"
+            }
+          }
+        },
+        {
+          "at": 6655,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "keyboard user would."
+          }
+        },
+        {
+          "at": 6900,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c3",
+              "name": "read_file",
+              "arguments": {
+                "path": "src/styles/welcome.css"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 7300,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "s1",
+              "name": "read_file",
+              "arguments": {
+                "path": "src/components/Welcome.tsx"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 7300,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c3",
+              "result": ".welcome button {\n  margin: 4px;\n}\n"
+            }
+          }
+        },
+        {
+          "at": 7700,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c4",
+              "name": "edit_file",
+              "arguments": {
+                "path": "src/components/Welcome.tsx",
+                "old_string": "<h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>",
+                "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 7900,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "s1",
+              "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>\n    </main>\n  );\n}\n"
+            }
+          }
+        },
+        {
+          "at": 8500,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c4",
+              "result": "Edited src/components/Welcome.tsx"
+            }
+          }
+        },
+        {
+          "at": 8600,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "s2",
+              "name": "grep",
+              "arguments": {
+                "pattern": "focus-visible",
+                "path": "src/styles"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 8800,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c5",
+              "name": "edit_file",
+              "arguments": {
+                "path": "src/styles/welcome.css",
+                "old_string": ".welcome button {\n  margin: 4px;\n}",
+                "new_string": ".welcome {\n  display: grid;\n  gap: 16px;\n  max-width: 32rem;\n}\n\n.welcome .primary {\n  font-weight: 600;\n}"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 9300,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "s2",
+              "result": "No matches."
+            }
+          }
+        },
+        {
+          "at": 9500,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c5",
+              "result": "Edited src/styles/welcome.css"
+            }
+          }
+        },
+        {
+          "at": 9800,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c6",
+              "name": "write_file",
+              "arguments": {
+                "path": "src/components/Welcome.test.tsx",
+                "content": "import { render, screen } from \"@testing-library/react\";\nimport { expect, it, vi } from \"vitest\";\nimport { Welcome } from \"./Welcome\";\n\nconst show = () => render(<Welcome onSetup={vi.fn()} onTour={vi.fn()} />);\n\nit(\"has one main action\", () => {\n  show();\n  expect(screen.getAllByRole(\"button\")).toHaveLength(1);\n});\n\nit(\"offers the tour as a link\", () => {\n  show();\n  expect(screen.getByRole(\"link\", { name: /tour/ })).toBeVisible();\n});\n\nit(\"starts at a top-level heading\", () => {\n  show();\n  expect(screen.getByRole(\"heading\", { level: 1 })).toBeVisible();\n});\n"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 10600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c6",
+              "result": "Wrote 566 bytes to src/components/Welcome.test.tsx"
+            }
+          }
+        },
+        {
+          "at": 10700,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 16900,
+              "completionTokens": 1310,
+              "contextLength": 65536
+            }
+          }
+        },
+        {
+          "at": 10800,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The new layout "
+          }
+        },
+        {
+          "at": 10885,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "is in place: "
+          }
+        },
+        {
+          "at": 10970,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "one clear **Set "
+          }
+        },
+        {
+          "at": 11055,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "up your workspace** "
+          }
+        },
+        {
+          "at": 11140,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "button, with the "
+          }
+        },
+        {
+          "at": 11225,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tour as a "
+          }
+        },
+        {
+          "at": 11310,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "quiet link beside "
+          }
+        },
+        {
+          "at": 11395,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "it. Now the "
+          }
+        },
+        {
+          "at": 11480,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tests."
+          }
+        },
+        {
+          "at": 12100,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c7",
+              "name": "shell",
+              "arguments": {
+                "command": "pnpm test welcome"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 12300,
+          "kind": "event",
+          "event": {
+            "type": "permission_request",
+            "payload": {
+              "id": "ask-1",
+              "threadId": "task-1",
+              "ownerThreadId": null,
+              "kind": "shell",
+              "title": "Run shell command",
+              "detail": "pnpm test welcome"
+            }
+          }
+        },
+        {
+          "at": 15600,
+          "kind": "user",
+          "action": {
+            "type": "answer_permission",
+            "approved": true
+          }
+        },
+        {
+          "at": 16300,
+          "kind": "event",
+          "event": {
+            "type": "tool_output",
+            "payload": {
+              "id": "c7",
+              "output": " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow\n"
+            }
+          }
+        },
+        {
+          "at": 16400,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "The welcome screen "
+          }
+        },
+        {
+          "at": 16460,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "is close. Two "
+          }
+        },
+        {
+          "at": 16520,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "things to change:\n\n"
+          }
+        },
+        {
+          "at": 16580,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "1. **Visible focus.** "
+          }
+        },
+        {
+          "at": 16640,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "The tour link "
+          }
+        },
+        {
+          "at": 16700,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "has no focus "
+          }
+        },
+        {
+          "at": 16760,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "style, so keyboard "
+          }
+        },
+        {
+          "at": 16820,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "users lose their "
+          }
+        },
+        {
+          "at": 16880,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "place. Give it "
+          }
+        },
+        {
+          "at": 16940,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "the same outline "
+          }
+        },
+        {
+          "at": 17000,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "as the button.\n"
+          }
+        },
+        {
+          "at": 17060,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "2. **Heading level.** "
+          }
+        },
+        {
+          "at": 17120,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "The page now "
+          }
+        },
+        {
+          "at": 17180,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "starts at `h1`, "
+          }
+        },
+        {
+          "at": 17240,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "which is right. "
+          }
+        },
+        {
+          "at": 17300,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "Keep it that "
+          }
+        },
+        {
+          "at": 17360,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "way.\n\nLabels, tab "
+          }
+        },
+        {
+          "at": 17420,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "order and contrast "
+          }
+        },
+        {
+          "at": 17480,
+          "kind": "event",
+          "thread": "sub-a11y",
+          "event": {
+            "type": "chunk",
+            "payload": "(7.2:1) are fine."
+          }
+        },
+        {
+          "at": 17600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c7",
+              "result": " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow\n\n ✓ src/components/Welcome.test.tsx (3 tests) 212ms\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n\n[exit code: 0]"
+            }
+          }
+        },
+        {
+          "at": 17900,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "All 3 tests "
+          }
+        },
+        {
+          "at": 17985,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "pass. I'll work "
+          }
+        },
+        {
+          "at": 18070,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "in the accessibility "
+          }
+        },
+        {
+          "at": 18155,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "review as soon "
+          }
+        },
+        {
+          "at": 18240,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "as it's back."
+          }
+        },
+        {
+          "at": 18500,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 19700,
+          "kind": "event",
+          "event": {
+            "type": "turn_start",
+            "payload": null
+          }
+        },
+        {
+          "at": 19800,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c8",
+              "name": "sub_agent_result",
+              "arguments": {
+                "sub_thread_id": "sub-a11y",
+                "description": "Accessibility review"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 19800,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c8",
+              "result": "The welcome screen is close. Two things to change:\n\n1. **Visible focus.** The tour link has no focus style, so keyboard users lose their place. Give it the same outline as the button.\n2. **Heading level.** The page now starts at `h1`, which is right. Keep it that way.\n\nLabels, tab order and contrast (7.2:1) are fine."
+            }
+          }
+        },
+        {
+          "at": 20300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The review found "
+          }
+        },
+        {
+          "at": 20385,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "one gap: the "
+          }
+        },
+        {
+          "at": 20470,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tour link has "
+          }
+        },
+        {
+          "at": 20555,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "no visible focus. "
+          }
+        },
+        {
+          "at": 20640,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Fixing it."
+          }
+        },
+        {
+          "at": 21200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c9",
+              "name": "edit_file",
+              "arguments": {
+                "path": "src/styles/welcome.css",
+                "old_string": "  max-width: 32rem;\n}",
+                "new_string": "  max-width: 32rem;\n}\n\n.welcome :is(a, button):focus-visible {\n  outline: 2px solid currentColor;\n  outline-offset: 3px;\n}"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 22000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c9",
+              "result": "Edited src/styles/welcome.css"
+            }
+          }
+        },
+        {
+          "at": 22300,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 19400,
+              "completionTokens": 1720,
+              "contextLength": 65536
+            }
+          }
+        },
+        {
+          "at": 22400,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The welcome flow "
+          }
+        },
+        {
+          "at": 22485,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "is ready for "
+          }
+        },
+        {
+          "at": 22570,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "you to look "
+          }
+        },
+        {
+          "at": 22655,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "at:\n\n- **One "
+          }
+        },
+        {
+          "at": 22740,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "main action.** *Set "
+          }
+        },
+        {
+          "at": 22825,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "up your workspace* "
+          }
+        },
+        {
+          "at": 22910,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "leads, and the "
+          }
+        },
+        {
+          "at": 22995,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tour is a "
+          }
+        },
+        {
+          "at": 23080,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "link beside it.\n"
+          }
+        },
+        {
+          "at": 23165,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "- **Easier to "
+          }
+        },
+        {
+          "at": 23250,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "navigate.** The page "
+          }
+        },
+        {
+          "at": 23335,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "starts at a "
+          }
+        },
+        {
+          "at": 23420,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "real heading and "
+          }
+        },
+        {
+          "at": 23505,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "reads top to "
+          }
+        },
+        {
+          "at": 23590,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "bottom.\n- **Works "
+          }
+        },
+        {
+          "at": 23675,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "from the keyboard.** "
+          }
+        },
+        {
+          "at": 23760,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Every control shows "
+          }
+        },
+        {
+          "at": 23845,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "its focus, and "
+          }
+        },
+        {
+          "at": 23930,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the tab order "
+          }
+        },
+        {
+          "at": 24015,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "follows the page.\n\n"
+          }
+        },
+        {
+          "at": 24100,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The diff is "
+          }
+        },
+        {
+          "at": 24185,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "in the side "
+          }
+        },
+        {
+          "at": 24270,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "panel: 3 files "
+          }
+        },
+        {
+          "at": 24355,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "changed, 3 tests "
+          }
+        },
+        {
+          "at": 24440,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "passing."
+          }
+        },
+        {
+          "at": 24500,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        }
+      ]
+    }
+  ]
+}
