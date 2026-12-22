@@ -3,16 +3,27 @@ import { getThreads, useThreadSummary } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";
+import { PRIMARY_TAB_ID, PROJECT_THREAD_TAB_ID } from "../../store/panelSlice";
 import { visibleThreadsKey } from "./visibleThreads";
 
-// Opens the thread a clicked notification was about. A side thread has no row
-// of its own, so it opens the thread whose tabs hold it, on that tab.
+// Opens the thread a clicked notification was about, on the tab that shows
+// it: a project's Project thread tab (its primary tab is the Board), else
+// the Agent tab, where its prompts and its sub-agents' are answered. A side
+// thread has no row of its own, so it opens the thread whose tabs hold it,
+// on that tab.
 async function openFromNotification(threadId: string) {
   const store = useAppStore.getState();
-  if (getThreads().some((c) => c.id === threadId)) {
+  const thread = getThreads().find((c) => c.id === threadId);
+  if (thread) {
     if (store.activeThreadId !== threadId) {
       await store.openThread(threadId);
     }
+    // Another switch may have won while this one awaited.
+    const now = useAppStore.getState();
+    if (now.activeThreadId !== threadId) return;
+    now.activateTab(
+      thread.role === "project" ? PROJECT_THREAD_TAB_ID : PRIMARY_TAB_ID,
+    );
     return;
   }
   const states = {
