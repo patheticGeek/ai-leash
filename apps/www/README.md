@@ -42,6 +42,16 @@ The site publishes Open Graph and Twitter metadata with `public/social.png`,
 and serves a sitemap and robots.txt. Documentation pages get their own
 canonical URLs and share titles; the favicon is synced from the theme logo.
 
+`public/social.png` is a picture of `scripts/social.html`, which shows
+`public/board.webp`. After changing either, render it again from `apps/www/`
+with any Chromium:
+
+```bash
+chromium --headless --hide-scrollbars --allow-file-access-from-files \
+  --window-size=1200,630 --virtual-time-budget=3000 \
+  --screenshot=public/social.png "file://$PWD/scripts/social.html"
+```
+
 The sync script also escapes raw `<`/`{` outside of code spans (Rust
 generics like `` Vec<PathBuf> `` and event-name templates like
 `` thread://{threadId}/... `` are common throughout `docs/features/`) since
