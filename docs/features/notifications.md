@@ -46,7 +46,12 @@ for a side thread, the thread whose side panel holds it.
 
 - **Show notifications** turns them all on or off.
 - One switch per event above.
-- **Play a sound** plays the system's notification sound (off by default).
+- **Play a sound** plays a system sound with each notification (off by
+  default). A question or an approval, which holds the agent up until you
+  answer, has a sound of its own, apart from a finished or failed turn's:
+  `dialog-warning` vs `message-new-instant` from the sound theme on Linux,
+  Glass vs the default sound on macOS, and Windows' Reminder vs Default
+  toast sound.
 - **Flash the taskbar icon**: while a question or approval waits in a
   background thread, the taskbar or dock icon asks for attention until you
   come back to the window (on by default).

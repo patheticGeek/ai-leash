@@ -221,7 +221,8 @@ fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
             let _ = window.request_user_attention(Some(UserAttentionType::Informational));
         }
     }
-    show(app, target, title, body, prefs.notification_sound);
+    let sound = prefs.notification_sound.then(|| sound_name(trigger));
+    show(app, target, title, body, sound);
 }
 
 /// "Task 12: Fix the build" for a task thread, else the thread's title, else
@@ -275,8 +276,36 @@ fn open_thread(app: &AppHandle, thread_id: &str) {
     let _ = app.emit("notification://open", json!({ "threadId": thread_id }));
 }
 
+/// The system sound for `trigger`. A question or approval blocks the agent
+/// until answered, so it gets a sound of its own, apart from the softer one
+/// for a finished or failed turn.
+fn sound_name(trigger: Trigger) -> &'static str {
+    // Sound theme names from the freedesktop Sound Naming Specification,
+    // present in both the freedesktop and KDE (Ocean) themes.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (blocking, other) = ("dialog-warning", "message-new-instant");
+    // Names of the system sounds in /System/Library/Sounds.
+    #[cfg(target_os = "macos")]
+    let (blocking, other) = ("Glass", "default");
+    // Toast audio: ms-winsoundevent:Notification.Reminder / .Default.
+    #[cfg(target_os = "windows")]
+    let (blocking, other) = ("Reminder", "Default");
+    if trigger.blocks() {
+        blocking
+    } else {
+        other
+    }
+}
+
 /// Shows the notification and waits, on a thread of its own, for a click.
-fn show(app: &AppHandle, thread_id: String, title: String, body: String, sound: bool) {
+/// `sound` is the sound to play, if any (`sound_name`).
+fn show(
+    app: &AppHandle,
+    thread_id: String,
+    title: String,
+    body: String,
+    sound: Option<&'static str>,
+) {
     let app = app.clone();
     std::thread::spawn(move || {
         let mut notification = notify_rust::Notification::new();
@@ -298,22 +327,21 @@ fn show(app: &AppHandle, thread_id: String, title: String, body: String, sound: 
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn configure(_app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
+fn configure(_app: &AppHandle, n: &mut notify_rust::Notification, sound: Option<&str>) {
     // XDG servers only report a click on the body as the "default" action
     // when the notification offers one; most don't draw it as a button.
     // The bundles install the app icon under the binary's name.
     n.appname("AI Leash")
         .icon("ai-leash")
         .action("default", "Open");
-    if sound {
-        n.sound_name("message-new-instant");
-    } else {
-        n.hint(notify_rust::Hint::SuppressSound(true));
-    }
+    match sound {
+        Some(name) => n.sound_name(name),
+        None => n.hint(notify_rust::Hint::SuppressSound(true)),
+    };
 }
 
 #[cfg(target_os = "macos")]
-fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
+fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: Option<&str>) {
     use std::sync::Once;
     static APP: Once = Once::new();
     APP.call_once(|| {
@@ -325,19 +353,19 @@ fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
         };
         let _ = notify_rust::set_application(&id);
     });
-    if sound {
-        n.sound_name("default");
+    if let Some(name) = sound {
+        n.sound_name(name);
     }
 }
 
 #[cfg(target_os = "windows")]
-fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
+fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: Option<&str>) {
     // The installer registers the app under its identifier; a dev build
     // isn't registered, so its toasts show as PowerShell's.
     if !tauri::is_dev() {
         n.app_id(&app.config().identifier);
     }
-    n.sound_name(if sound { "Default" } else { "None" });
+    n.sound_name(sound.unwrap_or("None"));
 }
 
 #[cfg(test)]
@@ -377,6 +405,13 @@ mod tests {
         let long = one_line(&"word ".repeat(40), TITLE_CHARS);
         assert!(long.ends_with('…'));
         assert!(long.chars().count() <= TITLE_CHARS + 1);
+    }
+
+    #[test]
+    fn questions_and_approvals_sound_different_from_turn_ends() {
+        assert_eq!(sound_name(Trigger::Ask), sound_name(Trigger::Permission));
+        assert_eq!(sound_name(Trigger::Complete), sound_name(Trigger::Error));
+        assert_ne!(sound_name(Trigger::Ask), sound_name(Trigger::Complete));
     }
 
     #[test]
