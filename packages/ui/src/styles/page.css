@@ -57,3 +57,28 @@
 [data-diff="header"] > [data-diff-marker] + * {
   grid-column: 1 / -1;
 }
+
+/* The transcript's tool rows and "Worked for" row (Astryx `ChatToolCalls`,
+   marked `data-transcript-tool-rows`): line the name and the text after it
+   up on their baseline. Astryx centres them, but the name is in the code
+   font and the rest in the body font, and WebKit on a HiDPI screen rounds
+   their baselines apart, so the rest sat a pixel low. The status icon
+   (first), the chevron (last, on a row that opens) and a button stay
+   centred. A row that opens is a button in a wrapper; one that doesn't is
+   the root's own child. */
+[data-transcript-tool-rows] > div > [role="button"],
+[data-transcript-tool-rows] > div:has(> span) {
+  align-items: baseline;
+
+  > :first-child,
+  &[role="button"] > :last-child,
+  > :has(button) {
+    align-self: center;
+  }
+
+  /* A button makes the row taller than its text, and baseline items sit at
+     the top of it: move the text back to the middle. */
+  &:has(button) > :not(:first-child, :last-child, :has(button)) {
+    margin-block-start: calc((var(--size-element-sm) - 1lh) / 2);
+  }
+}
