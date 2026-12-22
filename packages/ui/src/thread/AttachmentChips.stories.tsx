@@ -54,13 +54,34 @@ export const Sent: Story = {
   },
 };
 
-// In the composer: each has a remove button.
+// In the composer's drawer: one list. The image opens in the viewer, a file
+// opens its menu, Delete removes; each chip also has a remove button for the
+// mouse, which is no tab stop.
 export const InComposer: Story = {
   args: { onRemove: fn(), isInDrawer: true },
   play: async ({ args, canvas, userEvent }) => {
     const remove = canvas.getAllByRole("button", { name: /remove/i });
     await userEvent.click(remove[remove.length - 1]);
-    await expect(args.onRemove).toHaveBeenCalledWith("notes");
+    await expect(args.onRemove).toHaveBeenLastCalledWith("notes");
+    for (const button of remove) {
+      await expect(button).toHaveAttribute("tabindex", "-1");
+    }
+
+    const file = canvas.getByRole("option", { name: "notes.md" });
+    file.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        document.activeElement?.closest('[role="menu"]')?.textContent,
+      ).toContain("Show in folder"),
+    );
+    await userEvent.keyboard("{Home}{Enter}");
+    await waitFor(() =>
+      expect(args.onOpenFile).toHaveBeenCalledWith("notes", false),
+    );
+    await waitFor(() => expect(file).toHaveFocus());
+    await userEvent.keyboard("{ArrowLeft}{Delete}");
+    await expect(args.onRemove).toHaveBeenLastCalledWith("shot");
   },
 };
 

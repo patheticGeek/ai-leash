@@ -3,30 +3,21 @@ import { userEntry } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
 import { UiSendContext } from "@ai-leash/ui/primitives";
 import {
-  COMPOSER_INSET_VAR,
-  transcriptWidthStyles,
+  ThreadPanel,
+  useComposerInset,
   useTurnDurations,
 } from "@ai-leash/ui/thread";
-import { VStack } from "@astryxdesign/core/Stack";
-import * as stylex from "@stylexjs/stylex";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePreference } from "../../data/preferences";
 import { useThreads } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
 import { api } from "../../lib/tauriApi";
 import { getThreadsRoot } from "../../lib/threadsRoot";
 import { useAppStore } from "../../store";
-import ThreadComposer from "./components/composer/ThreadComposer";
-import NewThreadHero from "./components/empty-states/NewThreadHero";
-import StartsWithRow from "./components/empty-states/StartsWithRow";
+import NewThreadHero from "./containers/NewThreadHero";
 import QuoteSelection from "./containers/QuoteSelection";
+import StartsWithRow from "./containers/StartsWithRow";
+import ThreadComposer from "./containers/ThreadComposer";
 import ThreadTranscript from "./containers/ThreadTranscript";
 import { useBackendWarmup } from "./hooks/useBackendWarmup";
 import { useThread } from "./hooks/useThread";
@@ -39,35 +30,8 @@ import {
   whenThreadStreamListening,
 } from "./threadStreams";
 
-const styles = stylex.create({
-  // The floating composer is positioned against this, so it's as wide as
-  // the panel, not whatever holds it.
-  panel: { position: "relative", height: "100%" },
-  // The new-thread landing scrolls if the window is too short for it.
-  landing: { overflowY: "auto" },
-  // The `ai-thread-landing` template's 720 column (`maxWidth` prop), centred
-  // vertically — auto margins rather than `justify-content: center`, so a
-  // column taller than the panel scrolls from its top instead of clipping.
-  column: { width: "100%", marginBlock: "auto" },
-  // Once the thread has started the column wrapper drops out of
-  // layout, leaving the transcript and composer stacked in `panel`.
-  contents: { display: "contents" },
-  transcript: {
-    position: "relative",
-    flex: 1,
-    minHeight: 0,
-    overflow: "hidden",
-  },
-});
-
-// The composer's last measured height, carried across remounts (one per
-// thread switch — `TabContentHost`'s `viewEpoch` key) so the transcript's first
-// paint already leaves the right room for it, instead of starting at 0 and
-// shifting the messages once it's measured. One per composer size: the main
-// thread and a side thread (`compact`) are on screen together with composers of
-// different heights, and sharing one value let each set the other's room.
-const lastComposerHeight = { regular: 0, compact: 0 };
-
+// A thread: its stream, its session, and what a send, a stop and a local
+// command do to it. `ThreadPanel` lays it out.
 export default function ThreadView({
   threadId,
   projectRoot,
@@ -99,9 +63,6 @@ export default function ThreadView({
 }) {
   const threads = useThreads();
   const transcriptWidth = usePreference("transcriptWidth");
-  // At SM and MD a new thread keeps its 720 px landing column; wider
-  // widths widen it to match.
-  const isNarrowWidth = transcriptWidth === "sm" || transcriptWidth === "md";
   const promoteDraft = useAppStore((s) => s.promoteDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
   const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
@@ -151,35 +112,9 @@ export default function ThreadView({
     setQuote(sideThreadQuote);
     clearSideThreadQuote(threadId);
   }, [sideThreadQuote, threadId, clearSideThreadQuote]);
-  // The composer floats over the bottom of the transcript; this is how much
-  // room the transcript leaves for it (see `ThreadComposer`'s `onHeightChange`).
-  // Set straight on the transcript's element as `COMPOSER_INSET_VAR`, which
-  // `ThreadTranscript` reads, not kept as state: the composer resizes as you
-  // type, and each change re-rendered the whole transcript.
-  const transcriptRef = useRef<HTMLDivElement>(null);
-  const composerKind = compact ? "compact" : "regular";
-  // This panel's own composer height, re-applied after every render (a
-  // re-mounted transcript element starts without the variable).
-  const composerHeight = useRef(lastComposerHeight[composerKind]);
-  const setComposerHeight = useCallback(
-    (height: number) => {
-      composerHeight.current = height;
-      lastComposerHeight[composerKind] = height;
-      transcriptRef.current?.style.setProperty(
-        COMPOSER_INSET_VAR,
-        `${height}px`,
-      );
-    },
-    [composerKind],
-  );
-  // The first paint leaves room for the last measured composer, before this
-  // one measures itself.
-  useLayoutEffect(() => {
-    transcriptRef.current?.style.setProperty(
-      COMPOSER_INSET_VAR,
-      `${composerHeight.current}px`,
-    );
-  });
+  // The composer floats over the bottom of the transcript, which leaves this
+  // much room for it.
+  const { transcriptRef, onComposerHeight } = useComposerInset(compact);
   // Initialized from the global (backend-driven) state so a thread that's
   // already generating shows correctly on first paint, not just after the
   // sync effect below runs. `submitPrompt`/`retry`/`stop` still set this
@@ -411,64 +346,50 @@ export default function ThreadView({
     }
   }
 
-  // The composer sits at the same place in the tree in both layouts (the
-  // column below is `display: contents` once the thread has started),
-  // so it isn't remounted — and its draft/queue state isn't lost — when the
-  // first message flips this from the centered "new thread" layout to the
-  // bottom-pinned one.
   return (
-    <VStack
-      padding={isNewThread ? 6 : undefined}
-      hAlign={isNewThread ? "center" : undefined}
-      xstyle={[styles.panel, isNewThread && styles.landing]}
-    >
-      <VStack
-        gap={isNewThread ? 8 : undefined}
-        maxWidth={isNewThread && (compact || isNarrowWidth) ? 720 : undefined}
-        xstyle={[
-          isNewThread ? styles.column : styles.contents,
-          isNewThread &&
-            !compact &&
-            !isNarrowWidth &&
-            transcriptWidthStyles[transcriptWidth],
-        ]}
-      >
-        {isNewThread ? (
-          <NewThreadHero
-            projectRoot={projectRoot}
-            onPrefill={(text) => setNewThreadPrefill({ text })}
+    <ThreadPanel
+      isNewThread={isNewThread}
+      isCompact={compact}
+      width={transcriptWidth}
+      transcriptRef={transcriptRef}
+      hero={
+        <NewThreadHero
+          projectRoot={projectRoot}
+          onPrefill={(text) => setNewThreadPrefill({ text })}
+        />
+      }
+      transcript={
+        <>
+          <TranscriptProjectContext.Provider value={projectRoot}>
+            <UiSendContext.Provider value={uiSend}>
+              <ThreadTranscript
+                commands={slashCommands}
+                cacheKey={threadId ?? undefined}
+                entries={entries}
+                leading={leading}
+                emptyState={emptyState}
+                systemPrompt={systemPrompt}
+                historyLoaded={historyLoaded}
+                historyError={historyError}
+                onReloadHistory={reloadHistory}
+                sending={sending}
+                allowRetry={backend.caps.retry}
+                turnDurations={turnDurations}
+                replyStartedAt={replyStartedAt}
+                onRetry={retry}
+                isCompact={compact}
+              />
+            </UiSendContext.Provider>
+          </TranscriptProjectContext.Provider>
+          <QuoteSelection
+            root={transcriptRef}
+            onQuote={(text) => setQuote({ text })}
+            // A side thread can't open side threads of its own.
+            onSideThread={sideThread ? undefined : quoteInSideThread}
           />
-        ) : (
-          <VStack ref={transcriptRef} xstyle={styles.transcript}>
-            <TranscriptProjectContext.Provider value={projectRoot}>
-              <UiSendContext.Provider value={uiSend}>
-                <ThreadTranscript
-                  commands={slashCommands}
-                  cacheKey={threadId ?? undefined}
-                  entries={entries}
-                  leading={leading}
-                  emptyState={emptyState}
-                  systemPrompt={systemPrompt}
-                  historyLoaded={historyLoaded}
-                  historyError={historyError}
-                  onReloadHistory={reloadHistory}
-                  sending={sending}
-                  allowRetry={backend.caps.retry}
-                  turnDurations={turnDurations}
-                  replyStartedAt={replyStartedAt}
-                  onRetry={retry}
-                  isCompact={compact}
-                />
-              </UiSendContext.Provider>
-            </TranscriptProjectContext.Provider>
-            <QuoteSelection
-              root={transcriptRef}
-              onQuote={(text) => setQuote({ text })}
-              // A side thread can't open side threads of its own.
-              onSideThread={sideThread ? undefined : quoteInSideThread}
-            />
-          </VStack>
-        )}
+        </>
+      }
+      composer={
         <ThreadComposer
           threadId={threadId}
           floating={!isNewThread}
@@ -516,20 +437,20 @@ export default function ThreadView({
           onCommand={runCommand}
           onStop={stop}
           onError={setThreadError}
-          onHeightChange={setComposerHeight}
+          onHeightChange={onComposerHeight}
           prefill={isNewThread ? newThreadPrefill : null}
           quote={quote}
           onQuoteInserted={() => setQuote(null)}
         />
-        {isNewThread && (
-          <StartsWithRow
-            checkoutPath={projectRoot === null ? null : worktreeCwd}
-            acpAgentLabel={
-              backendConfig?.kind === "acp" ? backendConfig.label : null
-            }
-          />
-        )}
-      </VStack>
-    </VStack>
+      }
+      footer={
+        <StartsWithRow
+          checkoutPath={projectRoot === null ? null : worktreeCwd}
+          acpAgentLabel={
+            backendConfig?.kind === "acp" ? backendConfig.label : null
+          }
+        />
+      }
+    />
   );
 }

@@ -4,6 +4,7 @@ import type {
   AcpModeOptions,
   BackendConfig,
 } from "@ai-leash/core/types";
+import type { PickerOption } from "@ai-leash/ui/composer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   patchAcpSessionOptions,
@@ -25,7 +26,6 @@ import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
 import { api } from "../../../lib/tauriApi";
 import { type ThreadBackendSelection, useAppStore } from "../../../store";
 import { isOpenSideThread } from "../../../store/panelSlice";
-import type { PickerOption } from "../components/popovers/ModelPickerPopover";
 import { createThreadBackend, type ThreadBackend } from "../threadBackend";
 import { useThreadStreamField } from "./useThreadStream";
 

@@ -263,7 +263,7 @@ pub fn respond_permission(
 }
 
 /// Sets a thread's permission level (`PermissionLevel`), from the level
-/// picker next to the model picker (`ThreadToolbar.tsx`). The level itself is
+/// picker next to the model picker (`ComposerToolbar.tsx`). The level itself is
 /// in memory (`AppState::permission_levels`: enforcement has to be instant,
 /// so it can't round-trip through SQLite) and always changes, regardless of
 /// `persist`.

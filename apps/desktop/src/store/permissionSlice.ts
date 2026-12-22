@@ -33,7 +33,7 @@ function legacyPermissionMode(value: unknown): PermissionMode | null {
 
 // Per-thread permission level for tool-call permission prompts (edits,
 // shell commands, ACP's own permission requests) — see the picker next to
-// the model picker in `ThreadToolbar.tsx`. Persisted in `threads.
+// the model picker in `ComposerToolbar.tsx`. Persisted in `threads.
 // permission_mode` (`db::set_thread_permission_mode`) so it survives
 // an app restart, but the actual enforcement lives backend-side
 // (`request_permission` in permissions.rs, reading `AppState.

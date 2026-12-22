@@ -9,8 +9,8 @@ import {
   type FileEntry,
   FilesPanel,
   type NameOutcome,
-  useToast,
 } from "@ai-leash/ui/panels";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { qk } from "../../../data/keys";

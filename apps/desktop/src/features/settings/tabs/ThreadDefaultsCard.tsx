@@ -1,5 +1,13 @@
 import type { Preferences } from "@ai-leash/core/types";
 import {
+  EffortPickerPopover,
+  ModelPickerPopover,
+  PERMISSION_LEVEL_OPTIONS,
+  PermissionModePopover,
+  type PickerDefault,
+  type PickerOption,
+} from "@ai-leash/ui/composer";
+import {
   type ThreadDefaultRole,
   ThreadDefaultsRow,
 } from "@ai-leash/ui/settings";
@@ -15,13 +23,6 @@ import {
   useAcpAgentCatalog,
   useAcpDiscovering,
 } from "../../../lib/acpCatalogQuery";
-import EffortPickerPopover from "../../thread/components/popovers/EffortPickerPopover";
-import ModelPickerPopover, {
-  type PickerDefault,
-  type PickerOption,
-} from "../../thread/components/popovers/ModelPickerPopover";
-import PermissionModePopover from "../../thread/components/popovers/PermissionModePopover";
-import { PERMISSION_LEVEL_OPTIONS } from "../../thread/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../../thread/hooks/useThread";
 
 // Sentinel for "the backend's own default" — the pickers need a non-empty key.

@@ -4,7 +4,7 @@ import {
   scrubScenario,
 } from "@ai-leash/core/demo";
 import type { ThreadSummary } from "@ai-leash/core/types";
-import { useToast } from "@ai-leash/ui/panels";
+import { useToast } from "@ai-leash/ui/primitives";
 import { homeDir } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";

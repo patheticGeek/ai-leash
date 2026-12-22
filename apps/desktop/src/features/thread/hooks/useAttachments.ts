@@ -1,4 +1,5 @@
 import type { Attachment } from "@ai-leash/core/types";
+import type { PendingAttachment } from "@ai-leash/ui/composer";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -10,12 +11,6 @@ import {
 } from "react";
 import { filePathsIn } from "../../../lib/fileUris";
 import { api } from "../../../lib/tauriApi";
-
-// A file being copied into the attachments folder, shown as a loading chip.
-export interface PendingAttachment {
-  key: string;
-  name: string;
-}
 
 function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
@@ -36,6 +31,7 @@ export function useAttachments(
   imagesUnsupportedReason: string | null = null,
 ) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // Files being copied into the attachments folder, shown as loading chips.
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   // Files from the OS are being dragged over the drop target.
   const [isDragOver, setDragOver] = useState(false);

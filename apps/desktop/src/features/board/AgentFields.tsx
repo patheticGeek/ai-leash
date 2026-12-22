@@ -4,6 +4,14 @@ import type {
   ThreadSummary,
 } from "@ai-leash/core/types";
 import {
+  EffortPickerPopover,
+  ModelPickerPopover,
+  PERMISSION_LEVEL_OPTIONS,
+  PermissionModePopover,
+  type PickerDefault,
+  type PickerOption,
+} from "@ai-leash/ui/composer";
+import {
   MetadataList,
   MetadataListItem,
 } from "@astryxdesign/core/MetadataList";
@@ -30,13 +38,6 @@ import {
 import { usePreference } from "../../data/preferences";
 import { useAcpAgentCatalog } from "../../lib/acpCatalogQuery";
 import { isPermissionMode } from "../../store";
-import EffortPickerPopover from "../thread/components/popovers/EffortPickerPopover";
-import ModelPickerPopover, {
-  type PickerDefault,
-  type PickerOption,
-} from "../thread/components/popovers/ModelPickerPopover";
-import PermissionModePopover from "../thread/components/popovers/PermissionModePopover";
-import { PERMISSION_LEVEL_OPTIONS } from "../thread/components/popovers/permissionModes";
 import { optionKey, parseOptionKey } from "../thread/hooks/useThread";
 
 const styles = stylex.create({

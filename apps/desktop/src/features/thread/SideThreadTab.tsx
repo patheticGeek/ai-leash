@@ -1,23 +1,17 @@
 import { taskLabel } from "@ai-leash/core/text";
 import type { ThreadSummary } from "@ai-leash/core/types";
-import { TranscriptState } from "@ai-leash/ui/thread";
-import { Button } from "@astryxdesign/core/Button";
-import { ChatSystemMessage } from "@astryxdesign/core/Chat";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/VStack";
-import * as stylex from "@stylexjs/stylex";
-import { MessagesSquare, RotateCcw, TriangleAlert } from "lucide-react";
+import {
+  SideThreadEmpty,
+  SideThreadError,
+  SideThreadLine,
+  SideThreadLoading,
+} from "@ai-leash/ui/thread";
 import { useEffect, useState } from "react";
 import { getPreferences } from "../../data/preferences";
 import { useThreadSummary } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
 import { isPermissionMode, useAppStore, type WorkspaceTab } from "../../store";
 import ThreadView from "./ThreadView";
-
-const styles = stylex.create({
-  fill: { height: "100%", minHeight: 0 },
-});
 
 // Before the side thread's `ThreadView` mounts (it reads its agent pick once,
 // at mount), hydrate only an explicit saved pick. Otherwise the global side
@@ -108,33 +102,14 @@ export default function SideThreadTab({ tab }: { tab: WorkspaceTab }) {
 
   if (error || !main || !side) {
     return (
-      <VStack xstyle={styles.fill} vAlign="center">
-        <EmptyState
-          icon={<Icon icon={TriangleAlert} size="lg" color="error" />}
-          title="Couldn't open this side thread"
-          description={`${error ?? "It has no thread to belong to"}. Close the tab and open a new side thread.`}
-          actions={
-            error ? (
-              <Button
-                variant="primary"
-                label="Try again"
-                icon={<Icon icon={RotateCcw} size="sm" />}
-                onClick={() => setAttempt((n) => n + 1)}
-              />
-            ) : undefined
-          }
-        />
-      </VStack>
+      <SideThreadError
+        error={error ?? "It has no thread to belong to"}
+        onRetry={error ? () => setAttempt((n) => n + 1) : undefined}
+      />
     );
   }
+  if (!ready) return <SideThreadLoading />;
   // `projectRoot` is null when the main thread has no project.
-  if (!ready) {
-    return (
-      <VStack xstyle={styles.fill} padding={4}>
-        <TranscriptState state="loading" />
-      </VStack>
-    );
-  }
   return (
     <ThreadView
       threadId={side}
@@ -142,20 +117,8 @@ export default function SideThreadTab({ tab }: { tab: WorkspaceTab }) {
       compact
       showCheckout={false}
       sideThread
-      leading={
-        <ChatSystemMessage
-          icon={<Icon icon={MessagesSquare} size="xsm" color="secondary" />}
-        >
-          {`Side thread for ${which}`}
-        </ChatSystemMessage>
-      }
-      emptyState={
-        <EmptyState
-          icon={<Icon icon={MessagesSquare} size="lg" color="secondary" />}
-          title={`Side thread for ${which}`}
-          description="Ask a quick side question. It reads that thread only when it needs to, and nothing here reaches it. Closing the tab throws it away."
-        />
-      }
+      leading={<SideThreadLine mainName={which} />}
+      emptyState={<SideThreadEmpty mainName={which} />}
     />
   );
 }

@@ -216,14 +216,7 @@
         "!apps/desktop/src/features/board/*Dialog.tsx",
         "!apps/desktop/src/features/board/AgentFields.tsx",
         "!apps/desktop/src/features/board/taskModal.tsx",
-        "!apps/desktop/src/features/board/useFinishTask.tsx",
-        "!apps/desktop/src/features/thread/ThreadView.tsx",
-        "!apps/desktop/src/features/thread/SideThreadTab.tsx",
-        "!apps/desktop/src/features/thread/SubAgentThreadTab.tsx",
-        "!apps/desktop/src/features/thread/components/composer/**",
-        "!apps/desktop/src/features/thread/components/empty-states/**",
-        "!apps/desktop/src/features/thread/components/popovers/**",
-        "!apps/desktop/src/features/thread/hooks/useMentionThread.ts"
+        "!apps/desktop/src/features/board/useFinishTask.tsx"
       ],
       "linter": {
         "rules": {

@@ -65,6 +65,6 @@ export type {
 export { TabStrip } from "./TabStrip";
 export type { TerminalColors } from "./terminalColors";
 export { terminalColors } from "./terminalColors";
-export { useOpenOutsideToast, useToast } from "./toasts";
+export { useOpenOutsideToast } from "./toasts";
 export type { UsageCardsProps } from "./UsageCards";
 export { UsageCards } from "./UsageCards";

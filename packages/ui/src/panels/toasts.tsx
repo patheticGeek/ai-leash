@@ -3,7 +3,6 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { useToast } from "@astryxdesign/core/Toast";
 
 // Astryx's toast, for the app's containers, which import no Astryx.
-export { useToast };
 
 // Asks before a file outside the thread's checkout opens in another app: a
 // toast naming it, which stays up until the user picks Open or Cancel.
