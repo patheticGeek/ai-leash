@@ -16,7 +16,6 @@ import {
 import { AtSign, Pencil, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
-import { useSubAgents } from "@/data/subAgents";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
 import { useGenerating } from "../../lib/generatingQuery";
 import {
@@ -28,6 +27,7 @@ import {
 import { isPinnedTab } from "../../store/panelSlice";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
+import { useShownSubAgents } from "../thread/hooks/useShownSubAgents";
 import { tabIcon } from "./tabKinds";
 import { tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";
@@ -163,12 +163,9 @@ export default function TabStrip({
   const { active } = useDndContext();
   const closeTab = useAppStore((s) => s.closeTab);
   const openFiles = useAppStore((s) => s.openFiles);
-  // Scoped to the active thread — otherwise this would count another
-  // thread's still-running sub-agents too, once more than one has
-  // ever been loaded into memory this session.
   const activeThreadId = useAppStore((s) => s.activeThreadId);
   // Backend-driven per-thread activity — the primary tab is covered by the
-  // always-mounted `useGeneratingListener` (`App.tsx`), `useSubAgents`
+  // always-mounted `useGeneratingListener` (`App.tsx`), `useShownSubAgents`
   // covers sub-agent tabs (no `generating` event of its own; `status` is
   // already tracked for the Sub-agents tab).
   const primaryGenerating = useGenerating(activeThreadId ?? "").active;
@@ -177,7 +174,7 @@ export default function TabStrip({
   const isBoard = useIsBoardView();
   const { actions } = useActions();
   const bgTerminals = useBgTerminals(activeThreadId);
-  const subAgentTasks = useSubAgents(activeThreadId);
+  const { jobs: subAgentTasks } = useShownSubAgents();
   const runningSubAgents = subAgentTasks.filter(
     (t) => t.status === "running",
   ).length;

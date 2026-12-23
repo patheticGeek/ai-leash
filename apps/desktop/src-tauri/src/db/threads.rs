@@ -394,7 +394,18 @@ pub fn finish_handoff_thread(db: &Db, helper: &str, owner: &str) {
 /// `updated_at` if it does. Called by both `messages::save_message` and
 /// `messages::start_streaming_message` since every write to a thread's
 /// messages also touches its own `threads` bookkeeping row.
-pub(super) fn upsert_thread(conn: &Connection, thread_id: &str, project_root: &str, ts: i64) {
+///
+/// `false`, writing nothing, for a thread deleted this run: the message
+/// mustn't be written either.
+pub(super) fn upsert_thread(
+    conn: &Connection,
+    thread_id: &str,
+    project_root: &str,
+    ts: i64,
+) -> bool {
+    if is_marked_deleted(conn, thread_id) {
+        return false;
+    }
     let project_id = project_id_for(conn, project_root);
     let _ = conn.execute(
         "INSERT INTO threads
@@ -403,6 +414,7 @@ pub(super) fn upsert_thread(conn: &Connection, thread_id: &str, project_root: &s
          ON CONFLICT(id) DO UPDATE SET updated_at = ?4, project_root = ?2, project_id = ?3",
         params![thread_id, project_root, project_id, ts],
     );
+    true
 }
 
 /// Persists the checkout chosen for a thread — the primary checkout
@@ -563,19 +575,25 @@ pub fn clear_thread(db: &Db, thread_id: &str) {
 ///
 /// A side thread or sub-agent deleted on its own (closing its tab, Delete in
 /// the Sub-agents tab) keeps its ledger rows attached: what it spent stays
-/// part of its main thread's cost (`usage_ledger::owner_usage`). Anything it
-/// owns is detached as usual, and so is every row the deleted thread
-/// owned, a side thread or sub-agent deleted earlier included.
+/// part of its main thread's cost (`usage_ledger::owner_usage`). So do a side
+/// thread's sub-agents, whose rows pass to its main thread as the side
+/// thread's own spend. Every row a deleted top-level thread owned is
+/// detached, a side thread or sub-agent deleted earlier included.
 pub(super) fn wipe_thread_and_sub_agents(conn: &Connection, thread_id: &str) {
-    let is_owned = conn
+    let role: Option<String> = conn
         .query_row(
-            "SELECT role IN ('side', 'sub-agent') FROM threads WHERE id = ?1",
+            "SELECT role FROM threads WHERE id = ?1",
             params![thread_id],
-            |r| r.get::<_, bool>(0),
+            |r| r.get(0),
         )
-        .unwrap_or(false);
+        .unwrap_or_default();
+    let is_side = role.as_deref() == Some("side");
+    let is_owned = is_side || role.as_deref() == Some("sub-agent");
+    if is_side {
+        super::usage_ledger::pass_side_thread_ledger_up(conn, thread_id);
+    }
     for id in owned_tree(conn, thread_id) {
-        let keep_ledger = is_owned && id == thread_id;
+        let keep_ledger = is_side || (is_owned && id == thread_id);
         wipe_rows_keeping_ledger(conn, &id, true, keep_ledger);
     }
     // Rows it owns whose thread is already gone (a side thread deleted
@@ -624,6 +642,44 @@ fn side_thread_tree(conn: &Connection, thread_id: &str) -> Vec<String> {
         .map(|rows| rows.filter_map(Result::ok).collect())
         .unwrap_or_default();
     sides.iter().flat_map(|id| owned_tree(conn, id)).collect()
+}
+
+/// The threads deleted this run, on the writing connection only: a turn
+/// stopped with its thread can still write its last message or its usage
+/// once the rows are gone (nothing waits for a sub-agent's to end). Messages
+/// are dropped (`upsert_thread`), so the thread doesn't come back; usage
+/// keeps the links it would have had (`usage_ledger::links`).
+pub(super) const DELETED_SCHEMA: &str = "
+    CREATE TEMP TABLE deleted_threads (
+        id TEXT PRIMARY KEY,
+        project_id TEXT,
+        task_id TEXT,
+        owner_thread_id TEXT,
+        thread_role TEXT
+    );
+";
+
+/// Marks `thread_id` and everything it owns as deleted, before their turns
+/// are stopped and `delete_thread` removes them. Returns their ids.
+pub fn mark_deleted(db: &Db, thread_id: &str) -> Vec<String> {
+    let conn = db.0.lock().unwrap();
+    let ids = owned_tree(&conn, thread_id);
+    super::usage_ledger::keep_links(&conn, thread_id, &ids);
+    ids
+}
+
+/// Whether `thread_id` was deleted this run (`mark_deleted`).
+pub fn is_deleted(db: &Db, thread_id: &str) -> bool {
+    is_marked_deleted(&db.0.lock().unwrap(), thread_id)
+}
+
+fn is_marked_deleted(conn: &Connection, thread_id: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM temp.deleted_threads WHERE id = ?1",
+        params![thread_id],
+        |_| Ok(()),
+    )
+    .is_ok()
 }
 
 /// `thread_id` plus everything it owns, transitively. `UNION` (not

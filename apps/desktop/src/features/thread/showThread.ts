@@ -28,8 +28,8 @@ export async function showThread(id: string): Promise<void> {
   const subAgent = await fetchSubAgent(id).catch(() => null);
   if (!subAgent) return;
   const parent = subAgent.ownerThreadId;
-  // A parent that isn't listed (none should be: side threads and sub-agents
-  // don't spawn sub-agents) gets the tab in the thread on screen instead.
+  // A parent that isn't listed (a side thread, which lives in a tab of its
+  // main thread) gets the tab in the thread on screen instead.
   if (getThreads().some((c) => c.id === parent)) {
     if (useAppStore.getState().activeThreadId !== parent) {
       await useAppStore.getState().openThread(parent);

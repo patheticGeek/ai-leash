@@ -225,6 +225,16 @@ function nextActive(
   return next?.id ?? (area === "center" ? PRIMARY_TAB_ID : null);
 }
 
+// The side threads open in the shown thread's tabs, in tab order.
+export function sideThreadIdsOf(s: {
+  threadTabs: WorkspaceTab[];
+  panelTabs: WorkspaceTab[];
+}): string[] {
+  return [...s.threadTabs, ...s.panelTabs].flatMap((t) =>
+    t.kind === "sidethread" && t.sideThreadId ? [t.sideThreadId] : [],
+  );
+}
+
 // Drops every tab matching `remove` from both areas (never the primary tab),
 // re-picking each area's active tab and the open-file buffers to match.
 export function withoutTabs(
@@ -945,6 +955,8 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const side = tab?.kind === "sidethread" ? tab.sideThreadId : undefined;
     if (side) {
       void api.deleteThread(side).catch(() => {});
+      // Its sub-agents went with it, and so do their transcript tabs.
+      get().clearSubAgentJobsForOwner(side);
       get().forgetThreadBackend(side);
       get().forgetPermissionMode(side);
       try {

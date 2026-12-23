@@ -95,7 +95,9 @@ fn save_message_with_notice(
     }
     let conn = db.0.lock().unwrap();
     let ts = now();
-    upsert_thread(&conn, thread_id, project_root, ts);
+    if !upsert_thread(&conn, thread_id, project_root, ts) {
+        return;
+    }
     let tool_calls_json = message
         .tool_calls
         .as_ref()
@@ -132,7 +134,10 @@ fn save_message_with_notice(
 pub fn start_streaming_message(db: &Db, thread_id: &str, project_root: &str, role: &str) -> i64 {
     let conn = db.0.lock().unwrap();
     let ts = now();
-    upsert_thread(&conn, thread_id, project_root, ts);
+    if !upsert_thread(&conn, thread_id, project_root, ts) {
+        // No row has this id, so what streams into it goes nowhere.
+        return 0;
+    }
     let _ = conn.execute(
         "INSERT INTO messages (thread_id, role, content, tool_calls, created_at) VALUES (?1, ?2, '', NULL, ?3)",
         params![thread_id, role, ts],

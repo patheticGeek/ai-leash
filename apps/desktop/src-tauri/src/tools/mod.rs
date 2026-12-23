@@ -30,8 +30,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 
 pub(crate) use permissions::{
-    level_of, map_level, request_permission, request_permission_with_reason, set_level,
-    PermissionAnswer, PermissionKind, PermissionLevel,
+    level_of, map_level, reject_pending, request_permission, request_permission_with_reason,
+    set_level, PermissionAnswer, PermissionKind, PermissionLevel,
 };
 pub use schema::tool_definitions;
 
@@ -160,7 +160,12 @@ pub async fn execute_tool(
 ) -> Result<String, String> {
     let root = commands::get_thread_cwd(state.inner(), thread_id)?;
 
-    // Not offered to a side thread (`ThreadContext::allows_sub_agents`), but an
+    // A turn being stopped with its thread mustn't start anything more.
+    if crate::db::is_deleted(&state.db, thread_id) {
+        return Err("This thread was deleted.".into());
+    }
+
+    // Not offered to a sub-agent (`ThreadContext::allows_sub_agents`), but an
     // agent may still call a name it remembers.
     if matches!(
         name,
@@ -169,9 +174,9 @@ pub async fn execute_tool(
             | "list_sub_agents"
             | "read_sub_agent"
             | "list_agent_options"
-    ) && crate::db::side_thread_main(&state.db, thread_id).is_some()
+    ) && crate::db::is_sub_agent(&state.db, thread_id)
     {
-        return Err("A side thread can't spawn or manage sub-agents.".into());
+        return Err("A sub-agent can't spawn or manage sub-agents.".into());
     }
 
     // A projectless thread runs in the home directory, which has no Actions.

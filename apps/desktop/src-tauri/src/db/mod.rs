@@ -77,10 +77,10 @@ pub use terminals::{
 pub use thread_turns::{finish_turn, last_turn, turn_model, TurnModels};
 pub use threads::{
     attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
-    ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, list_all_threads,
-    list_mention_threads, list_sub_agent_threads, note_turn_backend, set_thread_backend,
-    set_thread_done, set_thread_permission_mode, set_thread_title, set_thread_worktree,
-    thread_worktree, ThreadSummary,
+    ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, is_deleted,
+    list_all_threads, list_mention_threads, list_sub_agent_threads, mark_deleted,
+    note_turn_backend, set_thread_backend, set_thread_done, set_thread_permission_mode,
+    set_thread_title, set_thread_worktree, thread_worktree, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
@@ -203,6 +203,8 @@ impl Db {
             }
         }
         migrations::run(&conn);
+        conn.execute_batch(threads::DELETED_SCHEMA)
+            .expect("failed to initialize deleted_threads table");
         // Not a migration: reconciles rows the app itself may have written
         // without a project since (a thread created before its project
         // row existed), so it runs on every open. Projectless threads (an

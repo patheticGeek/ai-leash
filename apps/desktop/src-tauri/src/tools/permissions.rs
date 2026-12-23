@@ -216,7 +216,7 @@ async fn prompt(
         .pending_permissions
         .lock()
         .unwrap()
-        .insert(id.clone(), tx);
+        .insert(id.clone(), (thread_id.to_string(), tx));
     crate::notifications::on_permission(app, thread_id, &title);
     let _ = app.emit(
         "permission://request",
@@ -231,6 +231,26 @@ async fn prompt(
         },
     );
     rx.await.unwrap_or_default()
+}
+
+/// Rejects every prompt `thread_ids` wait on, for threads being deleted: a
+/// stopped native turn is still held by an open one.
+pub(crate) fn reject_pending(app: &AppHandle, state: &AppState, thread_ids: &[String]) {
+    let rejected: Vec<_> = {
+        let mut pending = state.pending_permissions.lock().unwrap();
+        let ids: Vec<String> = pending
+            .iter()
+            .filter(|(_, (thread, _))| thread_ids.contains(thread))
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| Some((pending.remove(&id)?.1, id)))
+            .collect()
+    };
+    for (tx, id) in rejected {
+        let _ = tx.send(PermissionAnswer::default());
+        let _ = app.emit("permission://resolved", json!({ "id": id }));
+    }
 }
 
 /// Resolves a pending request and lets every subscriber (not just whichever
@@ -250,7 +270,7 @@ pub fn respond_permission(
     approved: bool,
     feedback: Option<String>,
 ) -> Result<(), String> {
-    if let Some(tx) = state.pending_permissions.lock().unwrap().remove(&id) {
+    if let Some((_, tx)) = state.pending_permissions.lock().unwrap().remove(&id) {
         let feedback = feedback
             .map(|f| f.trim().to_string())
             .filter(|f| !f.is_empty());

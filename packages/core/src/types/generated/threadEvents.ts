@@ -216,7 +216,7 @@ export type OwnerUsage = {
  */
 own?: UsageTotals, 
 /**
- * Its side threads' rows, added up.
+ * Its side threads' rows and their sub-agents', added up.
  */
 sideThreads?: UsageTotals, 
 /**

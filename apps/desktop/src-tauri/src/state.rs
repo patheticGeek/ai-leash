@@ -175,8 +175,9 @@ pub struct AppState {
     /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
     pub terminals: crate::terminals::LiveTerminals,
     pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
+    /// Open permission prompts by request id, each with the thread that asks.
     pub pending_permissions:
-        Mutex<HashMap<String, oneshot::Sender<crate::tools::PermissionAnswer>>>,
+        Mutex<HashMap<String, (String, oneshot::Sender<crate::tools::PermissionAnswer>)>>,
     /// Open ACP `elicitation/create` forms, keyed by request id — see
     /// `acp::elicitation`. Carries the owning thread so a cancelled turn or
     /// a closed connection can dismiss just its own forms.

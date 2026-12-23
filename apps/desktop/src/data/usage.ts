@@ -2,6 +2,8 @@ import type { OwnerUsage, QuotaSnapshot, SpendRow } from "@ai-leash/core/types";
 import { withQuotaSnapshot } from "@ai-leash/core/workspace";
 import {
   type QueryClient,
+  type UseQueryResult,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -62,6 +64,24 @@ export function useOwnerUsage(ownerId: string | null): OwnerUsage | null {
     enabled: !!ownerId,
   });
   return query.data ?? null;
+}
+
+const combineSubAgentUsage = (
+  queries: UseQueryResult<OwnerUsage>[],
+): OwnerUsage["subAgents"] =>
+  Object.assign({}, ...queries.map((q) => q.data?.subAgents));
+
+// Each sub-agent's spend, by its thread id, over several owners.
+export function useSubAgentUsage(
+  ownerIds: readonly string[],
+): OwnerUsage["subAgents"] {
+  return useQueries({
+    queries: ownerIds.map((id) => ({
+      queryKey: qk.ownerUsage(id),
+      queryFn: () => api.getOwnerUsage(id),
+    })),
+    combine: combineSubAgentUsage,
+  });
 }
 
 // The turn totals in [from, to), Unix seconds (`db::usage_report`).

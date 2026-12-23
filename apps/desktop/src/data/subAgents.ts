@@ -1,6 +1,10 @@
 import type { SubAgentSummary } from "@ai-leash/core/types";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
-import { useQuery } from "@tanstack/react-query";
+import {
+  type UseQueryResult,
+  useQueries,
+  useQuery,
+} from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
@@ -26,27 +30,36 @@ async function listSubAgents(ownerId: string): Promise<SubAgentJob[]> {
 
 const NONE: SubAgentJob[] = [];
 
-// Every sub-agent `ownerId` spawned, newest first — the Sub-agents tab and
-// every running-count badge read this. Kept live by `useSubAgentsListener`
-// (mounted once in `App.tsx`), never by per-sub-agent listeners.
+// Every sub-agent `ownerId` spawned, newest first — its running banner and
+// transcript rows read this. Kept live by `useSubAgentsListener` (mounted
+// once in `App.tsx`), never by per-sub-agent listeners.
 export function useSubAgents(ownerId: string | null): SubAgentJob[] {
-  return useSubAgentsQuery(ownerId).jobs;
-}
-
-// The same query with its state, for the Sub-agents tab's loading and error
-// states. A new thread (no owner yet) is never "loading": it has none.
-export function useSubAgentsQuery(ownerId: string | null) {
-  const query = useQuery({
+  const { data } = useQuery({
     queryKey: qk.subAgents(ownerId ?? ""),
     queryFn: () => listSubAgents(ownerId ?? ""),
     enabled: !!ownerId,
   });
-  return {
-    jobs: query.data ?? NONE,
-    isLoading: !!ownerId && query.isPending,
-    error: query.error,
-    refetch: query.refetch,
-  };
+  return data ?? NONE;
+}
+
+const combineSubAgents = (queries: UseQueryResult<SubAgentJob[]>[]) => ({
+  jobs: queries.flatMap((q) => q.data ?? NONE),
+  isLoading: queries.some((q) => q.isPending),
+  error: queries.find((q) => q.error)?.error ?? null,
+  refetch: () => Promise.all(queries.map((q) => q.refetch())),
+});
+
+// Several threads' sub-agents in one list: the open thread's and its side
+// threads' (`useShownSubAgents`), with the queries' state for the Sub-agents
+// tab's loading and error states. No owners (a new thread) is never "loading".
+export function useSubAgentsOf(ownerIds: readonly string[]) {
+  return useQueries({
+    queries: ownerIds.map((id) => ({
+      queryKey: qk.subAgents(id),
+      queryFn: () => listSubAgents(id),
+    })),
+    combine: combineSubAgents,
+  });
 }
 
 async function getSubAgent(subThreadId: string): Promise<SubAgentJob | null> {
@@ -56,7 +69,8 @@ async function getSubAgent(subThreadId: string): Promise<SubAgentJob | null> {
 
 // One sub-agent by its own id, whoever spawned it: `undefined` until it has
 // loaded, `null` when no sub-agent has that id. Only fetched when `enabled`
-// (a thread mention's chip asks for an id that isn't a listed thread).
+// (a thread mention's chip asks for an id that isn't a listed thread; a
+// sub-agent's own tab always does).
 export function useSubAgent(
   subThreadId: string | null | undefined,
   enabled: boolean,

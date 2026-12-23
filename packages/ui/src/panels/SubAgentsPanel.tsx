@@ -59,6 +59,9 @@ export interface SubAgentsPanelProps {
   // Each sub-agent's own spend, already worded ("$0.12 · 3 requests"), by its
   // `subThreadId`.
   spend?: Readonly<Record<string, string>>;
+  // Where a sub-agent is from ("Side thread “Why this?”"), by its
+  // `ownerThreadId`; left out for the thread's own.
+  origin?: Readonly<Record<string, string>>;
   // Epoch ms; tick it while something runs, so the times advance.
   now: number;
   isLoading?: boolean;
@@ -69,11 +72,12 @@ export interface SubAgentsPanelProps {
   onDelete: (subAgent: SubAgentJob) => void;
 }
 
-// The side panel's Sub-agents tab: every sub-agent the thread started, newest
-// first, each opening its own thread.
+// The side panel's Sub-agents tab: every sub-agent the thread and its side
+// threads started, newest first, each opening its own thread.
 export function SubAgentsPanel({
   subAgents,
   spend,
+  origin,
   now,
   isLoading = false,
   error,
@@ -118,6 +122,7 @@ export function SubAgentsPanel({
       ),
       description: [
         status.label,
+        origin?.[job.ownerThreadId],
         spend?.[job.subThreadId],
         `${job.model}${job.effort ? ` (${job.effort})` : ""}`,
         `started ${formatTime(job.startedAt)}`,

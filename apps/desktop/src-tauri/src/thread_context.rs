@@ -70,13 +70,10 @@ pub struct ThreadContext {
 }
 
 impl ThreadContext {
-    /// Sub-agents and side threads don't get `spawn_sub_agent` and friends:
-    /// a sub-agent can't nest them, and a side thread is a quick question.
+    /// Every thread but a sub-agent gets `spawn_sub_agent` and friends:
+    /// sub-agents are capped at one level deep.
     pub fn allows_sub_agents(&self) -> bool {
-        !matches!(
-            self.kind,
-            ThreadKind::SubAgent { .. } | ThreadKind::Side { .. }
-        )
+        !matches!(self.kind, ThreadKind::SubAgent { .. })
     }
 
     /// Whether the thread belongs to a project. A projectless thread, and its
@@ -268,6 +265,19 @@ mod tests {
         );
         assert!(ctx.in_worktree);
         assert!(ctx.is_side_thread());
+        assert!(ctx.allows_sub_agents());
+
+        // A side thread's sub-agent works in that checkout too, and can't
+        // spawn its own.
+        record_sub_agent_started(&db, "sub-of-side", "side-of-task", "look", "m", None);
+        let ctx = load(&db, "sub-of-side");
+        assert_eq!(
+            ctx.kind,
+            ThreadKind::SubAgent {
+                owner: "side-of-task".into()
+            }
+        );
+        assert!(ctx.in_worktree);
         assert!(!ctx.allows_sub_agents());
         db::ensure_side_thread(&db, "side-of-project", &project).unwrap();
         assert!(matches!(

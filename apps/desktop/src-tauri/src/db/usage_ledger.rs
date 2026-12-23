@@ -118,7 +118,19 @@ struct Links {
 /// `thread_id`'s links now: its project and task, or the nearest
 /// owner's (a sub-agent or side thread has the task of the thread that owns
 /// it), and its owner.
+///
+/// A thread deleted this run has the links it had then (`keep_links`): its
+/// last turn may end after its row is gone.
 fn links(conn: &Connection, thread_id: &str) -> Links {
+    let kept = conn.query_row(
+        "SELECT project_id, task_id, owner_thread_id, thread_role
+         FROM temp.deleted_threads WHERE id = ?1",
+        params![thread_id],
+        links_row,
+    );
+    if let Ok(kept) = kept {
+        return kept;
+    }
     conn.query_row(
         "WITH RECURSIVE up(id, depth) AS (
              SELECT ?1, 0
@@ -135,16 +147,46 @@ fn links(conn: &Connection, thread_id: &str) -> Links {
              (SELECT owner_thread_id FROM threads WHERE id = ?1),
              (SELECT role FROM threads WHERE id = ?1)",
         params![thread_id],
-        |r| {
-            Ok(Links {
-                project_id: r.get(0)?,
-                task_id: r.get(1)?,
-                owner_thread_id: r.get(2)?,
-                thread_role: r.get(3)?,
-            })
-        },
+        links_row,
     )
     .unwrap_or_default()
+}
+
+fn links_row(r: &Row) -> rusqlite::Result<Links> {
+    Ok(Links {
+        project_id: r.get(0)?,
+        task_id: r.get(1)?,
+        owner_thread_id: r.get(2)?,
+        thread_role: r.get(3)?,
+    })
+}
+
+/// Records `ids` (`root` and everything it owns) as deleted
+/// (`threads::mark_deleted`), each with its links as they are now. When
+/// `root` is a side thread, its sub-agents' spend goes where
+/// `pass_side_thread_ledger_up` puts it: with the side thread's own.
+pub(super) fn keep_links(conn: &Connection, root: &str, ids: &[String]) {
+    let root_links = links(conn, root);
+    for id in ids {
+        let l = links(conn, id);
+        let owned_by = if root_links.thread_role.as_deref() == Some("side") {
+            &root_links
+        } else {
+            &l
+        };
+        let _ = conn.execute(
+            "INSERT OR IGNORE INTO temp.deleted_threads
+             (id, project_id, task_id, owner_thread_id, thread_role)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                id,
+                l.project_id,
+                l.task_id,
+                owned_by.owner_thread_id,
+                owned_by.thread_role
+            ],
+        );
+    }
 }
 
 fn insert(conn: &Connection, thread_id: &str, turn_id: Option<i64>, row: &LedgerRow) {
@@ -352,10 +394,13 @@ fn totals_where(conn: &Connection, filter: &str, param: &str) -> Option<UsageTot
 }
 
 /// The rows of `owner_id`'s sub-agents: recorded with it as their owner, by
-/// a thread that was a sub-agent; then its side threads', likewise. The
-/// role is the row's own, so a side thread deleted since still counts.
+/// a thread that was a sub-agent; then its side threads', likewise, with
+/// those of the sub-agents they started. The role is the row's own, so a
+/// side thread deleted since still counts (`pass_side_thread_ledger_up`).
 const SUB_AGENT_ROWS: &str = "owner_thread_id = ?1 AND thread_role = 'sub-agent'";
-const SIDE_THREAD_ROWS: &str = "owner_thread_id = ?1 AND thread_role = 'side'";
+const SIDE_THREAD_ROWS: &str = "((owner_thread_id = ?1 AND thread_role = 'side')
+     OR owner_thread_id IN
+         (SELECT id FROM threads WHERE owner_thread_id = ?1 AND role = 'side'))";
 
 /// A thread's usage with its side threads' and sub-agents' (`get_owner_usage`):
 /// its own totals, its side threads' added up, each sub-agent's, and theirs
@@ -369,7 +414,7 @@ pub struct OwnerUsage {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub own: Option<UsageTotals>,
-    /// Its side threads' rows, added up.
+    /// Its side threads' rows and their sub-agents', added up.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub side_threads: Option<UsageTotals>,
@@ -414,6 +459,19 @@ pub(super) fn detach_thread_ledger(conn: &Connection, thread_id: &str) {
         "UPDATE usage_ledger SET detached_at = ?2
          WHERE thread_id = ?1 AND detached_at IS NULL",
         params![thread_id, now()],
+    );
+}
+
+/// Side thread `side_id` is about to be deleted on its own: what its
+/// sub-agents spent stays in its main thread's **Side threads** figure, so
+/// their rows become the main thread's, as a side thread's own rows are.
+pub(super) fn pass_side_thread_ledger_up(conn: &Connection, side_id: &str) {
+    let _ = conn.execute(
+        "UPDATE usage_ledger
+         SET thread_role = 'side',
+             owner_thread_id = (SELECT owner_thread_id FROM threads WHERE id = ?1)
+         WHERE owner_thread_id = ?1 AND detached_at IS NULL",
+        params![side_id],
     );
 }
 
@@ -682,6 +740,60 @@ mod tests {
         // deleting the main thread detaches everything it owned
         crate::db::delete_thread(&db, "c");
         assert_eq!(owner_usage(&db, "c"), OwnerUsage::default());
+    }
+
+    #[test]
+    fn a_side_threads_sub_agents_count_with_it_even_once_its_closed() {
+        let db = temp_db();
+        say(&db, "user");
+        crate::db::ensure_side_thread(&db, "side", "c").unwrap();
+        crate::db::record_sub_agent_started(&db, "sub", "side", "look", "m", None);
+        close_ledger_turn(&db, "side", Some(&total(1, Some((1.0, "USD")), None)));
+        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+
+        // The side thread sees its own sub-agent; the main thread, one figure.
+        assert_eq!(owner_usage(&db, "side").sub_agents.len(), 1);
+        let check = |db: &Db| {
+            let usage = owner_usage(db, "c");
+            assert!(usage.sub_agents.is_empty() && usage.sub_agent_total.is_none());
+            let side = usage.side_threads.unwrap();
+            assert_eq!(side.turns, 2);
+            assert_eq!(side.costs[0].amount, 1.25);
+        };
+        check(&db);
+        crate::db::delete_thread(&db, "side");
+        assert!(crate::db::get_thread(&db, "sub").is_none());
+        check(&db);
+        crate::db::delete_thread(&db, "c");
+        assert_eq!(owner_usage(&db, "c"), OwnerUsage::default());
+    }
+
+    #[test]
+    fn a_sub_agent_stopped_with_its_side_thread_keeps_its_cost_but_not_its_row() {
+        let db = temp_db();
+        say(&db, "user");
+        crate::db::ensure_side_thread(&db, "side", "c").unwrap();
+        crate::db::record_sub_agent_started(&db, "sub", "side", "look", "m", None);
+        assert_eq!(crate::db::mark_deleted(&db, "side"), ["side", "sub"]);
+        crate::db::delete_thread(&db, "side");
+
+        // Its turn ends only now.
+        let message = ChatMessage {
+            role: "assistant".into(),
+            content: "Error: stopped".into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        crate::db::save_message(&db, "sub", "/proj", &message);
+        crate::db::start_streaming_message(&db, "sub", "/proj", "assistant");
+        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+
+        assert!(crate::db::get_thread(&db, "sub").is_none());
+        assert!(crate::db::load_messages(&db, "sub").is_empty());
+        assert!(crate::db::is_deleted(&db, "sub") && !crate::db::is_deleted(&db, "c"));
+        let side = owner_usage(&db, "c").side_threads.unwrap();
+        assert_eq!(side.costs[0].amount, 0.25);
+        assert!(usage_report(&db, 0, i64::MAX)[0].project_id.is_some());
     }
 
     #[test]

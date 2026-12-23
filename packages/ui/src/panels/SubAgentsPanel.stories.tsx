@@ -27,7 +27,7 @@ const AGENTS: SubAgentJob[] = [
   },
   {
     subThreadId: "s2",
-    ownerThreadId: "p",
+    ownerThreadId: "side",
     description: "Write the redirect test",
     status: "done",
     startedAt: NOW - 30 * MINUTE,
@@ -56,6 +56,7 @@ function Demo({ initial }: { initial: SubAgentJob[] }) {
         <SubAgentsPanel
           subAgents={agents}
           spend={{ s2: "$0.12" }}
+          origin={{ side: "Side thread “Why two redirects?”" }}
           now={NOW}
           onRetry={() => setLast("retry")}
           onOpen={(a) => setLast(`open ${a.subThreadId}`)}
@@ -112,6 +113,18 @@ export const Keyboard: Story = {
     await userEvent.keyboard("{End}{Enter}");
     await waitFor(() => expect(row("Profile the transcript")).toHaveFocus());
     await expect(canvas.queryByText("Write the redirect test")).toBeNull();
+  },
+};
+
+// A side thread's sub-agent says which one it's from; the thread's own don't.
+export const FromASideThread: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("option", { name: /Write the redirect test/ }),
+    ).toHaveTextContent("Side thread “Why two redirects?”");
+    await expect(
+      canvas.getByRole("option", { name: /Explore the auth flow/ }),
+    ).not.toHaveTextContent("Side thread");
   },
 };
 

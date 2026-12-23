@@ -251,7 +251,7 @@ mod tests {
         let has = |kind: ThreadKind| names(kind).contains(&"read_main_thread".to_string());
         assert!(has(side.clone()));
         assert!(names(side.clone()).contains(&"read_main_thread_turn".to_string()));
-        assert!(!names(side.clone()).contains(&"spawn_sub_agent".to_string()));
+        assert!(names(side.clone()).contains(&"spawn_sub_agent".to_string()));
         assert_eq!(
             board(side),
             [

@@ -132,7 +132,7 @@ field too: the bridge tools in this thread that replace the agent's own, so
 it turns its own off. Asked in the prompt alone, the model still sometimes
 picks its built-in tool (Claude Code took its own `Agent` in 3 of 33 probe
 runs; none once it was off). `subAgents` goes out when the thread has
-`spawn_sub_agent` (not a sub-agent or side thread) and `messaging` when it
+`spawn_sub_agent` (every thread but a sub-agent) and `messaging` when it
 has `send_message`, both only with the bridge attached. AI Leash's
 adapters then turn off:
 
@@ -153,7 +153,7 @@ since it knows that itself. One builder,
 it: `context::build_system_prompt` folds it into the native system prompt,
 and `acp::discovery::mcp_servers_for` passes the context as JSON to the
 `--mcp-bridge` process (`AI_LEASH_THREAD_CONTEXT`), which returns it as its
-`instructions`. A sub-agent's or side thread's bridge also leaves the
+`instructions`. A sub-agent's bridge also leaves the
 sub-agent tools out, and only a side thread's lists `read_main_thread` and
 `read_main_thread_turn`.
 The first-prompt block is `tools::guidance::first_prompt_block`, built from

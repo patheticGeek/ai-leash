@@ -1,4 +1,5 @@
 import type { ThreadSummary } from "@ai-leash/core/types";
+import type { SubAgentJob } from "@ai-leash/core/workspace";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The store's slices read and write tab state through localStorage.
@@ -34,12 +35,14 @@ vi.mock("../data/threadHistory", () => ({
 }));
 
 const { useAppStore } = await import("./index");
+const { getSubAgents, setSubAgents } = await import("../data/subAgents");
 const { KEPT_THREADS } = await import("./threadSlice");
 const {
   PRIMARY_THREAD_TAB,
   PROJECT_THREAD_TAB,
   flushTabStateWrites,
   isOpenSideThread,
+  sideThreadIdsOf,
   withProjectThreadTab,
 } = await import("./panelSlice");
 
@@ -122,6 +125,43 @@ describe("side thread tabs", () => {
     useAppStore.getState().closeTab(tab.id);
     expect(useAppStore.getState().panelTabs).toEqual([]);
     expect(deleteThread).toHaveBeenCalledWith(tab.sideThreadId);
+  });
+
+  describe("with sub-agents of its own", () => {
+    const job = (subThreadId: string, ownerThreadId: string) =>
+      ({ subThreadId, ownerThreadId }) as SubAgentJob;
+    const openSubAgents = () =>
+      useAppStore
+        .getState()
+        .threadTabs.filter((t) => t.kind === "subagent")
+        .map((t) => t.subThreadId);
+    let side: string;
+
+    beforeEach(() => {
+      const s = useAppStore.getState();
+      s.openPanelTab("sidethread");
+      [side] = sideThreadIdsOf(useAppStore.getState());
+      setSubAgents("main", () => [job("of-main", "main")]);
+      setSubAgents(side, () => [job("of-side", side)]);
+      s.openThreadTab("of-main", "a");
+      s.openThreadTab("of-side", "b");
+    });
+
+    it("closes their tabs with the side thread's", () => {
+      useAppStore.getState().closeTab(`sidethread:${side}`);
+      expect(openSubAgents()).toEqual(["of-main"]);
+      expect(getSubAgents(side)).toEqual([]);
+    });
+
+    it("closes their tabs when the side thread is cleared", () => {
+      useAppStore.getState().clearSubAgentJobsForOwner(side);
+      expect(openSubAgents()).toEqual(["of-main"]);
+    });
+
+    it("keeps their tabs when the main thread is cleared", () => {
+      useAppStore.getState().clearSubAgentJobsForOwner("main");
+      expect(openSubAgents()).toEqual(["of-side"]);
+    });
   });
 });
 
