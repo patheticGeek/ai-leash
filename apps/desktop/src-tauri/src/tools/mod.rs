@@ -30,8 +30,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 
 pub(crate) use permissions::{
-    level_of, map_level, request_permission, request_permission_with_reason, set_level,
-    PermissionAnswer, PermissionKind, PermissionLevel,
+    level_of, map_level, reject_pending, request_permission, request_permission_with_reason,
+    set_level, PermissionAnswer, PermissionKind, PermissionLevel,
 };
 pub use schema::tool_definitions;
 
@@ -159,6 +159,11 @@ pub async fn execute_tool(
     args: &Value,
 ) -> Result<String, String> {
     let root = commands::get_thread_cwd(state.inner(), thread_id)?;
+
+    // A turn being stopped with its thread mustn't start anything more.
+    if crate::db::is_deleted(&state.db, thread_id) {
+        return Err("This thread was deleted.".into());
+    }
 
     // Not offered to a sub-agent (`ThreadContext::allows_sub_agents`), but an
     // agent may still call a name it remembers.

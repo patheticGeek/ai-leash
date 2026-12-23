@@ -168,10 +168,6 @@ pub struct AppState {
     /// `sub_agent_tools::sub_agent_runtime` rebuilds an entry from that after
     /// a restart.
     pub sub_agent_backends: Mutex<HashMap<String, crate::tools::sub_agent_tools::SubAgentRuntime>>,
-    /// Threads deleted this run (`thread::history::delete_thread`), added
-    /// before their turns are stopped: a sub-agent ending after that has no
-    /// owner to give its result to.
-    pub deleted_threads: Mutex<HashSet<String>>,
     /// Window focus, the threads on screen and recent notifications — see
     /// `notifications.rs`.
     pub notifications: crate::notifications::NotificationState,
@@ -179,8 +175,9 @@ pub struct AppState {
     /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
     pub terminals: crate::terminals::LiveTerminals,
     pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
+    /// Open permission prompts by request id, each with the thread that asks.
     pub pending_permissions:
-        Mutex<HashMap<String, oneshot::Sender<crate::tools::PermissionAnswer>>>,
+        Mutex<HashMap<String, (String, oneshot::Sender<crate::tools::PermissionAnswer>)>>,
     /// Open ACP `elicitation/create` forms, keyed by request id — see
     /// `acp::elicitation`. Carries the owning thread so a cancelled turn or
     /// a closed connection can dismiss just its own forms.

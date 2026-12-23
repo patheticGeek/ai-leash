@@ -648,7 +648,7 @@ fn run_in_background(
 
         // Deleted with its owner (a closed side thread's, say): delivering
         // would start a turn there and write its rows back.
-        if state.deleted_threads.lock().unwrap().contains(&thread_id) {
+        if db::is_deleted(&state.db, &thread_id) {
             return;
         }
         runtime

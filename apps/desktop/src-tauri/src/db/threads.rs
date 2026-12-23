@@ -394,7 +394,18 @@ pub fn finish_handoff_thread(db: &Db, helper: &str, owner: &str) {
 /// `updated_at` if it does. Called by both `messages::save_message` and
 /// `messages::start_streaming_message` since every write to a thread's
 /// messages also touches its own `threads` bookkeeping row.
-pub(super) fn upsert_thread(conn: &Connection, thread_id: &str, project_root: &str, ts: i64) {
+///
+/// `false`, writing nothing, for a thread deleted this run: the message
+/// mustn't be written either.
+pub(super) fn upsert_thread(
+    conn: &Connection,
+    thread_id: &str,
+    project_root: &str,
+    ts: i64,
+) -> bool {
+    if is_marked_deleted(conn, thread_id) {
+        return false;
+    }
     let project_id = project_id_for(conn, project_root);
     let _ = conn.execute(
         "INSERT INTO threads
@@ -403,6 +414,7 @@ pub(super) fn upsert_thread(conn: &Connection, thread_id: &str, project_root: &s
          ON CONFLICT(id) DO UPDATE SET updated_at = ?4, project_root = ?2, project_id = ?3",
         params![thread_id, project_root, project_id, ts],
     );
+    true
 }
 
 /// Persists the checkout chosen for a thread — the primary checkout
@@ -632,10 +644,42 @@ fn side_thread_tree(conn: &Connection, thread_id: &str) -> Vec<String> {
     sides.iter().flat_map(|id| owned_tree(conn, id)).collect()
 }
 
-/// `owned_tree`, for a caller that must stop those threads before deleting
-/// them (`thread::history::delete_thread`).
-pub fn owned_threads(db: &Db, thread_id: &str) -> Vec<String> {
-    owned_tree(&db.0.lock().unwrap(), thread_id)
+/// The threads deleted this run, on the writing connection only: a turn
+/// stopped with its thread can still write its last message or its usage
+/// once the rows are gone (nothing waits for a sub-agent's to end). Messages
+/// are dropped (`upsert_thread`), so the thread doesn't come back; usage
+/// keeps the links it would have had (`usage_ledger::links`).
+pub(super) const DELETED_SCHEMA: &str = "
+    CREATE TEMP TABLE deleted_threads (
+        id TEXT PRIMARY KEY,
+        project_id TEXT,
+        task_id TEXT,
+        owner_thread_id TEXT,
+        thread_role TEXT
+    );
+";
+
+/// Marks `thread_id` and everything it owns as deleted, before their turns
+/// are stopped and `delete_thread` removes them. Returns their ids.
+pub fn mark_deleted(db: &Db, thread_id: &str) -> Vec<String> {
+    let conn = db.0.lock().unwrap();
+    let ids = owned_tree(&conn, thread_id);
+    super::usage_ledger::keep_links(&conn, thread_id, &ids);
+    ids
+}
+
+/// Whether `thread_id` was deleted this run (`mark_deleted`).
+pub fn is_deleted(db: &Db, thread_id: &str) -> bool {
+    is_marked_deleted(&db.0.lock().unwrap(), thread_id)
+}
+
+fn is_marked_deleted(conn: &Connection, thread_id: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM temp.deleted_threads WHERE id = ?1",
+        params![thread_id],
+        |_| Ok(()),
+    )
+    .is_ok()
 }
 
 /// `thread_id` plus everything it owns, transitively. `UNION` (not

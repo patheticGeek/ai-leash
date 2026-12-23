@@ -1508,7 +1508,9 @@ seeds its agent pick (its own saved one, else the main thread's without its
 agent mode) and renders an ordinary compact `ThreadView` for it, without a
 checkout bar. Its agent and permission picks are saved like a listed
 thread's (`isOpenSideThread`). `closeTab` deletes it (`delete_thread`,
-which stops its turn and connection). `ThreadContext` gives it the
+which stops its turn and connection, and those of its sub-agents; what a
+stopped turn still writes after that is dropped, except its usage:
+`db::mark_deleted`). `ThreadContext` gives it the
 `ThreadKind::Side` kind, which picks its "This thread" text, its tools
 (`read_main_thread`/`read_main_thread_turn` natively and over the bridge, the
 read-only board tools) and refusals for anything else

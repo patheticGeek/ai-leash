@@ -446,17 +446,16 @@ pub async fn delete_thread(
     thread_id: String,
 ) -> Result<(), String> {
     // Everything it owns goes with it, so its sub-agents', its side threads'
-    // and their sub-agents' turns and connections must stop too.
-    let ids = db::owned_threads(&state.db, &thread_id);
-    // Before any stop: a stopped sub-agent hands its result to its owner,
-    // which would start a turn in a thread that's going away.
-    state
-        .deleted_threads
-        .lock()
-        .unwrap()
-        .extend(ids.iter().cloned());
+    // and their sub-agents' turns and connections must stop too. Marked
+    // first: a stopped sub-agent's turn may end only after the rows are gone,
+    // and mustn't write them back or hand its result to its owner.
+    let ids = db::mark_deleted(&state.db, &thread_id);
     for id in &ids {
-        super::cancel_and_await_idle(state.inner(), id).await;
+        crate::backend::cancel(state.inner(), id);
+    }
+    crate::tools::reject_pending(&app, state.inner(), &ids);
+    for id in &ids {
+        super::await_idle(state.inner(), id).await;
     }
     for id in &ids {
         crate::backend::close(state.inner(), id, true);
