@@ -9,24 +9,30 @@ import {
   type HostMessage,
 } from "@ai-leash/core/remote";
 import demoHost from "../../src-tauri/plugins/host-link/android/src/main/assets/demo-host.json";
-import type { DemoEvent, HostLink, LinkState } from "./hostLink";
+import type { ComputerLink, DemoEvent, HostLink, LinkState } from "./hostLink";
 
 type ScriptEvent = keyof typeof demoHost;
 
 /** As `DemoTransport.kt`'s. */
 const ANSWERED_DELAY_MS = 5000;
 
-const OFF: LinkState = {
+const DEMO: ComputerLink = {
   ...EMPTY_REMOTE_STATE,
-  phase: "off",
+  id: "demo",
+  address: "",
+  isDemo: true,
+  name: "the demo",
+  phase: "connecting",
   detail: null,
   retryAt: null,
-  hasTarget: false,
-  isDemo: false,
-  address: null,
-  host: null,
-  found: [],
   isTakeoverOn: false,
+};
+
+const NONE: LinkState = {
+  computers: [],
+  currentId: null,
+  adding: null,
+  found: [],
   access: {
     notifications: true,
     localNetwork: true,
@@ -37,7 +43,7 @@ const OFF: LinkState = {
 };
 
 export function createBrowserLink(): HostLink {
-  let state = OFF;
+  let state = NONE;
   let asked = 0;
   // Goes up on every connection: a closed one's timers do nothing.
   let attempt = 0;
@@ -48,6 +54,11 @@ export function createBrowserLink(): HostLink {
     for (const listener of listeners) listener();
   }
 
+  // There's no other computer.
+  const demo = () => state.computers[0];
+  const setDemo = (changes: Partial<ComputerLink>) =>
+    set({ computers: [{ ...(demo() ?? DEMO), ...changes }] });
+
   function after(ms: number, run: () => void) {
     const current = attempt;
     setTimeout(() => {
@@ -57,11 +68,11 @@ export function createBrowserLink(): HostLink {
 
   function receive(message: HostMessage) {
     if (message.type === "welcome") {
-      set({ phase: "connected", host: message.host, detail: null });
+      setDemo({ phase: "connected", name: message.host.name, detail: null });
       return;
     }
-    set(applyHostMessage(state, message));
-    if (message.type === "prompt" && state.isTakeoverOn) openTakeover();
+    setDemo(applyHostMessage(demo(), message));
+    if (message.type === "prompt" && demo().isTakeoverOn) openTakeover();
   }
 
   function play(event: ScriptEvent) {
@@ -96,7 +107,7 @@ export function createBrowserLink(): HostLink {
 
   function open() {
     attempt++;
-    set({ phase: "connecting" });
+    setDemo({ phase: "connecting" });
     after(0, () => play("hello"));
   }
 
@@ -111,37 +122,36 @@ export function createBrowserLink(): HostLink {
       return () => listeners.delete(listener);
     },
     connect: async (address) => {
-      attempt++;
       set({
-        ...OFF,
-        isTakeoverOn: state.isTakeoverOn,
-        hasTarget: true,
-        address,
-        phase: "refused",
-        detail: "Only the demo works in a browser",
+        adding: {
+          ...DEMO,
+          id: "browser",
+          address,
+          isDemo: false,
+          name: address,
+          phase: "refused",
+          detail: "Only the demo works in a browser",
+        },
       });
     },
     connectDemo: async () => {
-      set({
-        ...OFF,
-        isTakeoverOn: state.isTakeoverOn,
-        hasTarget: true,
-        isDemo: true,
-      });
+      set({ adding: null, currentId: DEMO.id });
       open();
     },
-    disconnect: async () => {
+    cancelAdding: async () => set({ adding: null }),
+    removeComputer: async () => {
       attempt++;
-      set({ ...OFF, isTakeoverOn: state.isTakeoverOn });
+      set(NONE);
     },
+    showComputer: async () => {},
     retryNow: async () => {
-      if (state.isDemo) open();
+      if (demo()?.phase === "retrying") open();
     },
     // A browser can't look around the network.
     startDiscovery: async () => {},
     stopDiscovery: async () => {},
-    send: async (message: ClientMessage) => {
-      if (state.phase !== "connected") throw new Error("Not connected");
+    send: async (_computerId, message: ClientMessage) => {
+      if (demo()?.phase !== "connected") throw new Error("Not connected");
       if (
         message.type !== "answer_permission" &&
         message.type !== "answer_elicitation"
@@ -157,7 +167,7 @@ export function createBrowserLink(): HostLink {
         ),
       );
     },
-    setTakeover: async (isOn) => set({ isTakeoverOn: isOn }),
+    setTakeover: async (_computerId, isTakeoverOn) => setDemo({ isTakeoverOn }),
     requestAccess: async () => {},
     openSystemSetting: async () => {},
     openTakeover,
@@ -171,7 +181,7 @@ export function createBrowserLink(): HostLink {
           return;
         }
         attempt++;
-        set({
+        setDemo({
           phase: "retrying",
           detail: "The demo dropped the connection",
         });

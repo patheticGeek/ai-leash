@@ -16,4 +16,5 @@ export {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
   promptThreadId,
+  waitingCount,
 } from "./state.ts";

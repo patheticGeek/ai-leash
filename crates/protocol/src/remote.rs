@@ -69,6 +69,9 @@ impl RemotePrompt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RemoteHost {
+    /// Stays the same when the address or the name changes, so a phone knows
+    /// it already has this computer.
+    pub id: String,
     pub name: String,
     pub version: String,
 }

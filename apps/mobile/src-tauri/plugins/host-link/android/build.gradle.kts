@@ -33,4 +33,6 @@ dependencies {
     // The WebSocket client: Android has none of its own.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    // The SDK's own is only stubs in a unit test.
+    testImplementation("org.json:json:20250517")
 }

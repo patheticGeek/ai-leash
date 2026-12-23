@@ -7,6 +7,7 @@ import {
   promptThreadId,
   type RemotePrompt,
   type RemoteThread,
+  waitingCount,
 } from "./index.ts";
 
 const thread: RemoteThread = {
@@ -72,6 +73,16 @@ describe("applyHostMessage", () => {
 
 it("shows a sub-agent's prompt under its owner", () => {
   expect(promptThreadId(permission)).toBe("a");
+});
+
+it("counts the threads that wait, not their prompts", () => {
+  const other = { ...permission.request, id: "p2" };
+  const state = {
+    threads: [thread, { ...thread, id: "b", waitingFor: "question" as const }],
+    prompts: [permission, { kind: "permission" as const, request: other }],
+  };
+  expect(waitingCount(state)).toBe(2);
+  expect(waitingCount(EMPTY_REMOTE_STATE)).toBe(0);
 });
 
 describe("parseHostAddress", () => {

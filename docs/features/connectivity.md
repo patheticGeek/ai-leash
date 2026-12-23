@@ -113,6 +113,9 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   `hello`): one that was removed and comes back by itself is turned away
   without asking. One address can ask 5 times in 10 minutes (fail2ban's
   defaults), counted anew once a request from it is allowed.
+- **This computer's id** is random, made when the server first starts, and goes to
+  phones with its name: a phone that adds it again at another address knows it's
+  the same one.
 - **A phone's token** is 32 random bytes, given to it once when it's allowed. The
   database (`paired_phones`) keeps only its SHA-256.
 - **Pings** go out every 20 seconds; a phone silent for 20 more is

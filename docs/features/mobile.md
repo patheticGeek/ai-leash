@@ -1,8 +1,8 @@
 # AI Leash on your phone
 
 An Android app that tells you when an agent needs you and lets you answer from
-the phone. It's a remote for the AI Leash on your computer: agents, projects
-and history stay there.
+the phone. It's a remote for the AI Leash on your computer, or on several:
+agents, projects and history stay there.
 
 **It's an early build.** It isn't released; build it from `apps/mobile`.
 
@@ -19,13 +19,27 @@ asks before the app may look around the network.
 
 The computer only asks the first time. If nobody answers within 2 minutes, or
 you press **Deny**, the phone says so and you can try again. If the computer's
-address changes, the phone doesn't follow it by itself: tap **Disconnect** in
-its settings and connect again. [Connectivity](./connectivity.md) has the
+address changes, the phone doesn't follow it by itself: add it again at the
+new address, which replaces the old one. [Connectivity](./connectivity.md) has the
 computer's side.
+
+## Several computers
+
+The phone stays connected to every computer you add, and shows the threads of
+one. Its name at the top opens the list: a tick on the one you're looking at,
+how each connection is, and how many of its threads wait for you. Tap one to
+switch, or **Add a computer** for another. An installed and a development build
+on the same computer count as two.
+
+Notifications come from all of them and say which computer they're from.
+Tapping one opens the app on that computer.
+
+**Settings > Computers** has each computer's **Distraction killer** switch, and
+**Remove**, after which it has to allow the phone again.
 
 ## What it does
 
-- **Connects to your computer** over the same network or Tailscale. Nothing
+- **Connects to your computers** over the same network or Tailscale. Nothing
   goes through a server of ours. When the connection drops, it reconnects by
   itself, waiting a little longer each time.
 - **Lists your threads**: which ones wait for you, run, finished, failed or
@@ -38,14 +52,17 @@ computer's side.
   one sent at all, use **Send to phones** in the computer's **Settings >
   Connectivity**.
 - **Stays connected in the background.** While it does, Android shows a
-  notification with the state of the connection and a **Disconnect** button.
+  notification with the state of the connections. Its **Disconnect** button ends
+  them all until you open the app again.
 
 ## Distraction killer
 
-With **Settings > Distraction killer** on, a permission request or a question
-takes over the whole screen until you answer it or press **Not now**, which
-leaves it waiting. It needs two permissions from Android, which the settings
-ask for:
+With a computer's **Distraction killer** on, in **Settings > Computers**, its
+permission requests and questions take over the whole screen until you answer
+them or press **Not now**, which leaves them waiting. Those of a computer with
+it off only notify you. If several wait, you go through them one by one, and
+each says which computer it's from. It needs two permissions from Android,
+which the settings ask for once:
 
 - **Over the lock screen** turns the screen on when the phone is locked.
   Anyone holding the phone can then answer without unlocking it.
@@ -62,8 +79,8 @@ lock the phone or open another app first.
 ## How it works
 
 A foreground service (`LinkService`, in the app's own `host-link` Tauri plugin)
-holds the connection, so it doesn't depend on a screen being open. The
-messages are JSON over one WebSocket, typed in `packages/core/src/remote/`:
+holds the connections (`Links`, a `Link` per computer), so they don't depend on
+a screen being open. The messages are JSON over a WebSocket, typed in `packages/core/src/remote/`:
 
 | From | Message | What it's for |
 |---|---|---|
@@ -86,6 +103,10 @@ computer's side is in [Connectivity](./connectivity.md).
 looking for `_ai-leash._tcp`, only while that screen is open. It's a list to
 pick from: the phone never connects, or sends its token, to a computer because
 of its name.
+
+Each computer has its own token on the phone. A computer also has an id that
+stays the same (`RemoteHost.id`), so adding one the phone already has at another
+address moves it instead of listing it twice.
 
 ### Not done yet
 

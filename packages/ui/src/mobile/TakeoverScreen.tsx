@@ -13,8 +13,9 @@ import * as stylex from "@stylexjs/stylex";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
+import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
-import { type MobileConnection, threadName } from "./threadRows";
+import { threadName } from "./threadRows";
 
 const styles = stylex.create({
   centre: { minHeight: "100%" },
@@ -24,7 +25,8 @@ const styles = stylex.create({
 export interface TakeoverScreenProps {
   connection: MobileConnection;
   threads: readonly RemoteThread[];
-  // Oldest first; one is shown at a time.
+  // One is shown at a time, the first, with the computer and thread it's from.
+  // The rest only count, and can be other computers'.
   prompts: readonly RemotePrompt[];
   onAnswerPermission: (requestId: string, isApproved: boolean) => void;
   onAnswerQuestion: (requestId: string, answer: ElicitationAnswer) => void;
@@ -71,7 +73,7 @@ export function TakeoverScreen({
           {connection.phase !== "connected" && (
             <Banner
               status="error"
-              title={`Reconnecting to ${connection.hostName}`}
+              title={`Not connected to ${connection.hostName}`}
               description="You can answer once it's back."
             />
           )}

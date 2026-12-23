@@ -49,7 +49,7 @@ internal object Discovery {
     search?.stop()
     search = null
     found.clear()
-    Link.changed()
+    Links.changed()
   }
 
   /** One browse: Android calls it from threads of its own. */
@@ -100,7 +100,7 @@ internal object Discovery {
         followed.remove(name)?.let(nsd::unregisterServiceInfoCallback)
       }
       unresolved.removeAll { it.serviceName == name }
-      if (found.remove(name) != null) Link.changed()
+      if (found.remove(name) != null) Links.changed()
     }
 
     override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = whileOn {
@@ -165,7 +165,7 @@ internal object Discovery {
     /** The desktop listens on IPv4. */
     private fun add(name: String, addresses: List<InetAddress>, port: Int) {
       val ip = addresses.firstOrNull { it is Inet4Address }?.hostAddress ?: return
-      if (found.put(name, "$ip:$port") != "$ip:$port") Link.changed()
+      if (found.put(name, "$ip:$port") != "$ip:$port") Links.changed()
     }
   }
 }

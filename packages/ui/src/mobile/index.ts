@@ -2,8 +2,11 @@
 // takes data and callbacks, as every view here does; the rows and prompts in
 // them are the desktop's own.
 
+export type { ComputersSheetProps } from "./ComputersSheet";
+export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
 export { ConnectScreen } from "./ConnectScreen";
+export type { MobileComputer, MobileConnection } from "./computers";
 export type {
   MobileAccess,
   MobileSettingsScreenProps,
@@ -15,4 +18,3 @@ export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
 export type { ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
-export type { MobileConnection } from "./threadRows";

@@ -1,19 +1,22 @@
-import type {
-  ClientMessage,
-  RemoteHost,
-  RemoteState,
-} from "@ai-leash/core/remote";
+import type { ClientMessage, RemoteState } from "@ai-leash/core/remote";
 import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
-/** The connection and what the computer last said (`Link.state` in Kotlin). */
-export interface LinkState extends RemoteState {
-  // `pairing`: the user just picked this computer, whose user may have to
-  // accept; `host` is there once it answered. `refused`: that failed, or the
-  // computer said no, so it isn't trying again.
+/** The connection to one computer and what that last said (`Link.state` in
+ * Kotlin). */
+export interface ComputerLink extends RemoteState {
+  /** The phone's own name for it. */
+  id: string;
+  /** Empty for the demo. */
+  address: string;
+  isDemo: boolean;
+  /** Its address until it has said. */
+  name: string;
+  // `pairing`: its user is being asked. `refused`: that failed, or it said no;
+  // `off`: the user disconnected. It isn't trying again after either.
   phase:
     | "off"
-    | "pairing"
     | "connecting"
+    | "pairing"
     | "connected"
     | "retrying"
     | "refused";
@@ -21,14 +24,21 @@ export interface LinkState extends RemoteState {
   detail: string | null;
   /** Epoch ms, while `retrying`. */
   retryAt: number | null;
-  /** Whether there's a computer (or the demo) to connect to. */
-  hasTarget: boolean;
-  isDemo: boolean;
-  address: string | null;
-  host: RemoteHost | null;
+  /** Its prompts take over the whole screen. */
+  isTakeoverOn: boolean;
+}
+
+/** All of the phone's connections (`Links.state` in Kotlin). */
+export interface LinkState {
+  /** Those it's paired with, in the order they were added. */
+  computers: ComputerLink[];
+  /** The one the screens show; null when there are none. */
+  currentId: string | null;
+  /** The one the user is adding, until it says welcome: then it's in
+   * `computers`, and current. */
+  adding: ComputerLink | null;
   /** The computers on the network, between start and stopDiscovery. */
   found: FoundComputer[];
-  isTakeoverOn: boolean;
   access: MobileAccess;
 }
 
@@ -40,24 +50,28 @@ export type DemoEvent =
   | "usage_limit"
   | "drop";
 
-/** The phone's link to the computer, as the screens use it. On the phone the
+/** The phone's links to its computers, as the screens use it. On the phone the
  * `host-link` plugin's (`nativeLink`), in a browser the demo's only. */
 export interface HostLink {
   /** Null until it's known. */
   getState: () => LinkState | null;
   subscribe: (listener: () => void) => () => void;
 
-  /** Asks to pair if the computer doesn't know this phone. */
+  /** Asks to pair if the computer doesn't know this phone. One the phone
+   * knows is shown, and connected to again. */
   connect: (address: string) => Promise<void>;
   connectDemo: () => Promise<void>;
-  disconnect: () => Promise<void>;
+  cancelAdding: () => Promise<void>;
+  removeComputer: (computerId: string) => Promise<void>;
+  showComputer: (computerId: string) => Promise<void>;
+  /** For every connection that waits to try again. */
   retryNow: () => Promise<void>;
   startDiscovery: () => Promise<void>;
   stopDiscovery: () => Promise<void>;
   /** Rejects when it isn't connected. */
-  send: (message: ClientMessage) => Promise<void>;
+  send: (computerId: string, message: ClientMessage) => Promise<void>;
 
-  setTakeover: (isOn: boolean) => Promise<void>;
+  setTakeover: (computerId: string, isOn: boolean) => Promise<void>;
   /** Asks for the permissions Android asks about in a dialog. */
   requestAccess: () => Promise<void>;
   openSystemSetting: (key: keyof MobileAccess) => Promise<void>;

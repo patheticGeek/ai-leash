@@ -1,61 +1,56 @@
 package dev.patheticgeek.aileash.hostlink
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.util.UUID
 
-/** What the phone remembers: which computer, and its own settings. */
+/** What the phone remembers: its computers, and which one its screens show. */
+// The file is private to the app and left out of backups: it holds the tokens.
 internal class LinkStore(context: Context) {
   private val prefs = context.getSharedPreferences("host-link", Context.MODE_PRIVATE)
 
-  /** `host:port`, or null when it isn't connected to a computer. */
-  val address: String?
-    get() = prefs.getString(ADDRESS, null)
+  init {
+    if (!prefs.contains(COMPUTERS)) prefs.edit { moveFromOneComputer() }
+  }
 
-  val isDemo: Boolean
-    get() = prefs.getBoolean(DEMO, false)
+  /** In the order they were added. */
+  var computers: List<Computer> = Computer.read(prefs.getString(COMPUTERS, null) ?: "[]")
+    set(value) {
+      field = value
+      prefs.edit { putString(COMPUTERS, Computer.write(value)) }
+    }
 
-  /** Whether there's something to connect to. */
-  val hasTarget: Boolean
-    get() = isDemo || address != null
+  var currentId: String?
+    get() = prefs.getString(CURRENT, null)
+    set(value) = prefs.edit { putString(CURRENT, value) }
 
-  /** What the computer gave this phone when its user accepted it. */
-  // The file is private to the app and left out of backups.
-  var token: String?
-    get() = prefs.getString(TOKEN, null)
-    set(value) = prefs.edit { putString(TOKEN, value) }
-
-  var isTakeoverOn: Boolean
-    get() = prefs.getBoolean(TAKEOVER, false)
-    set(value) = prefs.edit { putBoolean(TAKEOVER, value) }
-
-  /** Names this phone to the computer: random, made once. */
+  /** Names this phone to its computers: random, made once. */
   val deviceId: String
     get() = prefs.getString(DEVICE_ID, null)
       ?: UUID.randomUUID().toString().also { id -> prefs.edit { putString(DEVICE_ID, id) } }
 
-  fun connectTo(address: String) = prefs.edit {
-    // Another computer's token is no use, and none of its business.
-    if (address != this@LinkStore.address) remove(TOKEN)
-    putBoolean(DEMO, false)
-    putString(ADDRESS, address)
-  }
-
-  fun connectToDemo() = prefs.edit {
-    putBoolean(DEMO, true)
-  }
-
-  fun forget() = prefs.edit {
-    remove(DEMO)
-    remove(ADDRESS)
-    remove(TOKEN)
+  /** The app used to know one computer, in keys of its own. */
+  private fun SharedPreferences.Editor.moveFromOneComputer() {
+    val isTakeoverOn = prefs.getBoolean("takeover", false)
+    val address = prefs.getString("address", null)
+    val token = prefs.getString("token", null)
+    val computers = listOfNotNull(
+      if (address == null || token == null) null
+      else Computer(
+        UUID.randomUUID().toString(), address, token = token, isTakeoverOn = isTakeoverOn,
+      ),
+      if (!prefs.getBoolean("demo", false)) null
+      else Computer(Computer.DEMO_ID, "", isDemo = true, isTakeoverOn = isTakeoverOn),
+    )
+    putString(COMPUTERS, Computer.write(computers))
+    putString(CURRENT, computers.lastOrNull()?.id)
+    listOf("takeover", "address", "token", "demo").forEach(::remove)
   }
 
   private companion object {
-    const val ADDRESS = "address"
-    const val DEMO = "demo"
-    const val TOKEN = "token"
-    const val TAKEOVER = "takeover"
+    const val COMPUTERS = "computers"
+    const val CURRENT = "current"
     const val DEVICE_ID = "deviceId"
   }
 }

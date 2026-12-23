@@ -1,0 +1,58 @@
+package dev.patheticgeek.aileash.hostlink
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A computer this phone is paired with, as `LinkStore` keeps it. */
+internal data class Computer(
+  /** This phone's own name for it. */
+  val id: String,
+  /** `host:port`; empty for the demo. */
+  val address: String,
+  val isDemo: Boolean = false,
+  /** What it gave this phone when its user accepted it. */
+  val token: String? = null,
+  /** What it last called itself; null until it has answered. */
+  val name: String? = null,
+  /** What it names itself with (`RemoteHost.id`), whatever its address. */
+  val hostId: String? = null,
+  /** Its prompts take over the whole screen. */
+  val isTakeoverOn: Boolean = false,
+) {
+  /**
+   * This one, just paired, in the place of the same computer among `known`: it
+   * has moved to another address, or is reached another way now.
+   */
+  fun inPlaceOf(known: Collection<Computer>): Computer {
+    val same = known.find { it.hostId != null && it.hostId == hostId } ?: return this
+    return copy(id = same.id, isTakeoverOn = same.isTakeoverOn)
+  }
+
+  private fun toJson() = JSONObject()
+    .put("id", id)
+    .put("address", address)
+    .put("isDemo", isDemo)
+    .put("token", token)
+    .put("name", name)
+    .put("hostId", hostId)
+    .put("isTakeoverOn", isTakeoverOn)
+
+  companion object {
+    const val DEMO_ID = "demo"
+
+    fun write(computers: Collection<Computer>): String =
+      JSONArray(computers.map { it.toJson() }).toString()
+
+    fun read(text: String): List<Computer> = JSONArray(text).objects().map {
+      Computer(
+        id = it.getString("id"),
+        address = it.getString("address"),
+        isDemo = it.getBoolean("isDemo"),
+        token = it.optText("token"),
+        name = it.optText("name"),
+        hostId = it.optText("hostId"),
+        isTakeoverOn = it.getBoolean("isTakeoverOn"),
+      )
+    }
+  }
+}

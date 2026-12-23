@@ -16,6 +16,12 @@ export function promptThreadId({ kind, request }: RemotePrompt): string {
     : request.threadId;
 }
 
+/** How many threads wait on the user. */
+export function waitingCount({ threads, prompts }: RemoteState): number {
+  const waiting = threads.filter((t) => t.waitingFor).map((t) => t.id);
+  return new Set([...waiting, ...prompts.map(promptThreadId)]).size;
+}
+
 /**
  * The state after a message. On the phone the connection outlives the page,
  * so there Kotlin does this (`Link.kt` in `apps/mobile`): change both.

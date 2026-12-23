@@ -2,7 +2,7 @@ import type { RemotePrompt, RemoteThread } from "@ai-leash/core/remote";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
 import { createStaticUiHost, UiHostProvider } from "../host";
-import type { MobileConnection } from "./threadRows";
+import type { MobileComputer, MobileConnection } from "./computers";
 
 const NOW = Date.UTC(2026, 0, 12, 15, 30);
 const NOW_SECONDS = NOW / 1000;
@@ -20,6 +20,20 @@ export const phone: Decorator = (Story) => (
 export const connection: MobileConnection = {
   phase: "connected",
   hostName: "studio-laptop",
+};
+
+export const laptop: MobileComputer = {
+  id: "laptop",
+  connection,
+  waiting: 1,
+  isTakeoverOn: true,
+};
+
+export const attic: MobileComputer = {
+  id: "attic",
+  connection: { phase: "retrying", hostName: "attic-server" },
+  waiting: 2,
+  isTakeoverOn: false,
 };
 
 export const threads: RemoteThread[] = [

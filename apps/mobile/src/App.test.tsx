@@ -1,3 +1,4 @@
+import type { RemotePrompt } from "@ai-leash/core/remote";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
 import { act } from "react";
@@ -5,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createBrowserLink } from "./link/browserLink";
-import type { HostLink, LinkState } from "./link/hostLink";
+import type { ComputerLink, HostLink, LinkState } from "./link/hostLink";
 
 // The whole app against the demo's script, without a phone.
 
@@ -14,6 +15,7 @@ let root: Root;
 let page: HTMLElement;
 
 const text = () => page.textContent ?? "";
+const demo = () => link.getState()?.computers[0] as ComputerLink;
 const press = (label: string) =>
   act(async () => {
     const buttons = [...page.querySelectorAll<HTMLElement>("button")];
@@ -56,7 +58,7 @@ it("lists the computer's threads", () => {
 });
 
 it("takes over when an agent asks, and goes once it's answered", async () => {
-  await act(() => link.setTakeover(true));
+  await act(() => link.setTakeover("demo", true));
   await act(() => link.runDemoEvent("permission", 1000));
   expect(text()).not.toContain("An agent needs you");
   await wait(1000);
@@ -67,11 +69,11 @@ it("takes over when an agent asks, and goes once it's answered", async () => {
   await wait(1000);
   await press("Allow once");
   await wait(100);
-  expect(link.getState()?.prompts).toEqual([]);
+  expect(demo().prompts).toEqual([]);
   expect(text()).not.toContain("An agent needs you");
 
   await wait(5000);
-  const thread = link.getState()?.threads.find((t) => t.id === "demo-checkout");
+  const thread = demo().threads.find((t) => t.id === "demo-checkout");
   expect(thread?.state).toBe("finished");
 });
 
@@ -87,12 +89,11 @@ it("comes back after losing the connection", async () => {
   await wait(0);
   expect(text()).toContain("Can't reach studio-laptop");
   await wait(2000);
-  expect(link.getState()?.phase).toBe("connected");
+  expect(demo().phase).toBe("connected");
 });
 
 it("plays the rest of the demo's script", async () => {
-  const state = (id: string) =>
-    link.getState()?.threads.find((t) => t.id === id)?.state;
+  const state = (id: string) => demo().threads.find((t) => t.id === id)?.state;
   await act(() => link.runDemoEvent("finished", 0));
   await wait(0);
   expect(state("demo-search")).toBe("finished");
@@ -112,34 +113,146 @@ it("plays the rest of the demo's script", async () => {
   // Past the moment a new prompt takes no taps.
   await wait(1000);
   await press("Decline");
-  expect(link.getState()?.prompts).toEqual([]);
+  expect(demo().prompts).toEqual([]);
   await wait(5000);
   expect(state("demo-search")).toBe("finished");
 });
 
+// What only a phone can do: computers that aren't the demo.
+async function show(
+  state: Partial<LinkState>,
+  calls: Partial<HostLink> = {},
+  role: "main" | "takeover" = "main",
+) {
+  const whole = { ...link.getState(), ...state } as LinkState;
+  await act(async () => {
+    root.render(
+      <UiRoot host={createStaticUiHost()}>
+        <App link={{ ...link, ...calls, getState: () => whole }} role={role} />
+      </UiRoot>,
+    );
+  });
+}
+
+const computer = (changes: Partial<ComputerLink>): ComputerLink => ({
+  ...demo(),
+  isDemo: false,
+  ...changes,
+});
+
+const prompt = (id: string, title: string): RemotePrompt => ({
+  kind: "permission",
+  request: {
+    id,
+    threadId: "t",
+    ownerThreadId: null,
+    kind: "shell",
+    title,
+    detail: title,
+  },
+});
+
 it("waits for the computer to accept", async () => {
-  const disconnect = vi.fn(async () => {});
-  const show = async (changes: Partial<LinkState>) => {
-    const state = { ...link.getState(), ...changes } as LinkState;
-    await act(async () => {
-      root.render(
-        <UiRoot host={createStaticUiHost()}>
-          <App
-            link={{ ...link, disconnect, getState: () => state }}
-            role="main"
-          />
-        </UiRoot>,
-      );
-    });
-  };
+  const cancelAdding = vi.fn(async () => {});
   const address = "192.168.1.20:4000";
-  await show({ phase: "pairing", isDemo: false, address, host: null });
+  const adding = computer({ id: "new", address, name: address });
+  const none = { computers: [], currentId: null };
+  await show({ ...none, adding: { ...adding, phase: "connecting" } });
   expect(text()).toContain(`Connecting to ${address}…`);
-  await show({ phase: "pairing", isDemo: false, address });
+  await show(
+    { ...none, adding: { ...adding, name: "studio-laptop", phase: "pairing" } },
+    { cancelAdding },
+  );
   expect(text()).toContain("Waiting for studio-laptop to accept…");
   await press("Cancel");
-  expect(disconnect).toHaveBeenCalled();
-  await show({ phase: "refused", detail: "studio-laptop declined" });
+  expect(cancelAdding).toHaveBeenCalled();
+  const detail = "studio-laptop declined";
+  await show({ ...none, adding: { ...adding, phase: "refused", detail } });
   expect(text()).toContain("studio-laptop declined");
   expect(text()).toContain("Found on your network");
+});
+
+it("switches between computers, and adds another", async () => {
+  const showComputer = vi.fn(async () => {});
+  const connect = vi.fn(async () => {});
+  const laptop = computer({ id: "laptop", name: "laptop" });
+  const attic = computer({
+    id: "attic",
+    name: "attic",
+    threads: [],
+    prompts: [prompt("p", "Deploy")],
+  });
+  const state = { computers: [laptop, attic], currentId: "laptop" };
+  await show(state, { showComputer });
+  expect(text()).toContain("Task 12: Speed up the checkout page");
+  await press("laptop, switch computer");
+  await wait(100);
+  const row = [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
+    (r) => r.dataset.rowLabel === "attic, 1 waiting for you",
+  );
+  await act(async () => row?.click());
+  expect(showComputer).toHaveBeenCalledWith("attic");
+  await wait(100);
+  expect(window.location.hash).toBe("");
+
+  await press("laptop, switch computer");
+  await wait(100);
+  await press("Add a computer");
+  await wait(100);
+  expect(text()).toContain("Found on your network");
+  await show(
+    { ...state, found: [{ name: "desk", address: "10.0.0.5:4000" }] },
+    { connect },
+  );
+  const found = page.querySelector<HTMLElement>("[role=option]");
+  await act(async () => found?.click());
+  expect(connect).toHaveBeenCalledWith("10.0.0.5:4000");
+  // Once it accepted, it's back to the threads: the new one's.
+  const desk = computer({ id: "desk", name: "desk", address: "10.0.0.5:4000" });
+  await show({ computers: [laptop, attic, desk], currentId: "desk" });
+  await wait(100);
+  expect(text()).not.toContain("Found on your network");
+  expect(text()).toContain("desk");
+});
+
+it("goes through every computer's prompts, the current one's first", async () => {
+  const send = vi.fn(async () => {});
+  const closeTakeover = vi.fn(async () => {});
+  const calls = { send, closeTakeover };
+  const laptop = computer({
+    id: "laptop",
+    name: "laptop",
+    prompts: [prompt("a", "Build")],
+    isTakeoverOn: true,
+  });
+  const attic = computer({
+    id: "attic",
+    name: "attic",
+    prompts: [prompt("b", "Deploy")],
+  });
+  const computers = [laptop, attic];
+  // Only the current one, when the other doesn't take over.
+  await show({ computers, currentId: "laptop" }, calls, "takeover");
+  expect(text()).toContain("Build");
+  expect(text()).not.toContain("1 of 2");
+  // A notification from the other one is tapped: that one waits its turn.
+  await show({ computers, currentId: "attic" }, calls, "takeover");
+  expect(text()).toContain("1 of 2 · laptop");
+  await wait(1000);
+  await press("Allow once");
+  expect(send).toHaveBeenCalledWith("laptop", {
+    type: "answer_permission",
+    requestId: "a",
+    approved: true,
+  });
+  const answered = [{ ...laptop, prompts: [] }, attic];
+  await show({ computers: answered, currentId: "attic" }, calls, "takeover");
+  expect(text()).toContain("Deploy");
+  expect(closeTakeover).not.toHaveBeenCalled();
+  await show(
+    { computers: answered.map((c) => ({ ...c, prompts: [] })) },
+    calls,
+    "takeover",
+  );
+  expect(closeTakeover).toHaveBeenCalled();
 });

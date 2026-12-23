@@ -14,8 +14,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Keeps the app's process, and `Link` in it, running while no screen is open,
- * behind an ongoing notification that says how the connection is. Android
+ * Keeps the app's process, and `Links` in it, running while no screen is open,
+ * behind an ongoing notification that says how the connections are. Android
  * starts it again if it had to kill the process.
  */
 class LinkService : Service() {
@@ -24,19 +24,20 @@ class LinkService : Service() {
   // Back on Wi-Fi, or on Tailscale: no need to sit out the backoff.
   private val network = object : ConnectivityManager.NetworkCallback() {
     override fun onAvailable(network: Network) {
-      main.post { Link.retryNow() }
+      main.post { Links.retryNow() }
     }
   }
 
   override fun onCreate() {
     super.onCreate()
-    Link.init(this)
+    Links.init(this)
     getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_DISCONNECT) {
-      Link.disconnect()
+      Links.pause()
+      stopSelf()
       return START_NOT_STICKY
     }
     ServiceCompat.startForeground(
@@ -49,17 +50,17 @@ class LinkService : Service() {
         0
       },
     )
-    if (!Link.store.hasTarget) {
+    if (Links.isEmpty) {
       stopSelf()
       return START_NOT_STICKY
     }
-    Link.resume()
+    Links.resume()
     return START_STICKY
   }
 
   override fun onDestroy() {
     getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
-    Link.pause()
+    Links.pause()
     super.onDestroy()
   }
 

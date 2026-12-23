@@ -20,7 +20,13 @@ internal class ConnectArgs {
 }
 
 @InvokeArg
+internal class ComputerArgs {
+  lateinit var computerId: String
+}
+
+@InvokeArg
 internal class SetTakeoverArgs {
+  lateinit var computerId: String
   var isOn: Boolean = false
 }
 
@@ -36,7 +42,7 @@ internal class RunDemoEventArgs {
 }
 
 /**
- * The screens' way to `Link`: commands in, and its whole state out as the
+ * The screens' way to `Links`: commands in, and its whole state out as the
  * `state` event whenever it changes. See `apps/mobile/src/link/nativeLink.ts`,
  * and `src/lib.rs` for the commands that need the screen they came from
  * (`presentingActivity`).
@@ -49,18 +55,18 @@ internal class RunDemoEventArgs {
 )
 class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   init {
-    Link.init(activity)
-    Link.onChange = { trigger("state", state()) }
-    // The app was opened again after Android ended the service.
-    if (Link.store.hasTarget && Link.phase == Link.Phase.OFF) LinkService.start(activity)
+    Links.init(activity)
+    Links.onChange = { trigger("state", state()) }
+    // The app was opened again after Android or the user ended the service.
+    Links.wake()
   }
 
-  private fun state() = JSObject(Link.state().toString())
+  private fun state() = JSObject(Links.state().toString())
 
   // Back from one of Android's settings screens, perhaps.
   override fun onResume(activity: AppCompatActivity) {
-    Link.retryNow()
-    Link.changed()
+    Links.wake()
+    Links.changed()
   }
 
   @Command
@@ -68,28 +74,37 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun connect(invoke: Invoke) = onMain(invoke) {
-    val args = invoke.parseArgs(ConnectArgs::class.java)
-    Link.store.connectTo(args.address)
-    Link.connect()
+    Links.connect(invoke.parseArgs(ConnectArgs::class.java).address)
     invoke.resolve()
   }
 
   @Command
   fun connectDemo(invoke: Invoke) = onMain(invoke) {
-    Link.store.connectToDemo()
-    Link.connect()
+    Links.connectDemo()
     invoke.resolve()
   }
 
   @Command
-  fun disconnect(invoke: Invoke) = onMain(invoke) {
-    Link.disconnect()
+  fun cancelAdding(invoke: Invoke) = onMain(invoke) {
+    Links.cancelAdding()
+    invoke.resolve()
+  }
+
+  @Command
+  fun removeComputer(invoke: Invoke) = onMain(invoke) {
+    Links.remove(invoke.parseArgs(ComputerArgs::class.java).computerId)
+    invoke.resolve()
+  }
+
+  @Command
+  fun showComputer(invoke: Invoke) = onMain(invoke) {
+    Links.show(invoke.parseArgs(ComputerArgs::class.java).computerId)
     invoke.resolve()
   }
 
   @Command
   fun retryNow(invoke: Invoke) = onMain(invoke) {
-    Link.retryNow()
+    Links.retryNow()
     invoke.resolve()
   }
 
@@ -108,14 +123,15 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun sendMessage(invoke: Invoke) = onMain(invoke) {
-    val message: JSONObject = invoke.getArgs().getJSONObject("message")
-    if (Link.send(message)) invoke.resolve() else invoke.reject("Not connected")
+    val args: JSONObject = invoke.getArgs()
+    val isSent = Links.send(args.getString("computerId"), args.getJSONObject("message"))
+    if (isSent) invoke.resolve() else invoke.reject("Not connected")
   }
 
   @Command
   fun setTakeover(invoke: Invoke) = onMain(invoke) {
-    Link.store.isTakeoverOn = invoke.parseArgs(SetTakeoverArgs::class.java).isOn
-    Link.changed()
+    val args = invoke.parseArgs(SetTakeoverArgs::class.java)
+    Links.setTakeover(args.computerId, args.isOn)
     invoke.resolve()
   }
 
@@ -132,7 +148,7 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
 
   @PermissionCallback
   fun onAccessAnswered(invoke: Invoke) = onMain(invoke) {
-    Link.changed()
+    Links.changed()
     invoke.resolve()
   }
 
@@ -145,7 +161,10 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun openTakeover(invoke: Invoke) = onMain(invoke) {
-    presentingActivity(invoke)?.startActivity(Takeover.intent(activity))
+    val computer = Links.current?.computer
+    if (computer != null) {
+      presentingActivity(invoke)?.startActivity(Takeover.intent(activity, computer))
+    }
     invoke.resolve()
   }
 
@@ -159,11 +178,11 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun runDemoEvent(invoke: Invoke) = onMain(invoke) {
     val args = invoke.parseArgs(RunDemoEventArgs::class.java)
-    Link.playDemo(args.event, args.delayMs)
+    Links.playDemo(args.event, args.delayMs)
     invoke.resolve()
   }
 
-  /** `Link` lives on the main thread; commands come in on another. */
+  /** `Links` lives on the main thread; commands come in on another. */
   private fun onMain(invoke: Invoke, block: () -> Unit) {
     activity.runOnUiThread {
       try {

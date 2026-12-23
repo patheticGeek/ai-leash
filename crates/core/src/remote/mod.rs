@@ -37,6 +37,8 @@ use tokio::task::JoinHandle;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Settings {
+    /// `RemoteHost::id`: random, made when the server first starts.
+    id: String,
     /// Phones may connect: the server is up.
     enabled: bool,
     /// It's announced on the network, while phones may connect.
@@ -108,6 +110,10 @@ pub struct Remote {
 impl Remote {
     fn version(&self) -> String {
         self.version.get().cloned().unwrap_or_default()
+    }
+
+    fn id(&self) -> String {
+        self.settings.lock().unwrap().id.clone()
     }
 
     fn sends(&self) -> SendToPhones {
@@ -244,8 +250,11 @@ fn start(ctx: &AppContext, port: Option<u16>) -> io::Result<(Running, Option<Str
     let port = listener.local_addr()?.port();
     {
         let mut settings = state.remote.settings.lock().unwrap();
-        if settings.port != Some(port) {
+        if settings.port != Some(port) || settings.id.is_empty() {
             settings.port = Some(port);
+            if settings.id.is_empty() {
+                settings.id = uuid::Uuid::new_v4().to_string();
+            }
             save(ctx, &settings)?;
         }
     }

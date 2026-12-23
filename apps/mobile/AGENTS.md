@@ -1,7 +1,7 @@
 # apps/mobile
 
 `@ai-leash/mobile`: AI Leash on an Android phone, a Tauri v2 app. It's a
-**remote client only** to a desktop AI Leash: it never runs an agent and
+**remote client only** to one or more desktop AI Leashes: it never runs an agent and
 stores nothing but its own settings and pairing. `docs/features/mobile.md`
 says what it does, `docs/features/connectivity.md` has the desktop's side
 (`apps/desktop/src-tauri/src/remote/`); the repo root's `AGENTS.md` has the repo-wide context. Paths here
@@ -16,12 +16,16 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests)
 src-tauri/src/    a window per Android activity; nothing else
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
-  Link              the connection and its state: one per process
+  Links, Link       the connections, one per computer, and their state: once
+                    per process
+  Computer, LinkStore   what the phone remembers of each computer
   LinkService       the foreground service that keeps the process up
   Transport, DemoTransport   a WebSocket, or the script in
                     assets/demo-host.json
   Discovery         the computers on the network, for the Connect screen
   Notifications, Takeover, Access, HostLinkPlugin (the commands)
+  Screens           what the activities tell the plugin: which computer they
+                    were opened for
 src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
 ```
@@ -50,7 +54,7 @@ CLI finds it by itself.
 - **The connection lives in Kotlin, not in the page or in Rust.** Android
   ends the page whenever it likes and starts the service again without either.
   Anything that must work with no screen open (notifications, the takeover,
-  reconnecting) goes in the plugin; a screen only shows `Link`'s state, which
+  reconnecting) goes in the plugin; a screen only shows `Links`' state, which
   comes whole with every change.
 - **Two activities, one page.** `TakeoverActivity` can be the first to start.
   `src-tauri/src/lib.rs` gives each activity Android starts a window

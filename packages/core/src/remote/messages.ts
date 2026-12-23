@@ -45,6 +45,8 @@ export type RemotePrompt =
   | { kind: "question"; request: ElicitationRequestPayload };
 
 export interface RemoteHost {
+  /** Stays the same when the address or the name changes. */
+  id: string;
   /** The computer's name. */
   name: string;
   /** The desktop app's version. */

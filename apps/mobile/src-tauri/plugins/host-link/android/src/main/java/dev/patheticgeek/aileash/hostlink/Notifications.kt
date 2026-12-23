@@ -3,16 +3,18 @@ package dev.patheticgeek.aileash.hostlink
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.text.format.DateUtils
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import dev.patheticgeek.aileash.hostlink.Screens.about
 import org.json.JSONObject
 
 /**
  * The app's notifications: the ongoing one that the service runs behind, one
  * per thread that waits on the user, and one per thread for how its last turn
- * ended. Each kind has a channel, so it can be silenced on its own in Android's
+ * ended. Those two name the thread's computer, and open the app on it. Each kind has a channel, so it can be silenced on its own in Android's
  * settings.
  */
 internal object Notifications {
@@ -71,18 +73,10 @@ internal object Notifications {
   }
 
   fun status(context: Context): Notification {
-    val text = when (Link.phase) {
-      Link.Phase.CONNECTED -> context.getString(R.string.hostlink_connected, Link.hostName)
-      Link.Phase.RETRYING -> context.getString(R.string.hostlink_retrying)
-      Link.Phase.REFUSED -> context.getString(R.string.hostlink_refused, Link.hostName)
-      Link.Phase.PAIRING -> context.getString(R.string.hostlink_pairing, Link.hostName)
-      Link.Phase.CONNECTING, Link.Phase.OFF ->
-        context.getString(R.string.hostlink_connecting, Link.hostName)
-    }
     return NotificationCompat.Builder(context, CHANNEL_CONNECTION)
       .setSmallIcon(R.drawable.hostlink_status)
-      .setContentTitle(text)
-      .setContentIntent(openApp(context))
+      .setContentTitle(statusText(context, Links.inStatus))
+      .setContentIntent(openApp(context, null))
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setShowWhen(false)
@@ -98,39 +92,58 @@ internal object Notifications {
       .build()
   }
 
+  private fun statusText(context: Context, links: List<Link>): String {
+    val link = links.singleOrNull()
+    if (link == null) {
+      val connected = links.count { it.phase == Link.Phase.CONNECTED }
+      return if (connected == links.size) {
+        context.getString(R.string.hostlink_connected_all, connected)
+      } else {
+        context.getString(R.string.hostlink_connected_some, connected, links.size)
+      }
+    }
+    return when (link.phase) {
+      Link.Phase.CONNECTED -> context.getString(R.string.hostlink_connected, link.hostName)
+      Link.Phase.RETRYING -> context.getString(R.string.hostlink_retrying)
+      Link.Phase.REFUSED -> context.getString(R.string.hostlink_refused, link.hostName)
+      Link.Phase.PAIRING -> context.getString(R.string.hostlink_pairing, link.hostName)
+      Link.Phase.CONNECTING, Link.Phase.OFF ->
+        context.getString(R.string.hostlink_connecting, link.hostName)
+    }
+  }
+
   fun updateStatus(context: Context) = post(context, null, STATUS_ID, status(context))
 
   /** One per thread, so a burst of requests makes one notification. */
-  fun showPrompt(context: Context, threadId: String, title: String, prompt: JSONObject) {
+  fun showPrompt(context: Context, link: Link, threadId: String, title: String, prompt: JSONObject) {
     val request = prompt.getJSONObject("request")
     val text = if (prompt.getString("kind") == "permission") {
       context.getString(R.string.hostlink_needs_permission, oneLine(request.getString("title")))
     } else {
       context.getString(R.string.hostlink_asked)
     }
-    val open = PendingIntent.getActivity(
-      context, 0, Takeover.intent(context), PendingIntent.FLAG_IMMUTABLE,
-    )
+    val open = open(context, Takeover.intent(context, link.computer), link)
     val notification = NotificationCompat.Builder(context, CHANNEL_PROMPTS)
       .setSmallIcon(R.drawable.hostlink_status)
       .setContentTitle(title)
       .setContentText(text)
+      .setSubText(link.hostName)
       .setContentIntent(open)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .apply {
-        if (!Link.store.isTakeoverOn) return@apply
+        if (!link.computer.isTakeoverOn) return@apply
         if (Takeover.opensInSight(context)) setSilent(true) else setFullScreenIntent(open, true)
       }
       .build()
-    post(context, threadId, PROMPT_ID, notification)
+    post(context, tag(link, threadId), PROMPT_ID, notification)
   }
 
-  fun cancelPrompt(context: Context, threadId: String) =
-    NotificationManagerCompat.from(context).cancel(threadId, PROMPT_ID)
+  fun cancelPrompt(context: Context, link: Link, threadId: String) =
+    NotificationManagerCompat.from(context).cancel(tag(link, threadId), PROMPT_ID)
 
   /** @param end the computer's `turn_finished` */
-  fun showTurnEnd(context: Context, threadId: String, title: String, end: JSONObject) {
+  fun showTurnEnd(context: Context, link: Link, threadId: String, title: String, end: JSONObject) {
     val (channel, text) = when (end.getString("outcome")) {
       "failed" -> CHANNEL_FAILED to
         if (end.has("error")) {
@@ -154,10 +167,11 @@ internal object Notifications {
       .setContentText(text)
       // An error can take more than the one line.
       .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-      .setContentIntent(openApp(context))
+      .setSubText(link.hostName)
+      .setContentIntent(openApp(context, link))
       .setAutoCancel(true)
       .build()
-    post(context, threadId, TURN_END_ID, notification)
+    post(context, tag(link, threadId), TURN_END_ID, notification)
   }
 
   /** The time, with the day when it isn't today. */
@@ -170,6 +184,9 @@ internal object Notifications {
     return DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_TIME or day)
   }
 
+  /** Two computers can have a thread of the same id: one's data copied. */
+  private fun tag(link: Link, threadId: String) = "${link.computer.id}/$threadId"
+
   /** Without the permission Android drops it; the app's settings say so. */
   private fun post(context: Context, tag: String?, id: Int, notification: Notification) {
     try {
@@ -178,12 +195,20 @@ internal object Notifications {
     }
   }
 
-  private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
-    context,
-    0,
-    context.packageManager.getLaunchIntentForPackage(context.packageName)!!,
-    PendingIntent.FLAG_IMMUTABLE,
-  )
+  /** On the threads of `link`, or whichever were shown last. */
+  private fun openApp(context: Context, link: Link?): PendingIntent {
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+    return open(context, if (link == null) intent else intent.about(link.computer), link)
+  }
+
+  /** Intents that differ only in their extra need a request code each. */
+  private fun open(context: Context, intent: Intent, link: Link?): PendingIntent =
+    PendingIntent.getActivity(
+      context,
+      link?.computer?.id.hashCode(),
+      intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
   private fun oneLine(text: String): String {
     val flat = text.trim().replace(Regex("\\s+"), " ")

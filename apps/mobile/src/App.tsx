@@ -1,6 +1,11 @@
-import { promptThreadId } from "@ai-leash/core/remote";
+import {
+  promptThreadId,
+  type RemotePrompt,
+  waitingCount,
+} from "@ai-leash/core/remote";
 import {
   ConnectScreen,
+  type MobileComputer,
   type MobileConnection,
   MobileSettingsScreen,
   PairingScreen,
@@ -9,8 +14,13 @@ import {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { DemoEvent, HostLink, LinkState } from "./link/hostLink";
-import { goBack, openSettings, useScreen } from "./useScreen";
+import type {
+  ComputerLink,
+  DemoEvent,
+  HostLink,
+  LinkState,
+} from "./link/hostLink";
+import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
 
 /** Time to lock the phone or open another app before the demo acts. */
 const DEMO_DELAY_SECONDS = 8;
@@ -29,20 +39,27 @@ export function App({
   if (role === "takeover" || screen === "takeover") {
     return <Takeover link={link} state={state} />;
   }
-  if (state.phase === "pairing") {
+  const current = state.computers.find((c) => c.id === state.currentId);
+  if (!current || screen === "connect") {
     return (
-      <PairingScreen
-        computer={state.host?.name ?? state.address ?? "your computer"}
-        isAsked={state.host !== null}
-        onCancel={link.disconnect}
+      <AddComputer
+        link={link}
+        state={state}
+        isAnother={current !== undefined}
       />
     );
   }
-  if (!state.hasTarget || state.phase === "refused") {
-    return <Connect link={link} state={state} />;
+  if (screen === "settings") {
+    return <Settings link={link} state={state} current={current} />;
   }
-  if (screen === "settings") return <Settings link={link} state={state} />;
-  return <Threads link={link} state={state} />;
+  return (
+    <Threads
+      link={link}
+      state={state}
+      current={current}
+      isComputersOpen={screen === "computers"}
+    />
+  );
 }
 
 interface ScreenProps {
@@ -50,20 +67,92 @@ interface ScreenProps {
   state: LinkState;
 }
 
-function connectionOf(state: LinkState): MobileConnection {
+const PHASE = {
+  off: "offline",
+  connecting: "connecting",
+  pairing: "pairing",
+  connected: "connected",
+  retrying: "retrying",
+  refused: "offline",
+} as const;
+
+function connectionOf(computer: ComputerLink): MobileConnection {
   return {
-    phase:
-      state.phase === "connected" || state.phase === "retrying"
-        ? state.phase
-        : "connecting",
-    hostName:
-      state.host?.name ??
-      (state.isDemo ? "Demo" : (state.address ?? "your computer")),
-    detail: state.detail ?? undefined,
+    phase: PHASE[computer.phase],
+    hostName: computer.name,
+    detail: computer.detail ?? undefined,
   };
 }
 
-function Connect({ link, state }: ScreenProps) {
+const computerOf = (computer: ComputerLink): MobileComputer => ({
+  id: computer.id,
+  connection: connectionOf(computer),
+  waiting: waitingCount(computer),
+  isTakeoverOn: computer.isTakeoverOn,
+});
+
+// Picking a computer, then waiting for its user to accept.
+function AddComputer({
+  link,
+  state,
+  isAnother,
+}: ScreenProps & { isAnother: boolean }) {
+  const { adding, computers } = state;
+  const [isAdded, setIsAdded] = useState<(c: ComputerLink) => boolean>();
+  const isDone = isAdded !== undefined && computers.some(isAdded);
+
+  // The first computer needs no way back: there was only this screen.
+  useEffect(() => {
+    if (isDone && isAnother && window.location.hash === "#connect") goBack();
+  }, [isDone, isAnother]);
+
+  // Leaving gives up.
+  useEffect(() => () => void link.cancelAdding(), [link]);
+
+  if (adding && adding.phase !== "refused") {
+    return (
+      <PairingScreen
+        computer={adding.name}
+        isAsked={adding.phase === "pairing"}
+        onCancel={() => {
+          setIsAdded(undefined);
+          link.cancelAdding();
+        }}
+      />
+    );
+  }
+  return (
+    <Connect
+      link={link}
+      state={state}
+      onConnect={async (address) => {
+        await link.requestAccess();
+        await link.connect(address);
+        setIsAdded(() => (c: ComputerLink) => c.address === address);
+      }}
+      onTryDemo={
+        computers.some((c) => c.isDemo)
+          ? undefined
+          : async () => {
+              await link.requestAccess();
+              await link.connectDemo();
+              setIsAdded(() => (c: ComputerLink) => c.isDemo);
+            }
+      }
+      onBack={isAnother ? goBack : undefined}
+    />
+  );
+}
+
+function Connect({
+  link,
+  state,
+  ...actions
+}: ScreenProps & {
+  onConnect: (address: string) => void;
+  onTryDemo?: () => void;
+  onBack?: () => void;
+}) {
   const canSearch = state.access.localNetwork;
   const [hasAsked, setHasAsked] = useState(false);
 
@@ -95,37 +184,46 @@ function Connect({ link, state }: ScreenProps) {
               setHasAsked(true);
             }
       }
-      initialAddress={state.address ?? undefined}
+      initialAddress={state.adding?.address}
       error={
-        state.phase === "refused"
-          ? (state.detail ?? "The computer refused the connection")
+        state.adding
+          ? (state.adding.detail ?? "The computer refused the connection")
           : undefined
       }
-      onConnect={async (address) => {
-        await link.requestAccess();
-        await link.connect(address);
-      }}
-      onTryDemo={async () => {
-        await link.requestAccess();
-        await link.connectDemo();
-      }}
+      {...actions}
     />
   );
 }
 
-function Threads({ link, state }: ScreenProps) {
+function Threads({
+  link,
+  state,
+  current,
+  isComputersOpen,
+}: ScreenProps & { current: ComputerLink; isComputersOpen: boolean }) {
   const showToast = useToast();
   return (
     <ThreadsScreen
-      connection={connectionOf(state)}
-      threads={state.threads}
-      prompts={state.prompts}
+      computers={state.computers.map(computerOf)}
+      current={computerOf(current)}
+      isComputersOpen={isComputersOpen}
+      onComputersOpenChange={(isOpen) => {
+        if (isOpen) openScreen("computers");
+        else if (isComputersOpen) goBack();
+      }}
+      onSelectComputer={(id) => {
+        link.showComputer(id);
+        goBack();
+      }}
+      onAddComputer={() => replaceScreen("connect")}
+      threads={current.threads}
+      prompts={current.prompts}
       onOpenThread={(id) => {
-        if (state.prompts.some((p) => promptThreadId(p) === id)) {
+        if (current.prompts.some((p) => promptThreadId(p) === id)) {
           link.openTakeover();
           return;
         }
-        const isWaiting = state.threads.some(
+        const isWaiting = current.threads.some(
           (t) => t.id === id && t.waitingFor,
         );
         showToast({
@@ -134,27 +232,35 @@ function Threads({ link, state }: ScreenProps) {
             : "Threads can't be read on the phone yet.",
         });
       }}
-      onOpenSettings={openSettings}
+      onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
+      onConnect={() =>
+        current.isDemo ? link.connectDemo() : link.connect(current.address)
+      }
     />
   );
 }
 
-function Settings({ link, state }: ScreenProps) {
+function Settings({
+  link,
+  state,
+  current,
+}: ScreenProps & { current: ComputerLink }) {
   return (
     <MobileSettingsScreen
-      connection={connectionOf(state)}
-      isTakeoverOn={state.isTakeoverOn}
+      computers={state.computers.map(computerOf)}
+      currentId={current.id}
       onTakeoverChange={link.setTakeover}
+      onRemove={(id) => {
+        // Without a computer there are no settings to come back to.
+        if (state.computers.length === 1) goBack();
+        link.removeComputer(id);
+      }}
       access={state.access}
       onAllow={link.openSystemSetting}
-      onDisconnect={() => {
-        goBack();
-        link.disconnect();
-      }}
       onBack={goBack}
       onDemoEvent={
-        state.isDemo
+        state.computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>
               link.runDemoEvent(event, DEMO_DELAY_SECONDS * 1000)
           : undefined
@@ -164,27 +270,58 @@ function Settings({ link, state }: ScreenProps) {
   );
 }
 
+interface Waiting {
+  computer: ComputerLink;
+  prompt: RemotePrompt;
+}
+
+/** What the takeover goes through: the current computer's prompts, which is
+ * the one it was opened for, then those of others that take over. */
+function waitingPrompts({ computers, currentId }: LinkState): Waiting[] {
+  const isCurrent = (c: ComputerLink) => c.id === currentId;
+  return [
+    ...computers.filter(isCurrent),
+    ...computers.filter((c) => !isCurrent(c) && c.isTakeoverOn),
+  ].flatMap((computer) =>
+    computer.prompts.map((prompt) => ({ computer, prompt })),
+  );
+}
+
 function Takeover({ link, state }: ScreenProps) {
   const showToast = useToast();
-  // Everything was answered, here or on the computer.
-  const isDone = state.prompts.length === 0;
+  const queue = waitingPrompts(state);
+  // Another computer's prompt can come first in the queue at any time, but
+  // never takes the place of the one under the user's finger.
+  const [shownId, setShownId] = useState<string>();
+  const shown =
+    queue.find(({ prompt }) => prompt.request.id === shownId) ?? queue.at(0);
+  if (shown && shown.prompt.request.id !== shownId) {
+    setShownId(shown.prompt.request.id);
+  }
+
+  // Everything was answered, here or on the computers.
+  const isDone = shown === undefined;
   useEffect(() => {
     if (isDone) link.closeTakeover();
   }, [isDone, link]);
 
-  const send: HostLink["send"] = (message) =>
-    link.send(message).catch(() => {
+  if (!shown) return null;
+  const { computer } = shown;
+  const send = (message: Parameters<HostLink["send"]>[1]) =>
+    link.send(computer.id, message).catch(() => {
       showToast({
         type: "error",
-        body: "Not connected, so your answer wasn't sent.",
+        body: `Not connected to ${computer.name}, so your answer wasn't sent.`,
       });
     });
 
   return (
     <TakeoverScreen
-      connection={connectionOf(state)}
-      threads={state.threads}
-      prompts={state.prompts}
+      connection={connectionOf(computer)}
+      threads={computer.threads}
+      prompts={[shown, ...queue.filter((w) => w !== shown)].map(
+        ({ prompt }) => prompt,
+      )}
       onAnswerPermission={(requestId, approved) =>
         send({ type: "answer_permission", requestId, approved })
       }

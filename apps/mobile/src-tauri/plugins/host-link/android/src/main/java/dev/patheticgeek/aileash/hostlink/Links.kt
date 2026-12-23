@@ -1,0 +1,173 @@
+package dev.patheticgeek.aileash.hostlink
+
+import android.annotation.SuppressLint
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * The phone's computers, with a connection to each at once. One per process,
+ * kept alive by `LinkService`, whether or not a screen is open; the screens
+ * read `state` and hear of changes through `onChange`. Main thread only.
+ */
+@SuppressLint("StaticFieldLeak") // the application's context
+internal object Links {
+  private lateinit var app: Context
+  lateinit var store: LinkStore
+    private set
+
+  /** Those it's paired with, by `Computer.id`, in the order they were added. */
+  private val links = LinkedHashMap<String, Link>()
+
+  /** The one the user is adding: kept once it says welcome. */
+  private var adding: Link? = null
+
+  var onChange: (() -> Unit)? = null
+
+  fun init(context: Context) {
+    if (::app.isInitialized) return
+    app = context.applicationContext
+    store = LinkStore(app)
+    store.computers.forEach { links[it.id] = Link(app, it) }
+    Notifications.createChannels(app)
+  }
+
+  /** What the ongoing notification is about. */
+  val inStatus: List<Link>
+    get() = links.values.ifEmpty { listOfNotNull(adding) }.toList()
+
+  private val all: List<Link>
+    get() = links.values + listOfNotNull(adding)
+
+  /** Whether there's anything to keep the service up for. */
+  val isEmpty: Boolean
+    get() = all.isEmpty()
+
+  /** The one the screens show. */
+  val current: Link?
+    get() = links[store.currentId] ?: links.values.firstOrNull()
+
+  fun isCurrent(link: Link) = link === current
+
+  fun isAdding(link: Link) = link === adding
+
+  // --- the user's -----------------------------------------------------------
+
+  /** Asks the computer at `address` to pair, unless this phone knows it. */
+  fun connect(address: String) = connect(
+    links.values.find { !it.computer.isDemo && it.computer.address == address },
+    Computer(UUID.randomUUID().toString(), address),
+  )
+
+  fun connectDemo() =
+    connect(links[Computer.DEMO_ID], Computer(Computer.DEMO_ID, "", isDemo = true))
+
+  private fun connect(known: Link?, new: Computer) {
+    adding?.close()
+    adding = null
+    val link = known ?: Link(app, new).also { adding = it }
+    if (known != null) store.currentId = known.computer.id
+    if (link.phase != Link.Phase.CONNECTED) link.startOver()
+    LinkService.start(app)
+    changed()
+  }
+
+  fun cancelAdding() {
+    val link = adding ?: return
+    adding = null
+    link.close()
+    settle()
+  }
+
+  /** Forgets a computer: it has to accept this phone again. */
+  fun remove(id: String) {
+    val link = links.remove(id) ?: return
+    link.close()
+    save()
+    settle()
+  }
+
+  fun show(id: String) {
+    if (id !in links) return
+    store.currentId = id
+    changed()
+  }
+
+  fun setTakeover(id: String, isOn: Boolean) {
+    val link = links[id] ?: return
+    link.computer = link.computer.copy(isTakeoverOn = isOn)
+    save()
+    changed()
+  }
+
+  /** @return whether it went out */
+  fun send(id: String, message: JSONObject) = links[id]?.send(message) == true
+
+  fun playDemo(event: String, delayMs: Long) {
+    links[Computer.DEMO_ID]?.playDemo(event, delayMs)
+  }
+
+  // --- the service's --------------------------------------------------------
+
+  /** The service is up: connect what isn't yet. */
+  fun resume() = all.forEach(Link::resume)
+
+  /** The service is going away, or the user wants to be left alone. */
+  fun pause() {
+    adding?.close()
+    adding = null
+    links.values.forEach(Link::pause)
+    changed()
+  }
+
+  /** The app came to the front: connect what `pause` or Android ended. */
+  fun wake() {
+    if (all.any { it.phase == Link.Phase.OFF }) LinkService.start(app)
+    retryNow()
+  }
+
+  fun retryNow() = all.forEach(Link::retryNow)
+
+  // --- a link's -------------------------------------------------------------
+
+  /** The computer said welcome, so what it said of itself is worth keeping. */
+  fun keep(link: Link) {
+    if (link === adding) {
+      adding = null
+      link.computer = link.computer.inPlaceOf(links.values.map { it.computer })
+      links.put(link.computer.id, link)?.close()
+      store.currentId = link.computer.id
+    }
+    save()
+  }
+
+  fun phaseChanged() {
+    if (all.any { it.phase != Link.Phase.OFF }) Notifications.updateStatus(app)
+    changed()
+  }
+
+  private fun save() {
+    store.computers = links.values.map { it.computer }
+  }
+
+  /** One link fewer. */
+  private fun settle() {
+    if (isEmpty) LinkService.stop(app)
+    phaseChanged()
+  }
+
+  // --- the screens ----------------------------------------------------------
+
+  /** `LinkState` in `apps/mobile/src/link/hostLink.ts`. */
+  fun state(): JSONObject = JSONObject()
+    .put("computers", JSONArray(links.values.map { it.state() }))
+    .put("currentId", current?.computer?.id ?: JSONObject.NULL)
+    .put("adding", adding?.state() ?: JSONObject.NULL)
+    .put("found", Discovery.found())
+    .put("access", Access.state(app))
+
+  fun changed() {
+    onChange?.invoke()
+  }
+}

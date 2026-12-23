@@ -3,7 +3,11 @@
     {
       "type": "welcome",
       "protocol": 1,
-      "host": { "name": "studio-laptop", "version": "0.2.0" }
+      "host": {
+        "id": "demo",
+        "name": "studio-laptop (demo)",
+        "version": "0.2.0"
+      }
     },
     {
       "type": "snapshot",

@@ -11,6 +11,7 @@ import { Laptop } from "lucide-react";
 import { useState } from "react";
 import { PanelRows } from "../panels/PanelRows";
 import { Logo } from "../primitives";
+import { MobileScreen } from "./MobileScreen";
 
 const styles = stylex.create({
   screen: { minHeight: "100%" },
@@ -34,10 +35,14 @@ export interface ConnectScreenProps {
   error?: string;
   // The computer's user has to accept, the first time.
   onConnect: (address: string) => void;
-  onTryDemo: () => void;
+  // Left out once the demo is there.
+  onTryDemo?: () => void;
+  // Set when there's a computer already, and this adds another.
+  onBack?: () => void;
 }
 
-// The phone's first screen, until it has a computer to connect to.
+// The phone's first screen, until it has a computer to connect to, and where
+// it gets another.
 export function ConnectScreen({
   found,
   onAllowSearch,
@@ -45,6 +50,7 @@ export function ConnectScreen({
   error,
   onConnect,
   onTryDemo,
+  onBack,
 }: ConnectScreenProps) {
   const [address, setAddress] = useState(initialAddress);
   const [addressError, setAddressError] = useState<string>();
@@ -55,8 +61,12 @@ export function ConnectScreen({
     else setAddressError(parsed.error);
   }
 
-  return (
-    <Center role="main" padding={6} xstyle={styles.screen}>
+  const content = (
+    <Center
+      role={onBack ? undefined : "main"}
+      padding={6}
+      xstyle={styles.screen}
+    >
       <VStack gap={6} maxWidth={400} xstyle={styles.form}>
         <VStack gap={3} align="center">
           <Logo size="lg" />
@@ -120,14 +130,23 @@ export function ConnectScreen({
             label="Connect"
             onClick={connect}
           />
-          <Button
-            variant="ghost"
-            size="lg"
-            label="Try the demo"
-            onClick={onTryDemo}
-          />
+          {onTryDemo && (
+            <Button
+              variant="ghost"
+              size="lg"
+              label="Try the demo"
+              onClick={onTryDemo}
+            />
+          )}
         </VStack>
       </VStack>
     </Center>
+  );
+
+  if (!onBack) return content;
+  return (
+    <MobileScreen title="Add a computer" onBack={onBack} padding={0}>
+      {content}
+    </MobileScreen>
   );
 }

@@ -1,18 +1,24 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
-import { connection, permission, phone, threads } from "./storyFixtures";
+import { attic, laptop, permission, phone, threads } from "./storyFixtures";
 import { ThreadsScreen } from "./ThreadsScreen";
 
 const meta = {
   title: "Mobile/ThreadsScreen",
   component: ThreadsScreen,
   args: {
-    connection,
+    computers: [laptop, attic],
+    current: laptop,
+    isComputersOpen: false,
+    onComputersOpenChange: fn(),
+    onSelectComputer: fn(),
+    onAddComputer: fn(),
     threads,
     prompts: [permission],
     onOpenThread: fn(),
     onOpenSettings: fn(),
     onRetry: fn(),
+    onConnect: fn(),
   },
   decorators: [phone],
 } satisfies Meta<typeof ThreadsScreen>;
@@ -33,6 +39,9 @@ export const Threads: Story = {
     await expect(canvas.getByText("Needs permission · studio")).toBeVisible();
     await expect(canvas.getByText("1m 35s")).toBeVisible();
     await expect(canvas.getByText("Finished · studio")).toBeVisible();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onComputersOpenChange).toHaveBeenCalledWith(true);
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
@@ -57,16 +66,55 @@ export const WaitingOnTheComputer: Story = {
 
 export const Reconnecting: Story = {
   args: {
-    connection: {
-      phase: "retrying",
-      hostName: "studio-laptop",
-      detail: "Failed to connect to /192.168.1.20:4000",
+    current: {
+      ...laptop,
+      connection: {
+        phase: "retrying",
+        hostName: "studio-laptop",
+        detail: "Failed to connect to /192.168.1.20:4000",
+      },
     },
   },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("Can't reach studio-laptop")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Retry now" }));
     await expect(args.onRetry).toHaveBeenCalled();
+  },
+};
+
+// It stopped trying: the user disconnected, or the computer removed the phone.
+export const Offline: Story = {
+  args: {
+    current: {
+      ...laptop,
+      connection: {
+        phase: "offline",
+        hostName: "studio-laptop",
+        detail: "This phone isn't paired with studio-laptop.",
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Offline")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Connect" }));
+    await expect(args.onConnect).toHaveBeenCalled();
+  },
+};
+
+// It had removed the phone, and the user connected again.
+export const AskedAgain: Story = {
+  args: {
+    current: {
+      ...laptop,
+      connection: { phase: "pairing", hostName: "studio-laptop" },
+    },
+    threads: [],
+    prompts: [],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Waiting for studio-laptop to accept"),
+    ).toBeVisible();
   },
 };
 

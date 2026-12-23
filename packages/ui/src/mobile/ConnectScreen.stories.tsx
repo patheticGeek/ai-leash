@@ -27,6 +27,18 @@ export const FirstTime: Story = {
   },
 };
 
+// With a computer already there, and the demo too.
+export const Another: Story = {
+  args: { onBack: fn(), onTryDemo: undefined },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Add a computer")).toBeVisible();
+    await expect(canvas.queryByText("Try the demo")).toBeNull();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onBack).toHaveBeenCalled();
+  },
+};
+
 // Picking a computer connects to it.
 export const Found: Story = {
   args: {

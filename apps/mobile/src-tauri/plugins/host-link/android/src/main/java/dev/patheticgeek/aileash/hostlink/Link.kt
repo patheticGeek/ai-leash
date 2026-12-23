@@ -1,6 +1,5 @@
 package dev.patheticgeek.aileash.hostlink
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.os.Handler
@@ -11,38 +10,26 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * The phone's connection to the computer and what it last said. One per
- * process, kept alive by `LinkService`, whether or not a screen is open; the
- * screens read `state` and hear of changes through `onChange`.
+ * The connection to one computer and what that last said. `Links` holds them
+ * all.
  *
  * The messages are `@ai-leash/core/remote`'s (`HostMessage`,
  * `ClientMessage`); `applyHostMessage` there does to a state what `receive`
  * does here. Main thread only.
  */
-@SuppressLint("StaticFieldLeak") // the application's context
-internal object Link {
+internal class Link(private val app: Context, var computer: Computer) {
   enum class Phase(val id: String) {
     OFF("off"),
-    /** The user picked a computer; its user may have to accept. */
-    PAIRING("pairing"),
     CONNECTING("connecting"),
+    /** The computer's user is being asked to accept this phone. */
+    PAIRING("pairing"),
     CONNECTED("connected"),
     RETRYING("retrying"),
     /** Pairing failed, or the computer said no. It's up to the user again. */
     REFUSED("refused"),
   }
 
-  private const val TAG = "HostLink"
-  private const val PROTOCOL = 1
-
-  /** Time to handle one message with the screen off. */
-  private const val MESSAGE_AWAKE_MS = 5_000L
-
   private val main = Handler(Looper.getMainLooper())
-  private lateinit var app: Context
-  lateinit var store: LinkStore
-    private set
-
   private var transport: Transport? = null
 
   /** Which attempt is current: a closed one's late calls are dropped. */
@@ -60,60 +47,46 @@ internal object Link {
     private set
   private var detail: String? = null
   private var retryAt: Long? = null
-  private var host: JSONObject? = null
   private val threads = LinkedHashMap<String, JSONObject>()
 
   /** What waits on the user, oldest first, by request id. */
   private val prompts = LinkedHashMap<String, JSONObject>()
 
-  var onChange: (() -> Unit)? = null
-
-  fun init(context: Context) {
-    if (::app.isInitialized) return
-    app = context.applicationContext
-    store = LinkStore(app)
-    Notifications.createChannels(app)
-  }
-
   val hostName: String
-    get() = when {
-      store.isDemo -> app.getString(R.string.hostlink_demo)
-      else -> host?.optString("name")?.ifEmpty { null }
-        ?: store.address
-        ?: app.getString(R.string.hostlink_your_computer)
+    get() = computer.name ?: when {
+      computer.isDemo -> app.getString(R.string.hostlink_demo)
+      else -> computer.address
     }
 
   // --- connecting -----------------------------------------------------------
 
-  /** Connects to what the store names, dropping the connection there is. */
-  fun connect() {
-    drop()
+  /** The user picked this computer: `resume` connects to it anew. */
+  fun startOver() {
+    pause()
     clear()
     retries = 0
-    isPairing = !store.isDemo
-    phase = Phase.OFF // so that the service, up already or not, opens it
-    LinkService.start(app)
+    isPairing = !computer.isDemo
   }
 
   /** The service is up: connect, unless that's already under way. */
   fun resume() {
-    if (store.hasTarget && phase == Phase.OFF) open()
+    if (phase == Phase.OFF) open()
   }
 
-  fun disconnect() {
-    store.forget()
-    drop()
-    isPairing = false
-    clear()
-    setPhase(Phase.OFF)
-    LinkService.stop(app)
-  }
-
-  /** The service is going away. */
   fun pause() {
     drop()
     isPairing = false
-    setPhase(Phase.OFF)
+    // Nobody can answer them now; the next snapshot brings them back.
+    prompts.keys.toList().forEach(::resolvePrompt)
+    phase = Phase.OFF
+    detail = null
+    retryAt = null
+  }
+
+  /** For good. */
+  fun close() {
+    pause()
+    clear()
   }
 
   /**
@@ -134,7 +107,7 @@ internal object Link {
       main.post { if (id == attempt) block() }
     }
     Awake.hold(app, Backoff.CONNECT_TIMEOUT_MS)
-    setPhase(if (isPairing) Phase.PAIRING else Phase.CONNECTING)
+    setPhase(Phase.CONNECTING)
     val listener = object : Transport.Listener {
       override fun onOpen() = onMain { transport?.send(hello().toString()) }
 
@@ -149,13 +122,17 @@ internal object Link {
 
       override fun onClosed(reason: String) = onMain {
         transport = null
-        if (isPairing) failToPair(reason) else waitToRetry(reason)
+        // One it's paired with may just be off right now.
+        val isWorthRetrying =
+          !isPairing || (phase == Phase.CONNECTING && !Links.isAdding(this@Link))
+        isPairing = false
+        if (isWorthRetrying) waitToRetry(reason) else failToPair(reason)
       }
     }
-    transport = if (store.isDemo) {
+    transport = if (computer.isDemo) {
       DemoTransport(app, main, listener)
     } else {
-      SocketTransport("ws://${store.address}/remote", listener)
+      SocketTransport("ws://${computer.address}/remote", listener)
     }
   }
 
@@ -173,11 +150,10 @@ internal object Link {
   }
 
   private fun failToPair(reason: String) {
-    isPairing = false
-    val detail = if (host == null) {
-      app.getString(R.string.hostlink_unreachable, store.address, reason)
-    } else {
+    val detail = if (phase == Phase.PAIRING) {
       app.getString(R.string.hostlink_pairing_lost, hostName)
+    } else {
+      app.getString(R.string.hostlink_unreachable, computer.address, reason)
     }
     setPhase(Phase.REFUSED, detail)
   }
@@ -185,9 +161,9 @@ internal object Link {
   private fun hello() = JSONObject()
     .put("type", "hello")
     .put("protocol", PROTOCOL)
-    .put("device", JSONObject().put("id", store.deviceId).put("name", Build.MODEL))
+    .put("device", JSONObject().put("id", Links.store.deviceId).put("name", Build.MODEL))
     .apply {
-      store.token?.let { put("token", it) }
+      computer.token?.let { put("token", it) }
       if (isPairing) put("pair", true)
     }
 
@@ -195,8 +171,7 @@ internal object Link {
     this.phase = phase
     this.detail = detail
     this.retryAt = retryAt
-    if (phase != Phase.OFF) Notifications.updateStatus(app)
-    changed()
+    Links.phaseChanged()
   }
 
   // --- messages -------------------------------------------------------------
@@ -204,19 +179,25 @@ internal object Link {
   private fun receive(message: JSONObject) {
     when (message.getString("type")) {
       "pair_pending" -> {
-        host = message.getJSONObject("host")
+        computer = computer.copy(name = message.getJSONObject("host").getString("name"))
         setPhase(Phase.PAIRING)
       }
       "welcome" -> {
         isPairing = false
         retries = 0
-        host = message.getJSONObject("host")
-        if (message.has("token")) store.token = message.getString("token")
+        val host = message.getJSONObject("host")
+        computer = computer.copy(
+          name = host.getString("name"),
+          hostId = host.optText("id") ?: computer.hostId,
+          token = message.optText("token") ?: computer.token,
+        )
+        Links.keep(this)
         setPhase(Phase.CONNECTED)
       }
       "refused" -> {
         drop()
         isPairing = false
+        clear()
         setPhase(Phase.REFUSED, message.optString("message"))
       }
       "snapshot" -> {
@@ -234,13 +215,13 @@ internal object Link {
       "turn_finished" -> {
         val threadId = message.getString("threadId")
         // Reading along in the app is notice enough.
-        if (!Takeover.isAppInFront()) {
-          Notifications.showTurnEnd(app, threadId, threadTitle(threadId), message)
+        if (!Takeover.isAppInFront() || !Links.isCurrent(this)) {
+          Notifications.showTurnEnd(app, this, threadId, threadTitle(threadId), message)
         }
       }
       // Anything else is a newer desktop's: nothing here depends on it.
     }
-    changed()
+    Links.changed()
   }
 
   /** @return whether it went out */
@@ -250,7 +231,7 @@ internal object Link {
     // snapshot brings it back.
     if (message.getString("type").startsWith("answer_")) {
       resolvePrompt(message.getString("requestId"))
-      changed()
+      Links.changed()
     }
     return true
   }
@@ -258,21 +239,20 @@ internal object Link {
   private fun addPrompt(prompt: JSONObject) {
     // A snapshot repeats those already known.
     if (prompts.put(prompt.requestId, prompt) != null) return
-    Notifications.showPrompt(app, prompt.threadId, threadTitle(prompt.threadId), prompt)
-    if (store.isTakeoverOn) Takeover.open(app)
+    Notifications.showPrompt(app, this, prompt.threadId, threadTitle(prompt.threadId), prompt)
+    if (computer.isTakeoverOn) Takeover.open(app, computer)
   }
 
   private fun resolvePrompt(requestId: String) {
     val threadId = prompts.remove(requestId)?.threadId ?: return
     if (prompts.values.none { it.threadId == threadId }) {
-      Notifications.cancelPrompt(app, threadId)
+      Notifications.cancelPrompt(app, this, threadId)
     }
   }
 
   private fun clear() {
     prompts.keys.toList().forEach(::resolvePrompt)
     threads.clear()
-    host = null
   }
 
   /** As the desktop's notifications name a thread. */
@@ -286,28 +266,30 @@ internal object Link {
 
   // --- the screens ----------------------------------------------------------
 
-  /** `LinkState` in `apps/mobile/src/link/hostLink.ts`. */
+  /** `ComputerLink` in `apps/mobile/src/link/hostLink.ts`. */
   fun state(): JSONObject = JSONObject()
+    .put("id", computer.id)
+    .put("address", computer.address)
+    .put("isDemo", computer.isDemo)
+    .put("name", hostName)
     .put("phase", phase.id)
     .put("detail", detail ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)
-    .put("hasTarget", store.hasTarget)
-    .put("isDemo", store.isDemo)
-    .put("address", store.address ?: JSONObject.NULL)
-    .put("host", host ?: JSONObject.NULL)
+    .put("isTakeoverOn", computer.isTakeoverOn)
     .put("threads", JSONArray(threads.values))
     .put("prompts", JSONArray(prompts.values))
-    .put("isTakeoverOn", store.isTakeoverOn)
-    .put("found", Discovery.found())
-    .put("access", Access.state(app))
-
-  fun changed() {
-    onChange?.invoke()
-  }
 
   fun playDemo(event: String, delayMs: Long) {
     Awake.hold(app, delayMs + MESSAGE_AWAKE_MS)
     (transport as? DemoTransport)?.play(event, delayMs)
+  }
+
+  private companion object {
+    const val TAG = "HostLink"
+    const val PROTOCOL = 1
+
+    /** Time to handle one message with the screen off. */
+    const val MESSAGE_AWAKE_MS = 5_000L
   }
 }
 
@@ -322,4 +304,4 @@ internal val JSONObject.threadId: String
 internal fun JSONObject.optText(key: String): String? =
   if (isNull(key)) null else getString(key).ifBlank { null }
 
-private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)
+internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)

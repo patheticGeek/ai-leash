@@ -1,3 +1,4 @@
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -16,11 +17,11 @@ import {
   Router,
   ShieldAlert,
   Unplug,
-  Zap,
 } from "lucide-react";
+import { useState } from "react";
 import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
+import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
-import { connectionLabel, type MobileConnection } from "./threadRows";
 
 // What the phone's system has to allow, each on or off.
 export interface MobileAccess {
@@ -44,13 +45,14 @@ type DemoEvent =
   | "drop";
 
 export interface MobileSettingsScreenProps {
-  connection: MobileConnection;
-  isTakeoverOn: boolean;
-  onTakeoverChange: (isOn: boolean) => void;
+  computers: readonly MobileComputer[];
+  // The one the Threads screen shows.
+  currentId: string;
+  onTakeoverChange: (id: string, isOn: boolean) => void;
+  onRemove: (id: string) => void;
   access: MobileAccess;
   // Opens the system's screen for it.
   onAllow: (key: keyof MobileAccess) => void;
-  onDisconnect: () => void;
   onBack: () => void;
   // Only while connected to the demo: has it do something in a few seconds,
   // time enough to lock the phone or open another app.
@@ -59,16 +61,18 @@ export interface MobileSettingsScreenProps {
 }
 
 export function MobileSettingsScreen({
-  connection,
-  isTakeoverOn,
+  computers,
+  currentId,
   onTakeoverChange,
+  onRemove,
   access,
   onAllow,
-  onDisconnect,
   onBack,
   onDemoEvent,
   demoDelaySeconds,
 }: MobileSettingsScreenProps) {
+  const [removing, setRemoving] = useState<MobileComputer | null>(null);
+  const isAnyTakeoverOn = computers.some((c) => c.isTakeoverOn);
   // A row for something the system may or may not allow yet.
   const accessRow = (
     key: keyof MobileAccess,
@@ -121,55 +125,64 @@ export function MobileSettingsScreen({
   return (
     <MobileScreen title="Settings" onBack={onBack}>
       <VStack gap={5}>
-        <SettingsCard title="When an agent needs you">
-          <SettingsRow
-            title="Distraction killer"
-            icon={Zap}
-            description="A permission request or a question takes over the whole screen until you answer it or put it off."
-            control={
-              <Switch
-                label="Distraction killer"
-                isLabelHidden
-                value={isTakeoverOn}
-                onChange={(isOn) => onTakeoverChange(isOn)}
+        <SettingsCard title="Computers">
+          {computers.map((computer) => {
+            const { id, connection, isTakeoverOn } = computer;
+            const state = connectionLabel(connection);
+            return (
+              <SettingsRow
+                key={id}
+                title={connection.hostName}
+                icon={Laptop}
+                description={
+                  id === currentId ? `${state} · Showing its threads` : state
+                }
+                control={
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    label={`Remove ${connection.hostName}`}
+                    onClick={() => setRemoving(computer)}
+                  >
+                    Remove
+                  </Button>
+                }
+                detail={
+                  <Switch
+                    label="Distraction killer"
+                    description="Its permission requests and questions take over the whole screen until you answer or put them off."
+                    labelPosition="start"
+                    labelSpacing="spread"
+                    width="100%"
+                    value={isTakeoverOn}
+                    onChange={(isOn) => onTakeoverChange(id, isOn)}
+                  />
+                }
               />
-            }
-          />
-          {isTakeoverOn &&
-            accessRow(
-              "lockScreen",
-              "Over the lock screen",
-              LockKeyhole,
-              "Turns the screen on when the phone is locked.",
-            )}
-          {isTakeoverOn &&
-            accessRow(
-              "overOtherApps",
-              "Over other apps",
-              AppWindow,
-              "Without it, you get a notification while you use another app.",
-            )}
+            );
+          })}
+        </SettingsCard>
+        <SettingsCard title="What Android allows">
           {accessRow(
             "notifications",
             "Notifications",
             Bell,
             "When an agent needs you, finishes, fails or reaches its usage limit.",
           )}
-        </SettingsCard>
-        <SettingsCard title="Connection">
-          <SettingsRow
-            title={connection.hostName}
-            icon={Laptop}
-            description={connectionLabel(connection)}
-            control={
-              <Button
-                variant="secondary"
-                size="lg"
-                label="Disconnect"
-                onClick={onDisconnect}
-              />
-            }
-          />
+          {isAnyTakeoverOn &&
+            accessRow(
+              "lockScreen",
+              "Over the lock screen",
+              LockKeyhole,
+              "Turns the screen on when the phone is locked.",
+            )}
+          {isAnyTakeoverOn &&
+            accessRow(
+              "overOtherApps",
+              "Over other apps",
+              AppWindow,
+              "Without it, you get a notification while you use another app.",
+            )}
           {accessRow(
             "localNetwork",
             "Local network",
@@ -194,6 +207,19 @@ export function MobileSettingsScreen({
           </SettingsCard>
         )}
       </VStack>
+      <AlertDialog
+        isOpen={removing !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setRemoving(null);
+        }}
+        title={`Remove “${removing?.connection.hostName ?? ""}”?`}
+        description="This phone no longer hears from it, and has to be allowed again to connect."
+        actionLabel="Remove"
+        onAction={() => {
+          if (removing) onRemove(removing.id);
+          setRemoving(null);
+        }}
+      />
     </MobileScreen>
   );
 }

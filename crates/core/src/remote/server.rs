@@ -98,6 +98,7 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     };
 
     let host = RemoteHost {
+        id: ctx.state.remote.id(),
         name: super::device_name(&ctx.state),
         version: ctx.state.remote.version(),
     };

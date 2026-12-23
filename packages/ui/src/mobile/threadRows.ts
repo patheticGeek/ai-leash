@@ -19,26 +19,6 @@ import {
   Timer,
 } from "lucide-react";
 
-/** How the link to the computer is, for the screens' header. */
-export interface MobileConnection {
-  phase: "connecting" | "connected" | "retrying";
-  /** The computer's name, or its address until it has said. */
-  hostName: string;
-  /** Why it's retrying. */
-  detail?: string;
-}
-
-export function connectionLabel({ phase }: MobileConnection): string {
-  switch (phase) {
-    case "connected":
-      return "Connected";
-    case "connecting":
-      return "Connecting…";
-    case "retrying":
-      return "Reconnecting…";
-  }
-}
-
 /** As the desktop names a thread. */
 export function threadName(thread: RemoteThread | undefined): string {
   if (!thread) return "New thread";
