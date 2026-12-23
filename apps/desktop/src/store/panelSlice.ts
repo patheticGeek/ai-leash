@@ -468,6 +468,11 @@ export interface PanelSlice {
   // where none is mounted (no project, a Board-only board) nothing does.
   composerFocusRequest: number;
   requestComposerFocus: () => void;
+  // Text waiting for a thread's message box (null: the new thread's), which
+  // adds it after what's typed there, takes the focus and clears this.
+  composerPrefill: { threadId: string | null; text: string } | null;
+  prefillComposer: (threadId: string | null, text: string) => void;
+  clearComposerPrefill: () => void;
   // Whether the right-hand side panel is shown — app-wide, not per
   // thread, and remembered across restarts as the default for new
   // threads. Existing threads restore their own saved value.
@@ -605,6 +610,10 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   composerFocusRequest: 0,
   requestComposerFocus: () =>
     set((s) => ({ composerFocusRequest: s.composerFocusRequest + 1 })),
+  composerPrefill: null,
+  prefillComposer: (threadId, text) =>
+    set({ composerPrefill: { threadId, text } }),
+  clearComposerPrefill: () => set({ composerPrefill: null }),
   sidePanelOpen: localStorageJson.read<boolean>(LS_KEYS.sidePanelOpen, true),
   defaultSidePanelOpen: localStorageJson.read<boolean>(
     LS_KEYS.sidePanelOpen,

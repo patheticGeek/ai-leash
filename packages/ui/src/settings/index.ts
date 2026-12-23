@@ -33,3 +33,4 @@ export { ThreadBehaviourCards, ThreadSettings } from "./ThreadSettings";
 export type { SpendReport } from "./UsageSettings";
 export { UsageSettings } from "./UsageSettings";
 export { WelcomeDialog } from "./WelcomeDialog";
+export type { WelcomeTry } from "./WelcomeFeatures";

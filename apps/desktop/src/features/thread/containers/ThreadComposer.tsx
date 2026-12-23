@@ -91,9 +91,6 @@ interface ThreadComposerProps {
   // the box growing, a banner appearing) so the transcript above can leave
   // exactly that much room at its bottom instead of guessing.
   onHeightChange: (height: number) => void;
-  // Text to put in the message box (a new object each time), from a
-  // new-thread hint.
-  prefill?: { text: string } | null;
   // Transcript text to quote at the caret (a new object each time), from
   // `QuoteSelection`; `onQuoteInserted` once it's in, so the owner drops it
   // and a remount (or a dev hot reload) doesn't insert it again.
@@ -124,7 +121,6 @@ export default function ThreadComposer({
   onStop,
   onError,
   onHeightChange,
-  prefill = null,
   quote = null,
   onQuoteInserted,
 }: ThreadComposerProps) {
@@ -200,8 +196,13 @@ export default function ThreadComposer({
     threadId,
     projectRoot,
   );
-  // A new-thread hint put text in the box, after anything already typed there:
-  // focus with the caret at the end, where `@thread:` opens its menu.
+  // A new-thread hint or the welcome put text in the box, after anything
+  // already typed there: focus with the caret at the end, where `@thread:`
+  // opens its menu.
+  const prefill = useAppStore((s) =>
+    s.composerPrefill?.threadId === threadId ? s.composerPrefill : null,
+  );
+  const clearComposerPrefill = useAppStore((s) => s.clearComposerPrefill);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new prefill object
   useEffect(() => {
     if (!prefill) return;
@@ -211,6 +212,7 @@ export default function ThreadComposer({
     el?.focus();
     el?.setSelectionRange(next.length, next.length);
     mention.syncCaret(next);
+    clearComposerPrefill();
   }, [prefill]);
   // A thread dragged onto the dock (or "Mention in thread") is written in as
   // `@thread:<handle> `; `threadDrop` is the hint shown while one is over it.

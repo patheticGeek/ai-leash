@@ -1,12 +1,16 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useAppStore } from "../store";
 
+/** Asks for a folder; null if cancelled. */
+export async function pickProjectFolder(): Promise<string | null> {
+  const dir = await open({ directory: true, multiple: false });
+  return typeof dir === "string" ? dir : null;
+}
+
 /** Asks for a folder and adds it as a project (no-op if cancelled). */
 export async function pickAndAddProject() {
-  const dir = await open({ directory: true, multiple: false });
-  if (typeof dir === "string") {
-    await useAppStore.getState().addProject(dir);
-  }
+  const dir = await pickProjectFolder();
+  if (dir) await useAppStore.getState().addProject(dir);
 }
 
 // Starts a fresh thread directly in whatever project is currently open — no
