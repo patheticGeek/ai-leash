@@ -525,7 +525,8 @@ mod tests {
 
     #[test]
     fn find_on_path_needs_an_executable_file() {
-        let dir = std::env::temp_dir().join(format!("leash-path-{}", std::process::id()));
+        let dir =
+            crate::test_support::scratch_dir().join(format!("leash-path-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("leash-fake-cli");
         std::fs::write(&exe, "#!/bin/sh\n").unwrap();

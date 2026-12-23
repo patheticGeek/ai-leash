@@ -968,7 +968,8 @@ mod tests {
     #[test]
     fn unopened_thread_uses_its_saved_project_not_the_open_one() {
         let state = crate::thread::tests::test_state();
-        let base = std::env::temp_dir().join(format!("ai-leash-root-{}", uuid::Uuid::new_v4()));
+        let base = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-root-{}", uuid::Uuid::new_v4()));
         let (open, saved) = (base.join("open"), base.join("saved"));
         std::fs::create_dir_all(&open).unwrap();
         std::fs::create_dir_all(&saved).unwrap();
@@ -996,7 +997,8 @@ mod tests {
     #[test]
     fn can_view_file_takes_text_and_media_only() {
         use super::{can_view_file, looks_like_text};
-        let dir = std::env::temp_dir().join(format!("ai-leash-view-{}", uuid::Uuid::new_v4()));
+        let dir = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-view-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.rs"), "fn main() {}\n").unwrap();
         std::fs::write(dir.join("shot.PNG"), [0x89, b'P', b'N', b'G', 0]).unwrap();
@@ -1038,7 +1040,8 @@ mod tests {
 
     #[test]
     fn the_watch_filter_drops_excluded_and_gitignored_paths() {
-        let root = std::env::temp_dir().join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
+        let root = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
         let filter = WatchFilter::new(&root, &Preferences::default().watcher_exclude);
@@ -1116,7 +1119,8 @@ mod tests {
     /// the git status.
     #[test]
     fn the_checkout_watcher_reports_edits_and_git_changes() {
-        let base = std::env::temp_dir().join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
+        let base = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
         let main = base.join("main");
         std::fs::create_dir_all(main.join("src")).unwrap();
         git(&main, &["init", "-q"]);

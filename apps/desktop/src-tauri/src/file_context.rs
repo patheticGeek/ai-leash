@@ -238,7 +238,8 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("al-fc-{name}-{}", std::process::id()));
+        let dir =
+            crate::test_support::scratch_dir().join(format!("al-fc-{name}-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         dir
     }

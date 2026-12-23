@@ -262,7 +262,8 @@ mod tests {
 
     #[test]
     fn resolves_files_and_folders_and_builds_trailer() {
-        let dir = std::env::temp_dir().join(format!("al-mentions-{}", std::process::id()));
+        let dir =
+            crate::test_support::scratch_dir().join(format!("al-mentions-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub/a.txt"), "hello").unwrap();
         let ms = resolve(&dir, "read @sub/a.txt and @sub/ and @missing.txt");

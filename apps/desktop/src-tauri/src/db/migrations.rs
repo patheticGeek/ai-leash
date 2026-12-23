@@ -1065,7 +1065,8 @@ mod tests {
     }
     #[test]
     fn v13_drops_the_project_with_an_empty_root() {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         let conn = Connection::open(&path).unwrap();
         legacy_baseline(&conn);
         run_until(&conn, 12);

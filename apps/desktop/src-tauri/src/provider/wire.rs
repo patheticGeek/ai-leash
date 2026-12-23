@@ -225,7 +225,8 @@ mod tests {
     /// A staged attachment in a fresh directory; removing the directory
     /// takes its stored copy with it.
     fn staged(name: &str, bytes: &[u8]) -> (std::path::PathBuf, Attachment) {
-        let dir = std::env::temp_dir().join(format!("al-wire-{}", uuid::Uuid::new_v4()));
+        let dir =
+            crate::test_support::scratch_dir().join(format!("al-wire-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let a = crate::attachments::stage_bytes(&dir, name, bytes.to_vec()).unwrap();
         (dir, a)

@@ -42,6 +42,11 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
 
 ## Conventions
 
+- Rust tests that write files (a test `Db`, a fake project or repo) put
+  them under `crate::test_support::scratch_dir()`, never straight in
+  `std::env::temp_dir()`: nothing deletes a test's files when it ends, and
+  loose they piled up to gigabytes in `/tmp`. Each run's folder is swept
+  by a later run.
 - Sub-agent conventions and the always-async `spawn_sub_agent` model
   are documented in the root `docs/features/threads.md` — check
   there before changing anything in

@@ -275,7 +275,8 @@ mod tests {
 
     #[test]
     fn open_drops_the_legacy_branch_name_column_and_keeps_the_data() {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         // A pre-runner database (user_version 0) whose conversations table
         // still has the legacy column; `Db::open` fills in the other tables.
         Connection::open(&path)
@@ -319,7 +320,8 @@ mod tests {
 
     #[test]
     fn reopening_a_fully_migrated_database_does_not_recreate_sub_agents() {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         let db = Db::open(path.clone());
         assert!(
             !table_exists(&db, "sub_agents"),
@@ -334,7 +336,8 @@ mod tests {
     }
 
     fn temp_db_path() -> PathBuf {
-        std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()))
+        crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()))
     }
 
     fn user_version(db: &Db) -> usize {
