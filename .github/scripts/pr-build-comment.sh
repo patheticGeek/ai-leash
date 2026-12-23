@@ -1,86 +1,100 @@
 #!/usr/bin/env bash
 # Keeps the one "Installers" comment on a PR up to date. Used by
-# workflows/pr-build.yml (offers the build, starts it) and workflows/build.yml
-# (its progress and downloads).
+# workflows/pr-build.yml (offers and starts builds) and workflows/build.yml
+# (their progress and downloads).
 #
 #   pr-build-comment.sh offer <pr>      add the comment if the PR has none
-#   pr-build-comment.sh starting <pr>   "Start the build" was ticked
-#   pr-build-comment.sh not-started <pr> <why>
+#   pr-build-comment.sh start <pr>      build the ticked platforms, if any
 #   pr-build-comment.sh building        for this run's branch, if it has a PR
 #   pr-build-comment.sh finished <result of the build job>
 #
-# Needs GH_TOKEN and GH_REPO; the last two also RUN_ID, BRANCH and SHA. LINUX,
-# MACOS and WINDOWS are "true" for the platforms picked.
+# The comment itself holds what's ticked: every write keeps its boxes as they
+# are, since they may have changed while a build ran.
+#
+# Needs GH_TOKEN, GH_REPO and RUN_ID; the last two commands also BRANCH, SHA,
+# and LINUX, MACOS and WINDOWS ("true" for the platforms being built).
 set -euo pipefail
 
 MARKER='<!-- ai-leash-pr-build'
-SERVER=${GITHUB_SERVER_URL:-https://github.com}
+RUNS="${GITHUB_SERVER_URL:-https://github.com}/$GH_REPO/actions/runs"
 
-# The boxes, with the picked platforms ticked so building again is one click.
-# pr-build.yml looks for these exact lines.
-boxes() {
-  local mac=' ' win=' ' lin=' '
-  [ "${MACOS:-}" != true ] || mac=x
-  [ "${WINDOWS:-}" != true ] || win=x
-  [ "${LINUX:-}" != true ] || lin=x
-  printf '%s\n' \
-    "Pick the platforms, then start:" "" \
-    "- [$mac] macOS" "- [$win] Windows" "- [$lin] Linux (deb and Arch)" \
-    "- [ ] **Start the build** (of the latest commit)"
-}
-
-# The picked platforms, e.g. "macOS, Linux".
-picked() {
-  local names=()
-  [ "${MACOS:-}" != true ] || names+=(macOS)
-  [ "${WINDOWS:-}" != true ] || names+=(Windows)
-  [ "${LINUX:-}" != true ] || names+=(Linux)
-  local IFS=,
-  local list="${names[*]}"
-  echo "${list//,/, }"
-}
-
-# "<comment id> <run id it shows, 0 if none>", or nothing.
-find_comment() {
-  gh api --paginate "repos/$GH_REPO/issues/$1/comments?per_page=100" --jq '
+# Sets `id`, `shown` (the run it shows, 0 if none) and `body` from the PR's
+# comment; `id` is empty if there is none.
+load_comment() {
+  local json
+  json=$(gh api --paginate "repos/$GH_REPO/issues/$1/comments?per_page=100" --jq '
     .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("'"$MARKER"'")))
-    | "\(.id) \(.body | capture("run=(?<run>[0-9]+)").run)"' | sed -n 1p
+    | {id, body} | tojson' | sed -n 1p)
+  id='' shown=0 body=''
+  [ -n "$json" ] || return 0
+  id=$(jq -r .id <<< "$json")
+  body=$(jq -r .body <<< "$json" | tr -d '\r')
+  shown=$(sed -n '1s/.*run=\([0-9]*\).*/\1/p' <<< "$body")
+  shown=${shown:-0}
 }
 
-# write <pr> <run id> <text>: update the comment, or add it.
+ticked() { grep -q "^- \[[xX]\] $1" <<< "$body"; }
+
+# pr-build.yml looks for these lines too.
+box() {
+  local mark=' '
+  ! ticked "$1" || mark=x
+  echo "- [$mark] $1${2:-}"
+}
+
+# write <pr> <run id> <status> [downloads]: update the comment, or add it.
+# Without new downloads the last ones stay.
 write() {
-  local body id
-  body=$(printf '%s run=%s -->\n### Installers\n\n%s\n' "$MARKER" "$2" "$3")
-  read -r id _ <<< "$(find_comment "$1")" || true
+  local downloads text
+  load_comment "$1"
+  downloads=${4:-$(grep -E '^(Downloads from |- \*\*)' <<< "$body" || true)}
+  text=$(
+    printf '%s run=%s -->\n### Installers\n\n' "$MARKER" "$2"
+    [ -z "$3" ] || printf '%s\n\n' "$3"
+    [ -z "$downloads" ] || printf '%s\n\n' "$downloads"
+    echo "Tick a platform to build it now and again on every push. Untick it to stop."
+    echo
+    box macOS
+    box Windows
+    box Linux ' (deb and Arch)'
+  )
   if [ -n "$id" ]; then
-    gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body" --silent
+    gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$text" --silent
   else
-    gh api "repos/$GH_REPO/issues/$1/comments" -f body="$body" --silent
+    gh api "repos/$GH_REPO/issues/$1/comments" -f body="$text" --silent
   fi
 }
 
-# The open PR for this run's branch. A newer build's comment is left alone:
-# starting one cancels the last, which still reports that it finished.
-target_pr() {
-  local pr shown
+# The platforms being built, e.g. "macOS, Linux".
+platforms() {
+  local list=''
+  [ "${MACOS:-}" != true ] || list+=', macOS'
+  [ "${WINDOWS:-}" != true ] || list+=', Windows'
+  [ "${LINUX:-}" != true ] || list+=', Linux'
+  echo "${list#, }"
+}
+
+# Sets `pr` to the open PR for this run's branch, or to nothing. Also nothing
+# if the comment shows a newer build: starting one cancels the last, which
+# still reports that it finished.
+find_pr() {
   pr=$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository \
     --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
   if [ -z "$pr" ]; then
-    echo "No open PR for $BRANCH" >&2
+    echo "No open PR for $BRANCH"
     return
   fi
-  read -r _ shown <<< "$(find_comment "$pr")" || true
-  if [ "${shown:-0}" -gt "$RUN_ID" ]; then
-    echo "The comment shows a newer build" >&2
-    return
+  load_comment "$pr"
+  if [ "$shown" -gt "$RUN_ID" ]; then
+    echo "The comment shows a newer build"
+    pr=''
   fi
-  echo "$pr"
 }
 
 # One link per installer, from "<id> <file name>" lines.
-downloads() {
-  local id name label
-  while read -r id name; do
+links() {
+  local artifact name label
+  while read -r artifact name; do
     case $name in
       *.dmg) label='macOS (Apple silicon)' ;;
       *-setup.exe) label='Windows' ;;
@@ -88,48 +102,58 @@ downloads() {
       *.tar.gz) label='Arch' ;;
       *) continue ;;
     esac
-    printf -- '- **%s:** [%s](%s/%s/actions/runs/%s/artifacts/%s)\n' \
-      "$label" "$name" "$SERVER" "$GH_REPO" "$RUN_ID" "$id"
+    echo "- **$label:** [$name]($RUNS/$RUN_ID/artifacts/$artifact)"
   done
 }
 
 case $1 in
   offer)
-    if [ -n "$(find_comment "$2")" ]; then
+    load_comment "$2"
+    if [ -n "$id" ]; then
       echo "The PR already has the comment"
     else
-      write "$2" 0 "$(boxes)"
+      write "$2" 0 ""
     fi
     ;;
-  starting)
-    write "$2" 0 "Starting a build for $(picked)…"
-    ;;
-  not-started)
-    write "$2" 0 "$3
-
-$(boxes)"
+  start)
+    load_comment "$2"
+    MACOS=false WINDOWS=false LINUX=false
+    ! ticked macOS || MACOS=true
+    ! ticked Windows || WINDOWS=true
+    ! ticked Linux || LINUX=true
+    if [ -z "$(platforms)" ]; then
+      echo "No platform is ticked"
+      exit 0
+    fi
+    # Before starting it, so this can't overwrite what the build writes.
+    write "$2" "$shown" "Starting a build for $(platforms)…"
+    branch=$(gh pr view "$2" --json headRefName --jq .headRefName)
+    if ! gh workflow run build.yml --ref "$branch" \
+      -f macos="$MACOS" -f windows="$WINDOWS" -f linux="$LINUX"; then
+      write "$2" "$shown" "The build couldn't be started, see the [workflow run]($RUNS/$RUN_ID)."
+      exit 1
+    fi
     ;;
   building)
-    pr=$(target_pr)
+    find_pr
     [ -n "$pr" ] || exit 0
-    write "$pr" "$RUN_ID" "Building ${SHA:0:7} for $(picked): [follow the build]($SERVER/$GH_REPO/actions/runs/$RUN_ID). The downloads will appear here."
+    write "$pr" "$RUN_ID" "Building ${SHA:0:7} for $(platforms): [follow the build]($RUNS/$RUN_ID)."
     ;;
   finished)
-    pr=$(target_pr)
+    find_pr
     [ -n "$pr" ] || exit 0
-    run="[build]($SERVER/$GH_REPO/actions/runs/$RUN_ID)"
-    links=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
-      --jq '.artifacts | sort_by(.id) | group_by(.name)[] | last | "\(.id) \(.name)"' | downloads)
+    run="[build]($RUNS/$RUN_ID)"
+    list=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+      --jq '.artifacts | sort_by(.id) | group_by(.name)[] | last | "\(.id) \(.name)"' | links)
+    downloads=''
+    [ -z "$list" ] || downloads="Downloads from ${SHA:0:7} ($run, needs a GitHub sign-in):
+$list"
     case $2 in
-      success) text="Built from ${SHA:0:7} ($run). You need to be signed in to GitHub to download." ;;
-      cancelled) text="The $run of ${SHA:0:7} was cancelled." ;;
-      *) text="The $run of ${SHA:0:7} failed on at least one platform. If GitHub had no runner for it, it's retried automatically." ;;
+      success) status='' ;;
+      cancelled) status="The $run of ${SHA:0:7} was cancelled." ;;
+      *) status="The $run of ${SHA:0:7} failed on at least one platform. If GitHub had no runner for it, it's retried automatically." ;;
     esac
-    write "$pr" "$RUN_ID" "$text
-
-${links:+$links
-
-}$(boxes)"
+    write "$pr" "$RUN_ID" "$status" "$downloads"
     ;;
   *)
     echo "Unknown command: $1" >&2

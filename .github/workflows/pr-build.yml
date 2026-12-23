@@ -1,8 +1,8 @@
 name: PR installers
 
-# Comments on each PR with boxes to pick platforms and build their installers
-# (build.yml, on the PR's branch). build.yml then puts the progress and the
-# downloads in the same comment.
+# Comments on each PR with a box per platform. Ticking one builds its
+# installer (build.yml, on the PR's branch), and so does every push while it's
+# ticked. build.yml puts the progress and the downloads in the same comment.
 #
 # Not for PRs from forks (build.yml can only run on this repo's branches) or
 # Dependabot (its token can't comment).
@@ -16,17 +16,37 @@ on:
 permissions: {}
 
 jobs:
-  offer:
-    name: Offer a build
+  comment:
+    name: Offer or start a build
+    # For an edit: only the bot's own comment, and only when a platform was
+    # ticked that wasn't before (not when one is unticked). Editing the bot's
+    # comment takes write access, so only people who have it start builds.
     if: >-
-      github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && github.actor != 'dependabot[bot]'
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.actor != 'dependabot[bot]')
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.issue.state == 'open'
+        && github.event.sender.type != 'Bot'
+        && github.event.comment.user.login == 'github-actions[bot]'
+        && startsWith(github.event.comment.body, '<!-- ai-leash-pr-build')
+        && ((contains(github.event.comment.body, '- [x] macOS') && !contains(github.event.changes.body.from, '- [x] macOS'))
+          || (contains(github.event.comment.body, '- [x] Windows') && !contains(github.event.changes.body.from, '- [x] Windows'))
+          || (contains(github.event.comment.body, '- [x] Linux') && !contains(github.event.changes.body.from, '- [x] Linux'))))
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: read
       pull-requests: write
-    concurrency: pr-build-comment-${{ github.event.pull_request.number }}
+    # One at a time per PR. Of several waiting only the newest runs, which is
+    # enough: it builds whatever is ticked by then.
+    concurrency: pr-build-comment-${{ github.event.pull_request.number || github.event.issue.number }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      PR: ${{ github.event.pull_request.number || github.event.issue.number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -34,63 +54,8 @@ jobs:
           sparse-checkout: .github/scripts
 
       - name: Add the comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+        if: github.event_name == 'pull_request'
         run: .github/scripts/pr-build-comment.sh offer "$PR"
 
-  # Only people with write access can edit the bot's comment, so only they can
-  # start a build.
-  start:
-    name: Start the build
-    if: >-
-      github.event_name == 'issue_comment'
-      && github.event.issue.pull_request
-      && github.event.issue.state == 'open'
-      && github.event.sender.type != 'Bot'
-      && github.event.comment.user.login == 'github-actions[bot]'
-      && startsWith(github.event.comment.body, '<!-- ai-leash-pr-build')
-      && contains(github.event.comment.body, '- [x] **Start the build**')
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.issue.number }}
-      MACOS: ${{ contains(github.event.comment.body, '- [x] macOS') }}
-      WINDOWS: ${{ contains(github.event.comment.body, '- [x] Windows') }}
-      LINUX: ${{ contains(github.event.comment.body, '- [x] Linux') }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-
-      - name: Ask for a platform
-        if: env.MACOS != 'true' && env.WINDOWS != 'true' && env.LINUX != 'true'
-        run: |
-          .github/scripts/pr-build-comment.sh not-started "$PR" "Pick at least one platform first."
-          echo "NOTHING_PICKED=true" >> "$GITHUB_ENV"
-
-      # Before starting it, so this can't overwrite what the build writes.
-      - name: Update the comment
-        if: env.NOTHING_PICKED != 'true'
-        run: .github/scripts/pr-build-comment.sh starting "$PR"
-
-      - name: Start build.yml on the PR's branch
-        if: env.NOTHING_PICKED != 'true'
-        run: |
-          set -euo pipefail
-          branch=$(gh pr view "$PR" --json headRefName --jq .headRefName)
-          gh workflow run build.yml --ref "$branch" \
-            -f macos="$MACOS" -f windows="$WINDOWS" -f linux="$LINUX"
-
-      - name: Say it didn't start
-        if: failure()
-        run: |
-          .github/scripts/pr-build-comment.sh not-started "$PR" \
-            "The build couldn't be started, see the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+      - name: Build the ticked platforms
+        run: .github/scripts/pr-build-comment.sh start "$PR"
