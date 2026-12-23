@@ -15,7 +15,7 @@ pub struct FontFamilyInfo {
 /// font database, so a name listed here is one it can render.
 #[tauri::command]
 pub async fn list_system_fonts() -> Result<Vec<FontFamilyInfo>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    tokio::task::spawn_blocking(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         collect_families(db.faces().map(|f| {

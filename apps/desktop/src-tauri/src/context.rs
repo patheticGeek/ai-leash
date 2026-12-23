@@ -1,4 +1,5 @@
 use crate::actions::{self, ActionDef};
+use crate::paths::AppPaths;
 use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
 use std::collections::HashSet;
@@ -12,37 +13,35 @@ pub struct SkillInfo {
 }
 
 /// Global (not per-project) directory for `sub` — `memory` or `skills` —
-/// suffixed for dev builds via `paths::versioned_dir` so a `cargo tauri dev`
+/// suffixed for dev builds via `AppPaths::versioned_dir` so a `cargo tauri dev`
 /// build never reads or writes an installed release build's global memory/
 /// skills, and vice versa.
-fn global_dir(sub: &str) -> PathBuf {
-    crate::paths::versioned_dir(sub)
+fn global_dir(paths: &AppPaths, sub: &str) -> PathBuf {
+    paths.versioned_dir(sub)
 }
 
 /// A global AGENTS.md ships default instructions/persona that apply across
 /// every project, independent of any per-project AGENTS.md. Deliberately
 /// not dev/release-split like `global_dir` — it's a single hand-authored
 /// file, not mutable state a dev build could corrupt.
-fn global_agents_md() -> Option<String> {
-    std::fs::read_to_string(crate::paths::config_dir().join("AGENTS.md")).ok()
+fn global_agents_md(paths: &AppPaths) -> Option<String> {
+    std::fs::read_to_string(paths.config_dir().join("AGENTS.md")).ok()
 }
 
 /// The project or global `MEMORY.md` path.
 ///
 /// Project memory lives in the app's config dir, not in the project
-/// (`paths::project_dir`), so it's never committed, and it's keyed on
+/// (`AppPaths::project_dir`), so it's never committed, and it's keyed on
 /// `project_home`, so a repo's worktrees (board task threads) share the main
 /// checkout's memory instead of each starting empty. Memory written by
 /// older builds at `<project>/.ai-leash/memory/MEMORY.md` is moved over the
 /// first time the new path is asked for.
-pub fn memory_path(root: &Path, global: bool) -> Option<PathBuf> {
+pub fn memory_path(paths: &AppPaths, root: &Path, global: bool) -> Option<PathBuf> {
     if global {
-        return Some(global_dir("memory").join("MEMORY.md"));
+        return Some(global_dir(paths, "memory").join("MEMORY.md"));
     }
     let home = project_home(root);
-    let path = crate::paths::project_dir(&home)
-        .join("memory")
-        .join("MEMORY.md");
+    let path = paths.project_dir(&home).join("memory").join("MEMORY.md");
     migrate_legacy_memory(
         &[legacy_memory_path(root), legacy_memory_path(&home)],
         &path,
@@ -107,8 +106,13 @@ fn migrate_legacy_memory(legacy: &[PathBuf], target: &Path) {
 
 /// Global memory, and project memory only for a thread with a project (a
 /// projectless thread runs in the home directory, which isn't a project).
-fn read_memory(root: &Path, has_project: bool) -> (Option<String>, Option<String>) {
-    let read = |global| memory_path(root, global).and_then(|p| std::fs::read_to_string(p).ok());
+fn read_memory(
+    paths: &AppPaths,
+    root: &Path,
+    has_project: bool,
+) -> (Option<String>, Option<String>) {
+    let read =
+        |global| memory_path(paths, root, global).and_then(|p| std::fs::read_to_string(p).ok());
     (read(true), has_project.then(|| read(false)).flatten())
 }
 
@@ -215,7 +219,11 @@ fn collect_agents_md(root: &Path, touched_dirs: &[PathBuf]) -> Vec<(String, Stri
 ///
 /// `root` is `None` in a projectless thread (`ThreadContext::has_project`), which
 /// gets only the global skills.
-pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillInfo> {
+pub fn list_skills(
+    paths: &AppPaths,
+    root: Option<&Path>,
+    touched_dirs: &[PathBuf],
+) -> Vec<SkillInfo> {
     let mut dirs_to_scan: Vec<PathBuf> = vec![];
     if let Some(root) = root {
         let mut scoped: Vec<PathBuf> = vec![];
@@ -228,7 +236,7 @@ pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillIn
         dirs_to_scan.extend(scoped.into_iter().map(|d| d.join(".skills")));
         dirs_to_scan.push(root.join(".skills"));
     }
-    dirs_to_scan.push(global_dir("skills"));
+    dirs_to_scan.push(global_dir(paths, "skills"));
 
     let mut seen_names = HashSet::new();
     let mut skills = vec![];
@@ -260,11 +268,12 @@ pub fn list_skills(root: Option<&Path>, touched_dirs: &[PathBuf]) -> Vec<SkillIn
 }
 
 pub fn load_skill_body(
+    paths: &AppPaths,
     root: Option<&Path>,
     touched_dirs: &[PathBuf],
     name: &str,
 ) -> Option<String> {
-    let skill = list_skills(root, touched_dirs)
+    let skill = list_skills(paths, root, touched_dirs)
         .into_iter()
         .find(|s| s.name == name)?;
     let content = std::fs::read_to_string(&skill.path).ok()?;
@@ -329,34 +338,35 @@ pub struct StartingContext {
 }
 
 /// `root` is `None` for a projectless new thread: only the global sources.
-pub fn starting_context(root: Option<&Path>) -> StartingContext {
+pub fn starting_context(paths: &AppPaths, root: Option<&Path>) -> StartingContext {
     let mut agents_md = vec![];
-    if global_agents_md().is_some() {
+    if global_agents_md(paths).is_some() {
         agents_md.push("Global AGENTS.md".to_string());
     }
     let global_memory =
-        memory_path(Path::new(""), true).is_some_and(|p| std::fs::read_to_string(p).is_ok());
+        memory_path(paths, Path::new(""), true).is_some_and(|p| std::fs::read_to_string(p).is_ok());
     let Some(root) = root else {
         return StartingContext {
             agents_md,
             global_memory,
             project_memory: false,
-            skills: list_skills(None, &[]).len(),
+            skills: list_skills(paths, None, &[]).len(),
             actions: 0,
         };
     };
     agents_md.extend(collect_agents_md(root, &[]).into_iter().map(|(l, _)| l));
-    let (_, project_mem) = read_memory(root, true);
+    let (_, project_mem) = read_memory(paths, root, true);
     StartingContext {
         agents_md,
         global_memory,
         project_memory: project_mem.is_some(),
-        skills: list_skills(Some(root), &[]).len(),
+        skills: list_skills(paths, Some(root), &[]).len(),
         actions: actions::load_actions(root).len(),
     }
 }
 
 pub fn build_system_prompt(
+    paths: &AppPaths,
     root: &Path,
     touched_dirs: &[PathBuf],
     thread: &ThreadContext,
@@ -366,7 +376,7 @@ pub fn build_system_prompt(
     // Rebuilt every turn, so its "This thread" section survives compaction.
     let mut sections = vec![guidance::guidance(thread)];
 
-    if let Some(global_agents) = global_agents_md() {
+    if let Some(global_agents) = global_agents_md(paths) {
         sections.push(format!(
             "# Global instructions (AGENTS.md)\n\n{global_agents}"
         ));
@@ -381,7 +391,7 @@ pub fn build_system_prompt(
         }
     }
 
-    let (global_mem, project_mem) = read_memory(root, project.is_some());
+    let (global_mem, project_mem) = read_memory(paths, root, project.is_some());
     if let Some(m) = global_mem {
         sections.push(format!("# Global memory\n\n{m}"));
     }
@@ -392,7 +402,7 @@ pub fn build_system_prompt(
     if let Some(root) = project {
         sections.extend(actions_section(&actions::load_actions(root)));
     }
-    sections.extend(skills_section(&list_skills(project, touched_dirs)));
+    sections.extend(skills_section(&list_skills(paths, project, touched_dirs)));
 
     Some(sections.join("\n\n---\n\n"))
 }
@@ -404,10 +414,15 @@ pub fn build_system_prompt(
 /// those agents, plus — only with `with_instructions`, when the agent can
 /// be told to skip its own copy — the global and project AGENTS.md. Memory,
 /// Actions and skills stay behind the MCP bridge's tools, as before.
-pub fn acp_system_prompt(root: &Path, thread: &ThreadContext, with_instructions: bool) -> String {
+pub fn acp_system_prompt(
+    paths: &AppPaths,
+    root: &Path,
+    thread: &ThreadContext,
+    with_instructions: bool,
+) -> String {
     let mut sections = vec![guidance::guidance(thread)];
     if with_instructions {
-        if let Some(global_agents) = global_agents_md() {
+        if let Some(global_agents) = global_agents_md(paths) {
             sections.push(format!(
                 "# Global instructions (AGENTS.md)\n\n{global_agents}"
             ));
@@ -451,11 +466,12 @@ mod tests {
             project_root: project.display().to_string(),
             in_worktree: false,
         };
-        let with = acp_system_prompt(&project, &thread, true);
+        let paths = AppPaths::at(&temp_dir());
+        let with = acp_system_prompt(&paths, &project, &thread, true);
         assert!(with.starts_with("# AI Leash"));
         assert!(with.contains("# This thread"));
         assert!(with.contains("# Project instructions (AGENTS.md)\n\nuse tabs"));
-        let without = acp_system_prompt(&project, &thread, false);
+        let without = acp_system_prompt(&paths, &project, &thread, false);
         assert!(without.contains("# This thread"));
         assert!(!without.contains("use tabs"));
     }

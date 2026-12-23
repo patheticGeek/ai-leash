@@ -8,6 +8,7 @@
 //! at most the latest run per key: starting an action again replaces the
 //! previous, finished record.
 
+use crate::app_context::AppContext;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -262,8 +263,7 @@ const FLUSH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(30)
 /// than being handed chunks, so batching never loses bytes; if the buffer
 /// trimmed past what was last sent (the webview fell far behind), the next
 /// chunk simply starts later and the listener sees the gap in `offset`.
-pub fn spawn_output_flusher(app: tauri::AppHandle, run: RunHandle) {
-    use tauri::Emitter;
+pub fn spawn_output_flusher(ctx: AppContext, run: RunHandle) {
     std::thread::spawn(move || {
         let mut sent = 0u64;
         loop {
@@ -281,7 +281,7 @@ pub fn spawn_output_flusher(app: tauri::AppHandle, run: RunHandle) {
                 (chunk, done)
             };
             if let Some(chunk) = chunk {
-                let _ = app.emit("run://output", chunk);
+                let _ = ctx.emit("run://output", chunk);
             }
             if done {
                 break;

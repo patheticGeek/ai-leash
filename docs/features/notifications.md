@@ -76,7 +76,8 @@ focus itself from Tauri's window events. Bursts are coalesced per thread and
 event over 5 seconds. Clicking a notification emits `notification://open`,
 which the frontend answers by opening the thread.
 
-Notifications are sent with `notify-rust` rather than
+The backend's logic hands what to show to a `Notifier`; the app's is
+`os_notifications.rs`. It sends with `notify-rust` rather than
 `tauri-plugin-notification`: the plugin wraps the same crate but drops click
 events on desktop, and `notify-rust` reports them on all three platforms.
 

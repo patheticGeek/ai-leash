@@ -1,3 +1,4 @@
+use crate::app_context::AppContext;
 use crate::commands;
 use crate::db;
 use crate::state::AppState;
@@ -6,7 +7,7 @@ use base64::{engine::general_purpose, Engine as _};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 use uuid::Uuid;
 
 pub struct PtyHandle {
@@ -59,8 +60,7 @@ pub struct PtySpawned {
 /// gets it back.
 #[tauri::command]
 pub fn terminal_spawn(
-    app: AppHandle,
-    state: State<AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: Option<String>,
     cols: u16,
     rows: u16,
@@ -68,15 +68,16 @@ pub fn terminal_spawn(
 ) -> Result<PtySpawned, String> {
     let mut cmd = CommandBuilder::new(crate::platform::interactive_shell());
     cmd.env("TERM", "xterm-256color");
+    let state = &ctx.state;
     let dir = match &thread_id {
-        Some(id) => commands::get_thread_cwd(state.inner(), id),
-        None => commands::get_view_root(state.inner()),
+        Some(id) => commands::get_thread_cwd(state, id),
+        None => commands::get_view_root(state),
     };
     if let Ok(dir) = dir {
         cmd.cwd(dir);
     }
     let Some(terminal_id) = terminal_id else {
-        let id = spawn_pty(&app, &state, cmd, cols, rows, None, None)?;
+        let id = spawn_pty(&ctx, cmd, cols, rows, None, None)?;
         return Ok(PtySpawned {
             id,
             restored: None,
@@ -89,25 +90,24 @@ pub fn terminal_spawn(
     db::start_terminal(&state.db, &terminal_id, thread_id.as_deref());
     let live = terminals::LiveTerminal::new(terminal_id);
     let exit_live = live.clone();
-    let exit_app = app.clone();
+    let exit_state = state.clone();
     // Filled in once the pty id exists; the exit callback only runs after
     // the reader ends, which is after `spawn_pty` has returned it.
     let exit_id = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let exit_id_cb = exit_id.clone();
     let id = spawn_pty(
-        &app,
-        &state,
+        &ctx,
         cmd,
         cols,
         rows,
         None,
         Some(Box::new(move |_| {
             let id = exit_id_cb.lock().unwrap().clone();
-            terminals::finish(&exit_app, &id, &exit_live);
+            terminals::finish(&exit_state, &id, &exit_live);
         })),
     )?;
     *exit_id.lock().unwrap() = id.clone();
-    terminals::register(&app, &id, live);
+    terminals::register(&ctx, &id, live);
     let (restored, restored_ended_at, title) = match saved {
         Some(s) if !s.scrollback.is_empty() => (
             Some(general_purpose::STANDARD.encode(&s.scrollback)),
@@ -133,8 +133,7 @@ pub fn terminal_spawn(
 /// to the real value the same way any terminal already is, via
 /// `terminal_resize`, once a tab actually mounts.
 pub(crate) fn spawn_command_pty(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     cwd: Option<String>,
     command: &str,
     on_data: PtyDataCallback,
@@ -147,7 +146,7 @@ pub(crate) fn spawn_command_pty(
     if let Some(dir) = cwd {
         cmd.cwd(dir);
     }
-    spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
+    spawn_pty(ctx, cmd, 120, 30, Some(on_data), Some(on_exit))
 }
 
 /// What an agent's background terminal runs (`bg_terminals.rs`): a command
@@ -163,8 +162,7 @@ pub(crate) enum PtyCommand {
 /// this terminal to press `q`, so `git log` paging into `less` would just
 /// hang.
 pub(crate) fn spawn_agent_pty(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     cwd: &std::path::Path,
     command: &PtyCommand,
     env: &[(String, String)],
@@ -192,7 +190,7 @@ pub(crate) fn spawn_agent_pty(
         cmd.env(name, value);
     }
     cmd.cwd(cwd);
-    spawn_pty(app, state, cmd, 120, 30, Some(on_data), Some(on_exit))
+    spawn_pty(ctx, cmd, 120, 30, Some(on_data), Some(on_exit))
 }
 
 /// Shared by `terminal_spawn` (interactive `$SHELL`) and `spawn_command_pty` (an
@@ -200,8 +198,7 @@ pub(crate) fn spawn_agent_pty(
 /// `read_action`/backlog replay — see `actions.rs`). `on_data` takes the
 /// output instead of the `pty://{id}/data` event.
 fn spawn_pty(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     cmd: CommandBuilder,
     cols: u16,
     rows: u16,
@@ -240,7 +237,7 @@ fn spawn_pty(
     // Registered before the reader starts: a command that exits instantly
     // would otherwise hit EOF before its handle exists, and
     // `wait_for_exit_code` would read "no handle" as "killed".
-    state.ptys.lock().unwrap().insert(
+    ctx.state.ptys.lock().unwrap().insert(
         id.clone(),
         PtyHandle {
             writer,
@@ -248,7 +245,7 @@ fn spawn_pty(
             child,
         },
     );
-    let app_handle = app.clone();
+    let reader_ctx = ctx.clone();
     let reader_id = id.clone();
     // A terminal tab's output goes through `batch_output` on a thread of its
     // own, which also sends the exit event once the last of it is out. An
@@ -257,7 +254,7 @@ fn spawn_pty(
     // `actions.rs`).
     let batched = on_data.is_none().then(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
-        let emitter = app.clone();
+        let emitter = ctx.clone();
         let exit_event = exit_event.clone();
         std::thread::spawn(move || {
             batch_output(rx, OUTPUT_BATCH_INTERVAL, |bytes| {
@@ -287,12 +284,12 @@ fn spawn_pty(
             }
         }
         if let Some(on_exit) = on_exit {
-            on_exit(wait_for_exit_code(&app_handle, &reader_id));
+            on_exit(wait_for_exit_code(&reader_ctx.state, &reader_id));
         }
         // A terminal tab's exit event follows its last output, from the
         // emitter, once this sender is dropped.
         if batched.is_none() {
-            let _ = app_handle.emit(&exit_event, ());
+            let _ = reader_ctx.emit(&exit_event, ());
         }
     });
 
@@ -354,8 +351,7 @@ fn batch_output(
 /// polls briefly for the exit status rather than blocking in `wait()`, which
 /// would need the `ptys` lock held (and `terminal_kill` needs it too). `None` if
 /// the handle is gone (killed via `terminal_kill`) or nothing arrives in ~2s.
-fn wait_for_exit_code(app: &AppHandle, id: &str) -> Option<u32> {
-    let state = app.state::<AppState>();
+fn wait_for_exit_code(state: &AppState, id: &str) -> Option<u32> {
     for _ in 0..100 {
         {
             let mut ptys = state.ptys.lock().unwrap();
@@ -462,8 +458,8 @@ pub fn terminal_close(state: State<AppState>, terminal_id: String) {
 /// At startup: forgets saved output of every terminal tab not in `keep`
 /// (the app's saved tabs) and not running now.
 #[tauri::command]
-pub fn terminal_prune(app: AppHandle, state: State<AppState>, keep: Vec<String>) {
-    db::prune_terminals(&state.db, &keep, &terminals::live_ids(&app));
+pub fn terminal_prune(state: State<AppState>, keep: Vec<String>) {
+    db::prune_terminals(&state.db, &keep, &terminals::live_ids(&state));
 }
 
 #[cfg(test)]

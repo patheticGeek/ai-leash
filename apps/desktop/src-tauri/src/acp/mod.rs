@@ -19,7 +19,7 @@ mod terminals;
 use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::commands;
-use crate::paths;
+use crate::paths::AppPaths;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -373,7 +373,7 @@ pub(crate) fn sync_catalog_with_registry(ctx: &AppContext) {
         *catalog = next.clone();
         (next, undiscovered)
     };
-    save_acp_catalog_to_disk(&catalog);
+    save_acp_catalog_to_disk(&ctx.paths, &catalog);
     let _ = ctx.emit("acp://catalog-updated", &catalog);
 
     // First-run setup has no project yet; the home directory is a fine
@@ -430,7 +430,7 @@ fn finish_discovery(
         }
         catalog.clone()
     };
-    save_acp_catalog_to_disk(&catalog);
+    save_acp_catalog_to_disk(&ctx.paths, &catalog);
     let _ = ctx.emit("acp://catalog-updated", &catalog);
 }
 
@@ -442,14 +442,14 @@ pub fn get_acp_agent_catalog(ctx: State<'_, AppContext>) -> Vec<AcpAgentCatalogE
     ctx.state.acp_agent_catalog.lock().unwrap().clone()
 }
 
-fn acp_catalog_path() -> PathBuf {
-    paths::versioned_file("acp-catalog", "json")
+fn acp_catalog_path(paths: &AppPaths) -> PathBuf {
+    paths.versioned_file("acp-catalog", "json")
 }
 
 /// `unwrap_or_default()` on any read/parse failure (no file yet on a first
 /// launch, corrupt file, etc.) — same idiom as `actions::load_actions`.
-pub fn load_acp_catalog_from_disk() -> Vec<AcpAgentCatalogEntry> {
-    let mut entries: Vec<AcpAgentCatalogEntry> = std::fs::read_to_string(acp_catalog_path())
+pub fn load_acp_catalog_from_disk(paths: &AppPaths) -> Vec<AcpAgentCatalogEntry> {
+    let mut entries: Vec<AcpAgentCatalogEntry> = std::fs::read_to_string(acp_catalog_path(paths))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
@@ -459,8 +459,8 @@ pub fn load_acp_catalog_from_disk() -> Vec<AcpAgentCatalogEntry> {
     entries
 }
 
-fn save_acp_catalog_to_disk(entries: &[AcpAgentCatalogEntry]) {
-    let path = acp_catalog_path();
+fn save_acp_catalog_to_disk(paths: &AppPaths, entries: &[AcpAgentCatalogEntry]) {
+    let path = acp_catalog_path(paths);
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }

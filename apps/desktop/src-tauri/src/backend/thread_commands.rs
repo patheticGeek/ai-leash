@@ -46,7 +46,7 @@ struct Prompt {
 
 async fn send(ctx: &AppContext, thread_id: &str, prompt: Prompt) -> Result<(), String> {
     let attachments =
-        crate::attachments::load_all(&crate::attachments::root(), &prompt.attachments)?;
+        crate::attachments::load_all(&crate::attachments::root(&ctx.paths), &prompt.attachments)?;
     let backend = registry::resolve(
         &ctx.state,
         &prompt.backend_id,

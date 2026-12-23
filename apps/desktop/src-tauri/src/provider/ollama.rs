@@ -315,7 +315,7 @@ async fn stream_turn_ollama(
         model,
         messages: wire::messages(history, image_mode),
         stream: true,
-        tools: tools::tool_definitions(root, touched_dirs, thread),
+        tools: tools::tool_definitions(&ctx.paths, root, touched_dirs, thread),
         options: OllamaOptions::from_settings(settings),
     };
     let resp = match client

@@ -1,7 +1,7 @@
+use crate::app_context::AppContext;
 use crate::backend::presets;
 use crate::db;
 use crate::platform::NoWindow;
-use crate::shell::{off_main, AppHandleExt};
 use crate::state::FsWatcher;
 use crate::state::{blocking, AppState, ThreadRoot};
 use notify::RecursiveMode;
@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -198,18 +198,27 @@ fn get_thread_or_view_root(state: &AppState, thread_id: Option<&str>) -> Result<
     }
 }
 
+/// `path` in that checkout; refused if it leads outside.
+fn resolve_in_thread(
+    state: &AppState,
+    thread_id: Option<&str>,
+    path: &str,
+) -> Result<PathBuf, String> {
+    resolve_within_root(&get_thread_or_view_root(state, thread_id)?, path)
+}
+
 /// Shows `cwd` — points the file-tree watcher at it and makes it what
 /// thread-less file/terminal commands resolve against — without any
 /// thread behind it: how a still-unsent new thread (which has no
 /// thread id yet) picks its checkout. Nothing is persisted.
 #[tauri::command]
-pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Result<(), String> {
+pub fn set_view_root(ctx: State<'_, AppContext>, cwd: String) -> Result<(), String> {
     let cwd_path = PathBuf::from(&cwd);
     if !cwd_path.is_dir() {
         return Err("not a directory".into());
     }
-    watch_checkout(app, &state, &cwd_path);
-    *state.view_root.lock().unwrap() = Some(cwd_path);
+    watch_checkout(&ctx, &cwd_path);
+    *ctx.state.view_root.lock().unwrap() = Some(cwd_path);
     Ok(())
 }
 
@@ -237,20 +246,17 @@ pub fn set_view_root(app: AppHandle, state: State<AppState>, cwd: String) -> Res
 /// still means "the file tree should be looking at this cwd right now."
 #[tauri::command]
 pub async fn set_thread_root(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     project_root: String,
     cwd: String,
 ) -> Result<(), String> {
-    off_main(&app, move |app, state| {
-        set_thread_root_blocking(app, state, thread_id, project_root, cwd)
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || set_thread_root_blocking(&ctx, thread_id, project_root, cwd)).await
 }
 
 fn set_thread_root_blocking(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: String,
     project_root: String,
     cwd: String,
@@ -265,7 +271,8 @@ fn set_thread_root_blocking(
     if !cwd_path.is_dir() {
         return Err("not a directory".into());
     }
-    watch_checkout(app.clone(), state, &cwd_path);
+    watch_checkout(ctx, &cwd_path);
+    let state = &ctx.state;
     *state.view_root.lock().unwrap() = Some(cwd_path.clone());
     let project_root_path = PathBuf::from(&project_root);
     let mut roots = state.thread_roots.lock().unwrap();
@@ -290,18 +297,13 @@ fn set_thread_root_blocking(
 /// so the frontend can show/compare a real project identity instead of only
 /// having the filesystem path — see `projectSlice.ts`'s `projectId`.
 #[tauri::command]
-pub async fn set_project_root(app: AppHandle, path: String) -> Result<String, String> {
-    off_main(&app, move |app, state| {
-        set_project_root_blocking(app, state, path)
-    })
-    .await
+pub async fn set_project_root(ctx: State<'_, AppContext>, path: String) -> Result<String, String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || set_project_root_blocking(&ctx, path)).await
 }
 
-fn set_project_root_blocking(
-    app: &AppHandle,
-    state: &AppState,
-    path: String,
-) -> Result<String, String> {
+fn set_project_root_blocking(ctx: &AppContext, path: String) -> Result<String, String> {
+    let state = &ctx.state;
     let p = PathBuf::from(&path);
     if !p.is_dir() {
         return Err("not a directory".into());
@@ -327,9 +329,7 @@ fn set_project_root_blocking(
         .acp_catalog_refresh_started
         .swap(true, std::sync::atomic::Ordering::SeqCst)
     {
-        tauri::async_runtime::spawn(crate::acp::refresh_acp_catalog_in_background(
-            app.ctx().clone(),
-        ));
+        ctx.spawn(crate::acp::refresh_acp_catalog_in_background(ctx.clone()));
     }
     Ok(project_id)
 }
@@ -361,28 +361,30 @@ fn set_project_root_blocking(
 /// directory a projectless thread runs in): a recursive watch of a whole home
 /// folder would take one inotify watch per directory in it. There the old
 /// watcher is just dropped, and the file tree refreshes when reopened.
-fn watch_checkout(app: AppHandle, state: &AppState, cwd: &Path) {
+fn watch_checkout(ctx: &AppContext, cwd: &Path) {
     if cwd == threads_root() {
+        let state = &ctx.state;
         *state.fs_watch_target.lock().unwrap() = None;
         *state.fs_watcher.lock().unwrap() = None;
         return;
     }
-    start_fs_watcher(app, state, cwd);
+    start_fs_watcher(ctx, cwd);
 }
 
-fn start_fs_watcher(app: AppHandle, state: &AppState, root: &Path) {
+fn start_fs_watcher(ctx: &AppContext, root: &Path) {
     {
-        let mut target = state.fs_watch_target.lock().unwrap();
+        let mut target = ctx.state.fs_watch_target.lock().unwrap();
         if target.as_deref() == Some(root) {
             return;
         }
         *target = Some(root.to_path_buf());
     }
     let root = root.to_path_buf();
+    let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let state = app.state::<AppState>();
+        let state = &ctx.state;
         let exclude = state.preferences.lock().unwrap().watcher_exclude.clone();
-        match build_fs_watcher(app.clone(), &root, &exclude) {
+        match build_fs_watcher(ctx.clone(), &root, &exclude) {
             Ok(watcher) => {
                 // Only install it if no newer switch has retargeted the
                 // watcher while this one was being built.
@@ -404,10 +406,10 @@ fn start_fs_watcher(app: AppHandle, state: &AppState, root: &Path) {
 
 /// Builds the file-tree watcher afresh for the checkout it's watching, if
 /// any — after Settings > Files' exclude patterns change.
-pub fn restart_fs_watcher(app: AppHandle, state: &AppState) {
-    let target = state.fs_watch_target.lock().unwrap().take();
+pub fn restart_fs_watcher(ctx: &AppContext) {
+    let target = ctx.state.fs_watch_target.lock().unwrap().take();
     if let Some(root) = target {
-        start_fs_watcher(app, state, &root);
+        start_fs_watcher(ctx, &root);
     }
 }
 
@@ -434,14 +436,14 @@ pub fn restart_fs_watcher(app: AppHandle, state: &AppState) {
 /// included, as it can't see `WatchFilter`'s excludes — only to stitch
 /// renames back together. We only need the parent folder of each path, which
 /// both halves of a rename give us anyway.
-fn build_fs_watcher(app: AppHandle, root: &Path, exclude: &[String]) -> Result<FsWatcher, String> {
+fn build_fs_watcher(ctx: AppContext, root: &Path, exclude: &[String]) -> Result<FsWatcher, String> {
     let root_string = root.display().to_string();
     checkout_watcher(root, exclude, move |batch| {
         if batch.git_changed {
-            let _ = app.emit("git://status_changed", &root_string);
+            let _ = ctx.emit("git://status_changed", &root_string);
         }
         if !batch.changed_dirs.is_empty() {
-            let _ = app.emit("fs://changed", batch.changed_dirs);
+            let _ = ctx.emit("fs://changed", batch.changed_dirs);
         }
     })
 }
@@ -727,13 +729,13 @@ pub fn search_files_blocking(
 
 #[tauri::command]
 pub async fn read_file_text(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: Option<String>,
     path: String,
 ) -> Result<String, String> {
-    off_main(&app, move |_, state| {
-        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
-        let resolved = resolve_within_root(&root, &path)?;
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        let resolved = resolve_in_thread(&ctx.state, thread_id.as_deref(), &path)?;
         let bytes = std::fs::read(resolved).map_err(|e| e.to_string())?;
         text_or_binary(bytes)
     })
@@ -821,18 +823,17 @@ pub fn open_path_externally(app: AppHandle, path: String) -> Result<(), String> 
 /// than a JSON number array.
 #[tauri::command]
 pub async fn read_file_bytes(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: Option<String>,
     path: String,
 ) -> Result<tauri::ipc::Response, String> {
-    off_main(&app, move |_, state| {
-        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
-        let resolved = resolve_within_root(&root, &path)?;
-        std::fs::read(resolved)
-            .map(tauri::ipc::Response::new)
-            .map_err(|e| e.to_string())
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        let resolved = resolve_in_thread(&ctx.state, thread_id.as_deref(), &path)?;
+        std::fs::read(resolved).map_err(|e| e.to_string())
     })
     .await
+    .map(tauri::ipc::Response::new)
 }
 
 /// Opens a checkout file in the OS's default app for its type — the side
@@ -840,15 +841,14 @@ pub async fn read_file_bytes(
 #[tauri::command]
 pub async fn open_file_externally(
     app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: Option<String>,
     path: String,
 ) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let resolved = off_main(&app, move |_, state| {
-        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
-        resolve_within_root(&root, &path)
-    })
-    .await?;
+    let ctx = ctx.inner().clone();
+    let resolved =
+        blocking(move || resolve_in_thread(&ctx.state, thread_id.as_deref(), &path)).await?;
     app.opener()
         .open_path(resolved.to_string_lossy(), None::<&str>)
         .map_err(|e| e.to_string())
@@ -856,14 +856,14 @@ pub async fn open_file_externally(
 
 #[tauri::command]
 pub async fn write_file_text(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: Option<String>,
     path: String,
     contents: String,
 ) -> Result<(), String> {
-    off_main(&app, move |_, state| {
-        let root = get_thread_or_view_root(state, thread_id.as_deref())?;
-        let resolved = resolve_within_root(&root, &path)?;
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        let resolved = resolve_in_thread(&ctx.state, thread_id.as_deref(), &path)?;
         std::fs::write(resolved, contents).map_err(|e| e.to_string())
     })
     .await
@@ -905,7 +905,7 @@ pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("failed to run `{program}`: {e}"))?;
 
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let deadline = Instant::now() + Duration::from_secs(3);
         loop {
             match child.try_wait() {
@@ -946,10 +946,13 @@ pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
 /// `context::starting_context`. `None` for a projectless new thread.
 #[tauri::command]
 pub async fn get_starting_context(
+    ctx: State<'_, AppContext>,
     checkout_path: Option<String>,
 ) -> Result<crate::context::StartingContext, String> {
+    let ctx = ctx.inner().clone();
     blocking(move || {
         Ok(crate::context::starting_context(
+            &ctx.paths,
             checkout_path.as_deref().map(Path::new),
         ))
     })

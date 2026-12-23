@@ -17,7 +17,6 @@
 //! with the app (`stop_all`).
 
 use crate::app_context::AppContext;
-use crate::legacy_app::LegacyApp;
 use crate::pty::{self, PtyCommand};
 use crate::run::{Run, RunHandle};
 use crate::state::AppState;
@@ -27,7 +26,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -231,8 +230,8 @@ struct ChangedEvent<'a> {
     terminal_id: &'a str,
 }
 
-fn emit_changed(app: &AppHandle, term: &BgTerminal) {
-    let _ = app.emit(
+fn emit_changed(ctx: &AppContext, term: &BgTerminal) {
+    let _ = ctx.emit(
         "bg-terminal://changed",
         ChangedEvent {
             owner_id: &term.owner_id,
@@ -290,7 +289,6 @@ fn shell_quote(word: &str) -> String {
 
 /// Starts a background terminal and registers it.
 pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     let id = state.bg_terminals.new_id();
     let owner_id = state
@@ -322,16 +320,15 @@ pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
     });
 
     let data_run = run.clone();
-    let exit_app = app.clone();
+    let exit_ctx = ctx.clone();
     let exit_term = term.clone();
     let pty_id = pty::spawn_agent_pty(
-        app,
-        state,
+        ctx,
         &spec.cwd,
         &spec.command,
         &spec.env,
         Box::new(move |chunk: &[u8]| data_run.lock().unwrap().output.append(chunk)),
-        Box::new(move |code| on_process_end(&exit_app, &exit_term, code)),
+        Box::new(move |code| on_process_end(&exit_ctx, &exit_term, code)),
     )?;
     let ended_already = {
         let mut run = run.lock().unwrap();
@@ -350,15 +347,15 @@ pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         .lock()
         .unwrap()
         .insert(id, term.clone());
-    crate::run::spawn_output_flusher(app.clone(), run);
+    crate::run::spawn_output_flusher(ctx.clone(), run);
     prune(&state.bg_terminals, &term.owner_id);
-    emit_changed(app, &term);
+    emit_changed(ctx, &term);
     Ok(term)
 }
 
 /// The process ended (on its own, or after `stop`): records how, wakes
 /// `wait_exit`ers and drops the pty.
-fn on_process_end(app: &AppHandle, term: &BgTerminal, code: Option<u32>) {
+fn on_process_end(ctx: &AppContext, term: &BgTerminal, code: Option<u32>) {
     let pty_id = {
         let mut run = term.run.lock().unwrap();
         if !run.finish(code, now()) {
@@ -368,42 +365,40 @@ fn on_process_end(app: &AppHandle, term: &BgTerminal, code: Option<u32>) {
     };
     term.exited.send_replace(true);
     if !pty_id.is_empty() {
-        let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
+        pty::kill(&ctx.state, &pty_id);
     }
-    emit_changed(app, term);
+    emit_changed(ctx, term);
 }
 
 /// Kills a running terminal's process; it stays listed, `stopped`. Returns
 /// false if it wasn't running.
 pub fn stop(ctx: &AppContext, term: &Arc<BgTerminal>) -> bool {
-    let app = ctx.legacy_app();
-    let state = &ctx.state;
-    let Some(pty_id) = mark_stopped(state, term, false) else {
+    let Some(pty_id) = mark_stopped(&ctx.state, term, false) else {
         return false;
     };
-    finish_stop(app, term, pty_id);
+    finish_stop(ctx, term, pty_id);
     true
 }
 
 /// `stop`, asked for by the user: the agent is told it was them.
-fn stop_by_user(app: &AppHandle, term: &Arc<BgTerminal>) {
-    if let Some(pty_id) = mark_stopped(&app.state::<AppState>(), term, true) {
-        finish_stop(app, term, pty_id);
+fn stop_by_user(ctx: &AppContext, term: &Arc<BgTerminal>) {
+    if let Some(pty_id) = mark_stopped(&ctx.state, term, true) {
+        finish_stop(ctx, term, pty_id);
     }
 }
 
 /// Ends a just-stopped terminal whose process hasn't gone by `STOP_GRACE`.
-fn finish_stop(app: &AppHandle, term: &Arc<BgTerminal>, pty_id: String) {
-    emit_changed(app, term);
-    let app = app.clone();
+fn finish_stop(ctx: &AppContext, term: &Arc<BgTerminal>, pty_id: String) {
+    emit_changed(ctx, term);
+    let ctx = ctx.clone();
     let term = term.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
         let finished = term.run.lock().unwrap().finish_stopped(None);
         if finished {
             term.exited.send_replace(true);
-            let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
-            emit_changed(&app, &term);
+            pty::kill(&ctx.state, &pty_id);
+            emit_changed(&ctx, &term);
         }
     });
 }
@@ -610,9 +605,9 @@ pub fn list_bg_terminals(state: State<AppState>, owner_id: String) -> Vec<BgTerm
 }
 
 #[tauri::command]
-pub fn stop_bg_terminal(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
-    let term = state.bg_terminals.get(&id).ok_or("no such terminal")?;
-    stop_by_user(&app, &term);
+pub fn stop_bg_terminal(ctx: State<'_, AppContext>, id: String) -> Result<(), String> {
+    let term = ctx.state.bg_terminals.get(&id).ok_or("no such terminal")?;
+    stop_by_user(&ctx, &term);
     Ok(())
 }
 

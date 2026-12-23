@@ -19,10 +19,10 @@ mod fs_ops;
 mod git;
 mod git_diff;
 mod git_status;
-mod legacy_app;
 pub mod mcp_bridge;
 mod mentions;
 mod notifications;
+mod os_notifications;
 mod paths;
 mod platform;
 mod preferences;
@@ -104,9 +104,9 @@ pub fn run() {
     // correct it. Filling the state in before Tauri gets it makes
     // "empty because nothing's loaded it yet" impossible by
     // construction, no ordering-with-`.setup()` assumption needed.
-    *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk();
+    *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk(&paths);
     *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
-    *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk();
+    *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -149,12 +149,12 @@ pub fn run() {
             // asset protocol (thumbnails, the image viewer); only their own
             // directory is in its scope (`tauri.conf.json` allows nothing).
             app.asset_protocol_scope()
-                .allow_directory(attachments::root(), true)?;
+                .allow_directory(attachments::root(&ctx.paths), true)?;
             // Staged attachments no message references (removed before
             // sending, or their thread deleted).
             let sweep_ctx = ctx.clone();
             ctx.spawn_blocking(move || {
-                attachments::sweep(sweep_ctx.db());
+                attachments::sweep(&sweep_ctx);
             });
             // Every project's icon, looked for again once per start, in the
             // background so startup doesn't wait on the folders.
@@ -306,11 +306,11 @@ pub fn run() {
     // Its sink needs the app's handle, so only now. Still before any window
     // exists (`run` creates them, then calls `.setup()`), so no command can
     // look for it too early.
-    legacy_app::install(app.handle());
     app.manage(AppContext::new(
         state,
         paths,
         Arc::new(shell::TauriSink(app.handle().clone())),
+        Arc::new(os_notifications::OsNotifier(app.handle().clone())),
         tauri::async_runtime::handle().inner().clone(),
     ));
     app.run(|app_handle, event| {
@@ -319,7 +319,10 @@ pub fn run() {
             ..
         } = event
         {
-            notifications::set_focused(app_handle, focused);
+            notifications::set_focused(&app_handle.state::<AppState>(), focused);
+            if focused {
+                os_notifications::clear_attention(app_handle);
+            }
             return;
         }
         // Kill every still-running Action's process when AI Leash
@@ -331,8 +334,8 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             // Terminal tabs' shells end with the app (their output was
             // saved by the tabs as the window closed); stamp when.
-            terminals::finish_all(app_handle);
             let state = app_handle.state::<AppState>();
+            terminals::finish_all(&state);
             let pty_ids: Vec<String> = state
                 .runs
                 .all()
@@ -343,7 +346,7 @@ pub fn run() {
                 })
                 .collect();
             for id in pty_ids {
-                let _ = pty::terminal_kill(state.clone(), id);
+                pty::kill(&state, &id);
             }
             // Agents' background terminals too (`bg_terminals.rs`).
             bg_terminals::stop_all(&state);

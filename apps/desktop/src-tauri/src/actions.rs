@@ -7,16 +7,14 @@
 
 use crate::app_context::AppContext;
 use crate::db;
-use crate::legacy_app::LegacyApp;
 use crate::pty;
 use crate::run::{Run, RunHandle, RunSnapshot};
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 use uuid::Uuid;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -69,8 +67,8 @@ struct RunStatusEvent {
     ended_at: Option<i64>,
 }
 
-fn emit_run_status(app: &AppHandle, key: &(String, String), run: &Run) {
-    let _ = app.emit(
+fn emit_run_status(ctx: &AppContext, key: &(String, String), run: &Run) {
+    let _ = ctx.emit(
         "run://status",
         RunStatusEvent {
             checkout_path: key.0.clone(),
@@ -87,8 +85,8 @@ fn emit_run_status(app: &AppHandle, key: &(String, String), run: &Run) {
 
 /// `action://defs-changed {checkoutPath}` — an Action was created, edited or
 /// deleted in that checkout; the frontend refetches its list.
-fn emit_defs_changed(app: &AppHandle, root: &Path) {
-    let _ = app.emit(
+fn emit_defs_changed(ctx: &AppContext, root: &Path) {
+    let _ = ctx.emit(
         "action://defs-changed",
         serde_json::json!({ "checkoutPath": root.display().to_string() }),
     );
@@ -143,7 +141,6 @@ fn run_key(root: &Path, action_id: &str) -> (String, String) {
 /// `stop_action` + `run_action` restarts it. A finished run is replaced by
 /// the new one.
 pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, String> {
-    let app = ctx.legacy_app();
     let defs = load_actions(root);
     let def = find_def(&defs, key)?.clone();
 
@@ -165,25 +162,24 @@ pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, St
     let run: RunHandle = Arc::new(StdMutex::new(run));
     let on_data_run = run.clone();
     let on_exit_run = run.clone();
-    let on_exit_app = app.clone();
+    let on_exit_ctx = ctx.clone();
     let on_exit_key = key.clone();
     let pty_id = pty::spawn_command_pty(
-        app,
-        state,
+        ctx,
         Some(root.display().to_string()),
         &def.command,
         Box::new(move |chunk: &[u8]| on_data_run.lock().unwrap().output.append(chunk)),
         Box::new(move |code| {
             let mut run = on_exit_run.lock().unwrap();
             if run.finish(code, now()) {
-                emit_run_status(&on_exit_app, &on_exit_key, &run);
+                emit_run_status(&on_exit_ctx, &on_exit_key, &run);
             } else if run.finish_stopped(code) {
-                emit_run_status(&on_exit_app, &on_exit_key, &run);
+                emit_run_status(&on_exit_ctx, &on_exit_key, &run);
                 // `stop_action` left the handle in place so `code` could be
                 // read — done with it now.
                 let pty_id = run.pty_id.clone();
                 drop(run);
-                let _ = pty::terminal_kill(on_exit_app.state::<AppState>(), pty_id);
+                pty::kill(&on_exit_ctx.state, &pty_id);
             }
         }),
     )?;
@@ -192,8 +188,8 @@ pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, St
     // Here rather than in `run_action_cmd` so runs started by an agent
     // (native tool or MCP bridge) count as "last ran" too.
     db::set_last_run_action(&state.db, &key.0, &key.1);
-    emit_run_status(app, &key, &run.lock().unwrap());
-    crate::run::spawn_output_flusher(app.clone(), run.clone());
+    emit_run_status(ctx, &key, &run.lock().unwrap());
+    crate::run::spawn_output_flusher(ctx.clone(), run.clone());
     state.runs.insert(key, run);
 
     Ok(format!("Started action `{}` (run {run_id}).", def.name))
@@ -209,7 +205,6 @@ const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 /// the pty open), the handle is dropped after `STOP_GRACE` and the line
 /// gets an unknown code instead.
 pub fn stop_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, String> {
-    let app = ctx.legacy_app();
     let defs = load_actions(root);
     let def = find_def(&defs, key)?;
 
@@ -224,18 +219,18 @@ pub fn stop_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, S
             return Ok(format!("Action `{}` is not running.", def.name));
         }
         run.mark_stopped(now());
-        emit_run_status(app, &key, &run);
+        emit_run_status(ctx, &key, &run);
         run.pty_id.clone()
     };
     pty::kill_child(state, &pty_id);
-    let app = app.clone();
+    let ctx = ctx.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
         let mut run = run.lock().unwrap();
         if run.finish_stopped(None) {
-            emit_run_status(&app, &key, &run);
+            emit_run_status(&ctx, &key, &run);
             drop(run);
-            pty::kill(&app.state::<AppState>(), &pty_id);
+            pty::kill(&ctx.state, &pty_id);
         }
     });
     Ok(format!("Stopped action `{}`.", def.name))
@@ -356,7 +351,7 @@ pub fn list_actions(
 }
 
 fn new_action(
-    app: &AppHandle,
+    ctx: &AppContext,
     root: &Path,
     name: String,
     command: String,
@@ -369,19 +364,19 @@ fn new_action(
     };
     defs.push(def.clone());
     save_actions(root, &defs)?;
-    emit_defs_changed(app, root);
+    emit_defs_changed(ctx, root);
     Ok(def)
 }
 
 #[tauri::command]
 pub fn create_action(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     checkout_path: String,
     name: String,
     command: String,
 ) -> Result<ActionDef, String> {
     let root = PathBuf::from(checkout_path);
-    new_action(&app, &root, name, command)
+    new_action(&ctx, &root, name, command)
 }
 
 /// Agent-facing counterpart to `create_action`, gated behind the same
@@ -394,8 +389,7 @@ pub fn create_action_tool(
     name: &str,
     command: &str,
 ) -> Result<String, String> {
-    let app = ctx.legacy_app();
-    let def = new_action(app, root, name.to_string(), command.to_string())?;
+    let def = new_action(ctx, root, name.to_string(), command.to_string())?;
     Ok(format!(
         "Created action `{}` ({}). Run it with run_action.",
         def.name, def.command
@@ -404,7 +398,7 @@ pub fn create_action_tool(
 
 #[tauri::command]
 pub fn update_action(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     checkout_path: String,
     id: String,
     name: String,
@@ -419,42 +413,45 @@ pub fn update_action(
     def.name = name;
     def.command = command;
     save_actions(&root, &defs)?;
-    emit_defs_changed(&app, &root);
+    emit_defs_changed(&ctx, &root);
     Ok(())
 }
 
 #[tauri::command]
 pub fn delete_action(
-    app: AppHandle,
-    state: State<AppState>,
+    ctx: State<'_, AppContext>,
     checkout_path: String,
     id: String,
 ) -> Result<(), String> {
     let root = PathBuf::from(checkout_path);
-    let _ = stop_action(app.ctx(), &root, &id);
+    let _ = stop_action(&ctx, &root, &id);
     let mut defs = load_actions(&root);
     defs.retain(|a| a.id != id);
     save_actions(&root, &defs)?;
-    db::clear_last_run_action(&state.db, &root.display().to_string(), &id);
-    state.runs.remove(&run_key(&root, &id));
-    emit_defs_changed(&app, &root);
+    db::clear_last_run_action(ctx.db(), &root.display().to_string(), &id);
+    ctx.state.runs.remove(&run_key(&root, &id));
+    emit_defs_changed(&ctx, &root);
     Ok(())
 }
 
 #[tauri::command]
-pub fn run_action_cmd(app: AppHandle, checkout_path: String, id: String) -> Result<String, String> {
-    let root = PathBuf::from(checkout_path);
-    run_action(app.ctx(), &root, &id)
-}
-
-#[tauri::command]
-pub fn stop_action_cmd(
-    app: AppHandle,
+pub fn run_action_cmd(
+    ctx: State<'_, AppContext>,
     checkout_path: String,
     id: String,
 ) -> Result<String, String> {
     let root = PathBuf::from(checkout_path);
-    stop_action(app.ctx(), &root, &id)
+    run_action(&ctx, &root, &id)
+}
+
+#[tauri::command]
+pub fn stop_action_cmd(
+    ctx: State<'_, AppContext>,
+    checkout_path: String,
+    id: String,
+) -> Result<String, String> {
+    let root = PathBuf::from(checkout_path);
+    stop_action(&ctx, &root, &id)
 }
 
 /// Everything a run still holds, as a `run://output`-shaped chunk, and its

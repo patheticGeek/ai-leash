@@ -12,25 +12,19 @@
 //!
 //! Nothing is sent for a thread the user is looking at: the window is focused
 //! and the frontend reported the thread as on screen (`set_visible_threads`).
-//! Clicking a notification focuses the window and asks the frontend to open
-//! the thread (`notification://open`).
 //!
-//! Notifications go through `notify-rust` directly, not
-//! `tauri-plugin-notification`: the plugin drops click actions on desktop,
-//! and `notify-rust` (which the plugin wraps) reports them on all three
-//! platforms.
+//! This decides whether to notify and what to say. Showing it is the host's,
+//! through the context's `Notifier` (`os_notifications.rs` in the app).
 
 use crate::app_context::AppContext;
 use crate::db;
-use crate::legacy_app::LegacyApp;
 use crate::preferences::Preferences;
 use crate::state::AppState;
-use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State, UserAttentionType};
+use tauri::State;
 
 /// What a notification is for. Each has its own toggle in Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -58,6 +52,26 @@ impl Trigger {
     }
 }
 
+/// What to show the user, already worded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notification {
+    /// The thread a click opens.
+    pub thread_id: String,
+    pub title: String,
+    pub body: String,
+    pub sound: bool,
+    /// Also ask for attention on the taskbar or dock, until the app's window
+    /// gets focus.
+    pub attention: bool,
+}
+
+/// Shows notifications: the host's side of this module, next to its
+/// `EventSink`.
+pub trait Notifier: Send + Sync {
+    /// Must not block: it's called from the middle of a turn.
+    fn show(&self, notification: Notification);
+}
+
 /// How a turn ended, for `on_turn_end`.
 #[derive(Debug)]
 pub enum TurnOutcome {
@@ -77,7 +91,7 @@ const TITLE_CHARS: usize = 60;
 
 /// In-memory, in `AppState::notifications`.
 pub struct NotificationState {
-    /// Whether the app's window has focus (`RunEvent::WindowEvent`).
+    /// Whether the app's window has focus (`set_focused`).
     focused: AtomicBool,
     /// Threads the frontend shows right now: the centre tab's thread and
     /// the side panel's, when they're threads.
@@ -121,26 +135,18 @@ pub fn set_visible_threads(state: State<AppState>, ids: Vec<String>) {
     *state.notifications.visible.lock().unwrap() = ids.into_iter().collect();
 }
 
-/// The window gained or lost focus. Gaining it ends any taskbar attention
-/// request.
-pub fn set_focused(app: &AppHandle, focused: bool) {
-    let state = app.state::<AppState>();
+/// The app's window gained or lost focus.
+pub fn set_focused(state: &AppState, focused: bool) {
     state
         .notifications
         .focused
         .store(focused, Ordering::Relaxed);
-    if focused {
-        if let Some(window) = main_window(app) {
-            let _ = window.request_user_attention(None);
-        }
-    }
 }
 
 /// A turn on `thread_id` ended. `continues` is whether another turn
 /// started straight away on it (a queued message, a board message), in
 /// which case only a failure is worth saying.
 pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, continues: bool) {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     let Some(thread) = db::get_thread(&state.db, thread_id) else {
         return;
@@ -174,22 +180,20 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
             (Trigger::Complete, reason.to_string())
         }
     };
-    notify(app, thread_id, trigger, reason);
+    notify(ctx, thread_id, trigger, reason);
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
 /// approval. `title` is the request's own title ("Run shell command", a
 /// tool name), kept to one short line.
 pub fn on_permission(ctx: &AppContext, thread_id: &str, title: &str) {
-    let app = ctx.legacy_app();
     let reason = format!("Needs permission: {}", one_line(title, TITLE_CHARS));
-    notify(app, thread_id, Trigger::Permission, reason);
+    notify(ctx, thread_id, Trigger::Permission, reason);
 }
 
 /// The agent on `thread_id` asked the user a question (an elicitation).
 pub fn on_ask(ctx: &AppContext, thread_id: &str) {
-    let app = ctx.legacy_app();
-    notify(app, thread_id, Trigger::Ask, "Asked a question".to_string());
+    notify(ctx, thread_id, Trigger::Ask, "Asked a question".to_string());
 }
 
 /// The thread the user answers `thread_id` in: a sub-agent's
@@ -204,13 +208,13 @@ fn top_level(state: &AppState, thread_id: &str) -> String {
         .unwrap_or_else(|| thread_id.to_string())
 }
 
-fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
-    let state = app.state::<AppState>();
+fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
+    let state = &ctx.state;
     let prefs = state.preferences.lock().unwrap().clone();
     if !trigger.enabled(&prefs) {
         return;
     }
-    let target = top_level(&state, thread_id);
+    let target = top_level(state, thread_id);
     if state.notifications.on_screen(&target) {
         return;
     }
@@ -220,13 +224,13 @@ fn notify(app: &AppHandle, thread_id: &str, trigger: Trigger, body: String) {
     {
         return;
     }
-    let title = thread_title(&state, &target);
-    if prefs.notify_attention && trigger.blocks() {
-        if let Some(window) = main_window(app) {
-            let _ = window.request_user_attention(Some(UserAttentionType::Informational));
-        }
-    }
-    show(app, target, title, body, prefs.notification_sound);
+    ctx.notifier().show(Notification {
+        title: thread_title(state, &target),
+        thread_id: target,
+        body,
+        sound: prefs.notification_sound,
+        attention: prefs.notify_attention && trigger.blocks(),
+    });
 }
 
 /// "Task 12: Fix the build" for a task thread, else the thread's title, else
@@ -266,88 +270,39 @@ fn one_line(text: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
-    app.webview_windows().into_values().next()
-}
-
-/// Brings the window up and asks the frontend to open `thread_id`.
-fn open_thread(app: &AppHandle, thread_id: &str) {
-    if let Some(window) = main_window(app) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-    let _ = app.emit("notification://open", json!({ "threadId": thread_id }));
-}
-
-/// Shows the notification and waits, on a thread of its own, for a click.
-fn show(app: &AppHandle, thread_id: String, title: String, body: String, sound: bool) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let mut notification = notify_rust::Notification::new();
-        notification.summary(&title).body(&body);
-        configure(&app, &mut notification, sound);
-        let handle = match notification.show() {
-            Ok(handle) => handle,
-            Err(e) => {
-                eprintln!("[notifications] couldn't show a notification: {e}");
-                return;
-            }
-        };
-        handle.wait_for_action(|action| {
-            if action == "default" {
-                open_thread(&app, &thread_id);
-            }
-        });
-    });
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn configure(_app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
-    // XDG servers only report a click on the body as the "default" action
-    // when the notification offers one; most don't draw it as a button.
-    // The bundles install the app icon under the binary's name.
-    n.appname("AI Leash")
-        .icon("ai-leash")
-        .action("default", "Open");
-    if sound {
-        n.sound_name("message-new-instant");
-    } else {
-        n.hint(notify_rust::Hint::SuppressSound(true));
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
-    use std::sync::Once;
-    static APP: Once = Once::new();
-    APP.call_once(|| {
-        // Unbundled dev builds have no bundle of their own to post as.
-        let id = if tauri::is_dev() {
-            "com.apple.Terminal".to_string()
-        } else {
-            app.config().identifier.clone()
-        };
-        let _ = notify_rust::set_application(&id);
-    });
-    if sound {
-        n.sound_name("default");
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn configure(app: &AppHandle, n: &mut notify_rust::Notification, sound: bool) {
-    // The installer registers the app under its identifier; a dev build
-    // isn't registered, so its toasts show as PowerShell's.
-    if !tauri::is_dev() {
-        n.app_id(&app.config().identifier);
-    }
-    n.sound_name(if sound { "Default" } else { "None" });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_context::tests::test_context;
+
+    #[test]
+    fn a_waiting_permission_is_shown_once_and_not_for_a_thread_on_screen() {
+        let t = test_context();
+        on_permission(&t.ctx, "t1", "Run  shell\ncommand");
+        on_permission(&t.ctx, "t1", "Another, straight after");
+        let shown = t.notifications.take();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].thread_id, "t1");
+        assert_eq!(shown[0].body, "Needs permission: Run shell command");
+        assert_eq!(shown[0].attention, Preferences::default().notify_attention);
+
+        let visible = &t.ctx.state.notifications.visible;
+        visible.lock().unwrap().insert("t2".into());
+        on_ask(&t.ctx, "t2");
+        assert!(t.notifications.take().is_empty());
+        set_focused(&t.ctx.state, false);
+        on_ask(&t.ctx, "t2");
+        assert_eq!(t.notifications.take()[0].body, "Asked a question");
+    }
+
+    #[test]
+    fn a_sub_agents_request_notifies_for_its_parent() {
+        let t = test_context();
+        let parents = &t.ctx.state.sub_agent_parents;
+        parents.lock().unwrap().insert("sub".into(), "main".into());
+        on_ask(&t.ctx, "sub");
+        assert_eq!(t.notifications.take()[0].thread_id, "main");
+    }
 
     #[test]
     fn a_burst_on_one_thread_makes_one_notification() {

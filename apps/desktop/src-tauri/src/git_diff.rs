@@ -91,7 +91,7 @@ pub async fn git_diff(
     checkout_path: String,
     source: DiffSource,
 ) -> Result<Option<GitDiff>, String> {
-    tauri::async_runtime::spawn_blocking(move || read_diff(Path::new(&checkout_path), source))
+    tokio::task::spawn_blocking(move || read_diff(Path::new(&checkout_path), source))
         .await
         .map_err(|e| e.to_string())?
 }

@@ -8,9 +8,9 @@
 use std::path::{Path, PathBuf};
 
 /// Where the app keeps its own files. Logic code gets it from its
-/// `AppContext`, so a test runs on a folder of its own. The free functions
-/// below are the same paths under `AppPaths::platform()`, for code that
-/// has no context.
+/// `AppContext`, so a test runs on a folder of its own. Only what runs
+/// without a context uses `platform()` itself: startup, the panic hook and
+/// the `--mcp-bridge` subprocess.
 #[derive(Clone, Debug)]
 pub struct AppPaths {
     config_dir: PathBuf,
@@ -48,11 +48,21 @@ impl AppPaths {
         self.config_dir()
             .join(format!("{}.{ext}", dev_suffixed(stem)))
     }
-}
 
-/// `AppPaths::config_dir` of the platform's paths.
-pub fn config_dir() -> PathBuf {
-    AppPaths::platform().config_dir()
+    /// A subdirectory of `config_dir()`, named `{name}.dev` in debug builds
+    /// and `{name}` in release.
+    pub fn versioned_dir(&self, name: &str) -> PathBuf {
+        self.config_dir().join(dev_suffixed(name))
+    }
+
+    /// App-owned state for one project, kept outside the project so it's
+    /// never committed: `projects/<key>` under `config_dir()`, dev/release
+    /// split like the global dirs. `project` is the path that identifies the
+    /// project (see `context::project_home`: a repo's main checkout, shared
+    /// by its worktrees).
+    pub fn project_dir(&self, project: &Path) -> PathBuf {
+        self.versioned_dir("projects").join(project_key(project))
+    }
 }
 
 /// Appends `.dev` to `name` in debug builds, leaves it untouched in release —
@@ -65,25 +75,6 @@ fn dev_suffixed(name: &str) -> String {
     } else {
         name.to_string()
     }
-}
-
-/// `AppPaths::versioned_file` of the platform's paths.
-pub fn versioned_file(stem: &str, ext: &str) -> PathBuf {
-    AppPaths::platform().versioned_file(stem, ext)
-}
-
-/// A subdirectory of `config_dir()`, named `{name}.dev` in debug builds and
-/// `{name}` in release.
-pub fn versioned_dir(name: &str) -> PathBuf {
-    config_dir().join(dev_suffixed(name))
-}
-
-/// App-owned state for one project, kept outside the project so it's never
-/// committed: `projects/<key>` under `config_dir()`, dev/release split like
-/// the global dirs. `project` is the path that identifies the project (see
-/// `context::project_home`: a repo's main checkout, shared by its worktrees).
-pub fn project_dir(project: &Path) -> PathBuf {
-    versioned_dir("projects").join(project_key(project))
 }
 
 /// Folder name for a project: its path with every character that isn't

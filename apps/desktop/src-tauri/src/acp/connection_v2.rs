@@ -377,7 +377,12 @@ pub(super) async fn drive(
                     "systemPromptIncludes",
                 );
                 SetupPrompt {
-                    text: crate::context::acp_system_prompt(&cwd, &thread, with_instructions),
+                    text: crate::context::acp_system_prompt(
+                        &ctx.paths,
+                        &cwd,
+                        &thread,
+                        with_instructions,
+                    ),
                     with_instructions,
                 }
             });
