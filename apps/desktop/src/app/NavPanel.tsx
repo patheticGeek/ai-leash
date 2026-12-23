@@ -3,7 +3,7 @@ import type {
   PermissionRequestPayload,
   UpdateInfo,
 } from "@ai-leash/core/types";
-import { navLists, splitNavPanelProjects } from "@ai-leash/core/workspace";
+import { navLists, navProjectSplit } from "@ai-leash/core/workspace";
 import { NavPanel as NavPanelView, type NavProject } from "@ai-leash/ui/nav";
 import type { RowAction } from "@ai-leash/ui/primitives";
 import { listen } from "@tauri-apps/api/event";
@@ -12,7 +12,7 @@ import { Clapperboard } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
 import { usePreference, useSetPreferences } from "../data/preferences";
-import { useProjectLastOpened } from "../data/projects";
+import { useProjectLastOpened, useTellNavProjects } from "../data/projects";
 import { useThreads } from "../data/threads";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { useExportDemoScenario } from "../features/debug/useExportDemoScenario";
@@ -128,6 +128,10 @@ export default function NavPanel() {
 
   // The lists the nav panel shows, worked out once per change to what they're
   // made of rather than on every render (a hover, a menu opening).
+  const lists = useMemo(
+    () => navLists(allThreads, recentProjects, taskThreads, basename),
+    [allThreads, taskThreads, recentProjects],
+  );
   const {
     doneThreads,
     projects,
@@ -135,18 +139,11 @@ export default function NavPanel() {
     flatThreads,
     looseThreads,
     boardThreads,
-    latestByProject,
-  } = useMemo(
-    () => navLists(allThreads, recentProjects, taskThreads, basename),
-    [allThreads, taskThreads, recentProjects],
-  );
-  // A project's last use: when it was last opened, or for one the database
-  // has no row for, its latest thread.
-  const recency = (root: string) =>
-    lastOpened.get(root) ?? latestByProject.get(root) ?? 0;
+  } = lists;
+  useTellNavProjects(projects);
   // All but the five most recently opened projects sit behind "More
   // projects".
-  const split = splitNavPanelProjects(projects, recency, projectRoot);
+  const split = navProjectSplit(lists, lastOpened, projectRoot);
   const navProject = (p: RecentProject): NavProject => ({
     path: p.path,
     name: p.name,

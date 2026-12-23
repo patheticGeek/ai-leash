@@ -4,11 +4,16 @@ import type {
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
-import { readPrompts, readRemoteState, readThread } from "./read.ts";
+import {
+  readProject,
+  readPrompts,
+  readRemoteState,
+  readThread,
+} from "./read.ts";
 
 /** What the desktop last said, as the phone holds it. */
 export interface RemoteState {
-  /** In the order they were added. */
+  /** In the nav panel's order. */
   projects: RemoteProject[];
   threads: RemoteThread[];
   /** Oldest first. */
@@ -59,7 +64,7 @@ export function applyHostMessage(
         prompts: message.prompts,
       });
     case "projects":
-      return { ...state, projects: message.projects };
+      return { ...state, projects: message.projects.map(readProject) };
     case "thread": {
       const thread = readThread(message.thread);
       const isKnown = state.threads.some((t) => t.id === thread.id);

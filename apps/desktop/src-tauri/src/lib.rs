@@ -270,6 +270,7 @@ pub fn run() {
             commands::app::set_visible_threads,
             commands::remote::get_remote_status,
             commands::remote::set_remote_settings,
+            commands::remote::set_nav_projects,
             commands::remote::answer_pair_request,
             commands::remote::revoke_phone,
         ])

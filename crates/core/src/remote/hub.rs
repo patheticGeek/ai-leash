@@ -22,6 +22,7 @@ use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
 };
+use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -71,6 +72,8 @@ pub struct Hub {
     /// Until `run` takes it.
     queue: Mutex<Option<mpsc::UnboundedReceiver<Change>>>,
     live: Mutex<Live>,
+    /// What the window last said it lists. None until then.
+    nav_projects: Mutex<Option<Vec<NavProject>>>,
     /// The list as the phones know it, for telling only what changed.
     sent: Mutex<Sent>,
 }
@@ -101,6 +104,7 @@ impl Default for Hub {
             changes,
             queue: Mutex::new(Some(queue)),
             live: Mutex::default(),
+            nav_projects: Mutex::default(),
             sent: Mutex::default(),
         }
     }
@@ -136,7 +140,7 @@ impl Hub {
         }
     }
 
-    /// The threads the phone lists: the nav panel's that aren't done, plus
+    /// The projects the nav panel lists, and the threads the phone does: the nav panel's that aren't done, plus
     /// any other that runs, waits on the user or is `also` (a side thread, a
     /// done one).
     fn list(
@@ -153,8 +157,13 @@ impl Hub {
         wanted.extend(also.map(str::to_string));
 
         let all = db::list_all_threads(&state.db);
-        let used = all.iter().filter_map(|t| t.project_id.as_deref()).collect();
-        let projects = projects(db::list_projects(&state.db), &used);
+        let known = db::list_projects(&state.db);
+        let listed = self.nav_projects.lock().unwrap().clone();
+        let listed = listed.unwrap_or_else(|| {
+            let used = all.iter().filter_map(|t| t.project_id.as_deref()).collect();
+            likely_nav_projects(&known, &used)
+        });
+        let projects = remote_projects(&listed, &known);
         let mut rows: Vec<ThreadSummary> = all
             .into_iter()
             .filter(|t| wanted.contains(&t.id) || (!t.done && !is_unused_board(t)))
@@ -178,7 +187,10 @@ impl Hub {
             .map(|row| {
                 let is_running = generating.contains(&row.id);
                 let under = under.remove(&row.id).unwrap_or_default();
-                let mut thread = remote_thread(row, is_running, under, &live);
+                let mut listed = listed.iter();
+                let name = listed.find(|p| p.path == row.project_root);
+                let name = name.map(|p| p.name.clone());
+                let mut thread = remote_thread(row, name, is_running, under, &live);
                 if !sends_prompts {
                     thread.waiting_for = live.waiting_for(&thread.id);
                 }
@@ -412,31 +424,69 @@ fn is_unused_board(thread: &ThreadSummary) -> bool {
     thread.role.as_deref() == Some("project") && thread.last_reply_at.is_none()
 }
 
-/// The projects the nav panel lists, of those with threads (`used`), in the order they were added. One the
-/// user removed has no threads left, which is all that tells it from one that
-/// was only just added.
-fn projects(mut known: Vec<ProjectSummary>, used: &HashSet<&str>) -> Vec<RemoteProject> {
-    known.retain(|p| used.contains(p.id.as_str()));
+/// A project as the window's nav panel lists it. Only the window knows which
+/// it lists, in what order and by what name (`navLists` in `@ai-leash/core`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct NavProject {
+    /// Its root.
+    pub path: String,
+    pub name: String,
+}
+
+/// The nav panel's projects, in its order.
+pub fn set_nav_projects(state: &AppState, projects: Vec<NavProject>) {
+    let hub = &state.remote.hub;
+    *hub.nav_projects.lock().unwrap() = Some(projects);
+    let _ = hub.changes.send(Change::Threads);
+}
+
+/// What the nav panel most likely lists, until the window has said: the
+/// projects with threads (`used`), in the order they were added.
+fn likely_nav_projects(known: &[ProjectSummary], used: &HashSet<&str>) -> Vec<NavProject> {
+    let mut known: Vec<_> = known
+        .iter()
+        .filter(|p| used.contains(p.id.as_str()))
+        .collect();
     known.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
     known
         .into_iter()
-        .map(|p| RemoteProject {
-            last_opened_at: p.last_opened_at.unwrap_or(p.updated_at),
-            id: p.id,
-            name: p.name,
+        .map(|p| NavProject {
+            path: p.root_path.clone(),
+            name: p.name.clone(),
+        })
+        .collect()
+}
+
+fn remote_projects(listed: &[NavProject], known: &[ProjectSummary]) -> Vec<RemoteProject> {
+    let known: HashMap<&str, &ProjectSummary> =
+        known.iter().map(|p| (p.root_path.as_str(), p)).collect();
+    listed
+        .iter()
+        .map(|NavProject { path, name }| {
+            let row = known.get(path.as_str());
+            RemoteProject {
+                // One the database doesn't know has no threads to tie to it.
+                id: row.map_or(path, |p| &p.id).clone(),
+                name: name.clone(),
+                last_opened_at: row.map_or(0, |p| p.last_opened_at.unwrap_or(p.updated_at)),
+            }
         })
         .collect()
 }
 
 fn remote_thread(
     row: ThreadSummary,
+    // The nav panel's, if it lists its project.
+    project_name: Option<String>,
     is_running: bool,
     under: RunningUnder,
     live: &Live,
 ) -> RemoteThread {
-    let project_name = std::path::Path::new(&row.project_root)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned());
+    let project_name = project_name.or_else(|| {
+        std::path::Path::new(&row.project_root)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+    });
     let is_board = row.role.as_deref() == Some("project");
     // As the desktop's notifications name it.
     let title = if is_board {
@@ -765,23 +815,73 @@ mod tests {
     }
 
     #[test]
-    fn projects_stay_in_the_order_they_were_added() {
-        let project = |id: &str, created_at, last_opened_at| ProjectSummary {
+    fn projects_are_in_the_order_they_were_added_until_the_window_says() {
+        let project = |id: &str, created_at| ProjectSummary {
             id: id.into(),
             root_path: format!("/code/{id}"),
             name: id.into(),
             created_at,
             updated_at: 7,
-            last_opened_at,
+            last_opened_at: None,
             icon_path: None,
         };
-        let known = vec![project("b", 2, Some(9)), project("a", 1, None)];
-        let listed = projects(known, &HashSet::from(["a", "b"]));
-        let listed: Vec<_> = listed
-            .iter()
-            .map(|p| (p.id.as_str(), p.last_opened_at))
-            .collect();
-        assert_eq!(listed, [("a", 7), ("b", 9)]);
+        let known = [project("b", 2), project("a", 1), project("unused", 0)];
+        let listed = likely_nav_projects(&known, &HashSet::from(["a", "b"]));
+        let names: Vec<_> = listed.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["a", "b"]);
+    }
+
+    /// The nav panel's own list: its names, never a path, and its order,
+    /// whatever the database has.
+    #[test]
+    fn a_phone_lists_projects_as_the_nav_panel_does() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let message = crate::thread::ChatMessage {
+            role: "user".into(),
+            content: "Fix the build".into(),
+            tool_calls: None,
+            attachments: vec![],
+        };
+        db::save_message(&state.db, "t1", "/code/studio", &message);
+        db::save_message(&state.db, "t2", "/code/blog", &message);
+        let nav = |path: &str, name: &str| NavProject {
+            path: path.into(),
+            name: name.into(),
+        };
+        let mut phone = hub.subscribe();
+        hub.snapshot(&state);
+        drain(&mut phone);
+
+        set_nav_projects(
+            &state,
+            vec![
+                // Added, but nothing in it yet.
+                nav("/code/shop", "shop"),
+                nav("/code/blog", "My blog"),
+                nav("/code/studio", "studio"),
+            ],
+        );
+        let mut queue = hub.queue.lock().unwrap().take().unwrap();
+        hub.apply(&state, queue.try_recv().unwrap());
+        let heard = drain(&mut phone);
+        let [HostMessage::Projects { projects }, HostMessage::Thread { thread }] = &heard[..]
+        else {
+            panic!("{heard:?}");
+        };
+        let names: Vec<_> = projects.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["shop", "My blog", "studio"]);
+        assert_eq!(thread.id, "t2");
+        assert_eq!(thread.project_name.as_deref(), Some("My blog"));
+        assert_eq!(thread.project_id.as_ref(), Some(&projects[1].id));
+        assert_eq!(projects[0].last_opened_at, 0);
+        assert!(projects[1].last_opened_at > 0);
+
+        // Its thread went with it.
+        set_nav_projects(&state, vec![nav("/code/studio", "studio")]);
+        hub.apply(&state, queue.try_recv().unwrap());
+        let heard = drain(&mut phone);
+        assert!(matches!(&heard[0], HostMessage::Projects { projects } if projects.len() == 1));
     }
 
     /// Also under a thread whose own turn is over.

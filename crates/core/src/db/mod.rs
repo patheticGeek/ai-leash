@@ -220,13 +220,13 @@ impl Db {
         conn.execute(
             "INSERT OR IGNORE INTO projects
              (id, root_path, name, created_at, updated_at, last_opened_at)
-             SELECT lower(hex(randomblob(16))), project_root,
-                    coalesce(nullif(rtrim(project_root, '/'), ''), project_root),
+             SELECT lower(hex(randomblob(16))), project_root, project_root,
                     min(created_at), max(updated_at), max(updated_at)
              FROM threads WHERE project_root <> '' GROUP BY project_root",
             [],
         )
         .expect("failed to backfill projects");
+        projects::name_after_folder(&conn).expect("failed to name projects");
         conn.execute(
             "UPDATE threads
              SET project_id = (SELECT id FROM projects WHERE projects.root_path = threads.project_root)
@@ -424,6 +424,30 @@ mod tests {
     fn a_fresh_database_has_the_thread_names() {
         let db = Db::open(temp_db_path());
         assert_thread_names(&db);
+    }
+
+    /// Also one that an older build left named by its whole path.
+    #[test]
+    fn a_project_made_for_its_threads_is_named_after_its_folder() {
+        let path = temp_db_path();
+        let db = Db::open(path.clone());
+        db.0.lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO threads (id, project_root, created_at, updated_at)
+                 VALUES ('t1', '/code/blog', 1, 1), ('t2', '/', 1, 1);
+                 INSERT INTO projects (id, root_path, name, created_at, updated_at)
+                 VALUES ('p1', '/code/studio/', '/code/studio', 1, 1),
+                        ('p2', '/code/shop', 'My shop', 1, 1);",
+            )
+            .unwrap();
+        drop(db);
+        let mut names: Vec<_> = list_projects(&Db::open(path))
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["/", "My shop", "blog", "studio"]);
     }
 
     #[test]

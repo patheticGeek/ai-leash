@@ -84,7 +84,7 @@
       },
       {
         "id": "p2",
-        "name": "blog",
+        "name": "My blog",
         "lastOpenedAt": 1700000100
       }
     ]
@@ -110,7 +110,7 @@
       "id": "t4",
       "title": "Fix the build",
       "projectId": "p2",
-      "projectName": "blog",
+      "projectName": "My blog",
       "taskNumber": null,
       "state": "rate_limited",
       "runningSince": null,

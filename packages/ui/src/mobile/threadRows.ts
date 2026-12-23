@@ -9,8 +9,8 @@ import {
   type NavLayout,
   type NavTaskThreads,
   navLists,
+  navProjectSplit,
   runningSummary,
-  splitNavPanelProjects,
   type ThreadActivity,
   threadWork,
 } from "@ai-leash/core/workspace";
@@ -164,11 +164,8 @@ export function threadLists(
     (_, { row }) => row.projectName,
   );
   const lastOpened = new Map(projects.map((p) => [p.id, p.lastOpenedAt]));
-  const split = splitNavPanelProjects(
-    lists.projects,
-    (id) => lastOpened.get(id) ?? lists.latestByProject.get(id) ?? 0,
-    null,
-  );
+  // The computer's open project needs no telling: it was opened last.
+  const split = navProjectSplit(lists, lastOpened, null);
   const projectRow = ({ path, name }: (typeof lists.projects)[number]) => ({
     id: path,
     name,

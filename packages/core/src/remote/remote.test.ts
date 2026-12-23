@@ -112,7 +112,8 @@ describe("other versions", () => {
 
   it("reads everything today's desktop says", () => {
     const { projects, threads, prompts } = played(hostMessages);
-    expect(projects.map((p) => p.name)).toEqual(["studio", "blog"]);
+    // Named by the nav panel, whatever its folder is called.
+    expect(projects.map((p) => p.name)).toEqual(["studio", "My blog"]);
     expect(threads.map((t) => [t.id, t.state])).toEqual([
       ["t1", "running"],
       ["t2", "finished"],
@@ -136,6 +137,17 @@ describe("other versions", () => {
       { id: "t2", projectId: null, state: "failed", updatedAt: 0 },
     ]);
     expect(prompts.map(promptThreadId)).toEqual(["t1"]);
+  });
+
+  it("never shows a path for a project's name", () => {
+    const named = (name: string) =>
+      played([
+        { type: "projects", projects: [{ id: "p", name, lastOpenedAt: 0 }] },
+      ]).projects[0]?.name;
+    expect(named("/home/sam/code/blog")).toBe("blog");
+    expect(named("C:\\code\\blog\\")).toBe("blog");
+    expect(named("/")).toBe("/");
+    expect(named("blog/next")).toBe("blog/next");
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {

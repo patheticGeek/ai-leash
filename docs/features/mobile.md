@@ -90,8 +90,8 @@ It has the sections, order and names of the computer's
   under it: a robot for sub-agents, a terminal for background terminals.
 - **Task threads**: mixed in, at the top, or hidden.
 
-The five projects you opened last are listed, the rest under **More projects**.
-A project shows up with its first thread. What you choose and fold is kept on
+The projects have the nav panel's names and order: the five you opened last are
+listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
 
 ## Distraction killer

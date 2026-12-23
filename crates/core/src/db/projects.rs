@@ -34,6 +34,24 @@ fn project_name(root_path: &str) -> String {
         .to_string()
 }
 
+/// Names the projects `Db::open` made for threads that had none after their
+/// folder, as any other. Older builds left them named by their whole path.
+pub(super) fn name_after_folder(conn: &Connection) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT id, root_path FROM projects WHERE name IN (root_path, rtrim(root_path, '/'))",
+    )?;
+    let named_by_path: Vec<(String, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, root) in named_by_path {
+        conn.execute(
+            "UPDATE projects SET name = ?1 WHERE id = ?2",
+            params![project_name(&root), id],
+        )?;
+    }
+    Ok(())
+}
+
 /// Returns the stable project id for `root_path`, creating the project row
 /// when this is the first time the folder has been opened.
 pub(super) fn ensure_project_connection(conn: &Connection, root_path: &str) -> String {

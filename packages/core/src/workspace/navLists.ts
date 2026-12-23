@@ -145,3 +145,17 @@ export function splitNavPanelProjects<P extends { path: string }>(
     more: ranked.filter((p) => !shown.has(p.path)),
   };
 }
+
+// `navLists`' projects split that way, as the nav panel and the phone's list
+// both show them.
+export function navProjectSplit(
+  { projects, latestByProject }: NavLists<unknown>,
+  // When each was last opened, by path.
+  lastOpened: ReadonlyMap<string, number>,
+  activeRoot: string | null,
+): NavPanelProjectSplit<NavListProject> {
+  // For one the database has no row for, its latest thread.
+  const recency = (path: string) =>
+    lastOpened.get(path) ?? latestByProject.get(path) ?? 0;
+  return splitNavPanelProjects(projects, recency, activeRoot);
+}

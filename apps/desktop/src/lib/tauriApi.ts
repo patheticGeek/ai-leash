@@ -531,6 +531,9 @@ export const api = {
         SendToPhones
     >,
   ) => invoke<RemoteStatus>("set_remote_settings", { patch }),
+  // The nav panel's projects as it lists them, for the phones' list.
+  setNavProjects: (projects: readonly { path: string; name: string }[]) =>
+    invoke<void>("set_nav_projects", { projects }),
   answerPairRequest: (id: string, isAllowed: boolean) =>
     invoke<void>("answer_pair_request", { id, isAllowed }),
   revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),

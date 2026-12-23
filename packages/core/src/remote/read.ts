@@ -2,7 +2,7 @@
 // something out, or newer, and say something this app doesn't know. Fields
 // this app doesn't know stay where they are; nothing reads them.
 
-import type { RemotePrompt, RemoteThread } from "./messages.ts";
+import type { RemoteProject, RemotePrompt, RemoteThread } from "./messages.ts";
 import type { RemoteState } from "./state.ts";
 
 const STATES: readonly RemoteThread["state"][] = [
@@ -17,6 +17,14 @@ const KINDS: readonly RemotePrompt["kind"][] = ["permission", "question"];
 
 const readKind = (kind: RemotePrompt["kind"]): RemotePrompt["kind"] =>
   KINDS.includes(kind) ? kind : "unknown";
+
+/** The first desktops named some projects by their whole path. */
+export function readProject(project: RemoteProject): RemoteProject {
+  const { name } = project;
+  if (!/^(\/|[A-Za-z]:\\)/.test(name)) return project;
+  const folder = name.split(/[\\/]/).filter(Boolean).pop();
+  return { ...project, name: folder ?? name };
+}
 
 export function readThread(thread: RemoteThread): RemoteThread {
   const {
@@ -53,7 +61,7 @@ export function readPrompts(prompts: readonly RemotePrompt[]): RemotePrompt[] {
 export function readRemoteState<T extends RemoteState>(state: T): T {
   return {
     ...state,
-    projects: state.projects ?? [],
+    projects: (state.projects ?? []).map(readProject),
     threads: state.threads.map(readThread),
     prompts: readPrompts(state.prompts),
   };

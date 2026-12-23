@@ -70,9 +70,10 @@ export interface RemoteThread {
   runningTerminals?: number;
 }
 
-/** A project with threads. */
+/** A project the desktop's nav panel lists. */
 export interface RemoteProject {
   id: string;
+  /** As the nav panel shows it. */
   name: string;
   /** Epoch seconds. */
   lastOpenedAt: number;
@@ -139,8 +140,8 @@ export type HostMessage =
       threads: RemoteThread[];
       prompts: RemotePrompt[];
     }
-  // Another set of projects, or one was opened: all of them, in the order they
-  // were added.
+  // Another set of projects, or one was opened: all of them, in the nav
+  // panel's order.
   | { type: "projects"; projects: RemoteProject[] }
   // A thread is new or changed.
   | { type: "thread"; thread: RemoteThread }
