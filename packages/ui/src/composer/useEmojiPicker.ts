@@ -5,6 +5,7 @@ import {
   matchEmoji,
 } from "@ai-leash/core/text";
 import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { useCaretSync } from "./useCaretSync";
 
 const NO_EMOJI: Emoji[] = [];
 
@@ -24,19 +25,7 @@ export function useEmojiPicker(
   // Where the caret goes once the picked emoji is in the text.
   const [placeAt, setPlaceAt] = useState<number | null>(null);
 
-  // Clicks, arrow keys and focus move the caret without a change (typing goes
-  // through `syncCaret`). Re-run every render: the textarea comes and goes
-  // with the permission prompt.
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const sync = () => setCaret(el.selectionStart);
-    const events = ["select", "keyup", "click", "focus"] as const;
-    for (const e of events) el.addEventListener(e, sync);
-    return () => {
-      for (const e of events) el.removeEventListener(e, sync);
-    };
-  });
+  useCaretSync(textareaRef, value, setCaret);
 
   useLayoutEffect(() => {
     if (placeAt === null) return;

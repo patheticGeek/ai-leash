@@ -11,7 +11,11 @@ import {
   threadMentionText,
   threadSourceLabel,
 } from "@ai-leash/core/text";
-import type { ComposerMentions, MentionOption } from "@ai-leash/ui/composer";
+import {
+  type ComposerMentions,
+  type MentionOption,
+  useCaretSync,
+} from "@ai-leash/ui/composer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent,
@@ -59,21 +63,8 @@ export function useMentionPicker(
 
   // The caret, kept in state. A keystroke sets it in the same render as the
   // text (`syncCaret`, from the field's change handler), so typing costs one
-  // render. Clicks, arrow keys and focus move it without changing the text;
-  // those listeners set it too, and are a no-op when it hasn't moved. Not
-  // on the native `input` event: that runs before React's own `onChange`,
-  // and re-rendering there with the old text writes it back over the
-  // keystroke, so typing is lost.
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const sync = () => setCaret(el.selectionStart ?? 0);
-    const events = ["select", "keyup", "click", "focus"] as const;
-    for (const e of events) el.addEventListener(e, sync);
-    return () => {
-      for (const e of events) el.removeEventListener(e, sync);
-    };
-  });
+  // render.
+  useCaretSync(textareaRef, input, setCaret);
 
   // Called from the field's change handler, next to setting the text, so
   // both land in one render.
