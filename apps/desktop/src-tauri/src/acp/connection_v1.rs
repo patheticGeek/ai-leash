@@ -49,6 +49,7 @@ pub(super) async fn drive(
         launch_command,
         cwd,
         had_history,
+        ..
     } = conn;
     let (app, thread_id, launch_command, cwd, had_history) = (
         app.clone(),
@@ -280,7 +281,7 @@ pub(super) async fn drive(
             // is dropped and a fresh one started instead.
             let stored_agent_session_id = if !init_response.agent_capabilities.load_session {
                 None
-            } else if !had_history {
+            } else if !had_history || super::process::ran_elsewhere_since(conn) {
                 let state = app.state::<AppState>();
                 db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
                 None
@@ -393,12 +394,23 @@ pub(super) async fn drive(
             // its own message straight after, which this agent is about to
             // receive, not lose.
             let options = ConfigOption::from_v1(&config_options.unwrap_or_default());
+            // A new session after the thread ran on another agent: that
+            // agent writes this one a handoff note before the first prompt
+            // (v1 agents can't take our `seedHistory`).
+            let mut needs_handoff =
+                is_fresh_session && had_history && super::process::ran_elsewhere_since(conn);
             publish_ready(
                 conn,
-                is_fresh_session && had_history,
+                is_fresh_session && had_history && !needs_handoff,
                 &options,
                 None,
                 caps.image,
+            );
+            crate::thread::agent_switch::name_new_model(
+                &app,
+                &thread_id,
+                &launch_command,
+                conn.history_end,
             );
             // Whether the session was new or loaded, its first prompt here
             // carries the thread's context.
@@ -407,6 +419,20 @@ pub(super) async fn drive(
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
                     AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
+                        // The first prompt after a switch to an agent that
+                        // couldn't take the thread as history carries the
+                        // previous agent's handoff note.
+                        let text = if std::mem::take(&mut needs_handoff) {
+                            crate::thread::agent_switch::with_handoff(
+                                &app,
+                                &thread_id,
+                                conn.history_end,
+                                text,
+                            )
+                            .await
+                        } else {
+                            text
+                        };
                         let context = first_prompt_context.take();
                         emit_acp_debug(
                             &app,

@@ -4,6 +4,7 @@ import {
   groupActivity,
   groupEntries,
   hasTurnActivity,
+  modelName,
   type PanelEntry,
   type RenderItem,
   type Row,
@@ -12,7 +13,11 @@ import {
   turnReportPlacement,
   visibleFinalChunks,
 } from "@ai-leash/core/transcript";
-import type { AcpCommandInfo, Preferences } from "@ai-leash/core/types";
+import type {
+  AcpCommandInfo,
+  Preferences,
+  TurnReport,
+} from "@ai-leash/core/types";
 import {
   ChatLayoutScrollButton,
   ChatMessage,
@@ -213,6 +218,13 @@ function noop() {}
 // only ever grows (it does).
 function workStart(item: Exclude<RenderItem, { kind: "single" }>): number {
   return (item.kind === "work" ? item.start : undefined) ?? item.indices[0];
+}
+
+// A turn's figures on its "Worked for" row, when it has no closing reply:
+// the model that replied by name, then the rest.
+function workFigures(report: TurnReport | undefined): string[] {
+  const model = modelName(report?.model);
+  return [...(model ? [model] : []), ...turnFigures(report)];
 }
 
 function itemKey(item: RenderItem): string {
@@ -504,7 +516,7 @@ export default function ThreadTranscript({
             ? turnDurations[item.replyIndex]
             : turnDurations[reports.works.get(item.indices[0])?.opener ?? -1]
         }
-        figures={turnFigures(reports.works.get(item.indices[0])?.report)}
+        figures={workFigures(reports.works.get(item.indices[0])?.report)}
       >
         {groupActivity(entries, item.indices).map(renderActivity)}
       </WorkSummary>

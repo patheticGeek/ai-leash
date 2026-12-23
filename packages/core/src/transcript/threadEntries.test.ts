@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { PlanEvent } from "../types/generated/threadEvents.ts";
 import type { PersistedMessage } from "../types/threads.ts";
 import {
+  agentSwitchLabel,
+  appendAgentSwitch,
   appendChunk,
   appendCompaction,
   appendStatus,
@@ -257,6 +259,67 @@ describe("compactions", () => {
       12,
     );
     expect(entries).toHaveLength(4);
+  });
+});
+
+describe("agent switches", () => {
+  const change = {
+    from: { agent: "Claude Code", model: "Opus" },
+    to: { agent: "GitHub Copilot", model: "Auto" },
+  };
+  const user: Entry = { kind: "text", role: "user", content: "go", time: 1 };
+
+  it("goes before the message just sent, then takes the handoff's progress", () => {
+    let entries = appendAgentSwitch([user], change, 2);
+    expect(entries.map((e) => e.kind)).toEqual(["agent_switch", "text"]);
+    entries = appendAgentSwitch(
+      entries,
+      { ...change, handoff: "generating" },
+      3,
+    );
+    expect(entries).toHaveLength(2);
+    expect(
+      agentSwitchLabel((entries[0] as { change: typeof change }).change),
+    ).toBe("Claude Code · Opus → GitHub Copilot · Auto · Generating handoff…");
+    expect(
+      agentSwitchLabel({ ...change, handoff: "handedOff", note: "# Note" }),
+    ).toBe("Claude Code · Opus → GitHub Copilot · Auto · Handoff note");
+  });
+
+  it("a later switch gets its own divider", () => {
+    let entries = appendAgentSwitch([user], change, 2);
+    entries = [
+      ...entries,
+      { kind: "text", role: "assistant", content: "ok", time: 3 },
+      { ...user, time: 4 },
+    ];
+    entries = appendAgentSwitch(
+      entries,
+      { from: change.to, to: change.from },
+      5,
+    );
+    expect(entries.filter((e) => e.kind === "agent_switch")).toHaveLength(2);
+  });
+
+  it("reloads from its row", () => {
+    const [entry] = messagesToEntries([
+      {
+        id: 1,
+        role: "agent_switch",
+        content: JSON.stringify({ ...change, handoff: "failed" }),
+        toolCalls: null,
+        createdAt: 1,
+        durationSeconds: null,
+        fromThreadId: null,
+        attachments: [],
+        notice: null,
+        turnReport: null,
+      } as unknown as PersistedMessage,
+    ]);
+    expect(entry?.kind).toBe("agent_switch");
+    expect(agentSwitchLabel((entry as { change: typeof change }).change)).toBe(
+      "Claude Code · Opus → GitHub Copilot · Auto · Started without the earlier thread",
+    );
   });
 });
 

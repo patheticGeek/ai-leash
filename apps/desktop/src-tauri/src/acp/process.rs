@@ -224,6 +224,7 @@ pub(super) fn ensure_acp_session(
             mode_options: None,
             available_commands: None,
             images: false,
+            seeded: false,
             current_prompt_cancel: Arc::new(StdMutex::new(None)),
         },
     );
@@ -232,7 +233,11 @@ pub(super) fn ensure_acp_session(
 
     // Read now, before the caller saves whatever message this connection
     // was opened to send — see `publish_ready`'s `history_truncated`.
-    let had_history = has_replayable_history(&db::load_messages(&state.db, thread_id));
+    let history = db::load_messages(&state.db, thread_id);
+    let had_history = has_replayable_history(&history);
+    // Where the history this connection may need to hand over ends: the
+    // message it was opened to send is saved after this.
+    let history_end = history.last().map(|m| m.id);
 
     // Not `tokio::spawn`: this can be reached from outside the runtime.
     tauri::async_runtime::spawn(run_acp_session(
@@ -240,6 +245,7 @@ pub(super) fn ensure_acp_session(
         thread_id.to_string(),
         launch_command.to_string(),
         had_history,
+        history_end,
         rx,
     ));
     tx
@@ -390,6 +396,7 @@ async fn run_acp_session(
     thread_id: String,
     launch_command: String,
     had_history: bool,
+    history_end: Option<i64>,
     mut commands: mpsc::UnboundedReceiver<AcpCommand>,
 ) {
     let root = {
@@ -441,6 +448,7 @@ async fn run_acp_session(
         launch_command: launch_command.clone(),
         cwd: root,
         had_history,
+        history_end,
     };
     let mut commands = Commands::new(&mut commands);
     // ACP v2 first; an agent that answers v1 (or can't parse a v2
@@ -741,6 +749,131 @@ pub(super) async fn apply_configs<F, Fut>(
     }
 }
 
+/// Whether the thread's last turn before this connection opened ran on
+/// another agent: this agent's saved session (if any) doesn't have it, so
+/// resuming it would lose those turns. It starts a new session instead,
+/// seeded with the whole thread where the agent takes that
+/// (`thread::agent_switch`).
+pub(super) fn ran_elsewhere_since(conn: &Connection) -> bool {
+    let state = conn.app.state::<AppState>();
+    let mine = state
+        .backends
+        .lock()
+        .unwrap()
+        .backends
+        .iter()
+        .find(|b| match &b.kind {
+            crate::backend::registry::BackendKind::Acp { launch_command } => {
+                launch_command.trim() == conn.launch_command.trim()
+            }
+            _ => false,
+        })
+        .map(|b| b.id.clone());
+    let Some(mine) = mine else { return false };
+    let before = conn.history_end.map(|id| id + 1);
+    db::last_turn(&state.db, &conn.thread_id, before)
+        .and_then(|t| t.backend_id)
+        .is_some_and(|last| last != mine)
+}
+
+/// Whether `thread_id`'s live connection runs `launch_command` and seeded
+/// its new session with the thread's earlier history.
+pub(super) fn seeded(app: &AppHandle, thread_id: &str, launch_command: &str) -> bool {
+    app.state::<AppState>()
+        .acp_sessions
+        .lock()
+        .unwrap()
+        .get(thread_id)
+        .is_some_and(|s| s.seeded && s.launch_command.trim() == launch_command.trim())
+}
+
+/// `acp::model_name`.
+pub(super) fn model_name(
+    app: &AppHandle,
+    thread_id: &str,
+    launch_command: &str,
+    value: &str,
+) -> Option<String> {
+    let same = app
+        .state::<AppState>()
+        .acp_sessions
+        .lock()
+        .unwrap()
+        .get(thread_id)
+        .is_some_and(|s| s.launch_command.trim() == launch_command.trim());
+    if !same {
+        return None;
+    }
+    let option = cached_option(app, thread_id, ConfigKind::Model)?;
+    option
+        .choices
+        .into_iter()
+        .find(|(v, _, _)| v == value)
+        .map(|(_, name, _)| name)
+}
+
+/// What the end of a turn knows about its model, from the connection's
+/// model option: the pick's name, the concrete model it stands for, and the
+/// model that `replied` (the agent's records, else the option's
+/// `effectiveModel`) with its name when the agent lists it.
+pub(super) fn turn_models(
+    app: &AppHandle,
+    thread_id: &str,
+    backend_id: Option<&str>,
+    replied: super::ledger::Replied,
+) -> crate::db::TurnModels {
+    let agent_label =
+        backend_id.map(|id| crate::thread::agent_switch::agent_label(&app.state::<AppState>(), id));
+    let super::ledger::Replied {
+        model: replied,
+        name: replied_name,
+        provider: replied_provider,
+        effort: replied_effort,
+        auto: replied_auto,
+    } = replied;
+    let Some(option) = cached_option(app, thread_id, ConfigKind::Model) else {
+        return crate::db::TurnModels {
+            agent_label,
+            replied_model: replied,
+            replied_label: replied_name,
+            replied_provider,
+            replied_effort,
+            replied_auto,
+            ..Default::default()
+        };
+    };
+    let name_of = |value: &str| {
+        option
+            .choices
+            .iter()
+            .find(|(v, _, _)| v == value)
+            .map(|(_, name, _)| name.clone())
+    };
+    let resolved_of = |value: &str| {
+        option
+            .resolved
+            .iter()
+            .find(|(v, _)| v == value)
+            .map(|(_, r)| r.clone())
+    };
+    let replied = replied.or_else(|| option.effective.clone());
+    // The agent's own name for it, else a choice that is that model. Never
+    // a choice that only stands for it: "Default (recommended)" names the
+    // pick, not the model.
+    let replied_label = replied_name.or_else(|| replied.as_deref().and_then(name_of));
+    crate::db::TurnModels {
+        agent_label,
+        model_label: name_of(&option.current_value),
+        selected_model: resolved_of(&option.current_value),
+        replied_model: replied,
+        replied_label,
+        replied_provider,
+        replied_effort,
+        // A pick that lets the agent choose (Claude's Default) chose it.
+        replied_auto: replied_auto || option.picks_model.contains(&option.current_value),
+    }
+}
+
 /// `kind`'s option in the connection's cached snapshot, read back from its
 /// picker payload (`model_options_payload`).
 fn cached_option(app: &AppHandle, thread_id: &str, kind: ConfigKind) -> Option<ConfigOption> {
@@ -774,6 +907,29 @@ fn cached_option(app: &AppHandle, thread_id: &str, kind: ConfigKind) -> Option<C
                     .collect()
             })
             .unwrap_or_default(),
+        resolved: payload["options"]
+            .as_array()
+            .map(|opts| {
+                opts.iter()
+                    .filter_map(|o| {
+                        Some((
+                            o["value"].as_str()?.to_string(),
+                            o["resolvedModel"].as_str()?.to_string(),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        effective: payload["effectiveModel"].as_str().map(str::to_string),
+        picks_model: payload["options"]
+            .as_array()
+            .map(|opts| {
+                opts.iter()
+                    .filter(|o| o["picksModel"].as_bool() == Some(true))
+                    .filter_map(|o| o["value"].as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -784,6 +940,10 @@ pub(super) struct Connection {
     pub launch_command: String,
     pub cwd: std::path::PathBuf,
     pub had_history: bool,
+    /// The thread's last message when the connection opened (before the
+    /// one it was opened to send): the end of the history it may seed a
+    /// new session with.
+    pub history_end: Option<i64>,
 }
 
 /// Emits the end of session setup that both versions share: the history

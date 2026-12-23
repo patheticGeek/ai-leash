@@ -478,6 +478,10 @@ interface Turn {
   limitRead?: Promise<void>;
   /** Message/reasoning ids that streamed deltas, and what they streamed. */
   streamed: Map<string, string>;
+  /** The root agent's reply text so far, each message trimmed. */
+  replies: string[];
+  /** A `task_complete` summary sent as the reply (`TURN_END_TOOLS`). */
+  summary?: string;
   finish(end: TurnEnd): void;
   /** `finish` is on its way: later events aren't this turn's. */
   ended?: boolean;
@@ -931,6 +935,7 @@ export class CopilotEngineSession implements EngineSession {
         aborted: false,
         ...(this.stale ? { waitStart: true } : {}),
         streamed: new Map(),
+        replies: [],
         finish: (end) => {
           this.turn = undefined;
           resolve(end);
@@ -1188,9 +1193,14 @@ export class CopilotEngineSession implements EngineSession {
       case "assistant.message_delta":
         this.stream(turn, agent, "text", e.data.messageId, e.data.deltaContent);
         break;
-      case "assistant.message":
+      case "assistant.message": {
+        const text = e.data.content?.trim() ?? "";
+        // A summary already sent as the reply, repeated as a message.
+        if (!agent && text && text === turn.summary) break;
+        if (!agent && text) turn.replies.push(text);
         this.complete(turn, agent, "text", e.data.messageId, e.data.content);
         break;
+      }
       case "assistant.reasoning_delta":
         this.stream(
           turn,
@@ -1213,6 +1223,17 @@ export class CopilotEngineSession implements EngineSession {
         const d = e.data;
         if (TURN_END_TOOLS.has(d.toolName)) {
           this.hidden.add(d.toolCallId);
+          // Its summary is the reply when no message said it: autopilot's
+          // closing `assistant.message` can come empty, the summary only
+          // in the call's arguments.
+          const summary = (d.arguments as { summary?: unknown } | undefined)
+            ?.summary;
+          const text = typeof summary === "string" ? summary.trim() : "";
+          if (!agent && text && !turn.replies.includes(text)) {
+            turn.summary = text;
+            turn.replies.push(text);
+            this.complete(turn, agent, "text", d.toolCallId, text);
+          }
           break;
         }
         if (
@@ -1304,6 +1325,10 @@ export class CopilotEngineSession implements EngineSession {
             model: d.model,
             ...(agent ? { subagentId: agent } : {}),
             ...(d.initiator ? { initiator: d.initiator } : {}),
+            ...(d.modelDisplayName ? { modelName: d.modelDisplayName } : {}),
+            ...(d.provider?.label ? { provider: d.provider.label } : {}),
+            ...(d.reasoningEffort ? { effort: d.reasoningEffort } : {}),
+            ...(d.isAuto ? { auto: true } : {}),
             // The server's charge for the call; 1e9 nano AI units a credit.
             ...(nanoAiu !== undefined ? { aiCredits: nanoAiu / 1e9 } : {}),
             inputTokens: d.inputTokens ?? 0,

@@ -12,10 +12,12 @@ that runs nothing again:
 
 Everything sits behind our extension namespace (`sh.pgd.ai-leash`), is
 advertised in `capabilities._meta`, and only exists on engines that
-implement `Engine.history` (today `acp-copilot`). Code:
+implement `Engine.history` (`acp-copilot` and `acp-claude`). Code:
 `packages/acp-core/src/{engine,extension,agent}.ts`,
-`packages/acp-copilot/src/history.ts`; tests: the "experimental history"
-case in `packages/acp-copilot/test/parity.test.ts` and
+`packages/acp-copilot/src/history.ts`,
+`packages/acp-claude/src/{history,seed}.ts`; tests: the "experimental
+history" case in `packages/acp-copilot/test/parity.test.ts`,
+`packages/acp-claude/test/seed.test.ts` and
 `packages/acp-core/test/session-features.test.ts`.
 
 ## The wire shape
@@ -29,7 +31,7 @@ case in `packages/acp-copilot/test/parity.test.ts` and
 A `HistoryEntry` is a user turn (`{role: "user", text}`) or an assistant
 turn (`{role: "assistant", text, toolCalls?: [{id, name, arguments?,
 result: {success, text}}]}`). Cursor ids are opaque and minted by the
-adapter: Copilot's are `cp:<journal event id>`.
+adapter: Copilot's are `cp:<journal event id>`, Claude's `cl:<message uuid>`.
 
 ## Copilot, as built
 
@@ -45,6 +47,40 @@ adapter: Copilot's are `cp:<journal event id>`.
   journal up to and excluding that event (`copilot-history.md` §2). No
   `cursorId` forks the whole session.
 
+## Claude, as built
+
+- **Seed** → a session file the SDK resumes. The Claude Agent SDK
+  (0.3.352) has no import call, so `createSession` writes the entries to
+  `<config folder>/projects/<project>/<session id>.jsonl`, where Claude Code
+  keeps its sessions, and starts the query with `resume` instead of
+  `sessionId`; every other option is the same as for a plain new session.
+  - Text becomes `text` blocks and each tool call a `tool_use` plus a
+    `tool_result`, one block per line, chained by `parentUuid`. Call ids are
+    minted here and tool names reduced to the characters the API takes.
+    Assistant messages carry the model `<synthetic>`, so a later resume
+    doesn't take a model from them. Empty turns are left out; a seed with
+    nothing in it starts a plain session.
+  - **Stability.** `resume` and `getSessionMessages` are documented, stable
+    SDK API. The file's format isn't: the typings call it "CLI-internal and
+    not part of the SDK API surface". So the adapter reads the seed back with
+    `getSessionMessages` and fails `session/new` (removing the file) unless
+    every message is there. The folder's name comes from the SDK too: it's
+    the `projectKey` an empty `SessionStore` is asked for (`@alpha`).
+  - **Why not `options.sessionStore`.** It serves the same entries, in the
+    same undocumented format, and is `@alpha` itself. A session resumed from
+    a store also runs in a temporary config folder: it's deleted when the
+    session ends, so a later `session/resume` wouldn't find the thread, and
+    its copy of the login has the refresh token taken out (`sdk.mjs`), so a
+    long session couldn't renew it.
+  - **Checked live** (Claude Code 2.1.354, Haiku) through the built adapter:
+    asked what was written earlier, Claude named the secret, the command, the
+    file, the foreign tool and the call that failed, without running a tool;
+    it said it has no such tool to call; and it still knew the secret after a
+    `session/resume` in a new adapter process.
+- **Boundaries and fork**: `getSessionMessages` and `forkSession`
+  (`claude-adapter-parity.md`). A seeded session's own messages are
+  boundaries like any other.
+
 ## What it showed
 
 - **Import is lossy by design.** Reasoning, system text and non-blob
@@ -59,8 +95,7 @@ adapter: Copilot's are `cp:<journal event id>`.
   desktop's own user rows (`messageId` is carried when the SDK has one).
 - **Cursor ids must stay opaque.** The desktop should store
   `(event row, cursorId)` and hand the cursor back; it must not parse
-  `cp:`. A Claude engine would mint its own (`cl:<uuid>`) with the same
-  contract.
+  `cp:` or `cl:`.
 - **Forks are new vendor sessions.** The fork's id has to be bound to the
   forked conversation like any `session/new` result.
 

@@ -39,6 +39,8 @@ const MIGRATIONS: &[Migration] = &[
     v20_sub_agent_runtime,
     v21_thread_names,
     v22_project_icons,
+    v23_thread_turns,
+    v24_turn_model_details,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -92,7 +94,12 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
         .unwrap_or_else(|e| panic!("failed to inspect {table} schema: {e}"))
 }
 
-fn add_column_if_missing(conn: &Connection, table: &str, column: &str, definition: &str) {
+pub(super) fn add_column_if_missing(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    definition: &str,
+) {
     if !has_column(conn, table, column) {
         conn.execute(
             &format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"),
@@ -562,6 +569,23 @@ fn v20_sub_agent_runtime(conn: &Connection) {
 fn v22_project_icons(conn: &Connection) {
     add_column_if_missing(conn, "projects", "icon_path", "TEXT");
     add_column_if_missing(conn, "projects", "icon_checked_at", "INTEGER");
+}
+
+/// Which agent and model each turn ran on and which model replied
+/// (`db::thread_turns`). Turns from before have no row: they show no
+/// replied model and never count as an agent switch.
+fn v23_thread_turns(conn: &Connection) {
+    conn.execute_batch(super::thread_turns::SCHEMA)
+        .expect("failed to create thread_turns");
+}
+
+/// Who served each turn's model, the effort it ran at, whether Auto picked
+/// it, and the effort and agent name the turn had picked
+/// (`db::thread_turns`), on a table migration 23 made without them.
+fn v24_turn_model_details(conn: &Connection) {
+    for (name, kind) in super::thread_turns::LATER_COLUMNS {
+        add_column_if_missing(conn, "thread_turns", name, kind);
+    }
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

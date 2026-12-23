@@ -25,6 +25,7 @@ mod side_threads;
 mod sub_agents;
 mod tasks;
 mod terminals;
+mod thread_turns;
 mod threads;
 mod usage_ledger;
 
@@ -37,10 +38,10 @@ pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
 pub use messages::{
-    consecutive_agent_messages, delete_message, finish_streaming_message, load_messages,
-    referenced_attachment_ids, save_message, save_message_from, set_message_attachments,
-    set_message_duration, start_streaming_message, update_streaming_message, update_tool_call,
-    PersistedMessage, StreamingWrite,
+    consecutive_agent_messages, delete_message, finish_streaming_message, latest_row_since_turn,
+    load_messages, referenced_attachment_ids, save_message, save_message_from,
+    set_message_attachments, set_message_duration, start_streaming_message,
+    update_streaming_message, update_tool_call, PersistedMessage, StreamingWrite,
 };
 pub use projects::{
     ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
@@ -73,11 +74,13 @@ pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
     set_terminal_title, start_terminal,
 };
+pub use thread_turns::{finish_turn, last_turn, turn_model, TurnModels};
 pub use threads::{
-    attach_thread_to_project, clear_thread, delete_thread, ensure_project_thread, get_thread,
-    get_thread_title, list_all_threads, list_mention_threads, list_sub_agent_threads,
-    set_thread_backend, set_thread_done, set_thread_permission_mode, set_thread_title,
-    set_thread_worktree, thread_worktree, ThreadSummary,
+    attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
+    ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, list_all_threads,
+    list_mention_threads, list_sub_agent_threads, note_turn_backend, set_thread_backend,
+    set_thread_done, set_thread_permission_mode, set_thread_title, set_thread_worktree,
+    thread_worktree, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
@@ -193,6 +196,11 @@ impl Db {
                 .expect("failed to initialize usage_ledger table");
             conn.execute_batch(quota::SCHEMA)
                 .expect("failed to initialize quota_snapshots table");
+            conn.execute_batch(thread_turns::SCHEMA)
+                .expect("failed to initialize thread_turns table");
+            for (name, kind) in thread_turns::LATER_COLUMNS {
+                migrations::add_column_if_missing(&conn, "thread_turns", name, kind);
+            }
         }
         migrations::run(&conn);
         // Not a migration: reconciles rows the app itself may have written

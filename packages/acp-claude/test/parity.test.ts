@@ -1263,8 +1263,8 @@ describe("session/list, resume and fork", () => {
     ]);
     expect((forked as { sessionId: string }).sessionId).toBe("s1-fork");
     expect(h.sdk.sessions[0]?.options).toMatchObject({ resume: "s1-fork" });
-    // seeding a new session isn't offered for Claude
-    expect(JSON.stringify(init)).not.toContain("seedHistory");
+    // seeding a new session is offered too (`seed.test.ts`)
+    expect(JSON.stringify(init)).toContain("seedHistory");
     h.close();
   });
 });

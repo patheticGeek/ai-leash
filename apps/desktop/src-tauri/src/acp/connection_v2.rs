@@ -414,15 +414,32 @@ pub(super) async fn drive(
 
             // `session/resume` is part of v2's baseline. As on v1, a
             // thread with no messages yet has nothing to resume.
-            let stored_agent_session_id = if !had_history {
-                let state = app.state::<AppState>();
-                db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
-                None
-            } else {
-                let state = app.state::<AppState>();
-                db::get_acp_agent_session_id(&state.db, &thread_id, &launch_command)
-            };
+            let stored_agent_session_id =
+                if !had_history || super::process::ran_elsewhere_since(conn) {
+                    let state = app.state::<AppState>();
+                    db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
+                    None
+                } else {
+                    let state = app.state::<AppState>();
+                    db::get_acp_agent_session_id(&state.db, &thread_id, &launch_command)
+                };
             let is_fresh_session = stored_agent_session_id.is_none();
+            // A new session for a thread with history (an agent switch, or a
+            // session the agent lost) gets that history up front when the
+            // agent takes our `seedHistory`.
+            let seed = (is_fresh_session
+                && had_history
+                && extension::reads_setup_field(init.capabilities.meta.as_ref(), "seedHistory"))
+            .then(|| {
+                let state = app.state::<AppState>();
+                let messages: Vec<_> = db::load_messages(&state.db, &thread_id)
+                    .into_iter()
+                    .filter(|m| conn.history_end.is_some_and(|end| m.id <= end))
+                    .collect();
+                crate::thread::history::seed_entries(&messages)
+            })
+            .filter(|seed| !seed.is_empty());
+            let new_session_meta = extension::with_seed(setup_meta.clone(), seed.as_deref());
             let picks = commands.take_picks();
             // The remembered picks the session can start with (the
             // permission level among them), on `session/new` and on
@@ -528,7 +545,7 @@ pub(super) async fn drive(
                     v2::NewSessionRequest::new(cwd.clone())
                         .mcp_servers(mcp_servers.clone())
                         .system_prompt(system_prompt.as_ref().map(SetupPrompt::field))
-                        .meta(setup_meta.clone())
+                        .meta(new_session_meta.clone())
                         .config_options(initial_options(initial))
                 };
                 emit_acp_debug(
@@ -541,6 +558,7 @@ pub(super) async fn drive(
                         "configOptions": initial,
                         "systemPrompt": system_prompt.as_ref().map(SetupPrompt::debug),
                         "clientProvides": provides,
+                        "seedHistory": seed.as_ref().map(Vec::len),
                     }),
                 );
                 let response = match connection
@@ -588,12 +606,35 @@ pub(super) async fn drive(
             if !picks.is_empty() {
                 commands.push_front(AcpCommand::ApplyPicks(picks));
             }
+            let seeded = seed.is_some();
+            if seeded {
+                cache_acp_config(&app, &thread_id, |s| s.seeded = true);
+                crate::thread::agent_switch::set_handoff(
+                    &app,
+                    &thread_id,
+                    crate::thread::events::Handoff::Seeded,
+                    conn.history_end,
+                );
+            }
+            // A new session after the thread ran on another agent, which
+            // didn't take the thread as history: that agent writes this one
+            // a handoff note before the first prompt.
+            let mut needs_handoff = is_fresh_session
+                && had_history
+                && !seeded
+                && super::process::ran_elsewhere_since(conn);
             publish_ready(
                 conn,
-                is_fresh_session && had_history,
+                is_fresh_session && had_history && !seeded && !needs_handoff,
                 &ConfigOption::from_v2(&config_options),
                 Some(available_commands_payload_v2(&available_commands)),
                 caps.image,
+            );
+            crate::thread::agent_switch::name_new_model(
+                &app,
+                &thread_id,
+                &launch_command,
+                conn.history_end,
             );
             // The agent's quota now that a session is open (an agent may
             // read it through one): answered off the loop, since a fresh
@@ -688,6 +729,20 @@ pub(super) async fn drive(
                 };
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
                     AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
+                        // The first prompt after a switch to an agent that
+                        // couldn't take the thread as history carries the
+                        // previous agent's handoff note.
+                        let text = if std::mem::take(&mut needs_handoff) {
+                            crate::thread::agent_switch::with_handoff(
+                                &app,
+                                &thread_id,
+                                conn.history_end,
+                                text,
+                            )
+                            .await
+                        } else {
+                            text
+                        };
                         let context = first_prompt_context.take();
                         emit_acp_debug(
                             &app,

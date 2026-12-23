@@ -12,6 +12,7 @@
 
 import { pickedMentionsIn, pickedThreadsIn } from "../text/mentions.ts";
 import type {
+  AgentSwitchEvent,
   CompactionEvent,
   ContextUsage,
   PlanEvent,
@@ -25,6 +26,7 @@ import type {
 import type { Attachment, FollowNotice } from "../types/threads.ts";
 import type { PanelEntry } from "./panelEntry.ts";
 import {
+  appendAgentSwitch,
   appendAttachment,
   appendChunk,
   appendCompaction,
@@ -65,6 +67,7 @@ export interface ThreadEventPayloads {
   message_break: null;
   status: string;
   compaction: CompactionEvent;
+  agent_switch: AgentSwitchEvent;
   turn_start: null;
   attachment: Attachment;
   tool_call: ToolCallEvent;
@@ -112,6 +115,7 @@ export const THREAD_EVENT_TYPES: readonly ThreadEventType[] = [
   "message_break",
   "status",
   "compaction",
+  "agent_switch",
   "turn_start",
   "attachment",
   "tool_call",
@@ -141,6 +145,7 @@ const ENTRY_EVENT_TYPES = new Set<ThreadEventType>([
   "message_break",
   "status",
   "compaction",
+  "agent_switch",
   "turn_start",
   "attachment",
   "tool_call",
@@ -309,6 +314,8 @@ function reduceEntries(
       return appendStatus(prev, event.payload);
     case "compaction":
       return appendCompaction(prev, event.payload, now);
+    case "agent_switch":
+      return appendAgentSwitch(prev, event.payload, now);
     case "turn_start":
       return appendTurnStart(prev, now);
     case "attachment":

@@ -255,6 +255,22 @@ fn transcript(messages: &[PersistedMessage], user: &str, label: impl Fn(&str) ->
                 blocks.push(format!("{heading}\n{}", message.content.trim()));
                 in_reply = false;
             }
+            crate::thread::agent_switch::ROLE => {
+                if let Ok(switch) = serde_json::from_str::<crate::thread::events::AgentSwitchEvent>(
+                    &message.content,
+                ) {
+                    let side = |s: &crate::thread::events::AgentSide| match &s.model {
+                        Some(model) => format!("{} ({model})", s.agent),
+                        None => s.agent.clone(),
+                    };
+                    blocks.push(format!(
+                        "### Switched from {} to {}",
+                        side(&switch.from),
+                        side(&switch.to)
+                    ));
+                }
+                in_reply = false;
+            }
             "compaction" => {
                 blocks.push(format!(
                     "### Summary of the earlier thread (compacted)\n{}",

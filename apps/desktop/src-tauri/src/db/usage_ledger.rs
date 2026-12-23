@@ -290,6 +290,7 @@ pub(super) fn turn_reports(conn: &Connection, thread_id: &str) -> HashMap<i64, T
                 costs: amounts(cost, row.get(8)?, row.get(9)?),
                 permission_denials: opt_u64(row, 10)?,
                 compactions: opt_u64(row, 11)?.unwrap_or(0),
+                model: None,
             },
         ))
     });

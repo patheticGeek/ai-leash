@@ -119,6 +119,23 @@ pub(super) async fn run_agent_loop(
         BackendKind::Native,
     );
     let mut last_call: Option<(String, Value)> = None;
+    // Our own loop asks for `model` by its id, and the providers answer
+    // with it: the turn's replied model is the one picked
+    // (`db::thread_turns`), never shown as a different one.
+    if !model.is_empty() {
+        crate::db::finish_turn(
+            &state.db,
+            thread_id,
+            &crate::db::TurnModels {
+                agent_label: (!native.id.is_empty())
+                    .then(|| super::agent_switch::agent_label(state.inner(), &native.id)),
+                selected_model: Some(model.to_string()),
+                replied_model: Some(model.to_string()),
+                replied_effort: effort.map(str::to_string),
+                ..Default::default()
+            },
+        );
+    }
 
     let iteration_limit = native.settings.iteration_limit;
     for _ in 0..iteration_limit {

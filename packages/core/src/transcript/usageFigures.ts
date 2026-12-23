@@ -1,5 +1,6 @@
 import type {
   OwnerUsage,
+  TurnModel,
   TurnReport,
   UsageAmount,
   UsageTotals,
@@ -46,11 +47,13 @@ export function formatAmount({ amount, unit }: UsageAmount): string {
 
 // A turn's figures, in footer order: what it cost (each unit), how many
 // permission requests were refused, how often the context was compacted.
+// The model that replied is apart (`modelName`): it has a hover.
 export function turnFigures(report: TurnReport | null | undefined): string[] {
   if (!report) return [];
-  const figures = report.costs
-    .filter((cost) => cost.amount !== 0)
-    .map(formatAmount);
+  const figures: string[] = [];
+  figures.push(
+    ...report.costs.filter((cost) => cost.amount !== 0).map(formatAmount),
+  );
   const denials = report.permissionDenials ?? 0;
   if (denials > 0)
     figures.push(`${denials} permission denial${denials === 1 ? "" : "s"}`);
@@ -82,4 +85,37 @@ export function ownerSpendLines(usage: OwnerUsage | null): {
     subAgents: line(usage?.subAgentTotal),
     sideThreads: line(usage?.sideThreads),
   };
+}
+
+// An effort left to the agent: none picked, or its own default or Auto.
+function agentsEffort(picked: string | undefined): boolean {
+  return !picked || ["default", "auto"].includes(picked.toLowerCase());
+}
+
+// The model that replied, by name, for the footer.
+export function modelName(model: TurnModel | null | undefined): string | null {
+  return model ? model.name || model.id : null;
+}
+
+// The model that replied in full, for the hover on its name: who served
+// it, the model, the effort it ran at, each marked "(auto)" when the agent
+// chose it. "GitHub Copilot · GPT-5.3-Codex (auto) · Medium (auto)".
+export function modelFigure(
+  model: TurnModel | null | undefined,
+): string | null {
+  if (!model) return null;
+  const auto = (on: boolean) => (on ? " (auto)" : "");
+  const parts = [
+    model.provider || model.agent,
+    `${model.name || model.id}${auto(model.auto)}`,
+  ];
+  if (model.effort)
+    parts.push(
+      `${capitalize(model.effort)}${auto(agentsEffort(model.pickedEffort))}`,
+    );
+  return parts.filter(Boolean).join(" · ");
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

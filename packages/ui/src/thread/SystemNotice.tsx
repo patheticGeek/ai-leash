@@ -1,11 +1,12 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import {
   ChatSystemMessage,
   type ChatSystemMessageVariant,
 } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
@@ -25,6 +26,8 @@ interface SystemNoticeProps {
   /** Shown before the label (`default` only: a divider shows none). */
   icon?: ReactNode;
   label: string;
+  /** Shown on hovering the label (why a handoff failed, say). */
+  labelTooltip?: string;
   /**
    * `divider` puts the line between two rules across the transcript, for
    * something that splits the thread (a compaction).
@@ -40,12 +43,13 @@ interface SystemNoticeProps {
 
 // A non-sender line in the transcript (the system prompt with an icon, a
 // compaction as a divider) as an Astryx `ChatSystemMessage`. With
-// `children` it gets a Show / Hide button that opens the detail in a muted
+// `children` it gets a Show / Hide link that opens the detail in a muted
 // card under it — rendered only while open, so a long summary or prompt
 // isn't in the DOM until asked for.
 export default function SystemNotice({
   icon,
   label,
+  labelTooltip,
   variant = "default",
   isDefaultOpen = false,
   persistKey,
@@ -68,19 +72,27 @@ export default function SystemNotice({
         {/* A divider's label is a plain block: this keeps the button on the
             text's line, spaced as the default variant's own row spaces it. */}
         <HStack gap={1.5} vAlign="center">
-          <Text type="supporting" color="secondary">
-            {label}
-          </Text>
+          {labelTooltip ? (
+            <Tooltip content={<Text maxLines={8}>{labelTooltip}</Text>}>
+              <Text type="supporting" color="secondary">
+                {label}
+              </Text>
+            </Tooltip>
+          ) : (
+            <Text type="supporting" color="secondary">
+              {label}
+            </Text>
+          )}
           {hasDetail && (
-            <Button
+            <Link
               {...transcriptControl}
-              variant="ghost"
-              size="sm"
-              label={isOpen ? "Hide" : "Show"}
+              type="supporting"
               aria-expanded={isOpen}
               xstyle={styles.fixed}
               onClick={toggle}
-            />
+            >
+              {isOpen ? "Hide" : "Show"}
+            </Link>
           )}
         </HStack>
       </ChatSystemMessage>

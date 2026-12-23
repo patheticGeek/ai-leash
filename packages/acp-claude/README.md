@@ -70,7 +70,10 @@ work there.
   carries `{errorKind: "rate_limit", rateLimit: {rateLimitType,
   resetsAt}}`.
 - `session/list`, resume, the standard `session/fork`, and AI Leash's
-  history extension (fork points by message).
+  history extension: fork points by message, and `seedHistory` on
+  `session/new`, which starts the session with another agent's conversation
+  (written as a Claude Code session and resumed; past tool calls never run
+  again).
 - Model, effort, permission level (Ask first / Auto-review / Full access)
   and agent mode (Agent / Plan) as config options, available before the
   first session through `session/options`. Discovery runs a query that

@@ -5,6 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, RotateCcw } from "lucide-react";
@@ -28,6 +29,11 @@ interface MessageFooterProps {
    */
   figures?: string[];
   /**
+   * The model that replied, first: its name, with who served it, the
+   * model and its effort on hover (`usageFigures.modelFigure`).
+   */
+  model?: { name: string; detail: string };
+  /**
    * Under a ghost (assistant) bubble: start at its text, not its edge (see
    * `turnInset`). Not the bubble's own `metadata` slot: that pulls the row
    * up by --spacing-1-5 to sit snug under a filled bubble, which crowds a
@@ -37,7 +43,8 @@ interface MessageFooterProps {
 }
 
 // The metadata line under a text message (Astryx `ChatMessageMetadata`):
-// its time; for the reply that closes a finished turn, what the turn cost
+// its time; for the reply that closes a finished turn, the model that
+// replied (in full on hover), what the turn cost
 // and anything else it reported (permission denials, compactions), then,
 // unless the turn is folded into a `WorkSummary`, how long it took; then
 // copy and optional retry.
@@ -49,6 +56,7 @@ export default function MessageFooter({
   onRetry,
   turnDuration,
   figures = [],
+  model,
   isInset = false,
 }: MessageFooterProps) {
   return (
@@ -60,6 +68,18 @@ export default function MessageFooter({
       // row puts after the timestamp.
       footer={
         <>
+          {model && (
+            <>
+              <Tooltip content={model.detail}>
+                <Text type="supporting" color="secondary">
+                  {model.name}
+                </Text>
+              </Tooltip>
+              <Text type="supporting" color="secondary" aria-hidden>
+                ·
+              </Text>
+            </>
+          )}
           {figures.map((figure) => (
             <Fragment key={figure}>
               <Text type="supporting" color="secondary" hasTabularNumbers>

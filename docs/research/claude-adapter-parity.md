@@ -35,6 +35,7 @@ installed Claude Code (2.1.352) with no prompt sent, so nothing was billed.
 | Resume | `resume` | `resume` with every option again; without a model pick the model that last answered in the transcript continues (Claude Code itself falls back to its default); a session that was never prompted has no transcript, so it starts under its own id instead of failing; `session/list` from `listSessions` (scoped to the folder, archived left out) | Fixture |
 | Rewind | `_claude`-namespaced rewind and transcript branches | Not offered. The desktop doesn't use rewind with external agents (Retry isn't offered for them) | — (no change for the desktop) |
 | Fork | Fork session | Standard `session/fork` (unstable) and our `history/*` extension: boundaries `cl:<uuid>` before each user message, inclusive `upToMessageId` | Fixture. The desktop doesn't fork external agents yet |
+| Seeding with another agent's history | — | `session/new` with our `seedHistory`: written as a Claude Code session file (user and assistant text, past tool calls with their results as text), read back through the SDK's `getSessionMessages`, then resumed with the usual options. Nothing runs again, and past tool names aren't callable. The file's format isn't a documented API, so a mismatch fails `session/new` (`portable-history-prototype.md`) | Fixture (read back with the real SDK) and live (2.1.354, Haiku). The desktop doesn't send it yet |
 | Turn end | Not checked | Ends it on Claude Code's `session_state_changed` `idle`, with the latest `result`'s outcome: Claude Code can carry on after a `result` (a reminder it injects, background agents it waits on), and ending on it left the rest of the turn streaming into a thread that showed it finished. Claude Code sends those states only with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`, which the adapter sets (2.1.352 sends none without it, checked live). When it goes `running` with no prompt open (a background command or agent it waited on finished), that's a turn of its own (`own_turn`), ended on its `idle`. A CLI that sends no states ends on the `result`; a cancel ends at once | Fixture (`shell-live`, recorded; synthetic result-then-more-work) |
 | Cancel | `interrupt()` | `interrupt()`; a pending question is settled, the stream's error after an interrupt is the expected end, the turn ends `cancelled`, the next prompt restarts the query on the same session if Claude Code exited | Fixture (`interrupt-tool`, recorded, iterator throws) |
 | Rate limits / auto-resume | `{errorKind: "rate_limit", rateLimit: <SDKRateLimitInfo>}` | `{errorKind: "rate_limit", rateLimit: {rateLimitType, resetsAt}}` (Unix seconds), the shape `acp-copilot` sends and `acp/rate_limit.rs` and the usage-limit banner read | Fixture (synthetic rejected event) |
@@ -69,8 +70,5 @@ skips it.
   so that needs the desktop to render background work first. Until then,
   the end notice carries what the command printed.
 - **Rewind**: not offered; the desktop doesn't use it for external agents.
-- **Seeding** a new session with another agent's history: possible only
-  through an alpha `SessionStore` API with an undocumented entry shape
-  (`portable-history-prototype.md`), so not advertised (`seeds: false`).
 - **Plugins and `CLAUDE.md`** are off by design (settings files aren't
   loaded); a flag brings them back.

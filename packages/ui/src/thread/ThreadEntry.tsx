@@ -6,15 +6,22 @@ import {
   splitInlineMentions,
 } from "@ai-leash/core/text";
 import {
+  agentSwitchLabel,
   isOutgoingMessage,
   isSubAgentMessage,
   isSubAgentResult,
   isSubAgentSpawn,
   isTerminalExit,
+  modelFigure,
+  modelName,
   type PanelEntry,
   turnFigures,
 } from "@ai-leash/core/transcript";
-import type { Attachment, TurnReport } from "@ai-leash/core/types";
+import type {
+  AgentSwitchEvent,
+  Attachment,
+  TurnReport,
+} from "@ai-leash/core/types";
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
 import { memo, useContext } from "react";
 import {
@@ -72,6 +79,31 @@ function CompactionRow({ summary }: { summary: string | undefined }) {
       {summary ? <Markdown content={summary} /> : undefined}
     </SystemNotice>
   );
+}
+
+// The thread moved to another agent: a divider saying who and which model
+// before and after ("Claude Code · Opus → GitHub Copilot · Auto"), and,
+// while it's being written, that the previous agent is writing the new one
+// a handoff note; once written, Show opens the note the new agent got. A
+// failed one says why on hover.
+function AgentSwitchRow({ change }: { change: AgentSwitchEvent }) {
+  return (
+    <SystemNotice
+      variant="divider"
+      label={agentSwitchLabel(change)}
+      labelTooltip={change.error}
+    >
+      {change.note ? <Markdown content={change.note} /> : undefined}
+    </SystemNotice>
+  );
+}
+
+// The model that replied for a reply's footer: its name, and in full on
+// hover.
+function footerModel(report: TurnReport | undefined) {
+  const name = modelName(report?.model);
+  const detail = modelFigure(report?.model);
+  return name && detail ? { name, detail } : undefined;
 }
 
 // A message's files, opened by the transcript's surface.
@@ -150,6 +182,9 @@ function ThreadEntry({
   if (entry.kind === "compaction") {
     return <CompactionRow summary={entry.summary} />;
   }
+  if (entry.kind === "agent_switch") {
+    return <AgentSwitchRow change={entry.change} />;
+  }
 
   if (entry.kind === "note" && entry.notice) {
     return (
@@ -194,6 +229,7 @@ function ThreadEntry({
         onRetry={onRetry}
         turnDuration={isUser ? undefined : turnDuration}
         figures={isUser ? [] : turnFigures(report)}
+        model={isUser ? undefined : footerModel(report)}
         isInset={!isUser}
       />
     ) : undefined;

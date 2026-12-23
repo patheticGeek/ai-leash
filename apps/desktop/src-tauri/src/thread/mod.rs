@@ -1,4 +1,5 @@
 mod agent_loop;
+pub(crate) mod agent_switch;
 pub(crate) mod events;
 pub(crate) mod history;
 pub(crate) mod queue;

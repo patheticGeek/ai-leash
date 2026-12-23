@@ -419,6 +419,21 @@ export interface ModelCallUsage {
   subagentId?: string;
   /** What started the call, in the vendor's words (Copilot `initiator`). */
   initiator?: string;
+  /** The model's display name, when the vendor gives one ("Claude Sonnet 5.5"). */
+  modelName?: string;
+  /**
+   * Who served the model, in the vendor's words: Copilot's provider label
+   * ("GitHub Copilot", or a bring-your-own-key provider's), Claude Code's
+   * API provider ("Anthropic", "Amazon Bedrock", …).
+   */
+  provider?: string;
+  /**
+   * The reasoning effort the call ran at, as the vendor reports it after
+   * any choice of its own ("medium"): what a default or Auto pick became.
+   */
+  effort?: string;
+  /** The vendor's Auto routing picked the model (Copilot `isAuto`). */
+  auto?: boolean;
   /** Where the record came from, e.g. `copilot:assistant.usage`. */
   source: string;
   /**

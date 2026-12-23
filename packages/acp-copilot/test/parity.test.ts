@@ -72,7 +72,7 @@ describe("models and effort", () => {
     expect(model?.options.map((o) => o.value)).not.toContain("disabled-model");
     const meta = (v: string) =>
       model?.options.find((o) => o.value === v)?._meta?.["sh.pgd.ai-leash"];
-    expect(meta("auto")).toEqual({ effort: "unknown" });
+    expect(meta("auto")).toEqual({ effort: "unknown", picksModel: true });
     expect(meta("claude-haiku-4.5")).toEqual({ effort: "unavailable" });
     expect(meta("kimi-k3.1-pro")).toEqual({
       effort: "available",
@@ -253,7 +253,7 @@ describe("models and effort", () => {
       model?.options.find((o) => o.value === "auto")?._meta?.[
         "sh.pgd.ai-leash"
       ],
-    ).toEqual({ effort: "unknown" });
+    ).toEqual({ effort: "unknown", picksModel: true });
     h.close();
   });
 });

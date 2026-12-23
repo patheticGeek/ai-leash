@@ -106,6 +106,9 @@ fn save_message_with_notice(
         "INSERT INTO messages (thread_id, role, content, tool_calls, created_at, from_thread_id, attachments, notice) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![thread_id, message.role, message.content, tool_calls_json, ts, from_thread_id, attachments_json, notice],
     );
+    if matches!(message.role.as_str(), "user" | "turn_start") {
+        super::thread_turns::open_turn(&conn, thread_id, conn.last_insert_rowid());
+    }
     if message.role == "user" && from_thread_id.is_none() {
         // A message that's only attachments is titled by its first one.
         let title = title_from_message(&message.content)
@@ -301,6 +304,38 @@ pub fn update_tool_call(
     }
 }
 
+/// `thread_id`'s latest row of `role`, with its content, when it belongs
+/// to the turn about to run or running now: at most one turn has opened
+/// since (the user's message or a `turn_start`), and none up to `end` (a
+/// message id the caller knows came before that turn) when given.
+pub fn latest_row_since_turn(
+    db: &Db,
+    thread_id: &str,
+    role: &str,
+    end: Option<i64>,
+) -> Option<(i64, String)> {
+    let conn = db.0.lock().unwrap();
+    let (id, content): (i64, String) = conn
+        .query_row(
+            "SELECT id, content FROM messages WHERE thread_id = ?1 AND role = ?2
+             ORDER BY id DESC LIMIT 1",
+            params![thread_id, role],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()?;
+    let openers = |until: i64| -> Option<i64> {
+        conn.query_row(
+            "SELECT count(*) FROM messages
+             WHERE thread_id = ?1 AND id > ?2 AND id <= ?3 AND role IN ('user', 'turn_start')",
+            params![thread_id, id, until],
+            |r| r.get(0),
+        )
+        .ok()
+    };
+    let belongs = openers(i64::MAX)? <= 1 && end.map_or(Some(0), openers)? == 0;
+    belongs.then_some((id, content))
+}
+
 /// Deletes one message row (an ACP plan the agent removed in the turn
 /// that wrote it, see `acp/events.rs`'s `persist_plan`).
 pub fn delete_message(db: &Db, message_id: i64) {
@@ -356,6 +391,11 @@ pub fn load_messages(db: &Db, thread_id: &str) -> Vec<PersistedMessage> {
     });
     let Ok(iter) = rows else { return vec![] };
     let mut reports = super::usage_ledger::turn_reports(&conn, thread_id);
+    // The model that replied rides on the turn's report (one with only
+    // that when the agent reported no usage).
+    for (turn_id, model) in super::thread_turns::turn_models(&conn, thread_id) {
+        reports.entry(turn_id).or_default().model = Some(model);
+    }
     iter.filter_map(Result::ok)
         .map(|mut m| {
             if let Some(content) = unsaved.get(&m.id).filter(|c| c.len() > m.content.len()) {
@@ -872,6 +912,54 @@ mod tests {
         let loaded = load_messages(&db, "/proj");
         assert_eq!(loaded[1].duration_seconds, Some(2));
         assert_eq!(loaded[3].duration_seconds, Some(1));
+    }
+
+    #[test]
+    fn a_turn_records_its_agent_and_the_model_that_replied() {
+        let db = temp_db();
+        let row = |role: &str| ChatMessage {
+            role: role.into(),
+            content: "go".into(),
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        crate::db::set_thread_backend(&db, "t", "/proj", "copilot", Some("auto"), None, None);
+        save_message(&db, "t", "/proj", &row("user"));
+        let turn = crate::db::last_turn(&db, "t", None).unwrap();
+        assert_eq!(turn.backend_id.as_deref(), Some("copilot"));
+        assert_eq!(turn.model.as_deref(), Some("auto"));
+        crate::db::finish_turn(
+            &db,
+            "t",
+            &crate::db::TurnModels {
+                model_label: Some("Auto".into()),
+                replied_model: Some("gpt-5.3-codex".into()),
+                replied_label: Some("GPT-5.3-Codex".into()),
+                replied_provider: Some("GitHub Copilot".into()),
+                replied_effort: Some("medium".into()),
+                replied_auto: true,
+                ..Default::default()
+            },
+        );
+        save_message(&db, "t", "/proj", &row("assistant"));
+        let loaded = load_messages(&db, "t");
+        let model = loaded[0]
+            .turn_report
+            .as_ref()
+            .and_then(|r| r.model.clone())
+            .unwrap();
+        assert_eq!(model.id, "gpt-5.3-codex");
+        assert_eq!(model.name.as_deref(), Some("GPT-5.3-Codex"));
+        assert_eq!(model.provider.as_deref(), Some("GitHub Copilot"));
+        assert_eq!(model.effort.as_deref(), Some("medium"));
+        assert!(model.auto);
+        assert_eq!(model.picked.as_deref(), Some("Auto"));
+        assert_eq!(model.picked_ids, vec!["auto".to_string()]);
+        assert!(loaded[1].turn_report.is_none());
+        // A turn whose agent named no model carries none.
+        save_message(&db, "t", "/proj", &row("user"));
+        crate::db::finish_turn(&db, "t", &crate::db::TurnModels::default());
+        assert!(load_messages(&db, "t")[2].turn_report.is_none());
     }
 
     #[test]
