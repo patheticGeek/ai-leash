@@ -36,8 +36,8 @@
 
 use super::{now, Db};
 use crate::thread::usage::{TokenCounts, TurnReport, UsageAmount, UsageTotals};
+pub use ai_leash_protocol::usage::{OwnerUsage, SpendRow};
 use rusqlite::{params, Connection, OptionalExtension, Row};
-use serde::Serialize;
 use std::collections::HashMap;
 
 pub(super) const SCHEMA: &str = "
@@ -402,29 +402,6 @@ const SIDE_THREAD_ROWS: &str = "((owner_thread_id = ?1 AND thread_role = 'side')
      OR owner_thread_id IN
          (SELECT id FROM threads WHERE owner_thread_id = ?1 AND role = 'side'))";
 
-/// A thread's usage with its side threads' and sub-agents' (`get_owner_usage`):
-/// its own totals, its side threads' added up, each sub-agent's, and theirs
-/// added up, per unit; three parts that don't overlap.
-/// Only rows that aren't detached, as for the thread's own figures.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct OwnerUsage {
-    /// The thread's own rows alone.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub own: Option<UsageTotals>,
-    /// Its side threads' rows and their sub-agents', added up.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub side_threads: Option<UsageTotals>,
-    /// By the sub-agent's thread id; only those that reported usage.
-    pub sub_agents: HashMap<String, UsageTotals>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub sub_agent_total: Option<UsageTotals>,
-}
-
 pub fn owner_usage(db: &Db, owner_id: &str) -> OwnerUsage {
     let conn = db.reader();
     let ids: Vec<String> = conn
@@ -483,38 +460,6 @@ pub(super) fn detach_owned_ledger(conn: &Connection, owner_id: &str) {
          WHERE owner_thread_id = ?1 AND detached_at IS NULL",
         params![owner_id, now()],
     );
-}
-
-/// One turn's total for Settings > Usage (`usage_report`), with its links.
-/// Every amount in its own unit; a unit nobody reported is absent.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct SpendRow {
-    /// When the turn ended, Unix seconds.
-    pub at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub project_id: Option<String>,
-    /// The project's name, when it still has a row.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub project_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub task_id: Option<String>,
-    /// The agent's registry id, when the connection knew it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub backend_id: Option<String>,
-    /// The agent's own name (ACP `initialize`'s `info.name`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub engine: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub model: Option<String>,
-    pub costs: Vec<UsageAmount>,
 }
 
 /// Every turn total recorded in `[from, to)` (Unix seconds), oldest first,

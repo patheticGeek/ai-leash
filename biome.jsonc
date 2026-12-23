@@ -11,6 +11,8 @@
       "!!**/dist",
       "!!**/apps/www",
       "!!**/src-tauri",
+      "!!crates",
+      "!!target",
       "!!**/themes",
       "!!**/src/themes",
       "!!**/src/astryx-themes.ts",

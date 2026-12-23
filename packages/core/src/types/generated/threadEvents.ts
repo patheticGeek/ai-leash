@@ -1,5 +1,5 @@
-// Generated from the Rust shapes in `src-tauri/src/thread/events.rs` (and
-// the few it names elsewhere) by its `generated_types_are_current` test.
+// Generated from the Rust shapes in `crates/protocol` by its
+// `generated_types_are_current` test.
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 

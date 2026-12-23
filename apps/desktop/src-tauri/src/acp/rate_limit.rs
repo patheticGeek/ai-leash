@@ -18,10 +18,10 @@ use crate::app_context::AppContext;
 use crate::db;
 use crate::state::AppState;
 use crate::thread::{self, ChatMessage};
+pub use ai_leash_protocol::usage::RateLimitResume;
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 use chrono_tz::Tz;
 use regex::Regex;
-use serde::Serialize;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::State;
@@ -254,18 +254,6 @@ fn detect(db: &db::Db, thread_id: &str) -> Option<Detected> {
         reset_at: pending.reset_at_ms,
         armed: pending.armed == Some(true),
     })
-}
-
-/// `thread://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
-/// usage limit, whichever agent it is. `message` is the agent's own words
-/// for it (they name the limit), `reset_at` epoch millis.
-#[derive(Serialize, Clone)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct RateLimitResume {
-    message: String,
-    reset_at: i64,
-    armed: bool,
 }
 
 impl From<Detected> for RateLimitResume {

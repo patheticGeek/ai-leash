@@ -6,7 +6,7 @@
 # --bundles deb`; writes ai-leash-bin.tar.gz to $PWD.
 set -euo pipefail
 
-deb=$(ls apps/desktop/src-tauri/target/release/bundle/deb/*.deb)
+deb=$(ls target/release/bundle/deb/*.deb)
 
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT

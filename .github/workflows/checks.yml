@@ -47,15 +47,15 @@ jobs:
           echo "$files"
           # The frontend: everything but the backend and what docs.yml
           # checks (the docs site and the docs it's built from).
-          if echo "$files" | grep -qvE '^(apps/desktop/src-tauri/|apps/www/|docs/|README\.md$|\.github/workflows/docs\.yml$)'; then
+          if echo "$files" | grep -qvE '^(apps/desktop/src-tauri/|crates/|Cargo\.(toml|lock)$|apps/www/|docs/|README\.md$|\.github/workflows/docs\.yml$)'; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
           else
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
-          # The backend, and the files outside it its build and tests read
-          # (`include_str!` in backend/presets.rs and tools/guides.rs, the
-          # generated-types test in thread/events.rs).
-          if echo "$files" | grep -qE '^(apps/desktop/src-tauri/|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
+          # The backend (the Cargo workspace), and the files outside it its
+          # build and tests read (`include_str!` in backend/presets.rs and
+          # tools/guides.rs, the generated-types test in crates/protocol).
+          if echo "$files" | grep -qE '^(apps/desktop/src-tauri/|crates/|Cargo\.(toml|lock)$|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -122,14 +122,13 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      # The compiled dependencies; our own crate is left out, since it's
+      # The compiled dependencies; our own crates are left out, since they're
       # rebuilt every run anyway. Only master saves: PRs read its cache, and
       # their own would only use up the repo's 10 GB.
       - name: Cache Cargo registry and compiled dependencies
         uses: Swatinem/rust-cache@v2
         with:
           prefix-key: v1-checks
-          workspaces: apps/desktop/src-tauri
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
@@ -149,16 +148,13 @@ jobs:
             libxdo-dev
 
       - name: cargo fmt --check
-        working-directory: apps/desktop/src-tauri
-        run: cargo fmt --check
+        run: cargo fmt --all --check
 
       - name: cargo clippy
-        working-directory: apps/desktop/src-tauri
-        run: cargo clippy --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: cargo test
-        working-directory: apps/desktop/src-tauri
-        run: cargo test --all-features
+        run: cargo test --workspace --all-features
 
   # The full installer builds (build.yml) only run on master; this checks
   # the backend still compiles on the other platforms the app ships for.
@@ -182,9 +178,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           prefix-key: v1-checks
-          workspaces: apps/desktop/src-tauri
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: cargo check
-        working-directory: apps/desktop/src-tauri
-        run: cargo check --all-targets --all-features
+        run: cargo check --workspace --all-targets --all-features

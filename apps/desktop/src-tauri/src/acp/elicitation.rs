@@ -5,27 +5,12 @@ use agent_client_protocol::v1::schema::{
     ElicitationMode,
 };
 use agent_client_protocol::v2::schema as v2;
-use serde::{Deserialize, Serialize};
+use ai_leash_protocol::prompts::ElicitationRequest;
+use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 use tauri::State;
 use uuid::Uuid;
-
-/// `elicitation://request`: a form an agent wants filled in. `schema` is
-/// the request's `requestedSchema` passed through as-is (it already
-/// serializes to the JSON Schema subset the wire format defines), so the
-/// frontend types it once (`ElicitationSchema` in `@ai-leash/core/types`)
-/// instead of us mirroring every property kind in a second Rust struct.
-#[derive(Serialize, Clone)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ElicitationRequest {
-    id: String,
-    thread_id: String,
-    message: String,
-    #[cfg_attr(test, ts(type = "unknown"))]
-    schema: serde_json::Value,
-}
 
 /// What the user did with the form — the frontend's half of
 /// `ElicitationAction`, minus the `Other` escape hatch we never produce.

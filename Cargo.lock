@@ -94,6 +94,7 @@ name = "ai-leash"
 version = "0.2.0"
 dependencies = [
  "agent-client-protocol",
+ "ai-leash-protocol",
  "anyhow",
  "base64 0.22.1",
  "chrono",
@@ -129,8 +130,16 @@ dependencies = [
  "tokio",
  "toml 0.8.2",
  "trash",
- "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "ai-leash-protocol"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
 ]
 
 [[package]]

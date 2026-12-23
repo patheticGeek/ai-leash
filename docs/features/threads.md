@@ -1159,8 +1159,7 @@ threads through the same function (`@ai-leash/core/demo`, see
 
 The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
 `plan`, `usage` and `rate_limit`, and of `permission://request` and
-`elicitation://request`, are Rust types in `thread/events.rs` (and the few it
-names elsewhere). The frontend's types for them are generated from those
+`elicitation://request`, are Rust types in `crates/protocol`. The frontend's types for them are generated from those
 into `packages/core/src/types/generated/threadEvents.ts` (`@ai-leash/core`) by ts-rs, a test-only
 dependency: the `generated_types_are_current` test fails when the file is
 out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`

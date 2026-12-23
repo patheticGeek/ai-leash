@@ -2,27 +2,10 @@ use crate::app_context::AppContext;
 use crate::db;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
-use serde::Serialize;
+pub use ai_leash_protocol::prompts::{PermissionKind, PermissionRequest};
 use serde_json::json;
 use tauri::State;
 use uuid::Uuid;
-
-/// What a permission prompt is about, which decides how its `detail`
-/// shows: a shell command, a file change (a unified diff), or anything else
-/// an ACP agent asks about (plain text).
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum PermissionKind {
-    Shell,
-    Edit,
-    Acp,
-    /// A plan-mode proposal waiting on approval (an ACP agent asking about a
-    /// `switch_mode` tool call, with the plan as its text): the frontend
-    /// answers it from the thread's Plan tab, not the generic prompt, and a
-    /// rejection can carry feedback.
-    Plan,
-}
 
 /// The user's answer to a permission prompt: yes or no, and (for a
 /// rejected plan) what to change.
@@ -39,34 +22,6 @@ impl PermissionAnswer {
             feedback: None,
         }
     }
-}
-
-/// `permission://request`: a tool call waiting on the user.
-#[derive(Serialize, Clone)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PermissionRequest {
-    id: String,
-    /// Which project (or sub-agent — see `permissionForThread` in
-    /// `store.ts`) this came from, so the frontend can route the popover to
-    /// the right `ThreadView` and glow the matching nav panel row instead of
-    /// showing one global modal for every project at once.
-    thread_id: String,
-    /// The top-level thread `thread_id` was spawned by, when it's a
-    /// sub-agent — a sub-agent has no textarea of its own, so its request is
-    /// shown above (and glows the nav panel row of) this thread instead.
-    /// Resolved here, backend-side, because the frontend can't reliably: it
-    /// only hears a thread's `sub_agent_start` while that thread
-    /// is the one mounted.
-    owner_thread_id: Option<String>,
-    kind: PermissionKind,
-    title: String,
-    detail: String,
-    /// Why the agent wants this, when it said (an ACP tool call's own text
-    /// next to its command); shown as a muted line under the detail.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    reason: Option<String>,
 }
 
 /// AI Leash's own agent's permission levels, least access first. The same

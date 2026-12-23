@@ -24,7 +24,7 @@ pre-commit:
         ' biome {staged_files}
       stage_fixed: true
     rustfmt:
-      glob: "apps/desktop/src-tauri/**/*.rs"
+      glob: "{apps/desktop/src-tauri,crates}/**/*.rs"
       run: >-
         bash -c '
           [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env";
@@ -32,9 +32,9 @@ pre-commit:
         ' rustfmt {staged_files}
       stage_fixed: true
     rust-clippy:
-      glob: "apps/desktop/src-tauri/**/*.rs"
+      glob: "{apps/desktop/src-tauri,crates}/**/*.rs"
       run: >-
         bash -c '
           [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env";
-          cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
         '

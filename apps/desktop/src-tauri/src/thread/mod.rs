@@ -1,6 +1,6 @@
 mod agent_loop;
 pub(crate) mod agent_switch;
-pub(crate) mod events;
+pub(crate) use ai_leash_protocol::thread_events as events;
 pub(crate) mod history;
 pub(crate) mod queue;
 mod sub_agents;

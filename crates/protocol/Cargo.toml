@@ -1,0 +1,16 @@
+[package]
+name = "ai-leash-protocol"
+version.workspace = true
+description = "The shapes AI Leash's backend sends its frontends"
+authors.workspace = true
+edition.workspace = true
+
+# Every client links this one, the phone's included: no tokio, no rusqlite.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+# Test-only: the frontend's types are generated from these shapes, and a test
+# keeps the generated file current.
+[dev-dependencies]
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
