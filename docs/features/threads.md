@@ -48,10 +48,17 @@ project, in your home folder, with no worktree and branch bar (see [Threads
 without a project](./ui-shell.md#threads-without-a-project)). **Add project…** opens the folder picker and starts
 the thread in the folder you add.
 
-**First-run setup.** A fresh install has only the [built-in
+**First run.** A **Welcome to AI Leash** dialog opens once, at launch, until
+`onboardingDone` is set. A fresh install has only the [built-in
 agents](#built-in-agents), Claude Code and GitHub Copilot, which run as soon
-as their CLI and Node.js are installed. When none of them can run on first
-launch, a **Welcome to AI Leash** dialog opens. It can't be dismissed, and a
+as their CLI and Node.js are installed. What the dialog shows depends on
+whether any agent can run.
+
+*An agent already works:* only the features listed under **Welcome** below,
+with no setup steps (`WelcomeDialog`). **Got it**, **×** and Esc close it, set
+`onboardingDone` and leave you where you were.
+
+*No agent can run:* the setup (`OnboardingDialog`). It can't be dismissed, and a
 stepper above its content shows three steps, with Back / Next buttons:
 
 1. **Agents** — explains that AI Leash drives the agent CLIs you already have
@@ -71,9 +78,18 @@ stepper above its content shows three steps, with Back / Next buttons:
    and the default model, effort and permission for each kind of thread (from
    Settings → Agents) on the left, and compose mode, message box height, collapse the agent's steps and
    new-thread hints on the right.
-3. **Welcome** — four things worth knowing: staying in control of tool calls,
-   Actions, project boards, and `AGENTS.md`/memory/skills. **Get started**
-   sets `onboardingDone` and opens a new thread with **No project** picked. The dialog is the same size on every step.
+3. **Welcome** — four things worth knowing: mixing agents on one project, a
+   board that agents can run, bringing any thread into the conversation, and
+   memory, skills and Actions that belong to the project; then a line saying
+   AI Leash is open source, has no telemetry and can run on local models.
+   **Get started** sets `onboardingDone` and opens a new thread with **No
+   project** picked. The setup is the same size on every step.
+
+Which of the two opens is decided once per launch (`lib/firstRun.ts`), so
+adding the first agent doesn't swap one for the other. It first waits for a
+fresh check of the built-in agents (`refresh_builtin_agents`: what's on
+`PATH`, and `node --version`), so the wrong one never flashes. It starts no
+agent.
 
 A **Default agent** setting tops the Thread step and the defaults under the
 agent list in Settings → Agents: a
@@ -117,20 +133,39 @@ thread types' model, effort and mode, as the selector does). Settings search
 finds "Default agent" and "Default model per thread type" in Agents, and the
 new-thread hints about per-thread-type agents and permissions open Agents.
 
-It only shows at launch when `onboardingDone` is unset and no agent is
-enabled. With no enabled agent the new-thread screen shows the setup card
+While no agent can run the new-thread screen shows the setup card
 instead of a hint. In Settings → Agents the card of detected CLIs (those not
 yet added) sits at the top of the **Add ACP agent** form rather than the main
 list; adding one from there closes the form.
 
 **Hints.** Each time the screen opens it shows one random calm hint under
-the heading, with a link: a different agent per thread type, `/compact` summaries,
-collapsing the agent's steps, Actions, and permission levels per thread type, plus easy-to-miss
-settings: side threads, Compose mode, the external editor, fonts and Debug mode. The Actions hint
-link fills the message box with a request to find actions worth adding;
-the others open the relevant Settings panel, scrolled to that setting (Settings search results do the same). A plain open of Settings (nav panel button, shortcut) always starts on Agents. **Settings → Thread → New
-thread → Show hints** (`showNewThreadHints`, default on) turns them off
-globally.
+the heading, most with a link. Most important first, with where the link goes:
+
+1. A different agent per thread, and sub-agents on another one (Settings →
+   Agents).
+2. The project's [board](./project-board.md) (opens it). Not offered without a
+   project.
+3. [Mentioning a thread](#mention-a-thread) (puts `@thread:` in the message
+   box, which lists the project's threads). Not offered when there are none.
+4. [Mockups](#html-previews) that run in the thread (starts a request for two).
+5. [Actions](./actions.md) (asks the agent to find some worth adding).
+6. [Reviewing](#send-a-code-review) by commenting on lines (no link: the Diff
+   tab takes no comments until the thread's first message).
+7. [Side threads](#side-threads) (their agent, in Settings → Agents).
+8. Limits and spend (Settings → Usage).
+9. `/compact` summaries (no link).
+10. Permission levels per thread type (Settings → Agents).
+11. Collapsing the agent's steps (Settings → Threads).
+12. `/`, `@` and `:` in the message box (no link).
+
+Earlier hints show more often: of n hints offered, the first weighs n, the
+next n − 1, down to 1 for the last (`pickHint` in `lib/newThreadHints.ts`).
+With all 12, that's about 15% for the first and 1% for the last. A link that
+puts text in the message box adds it after anything you've typed, with the
+caret at the end. One to a setting opens its panel scrolled to it (Settings
+search results do the same). A plain open of Settings (nav panel button,
+shortcut) always starts on Agents. **Settings → Threads → New thread → Show
+hints** (`showNewThreadHints`, default on) turns them off globally.
 
 Under the message box and the worktree/branch bar, **The agent starts with**
 lists, as tokens, what AI Leash will fold into the agent's instructions for
@@ -1730,10 +1765,12 @@ whose title matches what you typed after the `@`, under a **Threads** heading
 name (**Task 12 · *title***, **Project thread** or its title); a side thread's
 says **Side thread**, muted. It lists only the threads of the project you're
 typing in (the nav panel's threads there, done ones too, and its project
-thread; for a thread without a project, the other threads without one) and
+thread; for a thread without a project, the other threads without one; a new
+thread gets the same list for the project it's for) and
 the side threads of the thread you're typing in, never that thread itself.
 A side thread's box lists its project's threads the same way. The list
-comes from `list_mention_threads` (`db::list_mention_threads`) and refreshes
+comes from `list_mention_threads` (`db::list_mention_threads`; for a new
+thread, which has no id yet, from the nav panel's list) and refreshes
 on `thread://changed` with the nav panel's. Type `@thread:` to list only threads,
 filtered by what follows. The threads are matched with the command palette's
 fuzzy matcher (`packages/core/src/text/fuzzyMatch.ts`) on their name, most recent first among

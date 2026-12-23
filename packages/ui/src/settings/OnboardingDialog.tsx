@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Icon, type IconType } from "@astryxdesign/core/Icon";
 import {
   Layout,
   LayoutContent,
@@ -10,15 +9,9 @@ import {
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
-import {
-  Bot,
-  MessageSquarePlus,
-  Network,
-  SquareKanban,
-  Workflow,
-} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { SplitColumns } from "./SplitColumns";
+import { WelcomeFeatures } from "./WelcomeFeatures";
 
 const STEPS = [
   { label: "Agents", subtitle: "Choose the agents you want to work with." },
@@ -29,35 +22,8 @@ const STEPS = [
   { label: "Welcome", subtitle: "A few things worth knowing." },
 ];
 
-const FEATURES: { icon: IconType; title: string; text: string }[] = [
-  {
-    icon: Bot,
-    title: "Every agent in one place",
-    text: "Claude Code, Copilot, Gemini, Ollama or any OpenAI-compatible API: pick one per thread and switch mid-project.",
-  },
-  {
-    icon: SquareKanban,
-    title: "A board where each task is its own thread",
-    text: "Plan on a board; every task gets its own agent thread in its own git worktree, so work never collides.",
-  },
-  {
-    icon: Network,
-    title: "Sub-agents you can watch",
-    text: "Delegate chunks of work to concurrent agents and follow each one as a nested thread or its own tab.",
-  },
-  {
-    icon: Workflow,
-    title: "Orchestrate from the project thread",
-    text: "The project thread plans work, starts tasks and talks to task threads in both directions, so you can steer many agents from one place.",
-  },
-  {
-    icon: MessageSquarePlus,
-    title: "Side threads for quick questions",
-    text: "Ask something about what an agent is doing without derailing it: a throwaway thread beside the main one.",
-  },
-];
-
-// First launch: only the built-in agents are listed, so this walks through
+// First launch with no agent that can run (`WelcomeDialog` is for when one
+// can): only the built-in agents are listed, so this walks through
 // setting up agents (detected CLIs as one-click presets, or a custom agent
 // or provider), the per-thread preferences, and a short welcome. It can't be
 // dismissed; the last step's button finishes it.
@@ -136,22 +102,8 @@ export function OnboardingDialog({
                 />
               )}
               {step === 2 && (
-                <VStack height="100%" hAlign="center" vAlign="center">
-                  <VStack gap={6} maxWidth={560}>
-                    {FEATURES.map((f) => (
-                      <HStack key={f.title} gap={3} vAlign="start">
-                        <Icon icon={f.icon} color="secondary" />
-                        <StackItem size="fill">
-                          <VStack gap={0.5}>
-                            <Text type="label">{f.title}</Text>
-                            <Text type="supporting" color="secondary">
-                              {f.text}
-                            </Text>
-                          </VStack>
-                        </StackItem>
-                      </HStack>
-                    ))}
-                  </VStack>
+                <VStack height="100%" hAlign="center">
+                  <WelcomeFeatures />
                 </VStack>
               )}
             </LayoutContent>

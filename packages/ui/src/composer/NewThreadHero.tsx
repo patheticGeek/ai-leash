@@ -90,11 +90,10 @@ function ProjectPicker({
   );
 }
 
-// A tip under the headline, ending in a link.
+// A tip under the headline, ending in a link when there's somewhere to go.
 export interface HeroHint {
   text: string;
-  linkLabel: string;
-  onFollow: () => void;
+  link?: { label: string; onFollow: () => void };
 }
 
 export interface NewThreadHeroProps extends ProjectPickerProps {
@@ -128,10 +127,15 @@ export default function NewThreadHero({
       {setup}
       {hint && !setup && (
         <Text type="supporting" color="secondary">
-          {hint.text}{" "}
-          <Link type="supporting" onClick={hint.onFollow}>
-            {hint.linkLabel}
-          </Link>
+          {hint.text}
+          {hint.link && (
+            <>
+              {" "}
+              <Link type="supporting" onClick={hint.link.onFollow}>
+                {hint.link.label}
+              </Link>
+            </>
+          )}
         </Text>
       )}
     </VStack>

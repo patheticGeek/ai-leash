@@ -41,7 +41,8 @@ const MAX_THREADS = 50;
 // and writes in a mentioned thread's `@thread:<handle> ` (`insertThreadMention`, for a
 // thread dropped on the composer or "Mention in thread", `lib/threadDrop.ts`).
 // After the files it lists the threads whose title matches: the threads of
-// `threadId`'s project and its own side threads (`useMentionThreads`), and
+// `threadId`'s project and its own side threads (`useMentionThreads`; those of
+// `projectRoot` for a new thread, which has no id yet), and
 // picking one writes its `@thread:<handle> `; a query
 // starting `thread:` lists threads only.
 export function useMentionPicker(
@@ -50,6 +51,7 @@ export function useMentionPicker(
   textareaRef: RefObject<HTMLTextAreaElement | null>,
   checkoutPath: string | null,
   threadId: string | null,
+  projectRoot: string | null,
 ) {
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -101,7 +103,7 @@ export function useMentionPicker(
     placeholderData: keepPreviousData,
     staleTime: 5_000,
   });
-  const mentionable = useMentionThreads(threadId, open);
+  const mentionable = useMentionThreads(threadId, projectRoot, open);
   const files: MentionOption[] = searchFiles
     ? (search.data ?? []).map(({ path, isDir }) => ({
         kind: "file",
