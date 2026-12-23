@@ -5,14 +5,13 @@
 
 use super::extension::NAMESPACE;
 use super::mapping::{summarize_tool_call_content, summarize_v2};
-use crate::shell::AppHandleExt;
+use crate::app_context::AppContext;
 use crate::tools::{self, PermissionAnswer, PermissionKind};
 use agent_client_protocol::v1::schema::{
     PermissionOptionId, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
     SelectedPermissionOutcome, ToolCallContent, ToolKind,
 };
 use agent_client_protocol::v2::schema as v2;
-use tauri::AppHandle;
 
 /// What the prompt shows, whichever protocol asked.
 #[derive(Debug, PartialEq)]
@@ -70,26 +69,21 @@ impl Ask {
 }
 
 /// Shows `ask` and waits for the user's answer.
-async fn prompt(app: &AppHandle, thread_id: &str, ask: Ask) -> PermissionAnswer {
+async fn prompt(ctx: &AppContext, thread_id: &str, ask: Ask) -> PermissionAnswer {
     tools::request_permission_with_reason(
-        app.ctx(),
-        thread_id,
-        ask.kind,
-        ask.title,
-        ask.detail,
-        ask.reason,
+        ctx, thread_id, ask.kind, ask.title, ask.detail, ask.reason,
     )
     .await
 }
 
 pub(super) async fn bridge_acp_permission(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     request: &RequestPermissionRequest,
 ) -> RequestPermissionOutcome {
     let ask = ask_v1(request);
     let kind = ask.kind;
-    let answer = prompt(app, thread_id, ask).await;
+    let answer = prompt(ctx, thread_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
         .options
         .iter()
@@ -162,13 +156,13 @@ fn ask_v1(request: &RequestPermissionRequest) -> Ask {
 /// the turn's denial count (`acp::ledger`): a refusal usually goes back as a
 /// cancel, which the outcome alone doesn't tell apart from one.
 pub(super) async fn bridge_acp_permission_v2(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     request: &v2::RequestPermissionRequest,
 ) -> (v2::RequestPermissionOutcome, bool) {
     let ask = ask_v2(request);
     let kind = ask.kind;
-    let answer = prompt(app, thread_id, ask).await;
+    let answer = prompt(ctx, thread_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
         .options
         .iter()

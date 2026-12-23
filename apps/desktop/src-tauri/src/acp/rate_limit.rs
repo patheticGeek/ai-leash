@@ -16,7 +16,6 @@
 use super::AcpCommand;
 use crate::app_context::AppContext;
 use crate::db;
-use crate::legacy_app::LegacyApp;
 use crate::state::AppState;
 use crate::thread::{self, ChatMessage};
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
@@ -25,7 +24,7 @@ use regex::Regex;
 use serde::Serialize;
 use std::sync::OnceLock;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 
 /// What kind of thread a resume prompt goes to, which picks its
 /// wording.
@@ -281,19 +280,19 @@ impl From<Detected> for RateLimitResume {
 
 /// Tells the thread's frontend the current pending-limit state
 /// (`null` when there is none).
-pub(crate) fn publish(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
+pub(crate) fn publish(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
     let payload = detect(&state.db, thread_id).map(RateLimitResume::from);
-    let _ = app.emit(&format!("thread://{thread_id}/rate_limit"), payload);
-    refresh_sub_agent_list(app, &state.db, thread_id);
+    let _ = ctx.emit(&format!("thread://{thread_id}/rate_limit"), payload);
+    refresh_sub_agent_list(ctx, thread_id);
 }
 
 /// A sub-agent's pending limit shows in its parent's running banner
 /// (`list_sub_agents`' `rateLimitResetAt`), so its parent's list is
 /// refetched whenever the limit is recorded or cleared.
-fn refresh_sub_agent_list(app: &AppHandle, db: &db::Db, thread_id: &str) {
-    if let Some(owner) = db::sub_agent_parent(db, thread_id) {
-        let _ = app.emit(
+fn refresh_sub_agent_list(ctx: &AppContext, thread_id: &str) {
+    if let Some(owner) = db::sub_agent_parent(ctx.db(), thread_id) {
+        let _ = ctx.emit(
             "sub_agent://lifecycle",
             serde_json::json!({
                 "threadId": thread_id,
@@ -310,10 +309,10 @@ pub(crate) fn cancel_timer(state: &AppState, thread_id: &str) {
     }
 }
 
-fn spawn_timer(app: &AppHandle, thread_id: &str, reset_at: i64) {
-    let task_app = app.clone();
+fn spawn_timer(ctx: &AppContext, thread_id: &str, reset_at: i64) {
+    let task_ctx = ctx.clone();
     let id = thread_id.to_string();
-    let handle = tauri::async_runtime::spawn({
+    let handle = ctx.spawn({
         let id = id.clone();
         async move {
             loop {
@@ -323,15 +322,15 @@ fn spawn_timer(app: &AppHandle, thread_id: &str, reset_at: i64) {
                 }
                 tokio::time::sleep(Duration::from_millis(remaining as u64).min(MAX_SLEEP)).await;
             }
-            try_fire(&task_app, &id);
+            try_fire(&task_ctx, &id);
         }
     });
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let old = state
         .rate_limit_timers
         .lock()
         .unwrap()
-        .insert(id, handle.inner().abort_handle());
+        .insert(id, handle.abort_handle());
     if let Some(old) = old {
         old.abort();
     }
@@ -341,8 +340,8 @@ fn spawn_timer(app: &AppHandle, thread_id: &str, reset_at: i64) {
 /// a live ACP connection. Called when the timer fires and again whenever the
 /// thread's session is (re)connected, since after an app restart a due
 /// resume has no connection to use until then.
-pub(crate) fn try_fire(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
+pub(crate) fn try_fire(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
     let Some(d) = detect(&state.db, thread_id) else {
         return;
     };
@@ -362,7 +361,7 @@ pub(crate) fn try_fire(app: &AppHandle, thread_id: &str) {
     // Cleared before the prompt goes out, so a limit it hits again is
     // recorded afresh rather than wiped.
     db::clear_pending_rate_limit(&state.db, thread_id);
-    cancel_timer(&state, thread_id);
+    cancel_timer(state, thread_id);
     if sender
         .send(AcpCommand::Prompt(
             prompt.into(),
@@ -376,7 +375,7 @@ pub(crate) fn try_fire(app: &AppHandle, thread_id: &str) {
         return;
     }
     thread::push_message(
-        &state,
+        state,
         thread_id,
         ChatMessage {
             role: "user".into(),
@@ -385,22 +384,21 @@ pub(crate) fn try_fire(app: &AppHandle, thread_id: &str) {
             attachments: Vec::new(),
         },
     );
-    let _ = app.emit(&format!("thread://{thread_id}/user_message"), prompt);
-    let _ = app.emit(
+    let _ = ctx.emit(&format!("thread://{thread_id}/user_message"), prompt);
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/rate_limit"),
         Option::<RateLimitResume>::None,
     );
-    refresh_sub_agent_list(app, &state.db, thread_id);
+    refresh_sub_agent_list(ctx, thread_id);
 }
 
 /// Re-arms every resume the user had armed before the app last closed.
 pub fn rearm_all(ctx: &AppContext) {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     for thread_id in db::armed_rate_limit_threads(&state.db) {
         if let Some(d) = detect(&state.db, &thread_id) {
             if d.armed {
-                spawn_timer(app, &thread_id, d.reset_at);
+                spawn_timer(ctx, &thread_id, d.reset_at);
             }
         }
     }
@@ -409,18 +407,18 @@ pub fn rearm_all(ctx: &AppContext) {
 /// A message is going out (typed, or a board wake), ending any pending
 /// limit. Call before the prompt is sent, so its own limit error isn't
 /// wiped.
-pub(super) fn clear(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
-    cancel_timer(&state, thread_id);
+pub(super) fn clear(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
+    cancel_timer(state, thread_id);
     db::clear_pending_rate_limit(&state.db, thread_id);
-    publish(app, thread_id);
+    publish(ctx, thread_id);
 }
 
 /// A turn completed successfully, so no limit is pending any more.
-pub(super) fn on_turn_completed(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
+pub(super) fn on_turn_completed(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
     if db::get_pending_rate_limit(&state.db, thread_id).is_some() {
-        clear(app, thread_id);
+        clear(ctx, thread_id);
     }
 }
 
@@ -428,31 +426,32 @@ pub(super) fn on_turn_completed(app: &AppHandle, thread_id: &str) {
 /// error says it was one. `true` when it was, so the caller shows only the
 /// usage-limit banner, not a generic error as well.
 pub(super) fn on_prompt_error(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     error: &agent_client_protocol::Error,
 ) -> bool {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     if !record_error(&state.db, thread_id, error, now_ms() / 1000) {
         return false;
     }
-    cancel_timer(&state, thread_id);
+    cancel_timer(state, thread_id);
     let auto = state.preferences.lock().unwrap().auto_resume_on_limit;
     if auto {
-        arm(app, &state, thread_id);
+        arm(ctx, thread_id);
     }
-    publish(app, thread_id);
+    publish(ctx, thread_id);
     true
 }
 
 /// Arms the pending limit's resume, if there is one this thread owns
 /// (`detect`), and starts its timer.
-fn arm(app: &AppHandle, state: &AppState, thread_id: &str) -> bool {
+fn arm(ctx: &AppContext, thread_id: &str) -> bool {
+    let state = &ctx.state;
     let Some(d) = detect(&state.db, thread_id) else {
         return false;
     };
     db::set_rate_limit_choice(&state.db, thread_id, true);
-    spawn_timer(app, thread_id, d.reset_at);
+    spawn_timer(ctx, thread_id, d.reset_at);
     true
 }
 
@@ -472,38 +471,42 @@ fn record_error(
 
 #[tauri::command]
 pub fn get_rate_limit_resume(
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
 ) -> Option<RateLimitResume> {
-    detect(&state.db, &thread_id).map(Into::into)
+    detect(ctx.db(), &thread_id).map(Into::into)
 }
 
 #[tauri::command]
-pub fn arm_rate_limit_resume(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    thread_id: String,
-) -> Result<(), String> {
-    if !arm(&app, &state, &thread_id) {
+pub fn arm_rate_limit_resume(ctx: State<'_, AppContext>, thread_id: String) -> Result<(), String> {
+    arm_pending(&ctx, &thread_id)
+}
+
+fn arm_pending(ctx: &AppContext, thread_id: &str) -> Result<(), String> {
+    if !arm(ctx, thread_id) {
         return Err("No usage limit is pending.".into());
     }
-    publish(&app, &thread_id);
+    publish(ctx, thread_id);
     Ok(())
 }
 
 #[tauri::command]
-pub fn dismiss_rate_limit_resume(app: AppHandle, state: State<'_, AppState>, thread_id: String) {
-    db::set_rate_limit_choice(&state.db, &thread_id, false);
-    cancel_timer(&state, &thread_id);
-    publish(&app, &thread_id);
+pub fn dismiss_rate_limit_resume(ctx: State<'_, AppContext>, thread_id: String) {
+    dismiss(&ctx, &thread_id);
+}
+
+fn dismiss(ctx: &AppContext, thread_id: &str) {
+    db::set_rate_limit_choice(ctx.db(), thread_id, false);
+    cancel_timer(&ctx.state, thread_id);
+    publish(ctx, thread_id);
 }
 
 /// Forgets a pending limit altogether: the X on a rate-limited sub-agent in
 /// its parent's running banner, for one that isn't needed any more. Its
 /// resume timer stops and the parent's list is refetched (`clear`).
 #[tauri::command]
-pub fn clear_rate_limit(app: AppHandle, thread_id: String) {
-    clear(&app, &thread_id);
+pub fn clear_rate_limit(ctx: State<'_, AppContext>, thread_id: String) {
+    clear(&ctx, &thread_id);
 }
 
 #[cfg(test)]
@@ -727,6 +730,38 @@ mod tests {
         say(&db, "conv", "user", resume_prompt(ResumeKind::Thread));
         assert!(detect(&db, "conv").is_none());
         assert!(db::armed_rate_limit_threads(&db).is_empty());
+    }
+
+    #[test]
+    fn arming_and_dismissing_tell_the_frontend_and_keep_the_timer_in_step() {
+        let t = crate::app_context::tests::test_context();
+        let reset_at = now_ms() + 3_600_000;
+        assert!(arm_pending(&t.ctx, "conv").is_err());
+        assert!(t.events.take().is_empty());
+
+        say(t.ctx.db(), "conv", "user", "do the thing");
+        db::set_pending_rate_limit(t.ctx.db(), "conv", reset_at, "limit");
+        let has_timer = || {
+            let timers = t.ctx.state.rate_limit_timers.lock().unwrap();
+            timers.contains_key("conv")
+        };
+
+        arm_pending(&t.ctx, "conv").unwrap();
+        assert!(has_timer());
+        assert_eq!(
+            t.events.take(),
+            [(
+                "thread://conv/rate_limit".into(),
+                json!({ "message": "limit", "resetAt": reset_at, "armed": true })
+            )]
+        );
+
+        dismiss(&t.ctx, "conv");
+        assert!(!has_timer());
+        assert_eq!(
+            t.events.take(),
+            [("thread://conv/rate_limit".into(), json!(null))]
+        );
     }
 
     #[test]

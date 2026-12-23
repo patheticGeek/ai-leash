@@ -1,5 +1,6 @@
+use crate::app_context::AppContext;
 use crate::mcp_bridge;
-use crate::state::{AcpSession, AppState};
+use crate::state::AcpSession;
 use crate::thread_context::ThreadContext;
 use agent_client_protocol::v1::schema as v1;
 use agent_client_protocol::v1::schema::{
@@ -7,7 +8,6 @@ use agent_client_protocol::v1::schema::{
 };
 use agent_client_protocol::v2::schema as v2;
 use serde_json::json;
-use tauri::{AppHandle, Manager};
 
 /// Attaches AI Leash's own MCP bridge (see `mcp_bridge`) to a new ACP
 /// session so it can delegate sub-agents and read/write memory, told
@@ -16,12 +16,12 @@ use tauri::{AppHandle, Manager};
 /// hook) or `current_exe()` fails, in which case the session just proceeds
 /// without those tools rather than failing to connect at all.
 pub(super) fn mcp_servers_for(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     root: &std::path::Path,
     thread: &ThreadContext,
 ) -> Vec<McpServer> {
-    let Some(bridge) = app.state::<AppState>().mcp_bridge.lock().unwrap().clone() else {
+    let Some(bridge) = ctx.state.mcp_bridge.lock().unwrap().clone() else {
         return Vec::new();
     };
     let Ok(exe) = std::env::current_exe() else {

@@ -11,10 +11,9 @@
 //! it's released; the connection ending releases (and kills) the rest
 //! (`bg_terminals::release_acp`, from `connection_v1::drive`).
 
+use crate::app_context::AppContext;
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
 use agent_client_protocol::v1::schema::{
     CreateTerminalRequest, CreateTerminalResponse, KillTerminalRequest, KillTerminalResponse,
     ReleaseTerminalRequest, ReleaseTerminalResponse, TerminalExitStatus, TerminalId,
@@ -23,7 +22,6 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::Error;
 use std::path::Path;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
 
 fn not_found(id: &TerminalId) -> Error {
     Error::invalid_params().data(serde_json::json!(format!("no terminal `{id}`")))
@@ -31,11 +29,11 @@ fn not_found(id: &TerminalId) -> Error {
 
 /// The session's own, unreleased ACP terminal `id`.
 pub(super) fn find(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     id: &TerminalId,
 ) -> Result<Arc<BgTerminal>, Error> {
-    app.state::<AppState>()
+    ctx.state
         .bg_terminals
         .get(&id.to_string())
         .filter(|t| t.thread_id == thread_id && t.origin == Origin::Acp && !t.is_released())
@@ -56,7 +54,7 @@ fn pty_command(req: &CreateTerminalRequest) -> PtyCommand {
 }
 
 pub(super) fn create(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     default_cwd: &Path,
     req: &CreateTerminalRequest,
@@ -67,7 +65,7 @@ pub(super) fn create(
         .filter(|c| c.is_absolute())
         .unwrap_or_else(|| default_cwd.to_path_buf());
     let term = bg_terminals::start(
-        app.ctx(),
+        ctx,
         bg_terminals::Spec {
             thread_id: thread_id.to_string(),
             command: pty_command(req),
@@ -112,36 +110,36 @@ pub(super) fn output_of(term: &BgTerminal) -> TerminalOutputResponse {
 }
 
 pub(super) fn output(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     req: &TerminalOutputRequest,
 ) -> Result<TerminalOutputResponse, Error> {
-    let term = find(app, thread_id, &req.terminal_id)?;
+    let term = find(ctx, thread_id, &req.terminal_id)?;
     Ok(output_of(&term))
 }
 
 /// Kills the command; the terminal stays valid for `output` and
 /// `wait_for_exit` until released.
 pub(super) fn kill(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     req: &KillTerminalRequest,
 ) -> Result<KillTerminalResponse, Error> {
-    let term = find(app, thread_id, &req.terminal_id)?;
-    bg_terminals::stop(app.ctx(), &term);
+    let term = find(ctx, thread_id, &req.terminal_id)?;
+    bg_terminals::stop(ctx, &term);
     Ok(KillTerminalResponse::new())
 }
 
 /// Kills the command if it's still running and stops answering for it. It
 /// stays in the Background terminals tab, output and all.
 pub(super) fn release(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     req: &ReleaseTerminalRequest,
 ) -> Result<ReleaseTerminalResponse, Error> {
-    let term = find(app, thread_id, &req.terminal_id)?;
+    let term = find(ctx, thread_id, &req.terminal_id)?;
     term.release();
-    bg_terminals::stop(app.ctx(), &term);
+    bg_terminals::stop(ctx, &term);
     Ok(ReleaseTerminalResponse::new())
 }
 

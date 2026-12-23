@@ -6,10 +6,8 @@ use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
 use crate::commands;
 use crate::db;
-use crate::legacy_app::LegacyApp;
 use crate::mcp_bridge;
 use crate::notifications::TurnOutcome;
-use crate::shell::AppHandleExt;
 use crate::state::{AcpSession, AppState};
 use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
@@ -19,7 +17,6 @@ use serde_json::json;
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
-use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, oneshot, Notify};
 
 /// Sent from Tauri-command call sites into a running ACP connection actor
@@ -69,11 +66,11 @@ pub(crate) enum AcpCommand {
 /// runs it (`background_prompt`). Called by the connection loop
 /// when it gets to the `AcpCommand::Background`, so nothing else is running.
 pub(super) fn open_background_turn(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     results: Vec<BackgroundResult>,
 ) -> AcpCommand {
-    crate::thread::open_background_turn(app.ctx(), thread_id, &results);
+    crate::thread::open_background_turn(ctx, thread_id, &results);
     AcpCommand::Prompt(background_prompt(&results), vec![], vec![], vec![], None)
 }
 
@@ -199,12 +196,12 @@ fn redact_env_value(value: &mut serde_json::Value, name: &str) {
 /// for the newly-selected agent instead of silently keeping the old
 /// thread's agent live.
 pub(super) fn ensure_acp_session(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     launch_command: &str,
     native: NativeBackend,
 ) -> mpsc::UnboundedSender<AcpCommand> {
+    let state = &ctx.state;
     let mut sessions = state.acp_sessions.lock().unwrap();
     if let Some(existing) = sessions.get_mut(thread_id) {
         if existing.launch_command == launch_command {
@@ -232,7 +229,7 @@ pub(super) fn ensure_acp_session(
         },
     );
     drop(sessions);
-    publish_session_options(app, thread_id);
+    publish_session_options(ctx, thread_id);
 
     // Read now, before the caller saves whatever message this connection
     // was opened to send — see `publish_ready`'s `history_truncated`.
@@ -243,8 +240,8 @@ pub(super) fn ensure_acp_session(
     let history_end = history.last().map(|m| m.id);
 
     // Not `tokio::spawn`: this can be reached from outside the runtime.
-    tauri::async_runtime::spawn(run_acp_session(
-        app.clone(),
+    ctx.spawn(run_acp_session(
+        ctx.clone(),
         thread_id.to_string(),
         launch_command.to_string(),
         had_history,
@@ -310,9 +307,9 @@ pub(super) fn session_options(state: &AppState, thread_id: &str) -> AcpSessionOp
 /// Emits `thread_id`'s current snapshot — whatever connection is in the map
 /// now, so a late call from a replaced connection's task still reports the
 /// replacement, never stale state.
-pub(super) fn publish_session_options(app: &AppHandle, thread_id: &str) {
-    let snapshot = session_options(&app.state::<AppState>(), thread_id);
-    let _ = app.emit("acp://session-options", snapshot);
+pub(super) fn publish_session_options(ctx: &AppContext, thread_id: &str) {
+    let snapshot = session_options(&ctx.state, thread_id);
+    let _ = ctx.emit("acp://session-options", snapshot);
 }
 
 /// Updates this session's `AcpSession` entry, if it's still live, and
@@ -321,17 +318,11 @@ pub(super) fn publish_session_options(app: &AppHandle, thread_id: &str) {
 /// (they all run inside the same connection's still-live task) but is
 /// possible in principle if this ever gets called from elsewhere.
 pub(super) fn cache_acp_config(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     update: impl FnOnce(&mut AcpSession),
 ) {
-    let updated = match app
-        .state::<AppState>()
-        .acp_sessions
-        .lock()
-        .unwrap()
-        .get_mut(thread_id)
-    {
+    let updated = match ctx.state.acp_sessions.lock().unwrap().get_mut(thread_id) {
         Some(session) => {
             update(session);
             true
@@ -339,7 +330,7 @@ pub(super) fn cache_acp_config(
         None => false,
     };
     if updated {
-        publish_session_options(app, thread_id);
+        publish_session_options(ctx, thread_id);
     }
 }
 
@@ -348,14 +339,8 @@ pub(super) fn cache_acp_config(
 /// within the `Prompt` arm below, around the request it guards, so the
 /// lookup can't fail in practice; a no-op if the session's already gone for
 /// some other reason, same reasoning as `cache_acp_config`.
-pub(super) fn set_prompt_cancel(app: &AppHandle, thread_id: &str, notify: Option<Arc<Notify>>) {
-    if let Some(session) = app
-        .state::<AppState>()
-        .acp_sessions
-        .lock()
-        .unwrap()
-        .get(thread_id)
-    {
+pub(super) fn set_prompt_cancel(ctx: &AppContext, thread_id: &str, notify: Option<Arc<Notify>>) {
+    if let Some(session) = ctx.state.acp_sessions.lock().unwrap().get(thread_id) {
         *session.current_prompt_cancel.lock().unwrap() = notify;
     }
 }
@@ -366,8 +351,8 @@ pub(super) fn set_prompt_cancel(app: &AppHandle, thread_id: &str, notify: Option
 /// with a different agent (see its doc comment) must not delete the *new*
 /// entry out from under it, or the new subprocess would be silently
 /// orphaned (still running, but no longer reachable via `acp_sessions`).
-fn remove_if_still_current(app: &AppHandle, thread_id: &str, launch_command: &str) {
-    let state = app.state::<AppState>();
+fn remove_if_still_current(ctx: &AppContext, thread_id: &str, launch_command: &str) {
+    let state = &ctx.state;
     let mut sessions = state.acp_sessions.lock().unwrap();
     if sessions
         .get(thread_id)
@@ -378,7 +363,7 @@ fn remove_if_still_current(app: &AppHandle, thread_id: &str, launch_command: &st
     drop(sessions);
     // Also reached after an explicit removal (`/clear`, a worktree switch)
     // once the subprocess winds down, so the frontend learns it's gone.
-    publish_session_options(app, thread_id);
+    publish_session_options(ctx, thread_id);
 }
 
 /// Whether this thread already has transcript worth telling the user
@@ -395,7 +380,7 @@ fn has_replayable_history(messages: &[db::PersistedMessage]) -> bool {
 }
 
 async fn run_acp_session(
-    app: AppHandle,
+    ctx: AppContext,
     thread_id: String,
     launch_command: String,
     had_history: bool,
@@ -403,19 +388,19 @@ async fn run_acp_session(
     mut commands: mpsc::UnboundedReceiver<AcpCommand>,
 ) {
     let root = {
-        let state = app.state::<AppState>();
-        match commands::get_thread_cwd(state.inner(), &thread_id) {
+        let state = &ctx.state;
+        match commands::get_thread_cwd(state, &thread_id) {
             Ok(r) => r,
             Err(e) => {
                 emit_acp_debug(
-                    &app,
+                    &ctx,
                     &thread_id,
                     "received",
                     "connection/error",
                     json!({ "message": format!("ACP: {e}") }),
                 );
-                let _ = app.emit(&format!("thread://{thread_id}/error"), format!("ACP: {e}"));
-                remove_if_still_current(&app, &thread_id, &launch_command);
+                let _ = ctx.emit(&format!("thread://{thread_id}/error"), format!("ACP: {e}"));
+                remove_if_still_current(&ctx, &thread_id, &launch_command);
                 return;
             }
         }
@@ -426,19 +411,19 @@ async fn run_acp_session(
         Err(e) => {
             let message = format!("Couldn't launch the ACP agent: {}", format_acp_error(&e));
             emit_acp_debug(
-                &app,
+                &ctx,
                 &thread_id,
                 "received",
                 "connection/error",
                 json!({ "message": message }),
             );
-            let _ = app.emit(&format!("thread://{thread_id}/error"), message);
-            remove_if_still_current(&app, &thread_id, &launch_command);
+            let _ = ctx.emit(&format!("thread://{thread_id}/error"), message);
+            remove_if_still_current(&ctx, &thread_id, &launch_command);
             return;
         }
     };
     emit_acp_debug(
-        &app,
+        &ctx,
         &thread_id,
         "sent",
         "connection/start",
@@ -446,7 +431,7 @@ async fn run_acp_session(
     );
 
     let conn = Connection {
-        app: app.clone(),
+        ctx: ctx.clone(),
         thread_id: thread_id.clone(),
         launch_command: launch_command.clone(),
         cwd: root,
@@ -467,7 +452,7 @@ async fn run_acp_session(
         if on_v1 {
             remember_v1(&launch_command);
             emit_acp_debug(
-                &app,
+                &ctx,
                 &thread_id,
                 "sent",
                 "connection/fallback_v1",
@@ -484,18 +469,18 @@ async fn run_acp_session(
     if let Err(e) = result {
         let message = format!("ACP agent exited: {}", format_acp_error(&e));
         emit_acp_debug(
-            &app,
+            &ctx,
             &thread_id,
             "received",
             "connection/error",
             json!({ "message": message }),
         );
-        let _ = app.emit(&format!("thread://{thread_id}/error"), message);
+        let _ = ctx.emit(&format!("thread://{thread_id}/error"), message);
     }
 
-    emit_acp_debug(&app, &thread_id, "received", "connection/closed", json!({}));
-    cancel_pending_elicitations(&app, &thread_id);
-    remove_if_still_current(&app, &thread_id, &launch_command);
+    emit_acp_debug(&ctx, &thread_id, "received", "connection/closed", json!({}));
+    cancel_pending_elicitations(&ctx, &thread_id);
+    remove_if_still_current(&ctx, &thread_id, &launch_command);
 }
 
 /// The protocol version each launch command answered with, once a v2
@@ -591,14 +576,14 @@ impl<'a> Commands<'a> {
 
 /// A prompt was sent: nothing of the last turn is still open.
 pub(super) fn begin_turn(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
 ) {
     *current_segment.lock().unwrap() = None;
     mapper.lock().unwrap().start_turn();
-    crate::thread::set_generating(app.ctx(), thread_id, true, false);
+    crate::thread::set_generating(ctx, thread_id, true, false);
 }
 
 /// How a prompt turn ended.
@@ -613,23 +598,23 @@ pub(super) enum TurnEnd {
 /// rate-limit banner, the waiting sub-agent call (`done_tx`), the board and
 /// notifications.
 pub(super) fn end_turn(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current_segment: &CurrentSegment,
     end: TurnEnd,
     done_tx: Option<oneshot::Sender<Result<(), String>>>,
 ) {
-    set_prompt_cancel(app, thread_id, None);
-    cancel_pending_elicitations(app, thread_id);
-    crate::thread::set_generating(app.ctx(), thread_id, false, false);
+    set_prompt_cancel(ctx, thread_id, None);
+    cancel_pending_elicitations(ctx, thread_id);
+    crate::thread::set_generating(ctx, thread_id, false, false);
     let outcome = match end {
         TurnEnd::Completed | TurnEnd::Cancelled => {
             // Whatever run was still open (reply or thinking) is done now
             // that the turn has ended — close it out so its bookkeeping (see
             // `close_segment`) isn't lost.
-            close_segment(app, thread_id, current_segment);
-            super::rate_limit::on_turn_completed(app, thread_id);
-            let _ = app.emit(&format!("thread://{thread_id}/done"), ());
+            close_segment(ctx, thread_id, current_segment);
+            super::rate_limit::on_turn_completed(ctx, thread_id);
+            let _ = ctx.emit(&format!("thread://{thread_id}/done"), ());
             if let Some(tx) = done_tx {
                 let _ = tx.send(Ok(()));
             }
@@ -640,11 +625,11 @@ pub(super) fn end_turn(
             }
         }
         TurnEnd::Failed(e) => {
-            close_segment(app, thread_id, current_segment);
+            close_segment(ctx, thread_id, current_segment);
             let message = format_acp_error(&e);
-            let hit_limit = super::rate_limit::on_prompt_error(app, thread_id, &e);
+            let hit_limit = super::rate_limit::on_prompt_error(ctx, thread_id, &e);
             emit_acp_debug(
-                app,
+                ctx,
                 thread_id,
                 "received",
                 "session/prompt/error",
@@ -654,12 +639,12 @@ pub(super) fn end_turn(
             // the reset time and resume), so it ends the turn like any other
             // instead of also raising the generic error banner.
             if hit_limit {
-                let _ = app.emit(&format!("thread://{thread_id}/done"), ());
+                let _ = ctx.emit(&format!("thread://{thread_id}/done"), ());
             } else {
-                let _ = app.emit(&format!("thread://{thread_id}/error"), message.clone());
+                let _ = ctx.emit(&format!("thread://{thread_id}/error"), message.clone());
             }
             let rate_limited =
-                crate::db::get_pending_rate_limit(&app.state::<AppState>().db, thread_id).is_some();
+                crate::db::get_pending_rate_limit(&ctx.state.db, thread_id).is_some();
             if let Some(tx) = done_tx {
                 let _ = tx.send(Err(message));
             }
@@ -672,8 +657,8 @@ pub(super) fn end_turn(
     };
     // After `close_segment` has saved the reply, which the board's
     // turn-ended update quotes.
-    let continues = crate::board::messaging::on_turn_end(app.ctx(), thread_id);
-    crate::notifications::on_turn_end(app.ctx(), thread_id, outcome, continues);
+    let continues = crate::board::messaging::on_turn_end(ctx, thread_id);
+    crate::notifications::on_turn_end(ctx, thread_id, outcome, continues);
 }
 
 /// One `session/set_config_option` round trip, as each protocol version's
@@ -689,7 +674,7 @@ pub(super) type SetConfigResult =
 /// a value it no longer offers or one already current is skipped quietly.
 /// Each response's option list replaces the cached one.
 pub(super) async fn apply_configs<F, Fut>(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     configs: Vec<(ConfigKind, String, bool)>,
     mut send: F,
@@ -698,7 +683,7 @@ pub(super) async fn apply_configs<F, Fut>(
     Fut: std::future::Future<Output = SetConfigResult>,
 {
     for (kind, value, report_missing) in configs {
-        let cached = cached_option(app, thread_id, kind);
+        let cached = cached_option(ctx, thread_id, kind);
         if !report_missing {
             match &cached {
                 Some(option) if option.offers(&value) && option.current_value != value => {}
@@ -706,14 +691,14 @@ pub(super) async fn apply_configs<F, Fut>(
             }
         }
         emit_acp_debug(
-            app,
+            ctx,
             thread_id,
             "sent",
             kind.debug_method(),
             json!({ "value": value }),
         );
         let Some(option) = cached else {
-            let _ = app.emit(
+            let _ = ctx.emit(
                 &format!("thread://{thread_id}/error"),
                 format!(
                     "This ACP agent doesn't expose a {} to select.",
@@ -725,7 +710,7 @@ pub(super) async fn apply_configs<F, Fut>(
         match send(option.id, value).await {
             Ok((debug, options)) => {
                 emit_acp_debug(
-                    app,
+                    ctx,
                     thread_id,
                     "received",
                     &format!("{}/response", kind.debug_method()),
@@ -733,17 +718,17 @@ pub(super) async fn apply_configs<F, Fut>(
                 );
                 // The full option list: a changed model can change what
                 // effort levels are offered too.
-                cache_acp_config(app, thread_id, |s| apply_config_options(s, &options));
+                cache_acp_config(ctx, thread_id, |s| apply_config_options(s, &options));
             }
             Err(e) => {
                 emit_acp_debug(
-                    app,
+                    ctx,
                     thread_id,
                     "received",
                     &format!("{}/error", kind.debug_method()),
                     json!({ "message": format_acp_error(&e) }),
                 );
-                let _ = app.emit(
+                let _ = ctx.emit(
                     &format!("thread://{thread_id}/error"),
                     format!("Failed to set {}: {}", kind.label(), format_acp_error(&e)),
                 );
@@ -758,7 +743,7 @@ pub(super) async fn apply_configs<F, Fut>(
 /// seeded with the whole thread where the agent takes that
 /// (`thread::agent_switch`).
 pub(super) fn ran_elsewhere_since(conn: &Connection) -> bool {
-    let state = conn.app.state::<AppState>();
+    let state = &conn.ctx.state;
     let mine = state
         .backends
         .lock()
@@ -797,7 +782,6 @@ pub(super) fn model_name(
     launch_command: &str,
     value: &str,
 ) -> Option<String> {
-    let app = ctx.legacy_app();
     let same = ctx
         .state
         .acp_sessions
@@ -808,7 +792,7 @@ pub(super) fn model_name(
     if !same {
         return None;
     }
-    let option = cached_option(app, thread_id, ConfigKind::Model)?;
+    let option = cached_option(ctx, thread_id, ConfigKind::Model)?;
     option
         .choices
         .into_iter()
@@ -821,13 +805,12 @@ pub(super) fn model_name(
 /// model that `replied` (the agent's records, else the option's
 /// `effectiveModel`) with its name when the agent lists it.
 pub(super) fn turn_models(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     backend_id: Option<&str>,
     replied: super::ledger::Replied,
 ) -> crate::db::TurnModels {
-    let agent_label =
-        backend_id.map(|id| crate::thread::agent_switch::agent_label(&app.state::<AppState>(), id));
+    let agent_label = backend_id.map(|id| crate::thread::agent_switch::agent_label(&ctx.state, id));
     let super::ledger::Replied {
         model: replied,
         name: replied_name,
@@ -835,7 +818,7 @@ pub(super) fn turn_models(
         effort: replied_effort,
         auto: replied_auto,
     } = replied;
-    let Some(option) = cached_option(app, thread_id, ConfigKind::Model) else {
+    let Some(option) = cached_option(ctx, thread_id, ConfigKind::Model) else {
         return crate::db::TurnModels {
             agent_label,
             replied_model: replied,
@@ -880,8 +863,8 @@ pub(super) fn turn_models(
 
 /// `kind`'s option in the connection's cached snapshot, read back from its
 /// picker payload (`model_options_payload`).
-fn cached_option(app: &AppHandle, thread_id: &str, kind: ConfigKind) -> Option<ConfigOption> {
-    let state = app.state::<AppState>();
+fn cached_option(ctx: &AppContext, thread_id: &str, kind: ConfigKind) -> Option<ConfigOption> {
+    let state = &ctx.state;
     let sessions = state.acp_sessions.lock().unwrap();
     let session = sessions.get(thread_id)?;
     let payload = match kind {
@@ -939,7 +922,7 @@ fn cached_option(app: &AppHandle, thread_id: &str, kind: ConfigKind) -> Option<C
 
 /// What `run_acp_session` hands each protocol version's driver.
 pub(super) struct Connection {
-    pub app: AppHandle,
+    pub ctx: AppContext,
     pub thread_id: String,
     pub launch_command: String,
     pub cwd: std::path::PathBuf,
@@ -959,11 +942,11 @@ pub(super) fn publish_ready(
     commands: Option<serde_json::Value>,
     images: bool,
 ) {
-    let (app, thread_id) = (&conn.app, conn.thread_id.as_str());
+    let (ctx, thread_id) = (&conn.ctx, conn.thread_id.as_str());
     // Emitted on every connect, true or false, so switching back to an agent
     // that *can* resume natively clears a stale banner left over from an
     // earlier switch to one that couldn't.
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/acp_history_truncated"),
         history_truncated,
     );
@@ -971,7 +954,7 @@ pub(super) fn publish_ready(
     // them as config options (many don't — the thread toolbar then shows nothing
     // to pick, or Ask/Bypass for the mode). Published together with `ready`
     // so the frontend sees the connection come up in one snapshot.
-    cache_acp_config(app, thread_id, |s| {
+    cache_acp_config(ctx, thread_id, |s| {
         apply_config_options(s, options);
         if let Some(commands) = commands {
             s.available_commands = Some(commands);
