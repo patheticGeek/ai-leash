@@ -101,7 +101,7 @@ impl Hub {
     /// then comes as a message too, and saying it twice is harmless.
     pub fn snapshot(&self, state: &AppState) -> HostMessage {
         HostMessage::Snapshot {
-            threads: self.threads(state, None),
+            threads: self.sync_threads(state, None),
             prompts: self.live.lock().unwrap().prompts.clone(),
         }
     }
@@ -144,13 +144,22 @@ impl Hub {
 
     /// Tells the phones which threads changed since they last heard.
     fn send_threads(&self, state: &AppState, also: Option<&str>) {
-        if self.events.receiver_count() == 0 {
-            return;
+        if self.events.receiver_count() > 0 {
+            self.sync_threads(state, also);
         }
+    }
+
+    /// Reads the threads and brings `sent`, and with it every phone, up to
+    /// date. A snapshot goes through here too: what a new phone starts from
+    /// has to be what later changes are compared with.
+    fn sync_threads(&self, state: &AppState, also: Option<&str>) -> Vec<RemoteThread> {
+        // Held while reading, so an older read can't follow a newer one.
+        let mut sent = self.sent.lock().unwrap();
         let now = self.threads(state, also);
-        for message in changes(&mut self.sent.lock().unwrap(), now) {
+        for message in changes(&mut sent, now.clone()) {
             self.tell(Event::Message(message));
         }
+        now
     }
 
     /// Works one change off: what the phones must know first (the thread a
@@ -506,5 +515,36 @@ mod tests {
                 thread_id: "t1".into()
             }]
         );
+    }
+
+    /// The thread went back to how the phones last knew it while none was
+    /// connected.
+    #[test]
+    fn a_phone_that_comes_back_hears_what_changes_from_its_snapshot_on() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let message = crate::thread::ChatMessage {
+            role: "user".into(),
+            content: "Fix the build".into(),
+            tool_calls: None,
+            attachments: vec![],
+        };
+        db::save_message(&state.db, "t1", "/code/studio", &message);
+        let first = hub.subscribe();
+        hub.snapshot(&state);
+        drop(first);
+        state.generating.lock().unwrap().insert("t1".into());
+        hub.apply(&state, Change::Threads);
+
+        let mut phone = hub.subscribe();
+        hub.snapshot(&state);
+        drain(&mut phone);
+        state.generating.lock().unwrap().remove("t1");
+        hub.apply(&state, Change::Threads);
+        let heard = drain(&mut phone);
+        assert!(matches!(
+            &heard[..],
+            [HostMessage::Thread { thread }] if thread.state == ThreadState::Idle
+        ));
     }
 }
