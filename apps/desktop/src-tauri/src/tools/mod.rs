@@ -160,7 +160,7 @@ pub async fn execute_tool(
 ) -> Result<String, String> {
     let root = commands::get_thread_cwd(state.inner(), thread_id)?;
 
-    // Not offered to a side thread (`ThreadContext::allows_sub_agents`), but an
+    // Not offered to a sub-agent (`ThreadContext::allows_sub_agents`), but an
     // agent may still call a name it remembers.
     if matches!(
         name,
@@ -169,9 +169,9 @@ pub async fn execute_tool(
             | "list_sub_agents"
             | "read_sub_agent"
             | "list_agent_options"
-    ) && crate::db::side_thread_main(&state.db, thread_id).is_some()
+    ) && crate::db::is_sub_agent(&state.db, thread_id)
     {
-        return Err("A side thread can't spawn or manage sub-agents.".into());
+        return Err("A sub-agent can't spawn or manage sub-agents.".into());
     }
 
     // A projectless thread runs in the home directory, which has no Actions.

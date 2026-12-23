@@ -6,7 +6,7 @@ import { createFrameBatcher } from "../lib/frameBatch";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
-import { withoutTabs } from "./panelSlice";
+import { sideThreadIdsOf, withoutTabs } from "./panelSlice";
 
 // The sub-agent *list* (status, timings, model) is a query now — see
 // `data/subAgents.ts`'s `useSubAgents(ownerId)`. What stays here is only
@@ -17,10 +17,11 @@ export interface SubAgentSlice {
   // Drops every sub-agent spawned by `ownerThreadId` from the frontend —
   // called alongside `/clear` (`ThreadView.tsx`) and a thread delete,
   // since the backend deletes their rows too. Empties the cached list right
-  // away (the `thread://changed` refetch confirms it), and when the
-  // parent is the open thread also closes their tabs (a stale
-  // tab pointing at a deleted transcript would 404 on its next load) and
-  // drops their live `subAgentThreads`.
+  // away (the `thread://changed` refetch confirms it), closes their tabs (a
+  // stale tab pointing at a deleted transcript would 404 on its next load)
+  // and drops their live `subAgentThreads`. The parent may be a side thread,
+  // whose sub-agents' tabs are the open thread's; clearing the open thread
+  // leaves those alone, as its side threads stay.
   clearSubAgentJobsForOwner: (ownerThreadId: string) => void;
   // Removes a single finished sub-agent (Sub-agents tab's delete button —
   // see `SubAgentsTab.tsx`), on the backend (`db::delete_sub_agent`) and in
@@ -66,8 +67,17 @@ export const subAgentSlice: StateCreator<AppStore, [], [], SubAgentSlice> = (
         getSubAgents(ownerThreadId).map((t) => t.subThreadId),
       );
       if (ownsOpenTabs) {
+        const sides = new Set(
+          sideThreadIdsOf(get()).flatMap((side) =>
+            getSubAgents(side).map((t) => t.subThreadId),
+          ),
+        );
         for (const t of [...get().threadTabs, ...get().panelTabs]) {
-          if (t.kind === "subagent" && t.subThreadId) {
+          if (
+            t.kind === "subagent" &&
+            t.subThreadId &&
+            !sides.has(t.subThreadId)
+          ) {
             removedIds.add(t.subThreadId);
           }
         }
@@ -81,7 +91,6 @@ export const subAgentSlice: StateCreator<AppStore, [], [], SubAgentSlice> = (
             ([id]) => !removedIds.has(id),
           ),
         );
-        if (!ownsOpenTabs) return { subAgentThreads };
         return {
           subAgentThreads,
           ...withoutTabs(
@@ -93,7 +102,7 @@ export const subAgentSlice: StateCreator<AppStore, [], [], SubAgentSlice> = (
           ),
         };
       });
-      if (ownsOpenTabs) get().persistActiveThreadTabState();
+      get().persistActiveThreadTabState();
     },
 
     deleteSubAgentJob: async (ownerThreadId, subThreadId) => {

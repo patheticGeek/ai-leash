@@ -1476,13 +1476,17 @@ line at the top of its transcript says which thread it belongs to (its
   like in any thread.
 - **Doesn't touch the main thread.** Nothing it says reaches the main thread
   on its own, and it doesn't change the main thread's task or status: it
-  only reads the board (`list_tasks`, `read_task`) and can't start
-  sub-agents. When you ask, it can message the main thread with
+  only reads the board (`list_tasks`, `read_task`). When you ask, it can message the main thread with
   `send_message` to `"main"`, which wakes it (see [Messaging between
   threads](./project-board.md#messaging-between-threads)). Like any thread, it
   can also read another thread's whole transcript with `read_thread`.
+- **Its own sub-agents.** It can start [sub-agents](#sub-agents) like any
+  thread; their results come back to the side thread, not the main one. They
+  show in the side thread's own banner and transcript, and in the main
+  thread's **Sub-agents** tab, marked with the side thread they're from.
 - **Throwaway.** It isn't listed in the nav panel. It stays (with its tab,
-  across restarts) until you close the tab, which stops it and deletes it.
+  across restarts) until you close the tab, which stops it and deletes it,
+  with its sub-agents.
   Deleting the main thread deletes its side threads too; **/clear** in the main
   thread leaves them be.
 
@@ -1507,7 +1511,7 @@ thread's (`isOpenSideThread`). `closeTab` deletes it (`delete_thread`,
 which stops its turn and connection). `ThreadContext` gives it the
 `ThreadKind::Side` kind, which picks its "This thread" text, its tools
 (`read_main_thread`/`read_main_thread_turn` natively and over the bridge, the
-read-only board tools, no sub-agent tools) and refusals for anything else
+read-only board tools) and refusals for anything else
 it calls.
 
 ## Rich replies
@@ -2358,13 +2362,15 @@ breakdown groups by; an agent without our ledger records leaves it empty.
 `get_owner_usage` adds up a thread with its side threads and sub-agents
 (`db::owner_usage`), in parts that don't overlap: the thread's own totals
 (`own`), its side threads' (`sideThreads`: rows recorded with the thread as their
-owner by a `role = 'side'` thread), each sub-agent's by its thread id,
+owner by a `role = 'side'` thread, and those of the side threads' own
+sub-agents), each sub-agent's by its thread id,
 and the sub-agents' added up — rows recorded with the thread as their owner
 by a sub-agent thread. Which of the two a row came from is kept on
 the row (`thread_role`, migration v19), not looked up from the
 thread, and deleting a side thread or a sub-agent on its own leaves its
 rows attached, so its spend stays in its main thread's figures (a deleted
-sub-agent leaves the per-sub-agent list, not the total); deleting
+sub-agent leaves the per-sub-agent list, not the total; a deleted side
+thread's sub-agents' rows become its main thread's side-thread rows); deleting
 the main thread detaches every row it owned. Like the thread's own figures it
 counts only rows that aren't detached. The Sub-agents tab shows each sub-agent's, the
 nav panel's thread hover card, under **Cost**, the thread's own, its sub-agents'

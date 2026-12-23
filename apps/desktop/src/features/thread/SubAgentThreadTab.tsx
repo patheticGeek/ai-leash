@@ -4,7 +4,7 @@ import {
 } from "@ai-leash/core/transcript";
 import { SubAgentPanel, useTurnDurations } from "@ai-leash/ui/thread";
 import { useEffect, useState } from "react";
-import { useSubAgents } from "../../data/subAgents";
+import { useSubAgent } from "../../data/subAgents";
 import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import ThreadTranscript from "./containers/ThreadTranscript";
@@ -25,10 +25,8 @@ export default function SubAgentThreadTab({
 }) {
   const entries = useAppStore((s) => s.subAgentThreads[subThreadId]) ?? [];
   const setSubAgentEntries = useAppStore((s) => s.setSubAgentEntries);
-  const activeThreadId = useAppStore((s) => s.activeThreadId);
-  const task = useSubAgents(activeThreadId).find(
-    (t) => t.subThreadId === subThreadId,
-  );
+  // By its own id: it may be a side thread's, not the open thread's.
+  const task = useSubAgent(subThreadId, true);
 
   // The persisted transcript is the source of truth for what a sub-agent was
   // asked to do (its opening user message is written by the backend before
@@ -40,7 +38,7 @@ export default function SubAgentThreadTab({
   // finishes without a reply gets its outcome written as a final message
   // (`thread::run_sub_agent`/`acp::run_sub_agent_acp`) that's persisted but
   // never streamed, so an already-open tab would otherwise never show it.
-  // `status` comes from the lifecycle-driven `useSubAgents` query, so the
+  // `status` comes from the lifecycle-driven `useSubAgent` query, so the
   // transition can't be missed the way a per-sub-agent stream event can.
   const status = task?.status;
   const [loaded, setLoaded] = useState(false);

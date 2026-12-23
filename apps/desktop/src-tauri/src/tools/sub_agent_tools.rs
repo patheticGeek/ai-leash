@@ -646,6 +646,11 @@ fn run_in_background(
         // parent's, which is handed the result next.
         drop(link);
 
+        // Deleted with its owner (a closed side thread's, say): delivering
+        // would start a turn there and write its rows back.
+        if state.deleted_threads.lock().unwrap().contains(&thread_id) {
+            return;
+        }
         runtime
             .parent
             .deliver_background_result(

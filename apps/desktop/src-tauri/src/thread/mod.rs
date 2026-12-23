@@ -317,6 +317,7 @@ pub(crate) mod tests {
             notifications: Default::default(),
             sub_agent_parents: Mutex::new(HashMap::new()),
             sub_agent_backends: Mutex::new(HashMap::new()),
+            deleted_threads: Default::default(),
             ptys: Mutex::new(HashMap::new()),
             terminals: Default::default(),
             thread_messages: Mutex::new(HashMap::new()),

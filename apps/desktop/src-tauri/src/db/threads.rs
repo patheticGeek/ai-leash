@@ -563,19 +563,25 @@ pub fn clear_thread(db: &Db, thread_id: &str) {
 ///
 /// A side thread or sub-agent deleted on its own (closing its tab, Delete in
 /// the Sub-agents tab) keeps its ledger rows attached: what it spent stays
-/// part of its main thread's cost (`usage_ledger::owner_usage`). Anything it
-/// owns is detached as usual, and so is every row the deleted thread
-/// owned, a side thread or sub-agent deleted earlier included.
+/// part of its main thread's cost (`usage_ledger::owner_usage`). So do a side
+/// thread's sub-agents, whose rows pass to its main thread as the side
+/// thread's own spend. Every row a deleted top-level thread owned is
+/// detached, a side thread or sub-agent deleted earlier included.
 pub(super) fn wipe_thread_and_sub_agents(conn: &Connection, thread_id: &str) {
-    let is_owned = conn
+    let role: Option<String> = conn
         .query_row(
-            "SELECT role IN ('side', 'sub-agent') FROM threads WHERE id = ?1",
+            "SELECT role FROM threads WHERE id = ?1",
             params![thread_id],
-            |r| r.get::<_, bool>(0),
+            |r| r.get(0),
         )
-        .unwrap_or(false);
+        .unwrap_or_default();
+    let is_side = role.as_deref() == Some("side");
+    let is_owned = is_side || role.as_deref() == Some("sub-agent");
+    if is_side {
+        super::usage_ledger::pass_side_thread_ledger_up(conn, thread_id);
+    }
     for id in owned_tree(conn, thread_id) {
-        let keep_ledger = is_owned && id == thread_id;
+        let keep_ledger = is_side || (is_owned && id == thread_id);
         wipe_rows_keeping_ledger(conn, &id, true, keep_ledger);
     }
     // Rows it owns whose thread is already gone (a side thread deleted
@@ -624,6 +630,12 @@ fn side_thread_tree(conn: &Connection, thread_id: &str) -> Vec<String> {
         .map(|rows| rows.filter_map(Result::ok).collect())
         .unwrap_or_default();
     sides.iter().flat_map(|id| owned_tree(conn, id)).collect()
+}
+
+/// `owned_tree`, for a caller that must stop those threads before deleting
+/// them (`thread::history::delete_thread`).
+pub fn owned_threads(db: &Db, thread_id: &str) -> Vec<String> {
+    owned_tree(&db.0.lock().unwrap(), thread_id)
 }
 
 /// `thread_id` plus everything it owns, transitively. `UNION` (not

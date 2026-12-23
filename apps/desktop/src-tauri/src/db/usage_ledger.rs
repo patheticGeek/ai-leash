@@ -352,10 +352,13 @@ fn totals_where(conn: &Connection, filter: &str, param: &str) -> Option<UsageTot
 }
 
 /// The rows of `owner_id`'s sub-agents: recorded with it as their owner, by
-/// a thread that was a sub-agent; then its side threads', likewise. The
-/// role is the row's own, so a side thread deleted since still counts.
+/// a thread that was a sub-agent; then its side threads', likewise, with
+/// those of the sub-agents they started. The role is the row's own, so a
+/// side thread deleted since still counts (`pass_side_thread_ledger_up`).
 const SUB_AGENT_ROWS: &str = "owner_thread_id = ?1 AND thread_role = 'sub-agent'";
-const SIDE_THREAD_ROWS: &str = "owner_thread_id = ?1 AND thread_role = 'side'";
+const SIDE_THREAD_ROWS: &str = "((owner_thread_id = ?1 AND thread_role = 'side')
+     OR owner_thread_id IN
+         (SELECT id FROM threads WHERE owner_thread_id = ?1 AND role = 'side'))";
 
 /// A thread's usage with its side threads' and sub-agents' (`get_owner_usage`):
 /// its own totals, its side threads' added up, each sub-agent's, and theirs
@@ -369,7 +372,7 @@ pub struct OwnerUsage {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub own: Option<UsageTotals>,
-    /// Its side threads' rows, added up.
+    /// Its side threads' rows and their sub-agents', added up.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub side_threads: Option<UsageTotals>,
@@ -414,6 +417,19 @@ pub(super) fn detach_thread_ledger(conn: &Connection, thread_id: &str) {
         "UPDATE usage_ledger SET detached_at = ?2
          WHERE thread_id = ?1 AND detached_at IS NULL",
         params![thread_id, now()],
+    );
+}
+
+/// Side thread `side_id` is about to be deleted on its own: what its
+/// sub-agents spent stays in its main thread's **Side threads** figure, so
+/// their rows become the main thread's, as a side thread's own rows are.
+pub(super) fn pass_side_thread_ledger_up(conn: &Connection, side_id: &str) {
+    let _ = conn.execute(
+        "UPDATE usage_ledger
+         SET thread_role = 'side',
+             owner_thread_id = (SELECT owner_thread_id FROM threads WHERE id = ?1)
+         WHERE owner_thread_id = ?1 AND detached_at IS NULL",
+        params![side_id],
     );
 }
 
@@ -680,6 +696,32 @@ mod tests {
         assert_eq!(usage.side_threads.unwrap().turns, 1);
         assert_eq!(usage.own.unwrap().turns, 1);
         // deleting the main thread detaches everything it owned
+        crate::db::delete_thread(&db, "c");
+        assert_eq!(owner_usage(&db, "c"), OwnerUsage::default());
+    }
+
+    #[test]
+    fn a_side_threads_sub_agents_count_with_it_even_once_its_closed() {
+        let db = temp_db();
+        say(&db, "user");
+        crate::db::ensure_side_thread(&db, "side", "c").unwrap();
+        crate::db::record_sub_agent_started(&db, "sub", "side", "look", "m", None);
+        close_ledger_turn(&db, "side", Some(&total(1, Some((1.0, "USD")), None)));
+        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+
+        // The side thread sees its own sub-agent; the main thread, one figure.
+        assert_eq!(owner_usage(&db, "side").sub_agents.len(), 1);
+        let check = |db: &Db| {
+            let usage = owner_usage(db, "c");
+            assert!(usage.sub_agents.is_empty() && usage.sub_agent_total.is_none());
+            let side = usage.side_threads.unwrap();
+            assert_eq!(side.turns, 2);
+            assert_eq!(side.costs[0].amount, 1.25);
+        };
+        check(&db);
+        crate::db::delete_thread(&db, "side");
+        assert!(crate::db::get_thread(&db, "sub").is_none());
+        check(&db);
         crate::db::delete_thread(&db, "c");
         assert_eq!(owner_usage(&db, "c"), OwnerUsage::default());
     }

@@ -290,7 +290,7 @@ fn tools_call_result(
 
     let outcome: Result<String, String> = match name {
         sub if SUB_AGENT_TOOLS.contains(&sub) && !thread.allows_sub_agents() => {
-            Err("this thread can't spawn or manage sub-agents: sub-agents and side threads don't get them".to_string())
+            Err("this thread can't spawn or manage sub-agents: it is a sub-agent itself".to_string())
         }
         main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
             if thread.is_side_thread() {

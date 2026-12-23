@@ -5,7 +5,6 @@ import {
   type TabTool,
 } from "@ai-leash/ui/shell";
 import { useEffect, useState } from "react";
-import { useSubAgents } from "@/data/subAgents";
 import { WindowControls } from "../../app/TopBar";
 import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../../store";
@@ -13,6 +12,7 @@ import { TabBody } from "../tabs/TabContent";
 import TabStrip from "../tabs/TabStrip";
 import { PANEL_TOOL_SHORTCUTS, PICKER_TAB_KINDS } from "../tabs/tabKinds";
 import { useTabDropArea } from "../tabs/useTabDnd";
+import { useShownSubAgents } from "../thread/hooks/useShownSubAgents";
 
 const KEYS_FOR_KIND = new Map(
   PANEL_TOOL_SHORTCUTS.map(([id, kind]) => [kind, SHORTCUTS[id].keys]),
@@ -20,10 +20,8 @@ const KEYS_FOR_KIND = new Map(
 
 // The tab chooser's rows.
 function useTabTools(): TabTool[] {
-  // Scoped to the active thread, same as `SubAgentsTab.tsx`, or this
-  // would count another thread's still-running sub-agents too.
   const activeThreadId = useAppStore((s) => s.activeThreadId);
-  const runningSubAgents = useSubAgents(activeThreadId).filter(
+  const runningSubAgents = useShownSubAgents().jobs.filter(
     (t) => t.status === "running",
   ).length;
   return PICKER_TAB_KINDS.map((tile) => {

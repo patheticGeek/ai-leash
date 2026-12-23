@@ -1,5 +1,9 @@
 import type { ThreadSummary } from "@ai-leash/core/types";
-import { useQuery } from "@tanstack/react-query";
+import {
+  type UseQueryResult,
+  useQueries,
+  useQuery,
+} from "@tanstack/react-query";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
@@ -56,6 +60,22 @@ export function useThreadRow(
     enabled: !!threadId,
   });
   return data;
+}
+
+const combineRows = (queries: UseQueryResult<ThreadSummary | null>[]) =>
+  queries.map((q) => q.data);
+
+// `useThreadRow` for several threads, in `threadIds`' order.
+export function useThreadRows(
+  threadIds: readonly string[],
+): (ThreadSummary | null | undefined)[] {
+  return useQueries({
+    queries: threadIds.map((id) => ({
+      queryKey: qk.threadRow(id),
+      queryFn: () => api.getThread(id),
+    })),
+    combine: combineRows,
+  });
 }
 
 // Whether the list has loaded at least once, so a thread missing from

@@ -445,17 +445,16 @@ pub async fn delete_thread(
     state: State<'_, AppState>,
     thread_id: String,
 ) -> Result<(), String> {
-    let sub_agent_ids: Vec<String> =
-        db::list_sub_agents_for_parent(&state.db, &thread_id, usize::MAX)
-            .into_iter()
-            .map(|s| s.id)
-            .collect();
-    // Its side threads go with it (they're owned rows), so their turns and
-    // connections must stop too.
-    let ids: Vec<String> = std::iter::once(thread_id.clone())
-        .chain(sub_agent_ids)
-        .chain(db::side_threads_of(&state.db, &thread_id))
-        .collect();
+    // Everything it owns goes with it, so its sub-agents', its side threads'
+    // and their sub-agents' turns and connections must stop too.
+    let ids = db::owned_threads(&state.db, &thread_id);
+    // Before any stop: a stopped sub-agent hands its result to its owner,
+    // which would start a turn in a thread that's going away.
+    state
+        .deleted_threads
+        .lock()
+        .unwrap()
+        .extend(ids.iter().cloned());
     for id in &ids {
         super::cancel_and_await_idle(state.inner(), id).await;
     }

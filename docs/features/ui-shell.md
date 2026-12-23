@@ -291,7 +291,8 @@ shared minute clock (`packages/ui/src/nav/clock.ts`). Pointing at a row shows th
 exact time as **Last reply** in its hover card. Under a small **Cost**
 title the card also shows what was spent, in three parts that don't
 overlap: **Thread** (the thread's own turns), **Sub-agents** (its sub-agents',
-added up) and **Side threads** (its side threads', added up): each unit the
+added up) and **Side threads** (its side threads' and their sub-agents',
+added up): each unit the
 agents reported on its own, in the turn footers' short form (`$1.24 · 3 premium requests`), never
 added together, and only the thread's current rows (not those of before it was
 cleared). A side thread you've closed or a sub-agent you've deleted still
@@ -649,7 +650,8 @@ bottom terminal drawer. See [Terminal](./terminal.md).
 ### Sub-agents
 
 The **Sub-agents** tab lists the sub-agent tasks created for the current
-thread, newest first. Each row starts with a status dot (pulsing while
+thread and its [side threads](./threads.md#side-threads), newest first; a
+side thread's says which one it's from ("Side thread “Why this?”"). Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed, amber while it is stopped on a
 usage limit), then the task's description with how long it has run beside
 it, and on the second line its status in words ("Running", "Finished",
