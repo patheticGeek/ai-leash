@@ -38,6 +38,11 @@ export interface RemoteThread {
   /** What it waits on the user for, set only while the desktop's user has
    * prompts kept from phones: this is then all the phone hears of one. */
   waitingFor?: RemotePrompt["kind"];
+  /** What runs under it, also while no turn of its own does. Left out when
+   * nothing. */
+  runningSubAgents?: number;
+  /** Background terminals, its sub-agents' included. */
+  runningTerminals?: number;
 }
 
 /** An agent standing still until the user answers. */

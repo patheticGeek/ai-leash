@@ -61,6 +61,9 @@ export interface ThreadRow {
   projectName: string | null;
   /** How long it has run, or how long ago the agent replied. */
   time: string | null;
+  /** How many run under it. */
+  subAgents: number;
+  terminals: number;
 }
 
 /** The list, what needs the user first, then what runs, then by last reply. */
@@ -92,6 +95,8 @@ export function threadRows(
             : thread.lastReplyAt !== null
               ? formatRelativeAge(now - thread.lastReplyAt)
               : null,
+        subAgents: thread.runningSubAgents ?? 0,
+        terminals: thread.runningTerminals ?? 0,
       };
     });
 }

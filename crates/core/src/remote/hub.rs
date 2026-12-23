@@ -18,6 +18,7 @@ use crate::db::{self, ThreadSummary};
 use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
 use crate::state::AppState;
+use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemotePrompt, RemoteThread, ThreadState,
 };
@@ -153,11 +154,13 @@ impl Hub {
         );
 
         let sends_prompts = state.remote.sends().prompts;
+        let mut under = running_under_threads(state);
         let live = self.live.lock().unwrap();
         rows.into_iter()
             .map(|row| {
                 let is_running = generating.contains(&row.id);
-                let mut thread = remote_thread(row, is_running, &live);
+                let under = under.remove(&row.id).unwrap_or_default();
+                let mut thread = remote_thread(row, is_running, under, &live);
                 if !sends_prompts {
                     thread.waiting_for = live.waiting_for(&thread.id);
                 }
@@ -315,7 +318,10 @@ fn change(event: &str, payload: &str) -> Option<Change> {
     };
     match event {
         // What may change a thread in the phone's list.
-        "thread://changed" | "board://changed" => Some(Change::Threads),
+        "thread://changed"
+        | "board://changed"
+        | "sub_agent://lifecycle"
+        | "bg-terminal://changed" => Some(Change::Threads),
         "thread://generating" => {
             let payload = payload()?;
             Some(Change::Generating {
@@ -372,7 +378,12 @@ fn is_unused_board(thread: &ThreadSummary) -> bool {
     thread.role.as_deref() == Some("project") && thread.last_reply_at.is_none()
 }
 
-fn remote_thread(row: ThreadSummary, is_running: bool, live: &Live) -> RemoteThread {
+fn remote_thread(
+    row: ThreadSummary,
+    is_running: bool,
+    under: RunningUnder,
+    live: &Live,
+) -> RemoteThread {
     let project_name = std::path::Path::new(&row.project_root)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned());
@@ -406,6 +417,8 @@ fn remote_thread(row: ThreadSummary, is_running: bool, live: &Live) -> RemoteThr
             .filter(|_| is_running),
         last_reply_at: row.last_reply_at,
         waiting_for: None,
+        running_sub_agents: under.sub_agents,
+        running_terminals: under.commands,
         id: row.id,
     }
 }
@@ -452,6 +465,8 @@ mod tests {
             running_since: None,
             last_reply_at: None,
             waiting_for: None,
+            running_sub_agents: 0,
+            running_terminals: 0,
         }
     }
 
@@ -644,6 +659,48 @@ mod tests {
             [HostMessage::Thread { thread }] if thread.state == ThreadState::Idle
         ));
     }
+
+    /// Also under a thread whose own turn is over.
+    #[test]
+    fn a_phone_hears_what_runs_under_a_thread() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let hub = &state.remote.hub;
+        let message = crate::thread::ChatMessage {
+            role: "user".into(),
+            content: "Fix the build".into(),
+            tool_calls: None,
+            attachments: vec![],
+        };
+        db::save_message(&state.db, "t1", "/code/studio", &message);
+        let mut phone = hub.subscribe();
+        hub.snapshot(state);
+        drain(&mut phone);
+        let mut queue = hub.queue.lock().unwrap().take().unwrap();
+        let mut heard = |event: &str| {
+            let ids = json!({ "threadId": "sub", "ownerId": "t1" });
+            t.ctx.emit(event, ids).unwrap();
+            hub.apply(state, queue.try_recv().expect("nothing to phones"));
+            match &drain(&mut phone)[..] {
+                [HostMessage::Thread { thread }] => {
+                    assert_eq!(thread.state, ThreadState::Idle);
+                    (thread.running_sub_agents, thread.running_terminals)
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+
+        db::record_sub_agent_started(&state.db, "sub", "t1", "Look around", "m", None);
+        assert_eq!(heard("sub_agent://lifecycle"), (1, 0));
+        let term = crate::bg_terminals::tests::term("ab12", "t1", 0, None);
+        state.bg_terminals.add(term.clone());
+        assert_eq!(heard("bg-terminal://changed"), (1, 1));
+        db::record_sub_agent_finished(&state.db, "sub", "done");
+        assert_eq!(heard("sub_agent://lifecycle"), (0, 1));
+        term.run.lock().unwrap().finish(Some(0), 1);
+        assert_eq!(heard("bg-terminal://changed"), (0, 0));
+    }
+
     /// Each kind of turn end has its switch; how the thread is, isn't one.
     #[test]
     fn a_phone_hears_only_of_the_turn_ends_the_user_sends() {

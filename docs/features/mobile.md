@@ -51,6 +51,8 @@ the phone in its **Settings > Connectivity**.
 - **Lists your threads**: which ones wait for you, run, finished, failed or
   reached their usage limit. **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
+  A robot and a terminal with a number are the sub-agents and background
+  terminals running under a thread, also when its own turn is over.
   Reading a thread on the phone isn't possible yet.
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a

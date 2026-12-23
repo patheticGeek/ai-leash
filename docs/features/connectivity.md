@@ -66,8 +66,8 @@ for the phone to find the computer by itself, mDNS (UDP port 5353).
 
 ## What a phone can do
 
-A paired phone sees the threads in the nav panel (their titles, projects and
-state) and, unless you switched them off, the permission requests and questions
+A paired phone sees the threads in the nav panel (their titles, projects,
+state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions
 that wait, with the command or file they're about. It can answer those, and nothing else: it can't start a
 turn, read a thread or change a setting.
 
@@ -97,7 +97,8 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 - **One hook.** The app's `AppContext` sends every event to the window and to
   `hub.rs`'s `PhoneSink` (through `event_sink::FanOut`), which picks what phones
   need: `thread://changed`, `thread://generating`, `permission://request` and
-  `resolved`, `elicitation://request` and `resolved`, `board://changed`.
+  `resolved`, `elicitation://request` and `resolved`, `board://changed`,
+  `sub_agent://lifecycle`, `bg-terminal://changed`.
   `notifications.rs` tells it when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With

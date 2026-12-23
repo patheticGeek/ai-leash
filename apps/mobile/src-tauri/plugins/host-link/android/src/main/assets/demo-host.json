@@ -19,7 +19,9 @@
           "taskNumber": 12,
           "state": "running",
           "runningSince": -95,
-          "lastReplyAt": -640
+          "lastReplyAt": -640,
+          "runningSubAgents": 2,
+          "runningTerminals": 1
         },
         {
           "id": "demo-search",

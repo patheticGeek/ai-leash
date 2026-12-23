@@ -14,8 +14,9 @@ import { useHostClock } from "../thread/useHostClock";
 import { ComputersSheet } from "./ComputersSheet";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
+import { ThreadRowDetail } from "./ThreadRowDetail";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
-import { THREAD_STATUS, threadRows } from "./threadRows";
+import { threadRows } from "./threadRows";
 
 const styles = stylex.create({
   // A long name is cut short, never the state next to it.
@@ -143,9 +144,7 @@ export function ThreadsScreen({
             id: row.id,
             label: row.name,
             startContent: <ThreadStatusIcon status={row.status} />,
-            description: [THREAD_STATUS[row.status].label, row.projectName]
-              .filter(Boolean)
-              .join(" · "),
+            description: <ThreadRowDetail row={row} />,
             endContent: row.time && (
               <MetaText type="supporting" color="secondary">
                 {row.time}

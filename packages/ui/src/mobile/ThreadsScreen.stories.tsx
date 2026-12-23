@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { attic, laptop, permission, phone, threads } from "./storyFixtures";
 import { ThreadsScreen } from "./ThreadsScreen";
 
@@ -61,6 +61,38 @@ export const WaitingOnTheComputer: Story = {
     const [first] = canvas.getAllByRole("option");
     await expect(first.dataset.rowLabel).toBe("Fix the flaky upload test");
     await expect(canvas.getByText("Asked a question · studio")).toBeVisible();
+  },
+};
+
+// Sub-agents and background terminals, also under a thread whose own turn is
+// over. A long project name gives way to them.
+export const RunningUnderThreads: Story = {
+  args: {
+    prompts: [],
+    threads: [
+      { ...threads[2], runningSubAgents: 2, runningTerminals: 1 },
+      { ...threads[1], runningSubAgents: 1 },
+      {
+        ...threads[0],
+        projectName: "a-project-with-quite-a-long-name-for-one-line",
+        runningTerminals: 12,
+      },
+      { ...threads[0], id: "none", title: "Update the readme" },
+    ],
+  },
+  play: async ({ canvas }) => {
+    const rows = canvas.getAllByRole("option");
+    const under = rows.map((row) =>
+      within(row).queryByRole("img", { name: /running$/ }),
+    );
+    await expect(under.map((u) => u?.getAttribute("aria-label"))).toEqual([
+      "2 sub-agents and 1 background terminal running",
+      "1 sub-agent running",
+      "12 background terminals running",
+      undefined,
+    ]);
+    await expect(under[0]).toHaveTextContent("21");
+    await expect(under[2]).toHaveTextContent("12");
   },
 };
 

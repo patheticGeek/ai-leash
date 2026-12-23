@@ -39,6 +39,17 @@ pub struct RemoteThread {
     /// (`SendToPhones::prompts`): that one waits is all the phone hears.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting_for: Option<PromptKind>,
+    /// What runs under it, also while no turn of its own does. Left out when
+    /// nothing.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub running_sub_agents: usize,
+    /// Background terminals, its sub-agents' included.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub running_terminals: usize,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

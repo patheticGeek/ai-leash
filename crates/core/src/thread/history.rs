@@ -575,11 +575,11 @@ pub async fn find_sub_agent(
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct RunningUnder {
-    sub_agents: usize,
-    commands: usize,
+    pub sub_agents: usize,
+    pub commands: usize,
 }
 
-fn running_under_threads(state: &AppState) -> std::collections::HashMap<String, RunningUnder> {
+pub fn running_under_threads(state: &AppState) -> std::collections::HashMap<String, RunningUnder> {
     let mut out = std::collections::HashMap::<String, RunningUnder>::new();
     for (owner, n) in db::running_sub_agent_counts(&state.db) {
         out.entry(owner).or_default().sub_agents = n;
