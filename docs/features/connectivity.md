@@ -89,8 +89,9 @@ The messages are `crates/protocol/src/remote.rs`, as
 commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 
 - **One hook.** The app's `AppContext` sends every event to the window and to
-  `PhoneSink` (`event_sink::FanOut`), which picks what phones need (`thread://changed`, `thread://generating`, `permission://request` and
-  `resolved`, `elicitation://request` and `resolved`, `board://changed`), and
+  `hub.rs`'s `PhoneSink` (through `event_sink::FanOut`), which picks what phones
+  need: `thread://changed`, `thread://generating`, `permission://request` and
+  `resolved`, `elicitation://request` and `resolved`, `board://changed`.
   `notifications.rs` tells it when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With

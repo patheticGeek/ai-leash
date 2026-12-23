@@ -1,0 +1,133 @@
+//! The whole server as a phone meets it: over a real socket on this machine,
+//! with the app's events going through its `AppContext`.
+
+use super::*;
+use crate::app_context::tests::{test_context, TestContext};
+use crate::notifications::{on_turn_end, Target, TurnOutcome};
+use crate::tools::permissions::request_permission_with_reason;
+use ai_leash_protocol::prompts::PermissionKind;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use std::time::Duration;
+use tokio::net::TcpStream;
+use tokio::time::timeout;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+
+struct TestPhone(WebSocketStream<MaybeTlsStream<TcpStream>>);
+
+impl TestPhone {
+    async fn connect(t: &TestContext, token: Option<&str>) -> Self {
+        let port = t.ctx.state.remote.settings.lock().unwrap().port.unwrap();
+        let (socket, _) = connect_async(format!("ws://127.0.0.1:{port}/remote"))
+            .await
+            .unwrap();
+        let mut phone = Self(socket);
+        phone
+            .say(json!({
+                "type": "hello", "protocol": 1, "token": token, "pair": token.is_none(),
+                "device": { "id": "p1", "name": "Pixel" },
+            }))
+            .await;
+        phone
+    }
+
+    async fn say(&mut self, message: Value) {
+        self.0
+            .send(Message::text(message.to_string()))
+            .await
+            .unwrap();
+    }
+
+    /// The next `kind` of message, past any others.
+    async fn hear(&mut self, kind: &str) -> Value {
+        let next = async {
+            loop {
+                let frame = self.0.next().await.expect("closed").unwrap();
+                let Message::Text(text) = frame else { continue };
+                let message: Value = serde_json::from_str(&text).unwrap();
+                if message["type"] == kind {
+                    break message;
+                }
+            }
+        };
+        timeout(Duration::from_secs(10), next)
+            .await
+            .unwrap_or_else(|_| panic!("no {kind}"))
+    }
+}
+
+async fn set(t: &TestContext, patch: Value) -> RemoteStatus {
+    let patch = serde_json::from_value(patch).unwrap();
+    set_remote_settings(&t.ctx, patch).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_pairs_answers_and_is_removed() {
+    let t = test_context();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Fix the build".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
+    crate::notifications::set_focused(&t.ctx.state, false);
+    init(&t.ctx, "1.2.3".into());
+    // Not discoverable: a test announces nothing on the network.
+    let on = set(&t, json!({ "enabled": true })).await;
+    assert_eq!((on.error, on.discoverable), (None, false));
+
+    // A new phone waits for the user, who hears of it.
+    let mut phone = TestPhone::connect(&t, None).await;
+    phone.hear("pair_pending").await;
+    assert_eq!(t.notifications.take()[0].opens, Target::Connectivity);
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    let welcome = phone.hear("welcome").await;
+    assert_eq!(welcome["host"]["version"], "1.2.3");
+    let token = welcome["token"].as_str().unwrap().to_string();
+    let snapshot = phone.hear("snapshot").await;
+    assert_eq!(snapshot["threads"][0]["id"], "t1");
+
+    // An agent asks, and the phone's answer is what it gets.
+    let ctx = t.ctx.clone();
+    let asking = tokio::spawn(async move {
+        let title = "Run shell command".to_string();
+        let detail = "make".to_string();
+        request_permission_with_reason(&ctx, "t1", PermissionKind::Shell, title, detail, None).await
+    });
+    let prompt = phone.hear("prompt").await["prompt"].take();
+    assert_eq!(prompt["request"]["detail"], "make");
+    let id = &prompt["request"]["id"];
+    phone
+        .say(json!({ "type": "answer_permission", "requestId": id, "approved": true }))
+        .await;
+    assert_eq!(&phone.hear("prompt_resolved").await["requestId"], id);
+    assert!(asking.await.unwrap().approved);
+
+    // How a turn ended, unless the user switched that off.
+    on_turn_end(
+        &t.ctx,
+        "t1",
+        TurnOutcome::Failed("No disk space".into()),
+        false,
+    );
+    assert_eq!(phone.hear("turn_finished").await["error"], "No disk space");
+    set(&t, json!({ "sendFailed": false })).await;
+    on_turn_end(&t.ctx, "t1", TurnOutcome::Failed("Not told".into()), false);
+    on_turn_end(&t.ctx, "t1", TurnOutcome::Completed, false);
+    assert_eq!(phone.hear("turn_finished").await["outcome"], "completed");
+
+    // It comes back with its token, without asking again.
+    drop(phone);
+    let mut phone = TestPhone::connect(&t, Some(&token)).await;
+    assert!(phone.hear("welcome").await["token"].is_null());
+    phone.hear("snapshot").await;
+
+    revoke_phone(&t.ctx, "p1".into()).await.unwrap();
+    assert_eq!(phone.hear("refused").await["reason"], "not_paired");
+    let mut phone = TestPhone::connect(&t, Some(&token)).await;
+    assert_eq!(phone.hear("refused").await["reason"], "not_paired");
+    stop(&t.ctx.state);
+}

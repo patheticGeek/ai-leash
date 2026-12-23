@@ -14,6 +14,8 @@
 //! settings, starts and stops the server, and has the commands Settings calls.
 
 mod discovery;
+#[cfg(test)]
+mod end_to_end;
 mod hub;
 mod pairing;
 mod server;

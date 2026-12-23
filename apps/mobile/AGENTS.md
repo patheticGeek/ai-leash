@@ -4,8 +4,8 @@
 **remote client only** to one or more desktop AI Leashes: it never runs an agent and
 stores nothing but its own settings and pairing. `docs/features/mobile.md`
 says what it does, `docs/features/connectivity.md` has the desktop's side
-(`apps/desktop/src-tauri/src/remote/`); the repo root's `AGENTS.md` has the repo-wide context. Paths here
-are relative to `apps/mobile/`.
+(`crates/core/src/remote/`); the repo root's `AGENTS.md` has the repo-wide
+context. Paths here are relative to `apps/mobile/`.
 
 ## Layout
 
