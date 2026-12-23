@@ -33,9 +33,17 @@ fn parse_build_number(raw: &str) -> Option<u64> {
     raw.trim().parse().ok()
 }
 
-/// The run number in a release tag of the form `build-<run_number>-<sha>`,
-/// as created by the `release` job in `.github/workflows/build.yml`.
+/// The run number in a release tag, as the `release` job in
+/// `.github/workflows/build.yml` creates them: `v<version>`, whose last part
+/// is the run number (`v0.2.635`), or the older `build-<run_number>-<sha>`.
 fn tag_build_number(tag: &str) -> Option<u64> {
+    if let Some(version) = tag.strip_prefix('v') {
+        let parts: Vec<&str> = version.split('.').collect();
+        if parts.len() < 2 || parts.iter().any(|p| p.parse::<u64>().is_err()) {
+            return None;
+        }
+        return parts.last()?.parse().ok();
+    }
     let (number, _sha) = tag.strip_prefix("build-")?.split_once('-')?;
     number.parse().ok()
 }
@@ -76,12 +84,15 @@ mod tests {
 
     #[test]
     fn reads_run_number_from_release_tag() {
+        assert_eq!(tag_build_number("v0.2.635"), Some(635));
         assert_eq!(tag_build_number("build-634-9b337ad"), Some(634));
     }
 
     #[test]
-    fn rejects_tags_not_in_build_format() {
-        assert_eq!(tag_build_number("v1.2.3"), None);
+    fn rejects_tags_not_in_a_release_format() {
+        assert_eq!(tag_build_number("v1.2.x"), None);
+        assert_eq!(tag_build_number("v635"), None);
+        assert_eq!(tag_build_number("0.2.635"), None);
         assert_eq!(tag_build_number("build-634"), None);
         assert_eq!(tag_build_number("build-abc-9b337ad"), None);
         assert_eq!(tag_build_number(""), None);
@@ -92,6 +103,8 @@ mod tests {
         assert!(is_newer("build-635-aaaaaaa", 634));
         assert!(!is_newer("build-634-9b337ad", 634));
         assert!(!is_newer("build-631-612ba34", 634));
+        assert!(is_newer("v0.2.635", 634));
+        assert!(!is_newer("v0.2.634", 634));
         assert!(!is_newer("v9.9.9", 634));
     }
 
