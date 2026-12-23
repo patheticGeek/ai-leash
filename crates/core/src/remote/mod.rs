@@ -349,14 +349,8 @@ impl Connected {
         let mut connected = ctx.state.remote.connected.lock().unwrap();
         *connected.entry(phone_id.to_string()).or_default() += 1;
         drop(connected);
+        stop_being_found(ctx);
         emit_changed(ctx);
-        // Taking the announcement back waits for the network.
-        let hiding = ctx.clone();
-        ctx.spawn_blocking(move || {
-            if stop_being_found(&hiding) {
-                emit_changed(&hiding);
-            }
-        });
         Self {
             ctx: ctx.clone(),
             phone_id: phone_id.to_string(),
@@ -364,21 +358,22 @@ impl Connected {
     }
 }
 
-/// Being found is for getting a device connected; once one is, it's over.
-/// `true` if it was on.
-fn stop_being_found(ctx: &AppContext) -> bool {
+/// Being found is for getting a device connected; once one is allowed or
+/// connects, it's over. The caller says that the status changed.
+fn stop_being_found(ctx: &AppContext) {
     {
         let mut settings = ctx.state.remote.settings.lock().unwrap();
         if !settings.discoverable {
-            return false;
+            return;
         }
         settings.discoverable = false;
         if let Err(e) = save(ctx, &settings) {
             eprintln!("[remote] couldn't save the settings: {e}");
         }
     }
-    reannounce(&ctx.state);
-    true
+    // Taking the announcement back waits for the network.
+    let state = ctx.state.clone();
+    ctx.spawn_blocking(move || reannounce(&state));
 }
 
 impl Drop for Connected {
@@ -480,6 +475,9 @@ fn reannounce(state: &AppState) {
 /// The user's answer to a phone that asked to connect.
 pub fn answer_pair_request(ctx: &AppContext, id: String, is_allowed: bool) -> Result<(), String> {
     let is_answered = ctx.state.remote.pairing.answer(&id, is_allowed);
+    if is_answered && is_allowed {
+        stop_being_found(ctx);
+    }
     emit_changed(ctx);
     if is_answered {
         Ok(())
@@ -543,14 +541,14 @@ mod tests {
         let t = crate::app_context::tests::test_context();
         let state = &t.ctx.state;
         let path = settings_path(&t.ctx);
-        assert!(!stop_being_found(&t.ctx));
+        stop_being_found(&t.ctx);
         assert!(!path.exists());
         {
             let mut settings = state.remote.settings.lock().unwrap();
             settings.enabled = true;
             settings.discoverable = true;
         }
-        assert!(stop_being_found(&t.ctx));
+        stop_being_found(&t.ctx);
         let saved = Settings::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(saved.enabled && !saved.discoverable);
         assert_eq!(*state.remote.settings.lock().unwrap(), saved);

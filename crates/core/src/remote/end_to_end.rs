@@ -146,3 +146,48 @@ async fn a_phone_pairs_answers_and_is_removed() {
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");
     stop(&t.ctx.state);
 }
+
+/// As the switch does, but without announcing anything on the network.
+fn let_find(t: &TestContext) {
+    t.ctx.state.remote.settings.lock().unwrap().discoverable = true;
+}
+
+async fn is_found(t: &TestContext) -> bool {
+    get_remote_status(&t.ctx).await.unwrap().discoverable
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn being_found_ends_once_a_phone_is_allowed_or_connects() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+
+    let_find(&t);
+    let mut phone = TestPhone::connect(&t, None).await;
+    phone.hear("pair_pending").await;
+    assert!(is_found(&t).await);
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    t.events.take();
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    // By the time Settings reads the status again.
+    assert!(!is_found(&t).await);
+    let changed = ("remote://changed".to_string(), Value::Null);
+    assert!(t.events.take().contains(&changed));
+    let first = phone.hear("welcome").await["token"].take();
+
+    // One that's still paired gets in without asking, though it lost its token.
+    let_find(&t);
+    let mut again = TestPhone::connect(&t, None).await;
+    let second = again.hear("welcome").await["token"].take();
+    assert_ne!(first, second);
+    assert!(!is_found(&t).await);
+    let status = get_remote_status(&t.ctx).await.unwrap();
+    assert!(status.requests.is_empty());
+    assert_eq!(status.phones.len(), 1);
+
+    let_find(&t);
+    let mut again = TestPhone::connect(&t, second.as_str()).await;
+    again.hear("welcome").await;
+    assert!(!is_found(&t).await);
+    stop(&t.ctx.state);
+}

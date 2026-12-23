@@ -38,8 +38,10 @@ a request you were expecting.
 - **Let other devices find this computer** announces it on the local network,
   so the phone app can list it. Off, which it is until you turn it on, a phone
   needs the address typed in. It makes no difference to phones already paired.
-  It turns off by itself once a device connects, a new one or one that was
-  already paired. Turn it on again to add another.
+  It turns off by itself as soon as you allow a device, and when one that was
+  already paired connects. Turn it on again to add another. A device that was
+  connected all along doesn't count, so with nothing to add it stays on until
+  you turn it off.
 - **Send to phones** has a switch for each thing a phone is told, all on until
   you turn one off. They're there while connections are allowed, and count for
   every phone. This computer doesn't send what's off, so it never reaches a
@@ -113,7 +115,7 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   device name. If something else on the network already has that name, it's
   announced as "name (2)" (`mdns-sd` does this). Its TXT entry `id` is this
   computer's id, so a phone can leave out the computers it has. It's taken back
-  when either switch goes off, a device connects or the app
+  when either switch goes off, a device is allowed or connects, or the app
   quits.
 - **A request** lasts as long as the phone's connection, at most 2 minutes. A
   phone only sends one when its user just picked this computer (`pair` in

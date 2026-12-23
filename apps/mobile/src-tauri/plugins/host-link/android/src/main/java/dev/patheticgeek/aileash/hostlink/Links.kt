@@ -78,7 +78,8 @@ internal object Links {
     adding = null
     val link = known ?: Link(app, new).also { adding = it }
     if (known != null) store.currentId = known.computer.id
-    if (link.phase != Link.Phase.CONNECTED) link.startOver()
+    // Also one that's connected: the computer hears that the user picked it.
+    link.startOver()
     LinkService.start(app)
     phaseChanged()
   }
