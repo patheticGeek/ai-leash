@@ -19,6 +19,7 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
                     per process
   Computer, LinkStore   what the phone remembers of each computer
+  DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up
   Backoff, RetryClock   how long until the next try, and what calls it
   Transport, DemoTransport   a WebSocket, or the script in

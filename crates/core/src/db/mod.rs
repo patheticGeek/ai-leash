@@ -48,7 +48,7 @@ pub use messages::{
 #[cfg(test)]
 pub use paired_phones::set_last_seen;
 pub use paired_phones::{
-    delete_phone, list_phones, phone_for_token, save_phone, saw_phone, touch_phone,
+    delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
 };
 pub use projects::{
     ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,

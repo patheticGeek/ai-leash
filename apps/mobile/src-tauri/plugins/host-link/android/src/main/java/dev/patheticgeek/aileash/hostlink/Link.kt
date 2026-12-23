@@ -126,7 +126,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     awake.acquire(Backoff.CONNECT_TIMEOUT_MS)
     setPhase(Phase.CONNECTING)
     val listener = object : Transport.Listener {
-      override fun onOpen() = onMain { transport?.send(hello().toString()) }
+      override fun onOpen(hostId: String?) = onMain { transport?.send(hello(hostId).toString()) }
 
       override fun onMessage(text: String) = onMain {
         Awake.hold(app, MESSAGE_AWAKE_MS)
@@ -174,10 +174,15 @@ internal class Link(private val app: Context, var computer: Computer) {
     setPhase(Phase.REFUSED, detail)
   }
 
-  private fun hello() = JSONObject()
+  private fun hello(hostId: String?) = JSONObject()
     .put("type", "hello")
     .put("protocol", PROTOCOL)
-    .put("device", JSONObject().put("id", Links.store.deviceId).put("name", Build.MODEL))
+    .put(
+      "device",
+      JSONObject()
+        .put("id", DeviceId.of(Links.store.deviceSecret, hostId))
+        .put("name", Build.MODEL),
+    )
     .apply {
       computer.token?.let { put("token", it) }
       if (isPairing) put("pair", true)
@@ -289,6 +294,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   fun state(): JSONObject = JSONObject()
     .put("id", computer.id)
     .put("address", computer.address)
+    .put("hostId", computer.hostId ?: JSONObject.NULL)
     .put("isDemo", computer.isDemo)
     .put("name", hostName)
     .put("phase", phase.id)

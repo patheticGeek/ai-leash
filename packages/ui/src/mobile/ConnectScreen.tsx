@@ -23,9 +23,13 @@ export interface FoundComputer {
   name: string;
   // `host:port`.
   address: string;
+  // Which computer it is, whatever its name and address; null when it doesn't
+  // say.
+  hostId: string | null;
 }
 
 export interface ConnectScreenProps {
+  // Less those the phone already has.
   found: readonly FoundComputer[];
   // Set while Android doesn't let the app look around the network.
   onAllowSearch?: () => void;

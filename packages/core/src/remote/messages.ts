@@ -4,7 +4,8 @@
 // from a script. The shapes inside are the desktop's
 // own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
 //
-// The phone opens with `hello`; the desktop answers `welcome` and a
+// The handshake's answer has the desktop's `RemoteHost.id` in the header
+// `X-AI-Leash-Id`. The phone opens with `hello`; the desktop answers `welcome` and a
 // `snapshot`, or `refused` and closes. A new phone first hears `pair_pending`.
 // After that the desktop sends what changes, less what its user switched off
 // (Settings > Connectivity, "Send to phones"). A `type` one side doesn't know is ignored, so either can be newer.
@@ -45,7 +46,8 @@ export type RemotePrompt =
   | { kind: "question"; request: ElicitationRequestPayload };
 
 export interface RemoteHost {
-  /** Stays the same when the address or the name changes. */
+  /** Stays the same when the address or the name changes. Announced on the
+   * network too, so no secret. */
   id: string;
   /** The computer's name. */
   name: string;
@@ -55,8 +57,9 @@ export interface RemoteHost {
 
 /** The desktop to the phone. */
 export type HostMessage =
-  // `token` comes once, when the user allowed a new phone: the phone keeps it
-  // and says it in every later `hello`.
+  // `token` comes when the user allowed a new phone, or one that's still
+  // paired asked again: the phone keeps it and says it in every later `hello`.
+  // One it had before stops working.
   | { type: "welcome"; protocol: number; host: RemoteHost; token?: string }
   // The user is being asked whether this phone may connect: `welcome` or
   // `refused` follows. A phone that closes the connection takes its request
@@ -106,11 +109,13 @@ export type ClientMessage =
   | {
       type: "hello";
       protocol: number;
-      /** `id` is random, made on first start. */
+      /** `id` is random, made on first start, and another one to each
+       * computer. It's a secret like the token: a phone that's still paired is
+       * let in by it. */
       device: { id: string; name: string };
       token?: string;
       /** The phone's user just told it to connect here: without a token that
-       * works, ask the computer's user. Left out when it reconnects by
+       * works, ask the computer's user, unless the phone is still paired. Left out when it reconnects by
        * itself. */
       pair?: boolean;
     }

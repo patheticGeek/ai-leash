@@ -19,6 +19,7 @@ const ANSWERED_DELAY_MS = 5000;
 const DEMO: ComputerLink = {
   ...EMPTY_REMOTE_STATE,
   id: "demo",
+  hostId: null,
   address: "",
   isDemo: true,
   name: "the demo",

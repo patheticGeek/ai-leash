@@ -6,6 +6,8 @@ import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 export interface ComputerLink extends RemoteState {
   /** The phone's own name for it. */
   id: string;
+  /** `RemoteHost.id`; null until it has said. */
+  hostId: string | null;
   /** Empty for the demo. */
   address: string;
   isDemo: boolean;
@@ -37,7 +39,8 @@ export interface LinkState {
   /** The one the user is adding, until it says welcome: then it's in
    * `computers`, and current. */
   adding: ComputerLink | null;
-  /** The computers on the network, between start and stopDiscovery. */
+  /** The computers on the network, between start and stopDiscovery: also
+   * those in `computers`. */
   found: FoundComputer[];
   access: MobileAccess;
 }

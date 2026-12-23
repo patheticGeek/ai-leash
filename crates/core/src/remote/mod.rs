@@ -39,7 +39,8 @@ use tokio::task::JoinHandle;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Settings {
-    /// `RemoteHost::id`: random, made when the server first starts.
+    /// `RemoteHost::id`: random, made when the server first starts. No secret:
+    /// it's announced with the name.
     id: String,
     /// Phones may connect: the server is up.
     enabled: bool,
@@ -278,7 +279,7 @@ fn announce(state: &AppState, port: u16) -> (Option<Announcement>, Option<String
     if !state.remote.settings.lock().unwrap().discoverable {
         return (None, None);
     }
-    match Announcement::new(&device_name(state), port) {
+    match Announcement::new(&device_name(state), port, &state.remote.id()) {
         Ok(announcement) => (Some(announcement), None),
         Err(e) => (
             None,

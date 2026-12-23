@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 /// of a newer one.
 pub const PROTOCOL: u32 = 1;
 
+/// Of the computer's answer to the WebSocket's handshake: its
+/// `RemoteHost::id`, which `Device::id` depends on. `HOST_ID_HEADER` in the
+/// phone's `Transport.kt`.
+pub const HOST_ID_HEADER: &str = "x-ai-leash-id";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadState {
@@ -147,6 +152,8 @@ pub enum HostMessage {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Device {
+    /// Random, and this computer's alone: the phone says another to each. A
+    /// phone that's still paired is let in by it, so it's a secret.
     pub id: String,
     pub name: String,
 }

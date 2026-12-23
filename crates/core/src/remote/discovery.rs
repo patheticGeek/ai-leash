@@ -9,6 +9,9 @@ use std::time::Duration;
 
 /// As `Discovery.kt` in the phone app browses for.
 const SERVICE: &str = "_ai-leash._tcp.local.";
+/// The TXT entry with the computer's id (`RemoteHost::id`), by which a phone
+/// leaves out those it already has.
+const ID_KEY: &str = "id";
 /// The longest DNS label (RFC 1035): a longer name is cut to it.
 const NAME_BYTES: usize = 63;
 /// How long quitting waits for "it's gone" to be sent.
@@ -24,13 +27,12 @@ impl Announcement {
     /// If something else on the network already has the name, mdns-sd announces
     /// this as "name (2)" instead, and takes that back in the end (RFC 6762,
     /// section 9; `a_taken_name_gets_a_number`).
-    pub fn new(name: &str, port: u16) -> mdns_sd::Result<Self> {
+    pub fn new(name: &str, port: u16, id: &str) -> mdns_sd::Result<Self> {
         let daemon = ServiceDaemon::new()?;
         // A host name of our own: the system's mDNS responder (Avahi,
         // Bonjour) already answers for the computer's.
         let host = format!("ai-leash-{}.local.", uuid::Uuid::new_v4().simple());
-        let service =
-            ServiceInfo::new(SERVICE, label(name), &host, "", port, None)?.enable_addr_auto();
+        let service = service(name, &host, port, id)?;
         let fullname = service.get_fullname().to_string();
         daemon.register(service)?;
         Ok(Self { daemon, fullname })
@@ -45,6 +47,11 @@ impl Drop for Announcement {
         }
         let _ = self.daemon.shutdown();
     }
+}
+
+fn service(name: &str, host: &str, port: u16, id: &str) -> mdns_sd::Result<ServiceInfo> {
+    let about = [(ID_KEY, id)];
+    Ok(ServiceInfo::new(SERVICE, label(name), host, "", port, &about[..])?.enable_addr_auto())
 }
 
 fn label(name: &str) -> &str {
@@ -192,9 +199,9 @@ mod tests {
             _ => None,
         };
 
-        let _first = Announcement::new(&name, 4001).unwrap();
+        let _first = Announcement::new(&name, 4001, "a").unwrap();
         assert_eq!(wait(found), (name.clone(), 4001));
-        let second = Announcement::new(&name, 4002).unwrap();
+        let second = Announcement::new(&name, 4002, "b").unwrap();
         loop {
             // The first can be told again, on another interface.
             let (is, port) = wait(found);
@@ -207,6 +214,12 @@ mod tests {
         drop(second);
         assert_eq!(wait(lost).0, numbered);
         let _ = browser.shutdown();
+    }
+
+    #[test]
+    fn the_announcement_says_which_computer_it_is() {
+        let service = service("studio", "host.local.", 4000, "the-id").unwrap();
+        assert_eq!(service.get_property_val_str("id"), Some("the-id"));
     }
 
     #[test]

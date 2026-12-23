@@ -17,7 +17,11 @@ If the computer isn't listed, enter the address it shows, port included. That's
 also how to connect over Tailscale, which the list doesn't reach. Android 17
 asks before the app may look around the network.
 
-The computer only asks the first time. If nobody answers within 2 minutes, or
+The list leaves out computers the phone already has: those are under its name at
+the top (see below).
+
+The computer only asks the first time, and again if you removed the phone there.
+If nobody answers within 2 minutes, or
 you press **Deny**, the phone says so and you can try again. If the computer's
 address changes, the phone doesn't follow it by itself: add it again at the
 new address, which replaces the old one. [Connectivity](./connectivity.md) has the
@@ -35,7 +39,8 @@ Notifications come from all of them and say which computer they're from.
 Tapping one opens the app on that computer.
 
 **Settings > Computers** has each computer's **Distraction killer** switch, and
-**Remove**, after which it has to allow the phone again.
+**Remove**. That's only on the phone: to have the computer ask again, also remove
+the phone in its **Settings > Connectivity**.
 
 ## What it does
 
@@ -112,9 +117,12 @@ computer's side is in [Connectivity](./connectivity.md).
 **Found on your network** is Android's own service discovery (`Discovery.kt`)
 looking for `_ai-leash._tcp`, only while that screen is open. It's a list to
 pick from: the phone never connects, or sends its token, to a computer because
-of its name.
+of its name. Computers it already has are left out by the id they announce, not
+by name or address.
 
-Each computer has its own token on the phone. A computer also has an id that
+Each computer has its own token on the phone, and hears its own id of the phone
+(`DeviceId.kt`), made from a random secret that never leaves it. A computer that
+still knows that id lets the phone in without asking. A computer also has an id that
 stays the same (`RemoteHost.id`), so adding one the phone already has at another
 address moves it instead of listing it twice.
 

@@ -1,10 +1,10 @@
 //! `paired_phones` table access: the phones that may connect to this
-//! computer (`remote/`). A phone's token itself is never stored, only its
-//! SHA-256: a token is 32 random bytes, so there is nothing to guess and no
-//! need for a slow, salted hash.
+//! computer (`remote/`). Either of what a phone proves itself with, its id and
+//! its token, is stored only as its SHA-256: both are random, so there is
+//! nothing to guess and no need for a slow, salted hash.
 
 use super::{now, Db};
-use rusqlite::{params, OptionalExtension};
+use rusqlite::params;
 
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS paired_phones (
@@ -18,7 +18,7 @@ pub(super) const SCHEMA: &str = "
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PairedPhone {
-    /// The phone's own random id, made on its first start.
+    /// The hash of what it names itself with.
     pub id: String,
     pub name: String,
     pub paired_at: i64,
@@ -49,7 +49,7 @@ pub fn list_phones(db: &Db) -> Vec<PairedPhone> {
         .unwrap_or_default()
 }
 
-/// Pairs phone `id`, or pairs it again: its old token stops working.
+/// Pairs phone `id`, whom the user just allowed.
 pub fn save_phone(db: &Db, id: &str, name: &str, token_hash: &str) -> Result<(), String> {
     let conn = db.0.lock().unwrap();
     conn.execute(
@@ -63,27 +63,28 @@ pub fn save_phone(db: &Db, id: &str, name: &str, token_hash: &str) -> Result<(),
     .map_err(|e| e.to_string())
 }
 
-/// The phone whose token hashes to `token_hash`, if it's phone `id`'s.
-pub fn phone_for_token(db: &Db, id: &str, token_hash: &str) -> Option<PairedPhone> {
+/// The phone with this token connected, and goes by `id` and `name` now.
+/// False: there's no such phone.
+pub fn touch_phone(db: &Db, token_hash: &str, id: &str, name: &str) -> bool {
     let conn = db.0.lock().unwrap();
-    conn.query_row(
-        "SELECT id, name, paired_at, last_seen_at FROM paired_phones
-         WHERE id = ?1 AND token_hash = ?2",
-        params![id, token_hash],
-        phone,
+    conn.execute(
+        "UPDATE OR REPLACE paired_phones SET id = ?2, name = ?3, last_seen_at = ?4
+         WHERE token_hash = ?1",
+        params![token_hash, id, name, now()],
     )
-    .optional()
-    .ok()
-    .flatten()
+    .is_ok_and(|changed| changed > 0)
 }
 
-/// Phone `id` connected, and says it's called `name`.
-pub fn touch_phone(db: &Db, id: &str, name: &str) {
+/// Phone `id` gets a new token, and its old one stops working. False: it isn't
+/// paired.
+pub fn renew_phone(db: &Db, id: &str, name: &str, token_hash: &str) -> Result<bool, String> {
     let conn = db.0.lock().unwrap();
-    let _ = conn.execute(
-        "UPDATE paired_phones SET last_seen_at = ?2, name = ?3 WHERE id = ?1",
-        params![id, now(), name],
-    );
+    conn.execute(
+        "UPDATE paired_phones SET name = ?2, token_hash = ?3, last_seen_at = ?4 WHERE id = ?1",
+        params![id, name, token_hash, now()],
+    )
+    .map(|changed| changed > 0)
+    .map_err(|e| e.to_string())
 }
 
 /// Phone `id` was connected until now.
@@ -121,18 +122,22 @@ mod tests {
                 .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())),
         );
         save_phone(&db, "p1", "Pixel", "hash-1").unwrap();
-        assert!(phone_for_token(&db, "p1", "hash-1").is_some());
-        // Another phone can't use it, nor can this one use a made-up one.
-        assert!(phone_for_token(&db, "p2", "hash-1").is_none());
-        assert!(phone_for_token(&db, "p1", "nope").is_none());
+        assert!(touch_phone(&db, "hash-1", "p1", "Pixel"));
+        assert!(!touch_phone(&db, "nope", "p1", "Pixel"));
 
-        save_phone(&db, "p1", "Pixel 10", "hash-2").unwrap();
-        assert!(phone_for_token(&db, "p1", "hash-1").is_none());
+        assert_eq!(renew_phone(&db, "p1", "Pixel 10", "hash-2"), Ok(true));
+        assert_eq!(renew_phone(&db, "p2", "Other", "hash-3"), Ok(false));
+        assert!(!touch_phone(&db, "hash-1", "p1", "Pixel"));
         assert_eq!(list_phones(&db).len(), 1);
         assert_eq!(list_phones(&db)[0].name, "Pixel 10");
 
-        delete_phone(&db, "p1").unwrap();
-        assert!(phone_for_token(&db, "p1", "hash-2").is_none());
+        // The token says who it is, also once it goes by another id.
+        assert!(touch_phone(&db, "hash-2", "p1-new", "Pixel 10"));
+        assert_eq!(list_phones(&db)[0].id, "p1-new");
+
+        delete_phone(&db, "p1-new").unwrap();
+        assert!(!touch_phone(&db, "hash-2", "p1-new", "Pixel 10"));
+        assert_eq!(renew_phone(&db, "p1-new", "Pixel", "hash-4"), Ok(false));
         assert!(list_phones(&db).is_empty());
     }
 }

@@ -139,7 +139,8 @@ async fn a_phone_pairs_answers_and_is_removed() {
     assert!(phone.hear("welcome").await["token"].is_null());
     phone.hear("snapshot").await;
 
-    revoke_phone(&t.ctx, "p1".into()).await.unwrap();
+    let id = gone.phones[0].id.clone();
+    revoke_phone(&t.ctx, id).await.unwrap();
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");
     let mut phone = TestPhone::connect(&t, Some(&token)).await;
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");

@@ -43,8 +43,8 @@ export const Another: Story = {
 export const Found: Story = {
   args: {
     found: [
-      { name: "attic-server", address: "192.168.1.7:38112" },
-      { name: "studio-laptop", address: "192.168.1.20:41234" },
+      { name: "attic-server", address: "192.168.1.7:38112", hostId: "attic" },
+      { name: "studio-laptop", address: "192.168.1.20:41234", hostId: null },
     ],
   },
   play: async ({ args, userEvent }) => {

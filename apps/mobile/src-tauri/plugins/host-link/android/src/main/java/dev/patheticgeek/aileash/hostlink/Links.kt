@@ -64,7 +64,7 @@ internal object Links {
 
   // --- the user's -----------------------------------------------------------
 
-  /** Asks the computer at `address` to pair, unless this phone knows it. */
+  /** Asks the computer at `address` to pair, unless they know each other. */
   fun connect(address: String) = connect(
     links.values.find { !it.computer.isDemo && it.computer.address == address },
     Computer(UUID.randomUUID().toString(), address),
@@ -90,7 +90,7 @@ internal object Links {
     settle()
   }
 
-  /** Forgets a computer: it has to accept this phone again. */
+  /** Forgets a computer. It still knows this phone, until its user removes that there. */
   fun remove(id: String) {
     val link = links.remove(id) ?: return
     link.close()

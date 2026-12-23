@@ -1,4 +1,5 @@
-//! One WebSocket per phone at `/remote`: `hello`, then the snapshot and what
+//! One WebSocket per phone at `/remote`. Its handshake says which computer this
+//! is (`HOST_ID_HEADER`), for the phone's `hello`; then the snapshot and what
 //! changes, and the user's answers back. Answers go through the very commands
 //! the window calls (`respond_permission`, `respond_elicitation`), so both
 //! resolve the same request and hear the same `…://resolved`.
@@ -10,7 +11,9 @@ use crate::acp::elicitation::respond_elicitation;
 use crate::app_context::AppContext;
 use crate::state::blocking;
 use crate::tools::permissions::respond_permission;
-use ai_leash_protocol::remote::{ClientMessage, Device, HostMessage, RemoteHost, PROTOCOL};
+use ai_leash_protocol::remote::{
+    ClientMessage, Device, HostMessage, RemoteHost, HOST_ID_HEADER, PROTOCOL,
+};
 use futures_util::{SinkExt, StreamExt};
 use std::net::IpAddr;
 use std::time::Duration;
@@ -19,7 +22,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinSet;
 use tokio::time::{interval_at, timeout, Instant};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tokio_tungstenite::tungstenite::http::{header, StatusCode};
+use tokio_tungstenite::tungstenite::http::{header, HeaderValue, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{accept_hdr_async_with_config, WebSocketStream};
@@ -64,7 +67,11 @@ pub async fn run(ctx: AppContext, listener: std::net::TcpListener) {
 }
 
 #[allow(clippy::result_large_err)] // the callback's type is tungstenite's
-fn check_request(request: &Request, response: Response) -> Result<Response, ErrorResponse> {
+fn check_request(
+    request: &Request,
+    mut response: Response,
+    host_id: &str,
+) -> Result<Response, ErrorResponse> {
     let refuse = |status| {
         let mut response = ErrorResponse::new(None);
         *response.status_mut() = status;
@@ -78,6 +85,9 @@ fn check_request(request: &Request, response: Response) -> Result<Response, Erro
     if request.headers().contains_key(header::ORIGIN) {
         return refuse(StatusCode::FORBIDDEN);
     }
+    if let Ok(id) = HeaderValue::from_str(host_id) {
+        response.headers_mut().insert(HOST_ID_HEADER, id);
+    }
     Ok(response)
 }
 
@@ -85,7 +95,10 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let accepting = accept_hdr_async_with_config(stream, check_request, Some(config));
+    let host_id = ctx.state.remote.id();
+    #[allow(clippy::result_large_err)] // as `check_request`
+    let check = |request: &Request, response| check_request(request, response, &host_id);
+    let accepting = accept_hdr_async_with_config(stream, check, Some(config));
     let Ok(Ok(mut socket)) = timeout(HELLO_WITHIN, accepting).await else {
         return;
     };
@@ -98,7 +111,7 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     };
 
     let host = RemoteHost {
-        id: ctx.state.remote.id(),
+        id: host_id.clone(),
         name: super::device_name(&ctx.state),
         version: ctx.state.remote.version(),
     };
@@ -108,6 +121,7 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     let admitted = blocking(move || Ok(pairing::admit(&state.db, &hello, &name))).await;
     let token = match admitted {
         Ok(Ok(Admission::Known)) => None,
+        Ok(Ok(Admission::Renewed(token))) => Some(token),
         Ok(Ok(Admission::Asks)) => match ask(&ctx, &mut socket, &device, from, &host).await {
             Some(token) => Some(token),
             None => return,
@@ -118,7 +132,8 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
 
     // Before the snapshot, so nothing falls in between.
     let mut events = ctx.state.remote.hub.subscribe();
-    let _connected = Connected::new(&ctx, &device.id);
+    let phone_id = pairing::phone_id(&device);
+    let _connected = Connected::new(&ctx, &phone_id);
     let welcome = HostMessage::Welcome {
         protocol: PROTOCOL,
         host,
@@ -150,7 +165,7 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
             },
             event = events.recv() => match event {
                 Ok(Event::Message(message)) => send(&mut socket, &message).await,
-                Ok(Event::Revoked(id)) if id == device.id => {
+                Ok(Event::Revoked(id)) if id == phone_id => {
                     let name = super::device_name(&ctx.state);
                     return refuse(&mut socket, Refusal::removed(&name)).await;
                 }

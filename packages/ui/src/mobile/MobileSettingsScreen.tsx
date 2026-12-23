@@ -213,7 +213,7 @@ export function MobileSettingsScreen({
           if (!isOpen) setRemoving(null);
         }}
         title={`Remove “${removing?.connection.hostName ?? ""}”?`}
-        description="This phone no longer hears from it, and has to be allowed again to connect."
+        description="This phone no longer hears from it. You can add it again later."
         actionLabel="Remove"
         onAction={() => {
           if (removing) onRemove(removing.id);

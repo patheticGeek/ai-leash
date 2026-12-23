@@ -201,7 +201,10 @@ it("switches between computers, and adds another", async () => {
   await wait(100);
   expect(text()).toContain("Found on your network");
   await show(
-    { ...state, found: [{ name: "desk", address: "10.0.0.5:4000" }] },
+    {
+      ...state,
+      found: [{ name: "desk", address: "10.0.0.5:4000", hostId: "desk-id" }],
+    },
     { connect },
   );
   const found = page.querySelector<HTMLElement>("[role=option]");
@@ -213,6 +216,37 @@ it("switches between computers, and adds another", async () => {
   await wait(100);
   expect(text()).not.toContain("Found on your network");
   expect(text()).toContain("desk");
+});
+
+it("finds only computers it doesn't have yet", async () => {
+  const laptop = computer({ id: "a", hostId: "laptop-id", name: "laptop" });
+  const state = { computers: [laptop], currentId: "a" };
+  const rows = () =>
+    [...page.querySelectorAll<HTMLElement>("[role=option]")].map(
+      (r) => r.dataset.rowLabel,
+    );
+  // It goes by another name and address now.
+  const same = { name: "moved", address: "10.0.0.9:1", hostId: "laptop-id" };
+  await act(async () => {
+    window.location.hash = "connect";
+  });
+  await show({
+    ...state,
+    found: [
+      same,
+      { name: "laptop", address: "10.0.0.5:4000", hostId: "other-id" },
+      // Too old to say which it is.
+      { name: "old", address: "10.0.0.6:4000", hostId: null },
+    ],
+  });
+  expect(rows()).toEqual(["laptop", "old"]);
+
+  await show({ ...state, found: [same] });
+  expect(rows()).toEqual([]);
+  expect(text()).toContain("Looking for computers");
+  // Removed from the phone, it's one to find again.
+  await show({ computers: [], currentId: null, found: [same] });
+  expect(rows()).toEqual(["moved"]);
 });
 
 it("goes through every computer's prompts, the current one's first", async () => {

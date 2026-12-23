@@ -144,6 +144,13 @@ function AddComputer({
   );
 }
 
+/** The computers on the network that the phone doesn't have yet. By their id:
+ * a name can be another's, and an address changes. */
+function newComputers({ found, computers }: LinkState) {
+  const known = new Set(computers.map((c) => c.hostId));
+  return found.filter((f) => f.hostId === null || !known.has(f.hostId));
+}
+
 function Connect({
   link,
   state,
@@ -173,7 +180,7 @@ function Connect({
 
   return (
     <ConnectScreen
-      found={state.found}
+      found={newComputers(state)}
       // Android asks once or twice, then only its settings can change it.
       onAllowSearch={
         canSearch

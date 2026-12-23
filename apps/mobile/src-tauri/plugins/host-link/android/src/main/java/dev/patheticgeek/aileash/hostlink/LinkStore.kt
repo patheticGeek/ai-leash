@@ -3,6 +3,7 @@ package dev.patheticgeek.aileash.hostlink
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import java.security.SecureRandom
 import java.util.UUID
 
 /** What the phone remembers: its computers, and which one its screens show. */
@@ -25,10 +26,15 @@ internal class LinkStore(context: Context) {
     get() = prefs.getString(CURRENT, null)
     set(value) = prefs.edit { putString(CURRENT, value) }
 
-  /** Names this phone to its computers: random, made once. */
-  val deviceId: String
-    get() = prefs.getString(DEVICE_ID, null)
-      ?: UUID.randomUUID().toString().also { id -> prefs.edit { putString(DEVICE_ID, id) } }
+  /** What this phone names itself to its computers from (`DeviceId`): made once. */
+  val deviceSecret: String
+    get() = prefs.getString(DEVICE_SECRET, null) ?: DeviceId.newSecret(SecureRandom()).also {
+      prefs.edit {
+        putString(DEVICE_SECRET, it)
+        // It used to say the same id to all of them.
+        remove("deviceId")
+      }
+    }
 
   /** The app used to know one computer, in keys of its own. */
   private fun SharedPreferences.Editor.moveFromOneComputer() {
@@ -51,6 +57,6 @@ internal class LinkStore(context: Context) {
   private companion object {
     const val COMPUTERS = "computers"
     const val CURRENT = "current"
-    const val DEVICE_ID = "deviceId"
+    const val DEVICE_SECRET = "deviceSecret"
   }
 }

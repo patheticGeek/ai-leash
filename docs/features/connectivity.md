@@ -21,7 +21,10 @@ Leash isn't the window you're in, you also get a desktop notification that does
 the same when clicked, unless notifications are off.
 
 A request goes away after 2 minutes, or when the phone cancels it. From then on
-an allowed phone connects by itself. A phone picks its own name, so allow only
+an allowed phone connects by itself. If it has to be added again, because the
+app lost its settings for this computer or the address changed, it's let in
+without asking for as long as it's under **Paired devices**. A phone whose app was
+reinstalled is a new one. A phone picks its own name, so allow only
 a request you were expecting.
 
 ## Settings
@@ -49,7 +52,8 @@ a request you were expecting.
     them or show them, and you answer on the computer. Its thread list still
     says that the thread waits.
 - **Paired devices** lists each phone, when it was paired and when it was last
-  connected. **Remove** disconnects it at once, and it has to ask again.
+  connected. **Remove** disconnects it at once, and it has to ask again. Do that
+  when you no longer have the phone.
 
 Announcements reach only the network you're on. Over Tailscale, enter the
 computer's Tailscale address on the phone, with the same port.
@@ -107,8 +111,10 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   from an installed one's, so both can run at once.
 - **The announcement** is the DNS-SD service `_ai-leash._tcp`, named after the
   device name. If something else on the network already has that name, it's
-  announced as "name (2)" (`mdns-sd` does this). It's taken back when either
-  switch goes off, a device connects or the app quits.
+  announced as "name (2)" (`mdns-sd` does this). Its TXT entry `id` is this
+  computer's id, so a phone can leave out the computers it has. It's taken back
+  when either switch goes off, a device connects or the app
+  quits.
 - **A request** lasts as long as the phone's connection, at most 2 minutes. A
   phone only sends one when its user just picked this computer (`pair` in
   `hello`): one that was removed and comes back by itself is turned away
@@ -116,9 +122,16 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   defaults), counted anew once a request from it is allowed.
 - **This computer's id** is random, made when the server first starts, and goes to
   phones with its name: a phone that adds it again at another address knows it's
-  the same one.
+  the same one. It's no secret.
 - **A phone's token** is 32 random bytes, given to it once when it's allowed. The
   database (`paired_phones`) keeps only its SHA-256.
+- **A phone's id** lets it back in without asking, when its user connects to this
+  computer and it's still in the list. It gets a new token then, and the old one
+  stops working. So the id is a secret too: the database and the settings have
+  only its SHA-256, and a phone says a different one to each computer, so one
+  computer can't use what it heard at another. To know which computer it's
+  talking to, the phone reads the header `X-AI-Leash-Id` in the WebSocket's
+  handshake.
 - **A phone that's gone** is nothing special, for however long: it isn't logged, and
   the settings say when it was last connected.
 - **Pings** go out every 20 seconds; a phone silent for 20 more is

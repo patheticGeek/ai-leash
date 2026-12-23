@@ -25,16 +25,27 @@ internal object Discovery {
   private const val TAG = "HostLink"
   private const val SERVICE = "_ai-leash._tcp"
 
+  /** The announcement's entry with the computer's id. */
+  private const val ID_KEY = "id"
+
   private val main = Handler(Looper.getMainLooper())
   private val onMain = Executor { main.post(it) }
   private var search: Search? = null
 
-  /** `host:port` by the computer's name. */
-  private val found = sortedMapOf<String, String>()
+  /** @param hostId `Computer.hostId`; null from a desktop too old to say */
+  private data class Found(val address: String, val hostId: String?)
+
+  /** By the computer's name. */
+  private val found = sortedMapOf<String, Found>()
 
   /** `LinkState.found` in `apps/mobile/src/link/hostLink.ts`. */
   fun found() = JSONArray(
-    found.map { (name, address) -> JSONObject().put("name", name).put("address", address) },
+    found.map { (name, computer) ->
+      JSONObject()
+        .put("name", name)
+        .put("address", computer.address)
+        .put("hostId", computer.hostId ?: JSONObject.NULL)
+    },
   )
 
   fun start(context: Context) {
@@ -120,7 +131,7 @@ internal object Discovery {
       if (name in followed) return
       val callback = object : NsdManager.ServiceInfoCallback {
         override fun onServiceUpdated(info: NsdServiceInfo) =
-          whileOn { if (name in followed) add(name, info.hostAddresses, info.port) }
+          whileOn { if (name in followed) add(name, info.hostAddresses, info) }
 
         // Android says so to `onServiceLost` too.
         override fun onServiceLost() {}
@@ -145,7 +156,7 @@ internal object Discovery {
         service,
         object : NsdManager.ResolveListener {
           override fun onServiceResolved(info: NsdServiceInfo) = whileOn {
-            add(service.serviceName, listOfNotNull(info.host), info.port)
+            add(service.serviceName, listOfNotNull(info.host), info)
             done()
           }
 
@@ -163,9 +174,10 @@ internal object Discovery {
     }
 
     /** The desktop listens on IPv4. */
-    private fun add(name: String, addresses: List<InetAddress>, port: Int) {
+    private fun add(name: String, addresses: List<InetAddress>, info: NsdServiceInfo) {
       val ip = addresses.firstOrNull { it is Inet4Address }?.hostAddress ?: return
-      if (found.put(name, "$ip:$port") != "$ip:$port") Links.changed()
+      val computer = Found("$ip:${info.port}", info.attributes[ID_KEY]?.decodeToString())
+      if (found.put(name, computer) != computer) Links.changed()
     }
   }
 }
