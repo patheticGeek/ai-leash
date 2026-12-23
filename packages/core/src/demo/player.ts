@@ -167,10 +167,7 @@ function typedChars(typing: Typing, t: number): number {
   // The epsilon keeps a tick scheduled for exactly a character's time
   // from landing a hair short of it.
   const chars = Math.floor(((t - typing.at) * typing.cps) / 1000 + 1e-9);
-  const typed = Math.max(0, Math.min(typing.text.length, chars));
-  // Never half an emoji: its two code units come together.
-  const isSplit = /[\uD800-\uDBFF]$/.test(typing.text.slice(0, typed));
-  return isSplit ? typed + 1 : typed;
+  return Math.max(0, Math.min(typing.text.length, chars));
 }
 
 // The time the next character of `typing` appears, after `t`.

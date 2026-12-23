@@ -195,7 +195,7 @@
             "path": "src/search/suggest.ts",
             "startLine": 8,
             "endLine": 11,
-            "text": "Names that start with the query should come first, then the most recent 🙏",
+            "text": "Names that start with the query should come first, then the most recent.",
             "cps": 32
           }
         },

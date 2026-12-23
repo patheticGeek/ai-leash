@@ -125,8 +125,6 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   app's own sandboxed preview: no network, a fixed `height` on `body`, and it
   keeps to `prefers-reduced-motion`. Two of up to 180px fit at 1440 × 810.
   `pick_choice` names the `message` of an option in the reply's `choices`.
-- An emoji now and then is fine, where a person would type one: one in a
-  message, and not in every scene.
 - Text copies the app's own wording. Stream it a few words per `chunk`.
 
 ## URL options
