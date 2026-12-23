@@ -47,11 +47,12 @@ above the message box under that title, where you can open its
 output and stop it (see [Background
 terminals](./terminal.md#background-terminals)). When the command ends on
 its own, or you stop it, the agent is told in a new turn with its exit
-status and the last part of its output, so it never has to poll or wait.
+status (or that you stopped it) and the last part of its output, so it never
+has to poll or wait.
 The agent also has:
 
-- `read_terminal`: the command's status (running, stopped, or exited with
-  its code) and its output as plain text, colours and cursor moves removed.
+- `read_terminal`: the command's status (running, stopped, stopped by you, or
+  exited with its code) and its output as plain text, colours and cursor moves removed.
   It can ask for only the output since its last read.
 - `write_terminal`: type into the command, such as an answer to a prompt.
   This asks for approval like a command does.

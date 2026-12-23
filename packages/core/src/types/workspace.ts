@@ -115,11 +115,17 @@ export interface ProjectSummary {
 }
 
 // A run's output from byte `offset` on (`data` is base64) — the payload of
-// `run://output` and the return of `runSnapshot`. See `run.rs`.
+// `run://output`. See `run.rs`.
 export interface RunOutputChunk {
   runId: string;
   offset: number;
   data: string;
+}
+
+// The return of `runSnapshot`: the output a run still holds, and the
+// command it was started with.
+export interface RunSnapshot extends RunOutputChunk {
+  command: string | null;
 }
 
 // One of an agent's background terminals (`bg_terminals.rs`): started by

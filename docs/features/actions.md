@@ -40,7 +40,10 @@ and when the last run ended.
 In the **Actions** tab, select the play button next to a stopped Action. AI
 Leash starts the command in the background and opens its output in a terminal
 tab. The terminal shows output while the command is running, so you can watch
-a development server start, check a build, or follow test results.
+a development server start, check a build, or follow test results. Its first
+line is the command that was run, after a dimmed `$`, as in a [background
+terminal](./terminal.md#background-terminals). It stays the command that run
+used if you edit the Action afterwards.
 
 You can also select an Action's row, or **Show output** in its **⋯** menu,
 to open its terminal view. For quick

@@ -157,10 +157,16 @@ fn watch_exit(
     });
 }
 
+/// Follows the status line of a terminal the user stopped.
+const USER_STOPPED_NOTE: &str = "The user stopped it on purpose; it didn't crash. Don't look into why it ended or start it again unless they ask.";
+
 fn exit_notice(term: &BgTerminal) -> BackgroundResult {
     let (_, _, mut text) = term.plain_output(None);
     let cut = bg_terminals::keep_tail(&mut text, EXIT_NOTICE_OUTPUT);
     let mut result = header(term);
+    if term.is_stopped_by_user() {
+        result.push_str(&format!("\n{USER_STOPPED_NOTE}"));
+    }
     if text.trim().is_empty() {
         result.push_str("\n(no output)");
     } else {
@@ -177,7 +183,11 @@ fn exit_notice(term: &BgTerminal) -> BackgroundResult {
     BackgroundResult {
         tool: "terminal_exited",
         arguments: json!({ "id": term.id, "command": term.command, "title": term.title }),
-        header: format!("[Background terminal `{}` ended]", term.id),
+        header: if term.is_stopped_by_user() {
+            format!("[The user stopped background terminal `{}`]", term.id)
+        } else {
+            format!("[Background terminal `{}` ended]", term.id)
+        },
         result,
     }
 }
@@ -199,7 +209,7 @@ fn find(state: &AppState, thread_id: &str, args: &Value) -> Result<Arc<BgTermina
 }
 
 fn header(term: &BgTerminal) -> String {
-    let status = term.run.lock().unwrap().describe_status();
+    let status = term.describe_status();
     match &term.title {
         Some(title) => format!(
             "Terminal `{}` \"{title}\" (`{}`): {status}",
@@ -342,7 +352,7 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
         }),
         json!({
             "name": "read_terminal",
-            "description": "Read a background terminal's status (running, stopped, or exited with its exit code) and its output as plain text. The header gives byte offsets: pass `since` from a previous read to get only newer output. You don't need it to learn that a command ended: that arrives as a message.",
+            "description": "Read a background terminal's status (running, stopped, stopped by the user, or exited with its exit code) and its output as plain text. The header gives byte offsets: pass `since` from a previous read to get only newer output. You don't need it to learn that a command ended: that arrives as a message.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -402,6 +412,29 @@ mod tests {
             "{}",
             notice.result
         );
+    }
+
+    #[test]
+    fn exit_notice_says_the_user_stopped_it() {
+        let t = crate::bg_terminals::tests::user_stopped("ab12");
+        let notice = exit_notice(&t);
+        assert!(notice.header.contains("The user stopped"));
+        assert!(notice
+            .result
+            .starts_with("Terminal `ab12` (`true`): stopped by the user\n"));
+        assert!(notice.result.contains(USER_STOPPED_NOTE));
+        assert!(!notice.result.contains("137"), "{}", notice.result);
+        assert!(read_text(&t, None).contains("stopped by the user"));
+    }
+
+    #[test]
+    fn exit_notice_doesnt_blame_the_user_for_other_stops() {
+        let t = crate::bg_terminals::tests::term("ab12", "thread", 0, None);
+        t.run.lock().unwrap().mark_stopped(5);
+        t.run.lock().unwrap().finish_stopped(Some(137));
+        let notice = exit_notice(&t);
+        assert!(!notice.header.contains("user"));
+        assert!(!notice.result.contains("user"), "{}", notice.result);
     }
 
     #[test]

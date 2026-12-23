@@ -23,8 +23,7 @@ const meta = {
     onAddProject: fn(),
     hint: {
       text: "Finished turns fold into one row.",
-      linkLabel: "Thread settings",
-      onFollow: fn(),
+      link: { label: "Thread settings", onFollow: fn() },
     },
   },
 } satisfies Meta<typeof NewThreadHero>;
@@ -42,7 +41,53 @@ export const Hero: Story = {
     await userEvent.keyboard("{Home}{Enter}");
     await expect(args.onSelectProject).toHaveBeenCalledWith(null);
     await userEvent.click(canvas.getByText("Thread settings"));
-    await expect(args.hint?.onFollow).toHaveBeenCalled();
+    await expect(args.hint?.link?.onFollow).toHaveBeenCalled();
+  },
+};
+
+// Some of the desktop app's hints (its `newThreadHints.ts`), the longest ones
+// included: one or two short lines at normal width.
+export const Hints: Story = {
+  render: (args) => (
+    <VStack gap={10}>
+      {[
+        {
+          text: "Each thread can use a different agent, and an agent can start sub-agents on another one: a strong model to plan, a cheaper one for simple work.",
+          link: { label: "Agent defaults", onFollow: fn() },
+        },
+        {
+          text: "Plan work on the project's board. Each task you start gets its own thread and git worktree.",
+          link: { label: "Open the board", onFollow: fn() },
+        },
+        {
+          text: "Need context from another thread? Drag it into the message box, or type @ to find it.",
+          link: { label: "Find a thread", onFollow: fn() },
+        },
+        {
+          text: "Want to see it before it's built? Ask for a mockup and it runs right here in the thread.",
+          link: { label: "Try a mockup", onFollow: fn() },
+        },
+        {
+          text: "Set a permission level per thread type in Settings > Agents: Ask first, Auto-review or Full access. Sub-agents run at their thread's level.",
+          link: { label: "Agent defaults", onFollow: fn() },
+        },
+      ].map((hint) => (
+        <NewThreadHero key={hint.text} {...args} hint={hint} />
+      ))}
+    </VStack>
+  ),
+};
+
+// A tip with nowhere to go has no link.
+export const HintWithoutLink: Story = {
+  args: {
+    hint: {
+      text: "In the message box, type / for commands, @ for files and threads, and : for an emoji.",
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/type \/ for commands/)).toBeInTheDocument();
+    await expect(canvas.queryByText("Thread settings")).toBeNull();
   },
 };
 
