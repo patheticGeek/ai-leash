@@ -14,17 +14,69 @@ on:
       - "README.md"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      macos:
+        description: macOS
+        type: boolean
+        default: true
+      windows:
+        description: Windows
+        type: boolean
+        default: true
+      linux:
+        description: Linux (deb and Arch)
+        type: boolean
+        default: true
 
+# On master every run has its own group, so none waits for or replaces another:
+# each commit gets its release.
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # A build started by hand on a PR's branch, usually from the boxes in the PR's
+  # comment (pr-build.yml), reports in that comment.
+  comment-building:
+    name: Comment on the PR (building)
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX: ${{ inputs.linux }}
+        run: .github/scripts/pr-build-comment.sh building
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      # When one platform gets no runner, let the others finish: then only
+      # that one has to run again (retry-no-runner.yml).
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        # A build started by hand skips the platforms that weren't picked; a
+        # push to master has no inputs and builds them all.
+        exclude:
+          - os: ${{ github.event_name == 'workflow_dispatch' && !inputs.linux && 'ubuntu-latest' || 'none' }}
+          - os: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'macos-latest' || 'none' }}
+          - os: ${{ github.event_name == 'workflow_dispatch' && !inputs.windows && 'windows-latest' || 'none' }}
     # Consumed by apps/desktop/vite.config.ts (frontend) and
     # apps/desktop/src-tauri/src/lib.rs
     # (backend, via option_env!) to badge the window title/UI so a build of
@@ -52,18 +104,20 @@ jobs:
           node-version: "26.7.0"
           cache: "pnpm"
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      # The compiled dependencies, so only our own crate (and its LTO) is
+      # built each time. The key covers the Rust version and Cargo.lock.
+      # Kept apart from the caches in checks.yml, which hold debug builds.
+      - name: Cache Cargo registry and compiled dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-release
+          workspaces: apps/desktop/src-tauri
+          # Branches read master's cache; their own would only use up the
+          # repo's 10 GB, which evicts the ones master needs.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
@@ -183,6 +237,33 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  comment-finished:
+    name: Comment on the PR (downloads)
+    needs: [build, comment-building]
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX: ${{ inputs.linux }}
+        run: .github/scripts/pr-build-comment.sh finished "${{ needs.build.result }}"
+
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -247,8 +328,39 @@ jobs:
 
           ##### Windows
           Run the \`-setup.exe\`. It's not signed, so SmartScreen warns first: choose **More info**, then **Run anyway**."
+          # Tag the commit that was built: by default the release tags whatever
+          # is newest on master by now.
+          gh api "repos/${{ github.repository }}/git/refs" \
+            -f ref="refs/tags/$TAG" -f sha="${{ github.sha }}" --silent ||
+            echo "::warning::Couldn't tag ${{ github.sha }} as $TAG; unless the tag exists, the release tags master's newest commit"
           gh release create "$TAG" \
             --repo "${{ github.repository }}" \
+            --latest=false \
             --title "$TAG" \
             --notes "$NOTES" \
             "${RELEASE_FILES[@]}"
+
+      # Builds can finish out of order, so "Latest" (what the app's update
+      # check and the download links use) goes to the highest version, not to
+      # the release published last. Looks again after setting it, in case
+      # another build published a newer one meanwhile.
+      - name: Mark the highest version as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          marked=""
+          while :; do
+            newest=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
+              --json tagName --jq '.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' |
+              sort -V | tail -n 1)
+            if [ -z "$newest" ]; then
+              echo "No v<version> release found" >&2
+              exit 1
+            fi
+            [ "$newest" != "$marked" ] || break
+            gh release edit "$newest" --latest
+            marked=$newest
+          done
+          echo "Latest is $marked"
