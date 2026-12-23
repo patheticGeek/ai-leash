@@ -49,7 +49,10 @@ cd src-tauri/gen/android && ./gradlew :tauri-plugin-host-link:testDebugUnitTest
 The APK lands in
 `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Gradle needs
 the JDK in Android Studio (`JAVA_HOME=/opt/android-studio/jbr`); the Tauri
-CLI finds it by itself.
+CLI finds it by itself. Its Rust library is stripped; the one with symbols is
+`target/aarch64-linux-android/debug/libai_leash_mobile_lib.so`, for `ndk-stack`.
+Android's packaging leaves the space of what a build replaces in the APK, so to
+measure its size, delete the APK and `app/build/intermediates/incremental` first.
 
 ## Rules
 
