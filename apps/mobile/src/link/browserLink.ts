@@ -33,6 +33,7 @@ const NONE: LinkState = {
   computers: [],
   currentId: null,
   adding: null,
+  isTakeoverPaused: false,
   found: [],
   access: {
     notifications: true,
@@ -73,7 +74,8 @@ export function createBrowserLink(): HostLink {
       return;
     }
     setDemo(applyHostMessage(demo(), message));
-    if (message.type === "prompt" && demo().isTakeoverOn) openTakeover();
+    if (message.type !== "prompt" || state.isTakeoverPaused) return;
+    if (demo().isTakeoverOn) openTakeover();
   }
 
   function play(event: ScriptEvent) {
@@ -169,6 +171,7 @@ export function createBrowserLink(): HostLink {
       );
     },
     setTakeover: async (_computerId, isTakeoverOn) => setDemo({ isTakeoverOn }),
+    setTakeoverPaused: async (isTakeoverPaused) => set({ isTakeoverPaused }),
     requestAccess: async () => {},
     openSystemSetting: async () => {},
     openTakeover,

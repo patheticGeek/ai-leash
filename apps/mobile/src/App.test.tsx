@@ -84,6 +84,21 @@ it("stays out of the way with the takeover off", async () => {
   expect(text()).toContain("Asked a question");
 });
 
+it("doesn't take over while that's paused", async () => {
+  await act(() => link.setTakeover("demo", true));
+  await act(() => link.setTakeoverPaused(true));
+  await act(() => link.runDemoEvent("permission", 0));
+  await wait(0);
+  expect(text()).not.toContain("An agent needs you");
+  expect(text()).toContain("Needs permission");
+  // The computer's own setting stays.
+  expect(demo().isTakeoverOn).toBe(true);
+  await act(() => link.setTakeoverPaused(false));
+  await act(() => link.runDemoEvent("question", 0));
+  await wait(0);
+  expect(text()).toContain("An agent needs you");
+});
+
 it("comes back after losing the connection", async () => {
   await act(() => link.runDemoEvent("drop", 0));
   await wait(0);
@@ -272,6 +287,12 @@ it("goes through every computer's prompts, the current one's first", async () =>
   // A notification from the other one is tapped: that one waits its turn.
   await show({ computers, currentId: "attic" }, calls, "takeover");
   expect(text()).toContain("1 of 2 · laptop");
+  // Paused, only the one it was opened for.
+  const paused = { computers, currentId: "attic", isTakeoverPaused: true };
+  await show(paused, calls, "takeover");
+  expect(text()).not.toContain("1 of 2");
+  await show({ computers, currentId: "laptop" }, calls, "takeover");
+  await show({ computers, currentId: "attic" }, calls, "takeover");
   await wait(1000);
   await press("Allow once");
   expect(send).toHaveBeenCalledWith("laptop", {

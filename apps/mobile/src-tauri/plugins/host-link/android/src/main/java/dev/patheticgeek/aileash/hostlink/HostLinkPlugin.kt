@@ -31,6 +31,11 @@ internal class SetTakeoverArgs {
 }
 
 @InvokeArg
+internal class SetTakeoverPausedArgs {
+  var isPaused: Boolean = false
+}
+
+@InvokeArg
 internal class OpenSystemSettingArgs {
   lateinit var key: String
 }
@@ -132,6 +137,12 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   fun setTakeover(invoke: Invoke) = onMain(invoke) {
     val args = invoke.parseArgs(SetTakeoverArgs::class.java)
     Links.setTakeover(args.computerId, args.isOn)
+    invoke.resolve()
+  }
+
+  @Command
+  fun setTakeoverPaused(invoke: Invoke) = onMain(invoke) {
+    Links.setTakeoverPaused(invoke.parseArgs(SetTakeoverPausedArgs::class.java).isPaused)
     invoke.resolve()
   }
 

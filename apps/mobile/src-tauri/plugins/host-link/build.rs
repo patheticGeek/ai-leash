@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "stop_discovery",
     "send_message",
     "set_takeover",
+    "set_takeover_paused",
     "request_access",
     "open_system_setting",
     "open_takeover",

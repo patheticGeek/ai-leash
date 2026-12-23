@@ -13,6 +13,7 @@ import {
   Gauge,
   Laptop,
   LockKeyhole,
+  Maximize,
   MessageCircleQuestionMark,
   Router,
   ShieldAlert,
@@ -48,6 +49,9 @@ export interface MobileSettingsScreenProps {
   computers: readonly MobileComputer[];
   // The one the Threads screen shows.
   currentId: string;
+  // Paused, no computer takes over the screen, whichever may.
+  isTakeoverPaused: boolean;
+  onTakeoverPausedChange: (isPaused: boolean) => void;
   onTakeoverChange: (id: string, isOn: boolean) => void;
   onRemove: (id: string) => void;
   access: MobileAccess;
@@ -63,6 +67,8 @@ export interface MobileSettingsScreenProps {
 export function MobileSettingsScreen({
   computers,
   currentId,
+  isTakeoverPaused,
+  onTakeoverPausedChange,
   onTakeoverChange,
   onRemove,
   access,
@@ -125,6 +131,21 @@ export function MobileSettingsScreen({
   return (
     <MobileScreen title="Settings" onBack={onBack}>
       <VStack gap={5}>
+        <SettingsCard>
+          <SettingsRow
+            title="Distraction killer"
+            icon={Maximize}
+            description="Permission requests and questions take over the whole screen until you answer or put them off. Off: they only notify you."
+            control={
+              <Switch
+                label="Distraction killer"
+                isLabelHidden
+                value={!isTakeoverPaused}
+                onChange={(isOn) => onTakeoverPausedChange(!isOn)}
+              />
+            }
+          />
+        </SettingsCard>
         <SettingsCard title="Computers">
           {computers.map((computer) => {
             const { id, connection, isTakeoverOn } = computer;
@@ -149,8 +170,12 @@ export function MobileSettingsScreen({
                 }
                 detail={
                   <Switch
-                    label="Distraction killer"
-                    description="Its permission requests and questions take over the whole screen until you answer or put them off."
+                    label="May take over the screen"
+                    description={
+                      isTakeoverPaused
+                        ? "Once the distraction killer is on again."
+                        : "With its permission requests and questions."
+                    }
                     labelPosition="start"
                     labelSpacing="spread"
                     width="100%"

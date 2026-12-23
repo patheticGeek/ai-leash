@@ -257,6 +257,8 @@ function Settings({
     <MobileSettingsScreen
       computers={state.computers.map(computerOf)}
       currentId={current.id}
+      isTakeoverPaused={state.isTakeoverPaused}
+      onTakeoverPausedChange={link.setTakeoverPaused}
       onTakeoverChange={link.setTakeover}
       onRemove={(id) => {
         // Without a computer there are no settings to come back to.
@@ -284,11 +286,17 @@ interface Waiting {
 
 /** What the takeover goes through: the current computer's prompts, which is
  * the one it was opened for, then those of others that take over. */
-function waitingPrompts({ computers, currentId }: LinkState): Waiting[] {
+function waitingPrompts({
+  computers,
+  currentId,
+  isTakeoverPaused,
+}: LinkState): Waiting[] {
   const isCurrent = (c: ComputerLink) => c.id === currentId;
   return [
     ...computers.filter(isCurrent),
-    ...computers.filter((c) => !isCurrent(c) && c.isTakeoverOn),
+    ...computers.filter(
+      (c) => !isCurrent(c) && c.isTakeoverOn && !isTakeoverPaused,
+    ),
   ].flatMap((computer) =>
     computer.prompts.map((prompt) => ({ computer, prompt })),
   );

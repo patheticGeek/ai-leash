@@ -41,6 +41,15 @@ class StatusTest {
     assertEquals("Disconnected", text(0, now + 50 * minute, now + 4_000))
   }
 
+  @Test
+  fun offersToPauseTheDistractionKillerWhereAComputerUsesIt() {
+    fun words(isTakeoverOn: Boolean?) = Status.of(1, emptyList(), now, isTakeoverOn)
+      .run { listOf(detail, takeoverAction).map { id -> id?.let(strings::getValue) } }
+    assertEquals(listOf(null, "Pause distraction killer"), words(true))
+    assertEquals(listOf("Distraction killer paused", "Resume distraction killer"), words(false))
+    assertEquals(listOf(null, null), words(null))
+  }
+
   /** Nothing to update, so nothing is posted: the first tries go unseen. */
   @Test
   fun theFirstTriesDoNotChangeIt() {

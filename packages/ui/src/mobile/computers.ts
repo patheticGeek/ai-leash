@@ -15,7 +15,7 @@ export interface MobileComputer {
   connection: MobileConnection;
   /** How many of its threads wait on the user. */
   waiting: number;
-  /** Its prompts take over the whole screen (the distraction killer). */
+  /** Its prompts may take over the whole screen (the distraction killer). */
   isTakeoverOn: boolean;
 }
 

@@ -45,6 +45,7 @@ internal object Links {
       links.values.count { it.phase == Link.Phase.CONNECTED },
       links.values.mapNotNull { it.retryAt },
       System.currentTimeMillis(),
+      if (links.values.any { it.computer.isTakeoverOn }) !store.isTakeoverPaused else null,
     )
 
   private val all: List<Link>
@@ -109,8 +110,16 @@ internal object Links {
     val link = links[id] ?: return
     link.computer = link.computer.copy(isTakeoverOn = isOn)
     save()
-    changed()
+    phaseChanged()
   }
+
+  /** For all of them at once; each keeps what it's set to. */
+  fun setTakeoverPaused(isPaused: Boolean) {
+    store.isTakeoverPaused = isPaused
+    phaseChanged()
+  }
+
+  fun takesOver(computer: Computer) = computer.isTakeoverOn && !store.isTakeoverPaused
 
   /** @return whether it went out */
   fun send(id: String, message: JSONObject) = links[id]?.send(message) == true
@@ -155,6 +164,7 @@ internal object Links {
     save()
   }
 
+  /** Something the ongoing notification may say changed, too. */
   fun phaseChanged() {
     clock.set(all.mapNotNull { it.dueAt }.minOrNull())
     if (all.any { it.phase != Link.Phase.OFF }) Notifications.updateStatus(app)
@@ -178,6 +188,7 @@ internal object Links {
     .put("computers", JSONArray(links.values.map { it.state() }))
     .put("currentId", current?.computer?.id ?: JSONObject.NULL)
     .put("adding", adding?.state() ?: JSONObject.NULL)
+    .put("isTakeoverPaused", store.isTakeoverPaused)
     .put("found", Discovery.found())
     .put("access", Access.state(app))
 

@@ -9,6 +9,8 @@ const meta = {
   args: {
     computers: [laptop, attic],
     currentId: laptop.id,
+    isTakeoverPaused: false,
+    onTakeoverPausedChange: fn(),
     onTakeoverChange: fn(),
     onRemove: fn(),
     access: {
@@ -27,8 +29,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// Each computer has its own distraction killer, and is asked about before it's
-// removed.
+// Each computer has its own say in the distraction killer, and is asked about
+// before it's removed.
 export const Computers: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(
@@ -38,9 +40,12 @@ export const Computers: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(args.onBack).toHaveBeenCalled();
     await userEvent.tab();
+    await userEvent.keyboard(" ");
+    await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(true);
+    await userEvent.tab();
     await userEvent.tab();
     const [first, second] = canvas.getAllByRole("switch", {
-      name: "Distraction killer",
+      name: /^May take over the screen/,
     });
     await expect(first).toHaveFocus();
     await expect(first).toBeChecked();
@@ -54,6 +59,25 @@ export const Computers: Story = {
     confirm.focus();
     await userEvent.keyboard("{Enter}");
     await expect(args.onRemove).toHaveBeenCalledWith("attic");
+  },
+};
+
+// The computers keep what they were set to.
+export const Paused: Story = {
+  args: { isTakeoverPaused: true },
+  play: async ({ args, canvas, userEvent }) => {
+    const all = canvas.getByRole("switch", { name: "Distraction killer" });
+    await expect(all).not.toBeChecked();
+    const [first] = canvas.getAllByRole("switch", {
+      name: /^May take over the screen/,
+    });
+    await expect(first).toBeChecked();
+    await expect(
+      canvas.getAllByText("Once the distraction killer is on again.")[0],
+    ).toBeVisible();
+    all.focus();
+    await userEvent.keyboard(" ");
+    await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(false);
   },
 };
 

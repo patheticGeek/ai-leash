@@ -9,7 +9,21 @@ internal data class Status(
   val connected: Int,
   /** Epoch ms; only with none connected, and if it's a while off. */
   val nextTryAt: Long? = null,
+  /** Whether the distraction killer is on; null when no computer uses it. */
+  val isTakeoverOn: Boolean? = null,
 ) {
+  /** Under `text`; null when there's nothing to say. */
+  val detail: Int?
+    get() = if (isTakeoverOn == false) R.string.hostlink_takeover_paused else null
+
+  /** What the distraction killer's button does; null without one. */
+  val takeoverAction: Int?
+    get() = when (isTakeoverOn) {
+      true -> R.string.hostlink_pause_takeover
+      false -> R.string.hostlink_resume_takeover
+      null -> null
+    }
+
   /** @param time words a moment as the phone's clock does */
   fun text(string: (Int, Any?) -> String, time: (Long) -> String): String = when {
     connected == 1 -> string(R.string.hostlink_connected_one, null)
@@ -23,9 +37,10 @@ internal data class Status(
     private const val WORTH_SAYING_MS = 60_000L
 
     /** @param tries when those that wait are tried again, in epoch ms */
-    fun of(connected: Int, tries: List<Long>, now: Long) = Status(
+    fun of(connected: Int, tries: List<Long>, now: Long, isTakeoverOn: Boolean? = null) = Status(
       connected,
       tries.minOrNull()?.takeIf { connected == 0 && it - now >= WORTH_SAYING_MS },
+      isTakeoverOn,
     )
   }
 }

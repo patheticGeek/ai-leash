@@ -20,6 +20,9 @@
     <string name="hostlink_demo">the demo</string>
     <string name="hostlink_disconnect">Disconnect</string>
     <string name="hostlink_stop_trying">Stop trying</string>
+    <string name="hostlink_pause_takeover">Pause distraction killer</string>
+    <string name="hostlink_resume_takeover">Resume distraction killer</string>
+    <string name="hostlink_takeover_paused">Distraction killer paused</string>
 
     <!-- The same words as the desktop\'s notifications. -->
     <string name="hostlink_needs_permission">Needs permission: %1$s</string>

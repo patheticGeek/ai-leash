@@ -47,6 +47,7 @@ export function createNativeLink(): HostLink {
       call("send_message", { computerId, message }),
     setTakeover: (computerId, isOn) =>
       call("set_takeover", { computerId, isOn }),
+    setTakeoverPaused: (isPaused) => call("set_takeover_paused", { isPaused }),
     requestAccess: () => call("request_access"),
     openSystemSetting: (key) => call("open_system_setting", { key }),
     openTakeover: () => call("open_takeover"),

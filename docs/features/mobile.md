@@ -38,8 +38,8 @@ on the same computer count as two.
 Notifications come from all of them and say which computer they're from.
 Tapping one opens the app on that computer.
 
-**Settings > Computers** has each computer's **Distraction killer** switch, and
-**Remove**. That's only on the phone: to have the computer ask again, also remove
+**Settings > Computers** has each computer's switch for the
+[distraction killer](#distraction-killer), and **Remove**. That's only on the phone: to have the computer ask again, also remove
 the phone in its **Settings > Connectivity**.
 
 ## What it does
@@ -67,12 +67,19 @@ the phone in its **Settings > Connectivity**.
 
 ## Distraction killer
 
-With a computer's **Distraction killer** on, in **Settings > Computers**, its
-permission requests and questions take over the whole screen until you answer
-them or press **Not now**, which leaves them waiting. Those of a computer with
-it off only notify you. If several wait, you go through them one by one, and
-each says which computer it's from. It needs two permissions from Android,
-which the settings ask for once:
+The distraction killer has permission requests and questions take over the whole
+screen until you answer them or press **Not now**, which leaves them waiting. If
+several wait, you go through them one by one, and each says which computer it's
+from. **Settings > Computers** says which computers **May take over the screen**,
+at first none; those of the others only notify you.
+
+**Pause distraction killer** in the ongoing notification stops it for all of them
+at once, and **Resume distraction killer** brings it back. You're still notified
+meanwhile, and what waits by then doesn't take over any more. The button is there
+once a computer may take over the screen. The **Distraction killer** switch in the
+settings is the same thing. Neither changes which computers may.
+
+It needs two permissions from Android, which the settings ask for once:
 
 - **Over the lock screen** turns the screen on when the phone is locked.
   Anyone holding the phone can then answer without unlocking it.

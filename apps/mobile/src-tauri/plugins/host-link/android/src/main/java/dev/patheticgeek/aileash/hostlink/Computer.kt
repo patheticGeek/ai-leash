@@ -16,7 +16,7 @@ internal data class Computer(
   val name: String? = null,
   /** What it names itself with (`RemoteHost.id`), whatever its address. */
   val hostId: String? = null,
-  /** Its prompts take over the whole screen. */
+  /** Its prompts take over the whole screen, unless `LinkStore.isTakeoverPaused`. */
   val isTakeoverOn: Boolean = false,
 ) {
   /**

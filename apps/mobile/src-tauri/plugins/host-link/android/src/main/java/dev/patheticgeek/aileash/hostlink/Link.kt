@@ -264,7 +264,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     // A snapshot repeats those already known.
     if (prompts.put(prompt.requestId, prompt) != null) return
     Notifications.showPrompt(app, this, prompt.threadId, threadTitle(prompt.threadId), prompt)
-    if (computer.isTakeoverOn) Takeover.open(app, computer)
+    if (Links.takesOver(computer)) Takeover.open(app, computer)
   }
 
   private fun resolvePrompt(requestId: String) {

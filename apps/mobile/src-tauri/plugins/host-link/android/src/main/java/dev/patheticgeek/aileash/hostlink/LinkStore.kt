@@ -26,6 +26,11 @@ internal class LinkStore(context: Context) {
     get() = prefs.getString(CURRENT, null)
     set(value) = prefs.edit { putString(CURRENT, value) }
 
+  /** No computer takes over the screen, whatever its `isTakeoverOn`. */
+  var isTakeoverPaused: Boolean
+    get() = prefs.getBoolean(TAKEOVER_PAUSED, false)
+    set(value) = prefs.edit { putBoolean(TAKEOVER_PAUSED, value) }
+
   /** What this phone names itself to its computers from (`DeviceId`): made once. */
   val deviceSecret: String
     get() = prefs.getString(DEVICE_SECRET, null) ?: DeviceId.newSecret(SecureRandom()).also {
@@ -57,6 +62,7 @@ internal class LinkStore(context: Context) {
   private companion object {
     const val COMPUTERS = "computers"
     const val CURRENT = "current"
+    const val TAKEOVER_PAUSED = "takeoverPaused"
     const val DEVICE_SECRET = "deviceSecret"
   }
 }

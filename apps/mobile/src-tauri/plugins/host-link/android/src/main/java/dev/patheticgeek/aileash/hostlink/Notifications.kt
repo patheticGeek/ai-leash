@@ -95,6 +95,7 @@ internal object Notifications {
     return NotificationCompat.Builder(context, CHANNEL_CONNECTION)
       .setSmallIcon(R.drawable.hostlink_status)
       .setContentTitle(text)
+      .setContentText(status.detail?.let(context::getString))
       .setContentIntent(openApp(context, null))
       .setOngoing(true)
       .setOnlyAlertOnce(true)
@@ -102,15 +103,22 @@ internal object Notifications {
       .setShowWhen(false)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .addAction(
-        0,
-        context.getString(stop),
-        PendingIntent.getService(
-          context, 0, LinkService.disconnectIntent(context), PendingIntent.FLAG_IMMUTABLE,
-        ),
-      )
+      .apply {
+        status.takeoverAction?.let {
+          val isPaused = status.isTakeoverOn == true
+          addAction(it, LinkService.pauseTakeoverIntent(context, isPaused), context)
+        }
+      }
+      .addAction(stop, LinkService.disconnectIntent(context), context)
       .build()
   }
+
+  private fun NotificationCompat.Builder.addAction(label: Int, intent: Intent, context: Context) =
+    addAction(
+      0,
+      context.getString(label),
+      PendingIntent.getService(context, 0, intent, PendingIntent.FLAG_IMMUTABLE),
+    )
 
   /** One per thread, so a burst of requests makes one notification. */
   fun showPrompt(context: Context, link: Link, threadId: String, title: String, prompt: JSONObject) {
@@ -130,7 +138,7 @@ internal object Notifications {
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .apply {
-        if (!link.computer.isTakeoverOn) return@apply
+        if (!Links.takesOver(link.computer)) return@apply
         if (Takeover.opensInSight(context)) setSilent(true) else setFullScreenIntent(open, true)
       }
       .build()

@@ -55,6 +55,10 @@ class LinkService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
+    when (intent?.action) {
+      ACTION_PAUSE_TAKEOVER -> Links.setTakeoverPaused(true)
+      ACTION_RESUME_TAKEOVER -> Links.setTakeoverPaused(false)
+    }
     ServiceCompat.startForeground(
       this,
       Notifications.STATUS_ID,
@@ -86,6 +90,8 @@ class LinkService : Service() {
 
   companion object {
     private const val ACTION_DISCONNECT = "dev.patheticgeek.aileash.hostlink.DISCONNECT"
+    private const val ACTION_PAUSE_TAKEOVER = "dev.patheticgeek.aileash.hostlink.PAUSE_TAKEOVER"
+    private const val ACTION_RESUME_TAKEOVER = "dev.patheticgeek.aileash.hostlink.RESUME_TAKEOVER"
 
     fun start(context: Context) =
       ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))
@@ -96,5 +102,10 @@ class LinkService : Service() {
 
     fun disconnectIntent(context: Context): Intent =
       Intent(context, LinkService::class.java).setAction(ACTION_DISCONNECT)
+
+    /** Says which, not "the other one": the button may be older than the setting. */
+    fun pauseTakeoverIntent(context: Context, isPaused: Boolean): Intent =
+      Intent(context, LinkService::class.java)
+        .setAction(if (isPaused) ACTION_PAUSE_TAKEOVER else ACTION_RESUME_TAKEOVER)
   }
 }

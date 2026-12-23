@@ -26,7 +26,7 @@ export interface ComputerLink extends RemoteState {
   detail: string | null;
   /** Epoch ms, while `retrying`. */
   retryAt: number | null;
-  /** Its prompts take over the whole screen. */
+  /** Its prompts take over the whole screen, unless that's paused. */
   isTakeoverOn: boolean;
 }
 
@@ -39,6 +39,9 @@ export interface LinkState {
   /** The one the user is adding, until it says welcome: then it's in
    * `computers`, and current. */
   adding: ComputerLink | null;
+  /** No computer takes over the screen, whatever its `isTakeoverOn`. The
+   * ongoing notification has a button for it. */
+  isTakeoverPaused: boolean;
   /** The computers on the network, between start and stopDiscovery: also
    * those in `computers`. */
   found: FoundComputer[];
@@ -75,6 +78,7 @@ export interface HostLink {
   send: (computerId: string, message: ClientMessage) => Promise<void>;
 
   setTakeover: (computerId: string, isOn: boolean) => Promise<void>;
+  setTakeoverPaused: (isPaused: boolean) => Promise<void>;
   /** Asks for the permissions Android asks about in a dialog. */
   requestAccess: () => Promise<void>;
   openSystemSetting: (key: keyof MobileAccess) => Promise<void>;

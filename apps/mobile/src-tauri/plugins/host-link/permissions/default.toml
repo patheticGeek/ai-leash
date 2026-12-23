@@ -15,6 +15,7 @@ permissions = [
     "allow-stop-discovery",
     "allow-send-message",
     "allow-set-takeover",
+    "allow-set-takeover-paused",
     "allow-request-access",
     "allow-open-system-setting",
     "allow-open-takeover",
