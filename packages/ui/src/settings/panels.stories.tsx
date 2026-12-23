@@ -1,10 +1,11 @@
-import type { Preferences } from "@ai-leash/core/types";
+import type { Preferences, RemoteStatus } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import { AboutSettings } from "./AboutSettings";
+import { ConnectivitySettings } from "./ConnectivitySettings";
 import { CrashLogSettings } from "./CrashLogSettings";
 import { DebugSettings } from "./DebugSettings";
 import { EditorSettings } from "./EditorSettings";
@@ -167,6 +168,117 @@ export const Files: Story = {
     await expect(
       await canvas.findByText("“[” isn't a valid pattern"),
     ).toBeInTheDocument();
+  },
+};
+
+const OFF: RemoteStatus = {
+  enabled: false,
+  deviceName: "",
+  hostname: "studio-laptop",
+  lanAddress: null,
+  tailscaleAddress: null,
+  error: null,
+  pairingCode: null,
+  isPairingBlocked: false,
+  phones: [],
+};
+
+const renameDevice = fn();
+const revokePhone = fn();
+
+// Stands in for the server: on, it has an address and hands out codes.
+function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
+  const [status, setStatus] = useState(initial);
+  const set = (patch: Partial<RemoteStatus>) =>
+    setStatus((s) => ({ ...s, ...patch }));
+  return (
+    <ConnectivitySettings
+      status={status}
+      onEnabledChange={(enabled) =>
+        set({ enabled, lanAddress: enabled ? "192.168.1.20:41234" : null })
+      }
+      onDeviceNameChange={(deviceName) => {
+        renameDevice(deviceName);
+        set({ deviceName });
+      }}
+      onStartPairing={() => set({ pairingCode: "482913" })}
+      onCancelPairing={() => set({ pairingCode: null })}
+      onRevoke={(id) => {
+        revokePhone(id);
+        set({ phones: status.phones.filter((phone) => phone.id !== id) });
+      }}
+    />
+  );
+}
+
+// The name is saved when the field loses focus; a code needs the switch on.
+export const Connectivity: Story = {
+  args: { panel: () => <ConnectivityDemo initial={OFF} /> },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    await expect(canvas.getByLabelText("Device name")).toHaveFocus();
+    await userEvent.keyboard("Desk");
+    await expect(renameDevice).not.toHaveBeenCalled();
+    await expect(canvas.getByText("None yet")).toBeVisible();
+    const showCode = () => canvas.getByRole("button", { name: "Show code" });
+    await expect(showCode()).toHaveAttribute("aria-disabled", "true");
+    await userEvent.tab();
+    await expect(renameDevice).toHaveBeenCalledWith("Desk");
+    await userEvent.keyboard(" ");
+    await expect(
+      canvas.getByText(/Listening on 192\.168\.1\.20:41234/),
+    ).toBeVisible();
+    showCode().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("482913")).toBeVisible();
+    canvas.getByRole("button", { name: "Cancel" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.queryByText("482913")).toBeNull();
+  },
+};
+
+// Revoking asks first.
+export const PairedPhones: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          enabled: true,
+          lanAddress: "192.168.1.20:41234",
+          tailscaleAddress: "100.101.102.103:41234",
+          phones: [
+            {
+              id: "pixel",
+              name: "Pixel 9",
+              isConnected: true,
+              lastSeenAt: Date.UTC(2026, 11, 20) / 1000,
+            },
+            {
+              id: "old",
+              name: "Old phone",
+              isConnected: false,
+              lastSeenAt: Date.UTC(2026, 10, 2) / 1000,
+            },
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(/also reachable over Tailscale/),
+    ).toBeVisible();
+    const revoke = canvas.getByRole("button", { name: "Revoke Old phone" });
+    revoke.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(revokePhone).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole("button", { name: "Revoke" });
+    confirm.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(revokePhone).toHaveBeenCalledWith("old");
+    await waitFor(() => expect(canvas.queryByText("Old phone")).toBeNull());
+    await expect(canvas.getByText("Pixel 9")).toBeVisible();
   },
 };
 

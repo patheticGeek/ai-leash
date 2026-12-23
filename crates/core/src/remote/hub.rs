@@ -1,0 +1,510 @@
+//! What the connected phones hear: the threads, the prompts that wait on the
+//! user, and turns that ended.
+//!
+//! **This is the one place the server hooks into the rest of the app.**
+//! `PhoneSink` hears the events the backend emits for the window, next to the
+//! host's own sink, and `on_turn_finished` is called by `notifications.rs`,
+//! which decides which turn ends are worth telling the user. Both only put a
+//! `Change` in a queue, since an emitter may hold a lock; `run` works them
+//! off in order, off that thread.
+//!
+//! Prompts are followed even with no phone connected or the server off: a
+//! phone that connects later has to be told what is already waiting, and
+//! `AppState` keeps only where the answer goes.
+
+use crate::app_context::AppContext;
+use crate::db::{self, ThreadSummary};
+use crate::event_sink::EventSink;
+use crate::state::AppState;
+use ai_leash_protocol::remote::{
+    HostMessage, Outcome, PromptKind, RemotePrompt, RemoteThread, ThreadState,
+};
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::time::Duration;
+use tokio::sync::{broadcast, mpsc};
+
+/// Thread changes come in bursts (a turn's start alone is several); the list
+/// is read once for all within this.
+const SETTLE: Duration = Duration::from_millis(200);
+
+/// Messages a slow phone may fall behind by before it gets a new snapshot
+/// instead.
+const BACKLOG: usize = 256;
+
+/// To every connection.
+#[derive(Clone, Debug)]
+pub enum Event {
+    Message(HostMessage),
+    /// This phone may not stay.
+    Revoked(String),
+}
+
+enum Change {
+    Threads,
+    Generating { thread_id: String, active: bool },
+    Asked(RemotePrompt),
+    Resolved(String),
+    Finished { thread_id: String, has_failed: bool },
+}
+
+pub struct Hub {
+    events: broadcast::Sender<Event>,
+    changes: mpsc::UnboundedSender<Change>,
+    /// Until `run` takes it.
+    queue: Mutex<Option<mpsc::UnboundedReceiver<Change>>>,
+    live: Mutex<Live>,
+    /// The threads as the phones know them, for telling only what changed.
+    sent: Mutex<HashMap<String, RemoteThread>>,
+}
+
+/// What the database doesn't know.
+#[derive(Default)]
+struct Live {
+    /// Oldest first.
+    prompts: Vec<RemotePrompt>,
+    /// Epoch seconds, for each turn in flight.
+    running_since: HashMap<String, i64>,
+    /// Threads whose last turn failed. Gone with a restart, like the
+    /// window's own error row.
+    failed: HashSet<String>,
+}
+
+impl Default for Hub {
+    fn default() -> Self {
+        let (changes, queue) = mpsc::unbounded_channel();
+        Self {
+            events: broadcast::channel(BACKLOG).0,
+            changes,
+            queue: Mutex::new(Some(queue)),
+            live: Mutex::default(),
+            sent: Mutex::default(),
+        }
+    }
+}
+
+impl Hub {
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    /// No phone connected is fine.
+    fn tell(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    pub fn revoke(&self, phone_id: &str) {
+        self.tell(Event::Revoked(phone_id.to_string()));
+    }
+
+    /// Everything a phone shows. Subscribe first: a change made meanwhile
+    /// then comes as a message too, and saying it twice is harmless.
+    pub fn snapshot(&self, state: &AppState) -> HostMessage {
+        HostMessage::Snapshot {
+            threads: self.threads(state, None),
+            prompts: self.live.lock().unwrap().prompts.clone(),
+        }
+    }
+
+    /// The threads the phone lists: the nav panel's that aren't done, plus
+    /// any other that runs, waits on the user or is `also` (a side thread, a
+    /// done one).
+    fn threads(&self, state: &AppState, also: Option<&str>) -> Vec<RemoteThread> {
+        let generating = state.generating.lock().unwrap().clone();
+        let mut wanted = generating.clone();
+        {
+            let live = self.live.lock().unwrap();
+            wanted.extend(live.prompts.iter().map(|p| p.thread_id().to_string()));
+        }
+        wanted.extend(also.map(str::to_string));
+
+        let mut rows: Vec<ThreadSummary> = db::list_all_threads(&state.db)
+            .into_iter()
+            .filter(|t| wanted.contains(&t.id) || (!t.done && !is_unused_board(t)))
+            .collect();
+        for row in &rows {
+            wanted.remove(&row.id);
+        }
+        // Hidden threads. A sub-agent runs inside its owner's thread.
+        rows.extend(
+            wanted
+                .iter()
+                .filter_map(|id| db::get_thread(&state.db, id))
+                .filter(|t| t.role.as_deref() != Some("sub-agent")),
+        );
+
+        let live = self.live.lock().unwrap();
+        rows.into_iter()
+            .map(|row| {
+                let is_running = generating.contains(&row.id);
+                remote_thread(row, is_running, &live)
+            })
+            .collect()
+    }
+
+    /// Tells the phones which threads changed since they last heard.
+    fn send_threads(&self, state: &AppState, also: Option<&str>) {
+        if self.events.receiver_count() == 0 {
+            return;
+        }
+        let now = self.threads(state, also);
+        for message in changes(&mut self.sent.lock().unwrap(), now) {
+            self.tell(Event::Message(message));
+        }
+    }
+
+    /// Works one change off: what the phones must know first (the thread a
+    /// prompt is in) goes first.
+    fn apply(&self, state: &AppState, change: Change) {
+        match change {
+            Change::Threads => self.send_threads(state, None),
+            Change::Generating { thread_id, active } => {
+                {
+                    let mut live = self.live.lock().unwrap();
+                    if active {
+                        live.failed.remove(&thread_id);
+                        live.running_since.insert(thread_id, now());
+                    } else {
+                        live.running_since.remove(&thread_id);
+                    }
+                }
+                self.send_threads(state, None);
+            }
+            Change::Asked(prompt) => {
+                self.live.lock().unwrap().prompts.push(prompt.clone());
+                self.send_threads(state, None);
+                self.tell(Event::Message(HostMessage::Prompt { prompt }));
+            }
+            Change::Resolved(request_id) => {
+                let mut live = self.live.lock().unwrap();
+                live.prompts.retain(|p| p.id() != request_id);
+                drop(live);
+                self.tell(Event::Message(HostMessage::PromptResolved { request_id }));
+            }
+            Change::Finished {
+                thread_id,
+                has_failed,
+            } => {
+                if has_failed {
+                    self.live.lock().unwrap().failed.insert(thread_id.clone());
+                }
+                self.send_threads(state, Some(&thread_id));
+                self.tell(Event::Message(HostMessage::TurnFinished {
+                    thread_id,
+                    outcome: if has_failed {
+                        Outcome::Failed
+                    } else {
+                        Outcome::Completed
+                    },
+                }));
+            }
+        }
+    }
+}
+
+/// A turn of `thread_id` ended in a way the user should hear about
+/// (`notifications::on_turn_end`).
+pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, has_failed: bool) {
+    let _ = ctx.state.remote.hub.changes.send(Change::Finished {
+        thread_id: thread_id.to_string(),
+        has_failed,
+    });
+}
+
+/// Hears the backend's events for the phones. The host's `AppContext` sends
+/// to this as well as to its own sink (`event_sink::FanOut`).
+pub struct PhoneSink(pub AppState);
+
+impl EventSink for PhoneSink {
+    fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
+        if let Some(change) = change(event, &payload) {
+            let _ = self.0.remote.hub.changes.send(change);
+        }
+        Ok(())
+    }
+}
+
+/// What `event` changes for the phones. Most events are nothing to them, and
+/// those aren't parsed.
+fn change(event: &str, payload: &str) -> Option<Change> {
+    let payload = || serde_json::from_str::<serde_json::Value>(payload).ok();
+    let asked = |kind| {
+        Some(Change::Asked(RemotePrompt {
+            kind,
+            request: payload()?,
+        }))
+    };
+    match event {
+        // What may change a thread in the phone's list.
+        "thread://changed" | "board://changed" => Some(Change::Threads),
+        "thread://generating" => {
+            let payload = payload()?;
+            Some(Change::Generating {
+                thread_id: payload["threadId"].as_str()?.to_string(),
+                active: payload["active"].as_bool()?,
+            })
+        }
+        "permission://request" => asked(PromptKind::Permission),
+        "elicitation://request" => asked(PromptKind::Question),
+        "permission://resolved" | "elicitation://resolved" => {
+            Some(Change::Resolved(payload()?["id"].as_str()?.to_string()))
+        }
+        _ => None,
+    }
+}
+
+/// Works the changes off from here on, for as long as the app runs.
+pub fn start(ctx: &AppContext) {
+    let queue = ctx.state.remote.hub.queue.lock().unwrap().take();
+    if let Some(queue) = queue {
+        ctx.spawn(run(ctx.state.clone(), queue));
+    }
+}
+
+async fn run(state: AppState, mut queue: mpsc::UnboundedReceiver<Change>) {
+    while let Some(first) = queue.recv().await {
+        let mut batch = vec![first];
+        // A prompt or a turn's end goes at once; a list change can wait for
+        // the rest of its burst.
+        if matches!(batch[0], Change::Threads) {
+            tokio::time::sleep(SETTLE).await;
+        }
+        while let Ok(change) = queue.try_recv() {
+            if !matches!(
+                (&change, batch.last()),
+                (Change::Threads, Some(Change::Threads))
+            ) {
+                batch.push(change);
+            }
+        }
+        let state = state.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            for change in batch {
+                state.remote.hub.apply(&state, change);
+            }
+        })
+        .await;
+    }
+}
+
+/// A project's board thread nobody has written in: the nav panel has it as
+/// the project's Board row, not as a thread.
+fn is_unused_board(thread: &ThreadSummary) -> bool {
+    thread.role.as_deref() == Some("project") && thread.last_reply_at.is_none()
+}
+
+fn remote_thread(row: ThreadSummary, is_running: bool, live: &Live) -> RemoteThread {
+    let project_name = std::path::Path::new(&row.project_root)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
+    // As the desktop's notifications name it.
+    let title = if row.role.as_deref() == Some("project") {
+        Some(format!(
+            "{} board",
+            project_name.as_deref().unwrap_or_default()
+        ))
+    } else {
+        row.title
+    };
+    RemoteThread {
+        title,
+        project_name,
+        task_number: row.task_number,
+        state: if is_running {
+            ThreadState::Running
+        } else if live.failed.contains(&row.id) {
+            ThreadState::Failed
+        } else {
+            ThreadState::Idle
+        },
+        running_since: live
+            .running_since
+            .get(&row.id)
+            .copied()
+            .filter(|_| is_running),
+        last_reply_at: row.last_reply_at,
+        id: row.id,
+    }
+}
+
+/// The messages that bring a phone from `sent` to `now`, which `sent` becomes.
+fn changes(sent: &mut HashMap<String, RemoteThread>, now: Vec<RemoteThread>) -> Vec<HostMessage> {
+    let ids: HashSet<&str> = now.iter().map(|t| t.id.as_str()).collect();
+    let mut messages: Vec<HostMessage> = sent
+        .keys()
+        .filter(|id| !ids.contains(id.as_str()))
+        .map(|id| HostMessage::ThreadRemoved {
+            thread_id: id.clone(),
+        })
+        .collect();
+    messages.extend(
+        now.iter()
+            .filter(|t| sent.get(&t.id) != Some(t))
+            .map(|t| HostMessage::Thread { thread: t.clone() }),
+    );
+    *sent = now.into_iter().map(|t| (t.id.clone(), t)).collect();
+    messages
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn thread(id: &str, title: &str) -> RemoteThread {
+        RemoteThread {
+            id: id.into(),
+            title: Some(title.into()),
+            project_name: None,
+            task_number: None,
+            state: ThreadState::Idle,
+            running_since: None,
+            last_reply_at: None,
+        }
+    }
+
+    #[test]
+    fn only_what_changed_is_told() {
+        let mut sent = HashMap::new();
+        let first = changes(&mut sent, vec![thread("a", "A"), thread("b", "B")]);
+        assert_eq!(first.len(), 2);
+        let next = changes(&mut sent, vec![thread("a", "A"), thread("c", "C")]);
+        assert_eq!(
+            next,
+            vec![
+                HostMessage::ThreadRemoved {
+                    thread_id: "b".into()
+                },
+                HostMessage::Thread {
+                    thread: thread("c", "C")
+                },
+            ]
+        );
+        assert!(changes(&mut sent, vec![thread("a", "A"), thread("c", "C")]).is_empty());
+    }
+
+    fn drain(phone: &mut broadcast::Receiver<Event>) -> Vec<HostMessage> {
+        std::iter::from_fn(|| phone.try_recv().ok())
+            .map(|event| match event {
+                Event::Message(message) => message,
+                Event::Revoked(id) => panic!("{id} revoked"),
+            })
+            .collect()
+    }
+
+    /// Only what matters to a phone is queued, and what doesn't parse isn't.
+    #[test]
+    fn the_backends_events_reach_the_hub() {
+        let t = crate::app_context::tests::test_context();
+        let _ = t.ctx.emit("thread://t1/chunk", json!({ "text": "Hi" }));
+        let _ = t
+            .ctx
+            .emit("thread://generating", json!({ "threadId": "t1" }));
+        let _ = t.ctx.emit("thread://changed", json!({ "threadId": "t1" }));
+        let _ = t.ctx.emit(
+            "permission://request",
+            json!({ "id": "r1", "threadId": "t1" }),
+        );
+        let _ = t.ctx.emit("permission://resolved", json!({ "id": "r1" }));
+
+        let mut queue = t.ctx.state.remote.hub.queue.lock().unwrap().take().unwrap();
+        assert!(matches!(queue.try_recv(), Ok(Change::Threads)));
+        assert!(matches!(queue.try_recv(), Ok(Change::Asked(p)) if p.id() == "r1"));
+        assert!(matches!(queue.try_recv(), Ok(Change::Resolved(id)) if id == "r1"));
+        assert!(queue.try_recv().is_err());
+        // The window still hears them all.
+        assert_eq!(t.events.take().len(), 5);
+    }
+
+    /// A turn as the phone hears it: running, asking, answered, failed.
+    #[test]
+    fn a_phone_follows_a_turn() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let message = crate::thread::ChatMessage {
+            role: "user".into(),
+            content: "Fix the build".into(),
+            tool_calls: None,
+            attachments: vec![],
+        };
+        db::save_message(&state.db, "t1", "/code/studio", &message);
+        let mut phone = hub.subscribe();
+
+        state.generating.lock().unwrap().insert("t1".into());
+        hub.apply(
+            &state,
+            Change::Generating {
+                thread_id: "t1".into(),
+                active: true,
+            },
+        );
+        let heard = drain(&mut phone);
+        let [HostMessage::Thread { thread }] = &heard[..] else {
+            panic!("{heard:?}");
+        };
+        assert_eq!(thread.state, ThreadState::Running);
+        assert!(thread.running_since.is_some());
+        assert_eq!(thread.project_name.as_deref(), Some("studio"));
+
+        // A sub-agent's request waits in its owner's thread.
+        let prompt = RemotePrompt {
+            kind: PromptKind::Permission,
+            request: json!({ "id": "r1", "threadId": "sub", "ownerThreadId": "t1" }),
+        };
+        hub.apply(&state, Change::Asked(prompt.clone()));
+        assert_eq!(
+            drain(&mut phone),
+            vec![HostMessage::Prompt {
+                prompt: prompt.clone()
+            }]
+        );
+        // One that connects now is told as well.
+        let HostMessage::Snapshot { threads, prompts } = hub.snapshot(&state) else {
+            panic!("not a snapshot");
+        };
+        assert_eq!((threads.len(), prompts), (1, vec![prompt]));
+
+        hub.apply(&state, Change::Resolved("r1".into()));
+        assert!(hub.live.lock().unwrap().prompts.is_empty());
+        assert_eq!(
+            drain(&mut phone),
+            vec![HostMessage::PromptResolved {
+                request_id: "r1".into()
+            }]
+        );
+
+        state.generating.lock().unwrap().remove("t1");
+        hub.apply(
+            &state,
+            Change::Finished {
+                thread_id: "t1".into(),
+                has_failed: true,
+            },
+        );
+        let heard = drain(&mut phone);
+        assert!(matches!(
+            &heard[..],
+            [
+                HostMessage::Thread { thread },
+                HostMessage::TurnFinished { outcome: Outcome::Failed, .. },
+            ] if thread.state == ThreadState::Failed
+        ));
+
+        // Done threads leave the list.
+        db::set_thread_done(&state.db, "t1", true).unwrap();
+        hub.apply(&state, Change::Threads);
+        assert_eq!(
+            drain(&mut phone),
+            vec![HostMessage::ThreadRemoved {
+                thread_id: "t1".into()
+            }]
+        );
+    }
+}

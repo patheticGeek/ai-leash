@@ -18,7 +18,9 @@ The guides below explain what each part of the app does and how to use it:
 - [Desktop notifications](./notifications.md): get notified when a thread
   finishes, asks a question or needs approval while you're elsewhere.
 - [On your phone](./mobile.md): answer agents from an Android phone (an
-  early build, demo only).
+  early build).
+- [Connectivity](./connectivity.md): let your phone reach this computer, pair
+  it and revoke it.
 - [Thread history](./thread-history.md): find, organize, resume,
   or delete saved threads and sub-agent work.
 - [Browse and edit files](./editor.md): use the file tree and side-panel

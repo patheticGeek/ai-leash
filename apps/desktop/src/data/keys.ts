@@ -122,5 +122,7 @@ export const qk = {
   backendModels: (id: string) => ["backend", id, "models"] as const,
   modelVision: (id: string, model: string) =>
     ["backend", id, "vision", model] as const,
+  // Settings > Connectivity (`data/remote.ts`).
+  remoteStatus: ["remote-status"] as const,
   systemFonts: ["system-fonts"] as const,
 };

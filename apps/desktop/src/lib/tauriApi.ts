@@ -35,6 +35,7 @@ import type {
   QueuedMessage,
   QuotaSnapshot,
   RateLimitResume,
+  RemoteStatus,
   RunningUnder,
   RunSnapshot,
   SpendRow,
@@ -520,6 +521,14 @@ export const api = {
   // Keyed by thread id; only threads with something running.
   listRunningUnderThreads: () =>
     invoke<Record<string, RunningUnder>>("list_running_under_threads"),
+  // Settings > Connectivity (`remote/mod.rs`).
+  getRemoteStatus: () => invoke<RemoteStatus>("get_remote_status"),
+  // What's left out of the patch stays as it is.
+  setRemoteSettings: (patch: { enabled?: boolean; deviceName?: string }) =>
+    invoke<RemoteStatus>("set_remote_settings", { patch }),
+  startPairing: () => invoke<RemoteStatus>("start_pairing"),
+  cancelPairing: () => invoke<void>("cancel_pairing"),
+  revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),
 };
 
 /** What `fs_ops.rs` prefixes the error of a name clash with. */

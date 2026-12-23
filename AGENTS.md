@@ -33,8 +33,8 @@ apps/desktop/     the Tauri app (@ai-leash/desktop)
                   data/, hooks/
 crates/core/      ai-leash-core: the Rust backend, with no tauri dependency:
                   thread/, tools/, provider/, acp/, backend/, board/, db/,
-                  mcp_bridge/, actions.rs, commands.rs, context.rs, pty.rs,
-                  state.rs, app_context.rs (what a host builds and passes in),
+                  mcp_bridge/, remote/, actions.rs, commands.rs, context.rs,
+                  pty.rs, state.rs, app_context.rs (what a host builds and passes in),
                   guides/ (the agents' built-in guides)
 crates/protocol/  ai-leash-protocol: the event shapes the frontend's types are
                   generated from. No tokio, no database
@@ -49,8 +49,7 @@ apps/demo/        the web demo (@ai-leash/demo): the desktop's views playing
                   apps/www's build copies it to /demo/
                   Public content: never real user data
 apps/mobile/      the Android app (@ai-leash/mobile), Tauri v2: a remote client
-                  for a desktop AI Leash. Demo only until the desktop has a
-                  server
+                  for a desktop AI Leash (its side: crates/core/src/remote/)
 packages/core/    @ai-leash/core: pure TypeScript shared by every app,
                   shipped as .ts source: types/ (the data's shapes,
                   incl. the ts-rs types generated from the Rust events),

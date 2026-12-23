@@ -178,6 +178,9 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
             (Trigger::Complete, reason.to_string())
         }
     };
+    // The phones decide for themselves: the user may be away from this window,
+    // or have its notifications off.
+    crate::remote::on_turn_finished(ctx, thread_id, trigger == Trigger::Error);
     notify(ctx, thread_id, trigger, reason);
 }
 

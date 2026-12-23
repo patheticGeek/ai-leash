@@ -1,0 +1,232 @@
+//! What a phone and the computer it's paired with say to each other, as JSON text over one
+//! WebSocket. The protocol's own definition, with what each message means, is
+//! `packages/core/src/remote/messages.ts`; change both. A test reads the
+//! phone's demo script (`demo-host.json`) with these types.
+
+use serde::{Deserialize, Serialize};
+
+/// `REMOTE_PROTOCOL`: goes up when an older side could no longer make sense
+/// of a newer one.
+pub const PROTOCOL: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThreadState {
+    Idle,
+    Running,
+    Failed,
+}
+
+/// A thread as the phone's list shows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteThread {
+    pub id: String,
+    pub title: Option<String>,
+    pub project_name: Option<String>,
+    pub task_number: Option<i64>,
+    pub state: ThreadState,
+    pub running_since: Option<i64>,
+    pub last_reply_at: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PromptKind {
+    Permission,
+    Question,
+}
+
+/// An agent standing still until the user answers. `request` is the payload
+/// the desktop window got (`PermissionRequest`, `ElicitationRequest`), as is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemotePrompt {
+    pub kind: PromptKind,
+    pub request: serde_json::Value,
+}
+
+impl RemotePrompt {
+    pub fn id(&self) -> &str {
+        self.request["id"].as_str().unwrap_or_default()
+    }
+
+    /// The thread it shows under: a sub-agent's is its owner's.
+    pub fn thread_id(&self) -> &str {
+        self.request["ownerThreadId"]
+            .as_str()
+            .or_else(|| self.request["threadId"].as_str())
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteHost {
+    pub name: String,
+    pub version: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusedReason {
+    NotPaired,
+    WrongCode,
+    Protocol,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    Completed,
+    Failed,
+}
+
+/// The computer to a phone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum HostMessage {
+    Welcome {
+        protocol: u32,
+        host: RemoteHost,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+    Refused {
+        reason: RefusedReason,
+        message: String,
+    },
+    Snapshot {
+        threads: Vec<RemoteThread>,
+        prompts: Vec<RemotePrompt>,
+    },
+    Thread {
+        thread: RemoteThread,
+    },
+    ThreadRemoved {
+        thread_id: String,
+    },
+    Prompt {
+        prompt: RemotePrompt,
+    },
+    PromptResolved {
+        request_id: String,
+    },
+    TurnFinished {
+        thread_id: String,
+        outcome: Outcome,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+}
+
+/// How a phone opens.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hello {
+    pub protocol: u32,
+    pub device: Device,
+    pub token: Option<String>,
+    pub pairing_code: Option<String>,
+}
+
+/// A phone to the computer.
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum ClientMessage {
+    Hello(Hello),
+    AnswerPermission {
+        request_id: String,
+        approved: bool,
+    },
+    AnswerElicitation {
+        request_id: String,
+        /// `ElicitationAnswer` in core.
+        answer: serde_json::Value,
+    },
+    /// A newer phone's, or one for something not here yet
+    /// (`subscribe_thread`): ignored.
+    #[serde(other)]
+    Unknown,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    /// The script both demos (the phone's, the browser's) play is made of
+    /// host messages, so it says whether these types still match theirs.
+    #[test]
+    fn reads_and_writes_the_messages_the_phone_does() {
+        const DEMO: &str = include_str!(
+            "../../../apps/mobile/src-tauri/plugins/host-link/android/src/main/assets/demo-host.json"
+        );
+        let script: HashMap<String, Vec<serde_json::Value>> = serde_json::from_str(DEMO).unwrap();
+        assert!(!script.is_empty());
+        for message in script.into_values().flatten() {
+            let ours: HostMessage = serde_json::from_value(message.clone())
+                .unwrap_or_else(|e| panic!("{e} in {message}"));
+            assert_eq!(serde_json::to_value(&ours).unwrap(), message);
+        }
+    }
+
+    #[test]
+    fn reads_what_a_phone_sends() {
+        let read = |v| serde_json::from_value::<ClientMessage>(v).unwrap();
+        let hello = read(json!({
+            "type": "hello", "protocol": 1, "device": { "id": "p1", "name": "Pixel" },
+            "pairingCode": "123456",
+        }));
+        assert!(matches!(
+            hello,
+            ClientMessage::Hello(Hello { protocol: 1, token: None, pairing_code: Some(code), .. })
+                if code == "123456"
+        ));
+        assert!(matches!(
+            read(json!({ "type": "answer_permission", "requestId": "r", "approved": true })),
+            ClientMessage::AnswerPermission { approved: true, .. }
+        ));
+        assert!(matches!(
+            read(json!({
+                "type": "answer_elicitation", "requestId": "r",
+                "answer": { "action": "accept", "content": { "place": "page" } },
+            })),
+            ClientMessage::AnswerElicitation { answer, .. } if answer["action"] == "accept"
+        ));
+        assert!(matches!(
+            read(json!({ "type": "subscribe_thread", "threadId": "t" })),
+            ClientMessage::Unknown
+        ));
+    }
+
+    #[test]
+    fn a_sub_agents_prompt_shows_under_its_owner() {
+        let prompt = |request| RemotePrompt {
+            kind: PromptKind::Permission,
+            request,
+        };
+        assert_eq!(
+            prompt(json!({ "id": "r", "threadId": "sub", "ownerThreadId": "main" })).thread_id(),
+            "main"
+        );
+        assert_eq!(
+            prompt(json!({ "id": "r", "threadId": "main", "ownerThreadId": null })).thread_id(),
+            "main"
+        );
+    }
+}

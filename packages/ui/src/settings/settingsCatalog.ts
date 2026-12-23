@@ -18,12 +18,16 @@ import {
   Gauge,
   Info,
   Keyboard,
+  KeyRound,
+  Laptop,
   Lightbulb,
   ListCollapse,
   MessagesSquare,
   MoveHorizontal,
   MoveVertical,
+  Radar,
   ScrollText,
+  Smartphone,
   SquareCode,
   SquareKanban,
   SquareTerminal,
@@ -39,6 +43,7 @@ export type PanelId =
   | "editor"
   | "files"
   | "terminal"
+  | "connectivity"
   | "debug"
   | "crashlog"
   | "about";
@@ -103,6 +108,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Terminal",
         icon: SquareTerminal,
         description: "How much output terminal tabs keep.",
+      },
+      {
+        id: "connectivity",
+        label: "Connectivity",
+        icon: Smartphone,
+        description: "Phones that answer your agents from elsewhere.",
       },
       {
         id: "debug",
@@ -341,6 +352,29 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: ScrollText,
     row: "Scrollback",
     keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Device name",
+    description: "What phones call this computer",
+    panel: "connectivity",
+    icon: Laptop,
+    keywords: "hostname computer name phone mobile android remote",
+  },
+  {
+    title: "Let phones find this computer",
+    description: "Announces it on the local network to the phone app",
+    panel: "connectivity",
+    icon: Radar,
+    keywords:
+      "discover discovery mdns lan wifi network tailscale server port listen address mobile android remote",
+  },
+  {
+    title: "Pair a phone",
+    description: "Shows a code to enter in the phone app",
+    panel: "connectivity",
+    icon: KeyRound,
+    keywords:
+      "pairing code connect paired phones devices revoke mobile android remote",
   },
   {
     title: "Debug mode",

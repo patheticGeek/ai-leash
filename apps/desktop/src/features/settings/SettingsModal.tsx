@@ -3,6 +3,7 @@ import { useAppStore } from "../../store";
 import { COMPOSE_KEYS } from "./composeKeys";
 import AgentsPanel from "./tabs/AgentsPanel";
 import { AboutPanel, CrashLogPanel } from "./tabs/AppPanels";
+import ConnectivityPanel from "./tabs/ConnectivityPanel";
 import {
   DebugPanel,
   EditorPanel,
@@ -35,6 +36,8 @@ function PanelBody({
       return <FilesPanel />;
     case "terminal":
       return <TerminalPanel />;
+    case "connectivity":
+      return <ConnectivityPanel />;
     case "debug":
       return <DebugPanel />;
     case "crashlog":
