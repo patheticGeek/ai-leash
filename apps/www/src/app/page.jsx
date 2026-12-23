@@ -1,7 +1,7 @@
 import WorkspacePreview from "./workspace-preview";
 
 const github = "https://github.com/patheticGeek/ai-leash";
-const release = `${github}/releases/latest`;
+const release = `${github}/releases?q=desktop&expanded=true`;
 
 export const metadata = {
   alternates: { canonical: "/" },

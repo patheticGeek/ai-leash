@@ -44,6 +44,7 @@ pnpm --filter @ai-leash/mobile dev          # the demo in a browser, port 1440
 pnpm --filter @ai-leash/mobile test
 export ANDROID_HOME=~/Android/Sdk NDK_HOME=~/Android/Sdk/ndk/<version>
 pnpm --filter @ai-leash/mobile android:apk  # debug APK, arm64
+pnpm --filter @ai-leash/mobile tauri android build --apk --target aarch64  # release
 cd src-tauri && cargo check                 # the Rust side, on this machine
 cd src-tauri/gen/android && ./gradlew :tauri-plugin-host-link:testDebugUnitTest
 ```
@@ -55,6 +56,13 @@ CLI finds it by itself. Its Rust library is stripped; the one with symbols is
 `target/aarch64-linux-android/debug/libai_leash_mobile_lib.so`, for `ndk-stack`.
 Android's packaging leaves the space of what a build replaces in the APK, so to
 measure its size, delete the APK and `app/build/intermediates/incremental` first.
+
+A release build is unsigned (`universal/release/app-universal-release-unsigned.apk`)
+unless it's given the key: `ANDROID_KEYSTORE_FILE` (a path),
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, from the
+environment or the gitignored `src-tauri/gen/android/keystore.properties`. Never
+commit a key or a password. `.github/workflows/build-android.yml` builds and
+releases it; "Releases" in `docs/features/mobile.md` has the versions and the key.
 
 ## Rules
 
@@ -80,6 +88,8 @@ measure its size, delete the APK and `app/build/intermediates/incremental` first
 - **The computer's app can be older or newer than this one.** Read
   `crates/protocol/AGENTS.md` before changing a message. Kotlin passes on what a
   computer said as it came; core's `read.ts` makes it safe for the screens.
+- A release build is shrunk by R8, a debug build isn't: Kotlin that's only
+  reached by reflection needs a `-keep` in the plugin's `consumer-rules.pro`.
 - `demo-host.json` is played by the phone and by `browserLink`. It's made-up
   data: never real names, paths or addresses.
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Keeps the one "Installers" comment on a PR up to date. Used by
-# workflows/pr-build.yml (offers and starts builds) and workflows/build.yml
-# (their progress and downloads).
+# workflows/pr-build.yml (offers and starts builds) and
+# workflows/build-pr.yml (their progress and downloads).
 #
 #   pr-build-comment.sh offer <pr>      add the comment if the PR has none
 #   pr-build-comment.sh start <pr>      build the ticked platforms, if any
 #   pr-build-comment.sh building        for this run's branch, if it has a PR
-#   pr-build-comment.sh finished <result of the build job>
+#   pr-build-comment.sh finished <failure|cancelled|success>
 #
 # The comment itself holds what's ticked: every write keeps its boxes as they
 # are, since they may have changed while a build ran.
 #
 # Needs GH_TOKEN, GH_REPO and RUN_ID; the last two commands also BRANCH, SHA,
-# and LINUX, MACOS and WINDOWS ("true" for the platforms being built).
+# and ANDROID, LINUX, MACOS and WINDOWS ("true" for the platforms being built).
 set -euo pipefail
 
 MARKER='<!-- ai-leash-pr-build'
@@ -57,6 +57,7 @@ write() {
     box macOS
     box Windows
     box Linux ' (deb and Arch)'
+    box Android
   )
   if [ -n "$id" ]; then
     gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$text" --silent
@@ -71,6 +72,7 @@ platforms() {
   [ "${MACOS:-}" != true ] || list+=', macOS'
   [ "${WINDOWS:-}" != true ] || list+=', Windows'
   [ "${LINUX:-}" != true ] || list+=', Linux'
+  [ "${ANDROID:-}" != true ] || list+=', Android'
   echo "${list#, }"
 }
 
@@ -100,6 +102,7 @@ links() {
       *-setup.exe) label='Windows' ;;
       *.deb) label='Debian/Ubuntu' ;;
       *.tar.gz) label='Arch' ;;
+      *.apk) label='Android' ;;
       *) continue ;;
     esac
     echo "- **$label:** [$name]($RUNS/$RUN_ID/artifacts/$artifact)"
@@ -117,10 +120,11 @@ case $1 in
     ;;
   start)
     load_comment "$2"
-    MACOS=false WINDOWS=false LINUX=false
+    MACOS=false WINDOWS=false LINUX=false ANDROID=false
     ! ticked macOS || MACOS=true
     ! ticked Windows || WINDOWS=true
     ! ticked Linux || LINUX=true
+    ! ticked Android || ANDROID=true
     if [ -z "$(platforms)" ]; then
       echo "No platform is ticked"
       exit 0
@@ -128,8 +132,8 @@ case $1 in
     # Before starting it, so this can't overwrite what the build writes.
     write "$2" "$shown" "Starting a build for $(platforms)…"
     branch=$(gh pr view "$2" --json headRefName --jq .headRefName)
-    if ! gh workflow run build.yml --ref "$branch" \
-      -f macos="$MACOS" -f windows="$WINDOWS" -f linux="$LINUX"; then
+    if ! gh workflow run build-pr.yml --ref "$branch" \
+      -f macos="$MACOS" -f windows="$WINDOWS" -f linux="$LINUX" -f android="$ANDROID"; then
       write "$2" "$shown" "The build couldn't be started, see the [workflow run]($RUNS/$RUN_ID)."
       exit 1
     fi

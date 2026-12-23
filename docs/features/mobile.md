@@ -4,7 +4,16 @@ An Android app that tells you when an agent needs you and lets you answer from
 the phone. It's a remote for the AI Leash on your computer, or on several:
 agents, projects and history stay there.
 
-**It's an early build.** It isn't released; build it from `apps/mobile`.
+**It's an early build.** To install it, download the `.apk` from the latest
+`android-v…` release on the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
+with the phone and open it. Android asks once to allow installing apps from
+your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 or
+later.
+
+It doesn't look for updates itself: **Releases** at the end of its settings
+opens the same page. A newer version installs over the old one and keeps your
+computers.
 
 ## Connecting
 
@@ -126,9 +135,28 @@ still allows: elsewhere you get a notification. The settings then say so.
 ## The demo
 
 **Try the demo** on the first screen connects to a made-up computer. The
-buttons at the end of the settings have it ask for permission, ask a question,
+buttons under **Demo** in the settings have it ask for permission, ask a question,
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first.
+
+## Releases
+
+`.github/workflows/build-android.yml` builds the APK (arm64 only) and publishes
+it as `android-v<version>` when a push to master changes the phone app or
+something it's built from. The version is `0.2.<run number>`, counted apart from
+[the desktop app's](./ui-shell.md). Android compares the `versionCode`, which Tauri makes from
+the version: `0.2.57` is 2057.
+
+It's signed with the key in the repo's secrets (`ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), and
+the workflow checks the certificate before anything is published. **That key
+can't be replaced**: Android updates an app only to one signed with the same key.
+
+An APK can also be built for a pull request, with the **Android** box in its
+comment. It has the release key, but its version is `0.2.0`, so Android refuses to
+install it over a released one, and a build from `apps/mobile` with
+`android:apk` has another key altogether. Uninstall the one on the phone first; its
+computers then have to be added again.
 
 ## How it works
 

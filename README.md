@@ -10,7 +10,7 @@ small native binary with a Rust backend, not a bundled Chromium.
 
 **[See the live demo →](https://ai-leash.pgd.sh)**
 
-**[Download the latest release →](https://github.com/patheticGeek/ai-leash/releases/latest)**
+**[Download the latest release →](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)**
 
 ## Table of contents
 
@@ -19,6 +19,7 @@ small native binary with a Rust backend, not a bundled Chromium.
   - [Linux](#linux)
   - [macOS](#macos)
   - [Windows](#windows)
+  - [Android](#android)
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
 - [Status](#status)
@@ -83,17 +84,18 @@ There's more in the [feature guides](./docs/features), including
 
 ## Install
 
-Changes to the desktop app or shared build inputs on `master` build and
-publish fresh packages via [GitHub Actions](./.github/workflows/build.yml) —
-grab the latest one from the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases/latest).
+Changes to an app on `master` build and publish it via GitHub Actions
+([desktop](./.github/workflows/build-desktop.yml),
+[Android](./.github/workflows/build-android.yml)). The desktop app's releases
+are the `desktop-v…` ones: grab the latest from the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true).
 
 ### Linux
 
 #### Debian/Ubuntu
 
 Download the `.deb` package from the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases/latest)
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)
 and install it:
 
 ```bash
@@ -102,7 +104,7 @@ sudo apt install ./ai-leash_*.deb
 
 #### Arch
 
-Grab the `.tar.gz` archive from the [Releases page](https://github.com/patheticGeek/ai-leash/releases/latest) and install it:
+Grab the `.tar.gz` archive from the [Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true) and install it:
 
 ```bash
 tar xf ai-leash_*.tar.gz
@@ -112,7 +114,7 @@ makepkg -si
 
 ### macOS
 
-Download the `.dmg` from the [Releases page](https://github.com/patheticGeek/ai-leash/releases/latest), open it, and drag `AI Leash` into `Applications`.
+Download the `.dmg` from the [Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true), open it, and drag `AI Leash` into `Applications`.
 
 It's not notarized, so the first launch needs a right-click → Open (or
 `xattr -d com.apple.quarantine /Applications/AI\ Leash.app` if Gatekeeper
@@ -121,12 +123,19 @@ still blocks it) instead of a normal double-click.
 ### Windows
 
 Download the `-setup.exe` installer from the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases/latest)
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)
 and run it.
 
 It's not signed, so SmartScreen warns first: choose **More info**, then
 **Run anyway**. Terminals and agent shell commands run in PowerShell 7
 (`pwsh`) if it's installed, else Windows PowerShell.
+
+### Android
+
+The phone app is a [remote for AI Leash on your computer](./docs/features/mobile.md).
+On the phone, download the `.apk` from the latest `android-v…` release on the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
+and open it. Android asks once to allow installing apps from your browser.
 
 ## Building from source
 
@@ -154,7 +163,7 @@ pnpm --filter @ai-leash/desktop tauri build --bundles deb
 On Linux you'll also need the system packages Tauri itself needs —
 `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`,
 `libxdo-dev`, plus the usual build toolchain. See the
-[build workflow](./.github/workflows/build.yml) for the exact `apt`
+[build workflow](./.github/workflows/build-desktop.yml) for the exact `apt`
 line used in CI.
 
 ## Project layout

@@ -1,10 +1,11 @@
 name: PR installers
 
 # Comments on each PR with a box per platform. Ticking one builds its
-# installer (build.yml, on the PR's branch), and so does every push while it's
-# ticked. build.yml puts the progress and the downloads in the same comment.
+# installer (build-pr.yml, on the PR's branch), and so does every push while
+# it's ticked. build-pr.yml puts the progress and the downloads in the same
+# comment.
 #
-# Not for PRs from forks (build.yml can only run on this repo's branches) or
+# Not for PRs from forks (build-pr.yml can only run on this repo's branches) or
 # Dependabot (its token can't comment).
 on:
   pull_request:
@@ -33,7 +34,8 @@ jobs:
         && startsWith(github.event.comment.body, '<!-- ai-leash-pr-build')
         && ((contains(github.event.comment.body, '- [x] macOS') && !contains(github.event.changes.body.from, '- [x] macOS'))
           || (contains(github.event.comment.body, '- [x] Windows') && !contains(github.event.changes.body.from, '- [x] Windows'))
-          || (contains(github.event.comment.body, '- [x] Linux') && !contains(github.event.changes.body.from, '- [x] Linux'))))
+          || (contains(github.event.comment.body, '- [x] Linux') && !contains(github.event.changes.body.from, '- [x] Linux'))
+          || (contains(github.event.comment.body, '- [x] Android') && !contains(github.event.changes.body.from, '- [x] Android'))))
     runs-on: ubuntu-latest
     permissions:
       actions: write

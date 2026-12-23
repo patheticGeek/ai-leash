@@ -1,18 +1,29 @@
-name: Build
+name: Build desktop
 
-# Full release builds (bundling every platform's installer) only run on
-# master, where they publish a release; they take long enough to block a PR.
-# PRs get the quick checks in checks.yml instead, including `cargo check` on
-# macOS and Windows. Run this by hand (Actions > Build > Run workflow) to try
-# the bundling itself on a branch.
+# The desktop app's installers for every platform. On master they're published
+# as a release, `desktop-v<version>`; they take long enough to block a PR, which
+# gets the quick checks in checks.yml instead, including `cargo check` on macOS
+# and Windows. A PR's installers are built from the boxes in its comment
+# (build-pr.yml calls this). Run it by hand (Actions > Build desktop > Run
+# workflow) to try the bundling itself on a branch.
 on:
   push:
     branches: [master]
-    paths-ignore:
-      - "apps/www/**"
-      - "docs/**"
-      - "README.md"
-      - ".github/workflows/docs.yml"
+    # What the app is built from. The phone app has its own build-android.yml.
+    paths:
+      - "apps/desktop/**"
+      - "crates/**"
+      - "packages/**"
+      - "packaging/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "LICENSE"
+      - ".github/scripts/create-release.sh"
+      - ".github/scripts/set-version.mjs"
+      - ".github/workflows/build-desktop.yml"
   workflow_dispatch:
     inputs:
       macos:
@@ -27,42 +38,25 @@ on:
         description: Linux (deb and Arch)
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      macos:
+        type: boolean
+      windows:
+        type: boolean
+      linux:
+        type: boolean
+
+permissions:
+  contents: read
 
 # On master every run has its own group, so none waits for or replaces another:
 # each commit gets its release.
 concurrency:
-  group: build-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  group: build-desktop-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  # A build started by hand on a PR's branch, usually from the boxes in the PR's
-  # comment (pr-build.yml), reports in that comment.
-  comment-building:
-    name: Comment on the PR (building)
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-
-      - name: Update the PR's comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-          MACOS: ${{ inputs.macos }}
-          WINDOWS: ${{ inputs.windows }}
-          LINUX: ${{ inputs.linux }}
-        run: .github/scripts/pr-build-comment.sh building
-
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -80,16 +74,10 @@ jobs:
     # Consumed by apps/desktop/vite.config.ts (frontend) and
     # apps/desktop/src-tauri/src/lib.rs
     # (backend, via option_env!) to badge the window title/UI so a build of
-    # any other branch (run by hand, since PRs don't run this workflow) is
-    # never visually mistaken for what actually ships — empty for master.
+    # any other branch (for a PR, or run by hand) is never visually mistaken
+    # for what actually ships — empty for master.
     env:
       AI_LEASH_BUILD_CHANNEL: ${{ github.ref != 'refs/heads/master' && 'pr' || '' }}
-      # The run number that ends this build's version, and so its release
-      # tag (`v0.2.<run_number>`); apps/desktop/src-tauri/src/updates.rs compares it
-      # with the latest release's to offer updates. Same condition as the
-      # `release` job below: empty for every build that isn't released (PRs,
-      # other branches), so those never prompt.
-      AI_LEASH_BUILD_NUMBER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.run_number || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -143,21 +131,24 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # A released build is 0.2.<run number>, on every platform and in Settings >
-      # About, so each one is newer than the last (pacman and apt compare
+      # A released build is 0.2.<build number>, on every platform and in Settings
+      # > About, so each one is newer than the last (pacman and apt compare
       # versions). Any other build keeps the 0.2.0 in the file.
+      #
+      # GitHub counts a workflow's runs by its file, so they started over at 1
+      # when this one replaced build.yml, which had released up to 0.2.953:
+      # the 2000 keeps the numbers going up. Never lower it.
+      #
+      # apps/desktop/src-tauri/src/updates.rs compares AI_LEASH_BUILD_NUMBER
+      # with the releases' to offer updates. Without it (PRs, other branches)
+      # a build never does.
       - name: Set the version
-        if: env.AI_LEASH_BUILD_NUMBER != ''
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         shell: bash
         run: |
-          node -e '
-            const fs = require("node:fs");
-            const file = "apps/desktop/src-tauri/tauri.conf.json";
-            const conf = JSON.parse(fs.readFileSync(file, "utf8"));
-            conf.version = conf.version.replace(/\d+$/, process.env.AI_LEASH_BUILD_NUMBER);
-            fs.writeFileSync(file, JSON.stringify(conf, null, 2) + "\n");
-            console.log(conf.version);
-          '
+          number=$((GITHUB_RUN_NUMBER + 2000))
+          node .github/scripts/set-version.mjs apps/desktop/src-tauri/tauri.conf.json "$number"
+          echo "AI_LEASH_BUILD_NUMBER=$number" >> "$GITHUB_ENV"
 
       - name: Bundle macOS dmg
         if: runner.os == 'macOS'
@@ -236,33 +227,6 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  comment-finished:
-    name: Comment on the PR (downloads)
-    needs: [build, comment-building]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-
-      - name: Update the PR's comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-          MACOS: ${{ inputs.macos }}
-          WINDOWS: ${{ inputs.windows }}
-          LINUX: ${{ inputs.linux }}
-        run: .github/scripts/pr-build-comment.sh finished "${{ needs.build.result }}"
-
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -270,6 +234,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
       - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
@@ -280,30 +249,11 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          mapfile -t RELEASE_FILES < <(
-            find artifacts -type f \
-              \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' \) \
-              -print
-          )
-          if [ "${#RELEASE_FILES[@]}" -eq 0 ]; then
-            echo "No release artifacts found under artifacts/" >&2
-            find artifacts -type f -print >&2
-            exit 1
-          fi
-          # The version the build set (`ai-leash_v<version>_<sha>_<arch>...`),
-          # the same in every file: the release is tagged and titled with it.
-          VERSIONS=$(for f in "${RELEASE_FILES[@]}"; do
-            basename "$f" | sed -n 's/^ai-leash_v\([^_]*\)_.*/\1/p'
-          done | sort -u)
-          if [ "$(printf '%s\n' "$VERSIONS" | grep -c .)" -ne 1 ]; then
-            echo "Expected one version across the release files, got: $VERSIONS" >&2
-            exit 1
-          fi
-          TAG="v$VERSIONS"
-          NOTES="Automated build from commit ${{ github.sha }}.
+          .github/scripts/create-release.sh desktop artifacts << EOF
+          AI Leash for the desktop, built from commit $SHA.
 
           Download the build from below and follow these steps.
 
@@ -326,40 +276,5 @@ jobs:
           \`\`\`
 
           ##### Windows
-          Run the \`-setup.exe\`. It's not signed, so SmartScreen warns first: choose **More info**, then **Run anyway**."
-          # Tag the commit that was built: by default the release tags whatever
-          # is newest on master by now.
-          gh api "repos/${{ github.repository }}/git/refs" \
-            -f ref="refs/tags/$TAG" -f sha="${{ github.sha }}" --silent ||
-            echo "::warning::Couldn't tag ${{ github.sha }} as $TAG; unless the tag exists, the release tags master's newest commit"
-          gh release create "$TAG" \
-            --repo "${{ github.repository }}" \
-            --latest=false \
-            --title "$TAG" \
-            --notes "$NOTES" \
-            "${RELEASE_FILES[@]}"
-
-      # Builds can finish out of order, so "Latest" (what the app's update
-      # check and the download links use) goes to the highest version, not to
-      # the release published last. Looks again after setting it, in case
-      # another build published a newer one meanwhile.
-      - name: Mark the highest version as latest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          marked=""
-          while :; do
-            newest=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
-              --json tagName --jq '.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' |
-              sort -V | tail -n 1)
-            if [ -z "$newest" ]; then
-              echo "No v<version> release found" >&2
-              exit 1
-            fi
-            [ "$newest" != "$marked" ] || break
-            gh release edit "$newest" --latest
-            marked=$newest
-          done
-          echo "Latest is $marked"
+          Run the \`-setup.exe\`. It's not signed, so SmartScreen warns first: choose **More info**, then **Run anyway**.
+          EOF

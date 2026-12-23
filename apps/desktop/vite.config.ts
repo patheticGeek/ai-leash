@@ -34,7 +34,7 @@ export default defineConfig(() => ({
   },
   define: {
     __COMMIT_HASH__: JSON.stringify(commitHash()),
-    // "pr" for a CI build off a pull request (see build.yml), "" otherwise
+    // "pr" for a CI build off a pull request (see build-desktop.yml), "" otherwise
     // (a release build, or a plain local `pnpm build`) — see
     // src/lib/buildChannel.ts for how this becomes the dev/PR badge.
     __BUILD_CHANNEL__: JSON.stringify(process.env.AI_LEASH_BUILD_CHANNEL ?? ""),

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 /// "dev" for a `cargo tauri dev` build, "PR" for a CI build off a pull
-/// request (`AI_LEASH_BUILD_CHANNEL`, set in `.github/workflows/build.yml`
+/// request (`AI_LEASH_BUILD_CHANNEL`, set in `.github/workflows/build-desktop.yml`
 /// and read here via `option_env!` since it's baked in at compile time, not
 /// available at runtime), `None` for an actual release build — the only
 /// case whose window title should look exactly like what a user installs.
