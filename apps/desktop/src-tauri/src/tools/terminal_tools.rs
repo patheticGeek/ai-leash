@@ -157,7 +157,8 @@ fn watch_exit(
     });
 }
 
-/// Follows the status line of a terminal the user stopped.
+/// Follows the status line of a terminal the user stopped, in place of its
+/// output: they know why it ended, and its output isn't news.
 const USER_STOPPED_NOTE: &str = "The user stopped it on purpose; it didn't crash. Don't look into why it ended or start it again unless they ask.";
 
 fn exit_notice(term: &BgTerminal) -> BackgroundResult {
@@ -166,8 +167,7 @@ fn exit_notice(term: &BgTerminal) -> BackgroundResult {
     let mut result = header(term);
     if term.is_stopped_by_user() {
         result.push_str(&format!("\n{USER_STOPPED_NOTE}"));
-    }
-    if text.trim().is_empty() {
+    } else if text.trim().is_empty() {
         result.push_str("\n(no output)");
     } else {
         result.push_str(&format!(
@@ -417,13 +417,19 @@ mod tests {
     #[test]
     fn exit_notice_says_the_user_stopped_it() {
         let t = crate::bg_terminals::tests::user_stopped("ab12");
+        t.run.lock().unwrap().output.append(b"serving on :1420\r\n");
         let notice = exit_notice(&t);
         assert!(notice.header.contains("The user stopped"));
         assert!(notice
             .result
             .starts_with("Terminal `ab12` (`true`): stopped by the user\n"));
-        assert!(notice.result.contains(USER_STOPPED_NOTE));
+        assert!(
+            notice.result.ends_with(USER_STOPPED_NOTE),
+            "{}",
+            notice.result
+        );
         assert!(!notice.result.contains("137"), "{}", notice.result);
+        assert!(!notice.result.contains("serving"), "{}", notice.result);
         assert!(read_text(&t, None).contains("stopped by the user"));
     }
 

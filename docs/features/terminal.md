@@ -310,7 +310,8 @@ another one.
   results use too). A stop from the UI (`stop_by_user`) sets the terminal's
   `user_stopped`: its status reads `stopped by the user`, without the kill's
   exit code, and the notice (and ACP's `terminal/output`) says it didn't
-  crash. The native backend waits for any turn in flight
+  crash. The notice then leaves the output out (`read_terminal` still has
+  it). The native backend waits for any turn in flight
   (`thread::await_idle`), opens a turn with a `turn_start` row and the
   `terminal_exited` tool entry (`thread::open_background_turn`) and runs it,
   nobody having typed it; the ACP backend queues it on the connection
