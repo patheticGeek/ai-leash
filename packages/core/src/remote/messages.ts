@@ -5,8 +5,9 @@
 // own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
 //
 // The phone opens with `hello`; the desktop answers `welcome` and a
-// `snapshot`, or `refused` and closes. A new phone first hears `pair_pending`. After that the desktop sends what
-// changes. A `type` one side doesn't know is ignored, so either can be newer.
+// `snapshot`, or `refused` and closes. A new phone first hears `pair_pending`.
+// After that the desktop sends what changes, less what its user switched off
+// (Settings > Connectivity, "Send to phones"). A `type` one side doesn't know is ignored, so either can be newer.
 
 import type { ThreadEvent } from "../transcript/index.ts";
 import type {
@@ -31,6 +32,9 @@ export interface RemoteThread {
   runningSince: number | null;
   /** Epoch seconds; null before the first reply. */
   lastReplyAt: number | null;
+  /** What it waits on the user for, set only while the desktop's user has
+   * prompts kept from phones: this is then all the phone hears of one. */
+  waitingFor?: RemotePrompt["kind"];
 }
 
 /** An agent standing still until the user answers. */
@@ -63,7 +67,7 @@ export type HostMessage =
       message: string;
     }
   // Everything the phone shows, whole: after `welcome`, so also after every
-  // reconnect. Prompts oldest first.
+  // reconnect, and when the user switches prompts on or off. Prompts oldest first.
   | { type: "snapshot"; threads: RemoteThread[]; prompts: RemotePrompt[] }
   // A thread is new or changed.
   | { type: "thread"; thread: RemoteThread }
@@ -74,10 +78,21 @@ export type HostMessage =
   | { type: "prompt_resolved"; requestId: string }
   // What the desktop would notify about (its `notifications.rs` rules: not a
   // turn the user stopped, nor a sub-agent's).
+  | { type: "turn_finished"; threadId: string; outcome: "completed" }
   | {
       type: "turn_finished";
       threadId: string;
-      outcome: "completed" | "failed";
+      outcome: "failed";
+      /** A line of what went wrong. */
+      error?: string;
+    }
+  // It hit the agent's usage limit.
+  | {
+      type: "turn_finished";
+      threadId: string;
+      outcome: "rate_limited";
+      /** Epoch seconds. */
+      resetsAt?: number;
     }
   // For a thread the phone subscribed to: its transcript, live. Not used yet.
   | { type: "thread_event"; threadId: string; event: ThreadEvent };

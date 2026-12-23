@@ -1,4 +1,8 @@
-import type { PairedPhone, RemoteStatus } from "@ai-leash/core/types";
+import type {
+  PairedPhone,
+  RemoteStatus,
+  SendToPhones,
+} from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -7,7 +11,16 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { Laptop, Radar, Smartphone, Wifi } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  Gauge,
+  Laptop,
+  MessageCircleQuestionMark,
+  Radar,
+  Smartphone,
+  Wifi,
+} from "lucide-react";
 import { useState } from "react";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 
@@ -19,9 +32,38 @@ export interface ConnectivitySettingsProps {
   onDiscoverableChange: (discoverable: boolean) => void;
   /** An empty name goes back to the hostname. */
   onDeviceNameChange: (deviceName: string) => void;
+  onSendChange: (send: Partial<SendToPhones>) => void;
   onAnswerRequest: (requestId: string, isAllowed: boolean) => void;
   onRemove: (phoneId: string) => void;
 }
+
+const SEND_TO_PHONES = [
+  {
+    key: "sendFinished",
+    title: "Thread finished",
+    icon: CircleCheck,
+    description: "An agent finished its turn.",
+  },
+  {
+    key: "sendFailed",
+    title: "Thread failed",
+    icon: CircleAlert,
+    description: "A turn ended in an error, with a line of what went wrong.",
+  },
+  {
+    key: "sendUsageLimit",
+    title: "Usage limit reached",
+    icon: Gauge,
+    description: "A thread ran into its agent's limit, and when that resets.",
+  },
+  {
+    key: "sendPrompts",
+    title: "Questions and permission requests",
+    icon: MessageCircleQuestionMark,
+    description:
+      "To answer them from the phone. Off: it only lists the thread as waiting.",
+  },
+] as const;
 
 // Settings > Connectivity: the devices that may reach this computer.
 export function ConnectivitySettings({
@@ -30,6 +72,7 @@ export function ConnectivitySettings({
   onEnabledChange,
   onDiscoverableChange,
   onDeviceNameChange,
+  onSendChange,
   onAnswerRequest,
   onRemove,
 }: ConnectivitySettingsProps) {
@@ -91,7 +134,15 @@ export function ConnectivitySettings({
           title="Let other devices find this computer"
           icon={Radar}
           isDisabled={!status.enabled}
-          description="Announces it on the local network. Off: phones need the address typed in."
+          description={
+            <>
+              Announces it on the local network. Off: phones need the address
+              typed in.
+              <Text type="supporting" color="secondary" display="block">
+                Turns off by itself once a device connects.
+              </Text>
+            </>
+          }
           control={
             <Switch
               label="Let other devices find this computer"
@@ -184,6 +235,26 @@ export function ConnectivitySettings({
           ))
         )}
       </SettingsCard>
+      {status.enabled && (
+        <SettingsCard title="Send to phones">
+          {SEND_TO_PHONES.map(({ key, title, icon, description }) => (
+            <SettingsRow
+              key={key}
+              title={title}
+              icon={icon}
+              description={description}
+              control={
+                <Switch
+                  label={title}
+                  isLabelHidden
+                  value={status[key]}
+                  onChange={(isOn) => onSendChange({ [key]: isOn })}
+                />
+              }
+            />
+          ))}
+        </SettingsCard>
+      )}
       <AlertDialog
         isOpen={removing !== null}
         onOpenChange={(isOpen) => {

@@ -5,7 +5,11 @@
     <string name="hostlink_channel_prompts">Needs you</string>
     <string name="hostlink_channel_prompts_description">An agent asks for permission or asks a question</string>
     <string name="hostlink_channel_finished">Finished</string>
-    <string name="hostlink_channel_finished_description">An agent finished its turn, or it failed</string>
+    <string name="hostlink_channel_finished_description">An agent finished its turn</string>
+    <string name="hostlink_channel_failed">Failed</string>
+    <string name="hostlink_channel_failed_description">A turn ended in an error</string>
+    <string name="hostlink_channel_usage_limit">Usage limit</string>
+    <string name="hostlink_channel_usage_limit_description">A thread reached its agent\'s usage limit</string>
 
     <string name="hostlink_connecting">Connecting to %1$s</string>
     <string name="hostlink_connected">Connected to %1$s</string>
@@ -23,6 +27,9 @@
     <string name="hostlink_asked">Asked a question</string>
     <string name="hostlink_finished">Finished</string>
     <string name="hostlink_failed">Turn failed</string>
+    <string name="hostlink_failed_with">Turn failed: %1$s</string>
+    <string name="hostlink_usage_limit">Usage limit reached</string>
+    <string name="hostlink_usage_limit_until">Usage limit reached, resets %1$s</string>
     <string name="hostlink_task_title">Task %1$d: %2$s</string>
     <string name="hostlink_new_thread">New thread</string>
 </resources>

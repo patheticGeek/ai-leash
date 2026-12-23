@@ -58,16 +58,17 @@ export function threadRows(
   nowMs: number,
 ): ThreadRow[] {
   const now = nowMs / 1000;
-  const waiting = new Map(prompts.map((p) => [promptThreadId(p), p.kind]));
+  const asked = new Map(prompts.map((p) => [promptThreadId(p), p.kind]));
+  const waitingFor = (t: RemoteThread) => asked.get(t.id) ?? t.waitingFor;
   const rank = (t: RemoteThread) =>
-    waiting.has(t.id) ? 0 : t.state === "running" ? 1 : 2;
+    waitingFor(t) ? 0 : t.state === "running" ? 1 : 2;
   return [...threads]
     .sort(
       (a, b) =>
         rank(a) - rank(b) || (b.lastReplyAt ?? 0) - (a.lastReplyAt ?? 0),
     )
     .map((thread) => {
-      const prompt = waiting.get(thread.id);
+      const prompt = waitingFor(thread);
       const isRunning = !prompt && thread.state === "running";
       return {
         id: thread.id,

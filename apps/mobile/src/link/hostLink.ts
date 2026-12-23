@@ -32,7 +32,13 @@ export interface LinkState extends RemoteState {
   access: MobileAccess;
 }
 
-export type DemoEvent = "permission" | "question" | "finished" | "drop";
+export type DemoEvent =
+  | "permission"
+  | "question"
+  | "finished"
+  | "failed"
+  | "usage_limit"
+  | "drop";
 
 /** The phone's link to the computer, as the screens use it. On the phone the
  * `host-link` plugin's (`nativeLink`), in a browser the demo's only. */

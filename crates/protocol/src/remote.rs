@@ -28,6 +28,10 @@ pub struct RemoteThread {
     pub state: ThreadState,
     pub running_since: Option<i64>,
     pub last_reply_at: Option<i64>,
+    /// Set only while the user has prompts kept from phones
+    /// (`SendToPhones::prompts`): that one waits is all the phone hears.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<PromptKind>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,10 +82,11 @@ pub enum RefusedReason {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Completed,
     Failed,
+    RateLimited,
 }
 
 /// The computer to a phone.
@@ -126,6 +131,12 @@ pub enum HostMessage {
     TurnFinished {
         thread_id: String,
         outcome: Outcome,
+        /// Of a failed one: a line of what went wrong.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        /// Of a rate-limited one, in epoch seconds.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resets_at: Option<i64>,
     },
 }
 

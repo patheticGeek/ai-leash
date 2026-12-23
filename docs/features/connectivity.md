@@ -35,6 +35,19 @@ a request you were expecting.
 - **Let other devices find this computer** announces it on the local network,
   so the phone app can list it. Off, which it is until you turn it on, a phone
   needs the address typed in. It makes no difference to phones already paired.
+  It turns off by itself once a device connects, a new one or one that was
+  already paired. Turn it on again to add another.
+- **Send to phones** has a switch for each thing a phone is told, all on until
+  you turn one off. They're there while connections are allowed, and count for
+  every phone. This computer doesn't send what's off, so it never reaches a
+  phone:
+  - **Thread finished**: an agent finished its turn.
+  - **Thread failed**: a turn ended in an error, with a line of what went wrong.
+  - **Usage limit reached**: a thread ran into its agent's usage limit, and
+    when that resets.
+  - **Questions and permission requests**: off, the phone doesn't notify you of
+    them or show them, and you answer on the computer. Its thread list still
+    says that the thread waits.
 - **Paired devices** lists each phone, when it was paired and when it was last
   connected. **Remove** disconnects it at once, and it has to ask again.
 
@@ -48,8 +61,8 @@ for the phone to find the computer by itself, mDNS (UDP port 5353).
 ## What a phone can do
 
 A paired phone sees the threads in the nav panel (their titles, projects and
-state) and the permission requests and questions that wait, with the command
-or file they're about. It can answer those, and nothing else: it can't start a
+state) and, unless you switched them off, the permission requests and questions
+that wait, with the command or file they're about. It can answer those, and nothing else: it can't start a
 turn, read a thread or change a setting.
 
 An answer from the phone counts exactly like one in the window. Whichever
@@ -80,13 +93,19 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   `resolved`, `elicitation://request` and `resolved`, `board://changed`), and
   `notifications.rs` tells it when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
+- **What's switched off is left out in `hub.rs`**, the only place that sends. With
+  prompts off, a thread that waits has `waitingFor` instead. Switching prompts on or
+  off sends every phone a new snapshot, so one that waits right then appears or goes.
+- **Usage limits** are the ones the app itself recognises, for the banner in the
+  thread (`acp/rate_limit.rs`).
 - **The same answers.** `server.rs` calls `respond_permission` and
   `respond_elicitation`, the commands the window calls.
 - **The port** is one the system picks the first time, then kept, so the
   address a phone remembers stays right. If something else has taken it, a new
   one is picked.
 - **The announcement** is the DNS-SD service `_ai-leash._tcp`, named after the
-  device name. It's taken back when either switch goes off or the app quits.
+  device name. It's taken back when either switch goes off, a
+  device connects or the app quits.
 - **A request** lasts as long as the phone's connection, at most 2 minutes. A
   phone only sends one when its user just picked this computer (`pair` in
   `hello`): one that was removed and comes back by itself is turned away

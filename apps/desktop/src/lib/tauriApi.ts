@@ -38,6 +38,7 @@ import type {
   RemoteStatus,
   RunningUnder,
   RunSnapshot,
+  SendToPhones,
   SpendRow,
   StartingContext,
   StartTaskOptions,
@@ -524,11 +525,12 @@ export const api = {
   // Settings > Connectivity (`remote/mod.rs`).
   getRemoteStatus: () => invoke<RemoteStatus>("get_remote_status"),
   // What's left out of the patch stays as it is.
-  setRemoteSettings: (patch: {
-    enabled?: boolean;
-    discoverable?: boolean;
-    deviceName?: string;
-  }) => invoke<RemoteStatus>("set_remote_settings", { patch }),
+  setRemoteSettings: (
+    patch: Partial<
+      Pick<RemoteStatus, "enabled" | "discoverable" | "deviceName"> &
+        SendToPhones
+    >,
+  ) => invoke<RemoteStatus>("set_remote_settings", { patch }),
   answerPairRequest: (id: string, isAllowed: boolean) =>
     invoke<void>("answer_pair_request", { id, isAllowed }),
   revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),

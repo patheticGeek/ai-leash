@@ -123,9 +123,16 @@ function Threads({ link, state }: ScreenProps) {
       onOpenThread={(id) => {
         if (state.prompts.some((p) => promptThreadId(p) === id)) {
           link.openTakeover();
-        } else {
-          showToast({ body: "Threads can't be read on the phone yet." });
+          return;
         }
+        const isWaiting = state.threads.some(
+          (t) => t.id === id && t.waitingFor,
+        );
+        showToast({
+          body: isWaiting
+            ? "Answer this on your computer. Its settings keep questions and permission requests off phones."
+            : "Threads can't be read on the phone yet.",
+        });
       }}
       onOpenSettings={openSettings}
       onRetry={link.retryNow}

@@ -235,9 +235,7 @@ internal object Link {
         val threadId = message.getString("threadId")
         // Reading along in the app is notice enough.
         if (!Takeover.isAppInFront()) {
-          Notifications.showFinished(
-            app, threadId, threadTitle(threadId), message.getString("outcome") == "failed",
-          )
+          Notifications.showTurnEnd(app, threadId, threadTitle(threadId), message)
         }
       }
       // Anything else is a newer desktop's: nothing here depends on it.

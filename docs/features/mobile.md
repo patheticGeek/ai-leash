@@ -30,8 +30,11 @@ computer's side.
   itself, waiting a little longer each time.
 - **Lists your threads**: which ones wait for you, run, finished or failed.
   Reading a thread on the phone isn't possible yet.
-- **Notifies you** when an agent finishes, asks for permission or asks a
-  question. The three kinds can be silenced separately in Android's settings.
+- **Notifies you** when an agent finishes, fails (with what went wrong), reaches
+  its usage limit (with when that resets), or asks for permission or asks a
+  question. Android's settings can silence each of these four kinds. To not have
+  one sent at all, use **Send to phones** in the computer's **Settings >
+  Connectivity**.
 - **Stays connected in the background.** While it does, Android shows a
   notification with the state of the connection and a **Disconnect** button.
 
@@ -51,7 +54,7 @@ ask for:
 
 **Try the demo** on the first screen connects to a made-up computer. The
 buttons at the end of the settings have it ask for permission, ask a question,
-finish a turn or lose the connection. They act after 8 seconds, so you can
+finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first.
 
 ## How it works
@@ -66,14 +69,16 @@ messages are JSON over one WebSocket, typed in `packages/core/src/remote/`:
 | computer | `pair_pending` | a new phone: the computer's user is being asked |
 | computer | `welcome` | accepted; hands out the token when the user just allowed the phone |
 | computer | `refused` | declined, nobody answered, asked too often, not paired, or versions too far apart; the phone waits for its user to connect again |
-| computer | `snapshot` | every thread and waiting prompt, after each connect |
+| computer | `snapshot` | every thread and waiting prompt, after each connect and when prompts are switched on or off |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
-| computer | `turn_finished` | what the desktop would notify about |
+| computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 | both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
 
-The computer's side is in [Connectivity](./connectivity.md).
+The computer leaves out what its user switched off. A thread whose prompts are
+kept from the phone has `waitingFor`, so the list can still say it waits. The
+computer's side is in [Connectivity](./connectivity.md).
 
 **Found on your network** is Android's own service discovery (`Discovery.kt`)
 looking for `_ai-leash._tcp`, only while that screen is open. It's a list to

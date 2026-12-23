@@ -1,6 +1,6 @@
 /** Settings > Connectivity's data (`remote::RemoteStatus` in Rust). What the
  * phone and the desktop say to each other is `@ai-leash/core/remote`. */
-export interface RemoteStatus {
+export interface RemoteStatus extends SendToPhones {
   /** Paired devices may connect, and new ones ask to. */
   enabled: boolean;
   /** It's announced on the local network, while `enabled`. */
@@ -16,6 +16,16 @@ export interface RemoteStatus {
   /** Oldest first. */
   requests: PairRequest[];
   phones: PairedPhone[];
+}
+
+/** What phones are told besides how the threads are, each on by default. The
+ * desktop doesn't send what's off. */
+export interface SendToPhones {
+  sendFinished: boolean;
+  sendFailed: boolean;
+  sendUsageLimit: boolean;
+  /** Permission requests and questions. */
+  sendPrompts: boolean;
 }
 
 /** A new phone waiting for the user to allow or deny it. */

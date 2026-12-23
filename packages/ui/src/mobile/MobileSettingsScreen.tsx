@@ -7,7 +7,9 @@ import {
   AppWindow,
   BatteryCharging,
   Bell,
+  CircleAlert,
   CircleCheck,
+  Gauge,
   Laptop,
   LockKeyhole,
   MessageCircleQuestionMark,
@@ -33,7 +35,13 @@ export interface MobileAccess {
   background: boolean;
 }
 
-type DemoEvent = "permission" | "question" | "finished" | "drop";
+type DemoEvent =
+  | "permission"
+  | "question"
+  | "finished"
+  | "failed"
+  | "usage_limit"
+  | "drop";
 
 export interface MobileSettingsScreenProps {
   connection: MobileConnection;
@@ -145,7 +153,7 @@ export function MobileSettingsScreen({
             "notifications",
             "Notifications",
             Bell,
-            "When an agent finishes, asks for permission or asks a question.",
+            "When an agent needs you, finishes, fails or reaches its usage limit.",
           )}
         </SettingsCard>
         <SettingsCard title="Connection">
@@ -180,6 +188,8 @@ export function MobileSettingsScreen({
             {demoRow("permission", "Ask for permission", ShieldAlert)}
             {demoRow("question", "Ask a question", MessageCircleQuestionMark)}
             {demoRow("finished", "Finish a turn", CircleCheck)}
+            {demoRow("failed", "Fail a turn", CircleAlert)}
+            {demoRow("usage_limit", "Reach the usage limit", Gauge)}
             {demoRow("drop", "Lose the connection", Unplug)}
           </SettingsCard>
         )}

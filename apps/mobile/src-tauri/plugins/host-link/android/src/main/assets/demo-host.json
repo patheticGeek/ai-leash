@@ -119,6 +119,46 @@
       "outcome": "completed"
     }
   ],
+  "failed": [
+    {
+      "type": "thread",
+      "thread": {
+        "id": "demo-search",
+        "title": "Add search to the gallery",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "failed",
+        "runningSince": null,
+        "lastReplyAt": 0
+      }
+    },
+    {
+      "type": "turn_finished",
+      "threadId": "demo-search",
+      "outcome": "failed",
+      "error": "The agent stopped: connection to the model was lost."
+    }
+  ],
+  "usage_limit": [
+    {
+      "type": "thread",
+      "thread": {
+        "id": "demo-search",
+        "title": "Add search to the gallery",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "failed",
+        "runningSince": null,
+        "lastReplyAt": 0
+      }
+    },
+    {
+      "type": "turn_finished",
+      "threadId": "demo-search",
+      "outcome": "rate_limited",
+      "resetsAt": 7200
+    }
+  ],
   "permission_answered": [
     {
       "type": "thread",

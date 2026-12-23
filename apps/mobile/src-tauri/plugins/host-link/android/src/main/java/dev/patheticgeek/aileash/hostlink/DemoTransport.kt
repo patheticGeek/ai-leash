@@ -79,6 +79,7 @@ internal class DemoTransport(
         if (!thread.isNull(key)) thread.put(key, now + thread.getLong(key))
       }
     }
+    if (message.has("resetsAt")) message.put("resetsAt", now + message.getLong("resetsAt"))
   }
 
   private fun after(delayMs: Long, block: () -> Unit) {

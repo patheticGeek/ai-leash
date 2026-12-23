@@ -96,6 +96,11 @@ it("plays the rest of the demo's script", async () => {
   await act(() => link.runDemoEvent("finished", 0));
   await wait(0);
   expect(state("demo-search")).toBe("idle");
+  for (const event of ["failed", "usage_limit"] as const) {
+    await act(() => link.runDemoEvent(event, 0));
+    await wait(0);
+    expect(state("demo-search")).toBe("failed");
+  }
 
   await act(() => link.runDemoEvent("question", 0));
   await wait(0);

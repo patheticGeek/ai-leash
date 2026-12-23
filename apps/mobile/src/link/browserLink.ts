@@ -84,6 +84,12 @@ export function createBrowserLink(): HostLink {
         if (thread.lastReplyAt !== null) thread.lastReplyAt += now;
         if (thread.runningSince !== null) thread.runningSince += now;
       }
+      if (
+        message.type === "turn_finished" &&
+        message.outcome === "rate_limited"
+      ) {
+        if (message.resetsAt !== undefined) message.resetsAt += now;
+      }
       receive(message);
     }
   }

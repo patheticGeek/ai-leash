@@ -39,6 +39,21 @@ export const Threads: Story = {
   },
 };
 
+// The computer keeps its prompts from phones, and says only that one waits.
+export const WaitingOnTheComputer: Story = {
+  args: {
+    prompts: [],
+    threads: threads.map((thread) =>
+      thread.id === "tests" ? { ...thread, waitingFor: "question" } : thread,
+    ),
+  },
+  play: async ({ canvas }) => {
+    const [first] = canvas.getAllByRole("option");
+    await expect(first.dataset.rowLabel).toBe("Fix the flaky upload test");
+    await expect(canvas.getByText("Asked a question · studio")).toBeVisible();
+  },
+};
+
 export const Reconnecting: Story = {
   args: {
     connection: {

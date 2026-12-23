@@ -6,7 +6,8 @@
 //! host's own sink, and `on_turn_finished` is called by `notifications.rs`,
 //! which decides which turn ends are worth telling the user. Both only put a
 //! `Change` in a queue, since an emitter may hold a lock; `run` works them
-//! off in order, off that thread.
+//! off in order, off that thread. What the user switched off
+//! (`SendToPhones`) is left out here, so no phone ever gets it.
 //!
 //! Prompts are followed even with no phone connected or the server off: a
 //! phone that connects later has to be told what is already waiting, and
@@ -15,6 +16,7 @@
 use crate::app_context::AppContext;
 use crate::db::{self, ThreadSummary};
 use crate::event_sink::EventSink;
+use crate::notifications::{one_line, TurnOutcome};
 use crate::state::AppState;
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemotePrompt, RemoteThread, ThreadState,
@@ -32,6 +34,10 @@ const SETTLE: Duration = Duration::from_millis(200);
 /// instead.
 const BACKLOG: usize = 256;
 
+/// A failed turn's error can be a whole log; a notification shows a few lines
+/// of it at most.
+const ERROR_CHARS: usize = 160;
+
 /// To every connection.
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -42,10 +48,18 @@ pub enum Event {
 
 enum Change {
     Threads,
-    Generating { thread_id: String, active: bool },
+    Generating {
+        thread_id: String,
+        active: bool,
+    },
     Asked(RemotePrompt),
     Resolved(String),
-    Finished { thread_id: String, has_failed: bool },
+    Finished {
+        thread_id: String,
+        outcome: TurnOutcome,
+    },
+    /// Prompts are sent from now on, or no longer.
+    SendsPrompts,
 }
 
 pub struct Hub {
@@ -100,10 +114,13 @@ impl Hub {
     /// Everything a phone shows. Subscribe first: a change made meanwhile
     /// then comes as a message too, and saying it twice is harmless.
     pub fn snapshot(&self, state: &AppState) -> HostMessage {
-        HostMessage::Snapshot {
-            threads: self.sync_threads(state, None),
-            prompts: self.live.lock().unwrap().prompts.clone(),
-        }
+        let threads = self.sync_threads(state, None);
+        let prompts = if state.remote.sends().prompts {
+            self.live.lock().unwrap().prompts.clone()
+        } else {
+            Vec::new()
+        };
+        HostMessage::Snapshot { threads, prompts }
     }
 
     /// The threads the phone lists: the nav panel's that aren't done, plus
@@ -133,11 +150,16 @@ impl Hub {
                 .filter(|t| t.role.as_deref() != Some("sub-agent")),
         );
 
+        let sends_prompts = state.remote.sends().prompts;
         let live = self.live.lock().unwrap();
         rows.into_iter()
             .map(|row| {
                 let is_running = generating.contains(&row.id);
-                remote_thread(row, is_running, &live)
+                let mut thread = remote_thread(row, is_running, &live);
+                if !sends_prompts {
+                    thread.waiting_for = live.waiting_for(&thread.id);
+                }
+                thread
             })
             .collect()
     }
@@ -182,41 +204,79 @@ impl Hub {
             Change::Asked(prompt) => {
                 self.live.lock().unwrap().prompts.push(prompt.clone());
                 self.send_threads(state, None);
-                self.tell(Event::Message(HostMessage::Prompt { prompt }));
+                if state.remote.sends().prompts {
+                    self.tell(Event::Message(HostMessage::Prompt { prompt }));
+                }
             }
             Change::Resolved(request_id) => {
                 let mut live = self.live.lock().unwrap();
                 live.prompts.retain(|p| p.id() != request_id);
                 drop(live);
-                self.tell(Event::Message(HostMessage::PromptResolved { request_id }));
+                if state.remote.sends().prompts {
+                    self.tell(Event::Message(HostMessage::PromptResolved { request_id }));
+                } else {
+                    self.send_threads(state, None);
+                }
             }
-            Change::Finished {
-                thread_id,
-                has_failed,
-            } => {
-                if has_failed {
+            Change::Finished { thread_id, outcome } => {
+                let sends = state.remote.sends();
+                let (is_sent, outcome, error, resets_at) = match outcome {
+                    TurnOutcome::Cancelled => return,
+                    TurnOutcome::Completed => (sends.finished, Outcome::Completed, None, None),
+                    TurnOutcome::Failed(error) => {
+                        let error = one_line(&error, ERROR_CHARS);
+                        let error = Some(error).filter(|e| !e.is_empty());
+                        (sends.failed, Outcome::Failed, error, None)
+                    }
+                    TurnOutcome::RateLimited { reset_at_ms } => (
+                        sends.usage_limit,
+                        Outcome::RateLimited,
+                        None,
+                        Some(reset_at_ms / 1000),
+                    ),
+                };
+                if outcome != Outcome::Completed {
                     self.live.lock().unwrap().failed.insert(thread_id.clone());
                 }
                 self.send_threads(state, Some(&thread_id));
-                self.tell(Event::Message(HostMessage::TurnFinished {
-                    thread_id,
-                    outcome: if has_failed {
-                        Outcome::Failed
-                    } else {
-                        Outcome::Completed
-                    },
-                }));
+                if is_sent {
+                    self.tell(Event::Message(HostMessage::TurnFinished {
+                        thread_id,
+                        outcome,
+                        error,
+                        resets_at,
+                    }));
+                }
+            }
+            Change::SendsPrompts => {
+                if self.events.receiver_count() > 0 {
+                    self.tell(Event::Message(self.snapshot(state)));
+                }
             }
         }
+    }
+
+    /// The user switched prompts on or off: the phones start over from what
+    /// they may know now.
+    pub fn on_sends_prompts_changed(&self) {
+        let _ = self.changes.send(Change::SendsPrompts);
+    }
+}
+
+impl Live {
+    /// What `thread_id` last asked for, if it still waits.
+    fn waiting_for(&self, thread_id: &str) -> Option<PromptKind> {
+        let mut prompts = self.prompts.iter().rev();
+        Some(prompts.find(|p| p.thread_id() == thread_id)?.kind)
     }
 }
 
 /// A turn of `thread_id` ended in a way the user should hear about
 /// (`notifications::on_turn_end`).
-pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, has_failed: bool) {
+pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome) {
     let _ = ctx.state.remote.hub.changes.send(Change::Finished {
         thread_id: thread_id.to_string(),
-        has_failed,
+        outcome,
     });
 }
 
@@ -332,6 +392,7 @@ fn remote_thread(row: ThreadSummary, is_running: bool, live: &Live) -> RemoteThr
             .copied()
             .filter(|_| is_running),
         last_reply_at: row.last_reply_at,
+        waiting_for: None,
         id: row.id,
     }
 }
@@ -365,6 +426,7 @@ fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remote::SendToPhones;
     use serde_json::json;
 
     fn thread(id: &str, title: &str) -> RemoteThread {
@@ -376,6 +438,7 @@ mod tests {
             state: ThreadState::Idle,
             running_since: None,
             last_reply_at: None,
+            waiting_for: None,
         }
     }
 
@@ -494,7 +557,7 @@ mod tests {
             &state,
             Change::Finished {
                 thread_id: "t1".into(),
-                has_failed: true,
+                outcome: TurnOutcome::Failed("Out of\n  tokens".into()),
             },
         );
         let heard = drain(&mut phone);
@@ -502,8 +565,8 @@ mod tests {
             &heard[..],
             [
                 HostMessage::Thread { thread },
-                HostMessage::TurnFinished { outcome: Outcome::Failed, .. },
-            ] if thread.state == ThreadState::Failed
+                HostMessage::TurnFinished { outcome: Outcome::Failed, error: Some(error), .. },
+            ] if thread.state == ThreadState::Failed && error == "Out of tokens"
         ));
 
         // Done threads leave the list.
@@ -546,5 +609,101 @@ mod tests {
             &heard[..],
             [HostMessage::Thread { thread }] if thread.state == ThreadState::Idle
         ));
+    }
+    /// Each kind of turn end has its switch; how the thread is, isn't one.
+    #[test]
+    fn a_phone_hears_only_of_the_turn_ends_the_user_sends() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let mut phone = hub.subscribe();
+        let ends = || {
+            [
+                TurnOutcome::Completed,
+                TurnOutcome::Failed("Broke".into()),
+                TurnOutcome::RateLimited {
+                    reset_at_ms: 90_000,
+                },
+            ]
+        };
+        let mut heard = || -> Vec<(Outcome, Option<i64>)> {
+            for outcome in ends() {
+                let thread_id = "t1".into();
+                hub.apply(&state, Change::Finished { thread_id, outcome });
+            }
+            drain(&mut phone)
+                .into_iter()
+                .filter_map(|message| match message {
+                    HostMessage::TurnFinished {
+                        outcome, resets_at, ..
+                    } => Some((outcome, resets_at)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let finished = (Outcome::Completed, None);
+        let failed = (Outcome::Failed, None);
+        let limited = (Outcome::RateLimited, Some(90));
+        assert_eq!(heard(), [finished, failed, limited]);
+        let send = |change: fn(&mut SendToPhones)| {
+            let mut settings = state.remote.settings.lock().unwrap();
+            settings.send = SendToPhones::default();
+            change(&mut settings.send);
+        };
+        send(|s| s.finished = false);
+        assert_eq!(heard(), [failed, limited]);
+        send(|s| s.failed = false);
+        assert_eq!(heard(), [finished, limited]);
+        send(|s| s.usage_limit = false);
+        assert_eq!(heard(), [finished, failed]);
+    }
+
+    /// The phone still lists the thread as waiting, without what it asks.
+    #[test]
+    fn a_prompt_kept_from_phones_only_shows_that_its_thread_waits() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let message = crate::thread::ChatMessage {
+            role: "user".into(),
+            content: "Fix the build".into(),
+            tool_calls: None,
+            attachments: vec![],
+        };
+        db::save_message(&state.db, "t1", "/code/studio", &message);
+        let mut phone = hub.subscribe();
+        hub.snapshot(&state);
+        drain(&mut phone);
+        state.remote.settings.lock().unwrap().send.prompts = false;
+
+        let prompt = RemotePrompt {
+            kind: PromptKind::Question,
+            request: json!({ "id": "r1", "threadId": "t1", "message": "Which?" }),
+        };
+        let waiting = |messages: Vec<HostMessage>| match &messages[..] {
+            [HostMessage::Thread { thread }] => thread.waiting_for,
+            other => panic!("{other:?}"),
+        };
+        hub.apply(&state, Change::Asked(prompt.clone()));
+        assert_eq!(waiting(drain(&mut phone)), Some(PromptKind::Question));
+        let HostMessage::Snapshot { threads, prompts } = hub.snapshot(&state) else {
+            panic!("not a snapshot");
+        };
+        assert_eq!(threads[0].waiting_for, Some(PromptKind::Question));
+        assert!(prompts.is_empty());
+
+        // Switched on while it waits, the phone gets it after all.
+        state.remote.settings.lock().unwrap().send.prompts = true;
+        hub.apply(&state, Change::SendsPrompts);
+        let heard = drain(&mut phone);
+        let Some(HostMessage::Snapshot { threads, prompts }) = heard.last() else {
+            panic!("{heard:?}");
+        };
+        assert_eq!(threads[0].waiting_for, None);
+        assert_eq!(prompts, &[prompt]);
+
+        state.remote.settings.lock().unwrap().send.prompts = false;
+        hub.apply(&state, Change::SendsPrompts);
+        drain(&mut phone);
+        hub.apply(&state, Change::Resolved("r1".into()));
+        assert_eq!(waiting(drain(&mut phone)), None);
     }
 }

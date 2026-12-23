@@ -86,9 +86,12 @@ pub enum TurnOutcome {
     Completed,
     /// The user stopped it; they know.
     Cancelled,
-    Failed,
+    /// With what the window shows of it.
+    Failed(String),
     /// A failure `acp::rate_limit` recognised as a usage limit.
-    RateLimited,
+    RateLimited {
+        reset_at_ms: i64,
+    },
 }
 
 /// A burst of the same event on one thread (several permission requests in a
@@ -164,10 +167,10 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
         return;
     }
     let task = db::task_for_thread(&state.db, thread_id);
-    let (trigger, reason) = match outcome {
+    let (trigger, reason) = match &outcome {
         TurnOutcome::Cancelled => return,
-        TurnOutcome::Failed => (Trigger::Error, "Turn failed".to_string()),
-        TurnOutcome::RateLimited => (Trigger::Error, "Hit a rate limit".to_string()),
+        TurnOutcome::Failed(_) => (Trigger::Error, "Turn failed".to_string()),
+        TurnOutcome::RateLimited { .. } => (Trigger::Error, "Hit a rate limit".to_string()),
         TurnOutcome::Completed => {
             if continues {
                 return;
@@ -187,9 +190,9 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
             (Trigger::Complete, reason.to_string())
         }
     };
-    // The phones decide for themselves: the user may be away from this window,
-    // or have its notifications off.
-    crate::remote::on_turn_finished(ctx, thread_id, trigger == Trigger::Error);
+    // Settings > Connectivity has its own switches for the phones: the user
+    // may be away from this window, or have its notifications off.
+    crate::remote::on_turn_finished(ctx, thread_id, outcome);
     notify(ctx, thread_id, trigger, reason);
 }
 
@@ -288,7 +291,7 @@ fn thread_title(state: &AppState, thread_id: &str) -> String {
 }
 
 /// `text` collapsed to one line of at most `max` characters.
-fn one_line(text: &str, max: usize) -> String {
+pub(crate) fn one_line(text: &str, max: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= max {
         return flat;

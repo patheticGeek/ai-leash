@@ -46,6 +46,36 @@ struct Settings {
     /// The port it got the first time, kept so that the address a phone
     /// remembers (or the user let through a firewall) stays right.
     port: Option<u16>,
+    #[serde(flatten)]
+    send: SendToPhones,
+}
+
+/// What phones are told besides how the threads are. `hub` leaves the rest
+/// out, whatever a phone would do with it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct SendToPhones {
+    #[serde(rename = "sendFinished")]
+    finished: bool,
+    #[serde(rename = "sendFailed")]
+    failed: bool,
+    #[serde(rename = "sendUsageLimit")]
+    usage_limit: bool,
+    /// Permission requests and questions. Off, a phone still sees that a
+    /// thread waits.
+    #[serde(rename = "sendPrompts")]
+    prompts: bool,
+}
+
+impl Default for SendToPhones {
+    fn default() -> Self {
+        Self {
+            finished: true,
+            failed: true,
+            usage_limit: true,
+            prompts: true,
+        }
+    }
 }
 
 impl Settings {
@@ -79,6 +109,10 @@ impl Remote {
     fn version(&self) -> String {
         self.version.get().cloned().unwrap_or_default()
     }
+
+    fn sends(&self) -> SendToPhones {
+        self.settings.lock().unwrap().send
+    }
 }
 
 struct Running {
@@ -100,6 +134,8 @@ impl Drop for Running {
 pub struct RemoteStatus {
     enabled: bool,
     discoverable: bool,
+    #[serde(flatten)]
+    send: SendToPhones,
     /// Empty: the hostname.
     device_name: String,
     hostname: String,
@@ -254,6 +290,7 @@ fn status(state: &AppState) -> RemoteStatus {
     RemoteStatus {
         enabled: settings.enabled,
         discoverable: settings.discoverable,
+        send: settings.send,
         device_name: settings.device_name,
         hostname: hostname(),
         lan_address: at(addresses.lan),
@@ -285,11 +322,35 @@ impl Connected {
         *connected.entry(phone_id.to_string()).or_default() += 1;
         drop(connected);
         emit_changed(ctx);
+        // Taking the announcement back waits for the network.
+        let hiding = ctx.clone();
+        ctx.spawn_blocking(move || {
+            if stop_being_found(&hiding) {
+                emit_changed(&hiding);
+            }
+        });
         Self {
             ctx: ctx.clone(),
             phone_id: phone_id.to_string(),
         }
     }
+}
+
+/// Being found is for getting a device connected; once one is, it's over.
+/// `true` if it was on.
+fn stop_being_found(ctx: &AppContext) -> bool {
+    {
+        let mut settings = ctx.state.remote.settings.lock().unwrap();
+        if !settings.discoverable {
+            return false;
+        }
+        settings.discoverable = false;
+        if let Err(e) = save(ctx, &settings) {
+            eprintln!("[remote] couldn't save the settings: {e}");
+        }
+    }
+    reannounce(&ctx.state);
+    true
 }
 
 impl Drop for Connected {
@@ -319,6 +380,10 @@ pub struct RemoteSettingsPatch {
     enabled: Option<bool>,
     discoverable: Option<bool>,
     device_name: Option<String>,
+    send_finished: Option<bool>,
+    send_failed: Option<bool>,
+    send_usage_limit: Option<bool>,
+    send_prompts: Option<bool>,
 }
 
 pub async fn set_remote_settings(
@@ -328,7 +393,7 @@ pub async fn set_remote_settings(
     let ctx = ctx.clone();
     blocking(move || {
         let state = &ctx.state;
-        let is_announced_anew = {
+        let (is_announced_anew, is_prompts_changed) = {
             let mut settings = state.remote.settings.lock().unwrap();
             let mut next = settings.clone();
             if let Some(enabled) = patch.enabled {
@@ -340,12 +405,25 @@ pub async fn set_remote_settings(
             if let Some(name) = patch.device_name {
                 next.device_name = name.trim().to_string();
             }
+            let send = &mut next.send;
+            for (switch, value) in [
+                (&mut send.finished, patch.send_finished),
+                (&mut send.failed, patch.send_failed),
+                (&mut send.usage_limit, patch.send_usage_limit),
+                (&mut send.prompts, patch.send_prompts),
+            ] {
+                *switch = value.unwrap_or(*switch);
+            }
             save(&ctx, &next).map_err(|e| e.to_string())?;
             let is_announced_anew = next.device_name != settings.device_name
                 || next.discoverable != settings.discoverable;
+            let is_prompts_changed = next.send.prompts != settings.send.prompts;
             *settings = next;
-            is_announced_anew
+            (is_announced_anew, is_prompts_changed)
         };
+        if is_prompts_changed {
+            state.remote.hub.on_sends_prompts_changed();
+        }
         if is_announced_anew {
             reannounce(state);
         }
@@ -409,6 +487,41 @@ mod tests {
         });
         let split = Settings::read(&split.unwrap()).unwrap();
         assert!(split.enabled && !split.discoverable);
+    }
+
+    /// A file from before the switches has none of them.
+    #[test]
+    fn phones_are_told_everything_until_the_user_says_otherwise() {
+        let old = Settings::read(r#"{"enabled":true,"discoverable":false}"#).unwrap();
+        assert_eq!(old.send, SendToPhones::default());
+        let quiet = Settings {
+            send: SendToPhones {
+                prompts: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let text = serde_json::to_string(&quiet).unwrap();
+        assert!(text.contains(r#""sendPrompts":false"#), "{text}");
+        assert_eq!(Settings::read(&text).unwrap(), quiet);
+    }
+
+    #[test]
+    fn a_device_that_connects_ends_being_found() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let path = settings_path(&t.ctx);
+        assert!(!stop_being_found(&t.ctx));
+        assert!(!path.exists());
+        {
+            let mut settings = state.remote.settings.lock().unwrap();
+            settings.enabled = true;
+            settings.discoverable = true;
+        }
+        assert!(stop_being_found(&t.ctx));
+        let saved = Settings::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.enabled && !saved.discoverable);
+        assert_eq!(*state.remote.settings.lock().unwrap(), saved);
     }
 
     #[test]

@@ -28,6 +28,7 @@ export default function ConnectivityPanel() {
       onDeviceNameChange={(deviceName) =>
         run(api.setRemoteSettings({ deviceName }))
       }
+      onSendChange={(send) => run(api.setRemoteSettings(send))}
       onAnswerRequest={(id, isAllowed) =>
         run(api.answerPairRequest(id, isAllowed))
       }
