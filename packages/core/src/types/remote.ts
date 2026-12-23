@@ -5,9 +5,10 @@ export interface RemoteStatus extends SendToPhones {
   enabled: boolean;
   /** It's announced on the local network, while `enabled`. */
   discoverable: boolean;
-  /** Empty: the hostname. */
+  /** Empty: `defaultName`. */
   deviceName: string;
-  hostname: string;
+  /** The hostname, marked as such in a dev build. */
+  defaultName: string;
   /** `ip:port`, while phones can connect. */
   lanAddress: string | null;
   tailscaleAddress: string | null;

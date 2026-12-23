@@ -30,7 +30,7 @@ export interface ConnectivitySettingsProps {
   error?: string;
   onEnabledChange: (enabled: boolean) => void;
   onDiscoverableChange: (discoverable: boolean) => void;
-  /** An empty name goes back to the hostname. */
+  /** An empty name goes back to `status.defaultName`. */
   onDeviceNameChange: (deviceName: string) => void;
   onSendChange: (send: Partial<SendToPhones>) => void;
   onAnswerRequest: (requestId: string, isAllowed: boolean) => void;
@@ -95,7 +95,7 @@ export function ConnectivitySettings({
         <SettingsRow
           title="Device name"
           icon={Laptop}
-          description="Shown to devices that find or pair with this computer. Defaults to its hostname."
+          description={`Shown to devices that find or pair with this computer. Left empty, it's “${status.defaultName}”.`}
           control={
             <TextInput
               label="Device name"
@@ -103,7 +103,7 @@ export function ConnectivitySettings({
               size="sm"
               width={CONTROL_WIDTH}
               value={draft ?? status.deviceName}
-              placeholder={status.hostname}
+              placeholder={status.defaultName}
               hasSpellCheck={false}
               autoComplete="off"
               onChange={setDraft}

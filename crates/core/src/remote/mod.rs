@@ -41,7 +41,7 @@ struct Settings {
     enabled: bool,
     /// It's announced on the network, while phones may connect.
     discoverable: bool,
-    /// Empty: the hostname.
+    /// Empty: `default_name`.
     device_name: String,
     /// The port it got the first time, kept so that the address a phone
     /// remembers (or the user let through a firewall) stays right.
@@ -136,9 +136,9 @@ pub struct RemoteStatus {
     discoverable: bool,
     #[serde(flatten)]
     send: SendToPhones,
-    /// Empty: the hostname.
+    /// Empty: `default_name`.
     device_name: String,
-    hostname: String,
+    default_name: String,
     /// `ip:port`, while the server is up.
     lan_address: Option<String>,
     tailscale_address: Option<String>,
@@ -163,15 +163,27 @@ fn settings_path(ctx: &AppContext) -> PathBuf {
     ctx.paths.versioned_file("remote", "json")
 }
 
-fn hostname() -> String {
-    sysinfo::System::host_name().unwrap_or_else(|_| "This computer".into())
+/// The name until the user gives one.
+fn default_name() -> String {
+    let hostname = sysinfo::System::host_name().unwrap_or_else(|_| "This computer".into());
+    name_for_build(hostname, cfg!(debug_assertions))
+}
+
+/// A dev build can run next to an installed one (`paths::versioned_file`), and
+/// a phone's list has to tell them apart.
+fn name_for_build(hostname: String, is_dev: bool) -> String {
+    if is_dev {
+        format!("{hostname} (dev)")
+    } else {
+        hostname
+    }
 }
 
 /// What this computer calls itself to phones.
 fn device_name(state: &AppState) -> String {
     let settings = state.remote.settings.lock().unwrap();
     match settings.device_name.trim() {
-        "" => hostname(),
+        "" => default_name(),
         name => name.to_string(),
     }
 }
@@ -292,7 +304,7 @@ fn status(state: &AppState) -> RemoteStatus {
         discoverable: settings.discoverable,
         send: settings.send,
         device_name: settings.device_name,
-        hostname: hostname(),
+        default_name: default_name(),
         lan_address: at(addresses.lan),
         tailscale_address: at(addresses.tailscale),
         error: remote.error.lock().unwrap().clone(),
@@ -522,6 +534,17 @@ mod tests {
         let saved = Settings::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(saved.enabled && !saved.discoverable);
         assert_eq!(*state.remote.settings.lock().unwrap(), saved);
+    }
+
+    #[test]
+    fn a_dev_build_says_so_unless_the_user_named_it() {
+        assert_eq!(name_for_build("desk".into(), true), "desk (dev)");
+        assert_eq!(name_for_build("desk".into(), false), "desk");
+
+        let state = crate::thread::tests::test_state();
+        assert_eq!(device_name(&state), default_name());
+        state.remote.settings.lock().unwrap().device_name = "Studio".into();
+        assert_eq!(device_name(&state), "Studio");
     }
 
     #[test]

@@ -27,7 +27,7 @@ a request you were expecting.
 ## Settings
 
 - **Device name** is what other devices call this computer. Empty, it's the
-  computer's hostname.
+  computer's hostname, with "(dev)" after it in a development build.
 - **Allow connections from other devices** lets paired devices connect and new
   ones ask to. The address it listens on is shown below it, with "also
   reachable over Tailscale" if this computer is on one. Turning it off
@@ -102,10 +102,12 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   `respond_elicitation`, the commands the window calls.
 - **The port** is one the system picks the first time, then kept, so the
   address a phone remembers stays right. If something else has taken it, a new
-  one is picked.
+  one is picked. A development build keeps its settings, and so its port, apart
+  from an installed one's, so both can run at once.
 - **The announcement** is the DNS-SD service `_ai-leash._tcp`, named after the
-  device name. It's taken back when either switch goes off, a
-  device connects or the app quits.
+  device name. If something else on the network already has that name, it's
+  announced as "name (2)" (`mdns-sd` does this). It's taken back when either
+  switch goes off, a device connects or the app quits.
 - **A request** lasts as long as the phone's connection, at most 2 minutes. A
   phone only sends one when its user just picked this computer (`pair` in
   `hello`): one that was removed and comes back by itself is turned away

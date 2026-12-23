@@ -21,6 +21,9 @@ pub struct Announcement {
 }
 
 impl Announcement {
+    /// If something else on the network already has the name, mdns-sd announces
+    /// this as "name (2)" instead, and takes that back in the end (RFC 6762,
+    /// section 9; `a_taken_name_gets_a_number`).
     pub fn new(name: &str, port: u16) -> mdns_sd::Result<Self> {
         let daemon = ServiceDaemon::new()?;
         // A host name of our own: the system's mDNS responder (Avahi,
@@ -153,6 +156,57 @@ mod tests {
                 tailscale: None
             }
         );
+    }
+
+    /// Announces on the real network, so only by hand:
+    /// `cargo test a_taken_name -- --ignored`.
+    #[test]
+    #[ignore = "needs a network with multicast"]
+    fn a_taken_name_gets_a_number() {
+        use mdns_sd::ServiceEvent;
+        use std::time::Instant;
+
+        let name = format!("clash {}", &uuid::Uuid::new_v4().to_string()[..8]);
+        let numbered = format!("{name} (2)");
+        let browser = ServiceDaemon::new().unwrap();
+        let events = browser.browse(SERVICE).unwrap();
+        // Waits for the first event `pick` takes, of those about these two.
+        let wait = |pick: fn(ServiceEvent) -> Option<(String, u16)>| {
+            let until = Instant::now() + Duration::from_secs(10);
+            loop {
+                let event = events.recv_deadline(until).expect("no such event");
+                match pick(event) {
+                    Some((fullname, port)) if fullname.starts_with(&name) => {
+                        break (fullname.replace(&format!(".{SERVICE}"), ""), port);
+                    }
+                    _ => {}
+                }
+            }
+        };
+        let found = |event| match event {
+            ServiceEvent::ServiceResolved(s) => Some((s.fullname.clone(), s.port)),
+            _ => None,
+        };
+        let lost = |event| match event {
+            ServiceEvent::ServiceRemoved(_, fullname) => Some((fullname, 0)),
+            _ => None,
+        };
+
+        let _first = Announcement::new(&name, 4001).unwrap();
+        assert_eq!(wait(found), (name.clone(), 4001));
+        let second = Announcement::new(&name, 4002).unwrap();
+        loop {
+            // The first can be told again, on another interface.
+            let (is, port) = wait(found);
+            if port == 4002 {
+                assert_eq!(is, numbered);
+                break;
+            }
+            assert_eq!(is, name);
+        }
+        drop(second);
+        assert_eq!(wait(lost).0, numbered);
+        let _ = browser.shutdown();
     }
 
     #[test]

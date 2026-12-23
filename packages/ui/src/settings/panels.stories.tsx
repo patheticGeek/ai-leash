@@ -179,7 +179,7 @@ const OFF: RemoteStatus = {
   sendUsageLimit: true,
   sendPrompts: true,
   deviceName: "",
-  hostname: "studio-laptop",
+  defaultName: "studio-laptop (dev)",
   lanAddress: null,
   tailscaleAddress: null,
   error: null,
@@ -247,7 +247,12 @@ export const Connectivity: Story = {
   args: { panel: () => <ConnectivityDemo initial={OFF} /> },
   play: async ({ canvas, userEvent }) => {
     await userEvent.tab();
-    await expect(canvas.getByLabelText("Device name")).toHaveFocus();
+    const name = canvas.getByLabelText("Device name");
+    await expect(name).toHaveFocus();
+    await expect(name).toHaveAttribute("placeholder", "studio-laptop (dev)");
+    await expect(
+      canvas.getByText(/it's “studio-laptop \(dev\)”/),
+    ).toBeVisible();
     await userEvent.keyboard("Desk");
     await expect(renameDevice).not.toHaveBeenCalled();
     await expect(canvas.getByText(/None yet/)).toBeVisible();
