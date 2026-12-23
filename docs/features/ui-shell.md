@@ -716,7 +716,9 @@ the chooser.
 
 Drag the dividers between the thread nav panel, thread area, and right-hand
 panel to change their widths. AI Leash remembers those widths for the next
-time you use the app.
+time you use the app. The right-hand panel can take up to half of the space
+beside the nav panel, so its limit moves with the window's size and the nav
+panel's width; if the space shrinks, a panel over the limit narrows to fit.
 
 Each width is held by the component that draws its pane (`WorkspaceShell` and
 `SidePanel` in `@ai-leash/ui/shell`, given their saved widths by

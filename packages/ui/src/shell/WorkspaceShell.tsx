@@ -14,10 +14,11 @@ import { AppShell } from "@astryxdesign/core/AppShell";
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { borderVars, colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   NavPanelCollapseContext,
   NavPanelRegionContext,
+  PanesContainerContext,
   type PaneWidth,
   useCollapseOf,
   usePaneWidth,
@@ -82,6 +83,10 @@ export function WorkspaceShell({
     isDefaultCollapsed: isNavPanelDefaultCollapsed,
   });
   const collapse = useCollapseOf(region);
+  // In state, not a plain ref: the side panel's effects run before a ref on
+  // an element above it is set, so it has to render again once there is one.
+  const [panes, setPanes] = useState<HTMLElement | null>(null);
+  const panesRef = useMemo(() => ({ current: panes }), [panes]);
   return (
     <NavPanelCollapseContext value={collapse}>
       <NavPanelRegionContext value={region}>
@@ -98,15 +103,18 @@ export function WorkspaceShell({
           sideNav={navPanel || undefined}
           banner={banner}
         >
-          <Layout
-            height="fill"
-            content={
-              <LayoutContent padding={0} isScrollable={false}>
-                {centre}
-              </LayoutContent>
-            }
-            end={sidePanel}
-          />
+          <PanesContainerContext value={panesRef}>
+            <Layout
+              ref={setPanes}
+              height="fill"
+              content={
+                <LayoutContent padding={0} isScrollable={false}>
+                  {centre}
+                </LayoutContent>
+              }
+              end={sidePanel}
+            />
+          </PanesContainerContext>
         </AppShell>
       </NavPanelRegionContext>
       {children}

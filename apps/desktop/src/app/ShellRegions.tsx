@@ -136,10 +136,8 @@ function SidePanelRegion() {
           storageKey,
           rightPanelWidth,
           240,
-          720,
+          Number.POSITIVE_INFINITY,
         ),
-        minWidth: 240,
-        maxWidth: 720,
         onWidthChange: setRightPanelWidth,
       }}
     >

@@ -15,7 +15,7 @@ export type {
 export { CentreBandEnd, DebugIds, WindowControls } from "./bandControls";
 export { NoTabsState, WelcomeState } from "./CentreStates";
 export { Pane } from "./Pane";
-export type { NavPanelCollapse, PaneWidth } from "./panes";
+export type { NavPanelCollapse, PaneWidth, SidePanelWidth } from "./panes";
 export { TOP_BAR_HEIGHT, useNavPanelCollapse } from "./panes";
 export { SidePanel } from "./SidePanel";
 export type { TabTool } from "./TabPicker";
