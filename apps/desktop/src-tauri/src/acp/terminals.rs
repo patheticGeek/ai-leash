@@ -99,6 +99,10 @@ pub(super) fn exit_status(term: &BgTerminal) -> Option<TerminalExitStatus> {
 /// anything.
 pub(super) fn output_of(term: &BgTerminal) -> TerminalOutputResponse {
     let (from, _end, mut text) = term.plain_output(None);
+    // The exit status alone would read as a crash.
+    if term.is_stopped_by_user() {
+        text.push_str("\n[The user stopped this command on purpose; it didn't crash. Don't start it again unless they ask.]");
+    }
     let mut truncated = from > 0;
     if let Some(limit) = term.output_byte_limit {
         truncated |= bg_terminals::keep_tail(&mut text, limit as usize);
@@ -143,6 +147,12 @@ pub(super) fn release(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_says_the_user_stopped_it() {
+        let t = crate::bg_terminals::tests::user_stopped("ab12");
+        assert!(output_of(&t).output.contains("The user stopped"));
+    }
 
     #[test]
     fn a_bare_command_runs_through_the_shell_and_args_run_it_directly() {
