@@ -1,7 +1,7 @@
 use crate::backend::presets;
 use crate::db;
 use crate::platform::NoWindow;
-use crate::shell::off_main;
+use crate::shell::{off_main, AppHandleExt};
 use crate::state::FsWatcher;
 use crate::state::{blocking, AppState, ThreadRoot};
 use notify::RecursiveMode;
@@ -97,19 +97,19 @@ pub fn top_level_thread_id(state: &AppState, thread_id: &str) -> String {
 /// for as long as it lives — dropping it (normal finish, error, cancel, or a
 /// panic unwinding the task) removes the entry, so no exit path can leak one.
 pub struct SubAgentLink {
-    app: AppHandle,
+    state: AppState,
     sub_thread_id: String,
 }
 
 impl SubAgentLink {
-    pub fn new(app: &AppHandle, owner_thread_id: &str, sub_thread_id: &str) -> Self {
-        app.state::<AppState>()
+    pub fn new(state: &AppState, owner_thread_id: &str, sub_thread_id: &str) -> Self {
+        state
             .sub_agent_parents
             .lock()
             .unwrap()
             .insert(sub_thread_id.to_string(), owner_thread_id.to_string());
         Self {
-            app: app.clone(),
+            state: state.clone(),
             sub_thread_id: sub_thread_id.to_string(),
         }
     }
@@ -117,7 +117,7 @@ impl SubAgentLink {
 
 impl Drop for SubAgentLink {
     fn drop(&mut self) {
-        if let Ok(mut parents) = self.app.state::<AppState>().sub_agent_parents.lock() {
+        if let Ok(mut parents) = self.state.sub_agent_parents.lock() {
             parents.remove(&self.sub_thread_id);
         }
     }
@@ -327,7 +327,9 @@ fn set_project_root_blocking(
         .acp_catalog_refresh_started
         .swap(true, std::sync::atomic::Ordering::SeqCst)
     {
-        tauri::async_runtime::spawn(crate::acp::refresh_acp_catalog_in_background(app.clone()));
+        tauri::async_runtime::spawn(crate::acp::refresh_acp_catalog_in_background(
+            app.ctx().clone(),
+        ));
     }
     Ok(project_id)
 }

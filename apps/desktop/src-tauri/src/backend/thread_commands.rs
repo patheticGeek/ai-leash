@@ -2,6 +2,7 @@
 //! each resolves `backend_id` through the registry and calls the `Backend`.
 
 use super::registry;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use tauri::{AppHandle, State};
 
@@ -37,7 +38,9 @@ pub async fn send_prompt(
     )?;
     registry::remember_model(&app, &backend_id, &model);
     crate::thread::agent_switch::note(&app, &thread_id, &backend_id, &model);
-    backend.send(&app, &thread_id, message, attachments).await
+    backend
+        .send(app.ctx(), &thread_id, message, attachments)
+        .await
 }
 
 /// Answers the last user message again from scratch — see
@@ -52,7 +55,7 @@ pub async fn retry_last(
     effort: Option<String>,
 ) -> Result<(), String> {
     let backend = registry::resolve(&state, &backend_id, &model, effort.as_deref(), None)?;
-    backend.retry(&app, &thread_id).await
+    backend.retry(app.ctx(), &thread_id).await
 }
 
 /// The local "/compact" command — see `Backend::compact`. Resolves to the
@@ -66,9 +69,9 @@ pub async fn compact_thread(
     model: String,
 ) -> Result<String, String> {
     let backend = registry::resolve(&state, &backend_id, &model, None, None)?;
-    let summary = backend.compact(&app, &thread_id).await;
+    let summary = backend.compact(app.ctx(), &thread_id).await;
     // No turn ran, so no turn end sends what was queued behind it.
-    crate::thread::queue::drain(&app, &thread_id);
+    crate::thread::queue::drain(app.ctx(), &thread_id);
     summary
 }
 
@@ -82,6 +85,6 @@ pub async fn warm_thread(
     thread_id: String,
     backend_id: String,
 ) -> Result<(), String> {
-    registry::resolve(&state, &backend_id, "", None, None)?.warm(&app, &thread_id);
+    registry::resolve(&state, &backend_id, "", None, None)?.warm(app.ctx(), &thread_id);
     Ok(())
 }

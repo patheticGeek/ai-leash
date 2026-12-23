@@ -1,3 +1,4 @@
+use crate::shell::AppHandleExt;
 use crate::state::{AppState, PendingElicitation};
 use agent_client_protocol::v1::schema::{
     CreateElicitationRequest, ElicitationAcceptAction, ElicitationAction, ElicitationContentValue,
@@ -102,7 +103,7 @@ async fn ask(
             tx,
         },
     );
-    crate::notifications::on_ask(app, thread_id);
+    crate::notifications::on_ask(app.ctx(), thread_id);
     let _ = app.emit(
         "elicitation://request",
         ElicitationRequest {

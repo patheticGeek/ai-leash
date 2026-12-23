@@ -16,13 +16,13 @@
 //! frontend hears `thread://attached` and moves the thread in the
 //! nav panel.
 
+use crate::app_context::AppContext;
 use crate::commands;
 use crate::db::{self, ProjectSummary};
 use crate::state::{AppState, ThreadRoot};
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter};
 
 pub fn attach_to_project_def() -> Value {
     json!({
@@ -167,20 +167,20 @@ enum Outcome {
 }
 
 pub fn attach_to_project(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let (root, project_id) = match attach(state, thread_id, args, &commands::threads_root())? {
         Outcome::Listed(text) => return Ok(text),
         Outcome::Attached { root, project_id } => (root, project_id),
     };
-    let _ = app.emit(
+    let _ = ctx.emit(
         "thread://attached",
         json!({ "threadId": thread_id, "projectRoot": root, "projectId": project_id }),
     );
-    crate::thread::history::emit_thread_changed(app, thread_id, "project");
+    crate::thread::history::emit_thread_changed(ctx, thread_id, "project");
 
     let name = Path::new(&root)
         .file_name()

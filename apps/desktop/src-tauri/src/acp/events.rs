@@ -4,6 +4,7 @@ use super::discovery::{
 };
 use super::mapping::{Effect, SegmentRole, TurnMapper};
 use crate::db;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolResultEvent};
 use crate::thread::{self, ChatMessage};
@@ -214,7 +215,7 @@ fn push_status(app: &AppHandle, thread_id: &str, current: &CurrentSegment, text:
 /// lands on its own reply (`db::set_message_duration`).
 pub(super) fn push_turn_start(app: &AppHandle, thread_id: &str, current: &CurrentSegment) {
     close_segment(app, thread_id, current);
-    thread::save_turn_start(app, thread_id);
+    thread::save_turn_start(app.ctx(), thread_id);
 }
 
 /// Adds an image the agent sent to the open assistant run (starting one if
@@ -371,8 +372,7 @@ fn record_usage(
         return;
     };
     crate::thread::usage::record(
-        app,
-        &state,
+        app.ctx(),
         thread_id,
         crate::thread::usage::ContextUsage {
             prompt_tokens,

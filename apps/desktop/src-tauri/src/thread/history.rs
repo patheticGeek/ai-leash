@@ -1,6 +1,7 @@
 use super::ChatMessage;
+use crate::app_context::AppContext;
 use crate::db::{self, PersistedMessage};
-use crate::shell::off_main;
+use crate::shell::{off_main, AppHandleExt};
 use crate::state::AppState;
 use serde::Serialize;
 use serde_json::json;
@@ -14,8 +15,8 @@ use tauri::{AppHandle, Emitter, State};
 /// thread row's own columns change; activity (a turn starting, which
 /// bumps sort order) rides the existing `thread://generating` event instead,
 /// since that's already global with `threadId` in its payload.
-pub(crate) fn emit_thread_changed(app: &AppHandle, thread_id: &str, reason: &str) {
-    let _ = app.emit(
+pub(crate) fn emit_thread_changed(ctx: &AppContext, thread_id: &str, reason: &str) {
+    let _ = ctx.emit(
         "thread://changed",
         json!({ "threadId": thread_id, "reason": reason }),
     );
@@ -272,7 +273,7 @@ pub async fn set_thread_title(
         .filter(|value| !value.is_empty());
     off_main(&app, move |app, state| {
         db::set_thread_title(&state.db, &thread_id, title.as_deref());
-        emit_thread_changed(app, &thread_id, "title");
+        emit_thread_changed(app.ctx(), &thread_id, "title");
         Ok(())
     })
     .await
@@ -310,7 +311,7 @@ pub async fn set_thread_backend(
             selection.effort.as_deref(),
             selection.agent_mode.as_deref(),
         );
-        emit_thread_changed(app, &thread_id, "backend");
+        emit_thread_changed(app.ctx(), &thread_id, "backend");
         Ok(())
     })
     .await
@@ -334,7 +335,7 @@ pub async fn set_thread_done(
         }
         if let Some(task) = task {
             return match crate::board::lifecycle::finish(
-                &app,
+                app.ctx(),
                 &task.id,
                 None,
                 confirmed_task_id.is_some(),
@@ -355,7 +356,7 @@ pub async fn set_thread_done(
         }
     }
     db::set_thread_done(&state.db, &thread_id, done)?;
-    emit_thread_changed(&app, &thread_id, "done");
+    emit_thread_changed(app.ctx(), &thread_id, "done");
     Ok(ThreadDoneOutcome::Done { task: None })
 }
 
@@ -454,16 +455,16 @@ pub async fn delete_thread(
     for id in &ids {
         crate::backend::cancel(state.inner(), id);
     }
-    crate::tools::reject_pending(&app, state.inner(), &ids);
+    crate::tools::reject_pending(app.ctx(), &ids);
     for id in &ids {
         super::await_idle(state.inner(), id).await;
     }
     for id in &ids {
         crate::backend::close(state.inner(), id, true);
-        super::usage::forget(&app, state.inner(), id);
+        super::usage::forget(app.ctx(), id);
     }
     db::delete_thread(&state.db, &thread_id);
-    emit_thread_changed(&app, &thread_id, "deleted");
+    emit_thread_changed(app.ctx(), &thread_id, "deleted");
     Ok(())
 }
 

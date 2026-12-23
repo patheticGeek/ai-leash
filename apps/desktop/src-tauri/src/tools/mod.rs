@@ -19,15 +19,15 @@ pub(crate) mod shell_tools;
 pub(crate) mod sub_agent_tools;
 pub(crate) mod terminal_tools;
 
+use crate::app_context::AppContext;
 use crate::backend::Backend;
 use crate::commands;
-use crate::state::AppState;
+use crate::legacy_app::LegacyApp;
 use crate::thread_context::BackendKind;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use similar::{ChangeTag, TextDiff};
 use std::sync::Arc;
-use tauri::{AppHandle, State};
 
 pub(crate) use permissions::{
     level_of, map_level, reject_pending, request_permission, request_permission_with_reason,
@@ -149,8 +149,7 @@ pub(crate) fn diff_text(old: &str, new: &str) -> String {
 /// approves it without a second prompt.
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_tool(
-    app: &AppHandle,
-    state: &State<'_, AppState>,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     call_id: Option<&str>,
@@ -158,7 +157,9 @@ pub async fn execute_tool(
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let root = commands::get_thread_cwd(state.inner(), thread_id)?;
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
+    let root = commands::get_thread_cwd(state, thread_id)?;
 
     // A turn being stopped with its thread mustn't start anything more.
     if crate::db::is_deleted(&state.db, thread_id) {
@@ -180,7 +181,7 @@ pub async fn execute_tool(
     }
 
     // A projectless thread runs in the home directory, which has no Actions.
-    if ACTION_TOOLS.contains(&name) && !commands::thread_has_project(state.inner(), thread_id) {
+    if ACTION_TOOLS.contains(&name) && !commands::thread_has_project(state, thread_id) {
         return Err(needs_project("Actions"));
     }
 
@@ -205,22 +206,18 @@ pub async fn execute_tool(
         "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,
         "load_skill" => memory_tools::load_skill(state, thread_id, &root, args),
         "read_guide" => guides::read_guide(args),
-        "open_file" => open_file::open_file(app, state.inner(), thread_id, &root, args),
-        "attach_to_project" => {
-            attach_project::attach_to_project(app, state.inner(), thread_id, args)
-        }
+        "open_file" => open_file::open_file(app, state, thread_id, &root, args),
+        "attach_to_project" => attach_project::attach_to_project(ctx, thread_id, args),
         "thread_info" => Ok(thread_info::thread_info(
             &state.db, thread_id, &root, caller,
         )),
-        "create_action" => {
-            action_tools::create_action(app, state, caller, thread_id, &root, args).await
-        }
+        "create_action" => action_tools::create_action(app, caller, thread_id, &root, args).await,
         "run_action" => action_tools::run_action(app, &root, args),
         "stop_action" => action_tools::stop_action(app, &root, args),
         "list_actions" => action_tools::list_actions(app, &root),
         "read_action" => action_tools::read_action(app, &root, args),
         main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
-            main_thread::execute(state.inner(), thread_id, main, args)
+            main_thread::execute(state, thread_id, main, args)
         }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
             board_tools::execute(app, thread_id, board, args).await

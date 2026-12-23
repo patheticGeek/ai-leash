@@ -47,6 +47,7 @@ use super::process::{
     FirstPromptContext, TurnEnd,
 };
 use crate::db;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
@@ -610,7 +611,7 @@ pub(super) async fn drive(
             if seeded {
                 cache_acp_config(&app, &thread_id, |s| s.seeded = true);
                 crate::thread::agent_switch::set_handoff(
-                    &app,
+                    app.ctx(),
                     &thread_id,
                     crate::thread::events::Handoff::Seeded,
                     conn.history_end,
@@ -631,7 +632,7 @@ pub(super) async fn drive(
                 caps.image,
             );
             crate::thread::agent_switch::name_new_model(
-                &app,
+                app.ctx(),
                 &thread_id,
                 &launch_command,
                 conn.history_end,
@@ -734,7 +735,7 @@ pub(super) async fn drive(
                         // previous agent's handoff note.
                         let text = if std::mem::take(&mut needs_handoff) {
                             crate::thread::agent_switch::with_handoff(
-                                &app,
+                                app.ctx(),
                                 &thread_id,
                                 conn.history_end,
                                 text,

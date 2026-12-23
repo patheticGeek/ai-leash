@@ -1,6 +1,9 @@
 use super::{BridgeRequest, BridgeResponse, McpBridgeInfo};
 use crate::acp::AcpBackend;
+use crate::app_context::AppContext;
 use crate::backend::Backend;
+use crate::legacy_app::LegacyApp;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use crate::tools;
@@ -32,7 +35,8 @@ pub fn bind() -> io::Result<(std::net::TcpListener, McpBridgeInfo)> {
 /// conversion any earlier (e.g. synchronously inside Tauri's `.setup()`
 /// hook, before this task is ever spawned/polled) panics with "there is no
 /// reactor running".
-pub async fn run(app: AppHandle, std_listener: std::net::TcpListener, token: String) {
+pub(crate) async fn run(ctx: AppContext, std_listener: std::net::TcpListener, token: String) {
+    let app = ctx.legacy_app();
     let listener = match tokio::net::TcpListener::from_std(std_listener) {
         Ok(l) => l,
         Err(e) => {
@@ -129,8 +133,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
     // Needs no ACP session either, and mustn't depend on one: it drops it.
     if name == "attach_to_project" {
         return match tools::attach_project::attach_to_project(
-            app,
-            &state,
+            app.ctx(),
             &req.thread_id,
             &req.arguments,
         ) {
@@ -166,8 +169,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         native: session.native,
     });
     match tools::execute_tool(
-        app,
-        &state,
+        app.ctx(),
         BackendKind::Acp,
         &req.thread_id,
         None,

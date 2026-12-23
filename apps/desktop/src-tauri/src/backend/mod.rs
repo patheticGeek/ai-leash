@@ -20,6 +20,7 @@ pub mod thread_commands;
 
 pub use native::NativeBackend;
 
+use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::state::AppState;
 use std::collections::HashMap;
@@ -28,7 +29,6 @@ use std::pin::Pin;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::sync::Mutex;
-use tauri::AppHandle;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -67,7 +67,7 @@ pub trait Backend: Send + Sync {
     /// Gets ready ahead of the first message (an ACP agent's subprocess
     /// connects), so a failure shows before there's typed text to strand.
     /// Nothing to do for a backend that keeps no connection.
-    fn warm(&self, _app: &AppHandle, _session_id: &str) {}
+    fn warm(&self, _ctx: &AppContext, _session_id: &str) {}
 
     /// Runs the user's `message` on `thread_id`, with the files the user
     /// attached to it (`crate::attachments`, stored on the message). Resolves
@@ -75,7 +75,7 @@ pub trait Backend: Send + Sync {
     /// (ACP) — either way its output streams on `thread://{thread_id}/...`.
     fn send<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
@@ -89,7 +89,7 @@ pub trait Backend: Send + Sync {
     /// already has it in history.
     fn continue_turn<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         thread_id: &'a str,
         prompt: String,
     ) -> BoxFuture<'a, Result<(), String>>;
@@ -98,7 +98,7 @@ pub trait Backend: Send + Sync {
     /// resolves to its final text. `cancel_flag` is the sub-agent's Stop.
     fn run_task<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         owner_thread_id: &'a str,
         sub_thread_id: &'a str,
         prompt: &'a str,
@@ -109,7 +109,7 @@ pub trait Backend: Send + Sync {
     /// `capabilities().retry` — an ACP agent keeps its own history.
     fn retry<'a>(
         &'a self,
-        _app: &'a AppHandle,
+        _ctx: &'a AppContext,
         _session_id: &'a str,
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Err("This agent can't retry a turn.".to_string()) })
@@ -119,7 +119,7 @@ pub trait Backend: Send + Sync {
     /// resolving to the summary. Only when `capabilities().compaction`.
     fn compact<'a>(
         &'a self,
-        _app: &'a AppHandle,
+        _ctx: &'a AppContext,
         _session_id: &'a str,
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async { Err("This agent can't compact a thread.".to_string()) })
@@ -131,7 +131,7 @@ pub trait Backend: Send + Sync {
     /// typed.
     fn deliver_background_result<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         thread_id: &'a str,
         result: BackgroundResult,
     ) -> BoxFuture<'a, ()>;

@@ -134,7 +134,7 @@ pub fn terminal_spawn(
 /// `terminal_resize`, once a tab actually mounts.
 pub(crate) fn spawn_command_pty(
     app: &AppHandle,
-    state: &State<AppState>,
+    state: &AppState,
     cwd: Option<String>,
     command: &str,
     on_data: PtyDataCallback,
@@ -164,7 +164,7 @@ pub(crate) enum PtyCommand {
 /// hang.
 pub(crate) fn spawn_agent_pty(
     app: &AppHandle,
-    state: &State<AppState>,
+    state: &AppState,
     cwd: &std::path::Path,
     command: &PtyCommand,
     env: &[(String, String)],
@@ -201,7 +201,7 @@ pub(crate) fn spawn_agent_pty(
 /// output instead of the `pty://{id}/data` event.
 fn spawn_pty(
     app: &AppHandle,
-    state: &State<AppState>,
+    state: &AppState,
     cmd: CommandBuilder,
     cols: u16,
     rows: u16,
@@ -417,19 +417,23 @@ pub fn terminal_resize(
 
 /// Kills a pty's process but keeps its handle, so whoever reads its output
 /// can still collect the exit status (`wait_for_exit_code`) once the reader
-/// ends. The caller removes the handle afterwards (`terminal_kill`).
+/// ends. The caller removes the handle afterwards (`kill`).
 pub fn kill_child(state: &AppState, id: &str) {
     if let Some(handle) = state.ptys.lock().unwrap().get_mut(id) {
         let _ = handle.child.kill();
     }
 }
 
-#[tauri::command]
-pub fn terminal_kill(state: State<AppState>, id: String) -> Result<(), String> {
-    let mut ptys = state.ptys.lock().unwrap();
-    if let Some(mut handle) = ptys.remove(&id) {
+/// Kills the process behind `id` and drops its handle.
+pub fn kill(state: &AppState, id: &str) {
+    if let Some(mut handle) = state.ptys.lock().unwrap().remove(id) {
         let _ = handle.child.kill();
     }
+}
+
+#[tauri::command]
+pub fn terminal_kill(state: State<AppState>, id: String) -> Result<(), String> {
+    kill(&state, &id);
     Ok(())
 }
 

@@ -12,13 +12,14 @@ use super::{request_permission, shell_tools, MAX_TOOL_OUTPUT};
 use crate::backend::{Backend, BackgroundResult};
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 /// The names of every terminal tool.
 pub(crate) const TERMINAL_TOOLS: &[&str] = &[
@@ -40,7 +41,7 @@ const EXIT_NOTICE_OUTPUT: usize = 4_000;
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn execute(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -60,7 +61,7 @@ pub(crate) async fn execute(
 
 async fn shell(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -76,8 +77,7 @@ async fn shell(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let approved = request_permission(
-        app,
-        state,
+        app.ctx(),
         caller,
         thread_id,
         super::PermissionKind::Shell,
@@ -105,7 +105,7 @@ async fn shell(
         return shell_tools::run_shell(command, root, Duration::from_secs(timeout)).await;
     }
     let term = bg_terminals::start(
-        app,
+        app.ctx(),
         bg_terminals::Spec {
             thread_id: thread_id.to_string(),
             command: PtyCommand::Shell(command.to_string()),
@@ -133,7 +133,7 @@ async fn shell(
 /// terminals end quietly; it reads them with `read_terminal`.
 fn watch_exit(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     backend: &Arc<dyn Backend>,
     term: &Arc<BgTerminal>,
 ) {
@@ -152,7 +152,7 @@ fn watch_exit(
             return;
         }
         backend
-            .deliver_background_result(&app, &term.thread_id, exit_notice(&term))
+            .deliver_background_result(app.ctx(), &term.thread_id, exit_notice(&term))
             .await;
     });
 }
@@ -219,11 +219,7 @@ fn header(term: &BgTerminal) -> String {
     }
 }
 
-fn read_terminal(
-    state: &State<'_, AppState>,
-    thread_id: &str,
-    args: &Value,
-) -> Result<String, String> {
+fn read_terminal(state: &AppState, thread_id: &str, args: &Value) -> Result<String, String> {
     let term = find(state, thread_id, args)?;
     let since = args.get("since").and_then(Value::as_u64);
     Ok(read_text(&term, since))
@@ -258,7 +254,7 @@ fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
 
 async fn write_terminal(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     caller: BackendKind,
     thread_id: &str,
     args: &Value,
@@ -269,8 +265,7 @@ async fn write_terminal(
         .and_then(Value::as_str)
         .ok_or("missing `input`")?;
     let approved = request_permission(
-        app,
-        state,
+        app.ctx(),
         caller,
         thread_id,
         super::PermissionKind::Shell,
@@ -292,14 +287,14 @@ async fn write_terminal(
 
 fn stop_terminal(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
     let term = find(state, thread_id, args)?;
     // The agent asked for this; it needn't be told the command ended.
     term.silence();
-    if bg_terminals::stop(app, &term) {
+    if bg_terminals::stop(app.ctx(), &term) {
         Ok(format!(
             "Stopped terminal `{}`. Its output stays readable with read_terminal.",
             term.id
@@ -309,8 +304,8 @@ fn stop_terminal(
     }
 }
 
-fn list_terminals(state: &State<'_, AppState>, thread_id: &str) -> String {
-    let app_state: &AppState = state.inner();
+fn list_terminals(state: &AppState, thread_id: &str) -> String {
+    let app_state: &AppState = state;
     let owner = app_state
         .sub_agent_parents
         .lock()

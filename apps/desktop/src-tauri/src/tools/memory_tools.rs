@@ -1,14 +1,15 @@
 use super::{diff_text, fix_literal_escapes, request_permission};
 use crate::context;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 pub(super) async fn update_memory(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -27,7 +28,7 @@ pub(super) async fn update_memory(
             ))
         }
     };
-    if !global && !crate::commands::thread_has_project(state.inner(), thread_id) {
+    if !global && !crate::commands::thread_has_project(state, thread_id) {
         return Err(super::needs_project("project memory"));
     }
     let new_content = args
@@ -41,8 +42,7 @@ pub(super) async fn update_memory(
 
     let detail = diff_text(&old_content, &new_content);
     let approved = request_permission(
-        app,
-        state,
+        app.ctx(),
         caller,
         thread_id,
         super::PermissionKind::Edit,
@@ -65,7 +65,7 @@ pub(super) async fn update_memory(
 }
 
 pub(super) fn load_skill(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     root: &Path,
     args: &Value,
@@ -83,7 +83,7 @@ pub(super) fn load_skill(
         .unwrap_or_default()
         .into_iter()
         .collect();
-    let project = crate::commands::thread_has_project(state.inner(), thread_id).then_some(root);
+    let project = crate::commands::thread_has_project(state, thread_id).then_some(root);
     match context::load_skill_body(project, &touched, name) {
         Some(body) => Ok(body),
         None => {

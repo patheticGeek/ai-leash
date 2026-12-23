@@ -3,17 +3,18 @@ use super::{
     DEFAULT_READ_LIMIT,
 };
 use crate::commands::{self, IGNORED_NAMES};
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use ignore::WalkBuilder;
 use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 const MAX_GREP_RESULTS: usize = 200;
 
-fn record_touched_dir(state: &State<'_, AppState>, thread_id: &str, dir: &Path) {
+fn record_touched_dir(state: &AppState, thread_id: &str, dir: &Path) {
     state
         .touched_dirs
         .lock()
@@ -24,7 +25,7 @@ fn record_touched_dir(state: &State<'_, AppState>, thread_id: &str, dir: &Path) 
 }
 
 pub(super) fn read_file(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     root: &Path,
     args: &Value,
@@ -56,7 +57,7 @@ pub(super) fn read_file(
 }
 
 pub(super) fn list_dir(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     root: &Path,
     args: &Value,
@@ -83,7 +84,7 @@ pub(super) fn list_dir(
 }
 
 pub(super) fn grep(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     root: &Path,
     args: &Value,
@@ -132,7 +133,7 @@ pub(super) fn grep(
 
 pub(super) async fn edit_file(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -173,8 +174,7 @@ pub(super) async fn edit_file(
     let new_content = old_content.replacen(&old_string, &new_string, 1);
     let detail = diff_text(&old_content, &new_content);
     let approved = request_permission(
-        app,
-        state,
+        app.ctx(),
         caller,
         thread_id,
         super::PermissionKind::Edit,
@@ -192,7 +192,7 @@ pub(super) async fn edit_file(
 
 pub(super) async fn write_file(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -215,8 +215,7 @@ pub(super) async fn write_file(
 
     let detail = diff_text(&old_content, &new_content);
     let approved = request_permission(
-        app,
-        state,
+        app.ctx(),
         caller,
         thread_id,
         super::PermissionKind::Edit,

@@ -12,7 +12,10 @@ use crate::event_sink::EventSink;
 use crate::paths::AppPaths;
 use crate::state::AppState;
 use serde::Serialize;
+use std::future::Future;
 use std::sync::Arc;
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
 
 /// Cheap to clone (every clone shares the same state and sink), so a
 /// spawned task or thread takes its own.
@@ -21,11 +24,23 @@ pub struct AppContext {
     pub state: AppState,
     pub paths: AppPaths,
     sink: Arc<dyn EventSink>,
+    runtime: Handle,
 }
 
 impl AppContext {
-    pub fn new(state: AppState, paths: AppPaths, sink: Arc<dyn EventSink>) -> Self {
-        AppContext { state, paths, sink }
+    /// `runtime` is where `spawn` and `spawn_blocking` run their work.
+    pub fn new(
+        state: AppState,
+        paths: AppPaths,
+        sink: Arc<dyn EventSink>,
+        runtime: Handle,
+    ) -> Self {
+        AppContext {
+            state,
+            paths,
+            sink,
+            runtime,
+        }
     }
 
     pub fn db(&self) -> &Db {
@@ -38,6 +53,27 @@ impl AppContext {
         let payload = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
         self.sink.emit_json(event, payload)
     }
+
+    /// Runs `task` in the background. Unlike `tokio::spawn` it works from
+    /// any thread, so also from sync code that isn't on the runtime (a sync
+    /// command, a pty's reader thread), where that panics.
+    pub fn spawn<F>(&self, task: F) -> JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.runtime.spawn(task)
+    }
+
+    /// `spawn` for work that blocks (files, git, the `Db` lock). Async code
+    /// that waits for the result can use `state::blocking`.
+    pub fn spawn_blocking<F, T>(&self, work: F) -> JoinHandle<T>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        self.runtime.spawn_blocking(work)
+    }
 }
 
 #[cfg(test)]
@@ -45,6 +81,12 @@ pub(crate) mod tests {
     use super::*;
     use crate::event_sink::RecordingSink;
     use serde_json::json;
+    use std::sync::LazyLock;
+
+    /// Runs what a test's context spawns, for tests with no runtime of
+    /// their own.
+    static RUNTIME: LazyLock<tokio::runtime::Runtime> =
+        LazyLock::new(|| tokio::runtime::Runtime::new().unwrap());
 
     /// An `AppContext` on an empty database and config folder of its own,
     /// with the events it emits recorded in `events`.
@@ -62,6 +104,7 @@ pub(crate) mod tests {
             crate::thread::tests::test_state(),
             AppPaths::at(config_dir.path()),
             events.clone(),
+            Handle::try_current().unwrap_or_else(|_| RUNTIME.handle().clone()),
         );
         TestContext {
             ctx,
@@ -85,6 +128,19 @@ pub(crate) mod tests {
             ]
         );
         assert!(t.events.take().is_empty());
+    }
+
+    #[test]
+    fn spawns_from_code_that_is_not_on_the_runtime() {
+        let t = test_context();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let blocking_tx = tx.clone();
+        t.ctx.spawn(async move { tx.send("task").unwrap() });
+        t.ctx
+            .spawn_blocking(move || blocking_tx.send("blocking").unwrap());
+        let mut ran = [rx.recv().unwrap(), rx.recv().unwrap()];
+        ran.sort_unstable();
+        assert_eq!(ran, ["blocking", "task"]);
     }
 
     #[test]

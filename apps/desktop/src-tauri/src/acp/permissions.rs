@@ -5,14 +5,14 @@
 
 use super::extension::NAMESPACE;
 use super::mapping::{summarize_tool_call_content, summarize_v2};
-use crate::state::AppState;
+use crate::shell::AppHandleExt;
 use crate::tools::{self, PermissionAnswer, PermissionKind};
 use agent_client_protocol::v1::schema::{
     PermissionOptionId, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
     SelectedPermissionOutcome, ToolCallContent, ToolKind,
 };
 use agent_client_protocol::v2::schema as v2;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// What the prompt shows, whichever protocol asked.
 #[derive(Debug, PartialEq)]
@@ -71,9 +71,13 @@ impl Ask {
 
 /// Shows `ask` and waits for the user's answer.
 async fn prompt(app: &AppHandle, thread_id: &str, ask: Ask) -> PermissionAnswer {
-    let state = app.state::<AppState>();
     tools::request_permission_with_reason(
-        app, &state, thread_id, ask.kind, ask.title, ask.detail, ask.reason,
+        app.ctx(),
+        thread_id,
+        ask.kind,
+        ask.title,
+        ask.detail,
+        ask.reason,
     )
     .await
 }

@@ -11,9 +11,11 @@
 //! after checking nothing would be lost with it.
 
 use super::{emit_board_changed, emit_board_changed_for};
+use crate::app_context::AppContext;
 use crate::backend::registry::{self, BackendConfig};
 use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
+use crate::shell::AppHandleExt;
 use crate::state::{AppState, ThreadRoot};
 use crate::thread::history::emit_thread_changed;
 use crate::tools::{set_level, PermissionLevel};
@@ -300,8 +302,8 @@ pub(crate) fn start(
         options.by_project_thread,
     );
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
-    emit_thread_changed(app, &thread_id, "created");
-    emit_board_changed(app, &project_root, Some(task_id), "started");
+    emit_thread_changed(app.ctx(), &thread_id, "created");
+    emit_board_changed(app.ctx(), &project_root, Some(task_id), "started");
 
     let epic = task
         .epic_id
@@ -318,7 +320,7 @@ pub(crate) fn start(
     tauri::async_runtime::spawn(async move {
         let _ = app.emit(&format!("thread://{id}/user_message"), &prompt);
         // A failure shows on the thread's own error event.
-        let _ = backend.send(&app, &id, prompt, Vec::new()).await;
+        let _ = backend.send(app.ctx(), &id, prompt, Vec::new()).await;
     });
     Ok(thread_id)
 }
@@ -342,13 +344,13 @@ pub enum FinishOutcome {
 /// come back for the caller to confirm (`force`). Its thread is stopped,
 /// marked done, and moved to the primary checkout so it can still be read.
 pub(crate) async fn finish(
-    app: &AppHandle,
+    ctx: &AppContext,
     task_id: &str,
     before_task_id: Option<&str>,
     force: bool,
     expected_thread: Option<&str>,
 ) -> Result<FinishOutcome, String> {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     let project_root = db::project_root_for_id(&state.db, &task.project_id)
         .ok_or("this task's project is gone")?;
@@ -369,12 +371,12 @@ pub(crate) async fn finish(
         }
     }
     if let Some(id) = &thread {
-        crate::thread::cancel_and_await_idle(&state, id).await;
+        crate::thread::cancel_and_await_idle(state, id).await;
         // Its ACP subprocess, if any, runs inside the worktree.
-        crate::backend::disconnect(&state, id);
+        crate::backend::disconnect(state, id);
     }
     if let Some(worktree) = &worktree {
-        git::remove_worktree(&state, &PathBuf::from(&project_root), worktree, true)?;
+        git::remove_worktree(state, &PathBuf::from(&project_root), worktree, true)?;
     }
     if let Some(id) = &thread {
         if worktree.is_some() {
@@ -384,9 +386,9 @@ pub(crate) async fn finish(
     }
     let task = db::finish_task_records(&state.db, task_id, before_task_id, expected_thread)?;
     if let Some(id) = &thread {
-        emit_thread_changed(app, id, "done");
+        emit_thread_changed(ctx, id, "done");
     }
-    emit_board_changed_for(app, &state, &task.project_id, Some(task_id), "finished");
+    emit_board_changed_for(ctx, &task.project_id, Some(task_id), "finished");
     Ok(FinishOutcome::Done {
         task: Box::new(task),
     })
@@ -409,7 +411,7 @@ pub async fn finish_task(
     before_task_id: Option<String>,
     force: bool,
 ) -> Result<FinishOutcome, String> {
-    finish(&app, &task_id, before_task_id.as_deref(), force, None).await
+    finish(app.ctx(), &task_id, before_task_id.as_deref(), force, None).await
 }
 
 #[cfg(test)]

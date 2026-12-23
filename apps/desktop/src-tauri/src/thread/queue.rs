@@ -32,9 +32,12 @@
 //! A turn that fails once running already saved the message, so it isn't
 //! put back; the error goes to the thread as any turn's would.
 
+use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::backend::{self, registry};
 use crate::db::{self, NewQueuedMessage, QueuedMessage};
+use crate::legacy_app::LegacyApp;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -133,15 +136,17 @@ fn take_at_turn_end(state: &AppState, thread_id: &str) -> Option<(QueuedMessage,
 }
 
 /// Sends `thread_id`'s next queued message if it's idle. True if one went.
-pub(crate) fn drain(app: &AppHandle, thread_id: &str) -> bool {
-    let next = take_next(&app.state::<AppState>(), thread_id);
+pub(crate) fn drain(ctx: &AppContext, thread_id: &str) -> bool {
+    let app = ctx.legacy_app();
+    let next = take_next(&ctx.state, thread_id);
     dispatch(app, thread_id, next)
 }
 
 /// A turn on `thread_id` just ended. True if a queued message went, which
 /// starts the next turn.
-pub(crate) fn on_turn_end(app: &AppHandle, thread_id: &str) -> bool {
-    let next = take_at_turn_end(&app.state::<AppState>(), thread_id);
+pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
+    let app = ctx.legacy_app();
+    let next = take_at_turn_end(&ctx.state, thread_id);
     dispatch(app, thread_id, next)
 }
 
@@ -175,7 +180,7 @@ async fn send(app: &AppHandle, message: QueuedMessage, token: u64) {
             json!({ "content": message.text, "attachments": attachments }),
         );
         backend
-            .send(app, &thread_id, message.text.clone(), attachments)
+            .send(app.ctx(), &thread_id, message.text.clone(), attachments)
             .await
     }
     .await;
@@ -225,7 +230,7 @@ pub fn queue_message(
     // here. Only for a queue that was empty: older ones (kept from before a
     // restart) wait for a turn end or Send now.
     if was_empty {
-        drain(&app, &thread_id);
+        drain(app.ctx(), &thread_id);
     }
     Ok(())
 }
@@ -269,7 +274,7 @@ pub fn send_queued_message_now(app: AppHandle, state: State<AppState>, id: i64) 
     if send_now_stops_turn(&state, &thread_id) {
         backend::cancel(&state, &thread_id);
     } else {
-        drain(&app, &thread_id);
+        drain(app.ctx(), &thread_id);
     }
 }
 

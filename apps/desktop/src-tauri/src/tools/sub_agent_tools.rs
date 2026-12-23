@@ -3,13 +3,14 @@ use crate::acp::AcpBackend;
 use crate::backend::{Backend, BackgroundResult, NativeBackend};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
+use crate::shell::AppHandleExt;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use crate::tools::{level_of, map_level, set_level, PermissionLevel};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 pub(crate) fn spawn_sub_agent_def() -> Value {
@@ -230,7 +231,7 @@ fn with_parent_agent(
 /// goes back through it (`Backend::deliver_background_result`).
 pub(super) fn spawn_sub_agent(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     call_id: Option<&str>,
     parent: &Arc<dyn Backend>,
@@ -382,7 +383,7 @@ pub(super) fn spawn_sub_agent(
         // Registered before anything else can look this id up (its first
         // message write, its first tool call's root resolution) and moved
         // into the task below so it's dropped when the sub-agent ends.
-        let link = crate::commands::SubAgentLink::new(app, thread_id, &sub_thread_id);
+        let link = crate::commands::SubAgentLink::new(state, thread_id, &sub_thread_id);
         db::record_sub_agent_started(
             &state.db,
             &sub_thread_id,
@@ -624,7 +625,7 @@ fn run_in_background(
             .insert(sub_thread_id.clone(), cancel_flag.clone());
         let outcome = runtime
             .backend
-            .run_task(&app, &thread_id, &sub_thread_id, &prompt, &cancel_flag)
+            .run_task(app.ctx(), &thread_id, &sub_thread_id, &prompt, &cancel_flag)
             .await;
         state.cancellations.lock().unwrap().remove(&sub_thread_id);
         let (status, result) = match outcome {
@@ -654,7 +655,7 @@ fn run_in_background(
         runtime
             .parent
             .deliver_background_result(
-                &app,
+                app.ctx(),
                 &thread_id,
                 BackgroundResult {
                     tool: "sub_agent_result",
@@ -695,7 +696,7 @@ fn sub_agent_arg(state: &AppState, thread_id: &str, args: &Value) -> Result<Stri
 /// reply comes back like its first result did.
 pub(super) fn message_sub_agent(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
@@ -721,7 +722,7 @@ pub(super) fn message_sub_agent(
         .and_then(|c| c.title)
         .unwrap_or_else(|| "Sub-agent".into());
 
-    let link = crate::commands::SubAgentLink::new(app, thread_id, given);
+    let link = crate::commands::SubAgentLink::new(state, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
     emit_agent_lifecycle(app, given, thread_id, "running");
     run_in_background(
@@ -756,7 +757,7 @@ fn emit_agent_lifecycle(app: &AppHandle, thread_id: &str, owner_id: &str, lifecy
 }
 
 pub(super) async fn list_agent_options(
-    state: &State<'_, AppState>,
+    state: &AppState,
     native: &NativeBackend,
 ) -> Result<String, String> {
     let mut output = String::from(
@@ -841,10 +842,7 @@ fn option_names(options: &Value) -> Option<Vec<&str>> {
     )
 }
 
-pub(super) fn list_sub_agents(
-    state: &State<'_, AppState>,
-    thread_id: &str,
-) -> Result<String, String> {
+pub(super) fn list_sub_agents(state: &AppState, thread_id: &str) -> Result<String, String> {
     let items = db::list_sub_agents_for_parent(&state.db, thread_id, 50);
     if items.is_empty() {
         return Ok("No sub-agents have been spawned by this thread.".to_string());
@@ -863,7 +861,7 @@ pub(super) fn list_sub_agents(
 }
 
 pub(super) fn read_sub_agent(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
