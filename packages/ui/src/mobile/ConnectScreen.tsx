@@ -64,9 +64,9 @@ export function ConnectScreen({
   return (
     <Center role="main" padding={6} xstyle={styles.screen}>
       <VStack gap={6} maxWidth={400} xstyle={styles.form}>
-        <VStack gap={3}>
+        <VStack gap={3} align="center">
           <Logo size="lg" />
-          <Text color="secondary">
+          <Text color="secondary" justify="center">
             Connect to AI Leash on your computer, over the same network or
             Tailscale.
           </Text>
