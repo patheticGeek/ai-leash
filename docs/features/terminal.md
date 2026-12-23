@@ -159,8 +159,8 @@ It goes away once nothing is running; there's no list of finished ones.
 
 Selecting a row opens the command's output in a terminal tab of its own in the
 side panel. Its first line is the command that was run, after a dimmed `$`,
-as a shell echoes it at its prompt (written by the tab, `RunTerminal`'s
-`command`, not into the output, so `read_terminal` still returns the output
+as a shell echoes it at its prompt (written by the tab, in
+`attachRunOutput`, not into the output, so `read_terminal` still returns the output
 alone). It follows the output live and keeps it after the command
 ends; while the command runs you can type into it, as in an Action's
 terminal. The tab's icon is blue while the command runs, green after a
@@ -169,7 +169,9 @@ clean exit, red after a failure and grey once stopped.
 When the command ends on its own, or you stop it, the agent is told in a
 new turn, as when a sub-agent finishes: the transcript gets a
 `terminal_exited` entry with the command's status and the last part of its
-output, and the agent reacts to it. The entry shows on the right like a
+output, and the agent reacts to it. If you stopped it, the agent is told that
+it was you and not a crash, so it doesn't investigate or start it again
+unless you ask. The entry shows on the right like a
 sub-agent's result, **Terminal finished** (or **failed**, **stopped**) and
 the command's title, never folded into a turn's work; open it for the
 status and output. The turn it starts folds apart from the one before. It doesn't need to poll. If the agent
@@ -305,7 +307,10 @@ another one.
   background terminal's end and hands `exit_notice` (its status line and
   the last 4,000 characters of its plain output) to the thread's backend as a
   `BackgroundResult` (`Backend::deliver_background_result`, which sub-agent
-  results use too). The native backend waits for any turn in flight
+  results use too). A stop from the UI (`stop_by_user`) sets the terminal's
+  `user_stopped`: its status reads `stopped by the user`, without the kill's
+  exit code, and the notice (and ACP's `terminal/output`) says it didn't
+  crash. The native backend waits for any turn in flight
   (`thread::await_idle`), opens a turn with a `turn_start` row and the
   `terminal_exited` tool entry (`thread::open_background_turn`) and runs it,
   nobody having typed it; the ACP backend queues it on the connection

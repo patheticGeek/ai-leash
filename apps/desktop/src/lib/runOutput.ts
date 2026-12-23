@@ -23,10 +23,14 @@ function base64ToBytes(b64: string): Uint8Array {
 // So nothing is lost between the snapshot and the subscription, and nothing
 // is written twice. A chunk that starts past the cursor means output was
 // missed (the backend trimmed it before it was sent), so it re-snapshots.
+// The command the run was started with goes first, echoed as at a shell
+// prompt (`$ npm test`), so every run's terminal says what produced its
+// output. It's written here, not into the run's buffer, so what an agent
+// reads back stays the output alone.
 // Returns a detach function.
 export function attachRunOutput(
   runId: string,
-  write: (bytes: Uint8Array) => void,
+  write: (data: Uint8Array | string) => void,
 ): () => void {
   let cursor: number | null = null;
   let buffered: RunOutputChunk[] = [];
@@ -56,6 +60,8 @@ export function attachRunOutput(
       // just fills in from wherever the cursor stopped.
       if (cursor === null) {
         cursor = snap.offset;
+        // A dimmed `$`, then the command in the normal text colour.
+        if (snap.command) write(`\x1b[2m$\x1b[22m ${snap.command}\r\n`);
       } else if (snap.offset > cursor) {
         cursor = snap.offset;
       }
