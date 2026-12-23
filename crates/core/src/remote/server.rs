@@ -4,14 +4,15 @@
 //! resolve the same request and hear the same `…://resolved`.
 
 use super::hub::Event;
-use super::pairing::Refusal;
+use super::pairing::{self, Admission, Refusal};
 use super::{emit_changed, Connected};
 use crate::acp::elicitation::respond_elicitation;
 use crate::app_context::AppContext;
 use crate::state::blocking;
 use crate::tools::permissions::respond_permission;
-use ai_leash_protocol::remote::{ClientMessage, HostMessage, RefusedReason, RemoteHost, PROTOCOL};
+use ai_leash_protocol::remote::{ClientMessage, Device, HostMessage, RemoteHost, PROTOCOL};
 use futures_util::{SinkExt, StreamExt};
+use std::net::IpAddr;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::error::RecvError;
@@ -31,6 +32,8 @@ const PONG_WITHIN: Duration = Duration::from_secs(20);
 /// To open the WebSocket, and then to say `hello`: anyone on the network can
 /// connect, so nobody may just sit there.
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
+/// How long a phone waits for the user to allow or deny it.
+const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
 /// Far more than an answer's text; a stranger can't make us hold more.
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
@@ -49,8 +52,8 @@ pub async fn run(ctx: AppContext, listener: std::net::TcpListener) {
     loop {
         tokio::select! {
             accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => {
-                    connections.spawn(connection(ctx.clone(), stream));
+                Ok((stream, from)) => {
+                    connections.spawn(connection(ctx.clone(), stream, from.ip()));
                 }
                 // Out of file descriptors, say: don't spin on it.
                 Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
@@ -71,14 +74,14 @@ fn check_request(request: &Request, response: Response) -> Result<Response, Erro
         return refuse(StatusCode::NOT_FOUND);
     }
     // Only browsers send one. A web page has no business here, and could
-    // otherwise use up the pairing code's tries.
+    // otherwise ask to pair.
     if request.headers().contains_key(header::ORIGIN) {
         return refuse(StatusCode::FORBIDDEN);
     }
     Ok(response)
 }
 
-async fn connection(ctx: AppContext, stream: TcpStream) {
+async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
@@ -99,23 +102,26 @@ async fn connection(ctx: AppContext, stream: TcpStream) {
         version: ctx.state.remote.version(),
     };
     let name = host.name.clone();
+    let device = hello.device.clone();
     let state = ctx.state.clone();
-    let admitted = blocking(move || Ok(state.remote.pairing.admit(&state.db, &hello, &name))).await;
-    // The code may be used up, a phone may be new.
-    emit_changed(&ctx);
-    let admitted = match admitted {
-        Ok(Ok(admitted)) => admitted,
+    let admitted = blocking(move || Ok(pairing::admit(&state.db, &hello, &name))).await;
+    let token = match admitted {
+        Ok(Ok(Admission::Known)) => None,
+        Ok(Ok(Admission::Asks)) => match ask(&ctx, &mut socket, &device, from, &host).await {
+            Some(token) => Some(token),
+            None => return,
+        },
         Ok(Err(refusal)) => return refuse(&mut socket, refusal).await,
         Err(_) => return,
     };
 
     // Before the snapshot, so nothing falls in between.
     let mut events = ctx.state.remote.hub.subscribe();
-    let _connected = Connected::new(&ctx, &admitted.phone_id);
+    let _connected = Connected::new(&ctx, &device.id);
     let welcome = HostMessage::Welcome {
         protocol: PROTOCOL,
         host,
-        token: admitted.token,
+        token,
     };
     if send(&mut socket, &welcome).await.is_err() || send_snapshot(&ctx, &mut socket).await.is_err()
     {
@@ -127,11 +133,7 @@ async fn connection(ctx: AppContext, stream: TcpStream) {
     loop {
         let sent = tokio::select! {
             frame = socket.next() => match frame {
-                Some(Ok(Message::Close(_))) => {
-                    // tungstenite has its reply ready, but doesn't send it.
-                    let _ = timeout(PONG_WITHIN, socket.flush()).await;
-                    return;
-                }
+                Some(Ok(Message::Close(_))) => return say_goodbye(&mut socket).await,
                 Some(Err(_)) | None => return,
                 Some(Ok(Message::Text(text))) => {
                     heard = Instant::now();
@@ -147,13 +149,9 @@ async fn connection(ctx: AppContext, stream: TcpStream) {
             },
             event = events.recv() => match event {
                 Ok(Event::Message(message)) => send(&mut socket, &message).await,
-                Ok(Event::Revoked(id)) if id == admitted.phone_id => {
+                Ok(Event::Revoked(id)) if id == device.id => {
                     let name = super::device_name(&ctx.state);
-                    let refusal = Refusal {
-                        reason: RefusedReason::NotPaired,
-                        message: format!("{name} removed this phone. Pair again to connect."),
-                    };
-                    return refuse(&mut socket, refusal).await;
+                    return refuse(&mut socket, Refusal::removed(&name)).await;
                 }
                 Ok(Event::Revoked(_)) => Ok(()),
                 // It fell behind: everything as it is now, instead.
@@ -171,6 +169,87 @@ async fn connection(ctx: AppContext, stream: TcpStream) {
             return;
         }
     }
+}
+
+/// Has the user allow or deny a new phone, and pairs an allowed one: its
+/// token. None: it left, or was told no.
+async fn ask(
+    ctx: &AppContext,
+    socket: &mut Socket,
+    device: &Device,
+    from: IpAddr,
+    host: &RemoteHost,
+) -> Option<String> {
+    let asked = ctx
+        .state
+        .remote
+        .pairing
+        .ask(device, from, std::time::Instant::now());
+    let Some((request, answer)) = asked else {
+        refuse(socket, Refusal::too_many(&host.name)).await;
+        return None;
+    };
+    // However this ends, the request goes with it.
+    let _asking = Asking {
+        ctx: ctx.clone(),
+        request_id: request.id,
+    };
+    emit_changed(ctx);
+    crate::notifications::on_pair_request(ctx, &request.name);
+    let pending = HostMessage::PairPending { host: host.clone() };
+    send(socket, &pending).await.ok()?;
+
+    // No pings meanwhile: the phone sends its own, and this ends soon.
+    let answered = tokio::select! {
+        answered = timeout(ANSWER_WITHIN, answer) => answered,
+        () = left(socket) => return None,
+    };
+    let refusal = match answered {
+        Ok(Ok(true)) => {
+            let device = device.clone();
+            let state = ctx.state.clone();
+            match blocking(move || pairing::pair(&state.db, &device)).await {
+                Ok(token) => return Some(token),
+                Err(e) => Refusal::not_saved(&host.name, &e),
+            }
+        }
+        Ok(Ok(false)) => Refusal::declined(&host.name),
+        // The phone asked again on another connection.
+        Ok(Err(_)) => return None,
+        Err(_) => Refusal::expired(&host.name),
+    };
+    refuse(socket, refusal).await;
+    None
+}
+
+/// A request before the user, taken back when this is dropped.
+struct Asking {
+    ctx: AppContext,
+    request_id: String,
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        let pairing = &self.ctx.state.remote.pairing;
+        pairing.withdraw(&self.request_id);
+        emit_changed(&self.ctx);
+    }
+}
+
+/// Until the phone closes the connection or it's lost.
+async fn left(socket: &mut Socket) {
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Close(_))) => return say_goodbye(socket).await,
+            Some(Err(_)) | None => return,
+            Some(Ok(_)) => {}
+        }
+    }
+}
+
+/// tungstenite has its reply to a close ready, but doesn't send it.
+async fn say_goodbye(socket: &mut Socket) {
+    let _ = timeout(PONG_WITHIN, socket.flush()).await;
 }
 
 /// Answers a waiting request as the window would. One that's no longer

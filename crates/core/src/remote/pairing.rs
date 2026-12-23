@@ -1,49 +1,62 @@
-//! Who may connect: a phone brings the code this computer shows (Settings >
-//! Connectivity > Pair a phone), once, and gets a token of its own that it
-//! says from then on.
+//! Who may connect: a phone asks, the user allows or denies it (Settings >
+//! Connectivity > Requests), and an allowed one gets a token of its own that
+//! it says from then on.
 //!
-//! The code follows Android's own wireless debugging: six digits, good for
-//! one phone and only while it's on screen. It's gone after
-//! `TRIES` wrong ones, so it can't be guessed by trying them all.
+//! A phone only asks when its user just told it to connect (`Hello::pair`).
+//! One that comes back by itself with a token that no longer works is turned
+//! away without bothering anyone.
 
 use crate::db::{self, Db};
-use ai_leash_protocol::remote::{Hello, RefusedReason, PROTOCOL};
+use ai_leash_protocol::remote::{Device, Hello, RefusedReason, PROTOCOL};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
-/// RFC 8628's example for a short code typed by hand (section 5.1).
-const TRIES: u32 = 5;
-/// A phone names itself; its name shows in Settings.
+/// How often one address may ask, so nobody on the network can bury the user
+/// in toasts: fail2ban's defaults (`maxretry`, `findtime`).
+const ASKS: usize = 5;
+const ASKS_WITHIN: Duration = Duration::from_secs(10 * 60);
+/// A phone names itself; its name shows in Settings and in a toast.
 const NAME_CHARS: usize = 60;
+/// Its id is a UUID.
+const ID_BYTES: usize = 64;
 
 #[derive(Default)]
 pub struct Pairing(Mutex<State>);
 
 #[derive(Default)]
 struct State {
-    code: Option<Code>,
-    /// The last code went because of too many wrong tries.
-    is_blocked: bool,
+    /// Oldest first.
+    waiting: Vec<Waiting>,
+    /// When each address asked lately.
+    asked: HashMap<IpAddr, Vec<Instant>>,
 }
 
-struct Code {
-    digits: String,
-    tries_left: u32,
+struct Waiting {
+    request: PairRequest,
+    device_id: String,
+    from: IpAddr,
+    answer: oneshot::Sender<bool>,
 }
 
-/// What Settings shows of it.
+/// As Settings and the toast show it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PairRequest {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+}
+
 #[derive(Debug, PartialEq)]
-pub struct PairingStatus {
-    pub code: Option<String>,
-    pub is_blocked: bool,
-}
-
-/// A phone that may stay.
-#[derive(Debug, PartialEq)]
-pub struct Admitted {
-    pub phone_id: String,
-    /// Newly paired: its token, to be told once.
-    pub token: Option<String>,
+pub enum Admission {
+    /// Its token is good.
+    Known,
+    /// The user has to say.
+    Asks,
 }
 
 #[derive(Debug, PartialEq)]
@@ -52,107 +65,162 @@ pub struct Refusal {
     pub message: String,
 }
 
-impl Pairing {
-    /// Makes a new code; an older one stops working.
-    pub fn start(&self) -> Result<(), String> {
-        let digits = new_code()?;
-        *self.0.lock().unwrap() = State {
-            code: Some(Code {
-                digits,
-                tries_left: TRIES,
-            }),
-            is_blocked: false,
+impl Refusal {
+    fn new(reason: RefusedReason, message: String) -> Self {
+        Self { reason, message }
+    }
+
+    pub fn declined(host: &str) -> Self {
+        Self::new(RefusedReason::Declined, format!("{host} declined"))
+    }
+
+    pub fn expired(host: &str) -> Self {
+        Self::new(
+            RefusedReason::Expired,
+            format!("Nobody answered on {host} in time. Try again."),
+        )
+    }
+
+    pub fn too_many(host: &str) -> Self {
+        Self::new(
+            RefusedReason::TooMany,
+            format!("{host} was asked too often. Try again in a few minutes."),
+        )
+    }
+
+    pub fn removed(host: &str) -> Self {
+        Self::new(
+            RefusedReason::NotPaired,
+            format!("{host} removed this phone. Connect to ask again."),
+        )
+    }
+
+    pub fn not_saved(host: &str, error: &str) -> Self {
+        Self::new(
+            RefusedReason::NotPaired,
+            format!("{host} couldn't save the pairing: {error}"),
+        )
+    }
+}
+
+/// Whether the phone that said `hello` may stay, or has to ask. `host` is
+/// this computer's name, for what a refused one shows.
+pub fn admit(db: &Db, hello: &Hello, host: &str) -> Result<Admission, Refusal> {
+    if hello.protocol != PROTOCOL {
+        let older = if hello.protocol < PROTOCOL {
+            "this app"
+        } else {
+            "AI Leash on the computer"
         };
-        Ok(())
+        return Err(Refusal::new(
+            RefusedReason::Protocol,
+            format!(
+                "This app and {host} are on versions that don't work together. Update {older}."
+            ),
+        ));
     }
-
-    pub fn cancel(&self) {
-        *self.0.lock().unwrap() = State::default();
-    }
-
-    pub fn status(&self) -> PairingStatus {
-        let state = self.0.lock().unwrap();
-        PairingStatus {
-            code: state.code.as_ref().map(|c| c.digits.clone()),
-            is_blocked: state.is_blocked,
+    let id = &hello.device.id;
+    if let Some(token) = &hello.token {
+        if db::phone_for_token(db, id, &hash(token)).is_some() {
+            db::touch_phone(db, id, &name(&hello.device));
+            return Ok(Admission::Known);
         }
     }
+    if !hello.pair || id.is_empty() || id.len() > ID_BYTES {
+        return Err(Refusal::new(
+            RefusedReason::NotPaired,
+            format!("This phone isn't paired with {host}. Connect to ask."),
+        ));
+    }
+    Ok(Admission::Asks)
+}
 
-    /// Whether `typed` is the code, which is used up if so.
-    fn take(&self, typed: &str) -> bool {
+/// The user allowed `device`: the token it's told once.
+pub fn pair(db: &Db, device: &Device) -> Result<String, String> {
+    let token = new_token()?;
+    db::save_phone(db, &device.id, &name(device), &hash(&token))?;
+    Ok(token)
+}
+
+impl Pairing {
+    /// Puts `device`'s request before the user: its id, and the answer to
+    /// wait for. None when `from` asked too often. A phone that asks again
+    /// takes its earlier request back.
+    pub fn ask(
+        &self,
+        device: &Device,
+        from: IpAddr,
+        now: Instant,
+    ) -> Option<(PairRequest, oneshot::Receiver<bool>)> {
         let mut state = self.0.lock().unwrap();
-        let Some(code) = &mut state.code else {
+        state.asked.retain(|_, times| {
+            times.retain(|at| now.duration_since(*at) < ASKS_WITHIN);
+            !times.is_empty()
+        });
+        let times = state.asked.entry(from).or_default();
+        if times.len() >= ASKS {
+            return None;
+        }
+        times.push(now);
+
+        let (answer, answered) = oneshot::channel();
+        let request = PairRequest {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name(device),
+            address: from.to_string(),
+        };
+        state.waiting.retain(|w| w.device_id != device.id);
+        state.waiting.push(Waiting {
+            request: request.clone(),
+            device_id: device.id.clone(),
+            from,
+            answer,
+        });
+        Some((request, answered))
+    }
+
+    pub fn requests(&self) -> Vec<PairRequest> {
+        let state = self.0.lock().unwrap();
+        state.waiting.iter().map(|w| w.request.clone()).collect()
+    }
+
+    /// The user's answer. False if the request is gone.
+    pub fn answer(&self, request_id: &str, is_allowed: bool) -> bool {
+        let mut state = self.0.lock().unwrap();
+        let Some(at) = state
+            .waiting
+            .iter()
+            .position(|w| w.request.id == request_id)
+        else {
             return false;
         };
-        // Typed with a space or a dash in the middle, perhaps.
-        let typed: String = typed.chars().filter(char::is_ascii_digit).collect();
-        if typed == code.digits {
-            *state = State::default();
-            return true;
+        let waiting = state.waiting.remove(at);
+        if is_allowed {
+            // Someone the user knows.
+            state.asked.remove(&waiting.from);
         }
-        code.tries_left -= 1;
-        if code.tries_left == 0 {
-            *state = State {
-                code: None,
-                is_blocked: true,
-            };
-        }
-        false
+        waiting.answer.send(is_allowed).is_ok()
     }
 
-    /// Whether the phone that said `hello` may stay. `host` is this
-    /// computer's name, for what a refused one shows.
-    pub fn admit(&self, db: &Db, hello: &Hello, host: &str) -> Result<Admitted, Refusal> {
-        let refuse = |reason, message: String| Err(Refusal { reason, message });
-        if hello.protocol != PROTOCOL {
-            let older = if hello.protocol < PROTOCOL {
-                "this app"
-            } else {
-                "AI Leash on the computer"
-            };
-            return refuse(
-                RefusedReason::Protocol,
-                format!(
-                    "This app and {host} are on versions that don't work together. Update {older}."
-                ),
-            );
-        }
-        let id = &hello.device.id;
-        let name: String = hello.device.name.trim().chars().take(NAME_CHARS).collect();
-        if let Some(token) = &hello.token {
-            if db::phone_for_token(db, id, &hash(token)).is_some() {
-                db::touch_phone(db, id, &name);
-                return Ok(Admitted {
-                    phone_id: id.clone(),
-                    token: None,
-                });
-            }
-        }
-        let typed = hello.pairing_code.as_deref().unwrap_or_default();
-        if typed.is_empty() {
-            return refuse(
-                RefusedReason::NotPaired,
-                format!(
-                    "This phone isn't paired with {host}. Enter the code from its Settings > Connectivity."
-                ),
-            );
-        }
-        if id.is_empty() || !self.take(typed) {
-            return refuse(
-                RefusedReason::WrongCode,
-                format!("That code isn't the one {host} shows. Codes work once, while they're on its screen."),
-            );
-        }
-        let failed = |e: String| Refusal {
-            reason: RefusedReason::NotPaired,
-            message: format!("{host} couldn't save the pairing: {e}"),
-        };
-        let token = new_token().map_err(failed)?;
-        db::save_phone(db, id, &name, &hash(&token)).map_err(failed)?;
-        Ok(Admitted {
-            phone_id: id.clone(),
-            token: Some(token),
-        })
+    /// The phone left, or nobody answered in time.
+    pub fn withdraw(&self, request_id: &str) {
+        let mut state = self.0.lock().unwrap();
+        state.waiting.retain(|w| w.request.id != request_id);
+    }
+}
+
+/// On one line and not too long, whatever it sent.
+fn name(device: &Device) -> String {
+    let words = device
+        .name
+        .split(|c: char| c.is_whitespace() || c.is_control());
+    let line = words
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    match line.chars().take(NAME_CHARS).collect::<String>() {
+        name if name.is_empty() => "Unnamed phone".into(),
+        name => name,
     }
 }
 
@@ -170,13 +238,6 @@ fn new_token() -> Result<String, String> {
     Ok(hex(&bytes))
 }
 
-fn new_code() -> Result<String, String> {
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
-    // 2^64 over a million: the modulo's bias is far below anything that matters.
-    Ok(format!("{:06}", u64::from_le_bytes(bytes) % 1_000_000))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,97 +250,119 @@ mod tests {
         )
     }
 
-    fn hello(token: Option<&str>, code: Option<&str>) -> Hello {
-        Hello {
-            protocol: PROTOCOL,
-            device: Device {
-                id: "p1".into(),
-                name: "Pixel".into(),
-            },
-            token: token.map(Into::into),
-            pairing_code: code.map(Into::into),
+    fn device(id: &str) -> Device {
+        Device {
+            id: id.into(),
+            name: "Pixel".into(),
         }
     }
 
-    fn reason(result: Result<Admitted, Refusal>) -> RefusedReason {
+    fn hello(token: Option<&str>, pair: bool) -> Hello {
+        Hello {
+            protocol: PROTOCOL,
+            device: device("p1"),
+            token: token.map(Into::into),
+            pair,
+        }
+    }
+
+    fn reason(result: Result<Admission, Refusal>) -> RefusedReason {
         result.unwrap_err().reason
     }
 
-    #[test]
-    fn a_code_pairs_one_phone_and_its_token_works_from_then_on() {
-        let (db, pairing) = (temp_db(), Pairing::default());
-        // No code on screen: nothing pairs.
-        assert_eq!(
-            reason(pairing.admit(&db, &hello(None, Some("000000")), "pc")),
-            RefusedReason::WrongCode
-        );
-        pairing.start().unwrap();
-        let code = pairing.status().code.unwrap();
-        assert_eq!(code.len(), 6);
-        // As a person types it.
-        let spaced = format!("{} {}", &code[..3], &code[3..]);
-        let token = pairing
-            .admit(&db, &hello(None, Some(&spaced)), "pc")
-            .unwrap()
-            .token
-            .unwrap();
-        assert_eq!(pairing.status().code, None);
-        assert_eq!(
-            reason(pairing.admit(&db, &hello(None, Some(&code)), "pc")),
-            RefusedReason::WrongCode
-        );
+    const LAN: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 30));
 
-        let again = pairing.admit(&db, &hello(Some(&token), None), "pc");
-        assert_eq!(again.unwrap().token, None);
+    #[test]
+    fn an_allowed_phone_comes_back_with_its_token_until_removed() {
+        let db = temp_db();
+        assert_eq!(admit(&db, &hello(None, true), "pc"), Ok(Admission::Asks));
+        let token = pair(&db, &device("p1")).unwrap();
+        assert_eq!(
+            admit(&db, &hello(Some(&token), false), "pc"),
+            Ok(Admission::Known)
+        );
 
         db::delete_phone(&db, "p1").unwrap();
+        // By itself it's turned away; only its user can have it ask again.
         assert_eq!(
-            reason(pairing.admit(&db, &hello(Some(&token), None), "pc")),
+            reason(admit(&db, &hello(Some(&token), false), "pc")),
             RefusedReason::NotPaired
         );
-        // A revoked phone pairs again though it still says its old token.
-        pairing.start().unwrap();
-        let code = pairing.status().code.unwrap();
-        assert!(pairing
-            .admit(&db, &hello(Some(&token), Some(&code)), "pc")
-            .unwrap()
-            .token
-            .is_some());
-    }
-
-    #[test]
-    fn a_code_is_gone_after_too_many_wrong_ones() {
-        let (db, pairing) = (temp_db(), Pairing::default());
-        pairing.start().unwrap();
-        let code = pairing.status().code.unwrap();
-        let wrong = if code == "000000" { "000001" } else { "000000" };
-        for _ in 0..TRIES {
-            assert!(pairing.status().code.is_some());
-            assert_eq!(
-                reason(pairing.admit(&db, &hello(None, Some(wrong)), "pc")),
-                RefusedReason::WrongCode
-            );
-        }
         assert_eq!(
-            pairing.status(),
-            PairingStatus {
-                code: None,
-                is_blocked: true
-            }
+            admit(&db, &hello(Some(&token), true), "pc"),
+            Ok(Admission::Asks)
         );
-        assert!(pairing.admit(&db, &hello(None, Some(&code)), "pc").is_err());
     }
 
     #[test]
-    fn a_phone_on_another_protocol_is_refused_before_its_code_counts() {
-        let (db, pairing) = (temp_db(), Pairing::default());
-        pairing.start().unwrap();
-        let mut newer = hello(None, pairing.status().code.as_deref());
+    fn a_phone_on_another_protocol_never_asks() {
+        let mut newer = hello(None, true);
         newer.protocol = PROTOCOL + 1;
         assert_eq!(
-            reason(pairing.admit(&db, &newer, "pc")),
+            reason(admit(&temp_db(), &newer, "pc")),
             RefusedReason::Protocol
         );
-        assert!(pairing.status().code.is_some());
+    }
+
+    #[test]
+    fn a_request_waits_for_one_answer() {
+        let pairing = Pairing::default();
+        let now = Instant::now();
+        let (request, mut answer) = pairing.ask(&device("p1"), LAN, now).unwrap();
+        assert_eq!(pairing.requests(), vec![request.clone()]);
+        assert_eq!(request.address, "192.168.1.30");
+        assert!(answer.try_recv().is_err());
+        assert!(pairing.answer(&request.id, false));
+        assert_eq!(answer.try_recv(), Ok(false));
+        assert!(pairing.requests().is_empty());
+        assert!(!pairing.answer(&request.id, true));
+
+        // Asking again replaces the phone's own request, not another's.
+        let (_, mut replaced) = pairing.ask(&device("p1"), LAN, now).unwrap();
+        let (other, _other) = pairing.ask(&device("p2"), LAN, now).unwrap();
+        let (again, _again) = pairing.ask(&device("p1"), LAN, now).unwrap();
+        assert_eq!(pairing.requests(), vec![other.clone(), again]);
+        assert_eq!(
+            replaced.try_recv(),
+            Err(oneshot::error::TryRecvError::Closed)
+        );
+        pairing.withdraw(&other.id);
+        assert_eq!(pairing.requests().len(), 1);
+    }
+
+    #[test]
+    fn an_address_that_asks_too_often_is_turned_away_for_a_while() {
+        let pairing = Pairing::default();
+        let start = Instant::now();
+        let ask = |id: &str, from, now| pairing.ask(&device(id), from, now);
+        for i in 0..ASKS {
+            // Another name for itself each time doesn't help.
+            assert!(ask(&format!("p{i}"), LAN, start).is_some());
+        }
+        assert!(ask("p9", LAN, start).is_none());
+        let elsewhere = IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 31));
+        assert!(ask("p9", elsewhere, start).is_some());
+
+        let (request, _answer) = ask("p9", LAN, start + ASKS_WITHIN).unwrap();
+        // Allowing one starts its address afresh.
+        for i in 1..ASKS {
+            ask(&format!("p{i}"), LAN, start + ASKS_WITHIN).unwrap();
+        }
+        assert!(ask("p8", LAN, start + ASKS_WITHIN).is_none());
+        assert!(pairing.answer(&request.id, true));
+        assert!(ask("p8", LAN, start + ASKS_WITHIN).is_some());
+    }
+
+    #[test]
+    fn a_name_is_one_short_line() {
+        let named = |n: &str| {
+            name(&Device {
+                id: "p".into(),
+                name: n.into(),
+            })
+        };
+        assert_eq!(named(" Pixel\n\u{7}  9 "), "Pixel 9");
+        assert_eq!(named(" \n"), "Unnamed phone");
+        assert_eq!(named(&"é".repeat(100)).chars().count(), NAME_CHARS);
     }
 }

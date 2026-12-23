@@ -20,18 +20,14 @@ export const FirstTime: Story = {
     await userEvent.type(address, "192.168.1.20{Enter}");
     await expect(canvas.getAllByText(/Add the port/)[0]).toBeVisible();
     await expect(args.onConnect).not.toHaveBeenCalled();
-    await userEvent.type(address, ":4000");
-    await userEvent.type(canvas.getByLabelText(/Pairing code/), "1234{Enter}");
-    await expect(args.onConnect).toHaveBeenCalledWith(
-      "192.168.1.20:4000",
-      "1234",
-    );
+    await userEvent.type(address, ":4000{Enter}");
+    await expect(args.onConnect).toHaveBeenCalledWith("192.168.1.20:4000");
     await userEvent.click(canvas.getByRole("button", { name: "Try the demo" }));
     await expect(args.onTryDemo).toHaveBeenCalled();
   },
 };
 
-// Picking a computer fills in its address and goes on to the code.
+// Picking a computer connects to it.
 export const Found: Story = {
   args: {
     found: [
@@ -39,18 +35,10 @@ export const Found: Story = {
       { name: "studio-laptop", address: "192.168.1.20:41234" },
     ],
   },
-  play: async ({ args, canvas, userEvent }) => {
+  play: async ({ args, userEvent }) => {
     await userEvent.tab();
     await userEvent.keyboard("{ArrowDown}{Enter}");
-    await expect(canvas.getByLabelText(/Address/)).toHaveValue(
-      "192.168.1.20:41234",
-    );
-    await expect(canvas.getByLabelText(/Pairing code/)).toHaveFocus();
-    await userEvent.keyboard("482913{Enter}");
-    await expect(args.onConnect).toHaveBeenCalledWith(
-      "192.168.1.20:41234",
-      "482913",
-    );
+    await expect(args.onConnect).toHaveBeenCalledWith("192.168.1.20:41234");
   },
 };
 
@@ -63,13 +51,13 @@ export const NotAllowed: Story = {
   },
 };
 
-export const Refused: Story = {
+export const Declined: Story = {
   args: {
     initialAddress: "192.168.1.20:4000",
-    error: "This phone isn't paired with studio-laptop",
+    error: "studio-laptop declined",
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/isn't paired/)).toBeVisible();
+    await expect(canvas.getByText(/declined/)).toBeVisible();
     await expect(canvas.getByLabelText(/Address/)).toHaveValue(
       "192.168.1.20:4000",
     );

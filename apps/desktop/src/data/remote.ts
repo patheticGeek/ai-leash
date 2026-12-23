@@ -5,7 +5,7 @@ import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
 // Settings > Connectivity: the server phones connect to, and the phones. The
-// backend says when any of it changes (a phone paired, connected, left).
+// backend says when any of it changes (a phone asked, paired, connected, left).
 export function useRemoteStatus() {
   useTauriEvent("remote://changed", () => {
     void queryClient.invalidateQueries({ queryKey: qk.remoteStatus });

@@ -463,10 +463,11 @@ void api
 export interface PanelSlice {
   settingsModalOpen: boolean;
   setSettingsModalOpen: (open: boolean) => void;
-  // The panel Settings opens on: the one `openSettings` asked for, else
+  // The panel Settings shows. It opens on the one `openSettings` asked for, else
   // Agents. A plain open (nav panel button, shortcut) resets it, so a hint's
   // panel doesn't stick to every later open.
   settingsPanel: PanelId;
+  setSettingsPanel: (panel: PanelId) => void;
   // The card or row title to scroll into view on that panel, if any.
   settingsTarget: string | null;
   openSettings: (panel: PanelId, setting?: string) => void;
@@ -603,6 +604,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
         : { settingsModalOpen: false },
     ),
   settingsPanel: "agents",
+  setSettingsPanel: (panel) => set({ settingsPanel: panel }),
   settingsTarget: null,
   openSettings: (panel, setting) =>
     set({

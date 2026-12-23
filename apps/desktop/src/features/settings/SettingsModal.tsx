@@ -51,6 +51,7 @@ export default function SettingsModal() {
   const isOpen = useAppStore((s) => s.settingsModalOpen);
   const setOpen = useAppStore((s) => s.setSettingsModalOpen);
   const requestedPanel = useAppStore((s) => s.settingsPanel);
+  const setPanel = useAppStore((s) => s.setSettingsPanel);
   const requestedSetting = useAppStore((s) => s.settingsTarget);
 
   return (
@@ -58,6 +59,7 @@ export default function SettingsModal() {
       isOpen={isOpen}
       onClose={() => setOpen(false)}
       requestedPanel={requestedPanel}
+      onPanelChange={setPanel}
       requestedSetting={requestedSetting}
       keys={COMPOSE_KEYS}
       renderPanel={(panel, onDirtyChange) => (

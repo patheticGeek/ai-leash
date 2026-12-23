@@ -1,3 +1,4 @@
+import type { PanelId } from "@ai-leash/ui/settings";
 import { useEffect } from "react";
 import { getThreads, useThreadSummary } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
@@ -37,8 +38,8 @@ async function openFromNotification(threadId: string) {
 }
 
 // Desktop notifications (`notifications.rs`): tells the backend which threads
-// are on screen, so it doesn't notify about them, and opens the thread a
-// clicked notification names.
+// are on screen, so it doesn't notify about them, and opens the thread or the
+// Settings panel a clicked notification names.
 export function useNotifications() {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
   const isBoard = useThreadSummary(activeThreadId)?.role === "project";
@@ -46,7 +47,11 @@ export function useNotifications() {
   useEffect(() => {
     void api.setVisibleThreads(key ? key.split("\n") : []);
   }, [key]);
-  useTauriEvent<{ threadId: string }>("notification://open", ({ threadId }) => {
-    void openFromNotification(threadId);
-  });
+  useTauriEvent<{ threadId: string } | { settingsPanel: PanelId }>(
+    "notification://open",
+    (target) => {
+      if ("threadId" in target) void openFromNotification(target.threadId);
+      else useAppStore.getState().openSettings(target.settingsPanel);
+    },
+  );
 }

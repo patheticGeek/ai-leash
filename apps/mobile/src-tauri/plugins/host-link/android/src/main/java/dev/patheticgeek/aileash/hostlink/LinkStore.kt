@@ -19,17 +19,11 @@ internal class LinkStore(context: Context) {
   val hasTarget: Boolean
     get() = isDemo || address != null
 
-  /** The code the user typed, until the computer trades it for a token. */
-  val pairingCode: String?
-    get() = prefs.getString(PAIRING_CODE, null)
-
+  /** What the computer gave this phone when its user accepted it. */
   // The file is private to the app and left out of backups.
   var token: String?
     get() = prefs.getString(TOKEN, null)
-    set(value) = prefs.edit {
-      putString(TOKEN, value)
-      remove(PAIRING_CODE)
-    }
+    set(value) = prefs.edit { putString(TOKEN, value) }
 
   var isTakeoverOn: Boolean
     get() = prefs.getBoolean(TAKEOVER, false)
@@ -40,16 +34,12 @@ internal class LinkStore(context: Context) {
     get() = prefs.getString(DEVICE_ID, null)
       ?: UUID.randomUUID().toString().also { id -> prefs.edit { putString(DEVICE_ID, id) } }
 
-  fun connectTo(address: String, pairingCode: String?) = prefs.edit {
+  fun connectTo(address: String) = prefs.edit {
     // Another computer's token is no use, and none of its business.
     if (address != this@LinkStore.address) remove(TOKEN)
     putBoolean(DEMO, false)
     putString(ADDRESS, address)
-    putString(PAIRING_CODE, pairingCode)
   }
-
-  /** It was wrong, or the computer has no use for it any more. */
-  fun dropPairingCode() = prefs.edit { remove(PAIRING_CODE) }
 
   fun connectToDemo() = prefs.edit {
     putBoolean(DEMO, true)
@@ -58,14 +48,12 @@ internal class LinkStore(context: Context) {
   fun forget() = prefs.edit {
     remove(DEMO)
     remove(ADDRESS)
-    remove(PAIRING_CODE)
     remove(TOKEN)
   }
 
   private companion object {
     const val ADDRESS = "address"
     const val DEMO = "demo"
-    const val PAIRING_CODE = "pairingCode"
     const val TOKEN = "token"
     const val TAKEOVER = "takeover"
     const val DEVICE_ID = "deviceId"

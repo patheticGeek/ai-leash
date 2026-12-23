@@ -8,17 +8,20 @@ and history stay there.
 
 ## Connecting
 
-On the computer, turn on **Let phones find this computer** in **Settings >
-Connectivity** and press **Show code**. On the phone, tap the computer under
-**Found on your network**, enter the code and tap **Connect**.
+On the computer, turn on **Allow connections from other devices** and **Let
+other devices find this computer** in **Settings > Connectivity**. On the phone,
+tap the computer under **Found on your network**. The phone waits, and once you
+press **Allow** on the computer it's connected.
 
-If it isn't listed, enter the address the computer shows, port included. That's
+If the computer isn't listed, enter the address it shows, port included. That's
 also how to connect over Tailscale, which the list doesn't reach. Android 17
 asks before the app may look around the network.
 
-The code is only needed the first time. If the computer's address changes, the
-phone doesn't follow it by itself: tap **Disconnect** in its settings and pair
-again. [Connectivity](./connectivity.md) has the computer's side.
+The computer only asks the first time. If nobody answers within 2 minutes, or
+you press **Deny**, the phone says so and you can try again. If the computer's
+address changes, the phone doesn't follow it by itself: tap **Disconnect** in
+its settings and connect again. [Connectivity](./connectivity.md) has the
+computer's side.
 
 ## What it does
 
@@ -59,9 +62,10 @@ messages are JSON over one WebSocket, typed in `packages/core/src/remote/`:
 
 | From | Message | What it's for |
 |---|---|---|
-| phone | `hello` | opens: protocol version, the phone, its token or a pairing code |
-| computer | `welcome` | accepted; hands out the token after pairing |
-| computer | `refused` | not paired, wrong code, or versions too far apart; the phone waits for the user to connect again |
+| phone | `hello` | opens: protocol version, the phone, its token; `pair` when its user just picked this computer |
+| computer | `pair_pending` | a new phone: the computer's user is being asked |
+| computer | `welcome` | accepted; hands out the token when the user just allowed the phone |
+| computer | `refused` | declined, nobody answered, asked too often, not paired, or versions too far apart; the phone waits for its user to connect again |
 | computer | `snapshot` | every thread and waiting prompt, after each connect |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
@@ -80,6 +84,6 @@ of its name.
 
 - **Encryption on a plain local network.** Tailscale encrypts; Wi-Fi traffic
   between two devices may not be, and the messages carry commands and the
-  token. A self-signed certificate whose fingerprint comes with the pairing
-  code would do. Until then the app allows unencrypted connections.
+  token. A self-signed certificate that the phone remembers from when it was
+  allowed would do. Until then the app allows unencrypted connections.
 - **Reading a thread** on the phone (`subscribe_thread`).

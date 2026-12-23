@@ -7,29 +7,39 @@ on.
 
 ## Pairing a phone
 
-1. On the computer, turn on **Let phones find this computer** in **Settings >
-   Connectivity**, then press **Show code** next to **Pair a phone**.
-2. On the phone, tap the computer under **Found on your network**, or enter
-   its address.
-3. Enter the code and tap **Connect**.
+1. On the computer, turn on **Allow connections from other devices** in
+   **Settings > Connectivity**.
+2. On the phone, tap the computer under **Found on your network** (that needs
+   **Let other devices find this computer**), or enter its address and tap
+   **Connect**.
+3. On the computer, press **Allow**.
 
-The code works once, and only while the settings show it: pressing **Cancel**
-or leaving the page ends it. After five wrong tries it stops working too, and
-you show a new one. From then on the phone connects by itself.
+The request is listed under **Requests** in **Settings > Connectivity**, with
+the phone's name and address. When that page isn't open, a message says
+which phone is trying to connect, and its **Show** button takes you there. When AI
+Leash isn't the window you're in, you also get a desktop notification that does
+the same when clicked, unless notifications are off.
+
+A request goes away after 2 minutes, or when the phone cancels it. From then on
+an allowed phone connects by itself. A phone picks its own name, so allow only
+a request you were expecting.
 
 ## Settings
 
-- **Device name** is what phones call this computer. Empty, it's the
+- **Device name** is what other devices call this computer. Empty, it's the
   computer's hostname.
-- **Let phones find this computer** starts listening for phones and announces
-  the computer on the local network. The address it listens on is shown below
-  it, with "also reachable over Tailscale" if this computer is on one.
-  Turning it off disconnects every phone; they stay paired.
-- **Paired phones** lists each phone and whether it's connected. **Revoke**
-  disconnects it at once, and it needs a new code to come back.
+- **Allow connections from other devices** lets paired devices connect and new
+  ones ask to. The address it listens on is shown below it, with "also
+  reachable over Tailscale" if this computer is on one. Turning it off
+  disconnects every device; they stay paired.
+- **Let other devices find this computer** announces it on the local network,
+  so the phone app can list it. Off, which it is until you turn it on, a phone
+  needs the address typed in. It makes no difference to phones already paired.
+- **Paired devices** lists each phone, when it was paired and when it was last
+  connected. **Remove** disconnects it at once, and it has to ask again.
 
 Announcements reach only the network you're on. Over Tailscale, enter the
-computer's address on the phone; the pairing instructions show it.
+computer's Tailscale address on the phone, with the same port.
 
 If a phone can't connect to an address that looks right, a firewall may be in
 the way. Let through the port shown in the settings (it stays the same) and,
@@ -58,7 +68,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, the commands Settings calls |
 | `hub.rs` | what phones are told; the only hook into the rest of the app |
 | `server.rs` | the WebSocket at `ws://<address>/remote` |
-| `pairing.rs` | codes and tokens |
+| `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 
 The messages are `crates/protocol/src/remote.rs`, as
@@ -76,8 +86,13 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   address a phone remembers stays right. If something else has taken it, a new
   one is picked.
 - **The announcement** is the DNS-SD service `_ai-leash._tcp`, named after the
-  device name. It's taken back when the switch goes off or the app quits.
-- **A phone's token** is 32 random bytes, given to it once when it pairs. The
+  device name. It's taken back when either switch goes off or the app quits.
+- **A request** lasts as long as the phone's connection, at most 2 minutes. A
+  phone only sends one when its user just picked this computer (`pair` in
+  `hello`): one that was removed and comes back by itself is turned away
+  without asking. One address can ask 5 times in 10 minutes (fail2ban's
+  defaults), counted anew once a request from it is allowed.
+- **A phone's token** is 32 random bytes, given to it once when it's allowed. The
   database (`paired_phones`) keeps only its SHA-256.
 - **Pings** go out every 20 seconds; a phone silent for 20 more is
   disconnected. A connection that says nothing useful in 10 seconds is

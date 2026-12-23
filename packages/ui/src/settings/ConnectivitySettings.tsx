@@ -2,12 +2,12 @@ import type { PairedPhone, RemoteStatus } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { KeyRound, Laptop, Radar, Smartphone } from "lucide-react";
+import { Laptop, Radar, Smartphone, Wifi } from "lucide-react";
 import { useState } from "react";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 
@@ -16,27 +16,26 @@ export interface ConnectivitySettingsProps {
   /** What the last change ran into. */
   error?: string;
   onEnabledChange: (enabled: boolean) => void;
+  onDiscoverableChange: (discoverable: boolean) => void;
   /** An empty name goes back to the hostname. */
   onDeviceNameChange: (deviceName: string) => void;
-  onStartPairing: () => void;
-  onCancelPairing: () => void;
-  onRevoke: (phoneId: string) => void;
+  onAnswerRequest: (requestId: string, isAllowed: boolean) => void;
+  onRemove: (phoneId: string) => void;
 }
 
-// Settings > Connectivity: the phones that may reach this computer.
+// Settings > Connectivity: the devices that may reach this computer.
 export function ConnectivitySettings({
   status,
   error,
   onEnabledChange,
+  onDiscoverableChange,
   onDeviceNameChange,
-  onStartPairing,
-  onCancelPairing,
-  onRevoke,
+  onAnswerRequest,
+  onRemove,
 }: ConnectivitySettingsProps) {
   // Saved when the field loses focus: each save announces the name anew.
   const [draft, setDraft] = useState<string | null>(null);
-  const [revoking, setRevoking] = useState<PairedPhone | null>(null);
-  const isListening = status.lanAddress ?? status.tailscaleAddress;
+  const [removing, setRemoving] = useState<PairedPhone | null>(null);
   const problem = error ?? status.error;
 
   function saveName() {
@@ -53,7 +52,7 @@ export function ConnectivitySettings({
         <SettingsRow
           title="Device name"
           icon={Laptop}
-          description="Shown to phones that find or pair with this computer. Defaults to its hostname."
+          description="Shown to devices that find or pair with this computer. Defaults to its hostname."
           control={
             <TextInput
               label="Device name"
@@ -71,61 +70,80 @@ export function ConnectivitySettings({
           }
         />
         <SettingsRow
-          title="Let phones find this computer"
-          icon={Radar}
+          title="Allow connections from other devices"
+          icon={Wifi}
           description={
             <>
-              Announces this computer on the local network so the ai-leash phone
-              app can list it.
-              {status.enabled && isListening && <> {listeningText(status)}</>}
+              Paired devices can connect and new ones can ask to pair.
+              {status.enabled && ` ${listeningText(status)}`}
             </>
           }
           control={
             <Switch
-              label="Let phones find this computer"
+              label="Allow connections from other devices"
               isLabelHidden
               value={status.enabled}
               onChange={onEnabledChange}
             />
           }
         />
-      </SettingsCard>
-      <SettingsCard title="Paired phones">
         <SettingsRow
-          title="Pair a phone"
-          icon={KeyRound}
-          isDisabled={!isListening}
-          description={pairingText(status)}
+          title="Let other devices find this computer"
+          icon={Radar}
+          isDisabled={!status.enabled}
+          description="Announces it on the local network. Off: phones need the address typed in."
           control={
-            status.pairingCode ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Cancel"
-                onClick={onCancelPairing}
-              />
-            ) : (
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Show code"
-                isDisabled={!isListening}
-                onClick={onStartPairing}
-              />
-            )
-          }
-          detail={
-            status.pairingCode && (
-              <Text type="display-3" hasTabularNumbers>
-                {status.pairingCode}
-              </Text>
-            )
+            <Switch
+              label="Let other devices find this computer"
+              isLabelHidden
+              isDisabled={!status.enabled}
+              value={status.discoverable}
+              onChange={onDiscoverableChange}
+            />
           }
         />
+      </SettingsCard>
+      {/* Always there, so a request that comes in is read out. */}
+      <VStack role="status">
+        {status.requests.length > 0 && (
+          <SettingsCard title="Requests">
+            {status.requests.map((request) => (
+              <SettingsRow
+                key={request.id}
+                title={request.name}
+                icon={Smartphone}
+                description={`Wants to connect from ${request.address}`}
+                control={
+                  <HStack gap={2}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label={`Deny ${request.name}`}
+                      onClick={() => onAnswerRequest(request.id, false)}
+                    >
+                      Deny
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      label={`Allow ${request.name}`}
+                      onClick={() => onAnswerRequest(request.id, true)}
+                    >
+                      Allow
+                    </Button>
+                  </HStack>
+                }
+              />
+            ))}
+          </SettingsCard>
+        )}
+      </VStack>
+      <SettingsCard title="Paired devices">
         {status.phones.length === 0 ? (
           <VStack padding={4}>
             <Text type="supporting" color="secondary">
-              None yet
+              None yet. Pick this computer in the phone app, or enter its
+              address there.
             </Text>
           </VStack>
         ) : (
@@ -135,27 +153,31 @@ export function ConnectivitySettings({
               title={phone.name}
               icon={Smartphone}
               description={
-                phone.isConnected ? (
-                  "Connected"
-                ) : (
-                  <>
-                    Last seen{" "}
-                    <Timestamp
-                      value={phone.lastSeenAt}
-                      format="relative"
-                      isLive
-                    />
-                  </>
-                )
+                <>
+                  {phone.isConnected ? (
+                    "Connected"
+                  ) : (
+                    <>
+                      Last seen{" "}
+                      <Timestamp
+                        value={phone.lastSeenAt}
+                        format="relative"
+                        isLive
+                      />
+                    </>
+                  )}
+                  {" · Paired "}
+                  <Timestamp value={phone.pairedAt} format="date" />
+                </>
               }
               control={
                 <Button
                   variant="ghost"
                   size="sm"
-                  label={`Revoke ${phone.name}`}
-                  onClick={() => setRevoking(phone)}
+                  label={`Remove ${phone.name}`}
+                  onClick={() => setRemoving(phone)}
                 >
-                  Revoke
+                  Remove
                 </Button>
               }
             />
@@ -163,16 +185,16 @@ export function ConnectivitySettings({
         )}
       </SettingsCard>
       <AlertDialog
-        isOpen={revoking !== null}
+        isOpen={removing !== null}
         onOpenChange={(isOpen) => {
-          if (!isOpen) setRevoking(null);
+          if (!isOpen) setRemoving(null);
         }}
-        title={`Revoke “${revoking?.name ?? ""}”?`}
-        description="It's disconnected, and needs a new code to pair again."
-        actionLabel="Revoke"
+        title={`Remove “${removing?.name ?? ""}”?`}
+        description="It's disconnected, and has to ask again to connect."
+        actionLabel="Remove"
         onAction={() => {
-          if (revoking) onRevoke(revoking.id);
-          setRevoking(null);
+          if (removing) onRemove(removing.id);
+          setRemoving(null);
         }}
       />
     </VStack>
@@ -180,29 +202,12 @@ export function ConnectivitySettings({
 }
 
 function listeningText({ lanAddress, tailscaleAddress }: RemoteStatus) {
-  if (!lanAddress) return `Listening on ${tailscaleAddress} (Tailscale).`;
-  return `Listening on ${lanAddress}${
-    tailscaleAddress ? " · also reachable over Tailscale" : ""
-  }`;
-}
-
-function pairingText(status: RemoteStatus) {
-  const { lanAddress, tailscaleAddress, pairingCode, isPairingBlocked } =
-    status;
-  if (!lanAddress && !tailscaleAddress) {
-    return "Turn on “Let phones find this computer” first.";
+  if (lanAddress) {
+    return `Listening on ${lanAddress}${
+      tailscaleAddress ? " · also reachable over Tailscale" : ""
+    }`;
   }
-  if (pairingCode) {
-    const address = [
-      lanAddress,
-      tailscaleAddress && `${tailscaleAddress} over Tailscale`,
-    ]
-      .filter(Boolean)
-      .join(", or ");
-    return `In the phone app, pick this computer or enter its address (${address}), then enter this code. It works once, while it's shown here.`;
-  }
-  if (isPairingBlocked) {
-    return "The code was entered wrong too many times, so it stopped working. Show a new one to try again.";
-  }
-  return "Shows a code to enter in the ai-leash phone app.";
+  return tailscaleAddress
+    ? `Listening on ${tailscaleAddress} (Tailscale)`
+    : "This computer isn't on a network.";
 }

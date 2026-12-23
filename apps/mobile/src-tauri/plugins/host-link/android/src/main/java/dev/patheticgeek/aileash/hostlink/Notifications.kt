@@ -59,6 +59,7 @@ internal object Notifications {
       Link.Phase.CONNECTED -> context.getString(R.string.hostlink_connected, Link.hostName)
       Link.Phase.RETRYING -> context.getString(R.string.hostlink_retrying)
       Link.Phase.REFUSED -> context.getString(R.string.hostlink_refused, Link.hostName)
+      Link.Phase.PAIRING -> context.getString(R.string.hostlink_pairing, Link.hostName)
       Link.Phase.CONNECTING, Link.Phase.OFF ->
         context.getString(R.string.hostlink_connecting, Link.hostName)
     }

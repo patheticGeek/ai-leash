@@ -20,13 +20,12 @@ pub async fn set_remote_settings(
 }
 
 #[tauri::command]
-pub async fn start_pairing(ctx: State<'_, AppContext>) -> Result<RemoteStatus, String> {
-    remote::start_pairing(&ctx).await
-}
-
-#[tauri::command]
-pub fn cancel_pairing(ctx: State<'_, AppContext>) {
-    remote::cancel_pairing(&ctx)
+pub fn answer_pair_request(
+    ctx: State<'_, AppContext>,
+    id: String,
+    is_allowed: bool,
+) -> Result<(), String> {
+    remote::answer_pair_request(&ctx, id, is_allowed)
 }
 
 #[tauri::command]

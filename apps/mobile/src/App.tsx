@@ -3,6 +3,7 @@ import {
   ConnectScreen,
   type MobileConnection,
   MobileSettingsScreen,
+  PairingScreen,
   TakeoverScreen,
   ThreadsScreen,
 } from "@ai-leash/ui/mobile";
@@ -27,6 +28,15 @@ export function App({
   if (!state) return null;
   if (role === "takeover" || screen === "takeover") {
     return <Takeover link={link} state={state} />;
+  }
+  if (state.phase === "pairing") {
+    return (
+      <PairingScreen
+        computer={state.host?.name ?? state.address ?? "your computer"}
+        isAsked={state.host !== null}
+        onCancel={link.disconnect}
+      />
+    );
   }
   if (!state.hasTarget || state.phase === "refused") {
     return <Connect link={link} state={state} />;
@@ -91,9 +101,9 @@ function Connect({ link, state }: ScreenProps) {
           ? (state.detail ?? "The computer refused the connection")
           : undefined
       }
-      onConnect={async (address, pairingCode) => {
+      onConnect={async (address) => {
         await link.requestAccess();
-        await link.connect(address, pairingCode);
+        await link.connect(address);
       }}
       onTryDemo={async () => {
         await link.requestAccess();

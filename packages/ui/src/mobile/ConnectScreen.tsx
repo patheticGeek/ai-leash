@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import * as stylex from "@stylexjs/stylex";
 import { Laptop } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { PanelRows } from "../panels/PanelRows";
 import { Logo } from "../primitives";
 
@@ -30,9 +30,10 @@ export interface ConnectScreenProps {
   onAllowSearch?: () => void;
   // What it last connected to.
   initialAddress?: string;
-  // Why the computer refused the last try.
+  // Why the last try came to nothing.
   error?: string;
-  onConnect: (address: string, pairingCode: string | undefined) => void;
+  // The computer's user has to accept, the first time.
+  onConnect: (address: string) => void;
   onTryDemo: () => void;
 }
 
@@ -46,18 +47,11 @@ export function ConnectScreen({
   onTryDemo,
 }: ConnectScreenProps) {
   const [address, setAddress] = useState(initialAddress);
-  const [pairingCode, setPairingCode] = useState("");
   const [addressError, setAddressError] = useState<string>();
-  const codeField = useRef<HTMLInputElement>(null);
-
-  function changeAddress(value: string) {
-    setAddress(value);
-    setAddressError(undefined);
-  }
 
   function connect() {
     const parsed = parseHostAddress(address);
-    if (parsed.ok) onConnect(parsed.address, pairingCode.trim() || undefined);
+    if (parsed.ok) onConnect(parsed.address);
     else setAddressError(parsed.error);
   }
 
@@ -84,58 +78,41 @@ export function ConnectScreen({
                 description: address,
                 startContent: <Icon icon={Laptop} color="secondary" />,
               }))}
-              selectedId={found.find((f) => f.address === address)?.name}
               onActivate={(name) => {
                 const computer = found.find((f) => f.name === name);
-                if (!computer) return;
-                changeAddress(computer.address);
-                codeField.current?.focus();
+                if (computer) onConnect(computer.address);
               }}
             />
           ) : (
             <Text type="supporting" color="secondary">
               {onAllowSearch
                 ? "Android has to allow looking for your computer on the local network."
-                : "Looking for computers. Yours shows up once “Let phones find this computer” is on, in its Settings > Connectivity."}
+                : "Looking for computers. Yours shows up once “Let other devices find this computer” is on, in its Settings > Connectivity."}
             </Text>
           )}
           {onAllowSearch && (
             <Button variant="secondary" label="Allow" onClick={onAllowSearch} />
           )}
         </VStack>
-        <VStack gap={4}>
-          <TextInput
-            label="Address"
-            size="lg"
-            width="100%"
-            placeholder="192.168.1.20:4000"
-            inputMode="url"
-            autoCapitalize="none"
-            enterKeyHint="next"
-            value={address}
-            status={
-              addressError
-                ? { type: "error", message: addressError }
-                : undefined
-            }
-            onChange={changeAddress}
-            onEnter={connect}
-          />
-          <TextInput
-            ref={codeField}
-            label="Pairing code"
-            isOptional
-            size="lg"
-            width="100%"
-            description="Your computer shows it in Settings > Connectivity. Needed the first time only."
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            enterKeyHint="go"
-            value={pairingCode}
-            onChange={setPairingCode}
-            onEnter={connect}
-          />
-        </VStack>
+        <TextInput
+          label="Address"
+          description="Your computer shows it in Settings > Connectivity."
+          size="lg"
+          width="100%"
+          placeholder="192.168.1.20:4000"
+          inputMode="url"
+          autoCapitalize="none"
+          enterKeyHint="go"
+          value={address}
+          status={
+            addressError ? { type: "error", message: addressError } : undefined
+          }
+          onChange={(value) => {
+            setAddress(value);
+            setAddressError(undefined);
+          }}
+          onEnter={connect}
+        />
         <VStack gap={2}>
           <Button
             variant="primary"

@@ -524,10 +524,13 @@ export const api = {
   // Settings > Connectivity (`remote/mod.rs`).
   getRemoteStatus: () => invoke<RemoteStatus>("get_remote_status"),
   // What's left out of the patch stays as it is.
-  setRemoteSettings: (patch: { enabled?: boolean; deviceName?: string }) =>
-    invoke<RemoteStatus>("set_remote_settings", { patch }),
-  startPairing: () => invoke<RemoteStatus>("start_pairing"),
-  cancelPairing: () => invoke<void>("cancel_pairing"),
+  setRemoteSettings: (patch: {
+    enabled?: boolean;
+    discoverable?: boolean;
+    deviceName?: string;
+  }) => invoke<RemoteStatus>("set_remote_settings", { patch }),
+  answerPairRequest: (id: string, isAllowed: boolean) =>
+    invoke<void>("answer_pair_request", { id, isAllowed }),
   revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),
 };
 

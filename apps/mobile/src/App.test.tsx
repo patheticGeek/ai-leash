@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createBrowserLink } from "./link/browserLink";
-import type { HostLink } from "./link/hostLink";
+import type { HostLink, LinkState } from "./link/hostLink";
 
 // The whole app against the demo's script, without a phone.
 
@@ -107,4 +107,31 @@ it("plays the rest of the demo's script", async () => {
   expect(link.getState()?.prompts).toEqual([]);
   await wait(5000);
   expect(state("demo-search")).toBe("idle");
+});
+
+it("waits for the computer to accept", async () => {
+  const disconnect = vi.fn(async () => {});
+  const show = async (changes: Partial<LinkState>) => {
+    const state = { ...link.getState(), ...changes } as LinkState;
+    await act(async () => {
+      root.render(
+        <UiRoot host={createStaticUiHost()}>
+          <App
+            link={{ ...link, disconnect, getState: () => state }}
+            role="main"
+          />
+        </UiRoot>,
+      );
+    });
+  };
+  const address = "192.168.1.20:4000";
+  await show({ phase: "pairing", isDemo: false, address, host: null });
+  expect(text()).toContain(`Connecting to ${address}…`);
+  await show({ phase: "pairing", isDemo: false, address });
+  expect(text()).toContain("Waiting for studio-laptop to accept…");
+  await press("Cancel");
+  expect(disconnect).toHaveBeenCalled();
+  await show({ phase: "refused", detail: "studio-laptop declined" });
+  expect(text()).toContain("studio-laptop declined");
+  expect(text()).toContain("Found on your network");
 });

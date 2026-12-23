@@ -173,20 +173,30 @@ export const Files: Story = {
 
 const OFF: RemoteStatus = {
   enabled: false,
+  discoverable: false,
   deviceName: "",
   hostname: "studio-laptop",
   lanAddress: null,
   tailscaleAddress: null,
   error: null,
-  pairingCode: null,
-  isPairingBlocked: false,
+  requests: [],
   phones: [],
 };
 
 const renameDevice = fn();
-const revokePhone = fn();
+const answerRequest = fn();
+const removePhone = fn();
 
-// Stands in for the server: on, it has an address and hands out codes.
+const PIXEL = {
+  id: "pixel",
+  name: "Pixel 9",
+  isConnected: true,
+  pairedAt: Date.UTC(2026, 10, 1, 12) / 1000,
+  lastSeenAt: Date.UTC(2026, 11, 20, 12) / 1000,
+};
+
+// Stands in for the server: on, it has an address; allowing a request pairs
+// the phone.
 function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
   const [status, setStatus] = useState(initial);
   const set = (patch: Partial<RemoteStatus>) =>
@@ -197,21 +207,32 @@ function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
       onEnabledChange={(enabled) =>
         set({ enabled, lanAddress: enabled ? "192.168.1.20:41234" : null })
       }
+      onDiscoverableChange={(discoverable) => set({ discoverable })}
       onDeviceNameChange={(deviceName) => {
         renameDevice(deviceName);
         set({ deviceName });
       }}
-      onStartPairing={() => set({ pairingCode: "482913" })}
-      onCancelPairing={() => set({ pairingCode: null })}
-      onRevoke={(id) => {
-        revokePhone(id);
+      onAnswerRequest={(id, isAllowed) => {
+        answerRequest(id, isAllowed);
+        const request = status.requests.find((r) => r.id === id);
+        set({
+          requests: status.requests.filter((r) => r.id !== id),
+          phones:
+            request && isAllowed
+              ? [...status.phones, { ...PIXEL, id, name: request.name }]
+              : status.phones,
+        });
+      }}
+      onRemove={(id) => {
+        removePhone(id);
         set({ phones: status.phones.filter((phone) => phone.id !== id) });
       }}
     />
   );
 }
 
-// The name is saved when the field loses focus; a code needs the switch on.
+// The name is saved when the field loses focus; being found needs connections
+// allowed.
 export const Connectivity: Story = {
   args: { panel: () => <ConnectivityDemo initial={OFF} /> },
   play: async ({ canvas, userEvent }) => {
@@ -219,26 +240,63 @@ export const Connectivity: Story = {
     await expect(canvas.getByLabelText("Device name")).toHaveFocus();
     await userEvent.keyboard("Desk");
     await expect(renameDevice).not.toHaveBeenCalled();
-    await expect(canvas.getByText("None yet")).toBeVisible();
-    const showCode = () => canvas.getByRole("button", { name: "Show code" });
-    await expect(showCode()).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByText(/None yet/)).toBeVisible();
+    const find = canvas.getByRole("switch", {
+      name: "Let other devices find this computer",
+    });
+    await expect(find).toHaveAttribute("aria-disabled", "true");
     await userEvent.tab();
     await expect(renameDevice).toHaveBeenCalledWith("Desk");
     await userEvent.keyboard(" ");
     await expect(
       canvas.getByText(/Listening on 192\.168\.1\.20:41234/),
     ).toBeVisible();
-    showCode().focus();
-    await userEvent.keyboard("{Enter}");
-    await expect(canvas.getByText("482913")).toBeVisible();
-    canvas.getByRole("button", { name: "Cancel" }).focus();
-    await userEvent.keyboard("{Enter}");
-    await expect(canvas.queryByText("482913")).toBeNull();
+    await expect(find).not.toHaveAttribute("aria-disabled", "true");
+    await expect(find).not.toBeChecked();
+    await userEvent.tab();
+    await userEvent.keyboard(" ");
+    await expect(find).toBeChecked();
   },
 };
 
-// Revoking asks first.
-export const PairedPhones: Story = {
+// One phone is denied, the other allowed and so paired.
+export const ConnectRequests: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          enabled: true,
+          lanAddress: "192.168.1.20:41234",
+          requests: [
+            {
+              id: "unknown",
+              name: "Somebody's phone",
+              address: "192.168.1.66",
+            },
+            { id: "new", name: "Pixel 9", address: "192.168.1.30" },
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/from 192\.168\.1\.66/)).toBeVisible();
+    canvas.getByRole("button", { name: "Deny Somebody's phone" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(answerRequest).toHaveBeenLastCalledWith("unknown", false);
+    canvas.getByRole("button", { name: "Allow Pixel 9" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(answerRequest).toHaveBeenLastCalledWith("new", true);
+    await expect(canvas.queryByText("Requests")).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: "Remove Pixel 9" }),
+    ).toBeVisible();
+  },
+};
+
+// Removing asks first.
+export const PairedDevices: Story = {
   args: {
     panel: () => (
       <ConnectivityDemo
@@ -248,18 +306,8 @@ export const PairedPhones: Story = {
           lanAddress: "192.168.1.20:41234",
           tailscaleAddress: "100.101.102.103:41234",
           phones: [
-            {
-              id: "pixel",
-              name: "Pixel 9",
-              isConnected: true,
-              lastSeenAt: Date.UTC(2026, 11, 20) / 1000,
-            },
-            {
-              id: "old",
-              name: "Old phone",
-              isConnected: false,
-              lastSeenAt: Date.UTC(2026, 10, 2) / 1000,
-            },
+            PIXEL,
+            { ...PIXEL, id: "old", name: "Old phone", isConnected: false },
           ],
         }}
       />
@@ -269,14 +317,13 @@ export const PairedPhones: Story = {
     await expect(
       canvas.getByText(/also reachable over Tailscale/),
     ).toBeVisible();
-    const revoke = canvas.getByRole("button", { name: "Revoke Old phone" });
-    revoke.focus();
+    canvas.getByRole("button", { name: "Remove Old phone" }).focus();
     await userEvent.keyboard("{Enter}");
-    await expect(revokePhone).not.toHaveBeenCalled();
-    const confirm = await screen.findByRole("button", { name: "Revoke" });
+    await expect(removePhone).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole("button", { name: "Remove" });
     confirm.focus();
     await userEvent.keyboard("{Enter}");
-    await expect(revokePhone).toHaveBeenCalledWith("old");
+    await expect(removePhone).toHaveBeenCalledWith("old");
     await waitFor(() => expect(canvas.queryByText("Old phone")).toBeNull());
     await expect(canvas.getByText("Pixel 9")).toBeVisible();
   },

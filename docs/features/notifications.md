@@ -12,6 +12,7 @@ for the native agent and external (ACP) agents alike.
 | A turn finishes and the agent waits for you | **Finished**, or **Ready for review** for a task thread whose task is in Review | Yes |
 | The agent asks you a question | **Asked a question** | Yes |
 | A tool call needs your approval | **Needs permission:** and what it wants to do, such as **Needs permission: Run shell command** | Yes |
+| A phone asks to connect ([Connectivity](./connectivity.md)) | **Pixel 9 is trying to connect** (the phone's name) | Yes, while notifications are on |
 | A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit** | No |
 
 The title is the thread's name: `Task 12: Fix the build` for a task thread,
@@ -45,7 +46,7 @@ for a side thread, the thread whose side panel holds it.
 **Settings → Thread → Notifications**:
 
 - **Show notifications** turns them all on or off.
-- One switch per event above.
+- One switch per event above, except for a phone that asks to connect.
 - **Play a sound** plays the system's notification sound (off by default).
 - **Flash the taskbar icon**: while a question or approval waits in a
   background thread, the taskbar or dock icon asks for attention until you

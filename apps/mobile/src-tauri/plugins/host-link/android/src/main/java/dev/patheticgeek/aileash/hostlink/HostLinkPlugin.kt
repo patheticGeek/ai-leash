@@ -17,7 +17,6 @@ import org.json.JSONObject
 @InvokeArg
 internal class ConnectArgs {
   lateinit var address: String
-  var pairingCode: String? = null
 }
 
 @InvokeArg
@@ -70,7 +69,7 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun connect(invoke: Invoke) = onMain(invoke) {
     val args = invoke.parseArgs(ConnectArgs::class.java)
-    Link.store.connectTo(args.address, args.pairingCode)
+    Link.store.connectTo(args.address)
     Link.connect()
     invoke.resolve()
   }

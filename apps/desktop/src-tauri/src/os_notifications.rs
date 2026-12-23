@@ -1,12 +1,12 @@
 //! Shows the desktop notifications `notifications.rs` decides on. Clicking
-//! one focuses the window and asks the frontend to open the thread
-//! (`notification://open`).
+//! one focuses the window and asks the frontend to open the thread, or
+//! Settings (`notification://open`).
 //!
 //! They go through `notify-rust` directly, not `tauri-plugin-notification`:
 //! the plugin drops click actions on desktop, and `notify-rust` (which the
 //! plugin wraps) reports them on all three platforms.
 
-use ai_leash_core::notifications::{Notification, Notifier};
+use ai_leash_core::notifications::{Notification, Notifier, Target};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
 
@@ -45,7 +45,7 @@ fn show_and_wait(app: &AppHandle, notification: Notification) {
     };
     handle.wait_for_action(|action| {
         if action == "default" {
-            open_thread(app, &notification.thread_id);
+            open(app, &notification.opens);
         }
     });
 }
@@ -54,14 +54,18 @@ fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.webview_windows().into_values().next()
 }
 
-/// Brings the window up and asks the frontend to open `thread_id`.
-fn open_thread(app: &AppHandle, thread_id: &str) {
+/// Brings the window up and asks the frontend to open `target`.
+fn open(app: &AppHandle, target: &Target) {
     if let Some(window) = main_window(app) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
-    let _ = app.emit("notification://open", json!({ "threadId": thread_id }));
+    let payload = match target {
+        Target::Thread(id) => json!({ "threadId": id }),
+        Target::Connectivity => json!({ "settingsPanel": "connectivity" }),
+    };
+    let _ = app.emit("notification://open", payload);
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

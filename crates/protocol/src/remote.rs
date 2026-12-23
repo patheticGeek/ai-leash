@@ -71,7 +71,9 @@ pub struct RemoteHost {
 #[serde(rename_all = "snake_case")]
 pub enum RefusedReason {
     NotPaired,
-    WrongCode,
+    Declined,
+    Expired,
+    TooMany,
     Protocol,
 }
 
@@ -96,6 +98,10 @@ pub enum HostMessage {
         host: RemoteHost,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+    },
+    /// The user is being asked; `Welcome` or `Refused` follows.
+    PairPending {
+        host: RemoteHost,
     },
     Refused {
         reason: RefusedReason,
@@ -123,7 +129,7 @@ pub enum HostMessage {
     },
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Device {
     pub id: String,
     pub name: String,
@@ -136,7 +142,10 @@ pub struct Hello {
     pub protocol: u32,
     pub device: Device,
     pub token: Option<String>,
-    pub pairing_code: Option<String>,
+    /// The phone's user just asked to connect, so it may ask this
+    /// computer's.
+    #[serde(default)]
+    pub pair: bool,
 }
 
 /// A phone to the computer.
@@ -190,12 +199,23 @@ mod tests {
         let read = |v| serde_json::from_value::<ClientMessage>(v).unwrap();
         let hello = read(json!({
             "type": "hello", "protocol": 1, "device": { "id": "p1", "name": "Pixel" },
-            "pairingCode": "123456",
+            "pair": true,
         }));
         assert!(matches!(
             hello,
-            ClientMessage::Hello(Hello { protocol: 1, token: None, pairing_code: Some(code), .. })
-                if code == "123456"
+            ClientMessage::Hello(Hello {
+                protocol: 1,
+                token: None,
+                pair: true,
+                ..
+            })
+        ));
+        assert!(matches!(
+            read(json!({
+                "type": "hello", "protocol": 1, "device": { "id": "p1", "name": "Pixel" },
+                "token": "t",
+            })),
+            ClientMessage::Hello(Hello { pair: false, .. })
         ));
         assert!(matches!(
             read(json!({ "type": "answer_permission", "requestId": "r", "approved": true })),

@@ -7,8 +7,16 @@ import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
 /** The connection and what the computer last said (`Link.state` in Kotlin). */
 export interface LinkState extends RemoteState {
-  // `refused`: the computer said no, so it isn't trying again.
-  phase: "off" | "connecting" | "connected" | "retrying" | "refused";
+  // `pairing`: the user just picked this computer, whose user may have to
+  // accept; `host` is there once it answered. `refused`: that failed, or the
+  // computer said no, so it isn't trying again.
+  phase:
+    | "off"
+    | "pairing"
+    | "connecting"
+    | "connected"
+    | "retrying"
+    | "refused";
   /** Why it's retrying, or was refused. */
   detail: string | null;
   /** Epoch ms, while `retrying`. */
@@ -33,7 +41,8 @@ export interface HostLink {
   getState: () => LinkState | null;
   subscribe: (listener: () => void) => () => void;
 
-  connect: (address: string, pairingCode?: string) => Promise<void>;
+  /** Asks to pair if the computer doesn't know this phone. */
+  connect: (address: string) => Promise<void>;
   connectDemo: () => Promise<void>;
   disconnect: () => Promise<void>;
   retryNow: () => Promise<void>;

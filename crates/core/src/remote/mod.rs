@@ -6,7 +6,7 @@
 //! - `hub`: what the phones are told, and the only hook into the rest of the
 //!   app.
 //! - `server`: the WebSocket.
-//! - `pairing`: codes and tokens (`db/paired_phones.rs` keeps the phones).
+//! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
 //!
@@ -37,12 +37,26 @@ use tokio::task::JoinHandle;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Settings {
+    /// Phones may connect: the server is up.
     enabled: bool,
+    /// It's announced on the network, while phones may connect.
+    discoverable: bool,
     /// Empty: the hostname.
     device_name: String,
     /// The port it got the first time, kept so that the address a phone
     /// remembers (or the user let through a firewall) stays right.
     port: Option<u16>,
+}
+
+impl Settings {
+    /// `enabled` used to mean both: a file from then has no `discoverable`.
+    fn read(text: &str) -> Option<Self> {
+        let mut json: serde_json::Value = serde_json::from_str(text).ok()?;
+        if json.get("discoverable").is_none() {
+            json["discoverable"] = json["enabled"].as_bool().unwrap_or_default().into();
+        }
+        serde_json::from_value(json).ok()
+    }
 }
 
 /// In `AppState::remote`.
@@ -71,7 +85,6 @@ struct Running {
     port: u16,
     task: JoinHandle<()>,
     /// Dropping it takes it back.
-    #[allow(dead_code)]
     announcement: Option<Announcement>,
 }
 
@@ -86,6 +99,7 @@ impl Drop for Running {
 #[serde(rename_all = "camelCase")]
 pub struct RemoteStatus {
     enabled: bool,
+    discoverable: bool,
     /// Empty: the hostname.
     device_name: String,
     hostname: String,
@@ -93,10 +107,8 @@ pub struct RemoteStatus {
     lan_address: Option<String>,
     tailscale_address: Option<String>,
     error: Option<String>,
-    /// While a phone can be paired.
-    pairing_code: Option<String>,
-    /// The last code stopped working after too many wrong ones.
-    is_pairing_blocked: bool,
+    /// Phones waiting to be allowed or denied, oldest first.
+    requests: Vec<pairing::PairRequest>,
     phones: Vec<Phone>,
 }
 
@@ -106,7 +118,8 @@ struct Phone {
     id: String,
     name: String,
     is_connected: bool,
-    /// Epoch seconds.
+    /// Both epoch seconds.
+    paired_at: i64,
     last_seen_at: i64,
 }
 
@@ -139,7 +152,7 @@ pub fn init(ctx: &AppContext, version: String) {
     let _ = remote.version.set(version);
     let saved = std::fs::read_to_string(settings_path(ctx))
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
+        .and_then(|s| Settings::read(&s))
         .unwrap_or_default();
     *remote.settings.lock().unwrap() = saved;
     hub::start(ctx);
@@ -158,7 +171,6 @@ fn apply(ctx: &AppContext) {
     let settings = remote.settings.lock().unwrap().clone();
     if !settings.enabled {
         running.take();
-        remote.pairing.cancel();
         *remote.error.lock().unwrap() = None;
         return;
     }
@@ -198,7 +210,11 @@ fn start(ctx: &AppContext, port: Option<u16>) -> io::Result<(Running, Option<Str
     Ok((running, error))
 }
 
+/// If the user wants it announced.
 fn announce(state: &AppState, port: u16) -> (Option<Announcement>, Option<String>) {
+    if !state.remote.settings.lock().unwrap().discoverable {
+        return (None, None);
+    }
     match Announcement::new(&device_name(state), port) {
         Ok(announcement) => (Some(announcement), None),
         Err(e) => (
@@ -234,23 +250,23 @@ fn status(state: &AppState) -> RemoteStatus {
         None => Default::default(),
     };
     let at = |ip: Option<Ipv4Addr>| Some(format!("{}:{}", ip?, port?));
-    let pairing = remote.pairing.status();
     let connected = remote.connected.lock().unwrap().clone();
     RemoteStatus {
         enabled: settings.enabled,
+        discoverable: settings.discoverable,
         device_name: settings.device_name,
         hostname: hostname(),
         lan_address: at(addresses.lan),
         tailscale_address: at(addresses.tailscale),
         error: remote.error.lock().unwrap().clone(),
-        pairing_code: pairing.code,
-        is_pairing_blocked: pairing.is_blocked,
+        requests: remote.pairing.requests(),
         phones: db::list_phones(&state.db)
             .into_iter()
             .map(|phone| Phone {
                 is_connected: connected.contains_key(&phone.id),
                 id: phone.id,
                 name: phone.name,
+                paired_at: phone.paired_at,
                 last_seen_at: phone.last_seen_at,
             })
             .collect(),
@@ -301,6 +317,7 @@ pub async fn get_remote_status(ctx: &AppContext) -> Result<RemoteStatus, String>
 #[serde(rename_all = "camelCase")]
 pub struct RemoteSettingsPatch {
     enabled: Option<bool>,
+    discoverable: Option<bool>,
     device_name: Option<String>,
 }
 
@@ -311,21 +328,25 @@ pub async fn set_remote_settings(
     let ctx = ctx.clone();
     blocking(move || {
         let state = &ctx.state;
-        let is_renamed = {
+        let is_announced_anew = {
             let mut settings = state.remote.settings.lock().unwrap();
             let mut next = settings.clone();
             if let Some(enabled) = patch.enabled {
                 next.enabled = enabled;
             }
+            if let Some(discoverable) = patch.discoverable {
+                next.discoverable = discoverable;
+            }
             if let Some(name) = patch.device_name {
                 next.device_name = name.trim().to_string();
             }
             save(&ctx, &next).map_err(|e| e.to_string())?;
-            let is_renamed = next.device_name != settings.device_name;
+            let is_announced_anew = next.device_name != settings.device_name
+                || next.discoverable != settings.discoverable;
             *settings = next;
-            is_renamed
+            is_announced_anew
         };
-        if is_renamed {
+        if is_announced_anew {
             reannounce(state);
         }
         apply(&ctx);
@@ -335,7 +356,8 @@ pub async fn set_remote_settings(
     .await
 }
 
-/// Announces the new name. Connected phones have it from their next connect.
+/// Announces the new name, or stops announcing. Connected phones have the
+/// name from their next connect.
 fn reannounce(state: &AppState) {
     if let Some(running) = &mut *state.remote.running.lock().unwrap() {
         running.announcement = None;
@@ -345,24 +367,15 @@ fn reannounce(state: &AppState) {
     }
 }
 
-pub async fn start_pairing(ctx: &AppContext) -> Result<RemoteStatus, String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        let state = &ctx.state;
-        if state.remote.running.lock().unwrap().is_none() {
-            return Err("Turn on “Let phones find this computer” first".into());
-        }
-        state.remote.pairing.start()?;
-        emit_changed(&ctx);
-        Ok(status(state))
-    })
-    .await
-}
-
-/// The code is off the screen: it stops working.
-pub fn cancel_pairing(ctx: &AppContext) {
-    ctx.state.remote.pairing.cancel();
+/// The user's answer to a phone that asked to connect.
+pub fn answer_pair_request(ctx: &AppContext, id: String, is_allowed: bool) -> Result<(), String> {
+    let is_answered = ctx.state.remote.pairing.answer(&id, is_allowed);
     emit_changed(ctx);
+    if is_answered {
+        Ok(())
+    } else {
+        Err("That request is gone: the phone stopped waiting.".into())
+    }
 }
 
 /// Forgets a phone and closes its connection.
@@ -381,6 +394,22 @@ pub async fn revoke_phone(ctx: &AppContext, id: String) -> Result<RemoteStatus, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_from_before_the_switches_were_split_keep_both() {
+        let on = Settings::read(r#"{"enabled":true,"deviceName":"Desk","port":4000}"#).unwrap();
+        assert!(on.enabled && on.discoverable);
+        assert_eq!((on.device_name.as_str(), on.port), ("Desk", Some(4000)));
+        let off = Settings::read(r#"{"enabled":false}"#).unwrap();
+        assert!(!off.enabled && !off.discoverable);
+        // From then on they're their own.
+        let split = serde_json::to_string(&Settings {
+            enabled: true,
+            ..Default::default()
+        });
+        let split = Settings::read(&split.unwrap()).unwrap();
+        assert!(split.enabled && !split.discoverable);
+    }
 
     #[test]
     fn a_taken_port_is_swapped_for_a_free_one() {

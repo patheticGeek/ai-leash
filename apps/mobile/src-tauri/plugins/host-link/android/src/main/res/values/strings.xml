@@ -10,7 +10,10 @@
     <string name="hostlink_connecting">Connecting to %1$s</string>
     <string name="hostlink_connected">Connected to %1$s</string>
     <string name="hostlink_retrying">Connection lost, reconnecting</string>
-    <string name="hostlink_refused">%1$s refused the connection</string>
+    <string name="hostlink_pairing">Waiting for %1$s to accept</string>
+    <string name="hostlink_refused">Not connected to %1$s</string>
+    <string name="hostlink_unreachable">Can\'t reach %1$s. %2$s</string>
+    <string name="hostlink_pairing_lost">Lost the connection to %1$s before it answered. Try again.</string>
     <string name="hostlink_your_computer">your computer</string>
     <string name="hostlink_demo">the demo</string>
     <string name="hostlink_disconnect">Disconnect</string>

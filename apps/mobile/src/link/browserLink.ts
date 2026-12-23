@@ -111,7 +111,7 @@ export function createBrowserLink(): HostLink {
         isTakeoverOn: state.isTakeoverOn,
         hasTarget: true,
         address,
-        phase: "retrying",
+        phase: "refused",
         detail: "Only the demo works in a browser",
       });
     },

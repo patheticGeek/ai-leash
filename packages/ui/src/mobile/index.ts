@@ -9,6 +9,8 @@ export type {
   MobileSettingsScreenProps,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
+export type { PairingScreenProps } from "./PairingScreen";
+export { PairingScreen } from "./PairingScreen";
 export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
 export type { ThreadsScreenProps } from "./ThreadsScreen";

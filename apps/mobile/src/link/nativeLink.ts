@@ -35,8 +35,7 @@ export function createNativeLink(): HostLink {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    connect: (address, pairingCode) =>
-      call("connect", { address, pairingCode }),
+    connect: (address) => call("connect", { address }),
     connectDemo: () => call("connect_demo"),
     disconnect: () => call("disconnect"),
     retryNow: () => call("retry_now"),

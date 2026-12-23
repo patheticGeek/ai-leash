@@ -270,8 +270,7 @@ pub fn run() {
             commands::app::set_visible_threads,
             commands::remote::get_remote_status,
             commands::remote::set_remote_settings,
-            commands::remote::start_pairing,
-            commands::remote::cancel_pairing,
+            commands::remote::answer_pair_request,
             commands::remote::revoke_phone,
         ])
         .build(context)

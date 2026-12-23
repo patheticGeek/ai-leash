@@ -23,10 +23,12 @@ import org.json.JSONObject
 internal object Link {
   enum class Phase(val id: String) {
     OFF("off"),
+    /** The user picked a computer; its user may have to accept. */
+    PAIRING("pairing"),
     CONNECTING("connecting"),
     CONNECTED("connected"),
     RETRYING("retrying"),
-    /** The computer said no (not paired). Trying again wouldn't help. */
+    /** Pairing failed, or the computer said no. It's up to the user again. */
     REFUSED("refused"),
   }
 
@@ -47,6 +49,12 @@ internal object Link {
   private var attempt = 0
   private var retries = 0
   private val retry = Runnable { open() }
+
+  /**
+   * Whether the user just asked for this connection, so the computer may ask
+   * its own. Until it's settled there's one try, and no asking again unseen.
+   */
+  private var isPairing = false
 
   var phase = Phase.OFF
     private set
@@ -82,6 +90,7 @@ internal object Link {
     drop()
     clear()
     retries = 0
+    isPairing = !store.isDemo
     phase = Phase.OFF // so that the service, up already or not, opens it
     LinkService.start(app)
   }
@@ -94,6 +103,7 @@ internal object Link {
   fun disconnect() {
     store.forget()
     drop()
+    isPairing = false
     clear()
     setPhase(Phase.OFF)
     LinkService.stop(app)
@@ -102,6 +112,7 @@ internal object Link {
   /** The service is going away. */
   fun pause() {
     drop()
+    isPairing = false
     setPhase(Phase.OFF)
   }
 
@@ -123,7 +134,7 @@ internal object Link {
       main.post { if (id == attempt) block() }
     }
     Awake.hold(app, Backoff.CONNECT_TIMEOUT_MS)
-    setPhase(Phase.CONNECTING)
+    setPhase(if (isPairing) Phase.PAIRING else Phase.CONNECTING)
     val listener = object : Transport.Listener {
       override fun onOpen() = onMain { transport?.send(hello().toString()) }
 
@@ -138,7 +149,7 @@ internal object Link {
 
       override fun onClosed(reason: String) = onMain {
         transport = null
-        waitToRetry(reason)
+        if (isPairing) failToPair(reason) else waitToRetry(reason)
       }
     }
     transport = if (store.isDemo) {
@@ -161,13 +172,23 @@ internal object Link {
     main.postDelayed(retry, delay)
   }
 
+  private fun failToPair(reason: String) {
+    isPairing = false
+    val detail = if (host == null) {
+      app.getString(R.string.hostlink_unreachable, store.address, reason)
+    } else {
+      app.getString(R.string.hostlink_pairing_lost, hostName)
+    }
+    setPhase(Phase.REFUSED, detail)
+  }
+
   private fun hello() = JSONObject()
     .put("type", "hello")
     .put("protocol", PROTOCOL)
     .put("device", JSONObject().put("id", store.deviceId).put("name", Build.MODEL))
     .apply {
       store.token?.let { put("token", it) }
-      store.pairingCode?.let { put("pairingCode", it) }
+      if (isPairing) put("pair", true)
     }
 
   private fun setPhase(phase: Phase, detail: String? = null, retryAt: Long? = null) {
@@ -182,7 +203,12 @@ internal object Link {
 
   private fun receive(message: JSONObject) {
     when (message.getString("type")) {
+      "pair_pending" -> {
+        host = message.getJSONObject("host")
+        setPhase(Phase.PAIRING)
+      }
       "welcome" -> {
+        isPairing = false
         retries = 0
         host = message.getJSONObject("host")
         if (message.has("token")) store.token = message.getString("token")
@@ -190,7 +216,7 @@ internal object Link {
       }
       "refused" -> {
         drop()
-        store.dropPairingCode()
+        isPairing = false
         setPhase(Phase.REFUSED, message.optString("message"))
       }
       "snapshot" -> {

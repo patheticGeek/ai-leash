@@ -42,6 +42,7 @@ function FakePanel({
 
 function Demo({ onClose }: { onClose: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [panel, setPanel] = useState<PanelId>("agents");
   return (
     <VStack gap={2}>
       <Button label="Open settings" onClick={() => setIsOpen(true)} />
@@ -52,11 +53,20 @@ function Demo({ onClose }: { onClose: () => void }) {
           setIsOpen(false);
           onClose();
         }}
-        requestedPanel="agents"
+        requestedPanel={panel}
+        onPanelChange={setPanel}
         requestedSetting={null}
         keys={{ enter: "Enter", newLine: "Shift+Enter", send: "Ctrl+Enter" }}
         renderPanel={(panel, onDirtyChange) => (
-          <FakePanel key={panel} panel={panel} onDirtyChange={onDirtyChange} />
+          <VStack gap={2}>
+            <FakePanel
+              key={panel}
+              panel={panel}
+              onDirtyChange={onDirtyChange}
+            />
+            {/* As a toast over the dialog does. */}
+            <Button label="Show About" onClick={() => setPanel("about")} />
+          </VStack>
         )}
       />
     </VStack>
@@ -117,5 +127,23 @@ export const UnsavedInput: Story = {
     (await screen.findByRole("button", { name: "Discard" })).focus();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(canvas.getByText("Closed")).toBeInTheDocument());
+  },
+};
+
+// The app can ask for a panel while it's open, also one it asked for before.
+export const AskedForWhileOpen: Story = {
+  play: async ({ userEvent }) => {
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const press = async (name: string) => {
+      (await screen.findByRole("button", { name })).focus();
+      await userEvent.keyboard("{Enter}");
+    };
+    for (const _ of [1, 2]) {
+      await press("Show About");
+      await expect(await screen.findByText("The about card")).toBeVisible();
+      await press("Debug");
+      await expect(await screen.findByText("The debug card")).toBeVisible();
+    }
   },
 };

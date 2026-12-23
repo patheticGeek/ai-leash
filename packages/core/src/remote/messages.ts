@@ -5,7 +5,7 @@
 // own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
 //
 // The phone opens with `hello`; the desktop answers `welcome` and a
-// `snapshot`, or `refused` and closes. After that the desktop sends what
+// `snapshot`, or `refused` and closes. A new phone first hears `pair_pending`. After that the desktop sends what
 // changes. A `type` one side doesn't know is ignored, so either can be newer.
 
 import type { ThreadEvent } from "../transcript/index.ts";
@@ -47,13 +47,19 @@ export interface RemoteHost {
 
 /** The desktop to the phone. */
 export type HostMessage =
-  // `token` comes once, in return for a pairing code: the phone keeps it and
-  // says it in every later `hello`.
+  // `token` comes once, when the user allowed a new phone: the phone keeps it
+  // and says it in every later `hello`.
   | { type: "welcome"; protocol: number; host: RemoteHost; token?: string }
-  // The phone doesn't try again by itself.
+  // The user is being asked whether this phone may connect: `welcome` or
+  // `refused` follows. A phone that closes the connection takes its request
+  // back.
+  | { type: "pair_pending"; host: RemoteHost }
+  // `message` is for the phone's user. The phone doesn't try again by itself.
   | {
       type: "refused";
-      reason: "not_paired" | "wrong_code" | "protocol";
+      // `expired`: nobody answered. `too_many`: it, or another device at its
+      // address, asked too often lately.
+      reason: "not_paired" | "declined" | "expired" | "too_many" | "protocol";
       message: string;
     }
   // Everything the phone shows, whole: after `welcome`, so also after every
@@ -84,7 +90,10 @@ export type ClientMessage =
       /** `id` is random, made on first start. */
       device: { id: string; name: string };
       token?: string;
-      pairingCode?: string;
+      /** The phone's user just told it to connect here: without a token that
+       * works, ask the computer's user. Left out when it reconnects by
+       * itself. */
+      pair?: boolean;
     }
   // `respond_permission` and `respond_elicitation`. One that comes too late
   // is ignored: the phone hears `prompt_resolved` either way.

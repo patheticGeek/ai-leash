@@ -18,7 +18,6 @@ import {
   Gauge,
   Info,
   Keyboard,
-  KeyRound,
   Laptop,
   Lightbulb,
   ListCollapse,
@@ -33,6 +32,7 @@ import {
   SquareTerminal,
   TimerReset,
   Type,
+  Wifi,
 } from "lucide-react";
 
 export type PanelId =
@@ -355,26 +355,33 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
   },
   {
     title: "Device name",
-    description: "What phones call this computer",
+    description: "What other devices call this computer",
     panel: "connectivity",
     icon: Laptop,
     keywords: "hostname computer name phone mobile android remote",
   },
   {
-    title: "Let phones find this computer",
+    title: "Allow connections from other devices",
+    description: "Paired phones can connect and new ones can ask to pair",
+    panel: "connectivity",
+    icon: Wifi,
+    keywords:
+      "phone pairing request network wifi lan tailscale server port listen address mobile android remote",
+  },
+  {
+    title: "Let other devices find this computer",
     description: "Announces it on the local network to the phone app",
     panel: "connectivity",
     icon: Radar,
     keywords:
-      "discover discovery mdns lan wifi network tailscale server port listen address mobile android remote",
+      "phone discover discoverable discovery mdns lan wifi network mobile android remote",
   },
   {
-    title: "Pair a phone",
-    description: "Shows a code to enter in the phone app",
+    title: "Paired devices",
+    description: "The phones that may connect, and removing one",
     panel: "connectivity",
-    icon: KeyRound,
-    keywords:
-      "pairing code connect paired phones devices revoke mobile android remote",
+    icon: Smartphone,
+    keywords: "phones pair revoke forget disconnect mobile android remote",
   },
   {
     title: "Debug mode",
