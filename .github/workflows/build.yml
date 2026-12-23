@@ -90,6 +90,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # A released build is 0.2.<run number>, on every platform and in Settings >
+      # About, so each one is newer than the last (pacman and apt compare
+      # versions). Any other build keeps the 0.2.0 in the file.
+      - name: Set the version
+        if: env.AI_LEASH_BUILD_NUMBER != ''
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const file = "apps/desktop/src-tauri/tauri.conf.json";
+            const conf = JSON.parse(fs.readFileSync(file, "utf8"));
+            conf.version = conf.version.replace(/\d+$/, process.env.AI_LEASH_BUILD_NUMBER);
+            fs.writeFileSync(file, JSON.stringify(conf, null, 2) + "\n");
+            console.log(conf.version);
+          '
+
       - name: Bundle macOS dmg
         if: runner.os == 'macOS'
         run: pnpm --filter @ai-leash/desktop tauri build --bundles dmg

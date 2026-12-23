@@ -256,8 +256,9 @@ fails or the app is current, and opens the latest release page
 browser; AI Leash never downloads or installs updates itself.
 
 Releases are tagged `build-<run_number>-<sha>` by the `release` job in
-`.github/workflows/build.yml`, and the app's own version (`0.1.0`) never
-changes, so the check compares CI run numbers instead. The push-to-master
+`.github/workflows/build.yml`, which also makes the app's version
+`0.2.<run_number>` (any other build is `0.2.0`). The check compares the run
+numbers. The push-to-master
 build bakes its run number in through `AI_LEASH_BUILD_NUMBER` (read with
 `option_env!`); the Rust backend's `check_for_update`
 (`apps/desktop/src-tauri/src/updates.rs`) shows the button only when the latest release's
