@@ -8,14 +8,13 @@
 //! can leave the task out entirely: `update_task` and `read_task` default to
 //! the task the calling thread was started for.
 
+use crate::app_context::AppContext;
 use crate::board::{emit_board_changed, lifecycle, messaging, read_thread};
 use crate::commands;
 use crate::db::{self, AgentDefaults, Epic, NewEpic, NewTask, Task, TaskPatch};
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
 
 pub(crate) fn board_defs() -> Vec<Value> {
     let status = json!({ "type": "string", "enum": db::TASK_STATUSES });
@@ -324,7 +323,8 @@ pub(crate) fn bare_number(reference: &str) -> Option<&str> {
 }
 
 /// An epic by title, created when it doesn't exist yet.
-fn epic_named(app: &AppHandle, state: &AppState, root: &str, title: &str) -> Result<Epic, String> {
+fn epic_named(ctx: &AppContext, root: &str, title: &str) -> Result<Epic, String> {
+    let state = &ctx.state;
     if let Some(epic) = db::find_epic(&state.db, root, title) {
         return Ok(epic);
     }
@@ -336,7 +336,7 @@ fn epic_named(app: &AppHandle, state: &AppState, root: &str, title: &str) -> Res
             ..Default::default()
         },
     )?;
-    emit_board_changed(app.ctx(), root, None, "epic");
+    emit_board_changed(ctx, root, None, "epic");
     Ok(epic)
 }
 
@@ -512,12 +512,8 @@ fn permission_arg(args: &Value) -> Result<Option<String>, String> {
         })
 }
 
-fn create_tasks(
-    app: &AppHandle,
-    state: &AppState,
-    root: &str,
-    args: &Value,
-) -> Result<String, String> {
+fn create_tasks(ctx: &AppContext, root: &str, args: &Value) -> Result<String, String> {
+    let state = &ctx.state;
     let items = args
         .get("tasks")
         .and_then(Value::as_array)
@@ -526,7 +522,7 @@ fn create_tasks(
     let mut created = Vec::new();
     for item in items {
         let epic_id = match str_arg(item, "epic") {
-            Some(title) => Some(epic_named(app, state, root, title)?.id),
+            Some(title) => Some(epic_named(ctx, root, title)?.id),
             None => None,
         };
         let task = db::create_task(
@@ -542,24 +538,24 @@ fn create_tasks(
                 agent: agent_args(item)?.unwrap_or_default(),
             },
         )?;
-        emit_board_changed(app.ctx(), root, Some(&task.id), "created");
+        emit_board_changed(ctx, root, Some(&task.id), "created");
         created.push(format!("Task {}: {}", task.number, task.title));
     }
     Ok(format!("Created:\n{}", created.join("\n")))
 }
 
 async fn update_task(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     root: &str,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let task = resolve_task(state, thread_id, root, args)?;
     let epic_id = match args.get("epic") {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(Value::String(title)) => Some(Some(epic_named(app, state, root, title)?.id)),
+        Some(Value::String(title)) => Some(Some(epic_named(ctx, root, title)?.id)),
         Some(_) => return Err("`epic` must be an epic title or null".into()),
     };
     let size = match args.get("size") {
@@ -597,9 +593,9 @@ async fn update_task(
         agent,
     };
     let mut task = db::update_task(&state.db, &task.id, patch)?;
-    emit_board_changed(app.ctx(), root, Some(&task.id), "updated");
+    emit_board_changed(ctx, root, Some(&task.id), "updated");
     if to_done {
-        match lifecycle::finish(app.ctx(), &task.id, None, false, None).await? {
+        match lifecycle::finish(ctx, &task.id, None, false, None).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
             lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
                 let mut lines = changes.uncommitted;
@@ -619,12 +615,12 @@ async fn update_task(
 }
 
 fn start_task(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     root: &str,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let task = resolve_task(state, thread_id, root, args)?;
     let backend_id = str_arg(args, "agent")
         .map(|a| backend_named(state, a))
@@ -635,7 +631,7 @@ fn start_task(
         .iter()
         .any(|c| c.id == caller && c.role.as_deref() == Some("project"));
     lifecycle::start(
-        app,
+        ctx,
         &task.id,
         lifecycle::StartOptions {
             backend_id,
@@ -672,12 +668,8 @@ fn list_epics(state: &AppState, root: &str) -> Result<String, String> {
         .join("\n"))
 }
 
-fn create_epic(
-    app: &AppHandle,
-    state: &AppState,
-    root: &str,
-    args: &Value,
-) -> Result<String, String> {
+fn create_epic(ctx: &AppContext, root: &str, args: &Value) -> Result<String, String> {
+    let state = &ctx.state;
     let epic = db::create_epic(
         &state.db,
         root,
@@ -687,18 +679,18 @@ fn create_epic(
             color: None,
         },
     )?;
-    emit_board_changed(app.ctx(), root, None, "epic");
+    emit_board_changed(ctx, root, None, "epic");
     Ok(format!("Created epic {}.", epic.title))
 }
 
 pub(crate) async fn execute(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let state = app.state::<AppState>();
-    let root = project_root(&state, thread_id)?;
+    let state = &ctx.state;
+    let root = project_root(state, thread_id)?;
     // Only the kind matters here, so the backend is a placeholder.
     let thread = ThreadContext::load(
         &state.db,
@@ -710,21 +702,21 @@ pub(crate) async fn execute(
         return Err(why);
     }
     match name {
-        "list_tasks" => list_tasks(&state, &root, args),
-        "read_task" => read_task(&state, thread_id, &root, args),
-        "create_tasks" => create_tasks(app, &state, &root, args),
-        "update_task" => update_task(app, &state, thread_id, &root, args).await,
-        "start_task" => start_task(app, &state, thread_id, &root, args),
-        "list_threads" => messaging::list_threads(&state, thread_id, str_arg(args, "scope")),
-        "read_thread" => read_thread::read_thread(&state, thread_id, args),
+        "list_tasks" => list_tasks(state, &root, args),
+        "read_task" => read_task(state, thread_id, &root, args),
+        "create_tasks" => create_tasks(ctx, &root, args),
+        "update_task" => update_task(ctx, thread_id, &root, args).await,
+        "start_task" => start_task(ctx, thread_id, &root, args),
+        "list_threads" => messaging::list_threads(state, thread_id, str_arg(args, "scope")),
+        "read_thread" => read_thread::read_thread(state, thread_id, args),
         "send_message" => messaging::send_message(
-            app,
+            ctx,
             thread_id,
             str_arg(args, "to").ok_or("missing `to`")?,
             str_arg(args, "message").ok_or("missing `message`")?,
         ),
-        "list_epics" => list_epics(&state, &root),
-        "create_epic" => create_epic(app, &state, &root, args),
+        "list_epics" => list_epics(state, &root),
+        "create_epic" => create_epic(ctx, &root, args),
         other => Err(format!("unknown board tool `{other}`")),
     }
 }

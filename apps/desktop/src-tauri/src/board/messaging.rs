@@ -40,8 +40,6 @@ use crate::app_context::AppContext;
 use crate::backend::{registry, Backend};
 use crate::commands;
 use crate::db::{self, ThreadSummary};
-use crate::legacy_app::LegacyApp;
-use crate::shell::AppHandleExt;
 use crate::state::{AppState, ThreadRoot};
 use crate::thread::history::emit_thread_changed;
 use crate::thread::{self, ChatMessage};
@@ -49,7 +47,6 @@ use crate::tools::PermissionLevel;
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager};
 
 pub const MAX_AGENT_MESSAGES_IN_A_ROW: usize = 8;
 
@@ -222,9 +219,9 @@ pub(crate) fn note_for_acp_agent(state: &AppState, row: &ThreadSummary, text: St
 
 /// Leaves `text` in `to`'s transcript as a note from `from`: shown, and seen
 /// by the agent on its next turn, without starting one.
-pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let row = prepare(&state, to)?;
+pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result<(), String> {
+    let state = &ctx.state;
+    let row = prepare(state, to)?;
     db::save_message_from(
         &state.db,
         to,
@@ -241,10 +238,10 @@ pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<
         .backends
         .lock()
         .unwrap()
-        .is_native(&backend_id(&state, &row))
+        .is_native(&backend_id(state, &row))
     {
         thread::remember_in_memory(
-            &state,
+            state,
             to,
             ChatMessage {
                 role: "user".into(),
@@ -263,11 +260,11 @@ pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<
             .or_default()
             .push(text.to_string());
     }
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{to}/board_note"),
         json!({ "from": from, "content": text, "notice": null }),
     );
-    emit_thread_changed(app.ctx(), to, "message");
+    emit_thread_changed(ctx, to, "message");
     Ok(())
 }
 
@@ -325,13 +322,13 @@ pub(crate) fn row_backend(
 /// Sends `text` to `to` from `from` and has it answer — now, or once its
 /// current turn ends.
 pub(crate) fn wake(
-    app: &AppHandle,
+    ctx: &AppContext,
     to: &str,
     from: &str,
     text: String,
 ) -> Result<Delivered, String> {
-    let state = app.state::<AppState>();
-    if thread::is_generating(&state, to) {
+    let state = &ctx.state;
+    if thread::is_generating(state, to) {
         state
             .mailroom
             .queued
@@ -347,7 +344,7 @@ pub(crate) fn wake(
     }
     if db::consecutive_agent_messages(&state.db, to) >= MAX_AGENT_MESSAGES_IN_A_ROW {
         note(
-            app,
+            ctx,
             to,
             from,
             &format!(
@@ -357,10 +354,10 @@ pub(crate) fn wake(
         )?;
         return Ok(Delivered::Paused);
     }
-    let row = prepare(&state, to)?;
-    let (backend, level_default) = row_backend(&state, &row)?;
+    let row = prepare(state, to)?;
+    let (backend, level_default) = row_backend(state, &row)?;
     if row.permission_mode.is_none() {
-        crate::tools::set_level(&state, to, level_default);
+        crate::tools::set_level(state, to, level_default);
     }
     let message = ChatMessage {
         role: "user".into(),
@@ -369,17 +366,17 @@ pub(crate) fn wake(
         attachments: Vec::new(),
     };
     db::save_message_from(&state.db, to, &row.project_root, &message, Some(from));
-    thread::remember_in_memory(&state, to, message);
-    let _ = app.emit(
+    thread::remember_in_memory(state, to, message);
+    let _ = ctx.emit(
         &format!("thread://{to}/agent_message"),
         json!({ "from": from, "content": &text }),
     );
-    emit_thread_changed(app.ctx(), to, "message");
-    let app = app.clone();
+    emit_thread_changed(ctx, to, "message");
+    let task_ctx = ctx.clone();
     let to = to.to_string();
-    tauri::async_runtime::spawn(async move {
+    ctx.spawn(async move {
         // A failure shows on the thread's own error event.
-        let _ = backend.continue_turn(app.ctx(), &to, text).await;
+        let _ = backend.continue_turn(&task_ctx, &to, text).await;
     });
     Ok(Delivered::Now)
 }
@@ -819,7 +816,7 @@ fn framed(db: &db::Db, from: &str, to_root: &str, message: &str) -> String {
 /// `resolve`). Wakes the receiver; its answer only comes back if it sends
 /// one.
 pub(crate) fn send_message(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     to: &str,
     message: &str,
@@ -827,8 +824,8 @@ pub(crate) fn send_message(
     if message.trim().is_empty() {
         return Err("`message` is empty".into());
     }
-    let state = app.state::<AppState>();
-    let from = commands::top_level_thread_id(&state, thread_id);
+    let state = &ctx.state;
+    let from = commands::top_level_thread_id(state, thread_id);
     let recipient = message_recipient(&state.db, &from, to)?;
     let to_root = db::get_thread(&state.db, &recipient.thread_id)
         .map(|c| c.project_root)
@@ -836,7 +833,7 @@ pub(crate) fn send_message(
     let text = framed(&state.db, &from, &to_root, message);
     let name = recipient.label;
     Ok(
-        match wake(app, &recipient.thread_id, &from, text)? {
+        match wake(ctx, &recipient.thread_id, &from, text)? {
             Delivered::Now => format!("Sent to {name}. It answers with send_message if it has something to say; nothing else it writes comes back."),
             Delivered::Queued => format!("Sent: {name} is busy and gets it once its current turn ends."),
             Delivered::Paused => format!("Left as a note: {name} has had too many agent messages in a row, so it isn't answering them automatically until the user writes there."),
@@ -848,7 +845,6 @@ pub(crate) fn send_message(
 /// that waited for it goes now — once: it's taken off the queue before it's
 /// sent. `true` when that starts another turn.
 pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
-    let app = ctx.legacy_app();
     // The user's own queued message goes first; whatever else waited
     // waits for the turn it starts to end.
     if thread::queue::on_turn_end(ctx, thread_id) {
@@ -856,7 +852,7 @@ pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
     }
     let state = &ctx.state;
     if let Some((from, text)) = state.mailroom.take_queued(thread_id) {
-        let _ = wake(app, thread_id, &from, text);
+        let _ = wake(ctx, thread_id, &from, text);
         return true;
     }
     false
@@ -905,6 +901,32 @@ mod tests {
             },
         );
         db::set_thread_title(db, id, Some(title));
+    }
+
+    #[test]
+    fn a_note_is_saved_and_shown_without_starting_a_turn() {
+        let t = crate::app_context::tests::test_context();
+        thread(t.ctx.db(), "to", "/proj", "Receiver");
+        db::set_thread_backend(t.ctx.db(), "to", "/proj", "claude-code", None, None, None);
+
+        note(&t.ctx, "to", "from", "fyi").unwrap();
+
+        assert!(!thread::is_generating(&t.ctx.state, "to"));
+        assert_eq!(
+            t.events.take(),
+            [
+                (
+                    "thread://to/board_note".into(),
+                    json!({ "from": "from", "content": "fyi", "notice": null })
+                ),
+                (
+                    "thread://changed".into(),
+                    json!({ "threadId": "to", "reason": "message" })
+                ),
+            ]
+        );
+        assert!(note(&t.ctx, "missing", "from", "fyi").is_err());
+        assert!(t.events.take().is_empty());
     }
 
     #[test]

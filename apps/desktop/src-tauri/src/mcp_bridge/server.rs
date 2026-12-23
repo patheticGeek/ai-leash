@@ -2,14 +2,10 @@ use super::{BridgeRequest, BridgeResponse, McpBridgeInfo};
 use crate::acp::AcpBackend;
 use crate::app_context::AppContext;
 use crate::backend::Backend;
-use crate::legacy_app::LegacyApp;
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use crate::tools;
 use std::io;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use uuid::Uuid;
@@ -36,7 +32,6 @@ pub fn bind() -> io::Result<(std::net::TcpListener, McpBridgeInfo)> {
 /// hook, before this task is ever spawned/polled) panics with "there is no
 /// reactor running".
 pub(crate) async fn run(ctx: AppContext, std_listener: std::net::TcpListener, token: String) {
-    let app = ctx.legacy_app();
     let listener = match tokio::net::TcpListener::from_std(std_listener) {
         Ok(l) => l,
         Err(e) => {
@@ -48,7 +43,7 @@ pub(crate) async fn run(ctx: AppContext, std_listener: std::net::TcpListener, to
         let Ok((stream, _)) = listener.accept().await else {
             break;
         };
-        tokio::spawn(handle_connection(app.clone(), stream, token.clone()));
+        ctx.spawn(handle_connection(ctx.clone(), stream, token.clone()));
     }
 }
 
@@ -56,7 +51,7 @@ pub(crate) async fn run(ctx: AppContext, std_listener: std::net::TcpListener, to
 /// one `BridgeRequest` line, reads one `BridgeResponse` line back, and
 /// closes — simplest framing that fits the subprocess's own strictly
 /// request/response MCP stdio loop (see `client.rs`).
-async fn handle_connection(app: AppHandle, stream: TcpStream, token: String) {
+async fn handle_connection(ctx: AppContext, stream: TcpStream, token: String) {
     let (read_half, mut write_half) = stream.into_split();
     let mut line = String::new();
     if BufReader::new(read_half)
@@ -72,7 +67,7 @@ async fn handle_connection(app: AppHandle, stream: TcpStream, token: String) {
         Ok(req) if req.token != token => BridgeResponse::Err {
             message: "invalid bridge token".into(),
         },
-        Ok(req) => dispatch(&app, &req).await,
+        Ok(req) => dispatch(&ctx, &req).await,
         Err(e) => BridgeResponse::Err {
             message: format!("malformed bridge request: {e}"),
         },
@@ -114,7 +109,7 @@ const RELAYED_TOOLS: &[&str] = &[
     "read_main_thread_turn",
 ];
 
-async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
+async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
     let name = req.name.as_str();
     if !RELAYED_TOOLS.contains(&name) && !tools::board_tools::BOARD_TOOLS.contains(&name) {
         return BridgeResponse::Err {
@@ -122,28 +117,24 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         };
     }
 
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     // Answered here rather than by `execute_tool`: it needs no ACP session.
     if name == "thread_info" {
-        let root = crate::commands::get_thread_cwd(&state, &req.thread_id).unwrap_or_default();
+        let root = crate::commands::get_thread_cwd(state, &req.thread_id).unwrap_or_default();
         let result =
             tools::thread_info::thread_info(&state.db, &req.thread_id, &root, BackendKind::Acp);
         return BridgeResponse::Ok { result };
     }
     // Needs no ACP session either, and mustn't depend on one: it drops it.
     if name == "attach_to_project" {
-        return match tools::attach_project::attach_to_project(
-            app.ctx(),
-            &req.thread_id,
-            &req.arguments,
-        ) {
+        return match tools::attach_project::attach_to_project(ctx, &req.thread_id, &req.arguments) {
             Ok(result) => BridgeResponse::Ok { result },
             Err(message) => BridgeResponse::Err { message },
         };
     }
     // Database reads too, so no ACP session is needed.
     if tools::main_thread::MAIN_THREAD_TOOLS.contains(&name) {
-        return match tools::main_thread::execute(&state, &req.thread_id, name, &req.arguments) {
+        return match tools::main_thread::execute(state, &req.thread_id, name, &req.arguments) {
             Ok(result) => BridgeResponse::Ok { result },
             Err(message) => BridgeResponse::Err { message },
         };
@@ -169,7 +160,7 @@ async fn dispatch(app: &AppHandle, req: &BridgeRequest) -> BridgeResponse {
         native: session.native,
     });
     match tools::execute_tool(
-        app.ctx(),
+        ctx,
         BackendKind::Acp,
         &req.thread_id,
         None,

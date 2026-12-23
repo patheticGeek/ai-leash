@@ -1,13 +1,12 @@
 use super::{truncate, ToolCall, ToolCallFunction};
+use crate::app_context::AppContext;
 use crate::commands;
 use crate::platform::NoWindow;
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
 use crate::thread;
 use serde_json::json;
 use std::path::Path;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
 use uuid::Uuid;
 
 /// Runs `command` to completion through `sh -c` (PowerShell on Windows,
@@ -62,16 +61,15 @@ pub(super) async fn run_shell(
 /// it renders and persists exactly like an agent-issued `shell` call — see
 /// `thread::record_sub_agent_result`, which uses the same
 /// pattern for the same reason.
-#[tauri::command]
-pub async fn run_shell_command(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    thread_id: String,
-    command: String,
+pub(crate) async fn run_user_command(
+    ctx: &AppContext,
+    thread_id: &str,
+    command: &str,
 ) -> Result<String, String> {
-    let root = commands::get_thread_cwd(state.inner(), &thread_id)?;
+    let state = &ctx.state;
+    let root = commands::get_thread_cwd(state, thread_id)?;
     let result = run_shell(
-        &command,
+        command,
         &root,
         Duration::from_secs(super::terminal_tools::DEFAULT_TIMEOUT_SECS),
     )
@@ -82,8 +80,8 @@ pub async fn run_shell_command(
     let arguments = json!({ "command": command });
 
     thread::push_message(
-        &state,
-        &thread_id,
+        state,
+        thread_id,
         thread::ChatMessage {
             role: "assistant".into(),
             content: String::new(),
@@ -98,14 +96,14 @@ pub async fn run_shell_command(
             attachments: Vec::new(),
         },
     );
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/tool_call"),
         crate::thread::events::ToolCallEvent::native(&call_id, "shell", arguments),
     );
 
     thread::push_message(
-        &state,
-        &thread_id,
+        state,
+        thread_id,
         thread::ChatMessage {
             role: "tool".into(),
             content: result.clone(),
@@ -113,12 +111,21 @@ pub async fn run_shell_command(
             attachments: Vec::new(),
         },
     );
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/tool_result"),
         crate::thread::events::ToolResultEvent::new(&call_id, result.clone()),
     );
     // No turn ran, so no turn end sends what was queued behind it.
-    thread::queue::drain(app.ctx(), &thread_id);
+    thread::queue::drain(ctx, thread_id);
 
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn run_shell_command(
+    ctx: State<'_, AppContext>,
+    thread_id: String,
+    command: String,
+) -> Result<String, String> {
+    run_user_command(&ctx, &thread_id, &command).await
 }
