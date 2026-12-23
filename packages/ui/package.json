@@ -48,6 +48,10 @@
       "types": "./src/settings/index.ts",
       "default": "./src/settings/index.ts"
     },
+    "./mobile": {
+      "types": "./src/mobile/index.ts",
+      "default": "./src/mobile/index.ts"
+    },
     "./demo": {
       "types": "./src/demo/index.ts",
       "default": "./src/demo/index.ts"

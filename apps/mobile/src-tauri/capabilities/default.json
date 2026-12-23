@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "Every screen: the app's own and the takeover",
+  "windows": ["screen-*"],
+  "permissions": ["core:default", "host-link:default"]
+}

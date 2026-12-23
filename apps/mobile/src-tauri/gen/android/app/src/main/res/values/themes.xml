@@ -1,0 +1,7 @@
+<resources>
+    <!-- Dark only, as the app is. The window shows before the page has
+         painted, and behind the system bars: the theme's surface colour. -->
+    <style name="Theme.ai_leash_mobile" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+</resources>

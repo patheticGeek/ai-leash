@@ -2,8 +2,8 @@
 
 `@ai-leash/ui`: the shared, presentational React layer, built from Astryx
 components and StyleX. Every app renders it: the desktop app
-(`apps/desktop`) and the web demo (`apps/demo`); next a Tauri v2 mobile app
-(see `docs/plans/ui-package.md`). The repo root's `AGENTS.md` has the
+(`apps/desktop`), the web demo (`apps/demo`) and the phone app
+(`apps/mobile`). The repo root's `AGENTS.md` has the
 repo-wide context. Paths here are relative to `packages/ui/`, except
 `docs/...`, which lives at the repo root.
 
@@ -75,6 +75,11 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   end, the window controls), panes (widths and
                   useNavPanelCollapse), and UiRoot, what an app renders
                   inside: host, ErrorBoundary, theme, toasts' layer
+src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
+                  ThreadsScreen, TakeoverScreen, MobileSettingsScreen, on
+                  MobileScreen's frame. Rows, prompts and settings rows are the
+                  desktop's; prompts are sized for a finger under
+                  TouchPromptsContext (thread/promptContext.ts)
 src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher, and
                   ThreadDragGhost, a scripted drag of a nav panel row
 src/styles/       the page CSS: page.css (Astryx's layers and CSS, the
@@ -118,6 +123,7 @@ import { ThreadPalette } from "@ai-leash/ui/palette";
 import { SettingsDialog } from "@ai-leash/ui/settings";
 import { ComposerView, CheckoutBar } from "@ai-leash/ui/composer";
 import { SceneSwitcher } from "@ai-leash/ui/demo";
+import { TakeoverScreen } from "@ai-leash/ui/mobile";
 import { aiLeashUiPlugins } from "@ai-leash/ui/vite";
 import "@ai-leash/ui/app.css"; // first, in an app's entry
 ```

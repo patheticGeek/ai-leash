@@ -14,7 +14,8 @@ This is a pnpm workspace, and a Cargo workspace for the Rust side (one
 `Cargo.lock` and `target/`, at the root). Each app has its own `AGENTS.md`
 with the rules for working in it (`crates/AGENTS.md`: the Rust backend;
 `apps/desktop/AGENTS.md`: the Astryx-only UI, StyleX, theme, icons; `apps/www/AGENTS.md`: the docs site; `apps/demo/AGENTS.md`: the web
-demo, its scenes and its embed API;
+demo, its scenes and its embed API; `apps/mobile/AGENTS.md`: the Android
+app and its Kotlin plugin;
 `packages/theme/AGENTS.md`: the theme editor and the logos;
 `packages/core/AGENTS.md`: the pure shared types and logic and their
 boundary rules; `packages/ui/AGENTS.md`: the shared Astryx views, their
@@ -47,6 +48,9 @@ apps/demo/        the web demo (@ai-leash/demo): the desktop's views playing
                   scripted scenes (scenarios/*.json), as a static page.
                   apps/www's build copies it to /demo/
                   Public content: never real user data
+apps/mobile/      the Android app (@ai-leash/mobile), Tauri v2: a remote client
+                  for a desktop AI Leash. Demo only until the desktop has a
+                  server
 packages/core/    @ai-leash/core: pure TypeScript shared by every app,
                   shipped as .ts source: types/ (the data's shapes,
                   incl. the ts-rs types generated from the Rust events),
@@ -95,6 +99,8 @@ pnpm --filter @ai-leash/ui build-storybook       # static Storybook build
 pnpm --filter @ai-leash/www dev                  # docs site dev server
 pnpm --filter @ai-leash/demo dev                 # web demo dev server (port 1430)
 pnpm --filter @ai-leash/demo build               # static web demo in apps/demo/dist
+pnpm --filter @ai-leash/mobile dev               # phone app's demo in a browser (port 1440)
+pnpm --filter @ai-leash/mobile android:apk       # phone app's debug APK (needs the Android SDK and NDK)
 
 cargo test --workspace          # all the Rust tests
 cargo test -p ai-leash-core     # the backend's, without building the app

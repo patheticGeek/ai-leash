@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { CodeBlock } from "../primitives";
-import PromptCard, { ButtonKbd } from "./PromptCard";
+import PromptCard, { PromptButton } from "./PromptCard";
 import {
   currentPromptIndex,
   stepPromptIndex,
@@ -127,20 +127,18 @@ function PermissionQueue({
       }}
       actions={
         <>
-          <Button
+          <PromptButton
             variant="primary"
-            size="sm"
             label="Allow once"
             tooltip="Allow once (Enter or 1)"
-            endContent={<ButtonKbd keys="enter" />}
+            keys="enter"
             onClick={() => respond(true)}
           />
-          <Button
+          <PromptButton
             variant="secondary"
-            size="sm"
             label="Deny"
             tooltip="Deny (Esc or 2)"
-            endContent={<ButtonKbd keys="escape" />}
+            keys="escape"
             onClick={() => respond(false)}
           />
         </>

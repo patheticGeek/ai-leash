@@ -1,0 +1,172 @@
+// The demo without a phone: `pnpm dev` in a browser, and the tests. It plays
+// the script `DemoTransport.kt` plays on the phone. There are no
+// notifications, and the takeover opens in the page.
+
+import {
+  applyHostMessage,
+  type ClientMessage,
+  EMPTY_REMOTE_STATE,
+  type HostMessage,
+} from "@ai-leash/core/remote";
+import demoHost from "../../src-tauri/plugins/host-link/android/src/main/assets/demo-host.json";
+import type { DemoEvent, HostLink, LinkState } from "./hostLink";
+
+type ScriptEvent = keyof typeof demoHost;
+
+/** As `DemoTransport.kt`'s. */
+const ANSWERED_DELAY_MS = 5000;
+
+const OFF: LinkState = {
+  ...EMPTY_REMOTE_STATE,
+  phase: "off",
+  detail: null,
+  retryAt: null,
+  hasTarget: false,
+  isDemo: false,
+  address: null,
+  host: null,
+  isTakeoverOn: false,
+  access: {
+    notifications: true,
+    localNetwork: true,
+    lockScreen: true,
+    overOtherApps: true,
+    background: true,
+  },
+};
+
+export function createBrowserLink(): HostLink {
+  let state = OFF;
+  let asked = 0;
+  // Goes up on every connection: a closed one's timers do nothing.
+  let attempt = 0;
+  const listeners = new Set<() => void>();
+
+  function set(changes: Partial<LinkState>) {
+    state = { ...state, ...changes };
+    for (const listener of listeners) listener();
+  }
+
+  function after(ms: number, run: () => void) {
+    const current = attempt;
+    setTimeout(() => {
+      if (current === attempt) run();
+    }, ms);
+  }
+
+  function receive(message: HostMessage) {
+    if (message.type === "welcome") {
+      set({ phase: "connected", host: message.host, detail: null });
+      return;
+    }
+    set(applyHostMessage(state, message));
+    if (message.type === "prompt" && state.isTakeoverOn) openTakeover();
+  }
+
+  function play(event: ScriptEvent) {
+    // The JSON module's strings are only `string`; App.test.tsx plays
+    // every event.
+    const messages = structuredClone(demoHost[event]) as HostMessage[];
+    const now = Math.floor(Date.now() / 1000);
+    for (const message of messages) {
+      if (message.type === "prompt") {
+        message.prompt.request.id += `-${asked++}`;
+      }
+      const threads =
+        message.type === "snapshot"
+          ? message.threads
+          : message.type === "thread"
+            ? [message.thread]
+            : [];
+      // The script's times are seconds from now.
+      for (const thread of threads) {
+        if (thread.lastReplyAt !== null) thread.lastReplyAt += now;
+        if (thread.runningSince !== null) thread.runningSince += now;
+      }
+      receive(message);
+    }
+  }
+
+  function open() {
+    attempt++;
+    set({ phase: "connecting" });
+    after(0, () => play("hello"));
+  }
+
+  async function openTakeover() {
+    window.location.hash = "takeover";
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    connect: async (address) => {
+      attempt++;
+      set({
+        ...OFF,
+        isTakeoverOn: state.isTakeoverOn,
+        hasTarget: true,
+        address,
+        phase: "retrying",
+        detail: "Only the demo works in a browser",
+      });
+    },
+    connectDemo: async () => {
+      set({
+        ...OFF,
+        isTakeoverOn: state.isTakeoverOn,
+        hasTarget: true,
+        isDemo: true,
+      });
+      open();
+    },
+    disconnect: async () => {
+      attempt++;
+      set({ ...OFF, isTakeoverOn: state.isTakeoverOn });
+    },
+    retryNow: async () => {
+      if (state.isDemo) open();
+    },
+    send: async (message: ClientMessage) => {
+      if (state.phase !== "connected") throw new Error("Not connected");
+      if (
+        message.type !== "answer_permission" &&
+        message.type !== "answer_elicitation"
+      ) {
+        return;
+      }
+      receive({ type: "prompt_resolved", requestId: message.requestId });
+      after(ANSWERED_DELAY_MS, () =>
+        play(
+          message.type === "answer_permission"
+            ? "permission_answered"
+            : "question_answered",
+        ),
+      );
+    },
+    setTakeover: async (isOn) => set({ isTakeoverOn: isOn }),
+    requestAccess: async () => {},
+    openSystemSetting: async () => {},
+    openTakeover,
+    closeTakeover: async () => {
+      if (window.location.hash === "#takeover") window.history.back();
+    },
+    runDemoEvent: async (event: DemoEvent, delayMs) => {
+      after(delayMs, () => {
+        if (event !== "drop") {
+          play(event);
+          return;
+        }
+        attempt++;
+        set({
+          phase: "retrying",
+          detail: "The demo dropped the connection",
+        });
+        after(1000, open);
+      });
+    },
+  };
+}

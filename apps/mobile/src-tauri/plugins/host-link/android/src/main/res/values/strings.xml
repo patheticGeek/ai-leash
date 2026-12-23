@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hostlink_channel_connection">Connection</string>
+    <string name="hostlink_channel_connection_description">Shows that AI Leash is connected to your computer</string>
+    <string name="hostlink_channel_prompts">Needs you</string>
+    <string name="hostlink_channel_prompts_description">An agent asks for permission or asks a question</string>
+    <string name="hostlink_channel_finished">Finished</string>
+    <string name="hostlink_channel_finished_description">An agent finished its turn, or it failed</string>
+
+    <string name="hostlink_connecting">Connecting to %1$s</string>
+    <string name="hostlink_connected">Connected to %1$s</string>
+    <string name="hostlink_retrying">Connection lost, reconnecting</string>
+    <string name="hostlink_refused">%1$s refused the connection</string>
+    <string name="hostlink_your_computer">your computer</string>
+    <string name="hostlink_demo">the demo</string>
+    <string name="hostlink_disconnect">Disconnect</string>
+
+    <!-- The same words as the desktop\'s notifications. -->
+    <string name="hostlink_needs_permission">Needs permission: %1$s</string>
+    <string name="hostlink_asked">Asked a question</string>
+    <string name="hostlink_finished">Finished</string>
+    <string name="hostlink_failed">Turn failed</string>
+    <string name="hostlink_task_title">Task %1$d: %2$s</string>
+    <string name="hostlink_new_thread">New thread</string>
+</resources>

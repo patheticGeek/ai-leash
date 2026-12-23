@@ -1,4 +1,5 @@
 import { formatDuration } from "@ai-leash/core/text";
+import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useAnnounce } from "@astryxdesign/core/hooks";
@@ -13,6 +14,7 @@ import * as stylex from "@stylexjs/stylex";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import {
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -20,6 +22,7 @@ import {
 } from "react";
 import { useUiHost } from "../host";
 import { MetaText } from "../primitives";
+import { PromptArmedContext, TouchPromptsContext } from "./promptContext";
 import {
   isInPromptScope,
   isLayerOpen,
@@ -71,6 +74,34 @@ const styles = stylex.create({
 // as symbols converts them first.
 export function ButtonKbd({ keys }: { keys: string }) {
   return <Kbd keys={keys} xstyle={styles.buttonKbd} />;
+}
+
+// One of a prompt's actions, with its key. Under `TouchPromptsContext` it's
+// sized for a finger, shows no key, and waits for the prompt to arm like the
+// keys do: a takeover can come up right under a tap meant for something else.
+export function PromptButton({
+  keys,
+  tooltip,
+  ...props
+}: {
+  variant: "primary" | "secondary" | "ghost";
+  label: string;
+  onClick: () => void;
+  tooltip?: string;
+  keys?: string;
+}) {
+  const isTouch = useContext(TouchPromptsContext);
+  const isArmed = useContext(PromptArmedContext);
+  return isTouch ? (
+    <Button {...props} size="lg" isDisabled={!isArmed} />
+  ) : (
+    <Button
+      {...props}
+      size="sm"
+      tooltip={tooltip}
+      endContent={keys && <ButtonKbd keys={keys} />}
+    />
+  );
 }
 
 // When each prompt was first on screen, for the header's "waiting" time —
@@ -342,7 +373,7 @@ export default function PromptCard({
         </HStack>
         {children}
         <HStack gap={2} align="center" wrap="wrap">
-          {actions}
+          <PromptArmedContext value={isArmed}>{actions}</PromptArmedContext>
         </HStack>
       </VStack>
     </Card>

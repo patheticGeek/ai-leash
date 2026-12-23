@@ -1,0 +1,45 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn } from "storybook/test";
+import { ConnectScreen } from "./ConnectScreen";
+import { phone } from "./storyFixtures";
+
+const meta = {
+  title: "Mobile/ConnectScreen",
+  component: ConnectScreen,
+  args: { onConnect: fn(), onTryDemo: fn() },
+  decorators: [phone],
+} satisfies Meta<typeof ConnectScreen>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// Enter connects, once the address has its port.
+export const FirstTime: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const address = canvas.getByLabelText(/Address/);
+    await userEvent.type(address, "192.168.1.20{Enter}");
+    await expect(canvas.getAllByText(/Add the port/)[0]).toBeVisible();
+    await expect(args.onConnect).not.toHaveBeenCalled();
+    await userEvent.type(address, ":4000");
+    await userEvent.type(canvas.getByLabelText(/Pairing code/), "1234{Enter}");
+    await expect(args.onConnect).toHaveBeenCalledWith(
+      "192.168.1.20:4000",
+      "1234",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Try the demo" }));
+    await expect(args.onTryDemo).toHaveBeenCalled();
+  },
+};
+
+export const Refused: Story = {
+  args: {
+    initialAddress: "192.168.1.20:4000",
+    error: "This phone isn't paired with studio-laptop",
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/isn't paired/)).toBeVisible();
+    await expect(canvas.getByLabelText(/Address/)).toHaveValue(
+      "192.168.1.20:4000",
+    );
+  },
+};
