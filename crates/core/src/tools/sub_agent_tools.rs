@@ -723,6 +723,8 @@ pub(super) fn message_sub_agent(
     let link = crate::commands::SubAgentLink::new(state, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
     emit_agent_lifecycle(ctx, given, thread_id, "running");
+    // The run saves the message (`Backend::run_task`) but doesn't emit it.
+    let _ = ctx.emit(&format!("thread://{given}/user_message"), message);
     run_in_background(
         ctx,
         thread_id,

@@ -263,8 +263,11 @@ describe("the two halves", () => {
       "plan",
       "status",
       "compaction",
+      "text",
     ]);
-    expect(isSubAgentEvent(SAMPLES.user_message)).toBe(false);
+    // its parent's follow-up (`message_sub_agent`)
+    expect(entries.at(-1)).toMatchObject({ role: "user", content: "u" });
+    expect(isSubAgentEvent(SAMPLES.agent_message)).toBe(false);
   });
 });
 

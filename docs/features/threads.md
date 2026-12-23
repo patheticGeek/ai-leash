@@ -1348,7 +1348,8 @@ Sub-agents:
   `message_sub_agent` (its handle is the result's `sub_agent`, and in `list_sub_agents`),
   for example to refine or fix what it did: the sub-agent picks up with
   its whole earlier context, on the same agent and model, and its new
-  final reply comes back as another result. It can't be messaged while
+  final reply comes back as another result. The message shows in the
+  sub-agent's transcript as it's sent. It can't be messaged while
   it's still running. A native sub-agent reloads its saved transcript;
   an ACP one reconnects and resumes its agent's own session
   (`session/resume`, with its remembered picks). If the agent can't resume
