@@ -58,10 +58,18 @@ Android's packaging leaves the space of what a build replaces in the APK, so to
 measure its size, delete the APK and `app/build/intermediates/incremental` first.
 
 A release build is unsigned (`universal/release/app-universal-release-unsigned.apk`)
-unless it's given the key: `ANDROID_KEYSTORE_FILE` (a path),
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, from the
-environment or the gitignored `src-tauri/gen/android/keystore.properties`. Never
-commit a key or a password. `.github/workflows/build-android.yml` builds and
+unless the environment has the key. Its password is only in the user's password
+manager and the repo's secrets, never in a file, so they type it in:
+
+```bash
+read -rs ANDROID_KEYSTORE_PASSWORD && export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+export ANDROID_KEYSTORE_FILE=/path/to/the.jks ANDROID_KEY_ALIAS=ai-leash
+# Gradle's configuration cache would save the password (encrypted) in .gradle/.
+export GRADLE_OPTS=-Dorg.gradle.configuration-cache=false
+pnpm --filter @ai-leash/mobile tauri android build --apk --target aarch64
+```
+
+Never commit, print or ask for a key or a password. `.github/workflows/build-android.yml` builds and
 releases it; "Releases" in `docs/features/mobile.md` has the versions and the key.
 
 ## Rules

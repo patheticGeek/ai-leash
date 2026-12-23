@@ -278,9 +278,10 @@ release's is higher. Local, dev and PR builds have no build number and
 never check. When no tag has a known format, or the check fails (offline,
 rate-limited, malformed response, 5-second timeout), nothing shows.
 
-Builds up to `v0.2.953` read only the tag of the "Latest" release, in the
-formats of their time, so they don't offer a `desktop-v` release: those have
-to be updated by hand once.
+**If your version is 0.2.953 or older**, it doesn't notice the `desktop-v` releases:
+download the newest one from the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)
+and install it once by hand. From then on **Update available** works again.
 
 The nav panel can show activity while you are viewing another thread. A
 blue timer at the end of a thread's row means the agent is still processing it;

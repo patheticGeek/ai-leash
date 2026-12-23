@@ -14,19 +14,11 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// The release key: ANDROID_KEYSTORE_FILE (a path), ANDROID_KEYSTORE_PASSWORD,
-// ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, from the environment
-// (build-android.yml), else from the gitignored gen/android/keystore.properties.
+// The release key, only ever from the environment: ANDROID_KEYSTORE_FILE (a
+// path), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
 // Without the first, a release build comes out unsigned.
-val keystoreProperties = Properties().apply {
-    val propFile = rootProject.file("keystore.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
-    }
-}
 fun signingValue(name: String): String? =
-    listOf(System.getenv(name), keystoreProperties.getProperty(name))
-        .firstOrNull { !it.isNullOrEmpty() }
+    System.getenv(name)?.takeIf { it.isNotEmpty() }
 fun requiredSigningValue(name: String): String =
     signingValue(name) ?: throw GradleException("ANDROID_KEYSTORE_FILE is set, but $name isn't")
 
