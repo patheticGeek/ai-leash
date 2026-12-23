@@ -1,10 +1,11 @@
 pkgname=ai-leash-bin
-pkgver=0.1.0
-pkgrel=2
+# A placeholder: makepkg replaces it with what pkgver() prints.
+pkgver=0.2.0
+pkgrel=1
 pkgdesc='A leash for AI'
 arch=('x86_64')
 url='https://github.com/patheticGeek/ai-leash'
-license=('MIT')
+license=('AGPL-3.0-only')
 provides=('ai-leash')
 conflicts=('ai-leash')
 depends=(
@@ -38,6 +39,7 @@ source=(
   'ai-leash-128.png'
   'ai-leash-256.png'
   'LICENSE'
+  'VERSION'
 )
 install=ai-leash-bin.install
 
@@ -50,7 +52,14 @@ sha256sums=('SKIP'
             'SKIP'
             'SKIP'
             'SKIP'
+            'SKIP'
             'SKIP')
+
+# The app's own version, 0.2.<CI build number> in a release. build-tarball.sh
+# takes it from the deb.
+pkgver() {
+  cat "$srcdir/VERSION"
+}
 
 package() {
   install -Dm755 "$srcdir/ai-leash" "$pkgdir/usr/bin/ai-leash"
