@@ -52,18 +52,20 @@ jobs:
           node-version: "26.7.0"
           cache: "pnpm"
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      # The compiled dependencies, so only our own crate (and its LTO) is
+      # built each time. The key covers the Rust version and Cargo.lock.
+      # Kept apart from the caches in checks.yml, which hold debug builds.
+      - name: Cache Cargo registry and compiled dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-release
+          workspaces: apps/desktop/src-tauri
+          # Branches read master's cache; their own would only use up the
+          # repo's 10 GB, which evicts the ones master needs.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
