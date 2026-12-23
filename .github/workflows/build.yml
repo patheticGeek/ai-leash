@@ -15,14 +15,19 @@ on:
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
+# On master every run has its own group, so none waits for or replaces another:
+# each commit gets its release.
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      # When one platform gets no runner, let the others finish: then only
+      # that one has to run again (retry-no-runner.yml).
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     # Consumed by apps/desktop/vite.config.ts (frontend) and
@@ -249,8 +254,39 @@ jobs:
 
           ##### Windows
           Run the \`-setup.exe\`. It's not signed, so SmartScreen warns first: choose **More info**, then **Run anyway**."
+          # Tag the commit that was built: by default the release tags whatever
+          # is newest on master by now.
+          gh api "repos/${{ github.repository }}/git/refs" \
+            -f ref="refs/tags/$TAG" -f sha="${{ github.sha }}" --silent ||
+            echo "::warning::Couldn't tag ${{ github.sha }} as $TAG; unless the tag exists, the release tags master's newest commit"
           gh release create "$TAG" \
             --repo "${{ github.repository }}" \
+            --latest=false \
             --title "$TAG" \
             --notes "$NOTES" \
             "${RELEASE_FILES[@]}"
+
+      # Builds can finish out of order, so "Latest" (what the app's update
+      # check and the download links use) goes to the highest version, not to
+      # the release published last. Looks again after setting it, in case
+      # another build published a newer one meanwhile.
+      - name: Mark the highest version as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          marked=""
+          while :; do
+            newest=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
+              --json tagName --jq '.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' |
+              sort -V | tail -n 1)
+            if [ -z "$newest" ]; then
+              echo "No v<version> release found" >&2
+              exit 1
+            fi
+            [ "$newest" != "$marked" ] || break
+            gh release edit "$newest" --latest
+            marked=$newest
+          done
+          echo "Latest is $marked"

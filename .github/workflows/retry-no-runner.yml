@@ -1,0 +1,59 @@
+name: Retry jobs that got no runner
+
+# GitHub sometimes has no free macOS runner: the job is dropped after 15
+# minutes ("The job was not acquired by Runner of type hosted even after
+# multiple attempts"), which fails the whole run. This queues those jobs
+# again. Jobs that passed are kept, and a run where anything really failed is
+# left alone.
+#
+# `workflow_run` always uses this file as it is on master, whichever branch
+# the run was for.
+on:
+  workflow_run:
+    workflows: [Build, Checks]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    # A run cancelled by hand or by a newer push ends as `cancelled`, not
+    # `failure`. Stops after 3 attempts in total.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Queue the jobs again if they never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # Jobs that didn't pass, as "no-runner" (never started) or "failed".
+          results=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[]
+              | select(.conclusion != "success" and .conclusion != "skipped")
+              | if (.runner_name // "") == "" and (.steps | length) == 0 then "no-runner" else "failed" end')
+          echo "${results:-no unsuccessful jobs}"
+          if ! grep -qx no-runner <<< "$results" || grep -qx failed <<< "$results"; then
+            echo "Not (only) a missing runner: leaving the run alone."
+            exit 0
+          fi
+          # On a branch, a retry of an outdated commit would cancel the newer
+          # commit's run (`concurrency` in build.yml and checks.yml). Not on
+          # master, where every commit gets its build and release.
+          if [ "$HEAD_REPO" != "$REPO" ] || [ "$HEAD_BRANCH" != master ]; then
+            tip=$(gh api "repos/$HEAD_REPO/git/ref/heads/$HEAD_BRANCH" --jq .object.sha || true)
+            if [ "$tip" != "$HEAD_SHA" ]; then
+              echo "$HEAD_BRANCH has moved on or is gone: not retrying."
+              exit 0
+            fi
+          fi
+          echo "Queueing the jobs again (attempt $((ATTEMPT + 1)))."
+          gh run rerun "$RUN_ID" --failed --repo "$REPO"

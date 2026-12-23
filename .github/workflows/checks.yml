@@ -14,8 +14,9 @@ on:
   # "expected" forever on a docs-only PR.)
   pull_request:
 
+# On master every run has its own group, so none waits for or replaces another.
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
