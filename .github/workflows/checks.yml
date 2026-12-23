@@ -14,8 +14,9 @@ on:
   # "expected" forever on a docs-only PR.)
   pull_request:
 
+# On master every run has its own group, so none waits for or replaces another.
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
@@ -121,16 +122,15 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Cache Cargo registry and build artifacts
-        uses: actions/cache@v6
+      # The compiled dependencies; our own crate is left out, since it's
+      # rebuilt every run anyway. Only master saves: PRs read its cache, and
+      # their own would only use up the repo's 10 GB.
+      - name: Cache Cargo registry and compiled dependencies
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/desktop/src-tauri/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
+          prefix-key: v1-checks
+          workspaces: apps/desktop/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
         run: |
@@ -178,16 +178,12 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo registry and build artifacts
-        uses: actions/cache@v6
+      - name: Cache Cargo registry and compiled dependencies
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/desktop/src-tauri/target
-          key: ${{ runner.os }}-cargo-check-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-check-
+          prefix-key: v1-checks
+          workspaces: apps/desktop/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: cargo check
         working-directory: apps/desktop/src-tauri
