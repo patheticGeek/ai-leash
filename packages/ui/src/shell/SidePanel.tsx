@@ -3,7 +3,7 @@ import { ResizeHandle } from "@astryxdesign/core/Resizable";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { type PaneWidth, usePaneWidth } from "./panes";
+import { type SidePanelWidth, useSidePanelWidth } from "./panes";
 
 const styles = stylex.create({
   // On the nav panel's colour, a step up from the centre's, so the thread is
@@ -11,11 +11,7 @@ const styles = stylex.create({
   panel: { backgroundColor: colorVars["--color-background-body"] },
 });
 
-const SIDE_PANEL_WIDTH: PaneWidth = {
-  defaultWidth: 360,
-  minWidth: 240,
-  maxWidth: 720,
-};
+const SIDE_PANEL_WIDTH: SidePanelWidth = { defaultWidth: 360 };
 
 // The side panel's frame, for `WorkspaceShell`'s `sidePanel`: the panel and
 // the handle that resizes it. It owns its width, so a drag re-renders only
@@ -24,10 +20,10 @@ export function SidePanel({
   width = SIDE_PANEL_WIDTH,
   children,
 }: {
-  width?: PaneWidth;
+  width?: SidePanelWidth;
   children: ReactNode;
 }) {
-  const region = usePaneWidth(width);
+  const region = useSidePanelWidth(width);
   return (
     <>
       <ResizeHandle

@@ -6,6 +6,7 @@ import {
   hasTurnActivity,
   modelName,
   type PanelEntry,
+  placeMessageInOpenWork,
   type RenderItem,
   type Row,
   toRows,
@@ -436,9 +437,25 @@ export default function ThreadTranscript({
   const { viewportRef, contentRef, stick, atEnd } = useStickToEnd();
   const isScrolledFromTop = useScrolledFromTop(viewportRef);
 
+  // The folds open now, by their first index: the running turn's takes its
+  // latest message in while it is.
+  const [openWorks, setOpenWorks] = useState<ReadonlySet<number>>(new Set());
+  const noteWorkOpen = useCallback((firstIndex: number, isOpen: boolean) => {
+    setOpenWorks((prev) => {
+      const next = new Set(prev);
+      if (isOpen) next.add(firstIndex);
+      else next.delete(firstIndex);
+      return next;
+    });
+  }, []);
   const items = useMemo(
-    () => groupEntries(entries, sending, collapseFinishedTurns),
-    [entries, sending, collapseFinishedTurns],
+    () =>
+      placeMessageInOpenWork(
+        entries,
+        groupEntries(entries, sending, collapseFinishedTurns),
+        openWorks,
+      ),
+    [entries, sending, collapseFinishedTurns, openWorks],
   );
   const finalChunks = useMemo(
     () => visibleFinalChunks(entries, sending),
@@ -510,6 +527,7 @@ export default function ThreadTranscript({
         steps={item.indices.map((i) => entries[i])}
         firstIndex={workStart(item)}
         isRunning={item.isRunning}
+        onOpenChange={noteWorkOpen}
         isOpen={item === lastWork ? isLastWorkOpen : undefined}
         turnDuration={
           item.replyIndex !== null

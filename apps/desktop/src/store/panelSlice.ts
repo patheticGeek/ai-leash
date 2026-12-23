@@ -631,16 +631,16 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     LS_KEYS.rightPanelWidth,
     360,
     240,
-    720,
+    Number.POSITIVE_INFINITY,
   ),
   defaultRightPanelWidth: readPersistedResizableWidth(
     LS_KEYS.rightPanelWidth,
     360,
     240,
-    720,
+    Number.POSITIVE_INFINITY,
   ),
   setRightPanelWidth: (width) => {
-    if (!Number.isFinite(width) || width < 240 || width > 720) return;
+    if (!Number.isFinite(width) || width < 240) return;
     const s = get();
     if (s.rightPanelWidth === width && s.defaultRightPanelWidth === width)
       return;

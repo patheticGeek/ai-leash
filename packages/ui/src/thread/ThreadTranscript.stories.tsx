@@ -238,6 +238,50 @@ export const RunningFolded: Story = {
   },
 };
 
+// The latest message has steps after it: under the fold while that's closed,
+// back between the tool calls it was said between while it's open.
+export const RunningMessageInPlace: Story = {
+  args: {
+    entries: [
+      ...running.slice(0, -1),
+      ...["ls", "Lint next.", "pnpm lint", "pnpm test"].map(
+        (step, i): PanelEntry =>
+          i === 1
+            ? {
+                kind: "text",
+                role: "assistant",
+                content: step,
+                time: NOW - 40_000,
+              }
+            : {
+                kind: "tool",
+                callId: `p${i}`,
+                name: "run_shell_command",
+                args: { command: step },
+                result: i === 3 ? undefined : "ok",
+              },
+      ),
+    ],
+    sending: true,
+  },
+  play: async ({ canvas, userEvent }) => {
+    const isBefore = (a: string, b: string) =>
+      Boolean(
+        canvas.getByText(a).compareDocumentPosition(canvas.getByText(b)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    const fold = canvas.getByRole("button", { name: /Earlier steps/ });
+    await expect(isBefore("Earlier steps", "Lint next.")).toBe(true);
+    await userEvent.click(fold);
+    await expect(canvas.getAllByText("Lint next.")).toHaveLength(1);
+    await expect(isBefore("Lint next.", "pnpm lint")).toBe(true);
+    await expect(isBefore("pnpm lint", "pnpm test")).toBe(true);
+    await userEvent.click(fold);
+    await expect(canvas.getByText("Lint next.")).toBeVisible();
+    await expect(canvas.queryByText("pnpm lint")).toBeNull();
+  },
+};
+
 // Other threads and sub-agents by name, each opened through the surface.
 export const BetweenThreads: Story = {
   args: { entries: betweenThreads },

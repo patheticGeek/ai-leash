@@ -440,6 +440,39 @@ export function groupEntries(
   return items;
 }
 
+// Puts the running turn's latest message back among its steps once its
+// "Earlier steps" are open: under the fold it's there to be read on its own,
+// but with the steps on show it reads best where it was said. `openWorks` holds
+// the `start` of each opened fold. A message with no folded step after it is
+// in its place already, below them, and stays there.
+export function placeMessageInOpenWork(
+  entries: PanelEntry[],
+  items: RenderItem[],
+  openWorks: ReadonlySet<number>,
+): RenderItem[] {
+  const work = items.filter((item) => item.kind === "work").pop();
+  if (work?.kind !== "work" || !work.isRunning) return items;
+  const start = work.start ?? work.indices[0];
+  if (!openWorks.has(start)) return items;
+  const lastStep = work.indices[work.indices.length - 1];
+  const message = items.find((item) => {
+    if (item.kind !== "single") return false;
+    const entry = entries[item.index];
+    return (
+      item.index >= start &&
+      item.index < lastStep &&
+      entry.kind === "text" &&
+      entry.role === "assistant"
+    );
+  });
+  if (message?.kind !== "single") return items;
+  const indices = [...work.indices, message.index].sort((a, b) => a - b);
+  return items.flatMap((item) => {
+    if (item === message) return [];
+    return item === work ? [{ ...work, indices }] : [item];
+  });
+}
+
 // Whether this turn has produced anything visible yet — before that, the
 // bottom "Working for…" indicator shows "Waiting" rather than a running
 // clock, since there's nothing to measure the *progress* of yet, just the

@@ -11,6 +11,7 @@ import {
   isSubAgentMessage,
   isSubAgentResult,
   isTerminalExit,
+  placeMessageInOpenWork,
   toRows,
   turnReportPlacement,
   visibleFinalChunks,
@@ -365,6 +366,29 @@ describe("the turn still running", () => {
       { kind: "single", index: 5 },
       { kind: "activitygroup", indices: [6], live: 0 },
     ]);
+  });
+
+  it("puts the message back among the steps once they're open", () => {
+    const entries = [user(), done(), reply("looking"), done(), tool("a")];
+    const items = groupEntries(entries, true, true);
+    expect(placeMessageInOpenWork(entries, items, new Set())).toBe(items);
+    expect(placeMessageInOpenWork(entries, items, new Set([1]))).toEqual([
+      { kind: "single", index: 0 },
+      {
+        kind: "work",
+        indices: [1, 2, 3],
+        replyIndex: null,
+        isRunning: true,
+        start: 1,
+      },
+      { kind: "activitygroup", indices: [4], live: 0 },
+    ]);
+  });
+
+  it("keeps the message under open steps that all came before it", () => {
+    const entries = [user(), done(), reply("looking"), tool("a")];
+    const items = groupEntries(entries, true, true);
+    expect(placeMessageInOpenWork(entries, items, new Set([1]))).toBe(items);
   });
 
   it("shows every step with folding off", () => {

@@ -4,7 +4,7 @@ import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 import { transcriptToolRows } from "./useTranscriptKeys";
@@ -37,8 +37,27 @@ interface WorkSummaryProps {
   isRunning?: boolean;
   /** Opens or folds the row whenever it changes; left out, only its reader does. */
   isOpen?: boolean;
+  /**
+   * Called with `firstIndex` when the row opens, and when it folds or goes
+   * away. Keep it stable.
+   */
+  onOpenChange?: (firstIndex: number, isOpen: boolean) => void;
   /** Renders the work itself once expanded, grouped as usual. */
   children: ReactNode;
+}
+
+// `ChatToolCalls` reports nothing when a lone row opens, but only mounts its
+// detail then, so this sits in it. A layout effect: what moves into the opened
+// row does so before it's painted.
+function OpenReporter({
+  firstIndex,
+  onOpenChange,
+}: Required<Pick<WorkSummaryProps, "firstIndex" | "onOpenChange">>) {
+  useLayoutEffect(() => {
+    onOpenChange(firstIndex, true);
+    return () => onOpenChange(firstIndex, false);
+  }, [firstIndex, onOpenChange]);
+  return null;
 }
 
 // A finished turn's thinking, tool calls and intermediate text, folded into
@@ -58,6 +77,7 @@ export default function WorkSummary({
   figures = [],
   isRunning = false,
   isOpen,
+  onOpenChange,
   children,
 }: WorkSummaryProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -90,6 +110,12 @@ export default function WorkSummary({
           status: "complete",
           resultDetail: (
             <VStack gap={1.5} xstyle={styles.steps}>
+              {onOpenChange && (
+                <OpenReporter
+                  firstIndex={firstIndex}
+                  onOpenChange={onOpenChange}
+                />
+              )}
               {children}
             </VStack>
           ),

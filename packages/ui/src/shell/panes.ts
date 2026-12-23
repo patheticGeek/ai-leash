@@ -2,7 +2,8 @@ import {
   type ResizableRegion,
   useResizable,
 } from "@astryxdesign/core/Resizable";
-import { createContext, use, useMemo } from "react";
+import { percent, pixel } from "@astryxdesign/core/Resizable/utils";
+import { createContext, type RefObject, use, useMemo } from "react";
 
 // A top band's height in pixels (`TopBand`'s row, `--spacing-9`): where a
 // floating panel stops when dragged up, so it never covers the window
@@ -20,6 +21,14 @@ export interface PaneWidth {
   maxWidth: number;
   onWidthChange?: (width: number) => void;
 }
+
+// The most of the window beside the nav panel the side panel takes, and its
+// narrowest, in pixels (which wins in a very small window).
+const SIDE_PANEL_MAX_PERCENT = 50;
+const SIDE_PANEL_MIN_WIDTH = 240;
+
+// The side panel's limits aren't the app's to choose.
+export type SidePanelWidth = Omit<PaneWidth, "minWidth" | "maxWidth">;
 
 // Astryx's `useResizable` for one pane. It re-renders its owner on every
 // pointer move of a drag, so call it in the component that draws that pane,
@@ -41,6 +50,32 @@ export function usePaneWidth(
     onSizeChange: onWidthChange,
   });
 }
+
+// The same for the side panel, whose limit follows the space beside the nav
+// panel: resizing the window or the nav panel moves it, and narrows a panel
+// that's over it.
+export function useSidePanelWidth({
+  storageKey,
+  defaultWidth,
+  onWidthChange,
+}: SidePanelWidth) {
+  const containerRef = use(PanesContainerContext);
+  return useResizable({
+    defaultSize: defaultWidth,
+    minSize: SIDE_PANEL_MIN_WIDTH,
+    maxSize: percent(SIDE_PANEL_MAX_PERCENT, {
+      min: pixel(SIDE_PANEL_MIN_WIDTH),
+    }),
+    containerRef: containerRef ?? undefined,
+    autoSaveId: storageKey,
+    onSizeChange: onWidthChange,
+  });
+}
+
+// The element holding the centre and the side panel (the window less the nav
+// panel), from `WorkspaceShell`.
+export const PanesContainerContext =
+  createContext<RefObject<HTMLElement | null> | null>(null);
 
 // One controlled collapse config shared by the nav panel and everything that
 // toggles it from outside: the centre's top band, the palette, the shortcuts.
