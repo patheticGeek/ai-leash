@@ -1,14 +1,14 @@
 # AI Leash
 
-A desktop agentic harness — the editor, file tree, and terminal exist to
-support agent work, not the other way around. No telemetry: run an agent,
-inspect its work, and keep it under your control. Tool calls, permission
-prompts before destructive operations, and sub-agents make the process
-visible, whether you use the native agent or connect an external ACP
-agent.
+A desktop workspace for coding agents. Run Claude Code, GitHub Copilot,
+local models or any ACP agent on the same project, let them work together,
+and see what each one is doing. The editor, file tree and terminal are there
+to support that work, not the other way around.
 
-Built on Tauri, so the app itself is a small native binary with a Rust
-backend, not a bundled Chromium.
+It's open source and has no telemetry. It's built on Tauri, so the app is a
+small native binary with a Rust backend, not a bundled Chromium.
+
+**[See the live demo →](https://ai-leash.pgd.sh)**
 
 **[Download the latest release →](https://github.com/patheticGeek/ai-leash/releases/latest)**
 
@@ -18,41 +18,68 @@ backend, not a bundled Chromium.
 - [Install](#install)
   - [Linux](#linux)
   - [macOS](#macos)
+  - [Windows](#windows)
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
 - [Status](#status)
+- [License](#license)
 
 ## Features
 
-- **Bring any agent** — the native agent works with multiple model
-  providers, and the [Agent Client Protocol](https://agentclientprotocol.com)
-  backend drives external agents such as Claude Code and GitHub Copilot CLI.
-  Each thread keeps its own provider, model, and agent controls.
-- **You stay in control** — tool calls show inline, and destructive ones
-  (`shell`, file edits) ask before running. All file access is checked
-  against the project root.
-- **Project boards** — a Kanban board per project (backlog → todo → in
-  progress → review → done, with epics, priority and T-shirt sizing).
-  Starting a task gives it its own thread in its own git worktree; the
-  project thread docked beside the board plans work by chatting and talks to
-  task threads in both directions.
-- **Sub-agents** — delegate independent chunks of work to isolated,
-  concurrent agents, shown as nested threads or their own tabs.
-- **HTML previews** — prototypes and mockups an agent writes render live in
-  the thread, in a sandbox with no access to the app or the network.
-- **`AGENTS.md`, memory & skills** — project and global instructions, memory,
-  and on-demand skills, picked up mid-thread without a restart.
-- **Actions** — named project commands (`.ai-leash/actions.json`) that run in
-  persistent terminals, visible to you, the native agent, and ACP agents.
-- **Real workspace** — CodeMirror editor, lazy file tree with a filesystem
-  watcher, and interactive PTY terminals beside the thread.
-- **Persistent threads** — history, tool activity, and timing are saved
-  locally, per project, with worktree/branch switching and mark-as-done.
-- **Inspectable** — a debug-mode ACP events panel and a local crash log; no
-  telemetry.
-- **Small and native** — Tauri with a Rust backend, not a bundled Chromium.
+### Agents that work together
 
-See [docs/features](./docs/features) for guides to using each feature.
+- **[Different agents on one project](./docs/features/threads.md#choose-who-answers)**:
+  pick Claude Code, GitHub Copilot, a model from Ollama or an
+  OpenAI-compatible service, or any
+  [ACP](https://agentclientprotocol.com) agent for each thread.
+- **[A board that agents can run](./docs/features/project-board.md)**: plan by
+  chatting with the project thread. In a git project, each task you start
+  gets its own thread and worktree, so work moves in parallel without
+  colliding.
+- **[Threads that know about each other](./docs/features/threads.md#mention-a-thread)**:
+  drag a thread into the message box, or type `@`, and the agent can read
+  what happened there. Threads can message each other too, whichever agent
+  each one runs.
+- **[Sub-agents](./docs/features/threads.md#sub-agents)**: an agent can hand parts
+  of its work to others running at the same time, on the same agent or a
+  different one.
+
+### Easy to follow, easy to steer
+
+- **[One line per finished turn](./docs/features/threads.md)**: see what the agent
+  is doing now. Earlier steps fold away, and you can open them any time.
+- **[Permission levels](./docs/features/tools.md#your-choices)**: Ask first, the
+  default, asks before an agent edits files or runs commands. Auto-review lets
+  edits inside the project through, and Full access stops asking.
+- **[Code review](./docs/features/threads.md#send-a-code-review)**: comment on lines
+  in the diff or any file, then send everything as one review.
+- **[Side threads](./docs/features/threads.md#side-threads)**: ask about the work
+  without interrupting it.
+- **[Mockups](./docs/features/threads.md#html-previews) and
+  [rich replies](./docs/features/threads.md#rich-replies)**: prototypes run right in
+  the reply, in a sandbox with no network access. Agents can answer with
+  charts, tables and buttons too.
+- **[Usage](./docs/features/ui-shell.md#usage)**: see your Claude Code and Copilot
+  limits side by side. When a thread
+  [hits a limit](./docs/features/threads.md#usage-limits), it can resume by itself
+  after the reset.
+
+### Your project, whichever agent you use
+
+- **[`AGENTS.md`, memory and skills](./docs/features/context-and-memory.md)** belong
+  to the project, so they're still there when you switch agents.
+- **[Actions](./docs/features/actions.md)**: saved project commands, such as a dev
+  server or tests, that both you and your agents can run.
+- **[Files and editor](./docs/features/editor.md)**,
+  **[terminals](./docs/features/terminal.md)** and
+  **[git worktrees and branches](./docs/features/ui-shell.md#worktree-and-branch)**
+  beside the thread.
+- **[Thread history](./docs/features/thread-history.md)** is saved on your computer.
+
+There's more in the [feature guides](./docs/features), including
+[attachments](./docs/features/threads.md#attach-images-and-files),
+[notifications](./docs/features/notifications.md) and the
+[command palette](./docs/features/ui-shell.md#command-palette).
 
 ## Install
 
@@ -83,11 +110,9 @@ cd ai-leash-bin
 makepkg -si
 ```
 
-#### Fedora?
-
 ### macOS
 
-Download the `.dmg` from the [Releases page](https://github.com/patheticGeek/ai-leash/releases/latest) page, open it, and drag `AI Leash` into `Applications`.
+Download the `.dmg` from the [Releases page](https://github.com/patheticGeek/ai-leash/releases/latest), open it, and drag `AI Leash` into `Applications`.
 
 It's not notarized, so the first launch needs a right-click → Open (or
 `xattr -d com.apple.quarantine /Applications/AI\ Leash.app` if Gatekeeper
@@ -140,11 +165,16 @@ apps/desktop/     the Tauri app
                   PTYs, actions, SQLite history
   src/            React frontend — app shell, thread, editor, terminal,
                   file tree, settings, and Zustand store slices
-apps/www/         the docs site (Nextra), generated from README.md and
+apps/www/         the website and docs, generated from README.md and
                   docs/features/
+apps/demo/        the live demo on the website: the app's own views playing
+                  scripted scenes
 packages/core/    the types and pure logic every app shares (no UI)
-packages/theme/   the Astryx theme and the logos, shared by both apps
-docs/features/    Per-feature reference docs, kept current with the code
+packages/ui/      the shared React views, with Storybook
+packages/theme/   the Astryx theme and the logos
+packages/acp-*/   the built-in Claude Code and GitHub Copilot adapters, and
+                  the code they share
+docs/features/    per-feature reference docs, kept current with the code
 ```
 
 It's a pnpm workspace: the root scripts (`pnpm lint`, `pnpm typecheck`,
@@ -156,3 +186,7 @@ run with `pnpm --filter <package> <script>`, as above.
 Under active development, breaking changes land on `master` regularly.
 Not published to any package registry — build it yourself or grab a CI
 build from Releases.
+
+## License
+
+[AGPL-3.0](./LICENSE)
