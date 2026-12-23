@@ -8,13 +8,12 @@
 //! (`projects.icon_path`, `db::set_project_icon`). See
 //! `docs/features/ui-shell.md`, "Project icons".
 
+use crate::app_context::AppContext;
 use crate::db;
-use crate::state::AppState;
 use base64::Engine;
 use regex::Regex;
 use std::path::{Component, Path};
 use std::sync::LazyLock;
-use tauri::{AppHandle, Emitter, Manager};
 
 /// Where projects commonly keep their icon, most likely first. The first
 /// one that is a file wins.
@@ -78,8 +77,8 @@ static HREF: LazyLock<Regex> =
 /// tells the frontend (`projects://changed`) when any changed, so the nav
 /// panel refetches the list. Each project is a few file checks and at most
 /// a few small reads; run off the main thread.
-pub fn refresh_all(app: &AppHandle) {
-    let db = &app.state::<AppState>().db;
+pub fn refresh_all(ctx: &AppContext) {
+    let db = ctx.db();
     let mut changed = false;
     for (root, before) in db::project_icons(db) {
         let found = find_project_icon(Path::new(&root));
@@ -87,7 +86,7 @@ pub fn refresh_all(app: &AppHandle) {
         db::set_project_icon(db, &root, found.as_deref());
     }
     if changed {
-        let _ = app.emit("projects://changed", ());
+        let _ = ctx.emit("projects://changed", ());
     }
 }
 
@@ -233,6 +232,27 @@ mod tests {
         )]);
         fs::write(root.join("touch.png"), "x").unwrap();
         assert_eq!(find_project_icon(&root), None);
+    }
+
+    #[test]
+    fn refresh_tells_the_frontend_only_when_an_icon_changed() {
+        let t = crate::app_context::tests::test_context();
+        let root = project(&[("favicon.svg", "<svg/>")]);
+        let root = root.to_str().unwrap();
+        db::ensure_project(t.ctx.db(), root);
+
+        refresh_all(&t.ctx);
+        assert_eq!(
+            db::project_icon_path(t.ctx.db(), root).as_deref(),
+            Some("favicon.svg")
+        );
+        assert_eq!(
+            t.events.take(),
+            [("projects://changed".to_string(), serde_json::Value::Null)]
+        );
+
+        refresh_all(&t.ctx);
+        assert!(t.events.take().is_empty());
     }
 
     #[test]

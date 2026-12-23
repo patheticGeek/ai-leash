@@ -158,7 +158,7 @@ pub(crate) async fn await_idle(state: &AppState, thread_id: &str) {
 /// otherwise land in the freshly-cleared history right after this runs.
 #[tauri::command]
 pub async fn clear_thread(app: AppHandle, thread_id: String) -> Result<(), String> {
-    crate::state::off_main(&app, move |app, state| {
+    crate::shell::off_main(&app, move |app, state| {
         clear_thread_blocking(app, state, &thread_id);
         Ok(())
     })
@@ -297,9 +297,8 @@ pub(crate) async fn retry(
 pub(crate) mod tests {
     use super::*;
     use crate::db::Db;
-    use std::collections::{HashMap, HashSet};
     use std::sync::atomic::AtomicBool;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
     use tokio::sync::Mutex as AsyncMutex;
 
     fn temp_db() -> Db {
@@ -308,47 +307,8 @@ pub(crate) mod tests {
         Db::open(path)
     }
 
-    // Built field-by-field rather than `AppState::default()` — `Db`'s
-    // `Default` impl opens the *real* app config-dir database, which a test
-    // must never touch.
     pub(crate) fn test_state() -> AppState {
-        AppState {
-            project_root: Mutex::new(None),
-            thread_roots: Mutex::new(HashMap::new()),
-            notifications: Default::default(),
-            sub_agent_parents: Mutex::new(HashMap::new()),
-            sub_agent_backends: Mutex::new(HashMap::new()),
-            ptys: Mutex::new(HashMap::new()),
-            terminals: Default::default(),
-            thread_messages: Mutex::new(HashMap::new()),
-            pending_permissions: Mutex::new(HashMap::new()),
-            pending_elicitations: Mutex::new(HashMap::new()),
-            cancellations: Mutex::new(HashMap::new()),
-            generating: Mutex::new(HashSet::new()),
-            mailroom: Default::default(),
-            message_queue: Default::default(),
-            background_results: Default::default(),
-            touched_dirs: Mutex::new(HashMap::new()),
-            context_usage: Mutex::new(HashMap::new()),
-            thread_locks: Mutex::new(HashMap::new()),
-            fs_watcher: Mutex::new(None),
-            fs_watch_target: Mutex::new(None),
-            view_root: Mutex::new(None),
-            git_watchers: Mutex::new(HashMap::new()),
-            db: temp_db(),
-            acp_sessions: Mutex::new(HashMap::new()),
-            rate_limit_timers: Mutex::new(HashMap::new()),
-            preferences: Mutex::new(Default::default()),
-            acp_agent_catalog: Mutex::new(Vec::new()),
-            acp_catalog_refresh_started: AtomicBool::new(false),
-            mcp_bridge: Mutex::new(None),
-            permission_levels: Mutex::new(HashMap::new()),
-            backends: Mutex::new(Default::default()),
-            key_storage_error: Mutex::new(None),
-            runs: Default::default(),
-            reconnect_after_turn: Mutex::new(HashSet::new()),
-            bg_terminals: Default::default(),
-        }
+        AppState::new(temp_db())
     }
 
     #[test]

@@ -10,7 +10,9 @@ the repo root.
 
 ```
 src-tauri/src/    Rust backend: thread/, tools/, provider/, acp/, db/,
-                  actions.rs, commands.rs, context.rs, pty.rs, state.rs
+                  actions.rs, commands.rs, context.rs, pty.rs, state.rs,
+                  app_context.rs (what logic code takes instead of an
+                  AppHandle), event_sink.rs, shell.rs (their Tauri side)
 src/              React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 ```

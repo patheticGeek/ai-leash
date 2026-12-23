@@ -1,5 +1,6 @@
 mod acp;
 mod actions;
+mod app_context;
 mod attachments;
 mod backend;
 #[cfg(test)]
@@ -11,6 +12,7 @@ mod context;
 mod crashlog;
 mod db;
 mod env;
+mod event_sink;
 mod file_context;
 mod fonts;
 mod fs_ops;
@@ -27,6 +29,7 @@ mod project_icon;
 mod provider;
 mod pty;
 mod run;
+mod shell;
 mod state;
 mod terminals;
 #[cfg(test)]
@@ -36,8 +39,11 @@ mod thread_context;
 mod tools;
 mod updates;
 
+use app_context::AppContext;
+use paths::AppPaths;
+use shell::AppHandleExt;
 use state::AppState;
-use std::sync::Mutex;
+use std::sync::Arc;
 use tauri::Manager;
 
 /// "dev" for a `cargo tauri dev` build, "PR" for a CI build off a pull
@@ -84,28 +90,28 @@ pub fn run() {
         }
     }
 
-    tauri::Builder::default()
+    let paths = AppPaths::platform();
+    let state = AppState::new(db::Db::open(db::db_path(&paths)));
+    // Loads last-known-good ACP agent/model data from disk into the
+    // managed state *before* it's ever reachable by a command — doing
+    // this inside `.setup()` instead left a real window where the webview
+    // could already be executing and calling `get_acp_agent_catalog` before
+    // `.setup()` got around to populating it, returning an empty
+    // catalog for that first call; `staleTime` then kept that empty
+    // result cached client-side until the background refresh
+    // (`commands::set_project_root`, which can take a genuine few
+    // seconds — real subprocess handshakes) emitted an update to
+    // correct it. Filling the state in before Tauri gets it makes
+    // "empty because nothing's loaded it yet" impossible by
+    // construction, no ordering-with-`.setup()` assumption needed.
+    *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk();
+    *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
+    *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk();
+
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        // Loads last-known-good ACP agent/model data from disk into the
-        // managed state *before* it's ever reachable by a command — doing
-        // this inside `.setup()` instead (mutating `AppState::default()`
-        // after the fact) left a real window where the webview could
-        // already be executing and calling `get_acp_agent_catalog` before
-        // `.setup()` got around to populating it, returning an empty
-        // catalog for that first call; `staleTime` then kept that empty
-        // result cached client-side until the background refresh
-        // (`commands::set_project_root`, which can take a genuine few
-        // seconds — real subprocess handshakes) emitted an update to
-        // correct it. Building the state with this already filled in makes
-        // "empty because nothing's loaded it yet" impossible by
-        // construction, no ordering-with-`.setup()` assumption needed.
-        .manage(AppState {
-            acp_agent_catalog: Mutex::new(acp::load_acp_catalog_from_disk()),
-            preferences: Mutex::new(preferences::load_preferences_from_disk()),
-            backends: Mutex::new(backend::registry::load_registry_from_disk()),
-            ..Default::default()
-        })
+        .manage(state.clone())
         .setup(|app| {
             // Sub-agents the last run quit in the middle of: marked
             // interrupted (and their parents told) before anything reads them.
@@ -153,7 +159,7 @@ pub fn run() {
             // background so startup doesn't wait on the folders.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
-                project_icon::refresh_all(&handle);
+                project_icon::refresh_all(handle.ctx());
             });
 
             Ok(())
@@ -295,41 +301,49 @@ pub fn run() {
             notifications::set_visible_threads,
         ])
         .build(context)
-        .expect("error while building tauri application")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::WindowEvent {
-                event: tauri::WindowEvent::Focused(focused),
-                ..
-            } = event
-            {
-                notifications::set_focused(app_handle, focused);
-                return;
+        .expect("error while building tauri application");
+    // Its sink needs the app's handle, so only now. Still before any window
+    // exists (`run` creates them, then calls `.setup()`), so no command can
+    // look for it too early.
+    app.manage(AppContext::new(
+        state,
+        paths,
+        Arc::new(shell::TauriSink(app.handle().clone())),
+    ));
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(focused),
+            ..
+        } = event
+        {
+            notifications::set_focused(app_handle, focused);
+            return;
+        }
+        // Kill every still-running Action's process when AI Leash
+        // exits — otherwise a `npm run dev`-style background process
+        // the user forgot about would keep running invisibly. Ordinary
+        // interactive terminal ptys are left alone (unchanged
+        // pre-existing behavior): only Actions get this treatment
+        // since they're the ones meant to run unattended.
+        if let tauri::RunEvent::Exit = event {
+            // Terminal tabs' shells end with the app (their output was
+            // saved by the tabs as the window closed); stamp when.
+            terminals::finish_all(app_handle);
+            let state = app_handle.state::<AppState>();
+            let pty_ids: Vec<String> = state
+                .runs
+                .all()
+                .iter()
+                .filter_map(|run| {
+                    let run = run.lock().unwrap();
+                    run.is_running().then(|| run.pty_id.clone())
+                })
+                .collect();
+            for id in pty_ids {
+                let _ = pty::terminal_kill(state.clone(), id);
             }
-            // Kill every still-running Action's process when AI Leash
-            // exits — otherwise a `npm run dev`-style background process
-            // the user forgot about would keep running invisibly. Ordinary
-            // interactive terminal ptys are left alone (unchanged
-            // pre-existing behavior): only Actions get this treatment
-            // since they're the ones meant to run unattended.
-            if let tauri::RunEvent::Exit = event {
-                // Terminal tabs' shells end with the app (their output was
-                // saved by the tabs as the window closed); stamp when.
-                terminals::finish_all(app_handle);
-                let state = app_handle.state::<AppState>();
-                let pty_ids: Vec<String> = state
-                    .runs
-                    .all()
-                    .iter()
-                    .filter_map(|run| {
-                        let run = run.lock().unwrap();
-                        run.is_running().then(|| run.pty_id.clone())
-                    })
-                    .collect();
-                for id in pty_ids {
-                    let _ = pty::terminal_kill(state.clone(), id);
-                }
-                // Agents' background terminals too (`bg_terminals.rs`).
-                bg_terminals::stop_all(&state);
-            }
-        });
+            // Agents' background terminals too (`bg_terminals.rs`).
+            bg_terminals::stop_all(&state);
+        }
+    });
 }

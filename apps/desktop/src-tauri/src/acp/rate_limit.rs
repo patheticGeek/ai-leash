@@ -325,7 +325,11 @@ fn spawn_timer(app: &AppHandle, thread_id: &str, reset_at: i64) {
         }
     });
     let state = app.state::<AppState>();
-    let old = state.rate_limit_timers.lock().unwrap().insert(id, handle);
+    let old = state
+        .rate_limit_timers
+        .lock()
+        .unwrap()
+        .insert(id, handle.inner().abort_handle());
     if let Some(old) = old {
         old.abort();
     }

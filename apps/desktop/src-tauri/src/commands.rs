@@ -1,8 +1,9 @@
 use crate::backend::presets;
 use crate::db;
 use crate::platform::NoWindow;
+use crate::shell::off_main;
 use crate::state::FsWatcher;
-use crate::state::{blocking, off_main, AppState, ThreadRoot};
+use crate::state::{blocking, AppState, ThreadRoot};
 use notify::RecursiveMode;
 use serde::Serialize;
 use std::collections::HashSet;
