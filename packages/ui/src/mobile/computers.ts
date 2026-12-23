@@ -7,6 +7,9 @@ export interface MobileConnection {
   hostName: string;
   /** Why it's retrying or offline. */
   detail?: string;
+  /** Offline because this one's app is too old for the other's: the one to
+   * update. */
+  outdated?: "phone" | "computer";
 }
 
 /** One of the computers the phone is paired with. */
@@ -19,7 +22,7 @@ export interface MobileComputer {
   isTakeoverOn: boolean;
 }
 
-export function connectionLabel({ phase }: MobileConnection): string {
+export function connectionLabel({ phase, outdated }: MobileConnection): string {
   switch (phase) {
     case "connected":
       return "Connected";
@@ -30,6 +33,6 @@ export function connectionLabel({ phase }: MobileConnection): string {
     case "retrying":
       return "Reconnecting…";
     case "offline":
-      return "Offline";
+      return outdated ? "Update needed" : "Offline";
   }
 }

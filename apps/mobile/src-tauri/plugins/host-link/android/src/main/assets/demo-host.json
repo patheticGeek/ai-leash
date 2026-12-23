@@ -3,6 +3,8 @@
     {
       "type": "welcome",
       "protocol": 1,
+      "minProtocol": 1,
+      "features": ["projects", "thread_counts", "send_to_phones"],
       "host": {
         "id": "demo",
         "name": "studio-laptop (demo)",

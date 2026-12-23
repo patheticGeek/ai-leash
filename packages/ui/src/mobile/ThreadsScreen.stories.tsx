@@ -273,6 +273,30 @@ export const WaitingOnTheComputer: Story = {
   },
 };
 
+// A newer desktop asks something this app has no screen for.
+export const WaitingOnSomethingNew: Story = {
+  args: {
+    prompts: [
+      {
+        kind: "unknown",
+        request: { id: "sign", threadId: "sub", ownerThreadId: "checkout" },
+      },
+    ],
+    threads: [...threads, { ...board, waitingFor: "unknown" }],
+    view: { layout: "flat", taskThreads: "all" },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Answer on your computer · studio"),
+    ).toBeVisible();
+    await expect(
+      within(rowsOf(canvas, "Projects")[0]).getByRole("img", {
+        name: "Answer on your computer",
+      }),
+    ).toBeVisible();
+  },
+};
+
 // Sub-agents and background terminals. A thread whose own turn is over runs
 // for as long as they do. A long project name gives way to them.
 export const RunningUnderThreads: Story = {
@@ -359,6 +383,48 @@ export const Offline: Story = {
     await expect(canvas.getByText("Offline")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Connect" }));
     await expect(args.onConnect).toHaveBeenCalled();
+  },
+};
+
+// The two apps' versions have nothing in common: it waits for an update.
+export const PhoneTooOld: Story = {
+  args: {
+    current: {
+      ...laptop,
+      connection: {
+        phase: "offline",
+        hostName: "studio-laptop",
+        detail: "It's too old for the version on studio-laptop.",
+        outdated: "phone",
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("Update AI Leash on your phone"),
+    ).toBeVisible();
+    await expect(canvas.getByText("Update needed")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(args.onConnect).toHaveBeenCalled();
+  },
+};
+
+export const ComputerTooOld: Story = {
+  args: {
+    current: {
+      ...laptop,
+      connection: {
+        phase: "offline",
+        hostName: "studio-laptop",
+        detail: "The version on studio-laptop is too old for this phone.",
+        outdated: "computer",
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Update AI Leash on your computer"),
+    ).toBeVisible();
   },
 };
 

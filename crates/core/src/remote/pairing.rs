@@ -10,7 +10,7 @@
 //! shown of it.
 
 use crate::db::{self, Db};
-use ai_leash_protocol::remote::{Device, Hello, RefusedReason, PROTOCOL};
+use ai_leash_protocol::remote::{Device, Hello, RefusedReason, TooOld};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -75,6 +75,16 @@ impl Refusal {
         Self { reason, message }
     }
 
+    /// `side` is too old for the other. Its phone tells the user by the reason,
+    /// or a build from before there were these by the message.
+    pub fn too_old(side: TooOld, host: &str) -> Self {
+        let (reason, device) = match side {
+            TooOld::Us => (RefusedReason::DesktopTooOld, host),
+            TooOld::Them => (RefusedReason::PhoneTooOld, "your phone"),
+        };
+        Self::new(reason, format!("Update AI Leash on {device}."))
+    }
+
     pub fn declined(host: &str) -> Self {
         Self::new(RefusedReason::Declined, format!("{host} declined"))
     }
@@ -111,19 +121,6 @@ impl Refusal {
 /// Whether the phone that said `hello` may stay, or has to ask. `host` is
 /// this computer's name, for what a refused one shows.
 pub fn admit(db: &Db, hello: &Hello, host: &str) -> Result<Admission, Refusal> {
-    if hello.protocol != PROTOCOL {
-        let older = if hello.protocol < PROTOCOL {
-            "this app"
-        } else {
-            "AI Leash on the computer"
-        };
-        return Err(Refusal::new(
-            RefusedReason::Protocol,
-            format!(
-                "This app and {host} are on versions that don't work together. Update {older}."
-            ),
-        ));
-    }
     let not_paired = || {
         Refusal::new(
             RefusedReason::NotPaired,
@@ -267,7 +264,7 @@ fn new_token() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ai_leash_protocol::remote::Device;
+    use ai_leash_protocol::remote::{Device, Offer};
 
     fn temp_db() -> Db {
         Db::open(
@@ -280,12 +277,13 @@ mod tests {
         Device {
             id: id.into(),
             name: "Pixel".into(),
+            version: None,
         }
     }
 
     fn hello(token: Option<&str>, pair: bool) -> Hello {
         Hello {
-            protocol: PROTOCOL,
+            offer: Offer::ours(),
             device: device("p1"),
             token: token.map(Into::into),
             pair,
@@ -359,16 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_on_another_protocol_never_asks() {
-        let mut newer = hello(None, true);
-        newer.protocol = PROTOCOL + 1;
-        assert_eq!(
-            reason(admit(&temp_db(), &newer, "pc")),
-            RefusedReason::Protocol
-        );
-    }
-
-    #[test]
     fn a_request_waits_for_one_answer() {
         let pairing = Pairing::default();
         let now = Instant::now();
@@ -423,6 +411,7 @@ mod tests {
             name(&Device {
                 id: "p".into(),
                 name: n.into(),
+                version: None,
             })
         };
         assert_eq!(named(" Pixel\n\u{7}  9 "), "Pixel 9");

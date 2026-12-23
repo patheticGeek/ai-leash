@@ -1,0 +1,204 @@
+[
+  {
+    "type": "pair_pending",
+    "host": {
+      "id": "h1",
+      "name": "studio-laptop",
+      "version": "0.2.0"
+    }
+  },
+  {
+    "type": "welcome",
+    "protocol": 1,
+    "minProtocol": 1,
+    "features": [
+      "projects",
+      "thread_counts",
+      "send_to_phones"
+    ],
+    "host": {
+      "id": "h1",
+      "name": "studio-laptop",
+      "version": "0.2.0"
+    },
+    "token": "secret"
+  },
+  {
+    "type": "snapshot",
+    "projects": [
+      {
+        "id": "p1",
+        "name": "studio",
+        "lastOpenedAt": 1700000000
+      }
+    ],
+    "threads": [
+      {
+        "id": "t1",
+        "title": "Fix the build",
+        "projectId": "p1",
+        "projectName": "studio",
+        "taskNumber": 12,
+        "state": "running",
+        "runningSince": 1700000000,
+        "lastReplyAt": 1699999000,
+        "updatedAt": 1700000000,
+        "runningSubAgents": 2,
+        "runningTerminals": 1
+      },
+      {
+        "id": "t2",
+        "title": null,
+        "projectId": null,
+        "projectName": null,
+        "taskNumber": null,
+        "state": "finished",
+        "runningSince": null,
+        "lastReplyAt": null,
+        "updatedAt": 1700000000,
+        "waitingFor": "question"
+      }
+    ],
+    "prompts": [
+      {
+        "kind": "permission",
+        "request": {
+          "id": "r1",
+          "threadId": "sub",
+          "ownerThreadId": "t1",
+          "kind": "shell",
+          "title": "Run shell command",
+          "detail": "make",
+          "reason": null
+        }
+      }
+    ]
+  },
+  {
+    "type": "projects",
+    "projects": [
+      {
+        "id": "p1",
+        "name": "studio",
+        "lastOpenedAt": 1700000000
+      },
+      {
+        "id": "p2",
+        "name": "blog",
+        "lastOpenedAt": 1700000100
+      }
+    ]
+  },
+  {
+    "type": "thread",
+    "thread": {
+      "id": "t3",
+      "title": "studio board",
+      "projectId": "p1",
+      "projectName": "studio",
+      "taskNumber": null,
+      "state": "failed",
+      "runningSince": null,
+      "lastReplyAt": null,
+      "updatedAt": 1700000000,
+      "isBoard": true
+    }
+  },
+  {
+    "type": "thread",
+    "thread": {
+      "id": "t4",
+      "title": "Fix the build",
+      "projectId": "p2",
+      "projectName": "blog",
+      "taskNumber": null,
+      "state": "rate_limited",
+      "runningSince": null,
+      "lastReplyAt": null,
+      "updatedAt": 1700000000,
+      "waitingFor": "permission"
+    }
+  },
+  {
+    "type": "thread_removed",
+    "threadId": "t4"
+  },
+  {
+    "type": "prompt",
+    "prompt": {
+      "kind": "question",
+      "request": {
+        "id": "r2",
+        "threadId": "t2",
+        "message": "Which one?",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "which": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "which"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "prompt_resolved",
+    "requestId": "r1"
+  },
+  {
+    "type": "turn_finished",
+    "threadId": "t1",
+    "outcome": "completed"
+  },
+  {
+    "type": "turn_finished",
+    "threadId": "t1",
+    "outcome": "failed",
+    "error": "No disk space"
+  },
+  {
+    "type": "turn_finished",
+    "threadId": "t1",
+    "outcome": "rate_limited",
+    "resetsAt": 1700003600
+  },
+  {
+    "type": "refused",
+    "reason": "not_paired",
+    "message": "studio-laptop declined"
+  },
+  {
+    "type": "refused",
+    "reason": "declined",
+    "message": "studio-laptop declined"
+  },
+  {
+    "type": "refused",
+    "reason": "expired",
+    "message": "studio-laptop declined"
+  },
+  {
+    "type": "refused",
+    "reason": "too_many",
+    "message": "studio-laptop declined"
+  },
+  {
+    "type": "refused",
+    "reason": "phone_too_old",
+    "message": "studio-laptop declined"
+  },
+  {
+    "type": "refused",
+    "reason": "desktop_too_old",
+    "message": "studio-laptop declined"
+  },
+  {
+    "type": "refused",
+    "reason": "protocol",
+    "message": "studio-laptop declined"
+  }
+]

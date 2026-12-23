@@ -3,6 +3,9 @@
 //! changes, and the user's answers back. Answers go through the very commands
 //! the window calls (`respond_permission`, `respond_elicitation`), so both
 //! resolve the same request and hear the same `…://resolved`.
+//!
+//! The phone's app is updated apart from this one: `hello` says what it can do,
+//! and it's only sent that much (`HostMessage::limited_to`).
 
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
@@ -12,10 +15,12 @@ use crate::app_context::AppContext;
 use crate::state::blocking;
 use crate::tools::permissions::respond_permission;
 use ai_leash_protocol::remote::{
-    ClientMessage, Device, HostMessage, RemoteHost, HOST_ID_HEADER, PROTOCOL,
+    Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, HOST_ID_HEADER,
 };
 use futures_util::{SinkExt, StreamExt};
+use std::collections::HashSet;
 use std::net::IpAddr;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::error::RecvError;
@@ -117,6 +122,10 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     };
     let name = host.name.clone();
     let device = hello.device.clone();
+    let agreed = match Offer::ours().agree(&hello.offer) {
+        Ok(agreed) => agreed,
+        Err(side) => return refuse(&mut socket, Refusal::too_old(side, &name)).await,
+    };
     let state = ctx.state.clone();
     let admitted = blocking(move || Ok(pairing::admit(&state.db, &hello, &name))).await;
     let token = match admitted {
@@ -135,11 +144,12 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     let phone_id = pairing::phone_id(&device);
     let _connected = Connected::new(&ctx, &phone_id);
     let welcome = HostMessage::Welcome {
-        protocol: PROTOCOL,
+        offer: Offer::ours(),
         host,
         token,
     };
-    if send(&mut socket, &welcome).await.is_err() || send_snapshot(&ctx, &mut socket).await.is_err()
+    if send(&mut socket, &welcome).await.is_err()
+        || send_snapshot(&ctx, &mut socket, &agreed).await.is_err()
     {
         return;
     }
@@ -164,14 +174,17 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
                 }
             },
             event = events.recv() => match event {
-                Ok(Event::Message(message)) => send(&mut socket, &message).await,
+                Ok(Event::Message(message)) => match message.limited_to(&agreed) {
+                    Some(message) => send(&mut socket, &message).await,
+                    None => Ok(()),
+                },
                 Ok(Event::Revoked(id)) if id == phone_id => {
                     let name = super::device_name(&ctx.state);
                     return refuse(&mut socket, Refusal::removed(&name)).await;
                 }
                 Ok(Event::Revoked(_)) => Ok(()),
                 // It fell behind: everything as it is now, instead.
-                Err(RecvError::Lagged(_)) => send_snapshot(&ctx, &mut socket).await,
+                Err(RecvError::Lagged(_)) => send_snapshot(&ctx, &mut socket, &agreed).await,
                 Err(RecvError::Closed) => return,
             },
             _ = ping.tick() => {
@@ -285,19 +298,49 @@ fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
             let answered = respond_elicitation(ctx, request_id.clone(), answer);
             (request_id, answered)
         }
-        ClientMessage::Hello(_) | ClientMessage::Unknown => return None,
+        ClientMessage::Unknown => {
+            note_unknown(text);
+            return None;
+        }
+        ClientMessage::Hello(_) => return None,
     };
     answered
         .is_err()
         .then_some(HostMessage::PromptResolved { request_id })
 }
 
-async fn send_snapshot(ctx: &AppContext, socket: &mut Socket) -> Result<(), ()> {
+/// Says once per run of a debug build which `type` of a newer phone's message
+/// was ignored.
+fn note_unknown(text: &str) {
+    static NOTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    /// A phone could make up any number of them.
+    const MOST: usize = 50;
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let message: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let kind: String = message["type"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .take(60)
+        .collect();
+    let mut noted = NOTED.lock().unwrap();
+    let noted = noted.get_or_insert_default();
+    if noted.len() < MOST && noted.insert(kind.clone()) {
+        eprintln!("[remote] ignored a phone's message of type {kind:?}");
+    }
+}
+
+async fn send_snapshot(ctx: &AppContext, socket: &mut Socket, agreed: &Agreed) -> Result<(), ()> {
     let state = ctx.state.clone();
     let snapshot = blocking(move || Ok(state.remote.hub.snapshot(&state)))
         .await
         .map_err(drop)?;
-    send(socket, &snapshot).await
+    match snapshot.limited_to(agreed) {
+        Some(snapshot) => send(socket, &snapshot).await,
+        None => Ok(()),
+    }
 }
 
 async fn refuse(socket: &mut Socket, refusal: Refusal) {

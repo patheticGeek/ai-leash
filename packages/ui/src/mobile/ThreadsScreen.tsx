@@ -13,7 +13,11 @@ import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, MessagesSquare, Settings } from "lucide-react";
 import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
 import { ComputersSheet } from "./ComputersSheet";
-import { connectionLabel, type MobileComputer } from "./computers";
+import {
+  connectionLabel,
+  type MobileComputer,
+  type MobileConnection,
+} from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
 import { threadLists } from "./threadRows";
@@ -40,6 +44,17 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   onRetry: () => void;
   // Once it's offline.
   onConnect: () => void;
+}
+
+function offlineTitle({ hostName, outdated }: MobileConnection): string {
+  switch (outdated) {
+    case "phone":
+      return "Update AI Leash on your phone";
+    case "computer":
+      return "Update AI Leash on your computer";
+    default:
+      return `Not connected to ${hostName}`;
+  }
 }
 
 // The phone's main screen: one computer's projects and threads, and how each
@@ -123,13 +138,17 @@ export function ThreadsScreen({
         <Banner
           status="warning"
           container="section"
-          title={`Not connected to ${connection.hostName}`}
-          description={connection.detail}
+          title={offlineTitle(connection)}
+          description={
+            connection.outdated
+              ? `This version doesn't work with the one on ${connection.outdated === "phone" ? connection.hostName : "your phone"}.`
+              : connection.detail
+          }
           endContent={
             <Button
               variant="secondary"
               size="sm"
-              label="Connect"
+              label={connection.outdated ? "Try again" : "Connect"}
               onClick={onConnect}
             />
           }

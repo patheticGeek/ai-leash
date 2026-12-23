@@ -1,6 +1,9 @@
 // The `host-link` plugin's commands (`HostLinkPlugin.kt`). Its state comes
-// whole with every change, so there's nothing to keep in step here.
+// whole with every change, so there's nothing to keep in step here. What a
+// computer said is in it as it came, which can be more or less than this app
+// knows.
 
+import { readRemoteState } from "@ai-leash/core/remote";
 import {
   addPluginListener,
   invoke,
@@ -15,7 +18,11 @@ export function createNativeLink(): HostLink {
   let state: LinkState | null = null;
   const listeners = new Set<() => void>();
   const setState = (next: LinkState) => {
-    state = next;
+    state = {
+      ...next,
+      computers: next.computers.map(readRemoteState),
+      adding: next.adding && readRemoteState(next.adding),
+    };
     for (const listener of listeners) listener();
   };
 

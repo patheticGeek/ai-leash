@@ -1,6 +1,7 @@
 import {
+  type AnswerablePrompt,
+  isAnswerable,
   promptThreadId,
-  type RemotePrompt,
   waitingCount,
 } from "@ai-leash/core/remote";
 import {
@@ -102,6 +103,7 @@ function connectionOf(computer: ComputerLink): MobileConnection {
     phase: PHASE[computer.phase],
     hostName: computer.name,
     detail: computer.detail ?? undefined,
+    outdated: computer.outdated ?? undefined,
   };
 }
 
@@ -223,6 +225,21 @@ function Connect({
   );
 }
 
+/** Why tapping a thread shows nothing. */
+function whyNotOpened(
+  { threads }: ComputerLink,
+  id: string,
+  hasPrompt: boolean,
+): string {
+  const waitingFor = threads.find((t) => t.id === id)?.waitingFor;
+  if (hasPrompt || waitingFor === "unknown") {
+    return "Answer this on your computer. This app is too old to show it.";
+  }
+  return waitingFor
+    ? "Answer this on your computer. Its settings keep questions and permission requests off phones."
+    : "Threads can't be read on the phone yet.";
+}
+
 function Threads({
   link,
   state,
@@ -253,18 +270,9 @@ function Threads({
         showToast({ body: "Boards can't be opened on the phone yet." })
       }
       onOpenThread={(id) => {
-        if (current.prompts.some((p) => promptThreadId(p) === id)) {
-          link.openTakeover();
-          return;
-        }
-        const isWaiting = current.threads.some(
-          (t) => t.id === id && t.waitingFor,
-        );
-        showToast({
-          body: isWaiting
-            ? "Answer this on your computer. Its settings keep questions and permission requests off phones."
-            : "Threads can't be read on the phone yet.",
-        });
+        const prompts = current.prompts.filter((p) => promptThreadId(p) === id);
+        if (prompts.some(isAnswerable)) link.openTakeover();
+        else showToast({ body: whyNotOpened(current, id, prompts.length > 0) });
       }}
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
@@ -308,10 +316,10 @@ function Settings({
 
 interface Waiting {
   computer: ComputerLink;
-  prompt: RemotePrompt;
+  prompt: AnswerablePrompt;
 }
 
-/** What the takeover goes through: the current computer's prompts, which is
+/** What the takeover goes through, of what this app can show: the current computer's prompts, which is
  * the one it was opened for, then those of others that take over. */
 function waitingPrompts({
   computers,
@@ -325,7 +333,9 @@ function waitingPrompts({
       (c) => !isCurrent(c) && c.isTakeoverOn && !isTakeoverPaused,
     ),
   ].flatMap((computer) =>
-    computer.prompts.map((prompt) => ({ computer, prompt })),
+    computer.prompts
+      .filter(isAnswerable)
+      .map((prompt) => ({ computer, prompt })),
   );
 }
 

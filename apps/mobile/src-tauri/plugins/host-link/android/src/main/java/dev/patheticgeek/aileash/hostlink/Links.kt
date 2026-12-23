@@ -174,6 +174,7 @@ internal object Links {
     // has only now allowed it.
     if (!isEmpty) LinkService.start(app)
     retryNow()
+    links.values.forEach(Link::retryOutdated)
   }
 
   fun retryNow() = all.forEach(Link::retryNow)

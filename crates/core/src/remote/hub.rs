@@ -460,7 +460,7 @@ fn remote_thread(
                 Some(Outcome::Completed) => ThreadState::Finished,
                 Some(Outcome::Failed) => ThreadState::Failed,
                 Some(Outcome::RateLimited) => ThreadState::RateLimited,
-                None => ThreadState::Idle,
+                Some(Outcome::Unknown) | None => ThreadState::Idle,
             }
         },
         running_since: live

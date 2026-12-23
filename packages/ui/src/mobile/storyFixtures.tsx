@@ -1,6 +1,6 @@
 import type {
+  AnswerablePrompt,
   RemoteProject,
-  RemotePrompt,
   RemoteThread,
 } from "@ai-leash/core/remote";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -115,7 +115,7 @@ export const board: RemoteThread = {
   isBoard: true,
 };
 
-export const permission: RemotePrompt = {
+export const permission: AnswerablePrompt = {
   kind: "permission",
   request: {
     id: "permission",
@@ -128,7 +128,7 @@ export const permission: RemotePrompt = {
   },
 };
 
-export const question: RemotePrompt = {
+export const question: AnswerablePrompt = {
   kind: "question",
   request: {
     id: "question",

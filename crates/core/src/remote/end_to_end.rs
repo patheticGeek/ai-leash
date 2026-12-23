@@ -17,18 +17,22 @@ use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 struct TestPhone(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
 impl TestPhone {
+    /// As the builds from before `Offer` did.
     async fn connect(t: &TestContext, token: Option<&str>) -> Self {
+        let hello = json!({
+            "type": "hello", "protocol": 1, "token": token, "pair": token.is_none(),
+            "device": { "id": "p1", "name": "Pixel" },
+        });
+        Self::open(t, hello).await
+    }
+
+    async fn open(t: &TestContext, hello: Value) -> Self {
         let port = t.ctx.state.remote.settings.lock().unwrap().port.unwrap();
         let (socket, _) = connect_async(format!("ws://127.0.0.1:{port}/remote"))
             .await
             .unwrap();
         let mut phone = Self(socket);
-        phone
-            .say(json!({
-                "type": "hello", "protocol": 1, "token": token, "pair": token.is_none(),
-                "device": { "id": "p1", "name": "Pixel" },
-            }))
-            .await;
+        phone.say(hello).await;
         phone
     }
 
@@ -189,5 +193,87 @@ async fn being_found_ends_once_a_phone_is_allowed_or_connects() {
     let mut again = TestPhone::connect(&t, second.as_str()).await;
     again.hear("welcome").await;
     assert!(!is_found(&t).await);
+    stop(&t.ctx.state);
+}
+
+/// The first of a fixture's messages, a `hello`.
+fn hello_of(fixture: &str) -> Value {
+    serde_json::from_str::<Value>(fixture).unwrap()[0].take()
+}
+
+/// Whichever build the phone has: it's let in, and hears as much as it can
+/// make use of.
+#[tokio::test(flavor = "multi_thread")]
+async fn older_and_newer_phones_work() {
+    let t = test_context();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Fix the build".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
+    db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+
+    let today = include_str!("../../../protocol/fixtures/client.json");
+    let older = include_str!("../../../protocol/fixtures/older/client.json");
+    let newer = include_str!("../../../protocol/fixtures/newer/client.json");
+    let mut heard = Vec::new();
+    for fixture in [today, older, newer] {
+        let mut phone = TestPhone::open(&t, hello_of(fixture)).await;
+        // The first has to be allowed; it's the same phone after that.
+        if heard.is_empty() {
+            phone.hear("pair_pending").await;
+            let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+            answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+        }
+        let welcome = phone.hear("welcome").await;
+        assert_eq!(
+            (&welcome["protocol"], &welcome["minProtocol"]),
+            (&json!(1), &json!(1))
+        );
+        assert!(welcome["features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("projects")));
+        heard.push(phone.hear("snapshot").await);
+
+        // What this build doesn't know is no reason to hang up.
+        phone.say(json!({ "type": "dance", "steps": 3 })).await;
+        phone
+            .say(json!({ "type": "answer_permission", "requestId": "gone", "approved": true, "note": "" }))
+            .await;
+        assert_eq!(phone.hear("prompt_resolved").await["requestId"], "gone");
+    }
+    assert_eq!(heard[0]["projects"][0]["name"], "studio");
+    assert_eq!(heard[0]["threads"][0]["runningSubAgents"], 1);
+    assert_eq!(heard[0], heard[1]);
+    // The newer one no longer lists `projects`.
+    assert!(heard[2]["projects"].is_null());
+    assert_eq!(heard[2]["threads"][0]["runningSubAgents"], 1);
+    stop(&t.ctx.state);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    for (min, max, reason) in [(8, 9, "desktop_too_old"), (0, 0, "phone_too_old")] {
+        let mut hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
+        hello["minProtocol"] = json!(min);
+        hello["protocol"] = json!(max);
+        let mut phone = TestPhone::open(&t, hello).await;
+        let refused = phone.hear("refused").await;
+        assert_eq!(refused["reason"], reason);
+        assert!(refused["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Update AI Leash on "));
+        // The user isn't bothered with it.
+        assert!(get_remote_status(&t.ctx).await.unwrap().requests.is_empty());
+    }
     stop(&t.ctx.state);
 }

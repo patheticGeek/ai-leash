@@ -18,6 +18,8 @@ src-tauri/src/    a window per Android activity; nothing else
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
                     per process
+  Protocol          which versions of the messages it speaks
+  HostState         what a computer said, message by message
   Computer, LinkStore   what the phone remembers of each computer
   DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up
@@ -72,9 +74,12 @@ measure its size, delete the APK and `app/build/intermediates/incremental` first
   service outlives. A command that opens or closes something on the screen it
   came from goes through `on_screen` in the plugin's `src/lib.rs` and uses
   `presentingActivity(invoke)`; `MainActivity` handles Back itself.
-- `Link.receive` (Kotlin) and `applyHostMessage` (core) do the same to a
+- `HostState.apply` (Kotlin) and `applyHostMessage` (core) do the same to a
   state: change both. A new message goes into core's `messages.ts` first,
-  then into the desktop's `remote/messages.rs`.
+  then into `crates/protocol/src/remote.rs`.
+- **The computer's app can be older or newer than this one.** Read
+  `crates/protocol/AGENTS.md` before changing a message. Kotlin passes on what a
+  computer said as it came; core's `read.ts` makes it safe for the screens.
 - `demo-host.json` is played by the phone and by `browserLink`. It's made-up
   data: never real names, paths or addresses.
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the

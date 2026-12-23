@@ -1,0 +1,65 @@
+[
+  {
+    "type": "welcome",
+    "protocol": 1,
+    "host": {
+      "id": "h1",
+      "name": "studio-laptop",
+      "version": "0.2.0"
+    }
+  },
+  {
+    "type": "snapshot",
+    "threads": [
+      {
+        "id": "t1",
+        "title": "Fix the build",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "running",
+        "runningSince": 1700000000,
+        "lastReplyAt": 1699999000
+      },
+      {
+        "id": "t2",
+        "title": "Fix the build",
+        "projectName": null,
+        "taskNumber": null,
+        "state": "finished",
+        "runningSince": null,
+        "lastReplyAt": 1699990000
+      }
+    ],
+    "prompts": [
+      {
+        "kind": "permission",
+        "request": {
+          "id": "r1",
+          "threadId": "sub",
+          "ownerThreadId": "t1",
+          "kind": "shell",
+          "title": "Run shell command",
+          "detail": "make",
+          "reason": null
+        }
+      }
+    ]
+  },
+  {
+    "type": "thread",
+    "thread": {
+      "id": "t2",
+      "title": "Fix the build",
+      "projectName": null,
+      "taskNumber": null,
+      "state": "failed",
+      "runningSince": null,
+      "lastReplyAt": null
+    }
+  },
+  {
+    "type": "refused",
+    "reason": "protocol",
+    "message": "This app and studio-laptop are on versions that don't work together. Update AI Leash on the computer."
+  }
+]

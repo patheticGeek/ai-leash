@@ -24,6 +24,9 @@ export interface ComputerLink extends RemoteState {
     | "refused";
   /** Why it's retrying, or was refused. */
   detail: string | null;
+  /** `refused` because this one's app is too old for the other's. Tried again
+   * when the user opens the app: one of the two may be updated by then. */
+  outdated: "phone" | "computer" | null;
   /** Epoch ms, while `retrying`. */
   retryAt: number | null;
   /** Its prompts take over the whole screen, unless that's paused. */

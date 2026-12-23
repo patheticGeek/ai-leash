@@ -48,6 +48,25 @@ export const Permission: Story = {
   },
 };
 
+// A newer desktop has a kind of request this app doesn't know: it says what
+// it wants, so it can still be answered.
+export const NewKindOfPermission: Story = {
+  args: {
+    prompts: [
+      {
+        kind: "permission",
+        request: { ...permission.request, kind: "network" } as never,
+      },
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Wants permission")).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Allow once" }),
+    ).toBeVisible();
+  },
+};
+
 export const Question: Story = {
   args: { prompts: [question] },
   play: async ({ args, canvas, userEvent }) => {

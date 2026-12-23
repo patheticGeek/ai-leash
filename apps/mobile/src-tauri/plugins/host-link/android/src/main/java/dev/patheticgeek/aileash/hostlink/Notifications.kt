@@ -133,12 +133,17 @@ internal object Notifications {
   /** One per thread, so a burst of requests makes one notification. */
   fun showPrompt(context: Context, link: Link, threadId: String, title: String, prompt: JSONObject) {
     val request = prompt.getJSONObject("request")
-    val text = if (prompt.getString("kind") == "permission") {
-      context.getString(R.string.hostlink_needs_permission, oneLine(request.getString("title")))
-    } else {
-      context.getString(R.string.hostlink_asked)
+    val text = when (prompt.optString("kind")) {
+      "permission" ->
+        context.getString(R.string.hostlink_needs_permission, oneLine(request.getString("title")))
+      "question" -> context.getString(R.string.hostlink_asked)
+      else -> context.getString(R.string.hostlink_answer_on_computer)
     }
-    val open = open(context, Takeover.intent(context, link.computer), link)
+    val open = if (prompt.isAnswerable) {
+      open(context, Takeover.intent(context, link.computer), link)
+    } else {
+      openApp(context, link)
+    }
     val notification = NotificationCompat.Builder(context, CHANNEL_PROMPTS)
       .setSmallIcon(R.drawable.hostlink_status)
       .setContentTitle(title)
@@ -148,7 +153,7 @@ internal object Notifications {
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .apply {
-        if (!Links.takesOver(link.computer)) return@apply
+        if (!prompt.isAnswerable || !Links.takesOver(link.computer)) return@apply
         if (Takeover.opensInSight(context)) setSilent(true) else setFullScreenIntent(open, true)
       }
       .build()

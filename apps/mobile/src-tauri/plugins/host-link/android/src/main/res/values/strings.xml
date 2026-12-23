@@ -17,6 +17,8 @@
     <string name="hostlink_disconnected_until">Disconnected · next try %1$s</string>
     <string name="hostlink_unreachable">Can\'t reach %1$s. %2$s</string>
     <string name="hostlink_pairing_lost">Lost the connection to %1$s before it answered. Try again.</string>
+    <string name="hostlink_update_phone">Update AI Leash on your phone to connect to %1$s.</string>
+    <string name="hostlink_update_computer">Update AI Leash on %1$s to connect to it.</string>
     <string name="hostlink_demo">the demo</string>
     <string name="hostlink_disconnect">Disconnect</string>
     <string name="hostlink_stop_trying">Stop trying</string>
@@ -27,6 +29,7 @@
     <!-- The same words as the desktop\'s notifications. -->
     <string name="hostlink_needs_permission">Needs permission: %1$s</string>
     <string name="hostlink_asked">Asked a question</string>
+    <string name="hostlink_answer_on_computer">Answer on your computer</string>
     <string name="hostlink_finished">Finished</string>
     <string name="hostlink_failed">Turn failed</string>
     <string name="hostlink_failed_with">Turn failed: %1$s</string>

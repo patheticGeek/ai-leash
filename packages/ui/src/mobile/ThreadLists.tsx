@@ -23,6 +23,7 @@ import { rowPropsFor } from "../primitives/useRowList";
 import { ThreadRowDetail } from "./ThreadRowDetail";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import {
+  isWaiting,
   type ProjectRow,
   THREAD_STATUS,
   type ThreadLists as ThreadListsData,
@@ -306,15 +307,13 @@ function ProjectItem({
   ...position
 }: { project: ProjectRow; onOpen: () => void } & NavRowPosition) {
   const { board } = project;
-  const isWaiting =
-    board?.status === "permission" || board?.status === "question";
   return (
     <Item
       {...rowProps(boardRowId(project.id), project.name, position)}
       density="spacious"
       xstyle={rowFocusStyles.ring}
       startContent={
-        board && isWaiting ? (
+        board && isWaiting(board.status) ? (
           <ThreadStatusIcon
             status={board.status}
             label={THREAD_STATUS[board.status].label}

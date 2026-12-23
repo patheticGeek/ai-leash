@@ -27,6 +27,16 @@ address changes, the phone doesn't follow it by itself: add it again at the
 new address, which replaces the old one. [Connectivity](./connectivity.md) has the
 computer's side.
 
+## Updating
+
+The app and AI Leash on your computer don't have to be the same version. An
+older one leaves out what it doesn't know. If an agent asks something your
+phone's app is too old to show, the thread says **Answer on your computer**.
+
+If they're too far apart to work together, the phone says **Update AI Leash on
+your phone** or **on your computer**, and stops trying to connect. Once you've
+updated, open the app: it tries again by itself.
+
 ## Several computers
 
 The phone stays connected to every computer you add, and shows the threads of
@@ -128,10 +138,10 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 
 | From | Message | What it's for |
 |---|---|---|
-| phone | `hello` | opens: protocol version, the phone, its token; `pair` when its user just picked this computer |
+| phone | `hello` | opens: the versions and features it knows, the phone, its token; `pair` when its user just picked this computer |
 | computer | `pair_pending` | a new phone: the computer's user is being asked |
-| computer | `welcome` | accepted; hands out the token when the user just allowed the phone |
-| computer | `refused` | declined, nobody answered, asked too often, not paired, or versions too far apart; the phone waits for its user to connect again |
+| computer | `welcome` | accepted, with the versions and features the computer knows; hands out the token when the user just allowed the phone |
+| computer | `refused` | declined, nobody answered, asked too often, not paired, or one of the apps is too old (`phone_too_old`, `desktop_too_old`); the phone waits for its user |
 | computer | `snapshot` | every project, thread and waiting prompt, after each connect and when prompts are switched on or off |
 | computer | `projects` | another set of projects, or one was opened |
 | computer | `thread`, `thread_removed` | a thread changed |
@@ -146,6 +156,32 @@ kept awake. `Backoff.kt` has the times (4 seconds, doubling up to an hour, each 
 in Doze, though Android may let it come late. The service stays up meanwhile: it costs
 nothing while the phone sleeps, and Android wouldn't let an alarm start it
 again from the background. An app opened or a network joined starts the times over.
+
+**Versions.** Both apps say in `hello` and `welcome` which versions of these
+messages they speak (`protocol`, the newest, and `minProtocol`), their app's
+version, and the optional parts they know (`features`):
+
+| Feature | What it covers |
+|---|---|
+| `projects` | the projects and their boards' threads |
+| `thread_counts` | sub-agents and background terminals under a thread |
+| `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
+
+They use the highest version both speak, and the computer sends only the parts
+the phone listed. The distraction killer isn't one of them: it's all on the phone.
+Each side ignores fields and messages it doesn't know. The rules for changing
+a message:
+
+- Only add. A field is never renamed, removed or retyped, and never means
+  something else later.
+- A new field is optional and has a default. A new value, such as a thread
+  state, has something that older apps show instead.
+- What the other side has to act on goes behind a feature.
+- The version number goes up only for a change that breaks older apps, and the two
+  versions before it keep working.
+
+`crates/protocol/AGENTS.md` has them in full, with the example messages that
+the tests of both apps read.
 
 The rules of the list are the nav panel's own code (`navLists` and
 `threadWork` in `packages/core/src/workspace/`), run on the phone.

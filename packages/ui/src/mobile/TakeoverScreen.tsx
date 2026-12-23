@@ -1,6 +1,6 @@
 import {
+  type AnswerablePrompt,
   promptThreadId,
-  type RemotePrompt,
   type RemoteThread,
 } from "@ai-leash/core/remote";
 import type { ElicitationAnswer } from "@ai-leash/core/types";
@@ -27,7 +27,7 @@ export interface TakeoverScreenProps {
   threads: readonly RemoteThread[];
   // One is shown at a time, the first, with the computer and thread it's from.
   // The rest only count, and can be other computers'.
-  prompts: readonly RemotePrompt[];
+  prompts: readonly AnswerablePrompt[];
   onAnswerPermission: (requestId: string, isApproved: boolean) => void;
   onAnswerQuestion: (requestId: string, answer: ElicitationAnswer) => void;
   // Leaves everything waiting.

@@ -6,16 +6,18 @@ export { parseHostAddress } from "./address.ts";
 export type {
   ClientMessage,
   HostMessage,
+  Offer,
   RemoteHost,
   RemoteProject,
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
-export { REMOTE_PROTOCOL } from "./messages.ts";
-export type { RemoteState } from "./state.ts";
+export { readRemoteState } from "./read.ts";
+export type { AnswerablePrompt, RemoteState } from "./state.ts";
 export {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
+  isAnswerable,
   promptThreadId,
   waitingCount,
 } from "./state.ts";

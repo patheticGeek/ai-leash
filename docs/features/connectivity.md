@@ -91,7 +91,9 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 
 The messages are `crates/protocol/src/remote.rs`, as
-`packages/core/src/remote/messages.ts` defines them. The app adds only the
+`packages/core/src/remote/messages.ts` defines them. A phone's app can be older
+or newer than this one: [AI Leash on your phone](./mobile.md#how-it-works) has
+how the two keep working together. The app adds only the
 commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 
 - **One hook.** The app's `AppContext` sends every event to the window and to

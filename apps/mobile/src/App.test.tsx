@@ -255,6 +255,44 @@ it("waits for the computer to accept", async () => {
   expect(text()).toContain("Found on your network");
 });
 
+it("says which app to update when their versions have nothing in common", async () => {
+  const connect = vi.fn(async () => {});
+  const old = computer({ id: "a", name: "laptop", address: "10.0.0.5:1" });
+  const refused = { ...old, phase: "refused", outdated: "computer" } as const;
+  await show({ computers: [refused], currentId: "a" }, { connect });
+  expect(text()).toContain("Update AI Leash on your computer");
+  await show(
+    { computers: [{ ...refused, outdated: "phone" }], currentId: "a" },
+    { connect },
+  );
+  expect(text()).toContain("Update AI Leash on your phone");
+  await press("Try again");
+  expect(connect).toHaveBeenCalledWith("10.0.0.5:1");
+});
+
+it("leaves what it can't show to the computer", async () => {
+  const openTakeover = vi.fn(async () => {});
+  const closeTakeover = vi.fn(async () => {});
+  const calls = { openTakeover, closeTakeover };
+  const request = { id: "s", threadId: "demo-search" };
+  const laptop = computer({
+    id: "a",
+    prompts: [{ kind: "unknown", request }],
+    isTakeoverOn: true,
+  });
+  const state = { computers: [laptop], currentId: "a" };
+  await show(state, calls);
+  expect(status("Answer on your computer")).toBeTruthy();
+  const row = page.querySelector<HTMLElement>(
+    '[data-row-label="Add search to the gallery"]',
+  );
+  await act(async () => row?.click());
+  expect(openTakeover).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Answer this on your computer");
+  await show(state, calls, "takeover");
+  expect(closeTakeover).toHaveBeenCalled();
+});
+
 it("switches between computers, and adds another", async () => {
   const showComputer = vi.fn(async () => {});
   const connect = vi.fn(async () => {});

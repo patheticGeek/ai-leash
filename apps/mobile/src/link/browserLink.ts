@@ -25,6 +25,7 @@ const DEMO: ComputerLink = {
   name: "the demo",
   phase: "connecting",
   detail: null,
+  outdated: null,
   retryAt: null,
   isTakeoverOn: false,
 };

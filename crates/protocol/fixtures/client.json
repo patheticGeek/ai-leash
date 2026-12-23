@@ -1,0 +1,48 @@
+[
+  {
+    "type": "hello",
+    "protocol": 1,
+    "minProtocol": 1,
+    "features": [
+      "projects",
+      "thread_counts",
+      "send_to_phones"
+    ],
+    "device": {
+      "id": "d1",
+      "name": "Pixel",
+      "version": "0.1.0"
+    },
+    "token": "secret",
+    "pair": true
+  },
+  {
+    "type": "answer_permission",
+    "requestId": "r1",
+    "approved": true
+  },
+  {
+    "type": "answer_elicitation",
+    "requestId": "r2",
+    "answer": {
+      "action": "accept",
+      "content": {
+        "which": "this"
+      }
+    }
+  },
+  {
+    "type": "answer_elicitation",
+    "requestId": "r2",
+    "answer": {
+      "action": "decline"
+    }
+  },
+  {
+    "type": "answer_elicitation",
+    "requestId": "r2",
+    "answer": {
+      "action": "cancel"
+    }
+  }
+]

@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -15,8 +14,7 @@ import org.json.JSONObject
  * all.
  *
  * The messages are `@ai-leash/core/remote`'s (`HostMessage`,
- * `ClientMessage`); `applyHostMessage` there does to a state what `receive`
- * does here. Main thread only.
+ * `ClientMessage`). `HostState` has what they add up to. Main thread only.
  */
 internal class Link(private val app: Context, var computer: Computer) {
   enum class Phase(val id: String) {
@@ -50,6 +48,9 @@ internal class Link(private val app: Context, var computer: Computer) {
     private set
   private var detail: String? = null
 
+  /** Whose update a refused connection waits for. */
+  private var outdated: Protocol.Outdated? = null
+
   /** When it's tried again, while `RETRYING`: in epoch ms, */
   var retryAt: Long? = null
     private set
@@ -58,11 +59,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   var dueAt: Long? = null
     private set
 
-  private var projects = JSONArray()
-  private val threads = LinkedHashMap<String, JSONObject>()
-
-  /** What waits on the user, oldest first, by request id. */
-  private val prompts = LinkedHashMap<String, JSONObject>()
+  private val hostState = HostState(::onAsked) { Notifications.cancelPrompt(app, this, it) }
 
   val hostName: String
     get() = computer.name ?: when {
@@ -75,7 +72,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   /** The user picked this computer: `resume` connects to it anew. */
   fun startOver() {
     pause()
-    clear()
+    hostState.clear()
     retries = 0
     isPairing = !computer.isDemo
   }
@@ -89,9 +86,10 @@ internal class Link(private val app: Context, var computer: Computer) {
     drop()
     isPairing = false
     // Nobody can answer them now; the next snapshot brings them back.
-    prompts.keys.toList().forEach(::resolvePrompt)
+    hostState.resolveAll()
     phase = Phase.OFF
     detail = null
+    outdated = null
     retryAt = null
     dueAt = null
   }
@@ -99,7 +97,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   /** For good. */
   fun close() {
     pause()
-    clear()
+    hostState.clear()
   }
 
   /**
@@ -111,6 +109,11 @@ internal class Link(private val app: Context, var computer: Computer) {
     // An attempt already under way may have begun before the change.
     retries = 0
     if (phase == Phase.RETRYING) open()
+  }
+
+  /** The user is back: either app may be updated by now. */
+  fun retryOutdated() {
+    if (outdated != null) open()
   }
 
   /** The wait is over, unless it was given up meanwhile. */
@@ -175,39 +178,51 @@ internal class Link(private val app: Context, var computer: Computer) {
     setPhase(Phase.REFUSED, detail)
   }
 
-  private fun hello(hostId: String?) = JSONObject()
-    .put("type", "hello")
-    .put("protocol", PROTOCOL)
-    .put(
-      "device",
-      JSONObject()
-        .put("id", DeviceId.of(Links.store.deviceSecret, hostId))
-        .put("name", Build.MODEL),
-    )
-    .apply {
-      computer.token?.let { put("token", it) }
-      if (isPairing) put("pair", true)
-    }
+  private fun hello(hostId: String?) = Protocol.hello(
+    DeviceId.of(Links.store.deviceSecret, hostId),
+    Build.MODEL,
+    app.packageManager.getPackageInfo(app.packageName, 0).versionName,
+    computer.token,
+    isPairing,
+  )
 
   /** @param retryIn ms until `Links` has it tried again */
-  private fun setPhase(phase: Phase, detail: String? = null, retryIn: Long? = null) {
+  private fun setPhase(
+    phase: Phase,
+    detail: String? = null,
+    retryIn: Long? = null,
+    outdated: Protocol.Outdated? = null,
+  ) {
     this.phase = phase
     this.detail = detail
+    this.outdated = outdated
     retryAt = retryIn?.let { System.currentTimeMillis() + it }
     dueAt = retryIn?.let { SystemClock.elapsedRealtime() + it }
     if (phase != Phase.CONNECTING) awake.release()
     Links.phaseChanged()
   }
 
+  /** The computer said no, or can't be talked to: nothing tries again by itself. */
+  private fun refuse(detail: String, outdated: Protocol.Outdated? = null) {
+    drop()
+    isPairing = false
+    hostState.clear()
+    setPhase(Phase.REFUSED, detail, outdated = outdated)
+  }
+
+  private fun refuse(outdated: Protocol.Outdated) =
+    refuse(app.getString(outdated.text, hostName), outdated)
+
   // --- messages -------------------------------------------------------------
 
   private fun receive(message: JSONObject) {
-    when (message.getString("type")) {
+    when (val type = message.getString("type")) {
       "pair_pending" -> {
         computer = computer.copy(name = message.getJSONObject("host").getString("name"))
         setPhase(Phase.PAIRING)
       }
       "welcome" -> {
+        Protocol.outdatedIn(message)?.let { return refuse(it) }
         isPairing = false
         retries = 0
         val host = message.getJSONObject("host")
@@ -220,26 +235,9 @@ internal class Link(private val app: Context, var computer: Computer) {
         setPhase(Phase.CONNECTED)
       }
       "refused" -> {
-        drop()
-        isPairing = false
-        clear()
-        setPhase(Phase.REFUSED, message.optString("message"))
+        val outdated = Protocol.outdatedBy(message.optString("reason"))
+        if (outdated != null) refuse(outdated) else refuse(message.optString("message"))
       }
-      "snapshot" -> {
-        // Older ones don't send them.
-        projects = message.optJSONArray("projects") ?: JSONArray()
-        threads.clear()
-        message.getJSONArray("threads").objects().forEach { threads[it.getString("id")] = it }
-        val waiting = message.getJSONArray("prompts").objects()
-        val ids = waiting.map { it.requestId }.toSet()
-        prompts.keys.filter { it !in ids }.forEach(::resolvePrompt)
-        waiting.forEach(::addPrompt)
-      }
-      "projects" -> projects = message.getJSONArray("projects")
-      "thread" -> message.getJSONObject("thread").let { threads[it.getString("id")] = it }
-      "thread_removed" -> threads.remove(message.getString("threadId"))
-      "prompt" -> addPrompt(message.getJSONObject("prompt"))
-      "prompt_resolved" -> resolvePrompt(message.getString("requestId"))
       "turn_finished" -> {
         val threadId = message.getString("threadId")
         // Reading along in the app is notice enough.
@@ -248,6 +246,9 @@ internal class Link(private val app: Context, var computer: Computer) {
         }
       }
       // Anything else is a newer desktop's: nothing here depends on it.
+      else -> if (!hostState.apply(message) && noted.size < MOST_NOTED && noted.add(type)) {
+        Log.d(TAG, "Ignored a message of type $type")
+      }
     }
     Links.changed()
   }
@@ -258,35 +259,20 @@ internal class Link(private val app: Context, var computer: Computer) {
     // An answered prompt goes at once; if the answer got lost, the next
     // snapshot brings it back.
     if (message.getString("type").startsWith("answer_")) {
-      resolvePrompt(message.getString("requestId"))
+      hostState.resolve(message.getString("requestId"))
       Links.changed()
     }
     return true
   }
 
-  private fun addPrompt(prompt: JSONObject) {
-    // A snapshot repeats those already known.
-    if (prompts.put(prompt.requestId, prompt) != null) return
+  private fun onAsked(prompt: JSONObject) {
     Notifications.showPrompt(app, this, prompt.threadId, threadTitle(prompt.threadId), prompt)
-    if (Links.takesOver(computer)) Takeover.open(app, computer)
-  }
-
-  private fun resolvePrompt(requestId: String) {
-    val threadId = prompts.remove(requestId)?.threadId ?: return
-    if (prompts.values.none { it.threadId == threadId }) {
-      Notifications.cancelPrompt(app, this, threadId)
-    }
-  }
-
-  private fun clear() {
-    prompts.keys.toList().forEach(::resolvePrompt)
-    projects = JSONArray()
-    threads.clear()
+    if (prompt.isAnswerable && Links.takesOver(computer)) Takeover.open(app, computer)
   }
 
   /** As the desktop's notifications name a thread. */
   private fun threadTitle(threadId: String): String {
-    val thread = threads[threadId]
+    val thread = hostState.thread(threadId)
     val title = thread?.optText("title") ?: thread?.optText("projectName")
       ?: app.getString(R.string.hostlink_new_thread)
     return if (thread == null || thread.isNull("taskNumber")) title
@@ -296,7 +282,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   // --- the screens ----------------------------------------------------------
 
   /** `ComputerLink` in `apps/mobile/src/link/hostLink.ts`. */
-  fun state(): JSONObject = JSONObject()
+  fun state(): JSONObject = hostState.putInto(JSONObject())
     .put("id", computer.id)
     .put("address", computer.address)
     .put("hostId", computer.hostId ?: JSONObject.NULL)
@@ -304,11 +290,9 @@ internal class Link(private val app: Context, var computer: Computer) {
     .put("name", hostName)
     .put("phase", phase.id)
     .put("detail", detail ?: JSONObject.NULL)
+    .put("outdated", outdated?.id ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)
     .put("isTakeoverOn", computer.isTakeoverOn)
-    .put("projects", projects)
-    .put("threads", JSONArray(threads.values))
-    .put("prompts", JSONArray(prompts.values))
 
   fun playDemo(event: String, delayMs: Long) {
     Awake.hold(app, delayMs + MESSAGE_AWAKE_MS)
@@ -317,22 +301,13 @@ internal class Link(private val app: Context, var computer: Computer) {
 
   private companion object {
     const val TAG = "HostLink"
-    const val PROTOCOL = 1
+
+    /** The types it said were ignored: each once. A computer could make up any
+     * number of them. */
+    val noted = mutableSetOf<String>()
+    const val MOST_NOTED = 50
 
     /** Time to handle one message with the screen off. */
     const val MESSAGE_AWAKE_MS = 5_000L
   }
 }
-
-internal val JSONObject.requestId: String
-  get() = getJSONObject("request").getString("id")
-
-/** The thread a prompt shows under: a sub-agent's is its owner's. */
-internal val JSONObject.threadId: String
-  get() = getJSONObject("request").let { it.optText("ownerThreadId") ?: it.getString("threadId") }
-
-/** `optString` turns a JSON null into "null". */
-internal fun JSONObject.optText(key: String): String? =
-  if (isNull(key)) null else getString(key).ifBlank { null }
-
-internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)

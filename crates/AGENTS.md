@@ -9,7 +9,9 @@ except `apps/...` and `docs/...`.
   Tauri goes in the app, `apps/desktop/src-tauri`.
 - **`protocol/`** (`ai-leash-protocol`): the shapes of the events the backend
   sends. No tokio, no rusqlite: any client can link it. The frontend's types
-  are generated from it (`packages/core/AGENTS.md`, "Generated types").
+  are generated from it (`packages/core/AGENTS.md`, "Generated types"). Its
+  `AGENTS.md` has the rules for changing what the desktop and the phone say to
+  each other (`remote.rs`): read it first, or older phones stop working.
 
 ## Conventions
 

@@ -52,6 +52,12 @@ export const THREAD_STATUS: Record<
     icon: MessageCircleQuestionMark,
     color: "warning",
   },
+  // A newer desktop asks what this app can't show.
+  unknown: {
+    label: "Answer on your computer",
+    icon: MessageCircleQuestionMark,
+    color: "warning",
+  },
   // As the desktop's: the theme's accent is white.
   running: { label: "Running", icon: LoaderCircle, color: "blue" },
   failed: { label: "Failed", icon: CircleX, color: "error" },
@@ -59,6 +65,10 @@ export const THREAD_STATUS: Record<
   finished: { label: "Finished", icon: CircleCheck, color: "success" },
   idle: { label: "Idle", icon: Circle, color: "secondary" },
 };
+
+/** Whether it stands still until the user answers. */
+export const isWaiting = (status: ThreadStatus) =>
+  status === "permission" || status === "question" || status === "unknown";
 
 export interface ThreadRow {
   id: string;
