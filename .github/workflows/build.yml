@@ -22,6 +22,31 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # A build started by hand on a PR's branch, usually from the box in the PR's
+  # comment (pr-build.yml), reports in that comment.
+  comment-building:
+    name: Comment on the PR (building)
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: .github/scripts/pr-build-comment.sh building
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -189,6 +214,30 @@ jobs:
           path: workflow-artifacts/ai-leash*-setup.exe
           archive: false
           if-no-files-found: error
+
+  comment-finished:
+    name: Comment on the PR (downloads)
+    needs: [build, comment-building]
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: .github/scripts/pr-build-comment.sh finished "${{ needs.build.result }}"
 
   release:
     needs: build

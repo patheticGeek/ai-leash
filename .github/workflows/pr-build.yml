@@ -1,0 +1,83 @@
+name: PR installers
+
+# Comments on each PR with a box to tick that builds its installers
+# (build.yml, on the PR's branch). build.yml then puts the progress and the
+# downloads in the same comment.
+#
+# Not for PRs from forks (build.yml can only run on this repo's branches) or
+# Dependabot (its token can't comment).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  # Ticking the box edits the comment. GitHub always runs this from master.
+  issue_comment:
+    types: [edited]
+
+permissions: {}
+
+jobs:
+  offer:
+    name: Offer a build
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency: pr-build-comment-${{ github.event.pull_request.number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Add the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: .github/scripts/pr-build-comment.sh offer "$PR"
+
+  # Only people with write access can edit the bot's comment, so only they can
+  # start a build.
+  start:
+    name: Start the build
+    if: >-
+      github.event_name == 'issue_comment'
+      && github.event.issue.pull_request
+      && github.event.issue.state == 'open'
+      && github.event.sender.type != 'Bot'
+      && github.event.comment.user.login == 'github-actions[bot]'
+      && startsWith(github.event.comment.body, '<!-- ai-leash-pr-build')
+      && contains(github.event.comment.body, '- [x] **Build installers')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      # Before starting it, so this can't overwrite what the build writes.
+      - name: Update the comment
+        run: .github/scripts/pr-build-comment.sh starting "$PR"
+
+      - name: Start build.yml on the PR's branch
+        run: |
+          set -euo pipefail
+          branch=$(gh pr view "$PR" --json headRefName --jq .headRefName)
+          gh workflow run build.yml --ref "$branch"
+
+      - name: Say it didn't start
+        if: failure()
+        run: .github/scripts/pr-build-comment.sh not-started "$PR"
