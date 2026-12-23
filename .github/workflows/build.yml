@@ -65,7 +65,7 @@ jobs:
           workspaces: apps/desktop/src-tauri
           # Branches read master's cache; their own would only use up the
           # repo's 10 GB, which evicts the ones master needs.
-          save-if: true # TEMPORARY, to test the cache on this branch
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'

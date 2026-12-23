@@ -129,7 +129,7 @@ jobs:
         with:
           prefix-key: v1-checks
           workspaces: apps/desktop/src-tauri
-          save-if: true # TEMPORARY, to test the cache on this branch
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
         run: |
@@ -182,7 +182,7 @@ jobs:
         with:
           prefix-key: v1-checks
           workspaces: apps/desktop/src-tauri
-          save-if: true # TEMPORARY, to test the cache on this branch
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: cargo check
         working-directory: apps/desktop/src-tauri
