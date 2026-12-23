@@ -1,0 +1,43 @@
+//! AI Leash's backend: agent threads and their tools, the board, terminals,
+//! git, and the database behind them. It doesn't know what it runs in. The
+//! host (the desktop app) builds an `AppContext` with where events and
+//! notifications go, and calls the functions here with it.
+
+pub mod acp;
+pub mod actions;
+pub mod app_context;
+pub mod attachments;
+pub mod backend;
+#[cfg(test)]
+mod bench;
+pub mod bg_terminals;
+pub mod board;
+pub mod commands;
+pub mod context;
+pub mod crashlog;
+pub mod db;
+pub mod env;
+pub mod event_sink;
+mod file_context;
+pub mod fonts;
+pub mod fs_ops;
+pub mod git;
+pub mod git_diff;
+pub mod git_status;
+pub mod mcp_bridge;
+pub mod mentions;
+pub mod notifications;
+pub mod paths;
+mod platform;
+pub mod preferences;
+pub mod project_icon;
+pub mod provider;
+pub mod pty;
+pub mod run;
+pub mod state;
+pub mod terminals;
+#[cfg(test)]
+mod test_support;
+pub mod thread;
+mod thread_context;
+pub mod tools;

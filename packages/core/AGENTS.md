@@ -179,5 +179,5 @@ file is out of date, so CI catches a stale copy. Biome skips the folder.
 The other files in `src/types/` are hand-written mirrors of the backend's
 command payloads (camelCase wire shapes); when a Rust payload changes,
 change its mirror here. `uiSpec.ts` is also read by the Rust side:
-`src-tauri/src/tools/guides.rs` checks that the rich-replies guide
+`crates/core/src/tools/guides.rs` checks that the rich-replies guide
 documents every node type it declares.

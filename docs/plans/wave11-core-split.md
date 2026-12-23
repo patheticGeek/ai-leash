@@ -12,10 +12,10 @@ Behaviour doesn't change in this wave. Every PR is a seam or a move.
 | 2 | Groundwork for the areas (below) | done, `wave11-bridge` |
 | 3 | The three areas: **acp**, **thread + provider**, **tools + board** | done |
 | 4 | **The rest**, and delete the bridge | done, `wave11-rest` |
-| 5 | Cargo workspace + `crates/protocol` | after 4 |
-| 6 | `crates/core` | after 5 |
+| 5 | Cargo workspace + `crates/protocol` | done, `wave11-crates` |
+| 6 | `crates/core` | done, `wave11-crates` |
 
-Paths below are relative to `apps/desktop/src-tauri/src/` unless they start with `apps/`, `crates/`, `docs/` or `packages/`.
+Steps 1 to 4 describe the code before the crate move, so their paths are relative to what was `apps/desktop/src-tauri/src/` and is now mostly `crates/core/src/`, unless they start with `apps/`, `crates/`, `docs/` or `packages/`.
 
 ## The seam
 
@@ -159,7 +159,16 @@ apps/desktop/src-tauri/    the shell: windows, notifications, updates, the
                            #[tauri::command] wrappers, and later the remote server
 ```
 
-`apps/mobile/src-tauri/` comes later and depends on `protocol` only.
+`apps/mobile/src-tauri/` isn't on these branches. When it lands it joins the workspace's `members`, drops its own `Cargo.lock` and `[profile.*]` sections, and depends on `ai-leash-protocol` (never on core). Until it's listed in `members` (or `exclude`), Cargo refuses to build it, because it sits under the workspace root.
+
+### As built
+
+- **A command is two functions of the same name.** The one in core takes `&AppContext` (or `&AppState`, or nothing) and does the work. The one in `apps/desktop/src-tauri/src/commands/` is the `#[tauri::command]`, and only calls it. The remote server can call the same core functions.
+- **Only the desktop's own is written in the shell:** opening files in other apps, raw IPC bodies, OS notifications, updates, startup and exit (`lib.rs`).
+- **`AppState` is no longer managed by Tauri** on its own: commands reach it through the one managed `AppContext`.
+- **`crates/protocol` has the shapes that already had generated types.** The payloads commands take and return stay in core for now, next to the code that fills them in. Which of them a phone needs is for the remote API to decide, and its frontend already has their types in `@ai-leash/core`.
+- **`crates/AGENTS.md`** has the backend's rules, moved from `apps/desktop/AGENTS.md`, so an agent working in `crates/` gets them.
+- **The generated `threadEvents.ts`** changed in its header comment only.
 
 ### Step 5: the workspace and `crates/protocol`
 
@@ -171,12 +180,12 @@ apps/desktop/src-tauri/    the shell: windows, notifications, updates, the
    - `lefthook.yml`: the globs and the `--manifest-path`
    - `biome.jsonc`: the ignored folders
    - `AGENTS.md` and `apps/desktop/AGENTS.md`: the commands
-3. Move the types `generated_types_are_current` lists out of `thread/events.rs`, `thread/usage.rs`, `db/usage_ledger.rs`, `acp/rate_limit.rs`, `acp/elicitation.rs` and `tools/permissions.rs`, with that test. The old modules re-export them, so callers don't change. Then add the payload types commands take and return that aren't generated yet, if they have no logic attached.
+3. Move the types `generated_types_are_current` lists out of `thread/events.rs`, `thread/usage.rs`, `db/usage_ledger.rs`, `acp/rate_limit.rs`, `acp/elicitation.rs` and `tools/permissions.rs`, with that test. The old modules re-export them, so callers don't change. The payload types commands take and return stay in core (see "As built").
 4. The generated `threadEvents.ts` is unchanged, apart from its header comment if that names the old path.
 
 ### Step 6: `crates/core`
 
-1. Move the modules with `git mv`, in a commit of their own, so the history follows them.
+1. Move the modules with `git mv`, so the history follows them.
 2. The `#[tauri::command]` wrappers stay behind, in `apps/desktop/src-tauri/src/commands/`, one file per area: `acp.rs`, `thread.rs`, `backend.rs`, `tools.rs`, `board.rs`, and so on. Command names don't change.
 3. `pub(crate)` items the wrappers call become `pub`. Export what the shell needs and nothing more.
 4. Fix paths that depend on where the crate is: `env!("CARGO_MANIFEST_DIR")` in `bench.rs`, `backend/builtin.rs` and the generated types' test, and `include_str!` in `backend/presets.rs` and `tools/guides.rs` (move `src-tauri/guides/` along with it).

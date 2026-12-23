@@ -21,42 +21,12 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ai-leash-core.workspace = true
+ai-leash-protocol.workspace = true
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
-base64 = "0.22"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-infer = "0.19"
-ai-leash-protocol.workspace = true
+notify-rust = "4.18"
 serde.workspace = true
 serde_json.workspace = true
-tokio = { version = "1", features = ["full"] }
 reqwest.workspace = true
-futures = "0.3"
-futures-util = "0.3"
-agent-client-protocol = { version = "5.9.0", features = ["process", "unstable_protocol_v2", "unstable_session_cursors", "unstable_session_fork", "unstable_session_rewind", "unstable_session_options", "unstable_end_turn_token_usage", "unstable_quota"] }
-portable-pty = "0.9.0"
-ignore = "0.4"
-globset = "0.4"
-dirs = "5"
-uuid = { version = "1", features = ["v4", "serde"] }
-toml = "0.8"
-anyhow = "1"
-regex = "1"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-similar = "2"
-notify = "9.0.0"
-rusqlite = { version = "0.32", features = ["bundled"] }
-fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs" }
-chrono-tz = "0.10"
-shlex = "2.0.1"
-fontdb = "0.24.0"
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
-sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
-notify-debouncer-full = "0.8.0"
-nucleo-matcher = "0.3.1"
-notify-rust = "4.18"
-trash = "5"
-
-[dev-dependencies]
-tempfile = "3.27.0"

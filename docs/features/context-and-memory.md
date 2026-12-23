@@ -143,7 +143,7 @@ adapters then turn off:
   (messaging). Copilot echoes the change back as a "Disabled tools: …"
   info, which the adapter drops.
 
-How it's built: `apps/desktop/src-tauri/src/thread_context.rs` reads a `ThreadContext`
+How it's built: `crates/core/src/thread_context.rs` reads a `ThreadContext`
 (kind, agent, project name and root, and whether it has its own
 worktree) from the thread's row — its `role`, linked task and
 worktree, and for a sub-agent or side thread the thread that owns it. The backend only
@@ -186,8 +186,8 @@ when it's about to use the feature:
 | `board` | planning work as tasks, starting tasks, or finishing one |
 | `actions` | running a dev server, watcher or other long-running command |
 
-They're markdown files in `apps/desktop/src-tauri/guides/`, compiled into the app with
-`include_str!` and listed in `apps/desktop/src-tauri/src/tools/guides.rs`. Every agent
+They're markdown files in `crates/core/guides/`, compiled into the app with
+`include_str!` and listed in `crates/core/src/tools/guides.rs`. Every agent
 gets `read_guide`: the native agent as one of its tools, external agents
 from the MCP bridge, which answers it itself since it is the same binary.
 The guidance names each topic (not only the tool's schema), because Claude

@@ -14,7 +14,7 @@ import { qk } from "./keys";
 
 // Every kind of backend that can answer a thread, and what each one can do —
 // the frontend counterpart of Rust's `Backend` trait and `Capabilities`
-// (`src-tauri/src/backend/mod.rs`). This table is the one place a kind's
+// (`crates/core/src/backend/mod.rs`). This table is the one place a kind's
 // abilities are written down: thread code asks `caps`, never which kind it
 // has (see `features/thread/threadBackend.ts` for the operations).
 export type BackendKind = BackendConfig["kind"];

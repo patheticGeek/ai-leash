@@ -3,8 +3,8 @@
 // tiles, charts, …) that `ui/UiBlock.tsx` renders with Astryx components.
 // It's plain reply text, so it works the same for every backend; it's data
 // only — nothing in it is ever executed. Documented for the agent in
-// `src-tauri/guides/rich-replies.md` (keep the two in sync; a test in
-// `src-tauri/src/tools/guides.rs` checks every node type is documented)
+// `crates/core/guides/rich-replies.md` (keep the two in sync; a test in
+// `crates/core/src/tools/guides.rs` checks every node type is documented)
 // and for people in `docs/features/threads.md`.
 //
 // `parseUiSpec` validates a block's source and normalises the shorthand

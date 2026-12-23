@@ -161,10 +161,13 @@ line used in CI.
 
 ```
 apps/desktop/     the Tauri app
-  src-tauri/src/  Rust backend — agent loop, tools + permission gating,
-                  PTYs, actions, SQLite history
+  src-tauri/      the Tauri shell around the backend: window, commands,
+                  notifications, updates
   src/            React frontend — app shell, thread, editor, terminal,
                   file tree, settings, and Zustand store slices
+crates/core/      Rust backend — agent loop, tools + permission gating,
+                  PTYs, actions, SQLite history
+crates/protocol/  the event shapes the backend sends the frontend
 apps/www/         the website and docs, generated from README.md and
                   docs/features/
 apps/demo/        the live demo on the website: the app's own views playing

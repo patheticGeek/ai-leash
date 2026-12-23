@@ -93,6 +93,22 @@ dependencies = [
 name = "ai-leash"
 version = "0.2.0"
 dependencies = [
+ "ai-leash-core",
+ "ai-leash-protocol",
+ "notify-rust",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+]
+
+[[package]]
+name = "ai-leash-core"
+version = "0.2.0"
+dependencies = [
  "agent-client-protocol",
  "ai-leash-protocol",
  "anyhow",
@@ -111,7 +127,6 @@ dependencies = [
  "keyring",
  "notify",
  "notify-debouncer-full",
- "notify-rust",
  "nucleo-matcher",
  "portable-pty",
  "regex",
@@ -122,10 +137,6 @@ dependencies = [
  "shlex",
  "similar",
  "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
  "tempfile",
  "tokio",
  "toml 0.8.2",
