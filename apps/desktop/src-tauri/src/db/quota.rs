@@ -80,7 +80,8 @@ mod tests {
 
     #[test]
     fn keeps_one_snapshot_per_agent() {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         let db = Db::open(path);
         let snapshot = |used: f64, at: i64| QuotaSnapshot {
             agent_id: "claude".into(),

@@ -174,7 +174,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn project(files: &[(&str, &str)]) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("ai-leash-icon-{}", uuid::Uuid::new_v4()));
+        let root = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-icon-{}", uuid::Uuid::new_v4()));
         for (path, content) in files {
             let file = root.join(path);
             fs::create_dir_all(file.parent().unwrap()).unwrap();

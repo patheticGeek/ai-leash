@@ -565,7 +565,8 @@ mod tests {
     }
 
     fn temp_db() -> Db {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         Db::open(path)
     }
 

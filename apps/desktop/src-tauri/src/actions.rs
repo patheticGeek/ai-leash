@@ -476,7 +476,8 @@ mod tests {
     use super::*;
 
     fn temp_root() -> PathBuf {
-        let path = std::env::temp_dir().join(format!("ai-leash-actions-test-{}", Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-actions-test-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&path).unwrap();
         path
     }

@@ -552,7 +552,8 @@ Binary files a/img.png and b/img.png differ
     }
 
     fn temp_repo() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("ai-leash-diff-{}", uuid::Uuid::new_v4()));
+        let root = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-diff-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         for args in [
             &["init", "-q", "-b", "main"][..],
@@ -619,7 +620,8 @@ Binary files a/img.png and b/img.png differ
         assert_eq!(branch_names, ["a.txt", "b.txt", "c.txt", "d file.txt"]);
         assert_eq!(branch.files[2].change, FileChange::Added);
 
-        let plain = std::env::temp_dir().join(format!("ai-leash-plain-{}", uuid::Uuid::new_v4()));
+        let plain = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-plain-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&plain).unwrap();
         assert!(read_diff(&plain, DiffSource::Uncommitted)
             .unwrap()

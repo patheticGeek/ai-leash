@@ -29,6 +29,8 @@ mod pty;
 mod run;
 mod state;
 mod terminals;
+#[cfg(test)]
+mod test_support;
 mod thread;
 mod thread_context;
 mod tools;

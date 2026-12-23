@@ -716,7 +716,8 @@ mod tests {
     use crate::thread::ChatMessage;
 
     fn temp_db() -> Db {
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         Db::open(path)
     }
 
@@ -795,7 +796,8 @@ mod tests {
         assert!(json["projectRoot"].is_null(), "{json}");
 
         // Reopening the database doesn't backfill a project for it.
-        let path = std::env::temp_dir().join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
+        let path = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4()));
         let db = Db::open(path.clone());
         say(&db, "loose", "");
         drop(db);

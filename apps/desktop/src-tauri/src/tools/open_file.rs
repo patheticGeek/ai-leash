@@ -128,7 +128,8 @@ mod tests {
     use super::*;
 
     fn tmp() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ai-leash-open-file-{}", uuid::Uuid::new_v4()));
+        let dir = crate::test_support::scratch_dir()
+            .join(format!("ai-leash-open-file-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("docs")).unwrap();
         std::fs::write(dir.join("docs/spec.md"), "# Spec\n").unwrap();
         dir
