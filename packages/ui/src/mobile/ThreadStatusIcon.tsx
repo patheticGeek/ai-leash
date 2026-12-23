@@ -16,13 +16,21 @@ const styles = stylex.create({
   },
 });
 
-// A thread's status at the start of its row, whose text says it too.
-export function ThreadStatusIcon({ status }: { status: ThreadStatus }) {
+// A thread's status at the start of its row, whose text may say it too.
+export function ThreadStatusIcon({
+  status,
+  label,
+}: {
+  status: ThreadStatus;
+  // For a row without that text.
+  label?: string;
+}) {
   const { icon, color } = THREAD_STATUS[status];
   return (
     <Icon
       icon={icon}
       color={color}
+      label={label}
       size="md"
       xstyle={status === "running" && styles.spinning}
     />

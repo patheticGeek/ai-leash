@@ -11,44 +11,87 @@
     },
     {
       "type": "snapshot",
+      "projects": [
+        {
+          "id": "demo-studio",
+          "name": "studio",
+          "lastOpenedAt": -60
+        },
+        {
+          "id": "demo-blog",
+          "name": "blog",
+          "lastOpenedAt": -900
+        }
+      ],
       "threads": [
         {
           "id": "demo-checkout",
           "title": "Speed up the checkout page",
+          "projectId": "demo-studio",
           "projectName": "studio",
           "taskNumber": 12,
           "state": "running",
           "runningSince": -95,
           "lastReplyAt": -640,
+          "updatedAt": -95,
           "runningSubAgents": 2,
           "runningTerminals": 1
         },
         {
           "id": "demo-search",
           "title": "Add search to the gallery",
+          "projectId": "demo-studio",
           "projectName": "studio",
           "taskNumber": null,
           "state": "running",
           "runningSince": -20,
-          "lastReplyAt": -1500
+          "lastReplyAt": -1500,
+          "updatedAt": -20
         },
         {
           "id": "demo-tests",
           "title": "Fix the flaky upload test",
+          "projectId": "demo-studio",
           "projectName": "studio",
           "taskNumber": 9,
           "state": "finished",
           "runningSince": null,
-          "lastReplyAt": -7300
+          "lastReplyAt": -7300,
+          "updatedAt": -7300
         },
         {
           "id": "demo-deps",
           "title": "Update the image library",
+          "projectId": "demo-studio",
           "projectName": "studio",
           "taskNumber": null,
           "state": "failed",
           "runningSince": null,
-          "lastReplyAt": -90000
+          "lastReplyAt": -90000,
+          "updatedAt": -90000
+        },
+        {
+          "id": "demo-feed",
+          "title": "Add an RSS feed",
+          "projectId": "demo-blog",
+          "projectName": "blog",
+          "taskNumber": null,
+          "state": "finished",
+          "runningSince": null,
+          "lastReplyAt": -400,
+          "updatedAt": -400,
+          "runningSubAgents": 1
+        },
+        {
+          "id": "demo-loose",
+          "title": "Which image format is smallest?",
+          "projectId": null,
+          "projectName": null,
+          "taskNumber": null,
+          "state": "idle",
+          "runningSince": null,
+          "lastReplyAt": -200000,
+          "updatedAt": -200000
         }
       ],
       "prompts": []
@@ -100,7 +143,9 @@
                 ]
               }
             },
-            "required": ["place"]
+            "required": [
+              "place"
+            ]
           }
         }
       }
@@ -112,11 +157,13 @@
       "thread": {
         "id": "demo-search",
         "title": "Add search to the gallery",
+        "projectId": "demo-studio",
         "projectName": "studio",
         "taskNumber": null,
         "state": "finished",
         "runningSince": null,
-        "lastReplyAt": 0
+        "lastReplyAt": 0,
+        "updatedAt": 0
       }
     },
     {
@@ -131,11 +178,13 @@
       "thread": {
         "id": "demo-search",
         "title": "Add search to the gallery",
+        "projectId": "demo-studio",
         "projectName": "studio",
         "taskNumber": null,
         "state": "failed",
         "runningSince": null,
-        "lastReplyAt": 0
+        "lastReplyAt": 0,
+        "updatedAt": 0
       }
     },
     {
@@ -151,11 +200,13 @@
       "thread": {
         "id": "demo-search",
         "title": "Add search to the gallery",
+        "projectId": "demo-studio",
         "projectName": "studio",
         "taskNumber": null,
         "state": "rate_limited",
         "runningSince": null,
-        "lastReplyAt": 0
+        "lastReplyAt": 0,
+        "updatedAt": 0
       }
     },
     {
@@ -171,11 +222,13 @@
       "thread": {
         "id": "demo-checkout",
         "title": "Speed up the checkout page",
+        "projectId": "demo-studio",
         "projectName": "studio",
         "taskNumber": 12,
         "state": "finished",
         "runningSince": null,
-        "lastReplyAt": 0
+        "lastReplyAt": 0,
+        "updatedAt": 0
       }
     },
     {
@@ -190,11 +243,13 @@
       "thread": {
         "id": "demo-search",
         "title": "Add search to the gallery",
+        "projectId": "demo-studio",
         "projectName": "studio",
         "taskNumber": null,
         "state": "finished",
         "runningSince": null,
-        "lastReplyAt": 0
+        "lastReplyAt": 0,
+        "updatedAt": 0
       }
     },
     {

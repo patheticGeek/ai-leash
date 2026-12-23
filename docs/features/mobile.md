@@ -48,11 +48,12 @@ the phone in its **Settings > Connectivity**.
   goes through a server of ours. When the connection drops, it reconnects by
   itself: after a few seconds, then waiting twice as long each time, up to an
   hour. Opening the app or joining a network makes it try at once.
-- **Lists your threads**: which ones wait for you, run, finished, failed or
-  reached their usage limit. **Idle** is one that hasn't run since AI Leash was
+- **Lists your threads** as the computer's nav panel does (see
+  [below](#the-list)), and how each one is: it waits for you, runs, finished,
+  failed or reached its usage limit. A thread also counts as running while a
+  sub-agent or background terminal of its does, though its own turn is over.
+  **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
-  A robot and a terminal with a number are the sub-agents and background
-  terminals running under a thread, also when its own turn is over.
   Reading a thread on the phone isn't possible yet.
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
@@ -64,6 +65,24 @@ the phone in its **Settings > Connectivity**.
   the next try if that's a while off. It stays the same notification however
   long your computers are off. Its **Disconnect** button (**Stop trying** when
   none is connected) ends it all until you open the app again.
+
+## The list
+
+It has the sections, order and names of the computer's
+[nav panel](./project-board.md#in-the-nav-panel). The filter button beside
+**Projects** has the same choices:
+
+- **Grouped by project**: one line per thread under its project, the latest
+  first. Tap a project to fold it. Threads without a project are above, under
+  **Threads**. A project's own thread is its **Board** row, once it's in use.
+- **Flat list**: the projects, then every thread under **Threads**. A second
+  line says how the thread is and which project it's from, and counts what runs
+  under it: a robot for sub-agents, a terminal for background terminals.
+- **Task threads**: mixed in, at the top, or hidden.
+
+The five projects you opened last are listed, the rest under **More projects**.
+A project shows up with its first thread. What you choose and fold is kept on
+the phone, for all your computers, and doesn't change the computer's nav panel.
 
 ## Distraction killer
 
@@ -113,7 +132,8 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `pair_pending` | a new phone: the computer's user is being asked |
 | computer | `welcome` | accepted; hands out the token when the user just allowed the phone |
 | computer | `refused` | declined, nobody answered, asked too often, not paired, or versions too far apart; the phone waits for its user to connect again |
-| computer | `snapshot` | every thread and waiting prompt, after each connect and when prompts are switched on or off |
+| computer | `snapshot` | every project, thread and waiting prompt, after each connect and when prompts are switched on or off |
+| computer | `projects` | another set of projects, or one was opened |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
@@ -126,6 +146,9 @@ kept awake. `Backoff.kt` has the times (4 seconds, doubling up to an hour, each 
 in Doze, though Android may let it come late. The service stays up meanwhile: it costs
 nothing while the phone sleeps, and Android wouldn't let an alarm start it
 again from the background. An app opened or a network joined starts the times over.
+
+The rules of the list are the nav panel's own code (`navLists` and
+`threadWork` in `packages/core/src/workspace/`), run on the phone.
 
 The computer leaves out what its user switched off. A thread whose prompts are
 kept from the phone has `waitingFor`, so the list can still say it waits. The

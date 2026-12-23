@@ -7,6 +7,7 @@ export type {
   ClientMessage,
   HostMessage,
   RemoteHost,
+  RemoteProject,
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";

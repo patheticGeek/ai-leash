@@ -20,3 +20,4 @@ export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
 export type { ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
+export type { ThreadsView } from "./threadRows";

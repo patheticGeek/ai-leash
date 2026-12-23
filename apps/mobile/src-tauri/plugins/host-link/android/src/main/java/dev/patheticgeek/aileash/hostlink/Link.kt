@@ -58,6 +58,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   var dueAt: Long? = null
     private set
 
+  private var projects = JSONArray()
   private val threads = LinkedHashMap<String, JSONObject>()
 
   /** What waits on the user, oldest first, by request id. */
@@ -225,6 +226,8 @@ internal class Link(private val app: Context, var computer: Computer) {
         setPhase(Phase.REFUSED, message.optString("message"))
       }
       "snapshot" -> {
+        // Older ones don't send them.
+        projects = message.optJSONArray("projects") ?: JSONArray()
         threads.clear()
         message.getJSONArray("threads").objects().forEach { threads[it.getString("id")] = it }
         val waiting = message.getJSONArray("prompts").objects()
@@ -232,6 +235,7 @@ internal class Link(private val app: Context, var computer: Computer) {
         prompts.keys.filter { it !in ids }.forEach(::resolvePrompt)
         waiting.forEach(::addPrompt)
       }
+      "projects" -> projects = message.getJSONArray("projects")
       "thread" -> message.getJSONObject("thread").let { threads[it.getString("id")] = it }
       "thread_removed" -> threads.remove(message.getString("threadId"))
       "prompt" -> addPrompt(message.getJSONObject("prompt"))
@@ -276,6 +280,7 @@ internal class Link(private val app: Context, var computer: Computer) {
 
   private fun clear() {
     prompts.keys.toList().forEach(::resolvePrompt)
+    projects = JSONArray()
     threads.clear()
   }
 
@@ -301,6 +306,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     .put("detail", detail ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)
     .put("isTakeoverOn", computer.isTakeoverOn)
+    .put("projects", projects)
     .put("threads", JSONArray(threads.values))
     .put("prompts", JSONArray(prompts.values))
 

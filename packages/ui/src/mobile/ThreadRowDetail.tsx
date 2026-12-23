@@ -1,4 +1,3 @@
-import { runningSummary } from "@ai-leash/core/workspace";
 import { Icon, type IconType } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,20 +24,14 @@ export function ThreadRowDetail({ row }: { row: ThreadRow }) {
         maxLines={1}
         xstyle={styles.text}
       >
-        {[THREAD_STATUS[row.status].label, row.projectName]
-          .filter(Boolean)
-          .join(" · ")}
+        {`${THREAD_STATUS[row.status].label} · ${row.projectName}`}
       </Text>
       {subAgents + terminals > 0 && (
         <HStack
           gap={2}
           align="center"
           role="img"
-          aria-label={runningSummary({
-            subAgents,
-            commands: terminals,
-            limited: 0,
-          })}
+          aria-label={row.activity.runningUnder}
           xstyle={styles.counts}
         >
           <Count icon={Bot} count={subAgents} />

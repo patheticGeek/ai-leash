@@ -78,7 +78,8 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   ThreadsScreen, ComputersSheet, TakeoverScreen,
                   MobileSettingsScreen, on
-                  MobileScreen's frame; ThreadStatusIcon. Rows, prompts and settings rows are the
+                  MobileScreen's frame; ThreadLists (the nav panel for a
+                  finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)
 src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher, and

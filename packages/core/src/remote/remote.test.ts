@@ -13,11 +13,13 @@ import {
 const thread: RemoteThread = {
   id: "a",
   title: "Fix the build",
+  projectId: "p",
   projectName: "studio",
   taskNumber: 3,
   state: "running",
   runningSince: 100,
   lastReplyAt: null,
+  updatedAt: 100,
 };
 
 const permission: RemotePrompt = {
@@ -38,6 +40,7 @@ const play = (...messages: HostMessage[]) =>
 describe("applyHostMessage", () => {
   const snapshot: HostMessage = {
     type: "snapshot",
+    projects: [{ id: "p", name: "studio", lastOpenedAt: 90 }],
     threads: [thread],
     prompts: [],
   };
@@ -55,6 +58,14 @@ describe("applyHostMessage", () => {
     expect(
       play(snapshot, { type: "thread_removed", threadId: "a" }).threads,
     ).toEqual([]);
+  });
+
+  it("takes the projects as they come", () => {
+    const projects = [{ id: "q", name: "blog", lastOpenedAt: 95 }];
+    expect(play(snapshot).projects[0]?.name).toBe("studio");
+    expect(play(snapshot, { type: "projects", projects }).projects).toEqual(
+      projects,
+    );
   });
 
   it("holds a prompt once, until it's resolved", () => {

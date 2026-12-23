@@ -1,13 +1,24 @@
-import type { HostMessage, RemotePrompt, RemoteThread } from "./messages.ts";
+import type {
+  HostMessage,
+  RemoteProject,
+  RemotePrompt,
+  RemoteThread,
+} from "./messages.ts";
 
 /** What the desktop last said, as the phone holds it. */
 export interface RemoteState {
+  /** In the order they were added. */
+  projects: RemoteProject[];
   threads: RemoteThread[];
   /** Oldest first. */
   prompts: RemotePrompt[];
 }
 
-export const EMPTY_REMOTE_STATE: RemoteState = { threads: [], prompts: [] };
+export const EMPTY_REMOTE_STATE: RemoteState = {
+  projects: [],
+  threads: [],
+  prompts: [],
+};
 
 /** The thread a prompt shows under: a sub-agent's is its owner's. */
 export function promptThreadId({ kind, request }: RemotePrompt): string {
@@ -17,7 +28,10 @@ export function promptThreadId({ kind, request }: RemotePrompt): string {
 }
 
 /** How many threads wait on the user. */
-export function waitingCount({ threads, prompts }: RemoteState): number {
+export function waitingCount({
+  threads,
+  prompts,
+}: Pick<RemoteState, "threads" | "prompts">): number {
   const waiting = threads.filter((t) => t.waitingFor).map((t) => t.id);
   return new Set([...waiting, ...prompts.map(promptThreadId)]).size;
 }
@@ -32,7 +46,14 @@ export function applyHostMessage(
 ): RemoteState {
   switch (message.type) {
     case "snapshot":
-      return { threads: message.threads, prompts: message.prompts };
+      return {
+        // Older ones don't send them.
+        projects: message.projects ?? [],
+        threads: message.threads,
+        prompts: message.prompts,
+      };
+    case "projects":
+      return { ...state, projects: message.projects };
     case "thread": {
       const { thread } = message;
       const isKnown = state.threads.some((t) => t.id === thread.id);

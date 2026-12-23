@@ -20,7 +20,7 @@ mod hub;
 mod pairing;
 mod server;
 
-pub use hub::{on_turn_finished, PhoneSink};
+pub use hub::{on_project_opened, on_turn_finished, PhoneSink};
 
 use crate::app_context::AppContext;
 use crate::db;

@@ -95,7 +95,11 @@ export function createBrowserLink(): HostLink {
             ? [message.thread]
             : [];
       // The script's times are seconds from now.
+      if (message.type === "snapshot") {
+        for (const project of message.projects) project.lastOpenedAt += now;
+      }
       for (const thread of threads) {
+        thread.updatedAt += now;
         if (thread.lastReplyAt !== null) thread.lastReplyAt += now;
         if (thread.runningSince !== null) thread.runningSince += now;
       }

@@ -14,13 +14,13 @@
 //! `AppState` keeps only where the answer goes.
 
 use crate::app_context::AppContext;
-use crate::db::{self, ThreadSummary};
+use crate::db::{self, ProjectSummary, ThreadSummary};
 use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
 use crate::state::AppState;
 use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::remote::{
-    HostMessage, Outcome, PromptKind, RemotePrompt, RemoteThread, ThreadState,
+    HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -71,8 +71,14 @@ pub struct Hub {
     /// Until `run` takes it.
     queue: Mutex<Option<mpsc::UnboundedReceiver<Change>>>,
     live: Mutex<Live>,
-    /// The threads as the phones know them, for telling only what changed.
-    sent: Mutex<HashMap<String, RemoteThread>>,
+    /// The list as the phones know it, for telling only what changed.
+    sent: Mutex<Sent>,
+}
+
+#[derive(Default)]
+struct Sent {
+    projects: Vec<RemoteProject>,
+    threads: HashMap<String, RemoteThread>,
 }
 
 /// What the database doesn't know.
@@ -117,19 +123,27 @@ impl Hub {
     /// Everything a phone shows. Subscribe first: a change made meanwhile
     /// then comes as a message too, and saying it twice is harmless.
     pub fn snapshot(&self, state: &AppState) -> HostMessage {
-        let threads = self.sync_threads(state, None);
+        let (projects, threads) = self.sync_threads(state, None);
         let prompts = if state.remote.sends().prompts {
             self.live.lock().unwrap().prompts.clone()
         } else {
             Vec::new()
         };
-        HostMessage::Snapshot { threads, prompts }
+        HostMessage::Snapshot {
+            projects,
+            threads,
+            prompts,
+        }
     }
 
     /// The threads the phone lists: the nav panel's that aren't done, plus
     /// any other that runs, waits on the user or is `also` (a side thread, a
     /// done one).
-    fn threads(&self, state: &AppState, also: Option<&str>) -> Vec<RemoteThread> {
+    fn list(
+        &self,
+        state: &AppState,
+        also: Option<&str>,
+    ) -> (Vec<RemoteProject>, Vec<RemoteThread>) {
         let generating = state.generating.lock().unwrap().clone();
         let mut wanted = generating.clone();
         {
@@ -138,7 +152,10 @@ impl Hub {
         }
         wanted.extend(also.map(str::to_string));
 
-        let mut rows: Vec<ThreadSummary> = db::list_all_threads(&state.db)
+        let all = db::list_all_threads(&state.db);
+        let used = all.iter().filter_map(|t| t.project_id.as_deref()).collect();
+        let projects = projects(db::list_projects(&state.db), &used);
+        let mut rows: Vec<ThreadSummary> = all
             .into_iter()
             .filter(|t| wanted.contains(&t.id) || (!t.done && !is_unused_board(t)))
             .collect();
@@ -156,7 +173,8 @@ impl Hub {
         let sends_prompts = state.remote.sends().prompts;
         let mut under = running_under_threads(state);
         let live = self.live.lock().unwrap();
-        rows.into_iter()
+        let threads = rows
+            .into_iter()
             .map(|row| {
                 let is_running = generating.contains(&row.id);
                 let under = under.remove(&row.id).unwrap_or_default();
@@ -166,7 +184,8 @@ impl Hub {
                 }
                 thread
             })
-            .collect()
+            .collect();
+        (projects, threads)
     }
 
     /// Tells the phones which threads changed since they last heard.
@@ -176,17 +195,27 @@ impl Hub {
         }
     }
 
-    /// Reads the threads and brings `sent`, and with it every phone, up to
+    /// Reads the list and brings `sent`, and with it every phone, up to
     /// date. A snapshot goes through here too: what a new phone starts from
     /// has to be what later changes are compared with.
-    fn sync_threads(&self, state: &AppState, also: Option<&str>) -> Vec<RemoteThread> {
+    fn sync_threads(
+        &self,
+        state: &AppState,
+        also: Option<&str>,
+    ) -> (Vec<RemoteProject>, Vec<RemoteThread>) {
         // Held while reading, so an older read can't follow a newer one.
         let mut sent = self.sent.lock().unwrap();
-        let now = self.threads(state, also);
-        for message in changes(&mut sent, now.clone()) {
+        let (projects, threads) = self.list(state, also);
+        if sent.projects != projects {
+            sent.projects = projects.clone();
+            self.tell(Event::Message(HostMessage::Projects {
+                projects: projects.clone(),
+            }));
+        }
+        for message in changes(&mut sent.threads, threads.clone()) {
             self.tell(Event::Message(message));
         }
-        now
+        (projects, threads)
     }
 
     /// Works one change off: what the phones must know first (the thread a
@@ -293,6 +322,11 @@ pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome,
     });
 }
 
+/// The user opened a project: the most recent ones are listed first.
+pub fn on_project_opened(state: &AppState) {
+    let _ = state.remote.hub.changes.send(Change::Threads);
+}
+
 /// Hears the backend's events for the phones. The host's `AppContext` sends
 /// to this as well as to its own sink (`event_sink::FanOut`).
 pub struct PhoneSink(pub AppState);
@@ -378,6 +412,22 @@ fn is_unused_board(thread: &ThreadSummary) -> bool {
     thread.role.as_deref() == Some("project") && thread.last_reply_at.is_none()
 }
 
+/// The projects the nav panel lists, of those with threads (`used`), in the order they were added. One the
+/// user removed has no threads left, which is all that tells it from one that
+/// was only just added.
+fn projects(mut known: Vec<ProjectSummary>, used: &HashSet<&str>) -> Vec<RemoteProject> {
+    known.retain(|p| used.contains(p.id.as_str()));
+    known.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+    known
+        .into_iter()
+        .map(|p| RemoteProject {
+            last_opened_at: p.last_opened_at.unwrap_or(p.updated_at),
+            id: p.id,
+            name: p.name,
+        })
+        .collect()
+}
+
 fn remote_thread(
     row: ThreadSummary,
     is_running: bool,
@@ -387,8 +437,9 @@ fn remote_thread(
     let project_name = std::path::Path::new(&row.project_root)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned());
+    let is_board = row.role.as_deref() == Some("project");
     // As the desktop's notifications name it.
-    let title = if row.role.as_deref() == Some("project") {
+    let title = if is_board {
         Some(format!(
             "{} board",
             project_name.as_deref().unwrap_or_default()
@@ -398,7 +449,9 @@ fn remote_thread(
     };
     RemoteThread {
         title,
+        project_id: row.project_id,
         project_name,
+        is_board,
         task_number: row.task_number,
         state: if is_running {
             ThreadState::Running
@@ -416,6 +469,7 @@ fn remote_thread(
             .copied()
             .filter(|_| is_running),
         last_reply_at: row.last_reply_at,
+        updated_at: row.updated_at,
         waiting_for: None,
         running_sub_agents: under.sub_agents,
         running_terminals: under.commands,
@@ -459,11 +513,14 @@ mod tests {
         RemoteThread {
             id: id.into(),
             title: Some(title.into()),
+            project_id: None,
             project_name: None,
+            is_board: false,
             task_number: None,
             state: ThreadState::Idle,
             running_since: None,
             last_reply_at: None,
+            updated_at: 0,
             waiting_for: None,
             running_sub_agents: 0,
             running_terminals: 0,
@@ -546,9 +603,13 @@ mod tests {
             },
         );
         let heard = drain(&mut phone);
-        let [HostMessage::Thread { thread }] = &heard[..] else {
+        let [HostMessage::Projects { projects }, HostMessage::Thread { thread }] = &heard[..]
+        else {
             panic!("{heard:?}");
         };
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].name, "studio");
+        assert_eq!(thread.project_id.as_ref(), Some(&projects[0].id));
         assert_eq!(thread.state, ThreadState::Running);
         assert!(thread.running_since.is_some());
         assert_eq!(thread.project_name.as_deref(), Some("studio"));
@@ -566,7 +627,10 @@ mod tests {
             }]
         );
         // One that connects now is told as well.
-        let HostMessage::Snapshot { threads, prompts } = hub.snapshot(&state) else {
+        let HostMessage::Snapshot {
+            threads, prompts, ..
+        } = hub.snapshot(&state)
+        else {
             panic!("not a snapshot");
         };
         assert_eq!((threads.len(), prompts), (1, vec![prompt]));
@@ -658,6 +722,66 @@ mod tests {
             &heard[..],
             [HostMessage::Thread { thread }] if thread.state == ThreadState::Idle
         ));
+    }
+
+    /// Not one without threads, which the user may have removed.
+    #[test]
+    fn a_phone_hears_which_projects_there_are() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let message = crate::thread::ChatMessage {
+            role: "user".into(),
+            content: "Fix the build".into(),
+            tool_calls: None,
+            attachments: vec![],
+        };
+        db::ensure_project(&state.db, "/code/removed");
+        db::save_message(&state.db, "t1", "/code/studio", &message);
+        db::save_message(&state.db, "t2", "/code/blog", &message);
+        db::save_message(&state.db, "t3", "", &message);
+        let mut phone = hub.subscribe();
+        let HostMessage::Snapshot {
+            projects, threads, ..
+        } = hub.snapshot(&state)
+        else {
+            panic!("not a snapshot");
+        };
+        let mut names: Vec<&str> = projects.iter().map(|p| p.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["blog", "studio"]);
+        let loose = threads.iter().find(|t| t.id == "t3").unwrap();
+        assert_eq!(loose.project_id, None);
+        assert_eq!(loose.project_name, None);
+        drain(&mut phone);
+
+        db::save_message(&state.db, "t4", "/code/shop", &message);
+        hub.apply(&state, Change::Threads);
+        let heard = drain(&mut phone);
+        assert!(matches!(
+            &heard[..],
+            [HostMessage::Projects { projects }, HostMessage::Thread { thread }]
+                if projects.len() == 3 && thread.id == "t4"
+        ));
+    }
+
+    #[test]
+    fn projects_stay_in_the_order_they_were_added() {
+        let project = |id: &str, created_at, last_opened_at| ProjectSummary {
+            id: id.into(),
+            root_path: format!("/code/{id}"),
+            name: id.into(),
+            created_at,
+            updated_at: 7,
+            last_opened_at,
+            icon_path: None,
+        };
+        let known = vec![project("b", 2, Some(9)), project("a", 1, None)];
+        let listed = projects(known, &HashSet::from(["a", "b"]));
+        let listed: Vec<_> = listed
+            .iter()
+            .map(|p| (p.id.as_str(), p.last_opened_at))
+            .collect();
+        assert_eq!(listed, [("a", 7), ("b", 9)]);
     }
 
     /// Also under a thread whose own turn is over.
@@ -782,7 +906,10 @@ mod tests {
         };
         hub.apply(&state, Change::Asked(prompt.clone()));
         assert_eq!(waiting(drain(&mut phone)), Some(PromptKind::Question));
-        let HostMessage::Snapshot { threads, prompts } = hub.snapshot(&state) else {
+        let HostMessage::Snapshot {
+            threads, prompts, ..
+        } = hub.snapshot(&state)
+        else {
             panic!("not a snapshot");
         };
         assert_eq!(threads[0].waiting_for, Some(PromptKind::Question));
@@ -792,7 +919,10 @@ mod tests {
         state.remote.settings.lock().unwrap().send.prompts = true;
         hub.apply(&state, Change::SendsPrompts);
         let heard = drain(&mut phone);
-        let Some(HostMessage::Snapshot { threads, prompts }) = heard.last() else {
+        let Some(HostMessage::Snapshot {
+            threads, prompts, ..
+        }) = heard.last()
+        else {
             panic!("{heard:?}");
         };
         assert_eq!(threads[0].waiting_for, None);

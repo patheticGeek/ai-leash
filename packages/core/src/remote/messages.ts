@@ -24,7 +24,11 @@ export const REMOTE_PROTOCOL = 1;
 export interface RemoteThread {
   id: string;
   title: string | null;
+  /** Its `RemoteProject.id`; null for a thread without a project. */
+  projectId: string | null;
   projectName: string | null;
+  /** It's its project's own thread, which the board shows. */
+  isBoard?: true;
   /** The board task it was started for. */
   taskNumber: number | null;
   /** How it is, but for waiting on the user: its prompts say that. Not
@@ -35,6 +39,8 @@ export interface RemoteThread {
   runningSince: number | null;
   /** Epoch seconds; null before the first reply. */
   lastReplyAt: number | null;
+  /** Epoch seconds. What the list is ordered by. */
+  updatedAt: number;
   /** What it waits on the user for, set only while the desktop's user has
    * prompts kept from phones: this is then all the phone hears of one. */
   waitingFor?: RemotePrompt["kind"];
@@ -43,6 +49,14 @@ export interface RemoteThread {
   runningSubAgents?: number;
   /** Background terminals, its sub-agents' included. */
   runningTerminals?: number;
+}
+
+/** A project with threads. */
+export interface RemoteProject {
+  id: string;
+  name: string;
+  /** Epoch seconds. */
+  lastOpenedAt: number;
 }
 
 /** An agent standing still until the user answers. */
@@ -80,7 +94,15 @@ export type HostMessage =
     }
   // Everything the phone shows, whole: after `welcome`, so also after every
   // reconnect, and when the user switches prompts on or off. Prompts oldest first.
-  | { type: "snapshot"; threads: RemoteThread[]; prompts: RemotePrompt[] }
+  | {
+      type: "snapshot";
+      projects: RemoteProject[];
+      threads: RemoteThread[];
+      prompts: RemotePrompt[];
+    }
+  // Another set of projects, or one was opened: all of them, in the order they
+  // were added.
+  | { type: "projects"; projects: RemoteProject[] }
   // A thread is new or changed.
   | { type: "thread"; thread: RemoteThread }
   | { type: "thread_removed"; threadId: string }

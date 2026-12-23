@@ -30,11 +30,18 @@ pub enum ThreadState {
 pub struct RemoteThread {
     pub id: String,
     pub title: Option<String>,
+    /// Its `RemoteProject::id`; none for a thread without a project.
+    pub project_id: Option<String>,
     pub project_name: Option<String>,
+    /// It's its project's own thread, which the board shows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_board: bool,
     pub task_number: Option<i64>,
     pub state: ThreadState,
     pub running_since: Option<i64>,
     pub last_reply_at: Option<i64>,
+    /// What the list is ordered by.
+    pub updated_at: i64,
     /// Set only while the user has prompts kept from phones
     /// (`SendToPhones::prompts`): that one waits is all the phone hears.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -46,6 +53,15 @@ pub struct RemoteThread {
     /// Background terminals, its sub-agents' included.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub running_terminals: usize,
+}
+
+/// A project with threads, as the nav panel lists it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteProject {
+    pub id: String,
+    pub name: String,
+    pub last_opened_at: i64,
 }
 
 fn is_zero(count: &usize) -> bool {
@@ -134,8 +150,12 @@ pub enum HostMessage {
         message: String,
     },
     Snapshot {
+        projects: Vec<RemoteProject>,
         threads: Vec<RemoteThread>,
         prompts: Vec<RemotePrompt>,
+    },
+    Projects {
+        projects: Vec<RemoteProject>,
     },
     Thread {
         thread: RemoteThread,

@@ -22,6 +22,7 @@ import type {
   LinkState,
 } from "./link/hostLink";
 import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
+import { useThreadsView } from "./useThreadsView";
 
 /** Time to lock the phone or open another app before the demo acts. */
 const DEMO_DELAY_SECONDS = 8;
@@ -229,8 +230,10 @@ function Threads({
   isComputersOpen,
 }: ScreenProps & { current: ComputerLink; isComputersOpen: boolean }) {
   const showToast = useToast();
+  const listView = useThreadsView();
   return (
     <ThreadsScreen
+      {...listView}
       computers={state.computers.map(computerOf)}
       current={computerOf(current)}
       isComputersOpen={isComputersOpen}
@@ -243,8 +246,12 @@ function Threads({
         goBack();
       }}
       onAddComputer={() => replaceScreen("connect")}
+      projects={current.projects}
       threads={current.threads}
       prompts={current.prompts}
+      onOpenBoard={() =>
+        showToast({ body: "Boards can't be opened on the phone yet." })
+      }
       onOpenThread={(id) => {
         if (current.prompts.some((p) => promptThreadId(p) === id)) {
           link.openTakeover();

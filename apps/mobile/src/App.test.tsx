@@ -25,12 +25,14 @@ const press = (label: string, within: HTMLElement = page) =>
     if (!button) throw new Error(`No button "${label}" in: ${text()}`);
     button.click();
   });
+const status = (label: string) => page.querySelector(`[aria-label="${label}"]`);
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   window.location.hash = "";
+  localStorage.clear();
   link = createBrowserLink();
   page = document.body.appendChild(document.createElement("div"));
   root = createRoot(page);
@@ -54,7 +56,38 @@ afterEach(async () => {
 
 it("lists the computer's threads", () => {
   expect(text()).toContain("studio-laptop");
-  expect(text()).toContain("Task 12: Speed up the checkout page");
+  expect(text()).toContain("Speed up the checkout page");
+});
+
+it("keeps how the threads are listed", async () => {
+  const row = (label: string) =>
+    page.querySelector<HTMLElement>(`[data-row-label="${label}"]`);
+  const pick = async (label: string) => {
+    await press("Filter threads");
+    const items = [
+      ...document.querySelectorAll<HTMLElement>("[role=menuitemradio]"),
+    ];
+    await act(async () =>
+      items.find((i) => i.textContent?.includes(label))?.click(),
+    );
+    await wait(100);
+  };
+  const reopen = async () => {
+    await act(async () => root.render(null));
+    await show({});
+  };
+  expect(status("1 sub-agent running")).toBeTruthy();
+  await act(async () => row("blog")?.click());
+  expect(row("Add an RSS feed")).toBeNull();
+  await reopen();
+  expect(row("Speed up the checkout page")).toBeTruthy();
+  expect(row("Add an RSS feed")).toBeNull();
+
+  await pick("Flat list");
+  await reopen();
+  expect(text()).toContain("Running · blog");
+  await act(async () => row("blog")?.click());
+  expect(document.body.textContent).toContain("Boards can't be opened");
 });
 
 it("takes over when an agent asks, and goes once it's answered", async () => {
@@ -81,7 +114,7 @@ it("stays out of the way with the takeover off", async () => {
   await act(() => link.runDemoEvent("question", 0));
   await wait(0);
   expect(text()).not.toContain("An agent needs you");
-  expect(text()).toContain("Asked a question");
+  expect(status("Asked a question")).toBeTruthy();
 });
 
 it("doesn't take over while that's paused", async () => {
@@ -90,7 +123,7 @@ it("doesn't take over while that's paused", async () => {
   await act(() => link.runDemoEvent("permission", 0));
   await wait(0);
   expect(text()).not.toContain("An agent needs you");
-  expect(text()).toContain("Needs permission");
+  expect(status("Needs permission")).toBeTruthy();
   // The computer's own setting stays.
   expect(demo().isTakeoverOn).toBe(true);
   await act(() => link.setTakeoverPaused(false));
@@ -156,7 +189,10 @@ it("plays the rest of the demo's script", async () => {
   await act(() => link.runDemoEvent("question", 0));
   await wait(0);
   await act(() => link.openTakeover());
-  await wait(1000);
+  // The page's history moves in real time, whatever the timers say.
+  await act(() =>
+    vi.waitFor(() => expect(text()).toContain("An agent needs you")),
+  );
   // Past the moment a new prompt takes no taps.
   await wait(1000);
   await press("Decline");
@@ -231,7 +267,7 @@ it("switches between computers, and adds another", async () => {
   });
   const state = { computers: [laptop, attic], currentId: "laptop" };
   await show(state, { showComputer });
-  expect(text()).toContain("Task 12: Speed up the checkout page");
+  expect(text()).toContain("Speed up the checkout page");
   await press("laptop, switch computer");
   await wait(100);
   const row = [...document.querySelectorAll<HTMLElement>("[role=option]")].find(

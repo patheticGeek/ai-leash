@@ -66,7 +66,7 @@ for the phone to find the computer by itself, mDNS (UDP port 5353).
 
 ## What a phone can do
 
-A paired phone sees the threads in the nav panel (their titles, projects,
+A paired phone sees the projects and threads in the nav panel (their titles,
 state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions
 that wait, with the command or file they're about. It can answer those, and nothing else: it can't start a
 turn, read a thread or change a setting.

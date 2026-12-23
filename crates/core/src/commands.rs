@@ -308,6 +308,7 @@ fn set_project_root_blocking(ctx: &AppContext, path: String) -> Result<String, S
     let root_string = root.display().to_string();
     let project_id = db::ensure_project(&state.db, &root_string);
     db::touch_project(&state.db, &root_string);
+    crate::remote::on_project_opened(state);
     // A project opened for the first time (just added) gets its icon now.
     if !db::project_icon_checked(&state.db, &root_string) {
         let icon = crate::project_icon::find_project_icon(&root);

@@ -1,4 +1,8 @@
-import type { RemotePrompt, RemoteThread } from "@ai-leash/core/remote";
+import type {
+  RemoteProject,
+  RemotePrompt,
+  RemoteThread,
+} from "@ai-leash/core/remote";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -7,16 +11,12 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, MessagesSquare, Settings } from "lucide-react";
-import { PanelRows } from "../panels/PanelRows";
 import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
-import { MetaText } from "../primitives";
-import { useHostClock } from "../thread/useHostClock";
 import { ComputersSheet } from "./ComputersSheet";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
-import { ThreadRowDetail } from "./ThreadRowDetail";
-import { ThreadStatusIcon } from "./ThreadStatusIcon";
-import { threadRows } from "./threadRows";
+import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
+import { threadLists } from "./threadRows";
 
 const styles = stylex.create({
   // A long name is cut short, never the state next to it.
@@ -24,7 +24,7 @@ const styles = stylex.create({
   state: { flexShrink: 0 },
 });
 
-export interface ThreadsScreenProps {
+export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   computers: readonly MobileComputer[];
   // The one whose threads these are.
   current: MobileComputer;
@@ -33,17 +33,17 @@ export interface ThreadsScreenProps {
   onComputersOpenChange: (isOpen: boolean) => void;
   onSelectComputer: (id: string) => void;
   onAddComputer: () => void;
+  projects: readonly RemoteProject[];
   threads: readonly RemoteThread[];
   prompts: readonly RemotePrompt[];
-  onOpenThread: (id: string) => void;
   onOpenSettings: () => void;
   onRetry: () => void;
   // Once it's offline.
   onConnect: () => void;
 }
 
-// The phone's main screen: one computer's threads and how each one is, those
-// that wait on the user first.
+// The phone's main screen: one computer's projects and threads, and how each
+// one is.
 export function ThreadsScreen({
   computers,
   current,
@@ -51,16 +51,15 @@ export function ThreadsScreen({
   onComputersOpenChange,
   onSelectComputer,
   onAddComputer,
+  projects,
   threads,
   prompts,
-  onOpenThread,
   onOpenSettings,
   onRetry,
   onConnect,
+  ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
-  const now = useHostClock(1000);
-  const rows = threadRows(threads, prompts, now);
   return (
     <MobileScreen
       title={connection.hostName}
@@ -136,21 +135,10 @@ export function ThreadsScreen({
           }
         />
       )}
-      {rows.length > 0 ? (
-        <PanelRows
-          label="Threads"
-          onActivate={onOpenThread}
-          rows={rows.map((row) => ({
-            id: row.id,
-            label: row.name,
-            startContent: <ThreadStatusIcon status={row.status} />,
-            description: <ThreadRowDetail row={row} />,
-            endContent: row.time && (
-              <MetaText type="supporting" color="secondary">
-                {row.time}
-              </MetaText>
-            ),
-          }))}
+      {projects.length + threads.length > 0 ? (
+        <ThreadLists
+          lists={threadLists({ projects, threads, prompts }, listProps.view)}
+          {...listProps}
         />
       ) : connection.phase === "connecting" ? (
         <PanelSkeletonRows />
