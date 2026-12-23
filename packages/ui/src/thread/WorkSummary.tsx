@@ -4,7 +4,7 @@ import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 import { transcriptToolRows } from "./useTranscriptKeys";
@@ -35,6 +35,8 @@ interface WorkSummaryProps {
   figures?: string[];
   /** The turn is still going: "Earlier steps", as nothing's final yet. */
   isRunning?: boolean;
+  /** Opens or folds the row whenever it changes; left out, only its reader does. */
+  isOpen?: boolean;
   /** Renders the work itself once expanded, grouped as usual. */
   children: ReactNode;
 }
@@ -55,13 +57,25 @@ export default function WorkSummary({
   turnDuration,
   figures = [],
   isRunning = false,
+  isOpen,
   children,
 }: WorkSummaryProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  // `ChatToolCalls` keeps a lone row's open state to itself, so this presses
+  // the row.
+  useEffect(() => {
+    if (isOpen === undefined) return;
+    const row = ref.current?.querySelector<HTMLElement>("[aria-expanded]");
+    if (row && (row.getAttribute("aria-expanded") === "true") !== isOpen) {
+      row.click();
+    }
+  }, [isOpen]);
   const summary = [activitySummary(steps), ...figures]
     .filter(Boolean)
     .join(" · ");
   return (
     <ChatToolCalls
+      ref={ref}
       {...transcriptToolRows}
       xstyle={[turnInset.inset, turnInset.fullWidth]}
       calls={[

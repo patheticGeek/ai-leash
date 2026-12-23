@@ -36,7 +36,8 @@ export interface DemoScene {
   title: string;
   // The thread the scene is about: steps without a `thread` are its.
   thread: DemoThreadMeta;
-  // Other threads the scene opens beside it (`open_side_thread`).
+  // Other threads in the scene: opened beside it (`open_side_thread`), or
+  // mentioned in it (`mention_thread`).
   sideThreads?: DemoThreadMeta[];
   // The board's cards, for `move_card`.
   board?: DemoCard[];
@@ -87,13 +88,43 @@ export type UserAction =
   | { type: "type"; text: string; cps?: number }
   // Sends what the composer holds, as the user's message.
   | { type: "send"; attachments?: Attachment[] }
+  // Drags another of the scene's threads (`mention`) from the nav panel onto
+  // the composer, `ms` in all. Dropped, it writes its `@thread:<handle> `.
+  | { type: "mention_thread"; mention: string; ms?: number }
+  // Picks an option of the reply's `choices` block, by the message it sends.
+  | { type: "pick_choice"; message: string }
   | { type: "answer_permission"; approved: boolean }
   | { type: "answer_elicitation"; answer: ElicitationAnswer }
   // Moves a board card to a column, at `index` in it (default: last).
   | { type: "move_card"; card: string; to: TaskStatus; index?: number }
+  // Starts a card's task: it moves to In progress with `thread`, one of the
+  // scene's, working on it.
+  | { type: "start_task"; card: string; thread: string }
+  // Opens the "Worked for" row of the thread's last finished turn, or folds
+  // it.
+  | { type: "open_work"; open: boolean }
+  // Opens a changed file in the Diff tab, by its path in the checkout.
+  | { type: "open_diff"; path: string }
+  // Opens the comment form under a line (or lines) of that file as it is now,
+  // and types `text` into it.
+  | {
+      type: "write_comment";
+      path: string;
+      startLine: number;
+      endLine?: number;
+      text: string;
+      cps?: number;
+    }
+  // Saves what the form holds as a draft review comment.
+  | { type: "save_comment" }
+  // Sends the draft comments as one message, with what the composer holds as
+  // the overall note.
+  | { type: "send_review" }
   // Opens one of the scene's side threads beside the main one; null closes
   // it.
   | { type: "open_side_thread"; thread: string | null }
+  // Goes to one of the scene's threads in the centre; null is back to its own.
+  | { type: "open_thread"; thread: string | null }
   // Selects `text` in the thread's transcript, as if to quote it; null
   // clears the selection.
   | { type: "select_text"; text: string | null }
@@ -117,11 +148,23 @@ export function typingMs(action: { text: string; cps?: number }): number {
   return Math.ceil((action.text.length / (action.cps ?? DEFAULT_CPS)) * 1000);
 }
 
-// When a step is over: typing takes its time, the rest is instant.
+// How long a `mention_thread` drag takes when it doesn't say, and how much of
+// it is the way to the composer; the rest is spent over it.
+export const DEFAULT_DRAG_MS = 2000;
+export const DRAG_OVER_FROM = 0.6;
+
+// When a step is over: typing and dragging take their time, the rest is
+// instant.
 export function stepEnd(step: DemoStep): number {
-  return step.kind === "user" && step.action.type === "type"
-    ? step.at + typingMs(step.action)
-    : step.at;
+  if (step.kind !== "user") return step.at;
+  const { action } = step;
+  if (action.type === "type" || action.type === "write_comment") {
+    return step.at + typingMs(action);
+  }
+  if (action.type === "mention_thread") {
+    return step.at + (action.ms ?? DEFAULT_DRAG_MS);
+  }
+  return step.at;
 }
 
 export function sceneDuration(scene: DemoScene): number {
@@ -234,10 +277,19 @@ const PAYLOADS: Record<DemoEvent["type"], PayloadShape> = {
 const USER_ACTION_TYPES: readonly UserActionType[] = [
   "type",
   "send",
+  "mention_thread",
+  "pick_choice",
   "answer_permission",
   "answer_elicitation",
   "move_card",
+  "start_task",
+  "open_work",
+  "open_diff",
+  "write_comment",
+  "save_comment",
+  "send_review",
   "open_side_thread",
+  "open_thread",
   "select_text",
   "open_palette",
   "close_palette",
@@ -389,7 +441,37 @@ function event(v: unknown, path: string): DemoEvent {
   return v as unknown as DemoEvent;
 }
 
-function action(v: unknown, path: string, scene: DemoScene): UserAction {
+function hasThread(scene: DemoScene, id: unknown): boolean {
+  return [scene.thread, ...(scene.sideThreads ?? [])].some((t) => t.id === id);
+}
+
+function cardOf(v: Json, path: string, scene: DemoScene) {
+  str(v, "card", path);
+  if (!scene.board?.some((c) => c.id === v.card)) {
+    throw new ScenarioError(
+      `${path}.card`,
+      `no card ${shown(v.card)} on the scene's board`,
+    );
+  }
+}
+
+function lineNumber(v: Json, key: string, path: string, least: number) {
+  const line = v[key];
+  if (!Number.isInteger(line) || (line as number) < least) {
+    throw new ScenarioError(
+      `${path}.${key}`,
+      `expected a line number ≥ ${least}, got ${shown(line)}`,
+    );
+  }
+}
+
+// `thread`: the one the step is for.
+function action(
+  v: unknown,
+  path: string,
+  scene: DemoScene,
+  thread: string,
+): UserAction {
   if (!isObject(v)) {
     throw new ScenarioError(path, `expected an object, got ${shown(v)}`);
   }
@@ -411,6 +493,25 @@ function action(v: unknown, path: string, scene: DemoScene): UserAction {
         throw new ScenarioError(`${path}.attachments`, "expected an array");
       }
       break;
+    case "mention_thread":
+      if (!hasThread(scene, v.mention)) {
+        throw new ScenarioError(
+          `${path}.mention`,
+          `no thread ${shown(v.mention)} in the scene`,
+        );
+      }
+      if (v.mention === thread) {
+        throw new ScenarioError(
+          `${path}.mention`,
+          "a thread can't mention itself",
+        );
+      }
+      num(v, "ms", path, true);
+      if (v.ms === 0) throw new ScenarioError(`${path}.ms`, "must be > 0");
+      break;
+    case "pick_choice":
+      str(v, "message", path);
+      break;
     case "answer_permission":
       if (typeof v.approved !== "boolean") {
         throw new ScenarioError(`${path}.approved`, "expected a boolean");
@@ -430,15 +531,39 @@ function action(v: unknown, path: string, scene: DemoScene): UserAction {
       break;
     }
     case "move_card":
-      str(v, "card", path);
-      if (!scene.board?.some((c) => c.id === v.card)) {
-        throw new ScenarioError(
-          `${path}.card`,
-          `no card ${shown(v.card)} on the scene's board`,
-        );
-      }
+      cardOf(v, path, scene);
       oneOf(v, "to", TASK_STATUSES, path);
       num(v, "index", path, true);
+      break;
+    case "start_task":
+      cardOf(v, path, scene);
+      if (!hasThread(scene, v.thread)) {
+        throw new ScenarioError(
+          `${path}.thread`,
+          `no thread ${shown(v.thread)} in the scene`,
+        );
+      }
+      break;
+    case "open_work":
+      if (typeof v.open !== "boolean") {
+        throw new ScenarioError(`${path}.open`, "expected a boolean");
+      }
+      break;
+    case "open_diff":
+      str(v, "path", path);
+      break;
+    case "write_comment":
+      str(v, "path", path);
+      lineNumber(v, "startLine", path, 1);
+      if (v.endLine !== undefined) {
+        lineNumber(v, "endLine", path, v.startLine as number);
+      }
+      str(v, "text", path);
+      num(v, "cps", path, true);
+      if (v.cps === 0) throw new ScenarioError(`${path}.cps`, "must be > 0");
+      break;
+    case "save_comment":
+    case "send_review":
       break;
     case "open_side_thread":
       if (
@@ -448,6 +573,14 @@ function action(v: unknown, path: string, scene: DemoScene): UserAction {
         throw new ScenarioError(
           `${path}.thread`,
           `no side thread ${shown(v.thread)} in the scene`,
+        );
+      }
+      break;
+    case "open_thread":
+      if (v.thread !== null && !hasThread(scene, v.thread)) {
+        throw new ScenarioError(
+          `${path}.thread`,
+          `no thread ${shown(v.thread)} in the scene`,
         );
       }
       break;
@@ -550,7 +683,7 @@ function scene(v: unknown, path: string): DemoScene {
       return s as unknown as DemoStep;
     }
     if (s.kind === "user") {
-      action(s.action, `${at}.action`, out);
+      action(s.action, `${at}.action`, out, thread ?? main.id);
       if (thread !== undefined && !threadIds.has(thread)) {
         throw new ScenarioError(
           `${at}.thread`,

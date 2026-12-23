@@ -107,5 +107,9 @@ const themeAsset = (name) => fileURLToPath(import.meta.resolve(`@ai-leash/theme/
 copyFileSync(themeAsset("logo.svg"), path.join(websiteDir, "src", "app", "icon.svg"));
 mkdirSync(path.join(websiteDir, "public"), { recursive: true });
 copyFileSync(themeAsset("wordmark.svg"), path.join(websiteDir, "public", "wordmark.svg"));
+// Its letters are pale, for a dark page: the docs' light mode gets dark ones.
+const wordmark = readFileSync(themeAsset("wordmark.svg"), "utf8");
+if (!wordmark.includes('fill="#e4e4e7"')) throw new Error("wordmark.svg's letter colour changed: update sync-docs.mjs");
+writeFileSync(path.join(websiteDir, "public", "wordmark-light.svg"), wordmark.replaceAll('fill="#e4e4e7"', 'fill="#27272a"'));
 
 console.log("Synced docs into apps/www/src/content/");

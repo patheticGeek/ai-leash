@@ -16,6 +16,9 @@ export function shortcutText(id: ShortcutId): string {
   return isMac ? `⌘${key}` : `Ctrl+${key}`;
 }
 
+// Saves a review comment.
+export const saveKeys = isMac ? "⌘↵" : "⌃↵";
+
 export function shortcutOf(event: KeyboardEvent): ShortcutId | null {
   const hasMod = isMac ? event.metaKey : event.ctrlKey;
   if (!hasMod || event.shiftKey || event.altKey) return null;

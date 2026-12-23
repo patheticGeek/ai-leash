@@ -2,9 +2,11 @@
 // the visitor has changed on top of it, and what they can do.
 
 import type { DemoStep, DemoThreadState } from "@ai-leash/core/demo";
+import type { ReviewComment } from "@ai-leash/core/workspace";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Director, DirectorState } from "../playback/director";
+import type { PaneId } from "./narrow";
 import { PROJECT_THREAD } from "./project";
 
 export interface BoardMove {
@@ -20,11 +22,15 @@ export interface BoardMove {
 export interface VisitorChanges {
   threadId: string | null;
   sideTab: string | null;
+  // The pane on screen where only one fits (`narrow.ts`).
+  pane: PaneId | null;
   // The sub-agent whose thread has a side panel tab.
   subAgentId: string | null;
   isPaletteOpen: boolean | null;
   // Unsent text, by thread.
   drafts: Readonly<Record<string, string>>;
+  // Review comments they left in the Diff tab, by thread.
+  comments: Readonly<Record<string, readonly ReviewComment[]>>;
   isRateLimitHidden: boolean;
   boardMoves: readonly BoardMove[];
 }
@@ -32,9 +38,11 @@ export interface VisitorChanges {
 const NO_CHANGES: VisitorChanges = {
   threadId: null,
   sideTab: null,
+  pane: null,
   subAgentId: null,
   isPaletteOpen: null,
   drafts: {},
+  comments: {},
   isRateLimitHidden: false,
   boardMoves: [],
 };
@@ -70,6 +78,8 @@ export function useDemo(director: Director): Demo {
         run,
         changes: {
           ...(prev.run === run ? prev.changes : NO_CHANGES),
+          // Picking a side panel tab shows it.
+          ...(changes.sideTab && { pane: "side" }),
           ...changes,
         },
       }));
@@ -85,7 +95,7 @@ export function useDemo(director: Director): Demo {
   const openThread = useCallback(
     (id: string) => {
       if (director.getState().shown.threads[id]) {
-        change({ threadId: id, sideTab: null });
+        change({ threadId: id, sideTab: null, pane: "centre" });
         return;
       }
       const about = director.scenes.find((s) => s.thread.id === id);
@@ -96,13 +106,14 @@ export function useDemo(director: Director): Demo {
   );
   const skipTo = useCallback(
     (matches: (step: DemoStep) => boolean, otherwise: string) => {
-      if (!director.skipTo(matches)) say(otherwise);
+      if (director.skipTo(matches)) change({ pane: null });
+      else say(otherwise);
     },
-    [director, say],
+    [director, change, say],
   );
 
   const { scene, shown } = state;
-  const threadId = visitor.threadId ?? scene.thread.id;
+  const threadId = visitor.threadId ?? shown.openThread ?? scene.thread.id;
   return {
     ...state,
     visitor,

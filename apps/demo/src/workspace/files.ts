@@ -28,4 +28,22 @@ export function Welcome({ onSetup, onTour }: WelcomeProps) {
   font-size: 0.875rem;
 }
 `,
+  "src/editor/Editor.tsx": `export function Editor({ doc }: EditorProps) {
+  const [text, setText] = useState(doc.text);
+
+  return <Canvas value={text} onChange={setText} />;
+}
+`,
+  "src/search/suggest.ts": `import type { Project } from "../projects";
+
+export function suggest(projects: Project[], query: string) {
+  return projects.filter((p) => p.name.includes(query));
+}
+`,
+  "src/projects/Projects.tsx": `export function Projects({ projects }: ProjectsProps) {
+  const create = useCreateProject();
+
+  return <ProjectGrid projects={projects} />;
+}
+`,
 };

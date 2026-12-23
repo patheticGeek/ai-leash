@@ -9,12 +9,19 @@ const SCENES = [
   { id: "palette", title: "Commands" },
 ];
 
-function Demo({ hasPlayback = true }: { hasPlayback?: boolean }) {
+function Demo({
+  hasPlayback = true,
+  isCompact,
+}: {
+  hasPlayback?: boolean;
+  isCompact?: boolean;
+}) {
   const [sceneId, setSceneId] = useState("agent");
   const [isPlaying, setPlaying] = useState(true);
   return (
     <SceneSwitcher
       note="A scripted demo: no agent runs here."
+      isCompact={isCompact}
       scenes={SCENES}
       sceneId={sceneId}
       onSceneChange={setSceneId}
@@ -63,5 +70,15 @@ export const ReducedMotion: Story = {
     await expect(
       canvas.getByRole("button", { name: "Next scene" }),
     ).toBeInTheDocument();
+  },
+};
+
+export const Compact: Story = {
+  args: { isCompact: true },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole("radio")).toBeNull();
+    await expect(canvas.getByText("Agent thread")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Next scene" }));
+    await expect(canvas.getByText("Project board")).toBeVisible();
   },
 };

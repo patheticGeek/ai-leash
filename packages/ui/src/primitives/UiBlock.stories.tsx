@@ -1,7 +1,8 @@
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 import UiBlock from "./UiBlock";
-import { UiSendContext } from "./uiBlockContext";
+import { UiPickedContext, UiSendContext } from "./uiBlockContext";
 
 const comparison = [
   { type: "heading", text: "Model comparison" },
@@ -127,5 +128,44 @@ export const InvalidSpec: Story = {
   args: {
     source:
       '{"type": "chart", "labels": ["a", "b"], "series": [{"values": [1]}]}',
+  },
+};
+
+const choices = JSON.stringify({
+  type: "choices",
+  prompt: "Which one?",
+  options: [
+    { label: "Blank page", message: "Go with Blank page" },
+    { label: "Starters", message: "Go with Starters" },
+  ],
+});
+
+// Picking one settles the block.
+export const Choices: Story = {
+  args: { source: choices },
+  play: async ({ canvas, userEvent }) => {
+    const option = (name: string) => canvas.getByRole("button", { name });
+    await userEvent.tab();
+    await expect(option("Blank page")).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect(option("Blank page")).toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+// Picked by the app rather than in the block.
+export const PickedChoice: Story = {
+  args: { source: choices },
+  decorators: [
+    (Story) => (
+      <UiPickedContext.Provider value="Go with Starters">
+        <Story />
+      </UiPickedContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    for (const option of canvas.getAllByRole("button")) {
+      await expect(option).toHaveAttribute("aria-disabled", "true");
+    }
   },
 };

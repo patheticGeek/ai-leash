@@ -89,10 +89,35 @@ export const answersPermission = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "answer_permission";
 export const opensSideThread = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "open_side_thread";
+export const mentionsThread = (id: string) => (step: DemoStep) =>
+  step.kind === "user" &&
+  step.action.type === "mention_thread" &&
+  step.action.mention === id;
+export const picksChoice = (step: DemoStep) =>
+  step.kind === "user" && step.action.type === "pick_choice";
+export const startsTask = (id: string) => (step: DemoStep) =>
+  step.kind === "user" &&
+  step.action.type === "start_task" &&
+  step.action.card === id;
+export const savesComment = (step: DemoStep) =>
+  step.kind === "user" && step.action.type === "save_comment";
+export const sendsReview = (step: DemoStep) =>
+  step.kind === "user" && step.action.type === "send_review";
 export const armsAutoResume = (step: DemoStep) =>
   step.kind === "event" &&
   step.event.type === "rate_limit" &&
   step.event.payload?.armed === true;
+
+// When the usage limit a scene runs into resets (ms since the epoch); null for
+// a scene without one.
+export function limitReset(scene: DemoScene): number | null {
+  for (const step of scene.steps) {
+    if (step.kind === "event" && step.event.type === "rate_limit") {
+      return step.event.payload?.resetAt ?? null;
+    }
+  }
+  return null;
+}
 
 // When the running turn started: the time of what opened it. Null when none
 // runs.

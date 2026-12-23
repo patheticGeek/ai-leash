@@ -7,6 +7,7 @@ import type {
 } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
+import { StackItem } from "@astryxdesign/core/Stack";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
@@ -87,6 +88,11 @@ const styles = stylex.create({
   },
   column: {
     marginInline: "auto",
+  },
+  // On a phone the row beside Send holds the review or Queue button, or the
+  // context usage: with both, they cover the model picker.
+  usageBesideButton: {
+    display: { default: "contents", "@media (max-width: 480px)": "none" },
   },
   compact: {
     paddingInline: spacingVars["--spacing-2"],
@@ -446,7 +452,15 @@ export default function ComposerView({
       sendActions={
         usage || showsQueueButton || review ? (
           <>
-            {usage && <ContextUsage {...usage} />}
+            {usage && (
+              <StackItem
+                xstyle={
+                  (showsQueueButton || review) && styles.usageBesideButton
+                }
+              >
+                <ContextUsage {...usage} />
+              </StackItem>
+            )}
             {review && (
               <Button
                 {...composerControl}

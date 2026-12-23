@@ -8,6 +8,11 @@
 // (`sceneStateAt`), so seeking is deterministic: the player rebuilds from
 // the scene's start.
 
+import { threadMentionText } from "../text/mentions.ts";
+import {
+  splitThreadMentionTokens,
+  threadIdsForHandle,
+} from "../text/threadMentionTokens.ts";
 import type { PanelEntry } from "../transcript/panelEntry.ts";
 import type { Entry } from "../transcript/threadEntries.ts";
 import {
@@ -20,14 +25,24 @@ import {
   userEntry,
 } from "../transcript/threadEvents.ts";
 import type { PermissionRequest } from "../types/generated/threadEvents.ts";
-import type { ElicitationRequestPayload } from "../types/threads.ts";
+import type {
+  Attachment,
+  ElicitationRequestPayload,
+} from "../types/threads.ts";
+import {
+  type AnchoredComment,
+  formatReview,
+  reviewMentions,
+} from "../workspace/reviewComments.ts";
 import {
   DEFAULT_CPS,
+  DEFAULT_DRAG_MS,
   type DemoCard,
   type DemoScenario,
   type DemoScene,
   type DemoStep,
   type DemoThreadMeta,
+  DRAG_OVER_FROM,
   sceneDuration,
   type UserAction,
 } from "./scenario.ts";
@@ -39,6 +54,14 @@ export interface DemoClock {
   schedule(fn: () => void, ms: number): () => void;
 }
 
+// A review comment on lines of a changed file, by its path in the checkout.
+export interface DemoComment {
+  path: string;
+  startLine: number;
+  endLine: number;
+  body: string;
+}
+
 export interface DemoThreadState {
   meta: DemoThreadMeta;
   state: ThreadState;
@@ -47,6 +70,13 @@ export interface DemoThreadState {
   // A turn is running: from a send (or a message the backend sent) until
   // its `done` or `error`.
   running: boolean;
+  // The last finished turn's "Worked for" row is open.
+  isWorkOpen: boolean;
+  // The file last opened in the Diff tab.
+  diffPath: string | null;
+  // The comment being written there, and the drafts not sent yet.
+  comment: DemoComment | null;
+  comments: readonly DemoComment[];
 }
 
 export interface SceneState {
@@ -60,13 +90,32 @@ export interface SceneState {
   board: DemoCard[];
   // The side thread open beside the main one.
   sideThread: string | null;
+  // The scene's thread shown in the centre; null: its own.
+  openThread: string | null;
+  // A thread being dragged onto another's composer, until it's dropped.
+  drag: ThreadDrag | null;
+  // The `choices` option picked in a thread, by its message.
+  picked: { thread: string; message: string } | null;
   // The text selected in a thread's transcript.
   selection: { thread: string; text: string } | null;
   // The command palette, while open, with what's typed in it.
   palette: { query: string } | null;
 }
 
+export interface ThreadDrag {
+  // The thread dragged, and the one whose composer it's going to.
+  mention: string;
+  thread: string;
+  // When it set off, in ms from the scene's start, and how long it takes.
+  at: number;
+  ms: number;
+  // It's over the composer.
+  isOver: boolean;
+}
+
 interface Typing {
+  // Typed into the thread's composer, or into its comment form.
+  into: "composer" | "comment";
   base: string;
   text: string;
   cps: number;
@@ -77,6 +126,8 @@ interface Typing {
 interface Built {
   scene: SceneState;
   typing: Record<string, Typing>;
+  // Until a step after its drop; `scene.drag` is what `view` shows of it.
+  drag: ThreadDrag | null;
 }
 
 function initialState(scene: DemoScene): Built {
@@ -87,6 +138,10 @@ function initialState(scene: DemoScene): Built {
       state: EMPTY_THREAD_STATE,
       composer: "",
       running: false,
+      isWorkOpen: false,
+      diffPath: null,
+      comment: null,
+      comments: [],
     };
   }
   return {
@@ -97,10 +152,14 @@ function initialState(scene: DemoScene): Built {
       elicitation: null,
       board: scene.board ?? [],
       sideThread: null,
+      openThread: null,
+      drag: null,
+      picked: null,
       selection: null,
       palette: null,
     },
     typing: {},
+    drag: null,
   };
 }
 
@@ -133,15 +192,53 @@ function withThread(
   };
 }
 
-// Finishes `id`'s typing, if any: a step after it acts on all of it.
-function finishTyping(built: Built, id: string): Built {
+function withTyped(
+  thread: DemoThreadState,
+  { into, base }: Typing,
+  typed: string,
+): DemoThreadState {
+  const text = base + typed;
+  if (into === "composer") return { ...thread, composer: text };
+  return {
+    ...thread,
+    comment: thread.comment && { ...thread.comment, body: text },
+  };
+}
+
+// Finishes `id`'s typing or the drag to its composer, if any: a step after it
+// acts on all of it.
+function finishInput(built: Built, id: string): Built {
+  const { drag } = built;
+  if (drag?.thread === id) {
+    return withThread({ ...built, drag: null }, id, (thread) => ({
+      ...thread,
+      composer: withMention(thread.composer, drag),
+    }));
+  }
   const typing = built.typing[id];
   if (!typing) return built;
   const { [id]: _, ...rest } = built.typing;
-  return withThread({ ...built, typing: rest }, id, (thread) => ({
-    ...thread,
-    composer: typing.base + typing.text,
-  }));
+  return withThread({ ...built, typing: rest }, id, (thread) =>
+    withTyped(thread, typing, typing.text),
+  );
+}
+
+// What a drop leaves in the composer.
+function withMention(composer: string, { mention }: ThreadDrag): string {
+  return `${composer}${threadMentionText(mention)} `;
+}
+
+// The threads of the scene that a message `from` one of them mentions, which
+// the app reads from the message's own list.
+function mentionedThreads(
+  scene: SceneState,
+  from: string,
+  text: string,
+): string[] {
+  const others = Object.keys(scene.threads).filter((id) => id !== from);
+  return splitThreadMentionTokens(text).flatMap((part) =>
+    typeof part === "string" ? [] : threadIdsForHandle(part.handle, others),
+  );
 }
 
 const TURN_STARTS = new Set(["user_message", "agent_message", "turn_start"]);
@@ -187,6 +284,52 @@ function moveCard(
     { ...moving, status: action.to },
     ...rest.slice(at),
   ];
+}
+
+// The user's message, and the turn it starts; `composer` is what's left there.
+function sendMessage(
+  built: Built,
+  id: string,
+  text: string,
+  now: number,
+  attachments?: Attachment[],
+  composer = "",
+): Built {
+  const entry = {
+    ...userEntry(text, now, attachments),
+    threads: mentionedThreads(built.scene, id, text),
+  };
+  return withThread(built, id, (thread) => ({
+    ...thread,
+    composer,
+    running: true,
+    state: { ...thread.state, entries: [...thread.state.entries, entry] },
+  }));
+}
+
+// The drafts as the app sends them (`formatReview`), and the files that go
+// with them.
+function reviewMessage({ comments, composer }: DemoThreadState) {
+  const anchored = comments.map(
+    ({ path, startLine, endLine, body }, i): AnchoredComment => ({
+      comment: {
+        id: String(i),
+        path,
+        startLine,
+        endLine,
+        body,
+        snippet: "",
+        createdAt: 0,
+      },
+      anchor: { startLine, endLine, outdated: false },
+      code: "",
+      relPath: path,
+    }),
+  );
+  return {
+    text: formatReview(anchored, composer),
+    mentions: reviewMentions(anchored),
+  };
 }
 
 function applyStep(
@@ -266,12 +409,13 @@ function applyStep(
   const action = step.action;
   switch (action.type) {
     case "type": {
-      const finished = finishTyping(built, id);
+      const finished = finishInput(built, id);
       return {
         ...finished,
         typing: {
           ...finished.typing,
           [id]: {
+            into: "composer",
             base: finished.scene.threads[id].composer,
             text: action.text,
             cps: action.cps ?? DEFAULT_CPS,
@@ -280,19 +424,111 @@ function applyStep(
         },
       };
     }
-    case "send":
-      return withThread(finishTyping(built, id), id, (thread) => ({
-        ...thread,
-        composer: "",
-        running: true,
-        state: {
-          ...thread.state,
-          entries: [
-            ...thread.state.entries,
-            userEntry(thread.composer, now, action.attachments),
-          ],
+    case "send": {
+      const finished = finishInput(built, id);
+      const text = finished.scene.threads[id].composer;
+      return sendMessage(finished, id, text, now, action.attachments);
+    }
+    case "mention_thread": {
+      const finished = finishInput(built, id);
+      return {
+        ...finished,
+        drag: {
+          mention: action.mention,
+          thread: id,
+          at: step.at,
+          ms: action.ms ?? DEFAULT_DRAG_MS,
+          isOver: false,
         },
+      };
+    }
+    case "pick_choice": {
+      // Whatever is in the composer stays there, as in the app.
+      const sent = sendMessage(
+        built,
+        id,
+        action.message,
+        now,
+        undefined,
+        built.scene.threads[id].composer,
+      );
+      return {
+        ...sent,
+        scene: {
+          ...sent.scene,
+          picked: { thread: id, message: action.message },
+        },
+      };
+    }
+    case "write_comment": {
+      const { path, startLine, endLine = startLine, text } = action;
+      const opened = withThread(finishInput(built, id), id, (thread) => ({
+        ...thread,
+        diffPath: path,
+        comment: { path, startLine, endLine, body: "" },
       }));
+      const cps = action.cps ?? DEFAULT_CPS;
+      const typing: Typing = {
+        into: "comment",
+        base: "",
+        text,
+        cps,
+        at: step.at,
+      };
+      return { ...opened, typing: { ...opened.typing, [id]: typing } };
+    }
+    case "save_comment":
+      return withThread(finishInput(built, id), id, (thread) => ({
+        ...thread,
+        comment: null,
+        comments: thread.comment
+          ? [...thread.comments, thread.comment]
+          : thread.comments,
+      }));
+    case "send_review":
+      return withThread(finishInput(built, id), id, (thread) => {
+        const { text, mentions } = reviewMessage(thread);
+        return {
+          ...thread,
+          composer: "",
+          comments: [],
+          running: true,
+          state: {
+            ...thread.state,
+            entries: [
+              ...thread.state.entries,
+              { ...userEntry(text, now), mentions },
+            ],
+          },
+        };
+      });
+    case "open_work":
+      return withThread(built, id, (thread) => ({
+        ...thread,
+        isWorkOpen: action.open,
+      }));
+    case "open_diff":
+      return withThread(built, id, (thread) => ({
+        ...thread,
+        diffPath: action.path,
+      }));
+    case "start_task": {
+      const { card, thread } = action;
+      const board = built.scene.board.map((c) =>
+        c.id === card ? { ...c, thread } : c,
+      );
+      return {
+        ...built,
+        scene: {
+          ...built.scene,
+          board: moveCard(board, {
+            type: "move_card",
+            card,
+            to: "in_progress",
+          }),
+        },
+      };
+    }
     case "answer_permission":
       return { ...built, scene: { ...built.scene, permission: null } };
     case "answer_elicitation":
@@ -304,6 +540,8 @@ function applyStep(
       };
     case "open_side_thread":
       return { ...built, scene: { ...built.scene, sideThread: action.thread } };
+    case "open_thread":
+      return { ...built, scene: { ...built.scene, openThread: action.thread } };
     case "select_text":
       return {
         ...built,
@@ -323,19 +561,37 @@ function applyStep(
   }
 }
 
-// What's shown at `t`: typing still under way shows as far as it's got.
+// When a drag gets over the composer.
+const overAt = (drag: ThreadDrag) => drag.at + drag.ms * DRAG_OVER_FROM;
+
+// What's shown at `t`: typing and a drag still under way show as far as
+// they've got.
 function view(built: Built, t: number): SceneState {
+  const { drag } = built;
   const ids = Object.keys(built.typing);
-  if (ids.length === 0) return built.scene;
+  if (ids.length === 0 && !drag) return built.scene;
   const threads = { ...built.scene.threads };
   for (const id of ids) {
     const typing = built.typing[id];
-    threads[id] = {
-      ...threads[id],
-      composer: typing.base + typing.text.slice(0, typedChars(typing, t)),
-    };
+    threads[id] = withTyped(
+      threads[id],
+      typing,
+      typing.text.slice(0, typedChars(typing, t)),
+    );
   }
-  return { ...built.scene, threads };
+  if (drag && t >= drag.at + drag.ms) {
+    const thread = threads[drag.thread];
+    threads[drag.thread] = {
+      ...thread,
+      composer: withMention(thread.composer, drag),
+    };
+    return { ...built.scene, threads };
+  }
+  return {
+    ...built.scene,
+    threads,
+    drag: drag && { ...drag, isOver: t >= overAt(drag) },
+  };
 }
 
 // `scene`'s state `t` ms in: every step at or before `t` applied, in
@@ -456,7 +712,7 @@ export function createScenarioPlayer(
     cancel = null;
   }
 
-  // When something next changes: a step, a typed character, the end.
+  // When something next changes: a step, a typed character, a drag, the end.
   function nextChange(): number {
     let next = durations[sceneIndex];
     const step = scene().steps[applied];
@@ -464,6 +720,12 @@ export function createScenarioPlayer(
     for (const typing of Object.values(built.typing)) {
       const at = nextCharAt(typing, position);
       if (at !== null) next = Math.min(next, at);
+    }
+    if (built.drag) {
+      const { at, ms } = built.drag;
+      for (const change of [overAt(built.drag), at + ms]) {
+        if (change > position) next = Math.min(next, change);
+      }
     }
     return next;
   }

@@ -1,0 +1,436 @@
+{
+  "version": 1,
+  "title": "Code review",
+  "scenes": [
+    {
+      "id": "review",
+      "title": "Code review",
+      "thread": {
+        "id": "suggest",
+        "title": "Better project search",
+        "project": "studio",
+        "agent": "Claude Code",
+        "model": "Claude Code"
+      },
+      "duration": 20500,
+      "steps": [
+        {
+          "at": -96000,
+          "kind": "event",
+          "event": {
+            "type": "user_message",
+            "payload": "The search box only finds projects when the case matches. Ignore case, and suggest the ones I opened last first."
+          }
+        },
+        {
+          "at": -91000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c1",
+              "name": "Read src/search/suggest.ts",
+              "arguments": {
+                "file_path": "src/search/suggest.ts"
+              },
+              "kind": "read",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -90000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c1",
+              "result": "import type { Project } from \"../projects\";\n\nexport function suggest(projects: Project[], query: string) {\n  return projects.filter((p) => p.name.includes(query));\n}\n"
+            }
+          }
+        },
+        {
+          "at": -82000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c2",
+              "name": "Edit src/search/suggest.ts",
+              "arguments": {
+                "file_path": "src/search/suggest.ts",
+                "old_string": "export function suggest(projects: Project[], query: string) {\n  return projects.filter((p) => p.name.includes(query));\n",
+                "new_string": "const LIMIT = 5;\n\nexport function suggest(projects: Project[], query: string) {\n  const q = query.toLowerCase();\n\n  return projects\n    .filter((p) => p.name.toLowerCase().includes(q))\n    .sort((a, b) => b.openedAt - a.openedAt)\n    .slice(0, LIMIT);\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -81000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c2",
+              "result": "Edited src/search/suggest.ts"
+            }
+          }
+        },
+        {
+          "at": -74000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c3",
+              "name": "Write src/search/suggest.test.ts",
+              "arguments": {
+                "file_path": "src/search/suggest.test.ts",
+                "content": "import { expect, it } from \"vitest\";\nimport { suggest } from \"./suggest\";\n\nconst projects = [\n  { name: \"Field notes\", openedAt: 1 },\n  { name: \"Reading list\", openedAt: 2 },\n  { name: \"Notebook\", openedAt: 3 },\n];\nconst names = (query: string) => suggest(projects, query).map((p) => p.name);\n\nit(\"ignores case\", () => {\n  expect(names(\"READ\")).toEqual([\"Reading list\"]);\n});\n\nit(\"puts the project opened last first\", () => {\n  expect(names(\"note\")).toEqual([\"Notebook\", \"Field notes\"]);\n});\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -73000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c3",
+              "result": "Created src/search/suggest.test.ts"
+            }
+          }
+        },
+        {
+          "at": -70000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c4",
+              "name": "pnpm test suggest",
+              "arguments": {
+                "command": "pnpm test suggest"
+              },
+              "kind": "execute",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -66000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c4",
+              "result": " ✓ src/search/suggest.test.ts (2 tests) 9ms\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n"
+            }
+          }
+        },
+        {
+          "at": -62000,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 15800,
+              "completionTokens": 940,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": -61000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Search now ignores case and suggests the projects you opened last first:\n\n- **Any case.** *notes* and *NOTES* find the same projects.\n- **A short list.** It stops at five suggestions.\n\nThe two new tests pass. The changes are in the Diff tab."
+          }
+        },
+        {
+          "at": -60000,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 900,
+          "kind": "user",
+          "action": {
+            "type": "open_diff",
+            "path": "src/search/suggest.ts"
+          }
+        },
+        {
+          "at": 2000,
+          "kind": "user",
+          "action": {
+            "type": "write_comment",
+            "path": "src/search/suggest.ts",
+            "startLine": 3,
+            "text": "Five is too few. Show eight.",
+            "cps": 26
+          }
+        },
+        {
+          "at": 3900,
+          "kind": "user",
+          "action": {
+            "type": "save_comment"
+          }
+        },
+        {
+          "at": 5100,
+          "kind": "user",
+          "action": {
+            "type": "write_comment",
+            "path": "src/search/suggest.ts",
+            "startLine": 8,
+            "endLine": 11,
+            "text": "Names that start with the query should come first, then the most recent.",
+            "cps": 32
+          }
+        },
+        {
+          "at": 8200,
+          "kind": "user",
+          "action": {
+            "type": "save_comment"
+          }
+        },
+        {
+          "at": 10600,
+          "kind": "user",
+          "action": {
+            "type": "send_review"
+          }
+        },
+        {
+          "at": 11300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Both make sense. "
+          }
+        },
+        {
+          "at": 11385,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll raise the "
+          }
+        },
+        {
+          "at": 11470,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "limit and rank "
+          }
+        },
+        {
+          "at": 11555,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "by how the "
+          }
+        },
+        {
+          "at": 11640,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "name starts."
+          }
+        },
+        {
+          "at": 12200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c5",
+              "name": "Edit src/search/suggest.ts",
+              "arguments": {
+                "file_path": "src/search/suggest.ts",
+                "old_string": "const LIMIT = 5;",
+                "new_string": "const LIMIT = 8;"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 12900,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c5",
+              "result": "Edited src/search/suggest.ts"
+            }
+          }
+        },
+        {
+          "at": 13200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c6",
+              "name": "Edit src/search/suggest.ts",
+              "arguments": {
+                "file_path": "src/search/suggest.ts",
+                "old_string": "  const q = query.toLowerCase();\n\n  return projects\n    .filter((p) => p.name.toLowerCase().includes(q))\n    .sort((a, b) => b.openedAt - a.openedAt)\n",
+                "new_string": "  const q = query.toLowerCase();\n  const at = (p: Project) => p.name.toLowerCase().indexOf(q);\n  const rank = (p: Project) => Math.sign(at(p));\n\n  return projects\n    .filter((p) => at(p) >= 0)\n    .sort((a, b) => rank(a) - rank(b) || b.openedAt - a.openedAt)\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 14000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c6",
+              "result": "Edited src/search/suggest.ts"
+            }
+          }
+        },
+        {
+          "at": 14300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c7",
+              "name": "pnpm test suggest",
+              "arguments": {
+                "command": "pnpm test suggest"
+              },
+              "kind": "execute",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 15600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c7",
+              "result": " ✓ src/search/suggest.test.ts (2 tests) 8ms\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n"
+            }
+          }
+        },
+        {
+          "at": 15800,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 18100,
+              "completionTokens": 1320,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 15900,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Both comments are "
+          }
+        },
+        {
+          "at": 15985,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "in:\n\n1. Search shows "
+          }
+        },
+        {
+          "at": 16070,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "up to **eight** "
+          }
+        },
+        {
+          "at": 16155,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "projects.\n2. Names that "
+          }
+        },
+        {
+          "at": 16240,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**start with** what "
+          }
+        },
+        {
+          "at": 16325,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "you typed come "
+          }
+        },
+        {
+          "at": 16410,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "first, then the "
+          }
+        },
+        {
+          "at": 16495,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "ones opened last.\n\nThe "
+          }
+        },
+        {
+          "at": 16580,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tests still pass."
+          }
+        },
+        {
+          "at": 17000,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        }
+      ]
+    }
+  ]
+}

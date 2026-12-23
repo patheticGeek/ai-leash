@@ -1,0 +1,720 @@
+{
+  "version": 1,
+  "title": "Connected threads",
+  "scenes": [
+    {
+      "id": "connected-threads",
+      "title": "Connected threads",
+      "thread": {
+        "id": "b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914",
+        "title": "Autosave in the editor",
+        "project": "studio",
+        "agent": "GitHub Copilot",
+        "model": "GitHub Copilot"
+      },
+      "sideThreads": [
+        {
+          "id": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "title": "How drafts should save",
+          "project": "studio",
+          "agent": "Claude Code",
+          "model": "Claude Code"
+        }
+      ],
+      "duration": 29000,
+      "steps": [
+        {
+          "at": -930000,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "user_message",
+            "payload": "Work out how the editor should save drafts. Don't build it yet."
+          }
+        },
+        {
+          "at": -860000,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "Here's what I'd do:\n\n- **When:** 800 ms after the last keystroke, and never while typing.\n- **Where:** on this device, one draft per document.\n- **What you see:** a quiet *Saved* in the status bar, no dialog."
+          }
+        },
+        {
+          "at": -841000,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 21400,
+              "completionTokens": 610,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": -840000,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": -150000,
+          "kind": "event",
+          "event": {
+            "type": "user_message",
+            "payload": "Where does the editor keep text that isn't saved yet?"
+          }
+        },
+        {
+          "at": -146000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c0",
+              "name": "Read src/editor/Editor.tsx",
+              "arguments": {
+                "path": "src/editor/Editor.tsx"
+              },
+              "kind": "read",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -145000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c0",
+              "result": "export function Editor({ doc }: EditorProps) {\n  const [text, setText] = useState(doc.text);\n\n  return <Canvas value={text} onChange={setText} />;\n}\n"
+            }
+          }
+        },
+        {
+          "at": -141000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Only in `Editor`'s own state, so closing the tab loses it. There's no autosave yet."
+          }
+        },
+        {
+          "at": -140500,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 9200,
+              "completionTokens": 180,
+              "contextLength": 128000
+            }
+          }
+        },
+        {
+          "at": -140000,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 500,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Take what Claude Code decided in ",
+            "cps": 30
+          }
+        },
+        {
+          "at": 2000,
+          "kind": "user",
+          "action": {
+            "type": "mention_thread",
+            "mention": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+            "ms": 2800
+          }
+        },
+        {
+          "at": 5100,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "and build it, with a test.",
+            "cps": 30
+          }
+        },
+        {
+          "at": 6500,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 7300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c1",
+              "name": "ai-leash: read_thread",
+              "arguments": {
+                "thread": "3f9c2a71"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 8300,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c1",
+              "result": "Thread `3f9c2a71`: \"How drafts should save\"\nLink it in a reply as @thread:3f9c2a71 (plain text, shown as a chip).\nKind: plain thread\nProject: \"studio\" (/home/you/studio)\nLast activity: 2026-01-15 10:02 (UTC+00:00), 14 minutes ago\nMessage it with send_message to \"3f9c2a71\".\n\nTranscript:\n### User\nWork out how the editor should save drafts. Don't build it yet.\n\n### Agent\nHere's what I'd do:\n\n- **When:** 800 ms after the last keystroke, and never while typing.\n- **Where:** on this device, one draft per document.\n- **What you see:** a quiet *Saved* in the status bar, no dialog."
+            }
+          }
+        },
+        {
+          "at": 8700,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Claude Code settled "
+          }
+        },
+        {
+          "at": 8780,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "on three things: "
+          }
+        },
+        {
+          "at": 8860,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "save 800 ms "
+          }
+        },
+        {
+          "at": 8940,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "after the last "
+          }
+        },
+        {
+          "at": 9020,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "keystroke, keep drafts "
+          }
+        },
+        {
+          "at": 9100,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "on this device, "
+          }
+        },
+        {
+          "at": 9180,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "and only show "
+          }
+        },
+        {
+          "at": 9260,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "a quiet *Saved*. "
+          }
+        },
+        {
+          "at": 9340,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll build exactly "
+          }
+        },
+        {
+          "at": 9420,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "that."
+          }
+        },
+        {
+          "at": 10200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c2",
+              "name": "Create src/editor/useAutosave.ts",
+              "arguments": {
+                "path": "src/editor/useAutosave.ts",
+                "content": "import { useEffect, useState } from \"react\";\nimport { saveDraft } from \"./drafts\";\n\nconst IDLE_MS = 800;\n\n// Saves the draft once typing stops. True when it's saved.\nexport function useAutosave(id: string, text: string) {\n  const [saved, setSaved] = useState(text);\n\n  useEffect(() => {\n    if (text === saved) return;\n    const timer = setTimeout(() => {\n      saveDraft(id, text);\n      setSaved(text);\n    }, IDLE_MS);\n    return () => clearTimeout(timer);\n  }, [id, text, saved]);\n\n  return text === saved;\n}\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 11000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c2",
+              "result": "Created src/editor/useAutosave.ts"
+            }
+          }
+        },
+        {
+          "at": 11300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c3",
+              "name": "Edit src/editor/Editor.tsx",
+              "arguments": {
+                "path": "src/editor/Editor.tsx",
+                "old_string": "useState(doc.text);\n\n  return <Canvas value={text} onChange={setText} />;",
+                "new_string": "useState(doc.text);\n  const isSaved = useAutosave(doc.id, text);\n\n  return (\n    <>\n      <Canvas value={text} onChange={setText} />\n      <StatusBar>{isSaved && \"Saved\"}</StatusBar>\n    </>\n  );"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 12000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c3",
+              "result": "Edited src/editor/Editor.tsx"
+            }
+          }
+        },
+        {
+          "at": 12300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c4",
+              "name": "Create src/editor/useAutosave.test.ts",
+              "arguments": {
+                "path": "src/editor/useAutosave.test.ts",
+                "content": "import { act, renderHook } from \"@testing-library/react\";\nimport { expect, it, vi } from \"vitest\";\nimport { useAutosave } from \"./useAutosave\";\n\nit(\"saves once typing stops\", () => {\n  vi.useFakeTimers();\n  const { result, rerender } = renderHook(\n    ({ text }) => useAutosave(\"doc-1\", text),\n    { initialProps: { text: \"\" } },\n  );\n  rerender({ text: \"Hello\" });\n  expect(result.current).toBe(false);\n  act(() => vi.advanceTimersByTime(800));\n  expect(result.current).toBe(true);\n});\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 13000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c4",
+              "result": "Created src/editor/useAutosave.test.ts"
+            }
+          }
+        },
+        {
+          "at": 13300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c5",
+              "name": "pnpm test autosave",
+              "arguments": {
+                "command": "pnpm test autosave"
+              },
+              "kind": "execute",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 14700,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c5",
+              "result": " ✓ src/editor/useAutosave.test.ts (1 test) 38ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n"
+            }
+          }
+        },
+        {
+          "at": 15300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c6",
+              "name": "ai-leash: send_message",
+              "arguments": {
+                "to": "3f9c2a71",
+                "message": "Autosave is in, the way you decided: 800 ms after the last keystroke, on this device, with a quiet *Saved*.\n\nOne gap: closing the tab within those 800 ms still loses the last words. Should it also save on close?"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 15600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c6",
+              "result": "Sent to thread \"How drafts should save\". It answers with send_message if it has something to say; nothing else it writes comes back."
+            }
+          }
+        },
+        {
+          "at": 15600,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "agent_message",
+            "payload": {
+              "from": "b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914",
+              "content": "Autosave is in, the way you decided: 800 ms after the last keystroke, on this device, with a quiet *Saved*.\n\nOne gap: closing the tab within those 800 ms still loses the last words. Should it also save on close?"
+            }
+          }
+        },
+        {
+          "at": 15900,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 16800,
+              "completionTokens": 1240,
+              "contextLength": 128000
+            }
+          }
+        },
+        {
+          "at": 16100,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Autosave works, and "
+          }
+        },
+        {
+          "at": 16180,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "its test passes. "
+          }
+        },
+        {
+          "at": 16260,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I built it "
+          }
+        },
+        {
+          "at": 16340,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the way @thread:3f9c2a71 "
+          }
+        },
+        {
+          "at": 16420,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "decided, and asked "
+          }
+        },
+        {
+          "at": 16500,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "there about one "
+          }
+        },
+        {
+          "at": 16580,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "gap: closing the "
+          }
+        },
+        {
+          "at": 16660,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "tab right after "
+          }
+        },
+        {
+          "at": 16740,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "typing."
+          }
+        },
+        {
+          "at": 17500,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 20000,
+          "kind": "user",
+          "action": {
+            "type": "open_thread",
+            "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483"
+          }
+        },
+        {
+          "at": 21600,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c7",
+              "name": "mcp__ai-leash__send_message",
+              "arguments": {
+                "to": "b71e04d8",
+                "message": "Yes, also save when the tab closes. Everything else stays as decided."
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 21900,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c7",
+              "result": "Sent to thread \"Autosave in the editor\". It answers with send_message if it has something to say; nothing else it writes comes back."
+            }
+          }
+        },
+        {
+          "at": 21900,
+          "kind": "event",
+          "event": {
+            "type": "agent_message",
+            "payload": {
+              "from": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+              "content": "Yes, also save when the tab closes. Everything else stays as decided."
+            }
+          }
+        },
+        {
+          "at": 22400,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "Good catch. A "
+          }
+        },
+        {
+          "at": 22480,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "draft should never "
+          }
+        },
+        {
+          "at": 22500,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c8",
+              "name": "Edit src/editor/useAutosave.ts",
+              "arguments": {
+                "path": "src/editor/useAutosave.ts",
+                "old_string": "  return text === saved;",
+                "new_string": "  useEffect(() => {\n    const save = () => saveDraft(id, text);\n    addEventListener(\"pagehide\", save);\n    return () => removeEventListener(\"pagehide\", save);\n  }, [id, text]);\n\n  return text === saved;"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 22560,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "depend on waiting, "
+          }
+        },
+        {
+          "at": 22640,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "so I told "
+          }
+        },
+        {
+          "at": 22720,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "the autosave thread "
+          }
+        },
+        {
+          "at": 22800,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "to save on "
+          }
+        },
+        {
+          "at": 22880,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "chunk",
+            "payload": "close too."
+          }
+        },
+        {
+          "at": 23300,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c8",
+              "result": "Edited src/editor/useAutosave.ts"
+            }
+          }
+        },
+        {
+          "at": 23500,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 22900,
+              "completionTokens": 820,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 23600,
+          "kind": "event",
+          "thread": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 23700,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "It saves when "
+          }
+        },
+        {
+          "at": 23780,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the tab closes "
+          }
+        },
+        {
+          "at": 23860,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "now, too."
+          }
+        },
+        {
+          "at": 24200,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 25000,
+          "kind": "user",
+          "action": {
+            "type": "open_thread",
+            "thread": null
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -8,3 +8,10 @@ import { createContext } from "react";
 export const UiSendContext = createContext<((message: string) => void) | null>(
   null,
 );
+
+/**
+ * The message of the `choices` option already picked, for an app that picks
+ * one itself (the web demo's script). It wins over the one clicked in the
+ * block, which is all a block knows without it.
+ */
+export const UiPickedContext = createContext<string | null>(null);

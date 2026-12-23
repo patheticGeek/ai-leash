@@ -7,7 +7,12 @@ export default async function DocsLayout({ children }) {
     <Layout
       navbar={
         <Navbar
-          logo={<img src="/wordmark.svg" alt="AI Leash home" height={20} style={{ height: 20, width: "auto" }} />}
+          logo={
+            <>
+              <img className="docs-logo docs-logo-light" src="/wordmark-light.svg" alt="AI Leash home" height={20} />
+              <img className="docs-logo docs-logo-dark" src="/wordmark.svg" alt="AI Leash home" height={20} />
+            </>
+          }
           projectLink="https://github.com/patheticGeek/ai-leash"
         />
       }

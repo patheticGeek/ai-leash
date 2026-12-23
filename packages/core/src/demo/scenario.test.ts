@@ -3,6 +3,7 @@ import {
   parseScenario,
   ScenarioError,
   sceneDuration,
+  stepEnd,
   typingMs,
 } from "./scenario.ts";
 
@@ -199,6 +200,64 @@ describe("parseScenario", () => {
     ).toBe('scenes[0].steps[8].thread: no thread "sub" in the scene');
   });
 
+  it("checks the threads a step mentions and opens", () => {
+    const withAction = (action: object) => {
+      const json = valid();
+      json.scenes[0].steps.push({ at: 0, kind: "user", action } as never);
+      return json;
+    };
+    const at = "scenes[0].steps[8].action";
+    const main = valid().scenes[0].thread.id;
+    for (const action of [
+      { type: "mention_thread", mention: "side" },
+      { type: "open_thread", thread: "side" },
+      { type: "open_thread", thread: null },
+      { type: "pick_choice", message: "Go with A" },
+    ]) {
+      expect(() => parseScenario(withAction(action))).not.toThrow();
+    }
+    expect(errorFor(withAction({ type: "mention_thread", mention: "x" }))).toBe(
+      `${at}.mention: no thread "x" in the scene`,
+    );
+    expect(
+      errorFor(withAction({ type: "mention_thread", mention: main })),
+    ).toBe(`${at}.mention: a thread can't mention itself`);
+    expect(
+      errorFor(withAction({ type: "mention_thread", mention: "side", ms: 0 })),
+    ).toBe(`${at}.ms: must be > 0`);
+    expect(errorFor(withAction({ type: "open_thread", thread: "x" }))).toBe(
+      `${at}.thread: no thread "x" in the scene`,
+    );
+    expect(errorFor(withAction({ type: "pick_choice" }))).toBe(
+      `${at}.message: expected a string, got undefined`,
+    );
+  });
+
+  it("checks a started task and a review comment", () => {
+    const bad = (action: object) => {
+      const json = valid();
+      json.scenes[0].steps.push({ at: 0, kind: "user", action } as never);
+      return errorFor(json).replace("scenes[0].steps[8].action.", "");
+    };
+    expect(bad({ type: "start_task", card: "c9", thread: "side" })).toBe(
+      'card: no card "c9" on the scene\'s board',
+    );
+    expect(bad({ type: "start_task", card: "c1", thread: "x" })).toBe(
+      'thread: no thread "x" in the scene',
+    );
+    expect(bad({ type: "open_work" })).toBe("open: expected a boolean");
+    expect(bad({ type: "open_diff" })).toBe(
+      "path: expected a string, got undefined",
+    );
+    const comment = { type: "write_comment", path: "a.ts", text: "Why?" };
+    expect(bad({ ...comment, startLine: 0 })).toBe(
+      "startLine: expected a line number ≥ 1, got 0",
+    );
+    expect(bad({ ...comment, startLine: 4, endLine: 3 })).toBe(
+      "endLine: expected a line number ≥ 4, got 3",
+    );
+  });
+
   it("checks a card's optional fields", () => {
     const withCard = (extra: object) => {
       const json = valid();
@@ -228,6 +287,17 @@ describe("timing", () => {
   it("typing takes its characters at its speed", () => {
     expect(typingMs({ text: "abcd", cps: 4 })).toBe(1000);
     expect(typingMs({ text: "x".repeat(40) })).toBe(1000);
+  });
+
+  it("a comment is typed too", () => {
+    const action = {
+      type: "write_comment",
+      path: "a.ts",
+      startLine: 1,
+      text: "abcd",
+      cps: 4,
+    } as const;
+    expect(stepEnd({ at: 100, kind: "user", action })).toBe(1100);
   });
 
   it("a scene lasts until its last step is over, or its duration", () => {

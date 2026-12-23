@@ -26,6 +26,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { diffOf } from "./diff";
 import { ACTIONS, checkoutOf, threadById } from "./project";
+import { reviewOf } from "./review";
 import { ThreadView } from "./ThreadView";
 import type { Demo } from "./useDemo";
 
@@ -86,37 +87,41 @@ function defaultTab(demo: Demo, subAgents: SubAgentJob[]): string {
 export function SidePane({
   demo,
   subAgents,
+  bandEnd,
 }: {
   demo: Demo;
   subAgents: SubAgentJob[];
+  // Given where only one pane fits: it's the whole workspace then, not a panel
+  // beside the centre, and this is the way back.
+  bandEnd?: ReactNode;
 }) {
   const tabs = tabsOf(demo, subAgents);
   const picked = demo.visitor.sideTab;
   const tab = tabs.some((t) => t.id === picked)
     ? (picked as string)
     : defaultTab(demo, subAgents);
-  return (
-    <SidePanel>
-      <Pane
-        band={
-          <TopBand
-            start={
-              <TabStrip
-                label="Side panel tabs"
-                hasScrollArrows={false}
-                tabs={tabs}
-                value={tab}
-                onSelect={(sideTab) => demo.change({ sideTab })}
-                onClose={() => demo.change({ subAgentId: null, sideTab: null })}
-              />
-            }
-          />
-        }
-      >
-        <SideTab demo={demo} tab={tab} subAgents={subAgents} />
-      </Pane>
-    </SidePanel>
+  const pane = (
+    <Pane
+      band={
+        <TopBand
+          end={bandEnd}
+          start={
+            <TabStrip
+              label="Side panel tabs"
+              hasScrollArrows={false}
+              tabs={tabs}
+              value={tab}
+              onSelect={(sideTab) => demo.change({ sideTab })}
+              onClose={() => demo.change({ subAgentId: null, sideTab: null })}
+            />
+          }
+        />
+      }
+    >
+      <SideTab demo={demo} tab={tab} subAgents={subAgents} />
+    </Pane>
   );
+  return bandEnd ? pane : <SidePanel>{pane}</SidePanel>;
 }
 
 function SideTab({
@@ -215,16 +220,19 @@ function SubAgents({
 
 function Diff({ demo }: { demo: Demo }) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
-  const { path } = checkoutOf(demo.thread.meta.id);
+  const { thread } = demo;
+  const { path } = checkoutOf(thread.meta.id);
   return (
     <DiffPanel
       checkoutPath={path}
       source={source}
       onSourceChange={setSource}
-      diff={diffOf(demo.thread.state.entries, path)}
+      diff={diffOf(thread.state.entries, path)}
       onRetry={nothing}
       canOpenFile={() => false}
       onOpenFile={nothing}
+      review={reviewOf(demo, thread)}
+      shownPath={thread.diffPath && `${path}/${thread.diffPath}`}
     />
   );
 }

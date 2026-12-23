@@ -202,7 +202,7 @@
             "type": "tool_result",
             "payload": {
               "id": "r2",
-              "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>\n    </main>\n  );\n}\n"
+              "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>\n    </main>\n  );\n}\n"
             }
           }
         },

@@ -5,7 +5,12 @@ import {
   type PlayerState,
   sceneStateAt,
 } from "./player.ts";
-import type { DemoScenario, DemoScene, DemoStep } from "./scenario.ts";
+import type {
+  DemoScenario,
+  DemoScene,
+  DemoStep,
+  UserAction,
+} from "./scenario.ts";
 
 // A clock that moves only when told to, running what's due in time order.
 function fakeClock() {
@@ -424,4 +429,193 @@ describe("a scene's user actions", () => {
     ).toEqual(["Find it", "Found"]);
     expect(at95.threads["s-thread"].meta.title).toBe("Renamed");
   });
+});
+
+describe("mentioning a thread", () => {
+  const OTHER = "3f9c2a71-0000-4000-8000-000000000000";
+  const mentions = scene(
+    "m",
+    [
+      { at: 0, kind: "user", action: { type: "type", text: "See ", cps: 100 } },
+      {
+        at: 100,
+        kind: "user",
+        action: { type: "mention_thread", mention: OTHER, ms: 100 },
+      },
+      { at: 300, kind: "user", action: { type: "type", text: "ok", cps: 100 } },
+      { at: 400, kind: "user", action: { type: "send" } },
+      { at: 500, kind: "event", event: { type: "done", payload: null } },
+      { at: 600, kind: "user", action: { type: "open_thread", thread: OTHER } },
+      {
+        at: 700,
+        kind: "user",
+        action: { type: "pick_choice", message: "Go with A" },
+      },
+    ],
+    { sideThreads: [{ id: OTHER, title: "Other" }] },
+  );
+  const at = (ms: number) => sceneStateAt(mentions, ms);
+
+  it("drags it over the composer, then writes its token there", () => {
+    expect(at(100).drag).toMatchObject({
+      mention: OTHER,
+      thread: "m-thread",
+      isOver: false,
+    });
+    expect(at(160).drag?.isOver).toBe(true);
+    expect(at(160).threads["m-thread"].composer).toBe("See ");
+    expect(at(200).drag).toBeNull();
+    expect(at(200).threads["m-thread"].composer).toBe("See @thread:3f9c2a71 ");
+    expect(at(330).threads["m-thread"].composer).toBe(
+      "See @thread:3f9c2a71 ok",
+    );
+  });
+
+  it("shows each change of the drag as it plays", () => {
+    const { player, advance, last } = start({
+      version: 1,
+      title: "Mention",
+      scenes: [mentions],
+    });
+    player.play();
+    advance(160);
+    expect(last().scene.drag?.isOver).toBe(true);
+    advance(40);
+    expect(last().scene.drag).toBeNull();
+    expect(last().position).toBe(200);
+  });
+
+  it("sends the thread with the message, and opens it", () => {
+    expect(at(400).threads["m-thread"].state.entries[0]).toMatchObject({
+      content: "See @thread:3f9c2a71 ok",
+      threads: [OTHER],
+    });
+    expect(at(500).openThread).toBeNull();
+    expect(at(600).openThread).toBe(OTHER);
+  });
+
+  it("sends a picked choice as the user's message", () => {
+    const picked = at(700);
+    expect(picked.picked).toEqual({ thread: "m-thread", message: "Go with A" });
+    expect(picked.threads["m-thread"].running).toBe(true);
+    expect(picked.threads["m-thread"].state.entries.at(-1)).toMatchObject({
+      role: "user",
+      content: "Go with A",
+    });
+  });
+});
+
+describe("reviewing a thread's work", () => {
+  const user = (at: number, action: UserAction): DemoStep => ({
+    at,
+    kind: "user",
+    action,
+  });
+  const base = scene("r", [
+    user(0, { type: "open_work", open: true }),
+    user(10, { type: "open_work", open: false }),
+    user(20, { type: "open_diff", path: "src/a.ts" }),
+    user(100, {
+      type: "write_comment",
+      path: "src/a.ts",
+      startLine: 3,
+      text: "Why?",
+      cps: 10,
+    }),
+    user(600, { type: "save_comment" }),
+    user(700, { type: "type", text: "Nearly there.", cps: 1000 }),
+    user(800, { type: "send_review" }),
+  ]);
+  const at = (t: number) => sceneStateAt(base, t).threads["r-thread"];
+
+  it("opens and folds the last turn's work, and opens a changed file", () => {
+    expect(at(0).isWorkOpen).toBe(true);
+    expect(at(10).isWorkOpen).toBe(false);
+    expect(at(10).diffPath).toBeNull();
+    expect(at(20).diffPath).toBe("src/a.ts");
+  });
+
+  it("types a comment, keeps it as a draft, then sends the review", () => {
+    const comment = { path: "src/a.ts", startLine: 3, endLine: 3 };
+    expect(at(100).comment).toEqual({ ...comment, body: "" });
+    expect(at(300).comment).toEqual({ ...comment, body: "Wh" });
+    expect(at(300).composer).toBe("");
+    expect(at(600).comment).toBeNull();
+    expect(at(600).comments).toEqual([{ ...comment, body: "Why?" }]);
+    const sent = at(800);
+    expect(sent.comments).toEqual([]);
+    expect(sent.composer).toBe("");
+    expect(sent.running).toBe(true);
+    expect(sent.state.entries).toMatchObject([
+      {
+        role: "user",
+        mentions: ["src/a.ts"],
+        content: `Code review: 1 comment. Please address each one. The files are attached; line numbers are the file's current lines.
+
+### 1. @src/a.ts:3
+Why?
+
+### Overall
+Nearly there.`,
+      },
+    ]);
+  });
+
+  it("sends several comments together, one of them on a range", () => {
+    const two = scene("two", [
+      user(0, {
+        type: "write_comment",
+        path: "src/a.ts",
+        startLine: 3,
+        text: "Why?",
+      }),
+      user(500, { type: "save_comment" }),
+      user(600, {
+        type: "write_comment",
+        path: "src/a.ts",
+        startLine: 5,
+        endLine: 8,
+        text: "Simplify.",
+      }),
+      user(1500, { type: "save_comment" }),
+      user(1600, { type: "send_review" }),
+    ]);
+    const thread = (t: number) => sceneStateAt(two, t).threads["two-thread"];
+    expect(thread(600).comment).toMatchObject({ startLine: 5, endLine: 8 });
+    expect(thread(1500).comments).toMatchObject([
+      { startLine: 3, endLine: 3 },
+      { startLine: 5, endLine: 8, body: "Simplify." },
+    ]);
+    const [message] = thread(1600).state.entries;
+    expect(message).toMatchObject({ role: "user" });
+    const content = "content" in message ? message.content : "";
+    expect(content).toContain("Code review: 2 comments.");
+    expect(content).toContain("### 1. @src/a.ts:3\nWhy?");
+    expect(content).toContain("### 2. @src/a.ts:5-8\nSimplify.");
+  });
+});
+
+it("starts a board task: its card moves and gets its thread", () => {
+  const base = scene(
+    "b",
+    [
+      {
+        at: 5,
+        kind: "user",
+        action: { type: "start_task", card: "t1", thread: "task" },
+      },
+    ],
+    {
+      sideThreads: [{ id: "task", title: "Task" }],
+      board: [
+        { id: "t1", number: 1, title: "One", status: "todo" },
+        { id: "t2", number: 2, title: "Two", status: "in_progress" },
+      ],
+    },
+  );
+  expect(sceneStateAt(base, 0).board[0].thread).toBeUndefined();
+  expect(sceneStateAt(base, 5).board).toMatchObject([
+    { id: "t2" },
+    { id: "t1", status: "in_progress", thread: "task" },
+  ]);
 });

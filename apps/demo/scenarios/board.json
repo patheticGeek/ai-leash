@@ -26,6 +26,13 @@
           "project": "studio",
           "agent": "Native agent",
           "model": "qwen3-coder:30b"
+        },
+        {
+          "id": "task-4",
+          "title": "Add keyboard shortcuts",
+          "project": "studio",
+          "agent": "Native agent",
+          "model": "qwen3-coder:30b"
         }
       ],
       "board": [
@@ -93,7 +100,7 @@
           "epic": "release"
         }
       ],
-      "duration": 23000,
+      "duration": 25000,
       "steps": [
         {
           "at": -190000,
@@ -119,7 +126,7 @@
               "arguments": {
                 "path": "src/components/Welcome.tsx",
                 "old_string": "<h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>",
-                "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour first\n      </a>"
+                "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>"
               },
               "kind": null,
               "locations": []
@@ -204,19 +211,19 @@
           "kind": "user",
           "action": {
             "type": "type",
-            "text": "How are Tasks 1 and 2 doing? I'd like both in review today.",
+            "text": "How are Tasks 1 and 2 doing? I'd like both in review today. And start Task 4.",
             "cps": 48
           }
         },
         {
-          "at": 2300,
+          "at": 2600,
           "kind": "user",
           "action": {
             "type": "send"
           }
         },
         {
-          "at": 2900,
+          "at": 3200,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -224,7 +231,7 @@
           }
         },
         {
-          "at": 2985,
+          "at": 3285,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -232,7 +239,7 @@
           }
         },
         {
-          "at": 3070,
+          "at": 3370,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -240,15 +247,23 @@
           }
         },
         {
-          "at": 3155,
+          "at": 3455,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "are."
+            "payload": "are, then start "
           }
         },
         {
-          "at": 3700,
+          "at": 3540,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Task 4."
+          }
+        },
+        {
+          "at": 4000,
           "kind": "event",
           "event": {
             "type": "tool_call",
@@ -265,7 +280,7 @@
           }
         },
         {
-          "at": 4000,
+          "at": 4300,
           "kind": "event",
           "event": {
             "type": "tool_result",
@@ -276,7 +291,7 @@
           }
         },
         {
-          "at": 4300,
+          "at": 4600,
           "kind": "event",
           "event": {
             "type": "tool_call",
@@ -293,7 +308,7 @@
           }
         },
         {
-          "at": 4600,
+          "at": 4900,
           "kind": "event",
           "event": {
             "type": "tool_result",
@@ -304,31 +319,92 @@
           }
         },
         {
-          "at": 4900,
+          "at": 5500,
           "kind": "event",
           "event": {
-            "type": "chunk",
-            "payload": "I've asked both. "
+            "type": "tool_call",
+            "payload": {
+              "id": "m3",
+              "name": "start_task",
+              "arguments": {
+                "task": "Task 4"
+              },
+              "kind": null,
+              "locations": []
+            }
           }
         },
         {
-          "at": 4985,
+          "at": 5900,
           "kind": "event",
           "event": {
-            "type": "chunk",
-            "payload": "Their answers will "
+            "type": "tool_result",
+            "payload": {
+              "id": "m3",
+              "result": "Started Task 4 (Add keyboard shortcuts): it has its own thread now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise."
+            }
           }
         },
         {
-          "at": 5070,
-          "kind": "event",
-          "event": {
-            "type": "chunk",
-            "payload": "arrive here."
+          "at": 5900,
+          "kind": "user",
+          "action": {
+            "type": "start_task",
+            "card": "t4",
+            "thread": "task-4"
           }
         },
         {
-          "at": 5400,
+          "at": 5900,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "user_message",
+            "payload": "Work on Task 4 from this project's board: Add keyboard shortcuts\n\nPriority: high · Size: M · Epic: First release"
+          }
+        },
+        {
+          "at": 6300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "**Task 4** has "
+          }
+        },
+        {
+          "at": 6385,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "started, and I've "
+          }
+        },
+        {
+          "at": 6470,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "asked the other "
+          }
+        },
+        {
+          "at": 6555,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "two. Their answers "
+          }
+        },
+        {
+          "at": 6640,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "will arrive here."
+          }
+        },
+        {
+          "at": 7000,
           "kind": "event",
           "event": {
             "type": "done",
@@ -336,7 +412,52 @@
           }
         },
         {
-          "at": 6200,
+          "at": 7600,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll start with "
+          }
+        },
+        {
+          "at": 7685,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "the shortcuts people "
+          }
+        },
+        {
+          "at": 7770,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "will reach for: "
+          }
+        },
+        {
+          "at": 7855,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "new project, search "
+          }
+        },
+        {
+          "at": 7940,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "and save."
+          }
+        },
+        {
+          "at": 8100,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -353,7 +474,7 @@
           }
         },
         {
-          "at": 7000,
+          "at": 8900,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -365,7 +486,25 @@
           }
         },
         {
-          "at": 7400,
+          "at": 9000,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t4a",
+              "name": "write_file",
+              "arguments": {
+                "path": "src/shortcuts.ts",
+                "content": "export const SHORTCUTS = {\n  newProject: \"mod+n\",\n  search: \"mod+k\",\n  save: \"mod+s\",\n};\n"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 9300,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -382,7 +521,7 @@
           }
         },
         {
-          "at": 7600,
+          "at": 9500,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -394,7 +533,7 @@
           }
         },
         {
-          "at": 7600,
+          "at": 9500,
           "kind": "user",
           "action": {
             "type": "move_card",
@@ -403,7 +542,7 @@
           }
         },
         {
-          "at": 8100,
+          "at": 10000,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -421,7 +560,7 @@
           }
         },
         {
-          "at": 8200,
+          "at": 10100,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -433,7 +572,7 @@
           }
         },
         {
-          "at": 8300,
+          "at": 10200,
           "kind": "event",
           "event": {
             "type": "agent_message",
@@ -444,7 +583,7 @@
           }
         },
         {
-          "at": 8500,
+          "at": 10400,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -453,7 +592,7 @@
           }
         },
         {
-          "at": 8700,
+          "at": 10600,
           "kind": "event",
           "thread": "task-2",
           "event": {
@@ -462,7 +601,7 @@
           }
         },
         {
-          "at": 9100,
+          "at": 11000,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -470,7 +609,7 @@
           }
         },
         {
-          "at": 9185,
+          "at": 11085,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -478,7 +617,7 @@
           }
         },
         {
-          "at": 9270,
+          "at": 11170,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -486,7 +625,7 @@
           }
         },
         {
-          "at": 9355,
+          "at": 11255,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -494,7 +633,7 @@
           }
         },
         {
-          "at": 9440,
+          "at": 11340,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -502,7 +641,7 @@
           }
         },
         {
-          "at": 9525,
+          "at": 11425,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -510,7 +649,7 @@
           }
         },
         {
-          "at": 9610,
+          "at": 11510,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -518,7 +657,7 @@
           }
         },
         {
-          "at": 9900,
+          "at": 11800,
           "kind": "event",
           "event": {
             "type": "done",
@@ -526,7 +665,19 @@
           }
         },
         {
-          "at": 10800,
+          "at": 12200,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t4a",
+              "result": "Wrote 89 bytes to src/shortcuts.ts"
+            }
+          }
+        },
+        {
+          "at": 12700,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -543,7 +694,34 @@
           }
         },
         {
-          "at": 11700,
+          "at": 13000,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "Those three are "
+          }
+        },
+        {
+          "at": 13085,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "in. Now their "
+          }
+        },
+        {
+          "at": 13170,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "tests."
+          }
+        },
+        {
+          "at": 13600,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -555,7 +733,7 @@
           }
         },
         {
-          "at": 12200,
+          "at": 14100,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -572,7 +750,7 @@
           }
         },
         {
-          "at": 12400,
+          "at": 14300,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -584,7 +762,7 @@
           }
         },
         {
-          "at": 12400,
+          "at": 14300,
           "kind": "user",
           "action": {
             "type": "move_card",
@@ -593,7 +771,25 @@
           }
         },
         {
-          "at": 12900,
+          "at": 14500,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "t4b",
+              "name": "write_file",
+              "arguments": {
+                "path": "src/shortcuts.test.ts",
+                "content": "import { expect, it } from \"vitest\";\nimport { SHORTCUTS } from \"./shortcuts\";\n\nit(\"gives each shortcut its own keys\", () => {\n  const keys = Object.values(SHORTCUTS);\n  expect(new Set(keys).size).toBe(keys.length);\n});\n"
+              },
+              "kind": null,
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 14800,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -611,7 +807,7 @@
           }
         },
         {
-          "at": 13000,
+          "at": 14900,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -623,7 +819,7 @@
           }
         },
         {
-          "at": 13100,
+          "at": 15000,
           "kind": "event",
           "event": {
             "type": "agent_message",
@@ -634,7 +830,7 @@
           }
         },
         {
-          "at": 13300,
+          "at": 15200,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -643,7 +839,7 @@
           }
         },
         {
-          "at": 13500,
+          "at": 15400,
           "kind": "event",
           "thread": "task-1",
           "event": {
@@ -652,7 +848,7 @@
           }
         },
         {
-          "at": 14000,
+          "at": 15900,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -660,7 +856,7 @@
           }
         },
         {
-          "at": 14085,
+          "at": 15985,
           "kind": "event",
           "event": {
             "type": "chunk",
@@ -668,104 +864,189 @@
           }
         },
         {
-          "at": 14170,
+          "at": 16070,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "for you:\n\n- "
+            "payload": "for you:\n\n- **Task "
           }
         },
         {
-          "at": 14255,
+          "at": 16155,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "**Task 1:** one "
+            "payload": "1:** one clear "
           }
         },
         {
-          "at": 14340,
+          "at": 16240,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "clear setup action, "
+            "payload": "setup action, 3 "
           }
         },
         {
-          "at": 14425,
+          "at": 16325,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "3 tests passing\n"
+            "payload": "tests passing\n- **Task "
           }
         },
         {
-          "at": 14510,
+          "at": 16410,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "- **Task 2:** "
+            "payload": "2:** contrast and "
           }
         },
         {
-          "at": 14595,
+          "at": 16495,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "contrast and focus "
+            "payload": "focus order fixed, "
           }
         },
         {
-          "at": 14680,
+          "at": 16580,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "order fixed, 11 "
+            "payload": "11 tests passing\n\nTask "
           }
         },
         {
-          "at": 14765,
+          "at": 16665,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "tests passing\n\nNext "
+            "payload": "4 has its "
           }
         },
         {
-          "at": 14850,
+          "at": 16750,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "by priority is "
+            "payload": "own thread now "
           }
         },
         {
-          "at": 14935,
+          "at": 16835,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "Task 4, keyboard "
+            "payload": "and will report "
           }
         },
         {
-          "at": 15020,
+          "at": 16920,
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "shortcuts. Shall I "
+            "payload": "here."
           }
         },
         {
-          "at": 15105,
+          "at": 17500,
           "kind": "event",
           "event": {
-            "type": "chunk",
-            "payload": "start it?"
+            "type": "done",
+            "payload": null
           }
         },
         {
-          "at": 15600,
+          "at": 18600,
           "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "t4b",
+              "result": "Wrote 219 bytes to src/shortcuts.test.ts"
+            }
+          }
+        },
+        {
+          "at": 23800,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "New project, search "
+          }
+        },
+        {
+          "at": 23885,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "and save have "
+          }
+        },
+        {
+          "at": 23970,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "shortcuts now. Shall "
+          }
+        },
+        {
+          "at": 24055,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "I add a "
+          }
+        },
+        {
+          "at": 24140,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "list of them "
+          }
+        },
+        {
+          "at": 24225,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "that **?** opens, "
+          }
+        },
+        {
+          "at": 24310,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "or set this "
+          }
+        },
+        {
+          "at": 24395,
+          "kind": "event",
+          "thread": "task-4",
+          "event": {
+            "type": "chunk",
+            "payload": "to Review?"
+          }
+        },
+        {
+          "at": 24700,
+          "kind": "event",
+          "thread": "task-4",
           "event": {
             "type": "done",
             "payload": null

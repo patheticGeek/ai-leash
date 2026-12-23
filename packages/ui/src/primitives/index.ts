@@ -55,7 +55,7 @@ export type { TreeRowNode, TreeRowsProps, TreeRowTone } from "./TreeRows";
 export { TreeRows } from "./TreeRows";
 export type { UiBlockProps } from "./UiBlock";
 export { default as UiBlock } from "./UiBlock";
-export { UiSendContext } from "./uiBlockContext";
+export { UiPickedContext, UiSendContext } from "./uiBlockContext";
 export type {
   BoardColumnProps,
   BoardGridColumn,

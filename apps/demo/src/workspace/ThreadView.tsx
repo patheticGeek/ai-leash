@@ -11,6 +11,8 @@ import {
   PERMISSION_LEVEL_OPTIONS,
   StartsWithRow,
 } from "@ai-leash/ui/composer";
+import { ReviewDrawer } from "@ai-leash/ui/panels";
+import { UiPickedContext, UiSendContext } from "@ai-leash/ui/primitives";
 import {
   PermissionPrompt,
   QuoteSelection,
@@ -22,7 +24,8 @@ import {
   ThreadTranscript,
   useComposerInset,
 } from "@ai-leash/ui/thread";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { DragGhost } from "./DragGhost";
 import {
   ACTIONS,
   branchesFor,
@@ -34,10 +37,13 @@ import {
   WORKTREES,
 } from "./project";
 import { Running } from "./Running";
+import { reviewOf } from "./review";
 import {
   answersPermission,
   armsAutoResume,
   opensSideThread,
+  picksChoice,
+  sendsReview,
   turnStartedAt,
 } from "./sceneData";
 import { selectText } from "./selectText";
@@ -95,6 +101,25 @@ export function ThreadView({
     if (root && selected) return selectText(root, selected);
   }, [selected, transcriptRef]);
 
+  const dockRef = useRef<HTMLDivElement>(null);
+  const drag = shown.drag?.thread === id ? shown.drag : null;
+  const picked = shown.picked?.thread === id ? shown.picked.message : null;
+  // As in the app, the choices wait for the turn to end.
+  const onChoice = thread.running
+    ? null
+    : (message: string) => {
+        const isScripted = scene.steps.some(
+          (step) =>
+            step.kind === "user" &&
+            step.action.type === "pick_choice" &&
+            step.action.message === message,
+        );
+        if (!isScripted) {
+          say("The app would send that one. This demo goes on with the other.");
+        }
+        skipTo(picksChoice, NOTHING_SENT);
+      };
+
   const text = visitor.drafts[id] ?? thread.composer;
   const setDraft = (draft: string) =>
     change({ drafts: { ...visitor.drafts, [id]: draft } });
@@ -112,6 +137,9 @@ export function ThreadView({
     checkoutPath: checkout.path,
     currentPlanText: null,
   };
+
+  const review = reviewOf(demo, thread);
+  const comments = review.comments.map((c) => c.comment);
 
   let prompt: ReactNode;
   if (shown.permission?.threadId === id) {
@@ -149,17 +177,23 @@ export function ThreadView({
       }
       transcript={
         <>
-          <ThreadTranscript
-            cacheKey={`${scene.id}:${id}`}
-            entries={entries}
-            sending={thread.running}
-            replyStartedAt={startedAt}
-            allowRetry={false}
-            isCompact={isCompact}
-            leading={sideOf && <SideThreadLine mainName={sideOf} />}
-            emptyState={sideOf && <SideThreadEmpty mainName={sideOf} />}
-            surface={surface}
-          />
+          <UiSendContext value={onChoice}>
+            <UiPickedContext value={picked}>
+              <ThreadTranscript
+                cacheKey={`${scene.id}:${id}`}
+                entries={entries}
+                sending={thread.running}
+                replyStartedAt={startedAt}
+                allowRetry={false}
+                isCompact={isCompact}
+                leading={sideOf && <SideThreadLine mainName={sideOf} />}
+                emptyState={sideOf && <SideThreadEmpty mainName={sideOf} />}
+                surface={surface}
+                isLastWorkOpen={demo.isHeld ? undefined : thread.isWorkOpen}
+              />
+            </UiPickedContext>
+          </UiSendContext>
+          {drag && <DragGhost demo={demo} drag={drag} dock={dockRef} />}
           <QuoteSelection
             root={transcriptRef}
             onQuote={(quoted) =>
@@ -189,6 +223,24 @@ export function ThreadView({
           isFloating={!isNewThread}
           isCompact={isCompact}
           onHeightChange={onComposerHeight}
+          dockRef={dockRef}
+          threadDrop={drag?.isOver ? "mention" : null}
+          review={
+            comments.length > 0
+              ? {
+                  count: comments.length,
+                  onSend: () => skipTo(sendsReview, NOTHING_SENT),
+                  drawer: (
+                    <ReviewDrawer
+                      comments={comments}
+                      checkoutPath={checkout.path}
+                      onOpen={() => change({ sideTab: "diff" })}
+                      onDelete={(c) => review.onDelete(c.id)}
+                    />
+                  ),
+                }
+              : null
+          }
           todo={plans.todo}
           usage={
             usage && {

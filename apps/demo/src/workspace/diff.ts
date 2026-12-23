@@ -104,11 +104,11 @@ function editOf(entry: PanelEntry) {
   return null;
 }
 
-// `entries`' edits in `checkoutPath`, by path.
-export function diffOf(
+// The files `entries` edited in `checkoutPath`, as they are now, by path in it.
+export function textsOf(
   entries: readonly PanelEntry[],
   checkoutPath: string,
-): GitDiff {
+): Map<string, string> {
   const changed = new Map<string, string>();
   for (const entry of entries) {
     const edit = editOf(entry);
@@ -116,9 +116,16 @@ export function diffOf(
     const path = edit.path.replace(`${checkoutPath}/`, "");
     changed.set(path, edit.apply(changed.get(path) ?? FILES[path] ?? ""));
   }
+  return changed;
+}
+
+export function diffOf(
+  entries: readonly PanelEntry[],
+  checkoutPath: string,
+): GitDiff {
   return {
     base: "main",
-    files: [...changed]
+    files: [...textsOf(entries, checkoutPath)]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([path, text]) => ({
         ...fileDiff(path, FILES[path], text),

@@ -1,3 +1,15 @@
+/* The app's fonts (packages/ui/src/styles/page.css), served by the site. The
+   docs take them from Nextra's variables. */
+:root {
+  --x-font-sans: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  --x-font-mono: "JetBrains Mono Variable", "JetBrains Mono", "SFMono-Regular", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+/* The docs navbar's logo, by theme. */
+.docs-logo { height: 20px; width: auto; }
+.docs-logo-dark, .dark .docs-logo-light { display: none; }
+.dark .docs-logo-dark { display: block; }
+
 .landing {
   --page: #0f0f10;
   --raised: #161617;
@@ -8,7 +20,7 @@
   background: var(--page);
   color: var(--text);
   min-height: 100vh;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--x-font-sans);
 }
 
 .landing * { box-sizing: border-box; }
@@ -26,13 +38,13 @@
 
 .hero { padding: 112px 0 76px; }
 .eyebrow, .section-kicker, .preview-caption, .preview-footnote, .hero-meta, .feature-number {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--x-font-mono);
   font-size: 10px;
   letter-spacing: .12em;
 }
 .eyebrow { color: #aaa9a5; display: flex; align-items: center; gap: 12px; }
 .eyebrow-line { width: 30px; height: 1px; background: #aaa9a5; }
-.hero h1 { margin: 28px 0 22px; max-width: 960px; font-size: clamp(48px, 6.7vw, 94px); font-weight: 500; letter-spacing: -.065em; line-height: 1.04; }
+.hero h1 { margin: 28px 0 22px; max-width: 960px; font-size: clamp(48px, 6.7vw, 94px); font-weight: 500; letter-spacing: -.04em; line-height: 1.04; }
 .hero h1 span, .manifesto h2 span { color: #858589; }
 .hero > p { max-width: 550px; color: #aaa9ad; font-size: clamp(16px, 1.35vw, 18px); line-height: 1.7; }
 .hero-actions { display: flex; gap: 10px; margin-top: 32px; }
@@ -49,9 +61,6 @@
 .preview-caption { margin-bottom: 14px; }
 .preview-footnote { margin-top: 16px; letter-spacing: .04em; }
 .preview-footnote span:first-child { font-family: inherit; letter-spacing: 0; font-size: 12px; color: #8d8d90; }
-.demo-note a { margin-left: 14px; color: #dededc; }
-.demo-note a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
-.demo-note a span { margin-left: 4px; }
 .shots-note { display: none; }
 .laptop { position: relative; width: 100%; margin: 0 auto; perspective: 1800px; }
 .carousel-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -70,7 +79,10 @@
 .laptop-display { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px 4px 1px 1px; }
 .laptop-display img { display: none; width: 100%; height: 100%; }
 #show-agent:checked ~ .laptop-screen .shot-agent,
+#show-review:checked ~ .laptop-screen .shot-review,
 #show-board:checked ~ .laptop-screen .shot-board,
+#show-connected-threads:checked ~ .laptop-screen .shot-connected-threads,
+#show-mockups:checked ~ .laptop-screen .shot-mockups,
 #show-side-thread:checked ~ .laptop-screen .shot-side-thread,
 #show-palette:checked ~ .laptop-screen .shot-palette,
 #show-auto-resume:checked ~ .laptop-screen .shot-auto-resume { display: block; }
@@ -88,6 +100,9 @@
   opacity: 0;
 }
 .live-demo[data-ready="true"] { visibility: visible; opacity: 1; transition: opacity .3s; }
+/* Over the message box, the part with least to read. */
+.play-demo { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); border: 0; cursor: pointer; font-family: inherit; box-shadow: 0 6px 24px #000a; }
+.play-demo:focus-visible { outline: 2px solid #eee; outline-offset: 3px; }
 /* Once covered, the screenshot isn't there for a screen reader either. */
 .laptop-display:has(.live-demo[data-ready="true"]) img { visibility: hidden; transition: visibility 0s .3s; }
 .laptop-base {
@@ -109,16 +124,22 @@
   background: #19191b;
 }
 .carousel-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
-.carousel-controls label { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: #858589; cursor: pointer; font: 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-.carousel-controls label span { font: 12px Inter, ui-sans-serif, system-ui, sans-serif; }
+.carousel-controls label { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: #858589; cursor: pointer; font: 10px var(--x-font-mono); }
+.carousel-controls label span { font: 12px var(--x-font-sans); }
 .carousel-controls label:hover { color: #eee; }
 #show-agent:checked ~ .carousel-controls label[for="show-agent"],
+#show-review:checked ~ .carousel-controls label[for="show-review"],
 #show-board:checked ~ .carousel-controls label[for="show-board"],
+#show-connected-threads:checked ~ .carousel-controls label[for="show-connected-threads"],
+#show-mockups:checked ~ .carousel-controls label[for="show-mockups"],
 #show-side-thread:checked ~ .carousel-controls label[for="show-side-thread"],
 #show-palette:checked ~ .carousel-controls label[for="show-palette"],
 #show-auto-resume:checked ~ .carousel-controls label[for="show-auto-resume"] { border-color: #414143; background: #1c1c1e; color: #eee; }
 #show-agent:focus-visible ~ .carousel-controls label[for="show-agent"],
+#show-review:focus-visible ~ .carousel-controls label[for="show-review"],
 #show-board:focus-visible ~ .carousel-controls label[for="show-board"],
+#show-connected-threads:focus-visible ~ .carousel-controls label[for="show-connected-threads"],
+#show-mockups:focus-visible ~ .carousel-controls label[for="show-mockups"],
 #show-side-thread:focus-visible ~ .carousel-controls label[for="show-side-thread"],
 #show-palette:focus-visible ~ .carousel-controls label[for="show-palette"],
 #show-auto-resume:focus-visible ~ .carousel-controls label[for="show-auto-resume"] { outline: 2px solid #eee; outline-offset: 3px; }
@@ -139,7 +160,7 @@
 .manifesto { border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 40px; padding: 72px 0 80px; }
 .section-kicker { color: #89898b; }
 .section-kicker span { margin-left: 20px; }
-.manifesto h2, .bottom-cta h2 { font-size: clamp(32px, 4vw, 54px); font-weight: 500; letter-spacing: -.05em; line-height: 1.15; margin: 0; }
+.manifesto h2, .bottom-cta h2 { font-size: clamp(32px, 4vw, 54px); font-weight: 500; letter-spacing: -.035em; line-height: 1.15; margin: 0; }
 .manifesto p, .bottom-cta p { max-width: 540px; color: #9d9da0; line-height: 1.75; margin: 24px 0 0; font-size: 15px; }
 .features { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .feature { padding: 30px 32px 36px 0; min-height: 255px; display: flex; flex-direction: column; }
@@ -150,6 +171,16 @@
 .feature a { margin-top: auto; padding-top: 25px; font-size: 12px; color: #dededc; }
 .feature a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .feature a span { margin-left: 8px; }
+.details { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; padding: 96px 0; }
+.details h2 { margin: 22px 0 0; font-size: clamp(26px, 2.6vw, 36px); font-weight: 500; letter-spacing: -.03em; line-height: 1.2; }
+.details h2 span { color: #858589; }
+.details-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 44px 40px; }
+.detail h3 { margin: 0 0 10px; font-size: 17px; font-weight: 500; letter-spacing: -.02em; }
+.detail h3 a:hover, .included a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.detail p { margin: 0; max-width: 360px; color: #969699; font-size: 13px; line-height: 1.7; }
+.included { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 40px 0; }
+.included h2 { margin: 0; font-weight: 400; line-height: 1.9; }
+.included ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 40px; margin: 0; padding: 0; list-style: none; color: #c4c4c6; font-size: 13px; }
 .bottom-cta { display: flex; justify-content: space-between; align-items: end; gap: 30px; padding: 110px 0; }
 .bottom-cta h2 { margin-top: 22px; }
 .bottom-cta p { margin-top: 14px; }
@@ -157,16 +188,32 @@
 .site-footer > div { display: flex; gap: 24px; }
 .footer-separator { padding: 0 8px; color: #555; }
 
-/* The screenshots, not the live demo (workspace-preview.jsx has the same width). */
+/* Without JavaScript: the screenshots, not the live demo. */
+.preview-section:not(:has(.live-demo)) .demo-note { display: none; }
+.preview-section:not(:has(.live-demo)) .shots-note { display: inline; }
+
+/* The live demo on a phone, where it shows one pane at a time: a tall window,
+   not a laptop (workspace-preview.jsx has the same width). It's for watching
+   here, so a swipe over it scrolls the page. */
 @media (max-width: 899.98px) {
-  .demo-note { display: none; }
-  .shots-note { display: inline; }
+  .laptop:has(.live-demo) .laptop-screen { width: 100%; border-radius: 12px; animation: none; }
+  .laptop:has(.live-demo) .laptop-base { display: none; }
+  .laptop-display:has(.live-demo) { aspect-ratio: auto; height: min(620px, 75svh); border-radius: 7px; background: #0f0f10; }
+  .laptop-display:has(.live-demo) img { object-fit: contain; }
+  .live-demo { width: 100%; height: 100%; pointer-events: none; }
+  .preview-footnote { flex-direction: column; gap: 10px; }
+}
+/* Three quarters of its size on a phone, to fit more in. Not on a tablet: the
+   demo would be over 900px wide inside, and show the desktop's three panes. */
+@media (max-width: 640px) {
+  .live-demo { width: calc(100% / .75); height: calc(100% / .75); transform: scale(.75); }
 }
 
 @media (max-width: 800px) {
   .landing-inner { padding: 0 5%; }
   .hero { padding: 85px 0 65px; }
-  .manifesto { grid-template-columns: 1fr; gap: 30px; }
+  .manifesto, .details, .included { grid-template-columns: 1fr; gap: 30px; }
+  .details { padding: 72px 0; }
   .preview-section { padding-bottom: 85px; }
 }
 
@@ -183,6 +230,8 @@
   .feature, .feature + .feature { min-height: 0; border-left: 0; padding: 28px 0; }
   .feature + .feature { border-top: 1px solid var(--line); }
   .feature h3 { margin-top: 22px; }
+  .details-grid { grid-template-columns: 1fr; gap: 30px; }
+  .included ul { grid-template-columns: repeat(2, 1fr); gap: 14px 20px; }
   .bottom-cta { padding: 75px 0; align-items: start; flex-direction: column; }
   .site-footer { flex-direction: column; }
 }

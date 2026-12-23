@@ -2,7 +2,7 @@ import { Token } from "@astryxdesign/core/Token";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Bot, MessageSquare, MessageSquareOff } from "lucide-react";
-import { useContext } from "react";
+import { useContext, useRef } from "react";
 import {
   type ThreadSource,
   ThreadSurfaceContext,
@@ -36,6 +36,9 @@ export default function ThreadMentionChip({
   onOpen?: () => void;
   isInline?: boolean;
 }) {
+  // Beside the chip, not around it: a chip sits in a paragraph, where the
+  // tooltip's own wrapper (a div) can't be.
+  const chipRef = useRef<HTMLElement>(null);
   const text = threadSourceText(source);
   const isGone = source.status === "deleted";
   // Until the thread list has loaded (just at startup), a plain chip.
@@ -47,8 +50,9 @@ export default function ThreadMentionChip({
       ? `Sub-agent of ${source.subAgentOf}: ${text}`
       : text;
   return (
-    <Tooltip content={tooltip} delay={400}>
+    <>
       <Token
+        ref={chipRef}
         size="sm"
         label={text}
         icon={
@@ -65,7 +69,8 @@ export default function ThreadMentionChip({
         onClick={canOpen ? onOpen : undefined}
         xstyle={[styles.chip, isInline && styles.inline]}
       />
-    </Tooltip>
+      <Tooltip anchorRef={chipRef} content={tooltip} delay={400} />
+    </>
   );
 }
 

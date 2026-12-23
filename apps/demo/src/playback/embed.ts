@@ -4,6 +4,7 @@
 import type { Director } from "./director";
 
 export const SCENE_MESSAGE = "ai-leash-demo:scene";
+export const PLAY_MESSAGE = "ai-leash-demo:play";
 export const STATE_MESSAGE = "ai-leash-demo:state";
 
 export interface DemoStateMessage {
@@ -13,7 +14,7 @@ export interface DemoStateMessage {
   scenes: { id: string; title: string }[];
   isPlaying: boolean;
   // The visitor asked for less motion: scenes don't play or change on their
-  // own.
+  // own until `PLAY_MESSAGE`.
   isStill: boolean;
 }
 
@@ -64,8 +65,9 @@ export function connectEmbed(director: Director, self: Window): () => void {
     const data: unknown = event.data;
     if (typeof data !== "object" || data === null) return;
     const { type, id } = data as { type?: unknown; id?: unknown };
-    if (type !== SCENE_MESSAGE) return;
-    if (typeof id === "string") director.showScene(id);
+    if (type === PLAY_MESSAGE) director.setPlaying(true);
+    else if (type !== SCENE_MESSAGE) return;
+    else if (typeof id === "string") director.showScene(id);
     // Always answered, so a parent that started listening late can ask.
     send(true);
   };

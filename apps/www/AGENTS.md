@@ -24,14 +24,16 @@ pnpm run sync  # what both run first: the docs content, and the web demo
   `@ai-leash/demo` (a devDependency) and `scripts/sync-demo.mjs` copies its
   `dist/`. Change `apps/demo`, not the copy. It's served at `/demo/`, with
   the trailing slash, since its URLs are relative.
-- The landing page's laptop (`src/app/workspace-preview.jsx`) shows that demo
-  in an iframe, laid out at 1440x810 and scaled to fit. The page's radios pick
-  the scene and follow the demo's tour, over the messages in
+- The landing page's laptop (`src/app/workspace-preview.jsx`) shows that
+  demo in an iframe, laid out at 1440x810 and scaled to fit. Below 900px
+  wide it's a tall window instead, where the demo shows one pane at a time
+  at its real size (three quarters of it under 640px); it takes no touches
+  there, so a swipe scrolls the page. The page's radios pick the scene and follow the demo's tour, over the messages in
   `apps/demo/AGENTS.md`; a new scene there needs a view here (and a rule in
   `site.css`). The `public/*.webp` screenshots are hand-made and stay: they
-  show until the demo is running, below 900px wide, and without JavaScript,
-  where `site.css` alone switches them. With reduced motion the demo itself
-  shows each scene still.
+  show until the demo is running, and without JavaScript, where `site.css`
+  alone switches them. With reduced motion the demo itself shows each
+  scene still, and a Play demo button over it starts it.
 - The docs site is a static export served from the root of
   `https://ai-leash.pgd.sh` (GitHub Pages custom domain, DNS on
   Cloudflare), so there is no `basePath` — local assets are plain
