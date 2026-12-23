@@ -2,12 +2,11 @@
 
 import type { DemoCard } from "@ai-leash/core/demo";
 import type { ThreadSummary } from "@ai-leash/core/types";
+import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import {
   BoardRow,
   type BoardRowProps,
-  type NavLayout,
   NavPanel,
-  type NavTaskThreads,
   ProjectHoverCard,
   ProjectRow,
   type ProjectRowProps,

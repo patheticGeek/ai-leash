@@ -2,9 +2,12 @@
 // adds live data to its rows by wrapping `ThreadRow`, `ProjectRow` and
 // `BoardRow`.
 
+export type {
+  ThreadActivity,
+  ThreadAttentionKind,
+} from "@ai-leash/core/workspace";
 export type { BoardRowProps } from "./BoardRow";
 export { BoardRow } from "./BoardRow";
-export type { NavLayout, NavTaskThreads } from "./NavFilterMenu";
 export type {
   NavPanelProps,
   NavProject,
@@ -19,4 +22,3 @@ export type { ThreadHoverCardProps } from "./ThreadHoverCard";
 export { ThreadHoverCard } from "./ThreadHoverCard";
 export type { ThreadRowProps } from "./ThreadRow";
 export { ThreadRow } from "./ThreadRow";
-export type { ThreadActivity, ThreadAttentionKind } from "./threadActivity";

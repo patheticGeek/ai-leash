@@ -7,7 +7,7 @@ import { qk } from "./keys";
 
 // When each project was last opened, by root (`projects.last_opened_at`,
 // stamped by `set_project_root`) — what picks the nav panel's directly shown
-// projects (`lib/navPanelProjects.ts`). Refetched after every open
+// projects (`splitNavPanelProjects`). Refetched after every open
 // (`invalidateProjects`, called by `threadSlice.ts` right after
 // `api.setProjectRoot`).
 export function useProjectLastOpened(): Map<string, number> {

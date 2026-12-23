@@ -15,7 +15,7 @@
 // project's icon, the hover card) to them.
 
 import type { ThreadSummary } from "@ai-leash/core/types";
-import { Button } from "@astryxdesign/core/Button";
+import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
@@ -37,11 +37,8 @@ import type { RowAction } from "../primitives/rowActions";
 import { rowPropsFor, useRowList } from "../primitives/useRowList";
 import { NavPanelCollapseContext } from "../shell/panes";
 import { BoardRow, type BoardRowProps } from "./BoardRow";
-import {
-  NavFilterMenu,
-  type NavLayout,
-  type NavTaskThreads,
-} from "./NavFilterMenu";
+import { MoreRow } from "./MoreRow";
+import { NavFilterMenu } from "./NavFilterMenu";
 import { NavList } from "./NavList";
 import { NavMenuLine } from "./NavMenuLine";
 import { NavPanelFrame } from "./NavPanelFrame";
@@ -201,33 +198,6 @@ function railProps(id: string, label: string) {
     id,
     { label, posInSet: 0, setSize: 0 },
     { role: "toolbar", selection: "none", isSelected: false },
-  );
-}
-
-// The row that folds and unfolds the rest of a list, as a row of that list.
-function MoreRow({
-  id,
-  label,
-  onClick,
-  ...position
-}: { id: string; label: string; onClick: () => void } & NavRowPosition) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      {...rowPropsFor(
-        id,
-        { label, ...position },
-        {
-          role: position.level === undefined ? "listbox" : "tree",
-          selection: "none",
-          isSelected: false,
-        },
-      )}
-      label={label}
-      onClick={onClick}
-      xstyle={toneStyles.showMore}
-    />
   );
 }
 

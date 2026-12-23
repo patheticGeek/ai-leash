@@ -3,6 +3,7 @@ import type {
   PermissionRequestPayload,
   UpdateInfo,
 } from "@ai-leash/core/types";
+import { navLists, splitNavPanelProjects } from "@ai-leash/core/workspace";
 import { NavPanel as NavPanelView, type NavProject } from "@ai-leash/ui/nav";
 import type { RowAction } from "@ai-leash/ui/primitives";
 import { listen } from "@tauri-apps/api/event";
@@ -17,7 +18,6 @@ import { useFinishTask } from "../features/board/useFinishTask";
 import { useExportDemoScenario } from "../features/debug/useExportDemoScenario";
 import { useMentionThread } from "../features/thread/hooks/useMentionThread";
 import { BUILD_LABEL } from "../lib/buildChannel";
-import { splitNavPanelProjects } from "../lib/navPanelProjects";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "../lib/shortcuts";
 import { api } from "../lib/tauriApi";
 import { type RecentProject, type ThreadSummary, useAppStore } from "../store";
@@ -136,79 +136,16 @@ export default function NavPanel() {
     looseThreads,
     boardThreads,
     latestByProject,
-  } = useMemo(() => {
-    const isTaskThread = (c: ThreadSummary) => c.taskId !== null;
-    const byRecency = (a: ThreadSummary, b: ThreadSummary) =>
-      b.updatedAt - a.updatedAt;
-    // Board threads show as their project's row, never as a thread row.
-    const threads = allThreads.filter(
-      (c) =>
-        c.role !== "project" && !(taskThreads === "hide" && isTaskThread(c)),
-    );
-    const openThreads = threads.filter((c) => !c.done).sort(byRecency);
-    const doneThreads = threads.filter((c) => c.done).sort(byRecency);
-    // Known projects in their usual order, then any project a thread
-    // still points at that was forgotten from the list.
-    const known = new Set(recentProjects.map((p) => p.path));
-    const projects: RecentProject[] = [
-      ...recentProjects,
-      ...[
-        ...new Set(
-          allThreads.flatMap((c) => (c.projectRoot ? [c.projectRoot] : [])),
-        ),
-      ]
-        .filter((root) => !known.has(root))
-        .map((root) => ({ path: root, name: basename(root) })),
-    ];
-    // "Grouped at the top" puts task threads first in each project, or first
-    // in the one list when the nav panel is flat.
-    const taskThreadsFirst = (list: ThreadSummary[]) =>
-      taskThreads === "top"
-        ? [
-            ...list.filter(isTaskThread),
-            ...list.filter((c) => !isTaskThread(c)),
-          ]
-        : list;
-    const openByProject = new Map<string, ThreadSummary[]>();
-    for (const c of openThreads) {
-      if (c.projectRoot === null) continue;
-      const list = openByProject.get(c.projectRoot);
-      if (list) list.push(c);
-      else openByProject.set(c.projectRoot, [c]);
-    }
-    for (const [root, list] of openByProject) {
-      openByProject.set(root, taskThreadsFirst(list));
-    }
-    const boardThreads = new Map<string, ThreadSummary>();
-    const latestByProject = new Map<string, number>();
-    for (const c of allThreads) {
-      if (c.projectRoot === null) continue;
-      if (c.role === "project" && !boardThreads.has(c.projectRoot)) {
-        boardThreads.set(c.projectRoot, c);
-      }
-      latestByProject.set(
-        c.projectRoot,
-        Math.max(latestByProject.get(c.projectRoot) ?? 0, c.updatedAt),
-      );
-    }
-    return {
-      doneThreads,
-      projects,
-      openByProject,
-      flatThreads: taskThreadsFirst(openThreads),
-      // Threads with no project: their own Threads section above the projects
-      // in the grouped layout; in the flat one they're in the one list.
-      looseThreads: openThreads.filter((c) => c.projectRoot === null),
-      boardThreads,
-      latestByProject,
-    };
-  }, [allThreads, taskThreads, recentProjects]);
+  } = useMemo(
+    () => navLists(allThreads, recentProjects, taskThreads, basename),
+    [allThreads, taskThreads, recentProjects],
+  );
   // A project's last use: when it was last opened, or for one the database
   // has no row for, its latest thread.
   const recency = (root: string) =>
     lastOpened.get(root) ?? latestByProject.get(root) ?? 0;
   // All but the five most recently opened projects sit behind "More
-  // projects" (`lib/navPanelProjects.ts`).
+  // projects".
   const split = splitNavPanelProjects(projects, recency, projectRoot);
   const navProject = (p: RecentProject): NavProject => ({
     path: p.path,

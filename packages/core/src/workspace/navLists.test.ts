@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_VISIBLE_PROJECTS,
+  type NavListThread,
+  navLists,
   splitNavPanelProjects,
-} from "./navPanelProjects";
+} from "./navLists.ts";
 
 const project = (path: string) => ({ path, name: path });
 const paths = (list: { path: string }[]) => list.map((p) => p.path);
@@ -108,5 +110,73 @@ describe("splitNavPanelProjects", () => {
     expect(new Set(all).size).toBe(all.length);
     expect(new Set(all)).toEqual(new Set(["a", "b", "c", "d", "e", "f", "g"]));
     expect(split.visible.length).toBe(5);
+  });
+});
+
+describe("navLists", () => {
+  const thread = (
+    id: string,
+    projectRoot: string | null,
+    updatedAt: number,
+    more: Partial<NavListThread> = {},
+  ) => ({
+    id,
+    projectRoot,
+    updatedAt,
+    role: null,
+    taskId: null,
+    done: false,
+    ...more,
+  });
+  const threads = [
+    thread("old", "shop", 1),
+    thread("task", "shop", 2, { taskId: "t1" }),
+    thread("new", "shop", 5),
+    thread("board", "shop", 9, { role: "project" }),
+    thread("loose", null, 4),
+    thread("forgotten", "/home/sam/blog", 3),
+    thread("done", "shop", 8, { done: true }),
+  ];
+  const lists = (taskThreads: "all" | "top" | "hide") =>
+    navLists(
+      threads,
+      [project("empty"), project("shop")],
+      taskThreads,
+      () => "blog",
+    );
+  const ids = (list: { id: string }[] | undefined) => list?.map((t) => t.id);
+
+  it("lists open threads by last change, the board's as its project's", () => {
+    const all = lists("all");
+    expect(ids(all.flatThreads)).toEqual([
+      "new",
+      "loose",
+      "forgotten",
+      "task",
+      "old",
+    ]);
+    expect(ids(all.openByProject.get("shop"))).toEqual(["new", "task", "old"]);
+    expect(ids(all.looseThreads)).toEqual(["loose"]);
+    expect(ids(all.doneThreads)).toEqual(["done"]);
+    expect(all.boardThreads.get("shop")?.id).toBe("board");
+    expect(all.latestByProject.get("shop")).toBe(9);
+  });
+
+  it("keeps the projects' order, those only a thread knows last", () => {
+    expect(lists("all").projects).toEqual([
+      project("empty"),
+      project("shop"),
+      { path: "/home/sam/blog", name: "blog" },
+    ]);
+  });
+
+  it("puts task threads first, or leaves them out", () => {
+    const top = lists("top");
+    expect(ids(top.openByProject.get("shop"))).toEqual(["task", "new", "old"]);
+    expect(ids(top.flatThreads)?.[0]).toBe("task");
+    expect(ids(lists("hide").openByProject.get("shop"))).toEqual([
+      "new",
+      "old",
+    ]);
   });
 });

@@ -2,6 +2,7 @@
 
 import { ownerSpendLines } from "@ai-leash/core/transcript";
 import type { OwnerUsage } from "@ai-leash/core/types";
+import type { ThreadActivity } from "@ai-leash/core/workspace";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   MetadataList,
@@ -11,7 +12,6 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { QuestionMark, ShieldAlert } from "lucide-react";
-import type { ThreadActivity } from "./threadActivity";
 
 // What a thread is doing that the row's status can't say: what still runs
 // under it, or what it's waiting for from you. Nothing when neither.

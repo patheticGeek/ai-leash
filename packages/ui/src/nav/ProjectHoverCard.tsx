@@ -10,6 +10,7 @@ import type {
   OwnerUsage,
   ThreadSummary,
 } from "@ai-leash/core/types";
+import type { ThreadActivity } from "@ai-leash/core/workspace";
 import {
   MetadataList,
   MetadataListItem,
@@ -18,7 +19,6 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { HoverCardActivity, HoverCardCost } from "./hoverCardParts";
 import { hoverCardStyles } from "./hoverCardStyles";
-import type { ThreadActivity } from "./threadActivity";
 
 export interface ProjectHoverCardProps {
   name: string;
