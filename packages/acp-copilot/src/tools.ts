@@ -23,9 +23,11 @@ export interface ToolDescription {
 
 /**
  * Copilot's turn-end marker (autopilot's `task_complete`). It isn't a step of
- * the work, so it never becomes a tool call; its summary still arrives as a
- * tagged `assistant.message`. (`copilot --acp` sends it as a bare "Task
- * completion" call, which `acp/mapping.rs` has to drop.)
+ * the work, so it never becomes a tool call. Its summary may also arrive as
+ * an `assistant.message`; when none said it (newer Copilot sends that
+ * message empty), the engine sends the summary as the reply. (`copilot
+ * --acp` sends it as a bare "Task completion" call, which
+ * `acp/mapping.rs` has to drop.)
  */
 export const TURN_END_TOOLS = new Set(["task_complete"]);
 

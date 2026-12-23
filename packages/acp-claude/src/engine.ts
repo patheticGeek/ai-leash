@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type ConfigSelect,
@@ -66,6 +67,7 @@ import {
 import { type CanUseToolOptions, toAsk } from "./permissions.js";
 import { parseQuestions, questionForm, questionResult } from "./questions.js";
 import { ClaudeQuota, type UsageReader } from "./quota.js";
+import { writeSeed } from "./seed.js";
 import { type ClaudeSettings, DEFAULT_SETTINGS } from "./settings.js";
 import {
   isShellTool,
@@ -276,6 +278,22 @@ export class ClaudeEngine implements Engine {
     return choice;
   }
 
+  /**
+   * Who serves Claude Code's models, from its documented provider switches
+   * (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`); Anthropic's API
+   * otherwise.
+   */
+  apiProvider(): string {
+    const on = (k: string) => {
+      const v = this.env[k];
+      return v !== undefined && v !== "" && v !== "0" && v !== "false";
+    };
+    if (on("CLAUDE_CODE_USE_BEDROCK")) return "Amazon Bedrock";
+    if (on("CLAUDE_CODE_USE_VERTEX")) return "Google Vertex AI";
+    if (on("CLAUDE_CODE_USE_FOUNDRY")) return "Microsoft Foundry";
+    return "Anthropic";
+  }
+
   /** Options every query gets, sessions and discovery alike. */
   baseOptions(cwd: string): Options {
     const executable = this.executable();
@@ -337,7 +355,23 @@ export class ClaudeEngine implements Engine {
     const session = await this.prepare(setup, host);
     const sessionId = randomUUID();
     this.dirs.set(sessionId, setup.cwd);
-    await session.start(sessionId, false);
+    // The earlier conversation, if any, is a session of its own to resume:
+    // it's in place before Claude Code starts, so before the first prompt.
+    const seed = setup.seedHistory?.length
+      ? await writeSeed(
+          this.options.sdk,
+          setup.seedHistory,
+          { sessionId, cwd: setup.cwd, version: this.info.version },
+          this.env,
+        )
+      : undefined;
+    try {
+      await session.start(sessionId, seed !== undefined);
+    } catch (err) {
+      // No session came of it: don't leave one in Claude Code's list.
+      if (seed) await rm(seed, { force: true });
+      throw err;
+    }
     return session;
   }
 
@@ -608,6 +642,8 @@ export class ClaudeEngineSession implements EngineSession {
    * that comes after it (until the turn's `result`).
    */
   private compactSummary?: string;
+  /** The effort the latest turn ran at, from the `Stop` hook. */
+  private turnEffort?: string;
   private compacted?: string;
   private lastLimit?: SDKRateLimitInfo;
   /** Cumulative per-query figures, for per-turn deltas. */
@@ -693,7 +729,12 @@ export class ClaudeEngineSession implements EngineSession {
       canUseTool: this.onPermission,
       // The summary a compaction kept: the SDK gives it to this hook only,
       // never in a message (`onPostCompact`).
-      hooks: { PostCompact: [{ hooks: [this.onPostCompact] }] },
+      // `Stop`: the effort the turn ran at, after Claude Code's own choice
+      // (a default pick) or a downgrade for the model (`onStop`).
+      hooks: {
+        PostCompact: [{ hooks: [this.onPostCompact] }],
+        Stop: [{ hooks: [this.onStop] }],
+      },
       // Claude Code's own prompt plus ours, rendered fresh on every start
       // (`snapshot: false`), so a changed append takes effect on the next
       // connect without losing the history (PLAN.md Q11, probed).
@@ -981,6 +1022,13 @@ export class ClaudeEngineSession implements EngineSession {
    * with the compaction's boundary when it comes first, or patches the
    * compaction the boundary already ended.
    */
+  private readonly onStop: HookCallback = async (input) => {
+    if (input.hook_event_name !== "Stop" || input.agent_id) return {};
+    const level = (input as { effort?: { level?: unknown } }).effort?.level;
+    if (typeof level === "string") this.turnEffort = level;
+    return {};
+  };
+
   private readonly onPostCompact: HookCallback = async (input) => {
     if (input.hook_event_name !== "PostCompact" || input.agent_id) return {};
     const summary = input.compact_summary.trim();
@@ -1643,6 +1691,27 @@ export class ClaudeEngineSession implements EngineSession {
     }
   }
 
+  /**
+   * For the main agent's model: its name in the catalog, who serves it and
+   * the effort the turn ran at. A sub-agent's model gets none of it.
+   */
+  private answeredBy(model: string): {
+    modelName?: string;
+    provider?: string;
+    effort?: string;
+  } {
+    if (this.effective !== undefined && model !== this.effective) return {};
+    // Not "Default": that names the pick, not the model it stood for.
+    const row = this.catalog.find(
+      (c) => c.id !== DEFAULT_MODEL && (c.resolved === model || c.id === model),
+    );
+    return {
+      ...(row ? { modelName: row.name } : {}),
+      provider: this.engine.apiProvider(),
+      ...(this.turnEffort ? { effort: this.turnEffort } : {}),
+    };
+  }
+
   private onRateLimit(info: SDKRateLimitInfo): void {
     this.lastLimit = info;
     if (info.status === "rejected" && this.turn) this.turn.limited = info;
@@ -1716,6 +1785,7 @@ export class ClaudeEngineSession implements EngineSession {
           },
           scope: "turn",
           source: "claude:result.modelUsage",
+          ...this.answeredBy(model),
         },
       });
     }

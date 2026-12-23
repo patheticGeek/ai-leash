@@ -36,6 +36,7 @@ pub async fn send_prompt(
         agent_mode.as_deref(),
     )?;
     registry::remember_model(&app, &backend_id, &model);
+    crate::thread::agent_switch::note(&app, &thread_id, &backend_id, &model);
     backend.send(&app, &thread_id, message, attachments).await
 }
 

@@ -78,6 +78,25 @@ pub(super) struct ConfigOption {
     pub current_value: String,
     /// `(value, name, description)`, grouped options flattened in order.
     pub choices: Vec<(String, String, Option<String>)>,
+    /// Our extension (model options only): the concrete model a choice
+    /// stands for, by value (`_meta["sh.pgd.ai-leash"].resolvedModel`, an
+    /// alias such as Claude's `opus` resolved).
+    pub resolved: Vec<(String, String)>,
+    /// Our extension: the model that actually answered last
+    /// (`_meta["sh.pgd.ai-leash"].effectiveModel`), when the agent says.
+    pub effective: Option<String>,
+    /// Our extension: the choices that let the agent pick the model
+    /// (`_meta["sh.pgd.ai-leash"].picksModel`, Claude's Default, Copilot's
+    /// Auto): the transcript names the model that replied to each turn.
+    pub picks_model: Vec<String>,
+}
+
+/// `field` of our namespace in a `_meta`, as a string.
+fn our_string(meta: Option<&v2::Meta>, field: &str) -> Option<String> {
+    meta.and_then(|m| m.get(super::extension::NAMESPACE))
+        .and_then(|ours| ours.get(field))
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
 }
 
 /// The ACP categories the thread toolbar looks options up by.
@@ -121,6 +140,9 @@ impl ConfigOption {
                         .into_iter()
                         .map(|c| (c.value.to_string(), c.name.clone(), c.description.clone()))
                         .collect(),
+                    resolved: Vec::new(),
+                    effective: None,
+                    picks_model: Vec::new(),
                 })
             })
             .collect()
@@ -153,10 +175,30 @@ impl ConfigOption {
                         _ => ConfigCategory::Other,
                     },
                     current_value: select.current_value.to_string(),
+                    resolved: flat
+                        .iter()
+                        .filter_map(|c| {
+                            our_string(c.meta.as_ref(), "resolvedModel")
+                                .map(|r| (c.value.to_string(), r))
+                        })
+                        .collect(),
+                    picks_model: flat
+                        .iter()
+                        .filter(|c| {
+                            c.meta
+                                .as_ref()
+                                .and_then(|m| m.get(super::extension::NAMESPACE))
+                                .and_then(|ours| ours.get("picksModel"))
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false)
+                        })
+                        .map(|c| c.value.to_string())
+                        .collect(),
                     choices: flat
                         .into_iter()
                         .map(|c| (c.value.to_string(), c.name.clone(), c.description.clone()))
                         .collect(),
+                    effective: our_string(o.meta.as_ref(), "effectiveModel"),
                 })
             })
             .collect()
@@ -176,15 +218,26 @@ pub(super) fn model_options_payload(option: &ConfigOption) -> serde_json::Value 
         .choices
         .iter()
         .map(|(value, name, description)| {
-            json!({ "value": value, "name": name, "description": description })
+            let mut choice = json!({ "value": value, "name": name, "description": description });
+            if let Some((_, resolved)) = option.resolved.iter().find(|(v, _)| v == value) {
+                choice["resolvedModel"] = json!(resolved);
+            }
+            if option.picks_model.contains(value) {
+                choice["picksModel"] = json!(true);
+            }
+            choice
         })
         .collect();
-    json!({
+    let mut payload = json!({
         "id": option.id,
         "name": option.name,
         "currentValue": option.current_value,
         "options": flat,
-    })
+    });
+    if let Some(effective) = &option.effective {
+        payload["effectiveModel"] = json!(effective);
+    }
+    payload
 }
 
 /// The session config options the thread toolbar exposes, each found by its ACP

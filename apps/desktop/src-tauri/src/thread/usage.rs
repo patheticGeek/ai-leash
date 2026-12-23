@@ -97,6 +97,50 @@ pub struct TurnReport {
     #[cfg_attr(test, ts(optional))]
     pub permission_denials: Option<u64>,
     pub compactions: u64,
+    /// The model that replied, with what the turn picked
+    /// (`db::thread_turns`): the transcript names it when it isn't the
+    /// thread's current selection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub model: Option<TurnModel>,
+}
+
+/// The model that replied to a turn, as its agent reported it, and what
+/// the turn had picked.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TurnModel {
+    /// Its id ("claude-sonnet-5.5").
+    pub id: String,
+    /// Its name, when the agent gives or lists one ("Claude Sonnet 5.5").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub name: Option<String>,
+    /// Who served it ("GitHub Copilot", "Anthropic", …).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub provider: Option<String>,
+    /// The effort it ran at, after any choice of the agent's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub effort: Option<String>,
+    /// The agent's own Auto picked it.
+    pub auto: bool,
+    /// The agent the turn ran on, by its name then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent: Option<String>,
+    /// The model the turn picked, by name when known ("Auto", "Opus").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub picked: Option<String>,
+    /// The pick's ids: its value and the concrete model it stands for.
+    pub picked_ids: Vec<String>,
+    /// The effort the turn picked, if any (none: the agent's default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub picked_effort: Option<String>,
 }
 
 /// Turns added up (`get_owner_usage`), each dimension and unit on its own.

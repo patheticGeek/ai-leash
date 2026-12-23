@@ -65,6 +65,9 @@ pub struct AcpSession {
     /// It advertised `promptCapabilities.image` — attached images can go as
     /// `image` blocks (`acp::attachments`); published as `images`.
     pub images: bool,
+    /// Its session was new and got the thread's earlier history over our
+    /// `seedHistory` (an agent switch, `thread::agent_switch`).
+    pub seeded: bool,
 }
 
 /// One enabled ACP backend from the registry (id/label/launch command) plus

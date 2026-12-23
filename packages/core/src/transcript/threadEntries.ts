@@ -1,5 +1,6 @@
 import { splitMentions } from "../text/mentions.ts";
 import type {
+  AgentSwitchEvent,
   CompactionEvent,
   Plan,
   PlanEvent,
@@ -123,6 +124,16 @@ export interface CompactionEntry {
   time: number;
 }
 
+// The thread moved to another agent between turns
+// (`thread://{id}/agent_switch`, `thread::agent_switch`): a divider across
+// the transcript saying who and which model before and after, and how the
+// new agent got the earlier thread once that's known.
+export interface AgentSwitchEntry {
+  kind: "agent_switch";
+  change: AgentSwitchEvent;
+  time: number;
+}
+
 export type Entry =
   | TextEntry
   | ThinkingEntry
@@ -131,7 +142,8 @@ export type Entry =
   | StatusEntry
   | PlanEntry
   | TurnStartEntry
-  | CompactionEntry;
+  | CompactionEntry
+  | AgentSwitchEntry;
 
 export function finishThinking(prev: Entry[]): Entry[] {
   const last = prev[prev.length - 1];
@@ -194,6 +206,67 @@ export function appendCompaction(
       time,
     },
   ];
+}
+
+// An agent switch's divider text: "Claude Code · Opus → GitHub Copilot ·
+// Auto", then, while the previous agent writes the new one a handoff note,
+// "Generating handoff…", or that the new agent started without the
+// earlier thread when that failed.
+export function agentSwitchLabel(change: AgentSwitchEvent): string {
+  const side = (s: AgentSwitchEvent["from"]) =>
+    s.model ? `${s.agent} · ${s.model}` : s.agent;
+  const label = `${side(change.from)} → ${side(change.to)}`;
+  switch (change.handoff) {
+    case "generating":
+      return `${label} · Generating handoff…`;
+    case "handedOff":
+      return change.note ? `${label} · Handoff note` : label;
+    case "failed":
+      return `${label} · Started without the earlier thread`;
+    default:
+      return label;
+  }
+}
+
+// An `agent_switch` row's content (an `AgentSwitchEvent` as JSON), or
+// null when it isn't one.
+function agentSwitchFromRow(content: string): AgentSwitchEvent | null {
+  try {
+    const change = JSON.parse(content) as AgentSwitchEvent;
+    return typeof change?.from?.agent === "string" &&
+      typeof change?.to?.agent === "string"
+      ? change
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// An agent switch (`thread://{id}/agent_switch`). The divider goes before
+// the message the user just sent (shown before the backend saved the
+// divider), and an update for the switch already shown (how the earlier
+// thread was handed over) replaces that one: the latest divider, when at
+// most one turn has opened since.
+export function appendAgentSwitch(
+  prev: Entry[],
+  change: AgentSwitchEvent,
+  time: number,
+): Entry[] {
+  const opensTurn = (e: Entry) =>
+    (e.kind === "text" && e.role === "user") || e.kind === "turn_start";
+  let at = prev.length - 1;
+  while (at >= 0 && prev[at]?.kind !== "agent_switch") at--;
+  if (at >= 0 && prev.slice(at + 1).filter(opensTurn).length <= 1) {
+    const next = [...prev];
+    next[at] = { ...(prev[at] as AgentSwitchEntry), change };
+    return next;
+  }
+  const entry: AgentSwitchEntry = { kind: "agent_switch", change, time };
+  const last = prev[prev.length - 1];
+  if (last && opensTurn(last)) {
+    return [...prev.slice(0, -1), entry, last];
+  }
+  return [...breakMessage(prev), entry];
 }
 
 // The turn that just ended reported its figures: they go on the entry that
@@ -467,6 +540,15 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         ...(message.content.trim() ? { summary: message.content } : {}),
         time: message.createdAt * 1000,
       });
+    } else if (message.role === "agent_switch") {
+      const change = agentSwitchFromRow(message.content);
+      if (change) {
+        entries.push({
+          kind: "agent_switch",
+          change,
+          time: message.createdAt * 1000,
+        });
+      }
     } else if (message.role === "plan") {
       const plan = planFromRow(message.content);
       if (plan) entries.push(plan);

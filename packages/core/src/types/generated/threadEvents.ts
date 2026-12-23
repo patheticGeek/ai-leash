@@ -58,6 +58,43 @@ export type PlanEvent = { planId: string, plan: Plan | null, };
 export type CompactionEvent = { compactionId: string | null, summary: string | null, };
 
 /**
+ * `thread://{id}/agent_switch`: the thread's next turn runs on another
+ * agent than its last one (`thread::agent_switch`). Also what an
+ * `agent_switch` transcript row holds (as JSON), so a reload shows the
+ * same divider; `handoff` changes on that row as the history is handed
+ * over, and the event is sent again with it.
+ */
+export type AgentSwitchEvent = { from: AgentSide, to: AgentSide, 
+/**
+ * How the new agent got the earlier thread, once known.
+ */
+handoff?: Handoff, 
+/**
+ * The handoff note the previous agent wrote (`handedOff`), as the new
+ * agent got it: the transcript shows it on request.
+ */
+note?: string, 
+/**
+ * Why no handoff note could be had (`failed`): the previous agent's
+ * error, shown on hover.
+ */
+error?: string, };
+
+/**
+ * One side of an agent switch: the agent's name and its model's, as they
+ * were then.
+ */
+export type AgentSide = { agent: string, model?: string, };
+
+/**
+ * How the earlier thread reached the new agent: `seeded`, imported into
+ * its new session; `generating` while the previous agent writes a handoff
+ * note for it, then `handedOff`; `failed` when neither worked, so the new
+ * agent starts without it.
+ */
+export type Handoff = "seeded" | "generating" | "handedOff" | "failed";
+
+/**
  * A plan, in one of its two kinds.
  */
 export type Plan = { "kind": "items", entries: Array<PlanItem>, } | { "kind": "text", text: string, approval: PlanApproval | null, };
@@ -108,7 +145,55 @@ export type UsageAmount = { amount: number, unit: string, };
  * agent reported. Only what was reported: `costs` lists the units that
  * came in, `permissionDenials` is absent when nothing counted them.
  */
-export type TurnReport = { tokens: TokenCounts, costs: Array<UsageAmount>, permissionDenials?: number, compactions: number, };
+export type TurnReport = { tokens: TokenCounts, costs: Array<UsageAmount>, permissionDenials?: number, compactions: number, 
+/**
+ * The model that replied, with what the turn picked
+ * (`db::thread_turns`): the transcript names it when it isn't the
+ * thread's current selection.
+ */
+model?: TurnModel, };
+
+/**
+ * The model that replied to a turn, as its agent reported it, and what
+ * the turn had picked.
+ */
+export type TurnModel = { 
+/**
+ * Its id ("claude-sonnet-5.5").
+ */
+id: string, 
+/**
+ * Its name, when the agent gives or lists one ("Claude Sonnet 5.5").
+ */
+name?: string, 
+/**
+ * Who served it ("GitHub Copilot", "Anthropic", …).
+ */
+provider?: string, 
+/**
+ * The effort it ran at, after any choice of the agent's own.
+ */
+effort?: string, 
+/**
+ * The agent's own Auto picked it.
+ */
+auto: boolean, 
+/**
+ * The agent the turn ran on, by its name then.
+ */
+agent?: string, 
+/**
+ * The model the turn picked, by name when known ("Auto", "Opus").
+ */
+picked?: string, 
+/**
+ * The pick's ids: its value and the concrete model it stands for.
+ */
+pickedIds: Array<string>, 
+/**
+ * The effort the turn picked, if any (none: the agent's default).
+ */
+pickedEffort?: string, };
 
 /**
  * Turns added up (`get_owner_usage`), each dimension and unit on its own.

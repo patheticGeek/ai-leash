@@ -233,6 +233,7 @@ const PAYLOADS: Record<DemoEvent["type"], PayloadShape> = {
   message_break: "null",
   status: "string",
   compaction: { compactionId: "string|null", summary: "string|null" },
+  agent_switch: { from: "object", to: "object" },
   turn_start: "null",
   attachment: { id: "string", kind: "string", name: "string" },
   tool_call: {

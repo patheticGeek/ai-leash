@@ -3,6 +3,7 @@ import * as acp1 from "@agentclientprotocol/sdk";
 import * as acp2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { createAgent } from "@ai-leash/acp-core";
 import type {
+  GetSessionMessagesOptions,
   HookInput,
   ModelInfo,
   Options,
@@ -289,6 +290,8 @@ export class ReplaySdk implements ClaudeSdk {
   /** Transcripts by session id, for `getSessionMessages`. */
   transcripts = new Map<string, SessionMessage[]>();
   readonly forks: { sessionId: string; options: unknown }[] = [];
+  /** Reads transcripts instead of `transcripts` (the real SDK's, for seeds). */
+  reader?: ClaudeSdk["getSessionMessages"];
 
   constructor(readonly turns: FixtureEntry[][]) {}
 
@@ -307,7 +310,11 @@ export class ReplaySdk implements ClaudeSdk {
     return this.listed.filter((s) => !options?.dir || s.cwd === options.dir);
   }
 
-  async getSessionMessages(sessionId: string) {
+  async getSessionMessages(
+    sessionId: string,
+    options?: GetSessionMessagesOptions,
+  ) {
+    if (this.reader) return this.reader(sessionId, options);
     return this.transcripts.get(sessionId) ?? [];
   }
 
@@ -360,6 +367,7 @@ export function harness(
     elicit?: (req: Record<string, unknown>) => Record<string, unknown>;
     settings?: Partial<ClaudeSettings>;
     readText?: (path: string) => string | undefined;
+    env?: Record<string, string>;
   } = {},
 ): Harness {
   const sdk = new ReplaySdk(fixture.turns);
@@ -369,7 +377,7 @@ export function harness(
     sdk,
     version: "0.0.0",
     settings: { ...DEFAULT_SETTINGS, ...opts.settings },
-    env: { PATH: "/usr/bin" },
+    env: { PATH: "/usr/bin", ...opts.env },
     which: () => "/usr/local/bin/claude",
     readText: opts.readText ?? (() => undefined),
   });
@@ -464,6 +472,7 @@ export async function openV2(
     messaging?: boolean;
     picks?: Record<string, string>;
     mcpServers?: unknown[];
+    seedHistory?: unknown[];
   } = {},
 ): Promise<string> {
   await h.agent.request("initialize", {
@@ -490,10 +499,14 @@ export async function openV2(
           },
         }
       : {}),
-    ...(setup.includes || setup.subAgents || setup.messaging
+    ...(setup.includes ||
+    setup.subAgents ||
+    setup.messaging ||
+    setup.seedHistory
       ? {
           _meta: {
             "sh.pgd.ai-leash": {
+              ...(setup.seedHistory ? { seedHistory: setup.seedHistory } : {}),
               ...(setup.includes
                 ? { systemPromptIncludes: ["projectInstructions"] }
                 : {}),

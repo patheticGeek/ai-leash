@@ -37,6 +37,23 @@ use tauri::{AppHandle, Emitter, Manager, State};
 // nothing needs to name `AcpCommand` through `generate_handler!`.
 pub(crate) use backend::AcpBackend;
 pub(crate) use process::AcpCommand;
+
+/// Whether `thread_id`'s live connection runs `launch_command` and seeded
+/// its new session with the thread's earlier history.
+pub(crate) fn seeded(app: &tauri::AppHandle, thread_id: &str, launch_command: &str) -> bool {
+    process::seeded(app, thread_id, launch_command)
+}
+
+/// `value`'s name in the model option of `thread_id`'s live connection,
+/// when that connection runs `launch_command` and lists it.
+pub(crate) fn model_name(
+    app: &tauri::AppHandle,
+    thread_id: &str,
+    launch_command: &str,
+    value: &str,
+) -> Option<String> {
+    process::model_name(app, thread_id, launch_command, value)
+}
 use process::AcpSessionOptions;
 
 use discovery::{format_acp_error, model_options_payload, ConfigKind, ConfigOption};

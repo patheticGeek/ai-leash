@@ -45,6 +45,26 @@ pub(super) fn setup_meta(includes_instructions: bool, provides: &[&str]) -> Opti
     Some(meta)
 }
 
+/// `meta` with our `seedHistory` added: the thread's earlier history for a
+/// new session (`thread::history::seed_entries`), when there is some.
+pub(super) fn with_seed(
+    meta: Option<v2::Meta>,
+    seed: Option<&[serde_json::Value]>,
+) -> Option<v2::Meta> {
+    let Some(seed) = seed else { return meta };
+    let mut meta = meta.unwrap_or_default();
+    let ours = meta
+        .entry(NAMESPACE)
+        .or_insert_with(|| serde_json::Value::Object(Default::default()));
+    if let Some(ours) = ours.as_object_mut() {
+        ours.insert(
+            "seedHistory".into(),
+            serde_json::Value::Array(seed.to_vec()),
+        );
+    }
+    Some(meta)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

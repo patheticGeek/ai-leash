@@ -86,10 +86,9 @@ export function claudeHistory(
     return dir ? { dir } : {};
   };
   return {
-    // Seeding a session (a `SessionStore` serving synthetic entries) works
-    // in the probes (`claude-history.md` §5) but relies on an alpha API and
-    // an undocumented entry shape; not offered yet.
-    seeds: false,
+    // `createSession` writes the history as a session and resumes it
+    // (`seed.ts`).
+    seeds: true,
     async boundaries(sessionId) {
       const messages = await api.getSessionMessages(sessionId, opts(sessionId));
       const out: HistoryBoundary[] = [];

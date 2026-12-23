@@ -280,6 +280,13 @@ const SAMPLES: {
     type: "compaction",
     payload: { compactionId: null, summary: null },
   },
+  agent_switch: {
+    type: "agent_switch",
+    payload: {
+      from: { agent: "Claude Code" },
+      to: { agent: "GitHub Copilot" },
+    },
+  },
   turn_start: { type: "turn_start", payload: null },
   attachment: {
     type: "attachment",

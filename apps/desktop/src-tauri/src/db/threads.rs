@@ -286,6 +286,19 @@ pub fn set_thread_backend(
     );
 }
 
+/// The agent and model a turn about to run uses, on an existing thread
+/// row: what the turn's record (`db::thread_turns`) takes. The frontend
+/// saves the thread's pick on its own (`set_thread_backend`); this keeps the
+/// two in step when a turn is sent before that save lands.
+pub fn note_turn_backend(db: &Db, thread_id: &str, backend_id: &str, model: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET backend_id = ?2, model = coalesce(nullif(?3, ''), model)
+         WHERE id = ?1",
+        params![thread_id, backend_id, model],
+    );
+}
+
 /// Persists the permission level — see `ThreadSummary::permission_mode`
 /// and `tools::permissions::set_permission_mode`, which calls this alongside
 /// flipping the in-memory enforcement flag. Upserts for the same reason as
@@ -313,6 +326,68 @@ pub fn set_thread_permission_mode(db: &Db, thread_id: &str, project_root: &str, 
 pub fn delete_thread(db: &Db, thread_id: &str) {
     let conn = db.0.lock().unwrap();
     wipe_thread_and_sub_agents(&conn, thread_id);
+}
+
+/// A hidden thread for `owner`'s previous agent to write a handoff note in
+/// (`thread::agent_switch`): owned by `owner`, `role = 'handoff'`, with a
+/// copy of `owner`'s messages up to `end` and of its agents' saved session
+/// ids, so the previous agent resumes its own session (or, the native
+/// agent, reads the same history).
+///
+/// The thread runs on the previous agent (`backend_id`, `model`), so its
+/// turn records that agent and its connection resumes rather than hands
+/// off again.
+pub fn create_handoff_thread(
+    db: &Db,
+    helper: &str,
+    owner: &str,
+    end: Option<i64>,
+    backend_id: &str,
+    model: Option<&str>,
+) {
+    let conn = db.0.lock().unwrap();
+    let ts = now();
+    let _ = conn.execute(
+        "INSERT INTO threads
+         (id, project_root, project_id, worktree_path, created_at, updated_at,
+          owner_thread_id, hidden, role, lifecycle, title, backend_id, model)
+         SELECT ?1, project_root, project_id, worktree_path, ?3, ?3,
+                ?2, 1, 'handoff', 'running', 'Handoff', ?4, ?5
+         FROM threads WHERE id = ?2",
+        params![helper, owner, ts, backend_id, model],
+    );
+    let _ = conn.execute(
+        "INSERT INTO messages
+         (thread_id, role, content, tool_calls, created_at, duration_seconds,
+          from_thread_id, attachments, notice)
+         SELECT ?1, role, content, tool_calls, created_at, duration_seconds,
+                from_thread_id, attachments, notice
+         FROM messages WHERE thread_id = ?2 AND id <= ?3 ORDER BY id",
+        params![helper, owner, end.unwrap_or(i64::MAX)],
+    );
+    let _ = conn.execute(
+        "INSERT OR REPLACE INTO acp_agent_sessions
+         (thread_id, launch_command, agent_session_id, updated_at)
+         SELECT ?1, launch_command, agent_session_id, updated_at
+         FROM acp_agent_sessions WHERE thread_id = ?2",
+        params![helper, owner],
+    );
+}
+
+/// Ends a handoff thread: what it spent becomes `owner`'s (linked to the
+/// turn it ran for when that turn ends), and the thread is gone.
+pub fn finish_handoff_thread(db: &Db, helper: &str, owner: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE usage_ledger SET
+             thread_id = ?2, turn_id = NULL,
+             owner_thread_id = (SELECT owner_thread_id FROM threads WHERE id = ?2),
+             thread_role = (SELECT CASE WHEN role IN ('side', 'sub-agent') THEN role END
+                            FROM threads WHERE id = ?2)
+         WHERE thread_id = ?1",
+        params![helper, owner],
+    );
+    wipe_rows(&conn, helper, true);
 }
 
 /// Inserts a thread's row if it doesn't exist yet, or bumps its
@@ -523,6 +598,7 @@ fn wipe_rows_keeping_ledger(conn: &Connection, id: &str, include_row: bool, keep
     ] {
         let _ = conn.execute(sql, params![id]);
     }
+    super::thread_turns::delete_thread_turns(conn, id);
     if include_row {
         let _ = conn.execute("DELETE FROM threads WHERE id = ?1", params![id]);
         super::tasks::unlink_thread(conn, id);
@@ -600,6 +676,52 @@ mod tests {
                 attachments: Vec::new(),
             },
         );
+    }
+
+    #[test]
+    fn a_handoff_thread_copies_the_history_and_hands_its_spend_back() {
+        let db = temp_db();
+        set_thread_backend(&db, "t", "/proj", "copilot", Some("auto"), None, None);
+        say(&db, "t", "/proj");
+        let end = load_messages(&db, "t").last().map(|m| m.id);
+        say(&db, "t", "/proj"); // the message the switch was for: not copied
+        crate::db::set_acp_agent_session_id(
+            &db,
+            "t",
+            "claude-acp",
+            &crate::db::AgentSessionId::new("s1"),
+        );
+        create_handoff_thread(&db, "h", "t", end, "claude", Some("opus"));
+        assert_eq!(load_messages(&db, "h").len(), 1);
+        assert_eq!(
+            crate::db::get_acp_agent_session_id(&db, "h", "claude-acp")
+                .map(|s| s.as_str().to_string()),
+            Some("s1".into())
+        );
+        let row = get_thread(&db, "h").unwrap();
+        assert_eq!(row.backend.as_deref(), Some("claude"));
+        // Hidden: not one of the project's listed threads.
+        assert!(list_all_threads(&db).iter().all(|t| t.id != "h"));
+        crate::db::insert_ledger_row(
+            &db,
+            "h",
+            &crate::db::LedgerRow {
+                scope: "call".into(),
+                source: "test".into(),
+                ..Default::default()
+            },
+        );
+        finish_handoff_thread(&db, "h", "t");
+        assert!(get_thread(&db, "h").is_none());
+        let conn = db.0.lock().unwrap();
+        let moved: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM usage_ledger WHERE thread_id = 't' AND turn_id IS NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(moved, 1);
     }
 
     #[test]

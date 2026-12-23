@@ -574,13 +574,70 @@ remembers the new mode.
 
 You can switch a thread from one external agent to another, or to the
 native agent, at any time. While the new agent connects, the picker shows a
-spinner and applies the model you chose once the agent is ready. An external
-agent can only resume its own earlier sessions, so after switching to a
-different one, a warning above the message box says that the agent doesn't
-support resuming a previous session and can't see the thread's earlier
-history.
-The messages stay visible for you; they are just not part of what the new
-agent knows.
+spinner and applies the model you chose once the agent is ready.
+
+#### Switching agents mid-thread
+
+The first message on another agent than the thread's last turn gets a
+divider above it, like a compaction's: who and which model before and after,
+"Claude Code · Opus → GitHub Copilot · Auto" (`thread/agent_switch.rs`, an
+`agent_switch` row; `thread://{id}/agent_switch`). Changing only the model
+within one agent adds none (see [Which model replied](#which-model-replied)).
+
+The new agent gets the earlier thread:
+
+- **The native agent** reads it like any thread's history.
+- **An agent that takes our `seedHistory`** (AI Leash's Copilot and Claude
+  Code adapters) gets it imported into its new session
+  (`_meta["sh.pgd.ai-leash"].seedHistory` on `session/new`,
+  `thread::history::seed_entries`): the user's messages, the agent's
+  replies and its tool calls with each result as text, starting at the
+  latest compaction's summary. Reasoning, status lines and plans aren't
+  history, and old tool calls are never run again.
+- **Any other agent** gets a handoff note. Before its first prompt the
+  previous agent writes one (what the user wants, what was done, what's
+  next) in a hidden thread of its own that resumes its own session
+  (`db::create_handoff_thread`), and the note goes ahead of the user's
+  message. The request isn't in the transcript and the note isn't a
+  message of its own: the divider reads "Generating handoff…" meanwhile,
+  then "Handoff note" with a **Show** link that opens the note under it
+  (as a compaction's does its summary), or "Started without the earlier
+  thread" if no note could be had, with why (the previous agent's error)
+  on hover. What the hidden thread spent
+  counts for the thread.
+
+Every turn records the agent it ran on (`thread_turns`, migration 23). An
+agent's saved session is resumed only when the thread's last turn ran on
+that same agent: after a turn elsewhere it starts a new session (seeded or
+handed off as above), since the old one doesn't have those turns. The
+warning above the message box that an agent can't see the earlier history
+is left for an agent that lost its own session.
+
+#### Which model replied
+
+Each turn also records the agent it ran on, the model and effort picked,
+the concrete model that pick stands for when the agent says (an alias such
+as Claude's `default`), and the model that replied (`db/thread_turns.rs`).
+The model that replied comes from the agent's usage records (the main
+agent's own calls), else from what the agent says answered last
+(`effectiveModel` on its model option). Our adapters' records also say who
+served it, the effort it ran at and whether the agent's Auto picked it:
+Copilot from `assistant.usage` (`provider`, `reasoningEffort`, `isAuto`),
+Claude from its `Stop` hook's effort level (after any automatic choice or
+downgrade) and the API it was configured for (Anthropic, Amazon Bedrock,
+Google Vertex AI, Microsoft Foundry).
+
+Every reply that closes a turn names the model that replied, first in its
+footer ("GPT-5.3-Codex · 1 premium request · Worked for 12s"). Hovering
+the name shows who served it, the model and the effort it ran at, each
+followed by "(auto)" when the agent chose it: "GitHub Copilot ·
+GPT-5.3-Codex (auto) · Medium (auto)". A model is the
+agent's choice when its Auto picked it, or when the pick was one our
+adapters mark `picksModel` (Claude's Default, Copilot's Auto); an effort
+is when none was picked or the pick was the agent's default. With no
+provider reported the agent's name stands in ("Ollama · qwen3:8b"). The
+native agent asks for its model by id and records it, with its effort, as
+the reply's.
 
 Every time an external agent connects, new session or resumed, the first
 message it gets starts with a short block from AI Leash describing the thread

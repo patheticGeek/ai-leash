@@ -119,6 +119,59 @@ pub struct CompactionEvent {
     pub summary: Option<String>,
 }
 
+/// `thread://{id}/agent_switch`: the thread's next turn runs on another
+/// agent than its last one (`thread::agent_switch`). Also what an
+/// `agent_switch` transcript row holds (as JSON), so a reload shows the
+/// same divider; `handoff` changes on that row as the history is handed
+/// over, and the event is sent again with it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSwitchEvent {
+    pub from: AgentSide,
+    pub to: AgentSide,
+    /// How the new agent got the earlier thread, once known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub handoff: Option<Handoff>,
+    /// The handoff note the previous agent wrote (`handedOff`), as the new
+    /// agent got it: the transcript shows it on request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub note: Option<String>,
+    /// Why no handoff note could be had (`failed`): the previous agent's
+    /// error, shown on hover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub error: Option<String>,
+}
+
+/// One side of an agent switch: the agent's name and its model's, as they
+/// were then.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSide {
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub model: Option<String>,
+}
+
+/// How the earlier thread reached the new agent: `seeded`, imported into
+/// its new session; `generating` while the previous agent writes a handoff
+/// note for it, then `handedOff`; `failed` when neither worked, so the new
+/// agent starts without it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Handoff {
+    Seeded,
+    Generating,
+    HandedOff,
+    Failed,
+}
+
 /// `thread://{id}/plan`: the agent's plan changed. `plan: null` removes it.
 /// Also what a `plan` transcript row holds (as JSON), so a reload shows
 /// the same.
@@ -194,6 +247,9 @@ mod tests {
             decl(ToolOutputEvent::decl(&cfg), ToolOutputEvent::docs()),
             decl(PlanEvent::decl(&cfg), PlanEvent::docs()),
             decl(CompactionEvent::decl(&cfg), CompactionEvent::docs()),
+            decl(AgentSwitchEvent::decl(&cfg), AgentSwitchEvent::docs()),
+            decl(AgentSide::decl(&cfg), AgentSide::docs()),
+            decl(Handoff::decl(&cfg), Handoff::docs()),
             decl(Plan::decl(&cfg), Plan::docs()),
             decl(PlanItem::decl(&cfg), PlanItem::docs()),
             decl(PlanItemStatus::decl(&cfg), PlanItemStatus::docs()),
@@ -217,6 +273,10 @@ mod tests {
             decl(
                 crate::thread::usage::TurnReport::decl(&cfg),
                 crate::thread::usage::TurnReport::docs(),
+            ),
+            decl(
+                crate::thread::usage::TurnModel::decl(&cfg),
+                crate::thread::usage::TurnModel::docs(),
             ),
             decl(
                 crate::thread::usage::UsageTotals::decl(&cfg),

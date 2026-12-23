@@ -622,6 +622,51 @@ describe("session setup", () => {
     expect(messages(turn)).toEqual(new Map([["m1", "Did it."]]));
     h.close();
   });
+
+  it("sends task_complete's summary as the reply when the message is empty", async () => {
+    // Newer Copilot: the closing `assistant.message` is empty and the reply
+    // is only the call's `summary`, sometimes repeated as a message after.
+    const f: Fixture = {
+      source: "synthetic, in the shapes of a Copilot 1.0 autopilot turn",
+      notes: "empty message, then task_complete with the summary",
+      turns: [
+        [
+          { type: "user.message", data: { messageId: "u1", content: "hi" } },
+          {
+            type: "assistant.message",
+            data: { messageId: "m1", content: "", toolRequests: [] },
+          },
+          {
+            type: "tool.execution_start",
+            data: {
+              toolCallId: "tc",
+              toolName: "task_complete",
+              arguments: { summary: "Hello! What can I do?" },
+            },
+          },
+          {
+            type: "tool.execution_complete",
+            data: { toolCallId: "tc", success: true, result: { content: "" } },
+          },
+          {
+            type: "assistant.message",
+            data: {
+              messageId: "m2",
+              content: "Hello! What can I do?",
+              toolRequests: [],
+            },
+          },
+          { type: "session.idle", data: {} },
+        ],
+      ],
+    };
+    const h = harness(f);
+    const sessionId = await openV2(h);
+    const { turn } = await promptV2(h, sessionId);
+    expect(tools(turn)).toEqual([]);
+    expect(messages(turn)).toEqual(new Map([["tc", "Hello! What can I do?"]]));
+    h.close();
+  });
 });
 
 describe("v1 client", () => {

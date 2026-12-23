@@ -48,6 +48,16 @@ pub(super) struct LedgerNotification {
 /// Per connection: what the turn in flight has reported so far.
 pub(super) type SharedTally = Arc<StdMutex<Tally>>;
 
+/// The model that replied to a turn, as its agent's records describe it.
+#[derive(Default)]
+pub(crate) struct Replied {
+    pub model: Option<String>,
+    pub name: Option<String>,
+    pub provider: Option<String>,
+    pub effort: Option<String>,
+    pub auto: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Tally {
     /// The agent's name (`initialize`'s `info`), for the rows.
@@ -122,6 +132,51 @@ impl Tally {
 
     /// What the turn added up to (see the module doc), or `None` when it
     /// reported nothing at all.
+    /// The model the agent's records name for its own calls (a sub-agent's
+    /// may differ), else any record's: Settings > Usage breaks spend down by
+    /// it, and the transcript shows it when it isn't the one picked. A turn
+    /// whose agent sent no records has none.
+    fn replied_model(&self) -> Option<String> {
+        self.replied_record().and_then(|r| r.model.clone())
+    }
+
+    /// The record that names the turn's model (`replied_model`).
+    fn replied_record(&self) -> Option<&LedgerRow> {
+        self.records
+            .iter()
+            .filter(|r| r.sub_agent.is_none())
+            .chain(self.records.iter())
+            .find(|r| r.model.is_some())
+    }
+
+    /// What the agent said of the model that replied: its id, name, who
+    /// served it, the effort it ran at and whether Auto picked it.
+    pub(super) fn replied(&self) -> Replied {
+        let Some(row) = self.replied_record() else {
+            return Replied::default();
+        };
+        let detail = |key: &str| {
+            row.details
+                .as_ref()
+                .and_then(|d| d.get(key))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        Replied {
+            model: row.model.clone(),
+            name: detail("modelName"),
+            provider: detail("provider"),
+            effort: detail("effort"),
+            auto: row
+                .details
+                .as_ref()
+                .and_then(|d| d.get("auto"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        }
+    }
+
     fn turn_total(&self, usage: Option<&v2::Usage>, meta: Option<&v2::Meta>) -> Option<LedgerRow> {
         let tokens = match usage {
             Some(u) => standard_tokens(u),
@@ -155,16 +210,7 @@ impl Tally {
         {
             return None;
         }
-        // The model the agent's records name for its own calls (a
-        // sub-agent's may differ), else any record's: Settings > Usage
-        // breaks spend down by it. A turn whose agent sent no records has
-        // none.
-        let model = self
-            .records
-            .iter()
-            .filter(|r| r.sub_agent.is_none())
-            .chain(self.records.iter())
-            .find_map(|r| r.model.clone());
+        let model = self.replied_model();
         Some(LedgerRow {
             scope: "turn_total".into(),
             source: "ai-leash".into(),
@@ -272,8 +318,12 @@ fn record_row(record: &Map<String, Value>, engine: Option<String>) -> LedgerRow 
             }
         }
     }
-    if let Some(initiator) = record.get("initiator") {
-        details.insert("initiator".into(), initiator.clone());
+    // What the agent says of the model besides its id: its name, who served
+    // it, the effort it ran at, whether its Auto picked it.
+    for key in ["initiator", "modelName", "provider", "effort", "auto"] {
+        if let Some(value) = record.get(key).filter(|v| !v.is_null()) {
+            details.insert(key.into(), value.clone());
+        }
     }
     LedgerRow {
         scope: match record.get("scope").and_then(Value::as_str) {
@@ -350,14 +400,16 @@ pub(super) fn end_turn(
 ) {
     let usage = idle.and_then(|i| i.usage.as_deref());
     let meta = idle.and_then(|i| i.meta.as_ref());
-    let (total, engine, backend_id) = {
+    let (total, engine, backend_id, replied) = {
         let t = tally.lock().unwrap();
         (
             t.turn_total(usage, meta),
             t.engine.clone(),
             t.backend_id.clone(),
+            t.replied(),
         )
     };
+    let backend_for_turn = backend_id.clone();
     let state = app.state::<AppState>();
     if let Some(u) = usage {
         let row = LedgerRow {
@@ -371,7 +423,21 @@ pub(super) fn end_turn(
         db::insert_ledger_row(&state.db, thread_id, &row);
     }
     db::close_ledger_turn(&state.db, thread_id, total.as_ref());
-    let Some(total) = total else { return };
+    let models = super::process::turn_models(app, thread_id, backend_for_turn.as_deref(), replied);
+    let shown = db::finish_turn(&state.db, thread_id, &models)
+        .and_then(|turn_id| db::last_turn(&state.db, thread_id, Some(turn_id + 1)))
+        .and_then(|turn| db::turn_model(&turn));
+    let Some(total) = total else {
+        // Nothing reported but the model: the report carries just that.
+        if let Some(model) = shown {
+            let report = TurnReport {
+                model: Some(model),
+                ..Default::default()
+            };
+            let _ = app.emit(&format!("thread://{thread_id}/turn_report"), &report);
+        }
+        return;
+    };
     let report = TurnReport {
         tokens: total.tokens.clone(),
         costs: total
@@ -389,6 +455,7 @@ pub(super) fn end_turn(
             .collect(),
         permission_denials: total.permission_denials,
         compactions: total.compactions.unwrap_or(0),
+        model: shown,
     };
     let _ = app.emit(&format!("thread://{thread_id}/turn_report"), &report);
     crate::thread::usage::emit_usage_changed(app, thread_id);

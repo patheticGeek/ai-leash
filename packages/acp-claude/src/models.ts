@@ -91,6 +91,8 @@ export function modelOption(
         effort: m.effort,
         autoMode: m.autoMode,
         ...(m.resolved ? { resolvedModel: m.resolved } : {}),
+        // Default: Claude Code picks the model (its recommended one).
+        ...(m.id === DEFAULT_MODEL ? { picksModel: true } : {}),
       },
     })),
     // What was asked for is `currentValue`; the model that actually

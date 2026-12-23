@@ -133,6 +133,8 @@ export function modelOption(
       meta: {
         effort: m.effort,
         ...(m.effort === "available" ? { efforts: m.efforts } : {}),
+        // Auto: the runtime picks the model, each turn its own.
+        ...(m.id === RUNTIME_DEFAULT_MODEL ? { picksModel: true } : {}),
       },
     })),
   };

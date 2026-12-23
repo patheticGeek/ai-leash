@@ -369,7 +369,10 @@ export function groupEntries(
     e.kind === "note" ||
     e.kind === "turn_start";
   const isBoundary = (e: PanelEntry) =>
-    isUserText(e) || isBackgroundResult(e) || e.kind === "compaction";
+    isUserText(e) ||
+    isBackgroundResult(e) ||
+    e.kind === "compaction" ||
+    e.kind === "agent_switch";
   const isReplyText = (e: PanelEntry) =>
     e.kind === "text" && e.role === "assistant";
   let lastUser = -1;
@@ -485,8 +488,9 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
         rows.push({ kind: "incoming", key: String(item.index), item });
         continue;
       }
-      // A compaction: a divider of its own across the transcript.
-      if (entry.kind === "compaction") {
+      // A compaction or an agent switch: a divider of its own across the
+      // transcript.
+      if (entry.kind === "compaction" || entry.kind === "agent_switch") {
         rows.push({ kind: "system", key: String(item.index), item });
         continue;
       }
