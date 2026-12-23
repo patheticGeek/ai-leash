@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "cancel_takeover_ask",
     "request_access",
     "open_system_setting",
+    "open_url",
     "open_takeover",
     "close_takeover",
     "retry_now",

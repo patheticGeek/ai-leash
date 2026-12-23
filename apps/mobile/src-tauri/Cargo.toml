@@ -1,6 +1,6 @@
 [package]
 name = "ai-leash-mobile"
-version = "0.1.0"
+version.workspace = true
 description = "AI Leash on the phone: a remote client for a desktop AI Leash"
 authors.workspace = true
 edition.workspace = true

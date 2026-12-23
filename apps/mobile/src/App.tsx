@@ -31,10 +31,13 @@ const DEMO_DELAY_SECONDS = 8;
 export function App({
   link,
   role,
+  version,
 }: {
   link: HostLink;
   // Which activity this page is in.
   role: "main" | "takeover";
+  // The app's own.
+  version: string;
 }) {
   const state = useSyncExternalStore(link.subscribe, link.getState);
   const screen = useScreen();
@@ -44,7 +47,7 @@ export function App({
   }
   return (
     <>
-      <Main link={link} state={state} screen={screen} />
+      <Main link={link} state={state} screen={screen} version={version} />
       {/* On whichever screen: the notification's button asks too. */}
       <TakeoverAccessDialog
         isOpen={state.isTakeoverAsked}
@@ -60,7 +63,8 @@ function Main({
   link,
   state,
   screen,
-}: ScreenProps & { screen: ReturnType<typeof useScreen> }) {
+  version,
+}: ScreenProps & { screen: ReturnType<typeof useScreen>; version: string }) {
   const current = state.computers.find((c) => c.id === state.currentId);
   if (!current || screen === "connect") {
     return (
@@ -72,7 +76,9 @@ function Main({
     );
   }
   if (screen === "settings") {
-    return <Settings link={link} state={state} current={current} />;
+    return (
+      <Settings link={link} state={state} current={current} version={version} />
+    );
   }
   return (
     <Threads
@@ -287,7 +293,8 @@ function Settings({
   link,
   state,
   current,
-}: ScreenProps & { current: ComputerLink }) {
+  version,
+}: ScreenProps & { current: ComputerLink; version: string }) {
   return (
     <MobileSettingsScreen
       computers={state.computers.map(computerOf)}
@@ -303,6 +310,7 @@ function Settings({
       access={state.access}
       onAllow={link.openSystemSetting}
       onBack={goBack}
+      version={version}
       onDemoEvent={
         state.computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>

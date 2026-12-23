@@ -2,6 +2,8 @@ package dev.patheticgeek.aileash.hostlink
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
@@ -38,6 +40,11 @@ internal class SetTakeoverPausedArgs {
 @InvokeArg
 internal class OpenSystemSettingArgs {
   lateinit var key: String
+}
+
+@InvokeArg
+internal class OpenUrlArgs {
+  lateinit var url: String
 }
 
 @InvokeArg
@@ -173,6 +180,15 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   fun openSystemSetting(invoke: Invoke) = onMain(invoke) {
     val key = invoke.parseArgs(OpenSystemSettingArgs::class.java).key
     Access.settingsIntent(activity, key)?.let { presentingActivity(invoke)?.startActivity(it) }
+    invoke.resolve()
+  }
+
+  /** Opens a web page in the browser. */
+  @Command
+  fun openUrl(invoke: Invoke) = onMain(invoke) {
+    val url = Uri.parse(invoke.parseArgs(OpenUrlArgs::class.java).url)
+    require(url.scheme == "https") { "Not a web page: $url" }
+    presentingActivity(invoke)?.startActivity(Intent(Intent.ACTION_VIEW, url))
     invoke.resolve()
   }
 
