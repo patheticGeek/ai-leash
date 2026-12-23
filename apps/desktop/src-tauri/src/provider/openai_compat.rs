@@ -333,7 +333,7 @@ async fn stream_turn_openai(
     request: TurnRequest<'_>,
 ) -> Result<TurnResult, BackendError> {
     let TurnRequest {
-        app,
+        ctx,
         model,
         history,
         chunk_event,
@@ -412,7 +412,7 @@ async fn stream_turn_openai(
     let mut stream = resp.bytes_stream();
     let mut buf = String::new();
     let mut accum = OpenAiAccum::default();
-    let mut persisted = ChunkPersister::new(app, message_id);
+    let mut persisted = ChunkPersister::new(ctx, message_id);
     let mut done = false;
 
     'outer: while let Some(item) = stream.next().await {
@@ -451,7 +451,7 @@ async fn stream_turn_openai(
                 persisted.chunk(&accum.full_content);
             }
             for effects in choice_effects {
-                emit_line_effects(app, chunk_event, thinking_event, error_event, effects);
+                emit_line_effects(ctx, chunk_event, thinking_event, error_event, effects);
             }
         }
     }

@@ -9,13 +9,13 @@
 //! used as `dyn ModelClient`, and `async fn` in traits isn't object-safe.
 
 use super::ModelSummary;
+use crate::app_context::AppContext;
 use crate::backend::{BoxFuture, Capabilities};
 use crate::thread::{ChatMessage, TurnResult};
 use crate::thread_context::ThreadContext;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::AppHandle;
 
 /// Why a call failed, normalized across providers so the agent loop decides
 /// what to do from the kind, never from provider-specific error text.
@@ -74,7 +74,7 @@ impl BackendError {
 /// readable and adding a field doesn't touch every implementation's
 /// signature.
 pub struct TurnRequest<'a> {
-    pub app: &'a AppHandle,
+    pub ctx: &'a AppContext,
     pub model: &'a str,
     pub history: &'a [ChatMessage],
     pub chunk_event: &'a str,

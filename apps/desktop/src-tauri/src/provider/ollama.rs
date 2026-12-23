@@ -287,7 +287,7 @@ async fn stream_turn_ollama(
     request: TurnRequest<'_>,
 ) -> Result<TurnResult, BackendError> {
     let TurnRequest {
-        app,
+        ctx,
         model,
         history,
         chunk_event,
@@ -348,7 +348,7 @@ async fn stream_turn_ollama(
     let mut stream = resp.bytes_stream();
     let mut buf = String::new();
     let mut accum = OllamaAccum::default();
-    let mut persisted = ChunkPersister::new(app, message_id);
+    let mut persisted = ChunkPersister::new(ctx, message_id);
 
     'outer: while let Some(item) = stream.next().await {
         if cancel_flag.load(Ordering::SeqCst) {
@@ -378,7 +378,7 @@ async fn stream_turn_ollama(
             if effects.chunk.is_some() {
                 persisted.chunk(&accum.full_content);
             }
-            emit_line_effects(app, chunk_event, thinking_event, error_event, effects);
+            emit_line_effects(ctx, chunk_event, thinking_event, error_event, effects);
             if accum.done {
                 break 'outer;
             }

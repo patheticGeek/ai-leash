@@ -5,10 +5,9 @@ mod wire;
 
 pub use client::{BackendError, ModelClient, TurnRequest};
 
+use crate::app_context::AppContext;
 use crate::db;
-use crate::state::AppState;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 
 pub(crate) const EFFORT_LEVELS: &[&str] = &["low", "medium", "high"];
 
@@ -77,32 +76,30 @@ pub struct ModelSummary {
 /// `message_id` is `None` (no resolvable project root to persist under).
 /// Shared by both streaming implementations below.
 struct ChunkPersister<'a> {
-    app: &'a AppHandle,
+    ctx: &'a AppContext,
     write: db::StreamingWrite,
 }
 
 impl<'a> ChunkPersister<'a> {
-    fn new(app: &'a AppHandle, message_id: Option<i64>) -> Self {
+    fn new(ctx: &'a AppContext, message_id: Option<i64>) -> Self {
         Self {
-            app,
+            ctx,
             write: db::StreamingWrite::new(message_id),
         }
     }
 
     fn chunk(&mut self, full_content: &str) {
-        let state = self.app.state::<AppState>();
-        self.write.update(&state.db, full_content);
+        self.write.update(self.ctx.db(), full_content);
     }
 
     fn flush(&mut self, full_content: &str) {
-        let state = self.app.state::<AppState>();
-        self.write.flush(&state.db, full_content);
+        self.write.flush(self.ctx.db(), full_content);
     }
 }
 
 /// What a parsed line wants emitted — kept separate from the actual
-/// `app.emit(...)` calls so the parsing/accumulation logic is pure and
-/// unit-testable without a real `AppHandle`. Shared by both streaming
+/// `ctx.emit(...)` calls so the parsing/accumulation logic is pure and
+/// unit-testable without an `AppContext`. Shared by both streaming
 /// implementations below (Ollama's NDJSON and the OpenAI-compatible SSE
 /// parser each produce this same shape).
 #[derive(Default)]
@@ -113,21 +110,20 @@ struct LineEffects {
 }
 
 fn emit_line_effects(
-    app: &AppHandle,
+    ctx: &AppContext,
     chunk_event: &str,
     thinking_event: &str,
     error_event: &str,
     effects: LineEffects,
 ) {
-    use tauri::Emitter;
     if let Some(c) = effects.chunk {
-        let _ = app.emit(chunk_event, &c);
+        let _ = ctx.emit(chunk_event, &c);
     }
     if let Some(t) = effects.thinking {
-        let _ = app.emit(thinking_event, &t);
+        let _ = ctx.emit(thinking_event, &t);
     }
     if let Some(e) = effects.parse_error {
-        let _ = app.emit(error_event, &e);
+        let _ = ctx.emit(error_event, &e);
     }
 }
 
@@ -154,6 +150,30 @@ mod tests {
         assert_eq!(
             v,
             serde_json::json!({"kind": "openAiCompatible", "baseUrl": "https://api.openai.com/v1", "apiKey": "sk-test"})
+        );
+    }
+
+    #[test]
+    fn line_effects_go_out_on_their_own_events() {
+        let t = crate::app_context::tests::test_context();
+        let send = |effects| emit_line_effects(&t.ctx, "chunk", "thinking", "error", effects);
+        send(LineEffects {
+            chunk: Some("Hi".into()),
+            thinking: Some("Hmm".into()),
+            parse_error: None,
+        });
+        send(LineEffects::default());
+        send(LineEffects {
+            parse_error: Some("bad line".into()),
+            ..Default::default()
+        });
+        assert_eq!(
+            t.events.take(),
+            [
+                ("chunk".to_string(), serde_json::json!("Hi")),
+                ("thinking".to_string(), serde_json::json!("Hmm")),
+                ("error".to_string(), serde_json::json!("bad line")),
+            ]
         );
     }
 }

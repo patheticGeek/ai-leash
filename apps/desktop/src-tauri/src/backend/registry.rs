@@ -11,16 +11,14 @@
 use super::{builtin, presets, secrets, Backend, NativeBackend};
 use crate::acp::AcpBackend;
 use crate::app_context::AppContext;
-use crate::legacy_app::LegacyApp;
 use crate::paths;
 use crate::provider::ProviderConfig;
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -463,7 +461,6 @@ impl Registry {
 /// share the vendor's session store); if that fails the thread starts a new
 /// one, as for any session the agent no longer knows.
 pub fn migrate_saved_registry(ctx: &AppContext) {
-    let app = ctx.legacy_app();
     if !registry_path().exists() {
         return;
     }
@@ -477,7 +474,7 @@ pub fn migrate_saved_registry(ctx: &AppContext) {
         return;
     }
     let mut moved = Vec::new();
-    let _ = update(app, |r| {
+    let _ = update(ctx, |r| {
         moved = r.migrate();
         Ok(())
     });
@@ -508,44 +505,40 @@ pub fn refresh_builtins(ctx: &AppContext) {
     if !check_builtins(ctx) {
         return;
     }
-    let state = &ctx.state;
-    let view = state
+    let _ = ctx.emit("backends://changed", current_view(&ctx.state));
+    crate::acp::sync_catalog_with_registry(ctx);
+}
+
+/// The registry as the frontend sees it, right now.
+fn current_view(state: &AppState) -> RegistryView {
+    state
         .backends
         .lock()
         .unwrap()
-        .view(state.key_storage_error.lock().unwrap().clone());
-    let _ = ctx.emit("backends://changed", &view);
-    crate::acp::sync_catalog_with_registry(ctx);
+        .view(state.key_storage_error.lock().unwrap().clone())
 }
 
 /// Settings > Agents asks for this when it opens: the built-ins' state,
 /// checked again.
 #[tauri::command]
-pub async fn refresh_builtin_agents(app: AppHandle) -> Result<RegistryView, String> {
-    let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || refresh_builtins(handle.ctx()))
+pub async fn refresh_builtin_agents(ctx: State<'_, AppContext>) -> Result<RegistryView, String> {
+    let task_ctx = ctx.inner().clone();
+    ctx.spawn_blocking(move || refresh_builtins(&task_ctx))
         .await
         .map_err(|e| e.to_string())?;
-    let state = app.state::<AppState>();
-    let view = state
-        .backends
-        .lock()
-        .unwrap()
-        .view(state.key_storage_error.lock().unwrap().clone());
-    Ok(view)
+    Ok(current_view(&ctx.state))
 }
 
 /// Keys an earlier build wrote into `backends.json` move to the keychain —
 /// run once at startup, off the main thread (the keychain may prompt).
 pub fn move_file_keys_to_keychain(ctx: &AppContext) {
-    let app = ctx.legacy_app();
     let has_file_keys = ctx.state.backends.lock().unwrap().backends.iter().any(
         |b| matches!(&b.kind, BackendKind::OpenAiCompatible { api_key, .. } if !api_key.is_empty()),
     );
     if !has_file_keys {
         return;
     }
-    let _ = update(app, |r| {
+    let _ = update(ctx, |r| {
         let state = &ctx.state;
         for b in &mut r.backends {
             store_api_key(state, b, None);
@@ -579,10 +572,10 @@ fn save_registry_to_disk(registry: &Registry) -> Result<(), String> {
 /// Applies `change`, reconciles the default, persists, publishes, and brings
 /// the ACP catalog in line (a new or re-pointed agent gets discovered).
 fn update(
-    app: &AppHandle,
+    ctx: &AppContext,
     change: impl FnOnce(&mut Registry) -> Result<(), String>,
 ) -> Result<RegistryView, String> {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let next = {
         let mut current = state.backends.lock().unwrap();
         let mut next = current.clone();
@@ -609,8 +602,8 @@ fn update(
         next
     };
     let view = next.view(state.key_storage_error.lock().unwrap().clone());
-    let _ = app.emit("backends://changed", &view);
-    crate::acp::sync_catalog_with_registry(app.ctx());
+    let _ = ctx.emit("backends://changed", &view);
+    crate::acp::sync_catalog_with_registry(ctx);
     Ok(view)
 }
 
@@ -674,12 +667,12 @@ fn provider_for(state: &AppState, id: &str) -> Result<ProviderConfig, String> {
 /// Records `model` as the one last used on native backend `id`, so a new
 /// thread (and an ACP thread's native sub-agents) start with it.
 /// Only writes when it changed.
-pub fn remember_model(app: &AppHandle, id: &str, model: &str) {
+pub fn remember_model(ctx: &AppContext, id: &str, model: &str) {
     if model.is_empty() {
         return;
     }
-    let unchanged = app
-        .state::<AppState>()
+    let unchanged = ctx
+        .state
         .backends
         .lock()
         .unwrap()
@@ -688,7 +681,7 @@ pub fn remember_model(app: &AppHandle, id: &str, model: &str) {
     if unchanged {
         return;
     }
-    let _ = update(app, |r| {
+    let _ = update(ctx, |r| {
         if let Some(b) = r.backends.iter_mut().find(|b| b.id == id) {
             match &mut b.kind {
                 BackendKind::Ollama { model: m, .. }
@@ -712,13 +705,9 @@ pub struct BackendsSnapshot {
 }
 
 #[tauri::command]
-pub fn get_backends(state: State<'_, AppState>) -> BackendsSnapshot {
+pub fn get_backends(ctx: State<'_, AppContext>) -> BackendsSnapshot {
     BackendsSnapshot {
-        view: state
-            .backends
-            .lock()
-            .unwrap()
-            .view(state.key_storage_error.lock().unwrap().clone()),
+        view: current_view(&ctx.state),
         persisted: registry_path().exists(),
     }
 }
@@ -727,18 +716,25 @@ pub fn get_backends(state: State<'_, AppState>) -> BackendsSnapshot {
 /// localStorage. Refused once `backends.json` exists, so a stale window
 /// can't overwrite later edits.
 #[tauri::command]
-pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryView, String> {
+pub fn import_backends(
+    ctx: State<'_, AppContext>,
+    registry: Registry,
+) -> Result<RegistryView, String> {
+    import(&ctx, registry)
+}
+
+fn import(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> {
     if registry_path().exists() {
         return Err("agents were already imported".into());
     }
     for backend in &registry.backends {
         backend.native_settings.validate()?;
     }
-    update(&app, |r| {
-        let state = app.state::<AppState>();
+    update(ctx, |r| {
+        let state = &ctx.state;
         *r = registry;
         for b in &mut r.backends {
-            store_api_key(&state, b, None);
+            store_api_key(state, b, None);
         }
         // An old preset imported with its old command becomes the built-in.
         r.migrate();
@@ -748,20 +744,27 @@ pub fn import_backends(app: AppHandle, registry: Registry) -> Result<RegistryVie
 
 /// Adds `config`, or replaces the backend with the same id.
 #[tauri::command]
-pub fn save_backend(app: AppHandle, mut config: BackendConfig) -> Result<RegistryView, String> {
+pub fn save_backend(
+    ctx: State<'_, AppContext>,
+    config: BackendConfig,
+) -> Result<RegistryView, String> {
+    save(&ctx, config)
+}
+
+fn save(ctx: &AppContext, mut config: BackendConfig) -> Result<RegistryView, String> {
     config.native_settings.validate()?;
     if presets::builtin(&config.id).is_some() && !matches!(config.kind, BackendKind::Acp { .. }) {
         return Err(format!("{} is a built-in ACP agent.", config.label));
     }
-    update(&app, |r| {
-        let state = app.state::<AppState>();
+    update(ctx, |r| {
+        let state = &ctx.state;
         match r.backends.iter_mut().find(|b| b.id == config.id) {
             Some(existing) => {
-                store_api_key(&state, &mut config, Some(existing));
+                store_api_key(state, &mut config, Some(existing));
                 *existing = config;
             }
             None => {
-                store_api_key(&state, &mut config, None);
+                store_api_key(state, &mut config, None);
                 r.backends.push(config);
             }
         }
@@ -770,8 +773,12 @@ pub fn save_backend(app: AppHandle, mut config: BackendConfig) -> Result<Registr
 }
 
 #[tauri::command]
-pub fn delete_backend(app: AppHandle, id: String) -> Result<RegistryView, String> {
-    if let Some(agent) = presets::builtin(&id) {
+pub fn delete_backend(ctx: State<'_, AppContext>, id: String) -> Result<RegistryView, String> {
+    delete(&ctx, &id)
+}
+
+fn delete(ctx: &AppContext, id: &str) -> Result<RegistryView, String> {
+    if let Some(agent) = presets::builtin(id) {
         return Err(format!(
             "{} is built in: it can be turned off, not deleted.",
             agent.label
@@ -779,16 +786,20 @@ pub fn delete_backend(app: AppHandle, id: String) -> Result<RegistryView, String
     }
     // Best effort: a key left behind in the keychain is harmless, and a
     // failure here shouldn't keep the backend from being deleted.
-    let _ = secrets::delete(&id);
-    update(&app, |r| {
+    let _ = secrets::delete(id);
+    update(ctx, |r| {
         r.backends.retain(|b| b.id != id);
         Ok(())
     })
 }
 
 #[tauri::command]
-pub fn set_default_backend(app: AppHandle, id: String) -> Result<RegistryView, String> {
-    update(&app, |r| {
+pub fn set_default_backend(ctx: State<'_, AppContext>, id: String) -> Result<RegistryView, String> {
+    set_default(&ctx, id)
+}
+
+fn set_default(ctx: &AppContext, id: String) -> Result<RegistryView, String> {
+    update(ctx, |r| {
         if !r.get(&id).is_some_and(|b| r.usable(b)) {
             return Err(format!("no usable agent with id {id:?}"));
         }
@@ -802,10 +813,17 @@ pub fn set_default_backend(app: AppHandle, id: String) -> Result<RegistryView, S
 /// models come from the ACP catalog).
 #[tauri::command]
 pub async fn list_backend_models(
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     backend_id: String,
 ) -> Result<Vec<crate::provider::ModelSummary>, String> {
-    let Ok(provider) = provider_for(&state, &backend_id) else {
+    list_models(&ctx.state, &backend_id).await
+}
+
+async fn list_models(
+    state: &AppState,
+    backend_id: &str,
+) -> Result<Vec<crate::provider::ModelSummary>, String> {
+    let Ok(provider) = provider_for(state, backend_id) else {
         return Ok(vec![]);
     };
     let client = provider.client();
@@ -823,11 +841,11 @@ pub async fn list_backend_models(
 /// told (an ACP agent, an OpenAI-compatible host that hasn't refused one).
 #[tauri::command]
 pub async fn model_supports_vision(
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     backend_id: String,
     model: String,
 ) -> Result<Option<bool>, String> {
-    let Ok(provider) = provider_for(&state, &backend_id) else {
+    let Ok(provider) = provider_for(&ctx.state, &backend_id) else {
         return Ok(None);
     };
     Ok(provider.client().supports_vision(&model).await)
@@ -837,10 +855,10 @@ pub async fn model_supports_vision(
 /// counts: this checks the host, not the credentials.
 #[tauri::command]
 pub async fn check_backend_connection(
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     backend_id: String,
 ) -> Result<bool, String> {
-    let provider = provider_for(&state, &backend_id)?;
+    let provider = provider_for(&ctx.state, &backend_id)?;
     Ok(provider.client().check_connection().await)
 }
 

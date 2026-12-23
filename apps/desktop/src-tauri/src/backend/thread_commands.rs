@@ -2,9 +2,8 @@
 //! each resolves `backend_id` through the registry and calls the `Backend`.
 
 use super::registry;
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
-use tauri::{AppHandle, State};
+use crate::app_context::AppContext;
+use tauri::State;
 
 /// Runs the user's `message` on `thread_id` with backend `backend_id`.
 /// `model`/`effort`/`agent_mode` are the thread's choice — an ACP
@@ -15,8 +14,7 @@ use tauri::{AppHandle, State};
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn send_prompt(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     backend_id: String,
     model: String,
@@ -25,21 +23,41 @@ pub async fn send_prompt(
     message: String,
     attachments: Option<Vec<String>>,
 ) -> Result<(), String> {
-    let attachments = crate::attachments::load_all(
-        &crate::attachments::root(),
-        &attachments.unwrap_or_default(),
-    )?;
+    let prompt = Prompt {
+        backend_id,
+        model,
+        effort,
+        agent_mode,
+        message,
+        attachments: attachments.unwrap_or_default(),
+    };
+    send(&ctx, &thread_id, prompt).await
+}
+
+/// What `send_prompt` sends: the message, and the agent choice it goes with.
+struct Prompt {
+    backend_id: String,
+    model: String,
+    effort: Option<String>,
+    agent_mode: Option<String>,
+    message: String,
+    attachments: Vec<String>,
+}
+
+async fn send(ctx: &AppContext, thread_id: &str, prompt: Prompt) -> Result<(), String> {
+    let attachments =
+        crate::attachments::load_all(&crate::attachments::root(), &prompt.attachments)?;
     let backend = registry::resolve(
-        &state,
-        &backend_id,
-        &model,
-        effort.as_deref(),
-        agent_mode.as_deref(),
+        &ctx.state,
+        &prompt.backend_id,
+        &prompt.model,
+        prompt.effort.as_deref(),
+        prompt.agent_mode.as_deref(),
     )?;
-    registry::remember_model(&app, &backend_id, &model);
-    crate::thread::agent_switch::note(&app, &thread_id, &backend_id, &model);
+    registry::remember_model(ctx, &prompt.backend_id, &prompt.model);
+    crate::thread::agent_switch::note(ctx, thread_id, &prompt.backend_id, &prompt.model);
     backend
-        .send(app.ctx(), &thread_id, message, attachments)
+        .send(ctx, thread_id, prompt.message, attachments)
         .await
 }
 
@@ -47,31 +65,38 @@ pub async fn send_prompt(
 /// `Backend::retry`.
 #[tauri::command]
 pub async fn retry_last(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     backend_id: String,
     model: String,
     effort: Option<String>,
 ) -> Result<(), String> {
-    let backend = registry::resolve(&state, &backend_id, &model, effort.as_deref(), None)?;
-    backend.retry(app.ctx(), &thread_id).await
+    let backend = registry::resolve(&ctx.state, &backend_id, &model, effort.as_deref(), None)?;
+    backend.retry(&ctx, &thread_id).await
 }
 
 /// The local "/compact" command — see `Backend::compact`. Resolves to the
 /// summary so the frontend can show it without reloading the transcript.
 #[tauri::command]
 pub async fn compact_thread(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     backend_id: String,
     model: String,
 ) -> Result<String, String> {
-    let backend = registry::resolve(&state, &backend_id, &model, None, None)?;
-    let summary = backend.compact(app.ctx(), &thread_id).await;
+    compact(&ctx, &thread_id, &backend_id, &model).await
+}
+
+async fn compact(
+    ctx: &AppContext,
+    thread_id: &str,
+    backend_id: &str,
+    model: &str,
+) -> Result<String, String> {
+    let backend = registry::resolve(&ctx.state, backend_id, model, None, None)?;
+    let summary = backend.compact(ctx, thread_id).await;
     // No turn ran, so no turn end sends what was queued behind it.
-    crate::thread::queue::drain(app.ctx(), &thread_id);
+    crate::thread::queue::drain(ctx, thread_id);
     summary
 }
 
@@ -80,11 +105,10 @@ pub async fn compact_thread(
 /// runs on the main thread, where there's none to spawn the connection on.
 #[tauri::command]
 pub async fn warm_thread(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     backend_id: String,
 ) -> Result<(), String> {
-    registry::resolve(&state, &backend_id, "", None, None)?.warm(app.ctx(), &thread_id);
+    registry::resolve(&ctx.state, &backend_id, "", None, None)?.warm(&ctx, &thread_id);
     Ok(())
 }
