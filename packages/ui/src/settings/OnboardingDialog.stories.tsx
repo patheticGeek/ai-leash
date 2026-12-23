@@ -16,7 +16,6 @@ const meta = {
     ),
     threadDefaults: <Text>Defaults for new threads</Text>,
     threadBehaviour: <Text>How threads behave</Text>,
-    onTry: fn(),
     onFinish: fn(),
   },
 } satisfies Meta<typeof OnboardingDialog>;

@@ -94,7 +94,9 @@ export default function ThreadView({
   const generatingState = useGenerating(threadId ?? "");
   const generating = generatingState.active && !generatingState.autonomous;
 
-  const prefillComposer = useAppStore((s) => s.prefillComposer);
+  const [newThreadPrefill, setNewThreadPrefill] = useState<{
+    text: string;
+  } | null>(null);
   // Transcript text the user quoted (`QuoteSelection`), for the composer to
   // put in at its caret (a new object each time).
   const [quote, setQuote] = useState<{ text: string } | null>(null);
@@ -353,7 +355,7 @@ export default function ThreadView({
       hero={
         <NewThreadHero
           projectRoot={projectRoot}
-          onPrefill={(text) => prefillComposer(null, text)}
+          onPrefill={(text) => setNewThreadPrefill({ text })}
         />
       }
       transcript={
@@ -436,6 +438,7 @@ export default function ThreadView({
           onStop={stop}
           onError={setThreadError}
           onHeightChange={onComposerHeight}
+          prefill={isNewThread ? newThreadPrefill : null}
           quote={quote}
           onQuoteInserted={() => setQuote(null)}
         />

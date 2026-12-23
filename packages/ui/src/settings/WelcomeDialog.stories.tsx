@@ -5,21 +5,19 @@ import { WelcomeDialog } from "./WelcomeDialog";
 const meta = {
   title: "Settings/WelcomeDialog",
   component: WelcomeDialog,
-  args: { isOpen: true, onTry: fn(), onClose: fn() },
+  args: { isOpen: true, onClose: fn() },
 } satisfies Meta<typeof WelcomeDialog>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// Things to try, with no setup steps: a card's button asks for it, and Skip
-// closes the dialog.
+// Only the features: no setup steps, and the button closes it.
 export const Features: Story = {
   play: async ({ userEvent, args }) => {
-    const done = await screen.findByRole("button", { name: "Skip for now" });
-    screen.getByRole("button", { name: "Plan a feature" }).focus();
-    await userEvent.keyboard("{Enter}");
-    await expect(args.onTry).toHaveBeenCalledWith("plan");
-    await expect(args.onClose).not.toHaveBeenCalled();
+    const done = await screen.findByRole("button", { name: "Got it" });
+    await expect(
+      screen.getByText("Mix agents on one project"),
+    ).toBeInTheDocument();
     await expect(screen.queryByText("Agents")).toBeNull();
     await expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     done.focus();

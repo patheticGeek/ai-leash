@@ -54,9 +54,9 @@ agents](#built-in-agents), Claude Code and GitHub Copilot, which run as soon
 as their CLI and Node.js are installed. What the dialog shows depends on
 whether any agent can run.
 
-*An agent already works:* only the things to try listed under **Welcome**
-below, with no setup steps (`WelcomeDialog`). **Skip for now**, **×** and Esc
-close it, set `onboardingDone` and leave you where you were.
+*An agent already works:* only the features listed under **Welcome** below,
+with no setup steps (`WelcomeDialog`). **Got it**, **×** and Esc close it, set
+`onboardingDone` and leave you where you were.
 
 *No agent can run:* the setup (`OnboardingDialog`). It can't be dismissed, and a
 stepper above its content shows three steps, with Back / Next buttons:
@@ -78,24 +78,12 @@ stepper above its content shows three steps, with Back / Next buttons:
    and the default model, effort and permission for each kind of thread (from
    Settings → Agents) on the left, and compose mode, message box height, collapse the agent's steps and
    new-thread hints on the right.
-3. **Welcome** — three things to try, each with a button, then a line saying
+3. **Welcome** — four things worth knowing: mixing agents on one project, a
+   board that agents can run, bringing any thread into the conversation, and
+   memory, skills and Actions that belong to the project; then a line saying
    AI Leash is open source, has no telemetry and can run on local models.
    **Get started** sets `onboardingDone` and opens a new thread with **No
    project** picked. The setup is the same size on every step.
-
-A button closes the dialog, sets `onboardingDone` and fills in a message box
-for you to edit and send; nothing is sent by itself
-(`features/settings/welcomeTry.ts`):
-
-- **Mock something up**: a new thread with no project, asking for two
-  [mockups](#html-previews).
-- **Plan a feature**: the project's [board](./project-board.md), with its
-  project thread asked to break something into tasks.
-- **Find my commands**: a new thread in the project, asking for commands worth
-  adding as [Actions](./actions.md).
-
-The last two use the open project. With none open they ask for a folder first,
-and cancelling that leaves the dialog open.
 
 Which of the two opens is decided once per launch (`lib/firstRun.ts`), so
 adding the first agent doesn't swap one for the other. It first waits for a

@@ -12,11 +12,10 @@ import { useAppStore } from "@/store";
 import AgentsPanel from "./tabs/AgentsPanel";
 import { ThreadBehaviour } from "./tabs/PreferencePanels";
 import ThreadDefaultsCards from "./tabs/ThreadDefaultsCards";
-import { tryWelcomeFeature } from "./welcomeTry";
 
 // The first-run dialog, shown while `onboardingDone` is unset: the setup when
 // no agent can run (a built-in one whose CLI is installed counts), else only
-// things to try.
+// the features.
 export default function OnboardingDialog() {
   const done = usePreference("onboardingDone");
   const setPreferences = useSetPreferences();
@@ -32,11 +31,6 @@ export default function OnboardingDialog() {
     return (
       <WelcomeDialog
         isOpen={!done}
-        onTry={(feature) =>
-          void tryWelcomeFeature(feature, () =>
-            setPreferences({ onboardingDone: true }),
-          )
-        }
         onClose={() => setPreferences({ onboardingDone: true })}
       />
     );
@@ -63,11 +57,6 @@ function Setup({ isOpen }: { isOpen: boolean }) {
       )}
       threadDefaults={<ThreadDefaultsCards />}
       threadBehaviour={<ThreadBehaviour />}
-      onTry={(feature) =>
-        void tryWelcomeFeature(feature, () =>
-          setPreferences({ onboardingDone: true }),
-        )
-      }
       // Lands on a new thread with no project picked, with the agent just
       // added.
       onFinish={() => {

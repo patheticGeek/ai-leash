@@ -11,7 +11,7 @@ import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { type ReactNode, useState } from "react";
 import { SplitColumns } from "./SplitColumns";
-import { WelcomeFeatures, type WelcomeTry } from "./WelcomeFeatures";
+import { WelcomeFeatures } from "./WelcomeFeatures";
 
 const STEPS = [
   { label: "Agents", subtitle: "Choose the agents you want to work with." },
@@ -19,14 +19,14 @@ const STEPS = [
     label: "Thread",
     subtitle: "Set how threads behave. You can change these in Settings later.",
   },
-  { label: "Welcome", subtitle: "Pick something to try, or just get started." },
+  { label: "Welcome", subtitle: "A few things worth knowing." },
 ];
 
 // First launch with no agent that can run (`WelcomeDialog` is for when one
 // can): only the built-in agents are listed, so this walks through
 // setting up agents (detected CLIs as one-click presets, or a custom agent
 // or provider), the per-thread preferences, and a short welcome. It can't be
-// dismissed; the last step's button, or one of its cards', finishes it.
+// dismissed; the last step's button finishes it.
 export function OnboardingDialog({
   isOpen,
   hasAgent,
@@ -34,7 +34,6 @@ export function OnboardingDialog({
   renderAgents,
   threadDefaults,
   threadBehaviour,
-  onTry,
   onFinish,
 }: {
   isOpen: boolean;
@@ -48,8 +47,6 @@ export function OnboardingDialog({
   /** The Thread step's two columns of cards. */
   threadDefaults: ReactNode;
   threadBehaviour: ReactNode;
-  /** A button on the last step's cards; closing is up to the caller. */
-  onTry: (feature: WelcomeTry) => void;
   onFinish: () => void;
 }) {
   const [step, setStep] = useState(0);
@@ -106,7 +103,7 @@ export function OnboardingDialog({
               )}
               {step === 2 && (
                 <VStack height="100%" hAlign="center">
-                  <WelcomeFeatures onTry={onTry} />
+                  <WelcomeFeatures />
                 </VStack>
               )}
             </LayoutContent>
