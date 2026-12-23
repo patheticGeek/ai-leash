@@ -1337,6 +1337,9 @@ Sub-agents:
   Full access on any agent; Auto-review on an agent with five modes is its
   third. An agent whose modes aren't ordered by access (a community
   adapter that lists Plan between others) still gets the right ends.
+- Ask you in the owner thread: a sub-agent's permission requests and
+  questions show above that thread's message box, marked **from a
+  sub-agent**, and its nav panel row shows that it waits.
 - Return their final reply to the main agent as the result, automatically,
   and it can then react to it. A sub-agent doesn't send its result with a
   tool call: its final reply is the one thing it says to its owner, so

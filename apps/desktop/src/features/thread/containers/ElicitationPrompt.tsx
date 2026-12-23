@@ -6,18 +6,20 @@ import { ElicitationPrompt as ElicitationPromptView } from "@ai-leash/ui/thread"
 import { elicitationsForThread, useAppStore } from "@/store";
 import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
 
-// The agent's question (`@ai-leash/ui/thread`) over every form open for
-// `request`'s thread.
+// The agent's question (`@ai-leash/ui/thread`) over every form open
+// on `request`'s thread, its sub-agents' included.
 export default function ElicitationPrompt({
   request,
   onRespond,
 }: {
-  // The oldest form open for this thread (`useThreadElicitation`).
+  // The first form this thread waits on (`useThreadElicitation`).
   request: ElicitationRequestPayload;
   onRespond: (answer: ElicitationAnswer, requestId: string) => void;
 }) {
   const pending = useAppStore((s) => s.pendingElicitations);
-  const queue = elicitationsForThread(pending, request.threadId);
+  // The thread this renders for: a sub-agent's request shows in its owner's.
+  const threadId = request.ownerThreadId ?? request.threadId;
+  const queue = elicitationsForThread(pending, threadId);
   return (
     <ElicitationPromptView
       requests={queue.length > 0 ? queue : [request]}

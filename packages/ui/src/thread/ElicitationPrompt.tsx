@@ -515,8 +515,13 @@ function ElicitationForm({
   const title = request.schema.title;
   // The header line is one line, so the form's title goes in the body,
   // wrapped in full, and the header just says which question this is.
-  const detail =
-    steps.length > 1 ? `Question ${stepIndex + 1} of ${steps.length}` : "";
+  const isSubAgent = request.ownerThreadId != null;
+  const detail = [
+    isSubAgent && "from a sub-agent",
+    steps.length > 1 && `Question ${stepIndex + 1} of ${steps.length}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <PromptCard
@@ -527,7 +532,7 @@ function ElicitationForm({
       }
       heading="Asked you a question"
       detail={detail || undefined}
-      announcement={`The agent has a question: ${title ?? request.message}. Enter ${fields.length === 0 ? "accepts" : isLast ? "submits" : "goes to the next question"}, Escape declines.`}
+      announcement={`${isSubAgent ? "A sub-agent" : "The agent"} has a question: ${title ?? request.message}. Enter ${fields.length === 0 ? "accepts" : isLast ? "submits" : "goes to the next question"}, Escape declines.`}
       queue={queue}
       optionCount={optionCount}
       onKeyAction={(action) => {

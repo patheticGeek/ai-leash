@@ -2,9 +2,12 @@
 //! with the app's events going through its `AppContext`.
 
 use super::*;
+use crate::acp::elicitation::{ask, respond_elicitation, ElicitationAnswer};
 use crate::app_context::tests::{test_context, TestContext};
+use crate::commands::SubAgentLink;
 use crate::notifications::{on_turn_end, Target, TurnOutcome};
 use crate::tools::permissions::request_permission_with_reason;
+use agent_client_protocol::v1::schema::ElicitationAction;
 use ai_leash_protocol::prompts::PermissionKind;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -274,6 +277,63 @@ async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
             .starts_with("Update AI Leash on "));
         // The user isn't bothered with it.
         assert!(get_remote_status(&t.ctx).await.unwrap().requests.is_empty());
+    }
+    stop(&t.ctx.state);
+}
+
+/// Neither the window nor the phone lists a sub-agent's thread: its question
+/// is asked in the thread it works for, on both, until either answers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
+    let t = test_context();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Watch the memory".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
+    db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
+    let _link = SubAgentLink::new(&t.ctx.state, "t1", "sub");
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let mut phone = TestPhone::connect(&t, None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    let threads = phone.hear("snapshot").await["threads"].take();
+
+    let in_window = |name: &str| {
+        let mut events = t.events.take().into_iter();
+        let (_, payload) = events.find(|(event, _)| event == name).expect(name);
+        payload
+    };
+    for is_answered_on_phone in [true, false] {
+        let ctx = t.ctx.clone();
+        let schema = json!({ "type": "object", "properties": {} });
+        let asking = tokio::spawn(async move { ask(&ctx, "sub", "Go on?".into(), schema).await });
+        let request = phone.hear("prompt").await["prompt"]["request"].take();
+        assert_eq!(in_window("elicitation://request"), request);
+        assert_eq!(request["threadId"], "sub");
+        assert_eq!(request["ownerThreadId"], "t1");
+        // The thread the phone has a title for.
+        assert_eq!(threads[0]["id"], request["ownerThreadId"]);
+        assert_eq!(threads[0]["title"], "Watch the memory");
+
+        let id = request["id"].as_str().unwrap();
+        if is_answered_on_phone {
+            phone
+                .say(json!({
+                    "type": "answer_elicitation", "requestId": id,
+                    "answer": { "action": "decline" },
+                }))
+                .await;
+        } else {
+            respond_elicitation(&t.ctx, id.into(), ElicitationAnswer::Decline).unwrap();
+        }
+        assert_eq!(phone.hear("prompt_resolved").await["requestId"], id);
+        assert_eq!(in_window("elicitation://resolved")["id"], id);
+        assert_eq!(asking.await.unwrap(), ElicitationAction::Decline);
     }
     stop(&t.ctx.state);
 }

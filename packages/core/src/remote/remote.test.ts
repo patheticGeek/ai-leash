@@ -124,6 +124,8 @@ describe("other versions", () => {
     expect(prompts.map((p) => [p.kind, p.request.id])).toEqual([
       ["question", "r2"],
     ]);
+    // A sub-agent asked: its own thread isn't listed.
+    expect(prompts.map(promptThreadId)).toEqual(["t2"]);
   });
 
   it("fills in what an older one leaves out", () => {

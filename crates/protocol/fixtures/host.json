@@ -129,7 +129,8 @@
       "kind": "question",
       "request": {
         "id": "r2",
-        "threadId": "t2",
+        "threadId": "sub2",
+        "ownerThreadId": "t2",
         "message": "Which one?",
         "schema": {
           "type": "object",

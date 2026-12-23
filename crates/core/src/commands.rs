@@ -77,18 +77,20 @@ pub fn get_root_path(state: &AppState) -> Result<PathBuf, String> {
         .ok_or_else(|| "no project open".to_string())
 }
 
+/// The thread a running sub-agent works for (see
+/// `AppState::sub_agent_parents`); none for any other thread. What a
+/// sub-agent asks the user is shown there.
+pub fn owner_thread_id(state: &AppState, thread_id: &str) -> Option<String> {
+    let parents = state.sub_agent_parents.lock().unwrap();
+    parents.get(thread_id).cloned()
+}
+
 /// The top-level thread `thread_id` belongs to: its parent if it's a
-/// running sub-agent (see `AppState::sub_agent_parents`), else itself.
+/// running sub-agent, else itself.
 /// Sub-agents are capped one level deep, and `thread_roots` is keyed by
 /// top-level id, so one hop is always enough.
 pub fn top_level_thread_id(state: &AppState, thread_id: &str) -> String {
-    state
-        .sub_agent_parents
-        .lock()
-        .unwrap()
-        .get(thread_id)
-        .cloned()
-        .unwrap_or_else(|| thread_id.to_string())
+    owner_thread_id(state, thread_id).unwrap_or_else(|| thread_id.to_string())
 }
 
 /// Ties a running sub-agent to its parent in `AppState::sub_agent_parents`

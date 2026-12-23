@@ -359,4 +359,9 @@ export type PermissionKind = "shell" | "edit" | "acp" | "plan";
  * frontend types it once (`ElicitationSchema` in `@ai-leash/core/types`)
  * instead of us mirroring every property kind in a second Rust struct.
  */
-export type ElicitationRequest = { id: string, threadId: string, message: string, schema: unknown, };
+export type ElicitationRequest = { id: string, threadId: string, 
+/**
+ * As `PermissionRequest`'s: the thread a sub-agent works for, which is
+ * where the user is asked. Left out for any other thread.
+ */
+ownerThreadId?: string, message: string, schema: unknown, };

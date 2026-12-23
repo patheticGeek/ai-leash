@@ -165,7 +165,8 @@ export interface ElicitationSchema {
 // Payload of the global `elicitation://request` event — the agent asking the
 // user a structured question mid-turn (ACP `elicitation/create`, form mode).
 // Same routing as `PermissionRequestPayload`: one app-wide listener, and
-// `threadId` picks the project whose composer shows it.
+// `threadId` (a sub-agent's: `ownerThreadId`) picks the thread whose composer
+// shows it.
 // Rust passes the schema through as-is, so it's typed here.
 export type ElicitationRequestPayload = Omit<ElicitationRequest, "schema"> & {
   schema: ElicitationSchema;

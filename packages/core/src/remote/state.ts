@@ -29,10 +29,8 @@ export const isAnswerable = (
 ): prompt is AnswerablePrompt => prompt.kind !== "unknown";
 
 /** The thread a prompt shows under: a sub-agent's is its owner's. */
-export function promptThreadId({ kind, request }: RemotePrompt): string {
-  return kind === "question"
-    ? request.threadId
-    : (request.ownerThreadId ?? request.threadId);
+export function promptThreadId({ request }: RemotePrompt): string {
+  return request.ownerThreadId ?? request.threadId;
 }
 
 /** How many threads wait on the user. */

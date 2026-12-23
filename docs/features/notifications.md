@@ -33,7 +33,7 @@ You don't get one when:
   task is in Review, its own thread notifies too. A task you started
   yourself notifies like any thread.
 - **It's a sub-agent's turn.** Its result goes back to the thread that
-  started it. A sub-agent's permission request notifies under that thread.
+  started it. A sub-agent's permission request or question notifies under that thread.
 
 A burst of the same event on one thread (several approvals in a row) makes one
 notification, not one each.
