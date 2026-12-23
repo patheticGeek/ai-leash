@@ -7,6 +7,8 @@ const COMMANDS: &[&str] = &[
     "connect",
     "connect_demo",
     "disconnect",
+    "start_discovery",
+    "stop_discovery",
     "send_message",
     "set_takeover",
     "request_access",

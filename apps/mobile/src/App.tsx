@@ -7,7 +7,7 @@ import {
   ThreadsScreen,
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { DemoEvent, HostLink, LinkState } from "./link/hostLink";
 import { goBack, openSettings, useScreen } from "./useScreen";
 
@@ -54,8 +54,37 @@ function connectionOf(state: LinkState): MobileConnection {
 }
 
 function Connect({ link, state }: ScreenProps) {
+  const canSearch = state.access.localNetwork;
+  const [hasAsked, setHasAsked] = useState(false);
+
+  // Only while this screen is looked at: a search keeps the radio busy.
+  useEffect(() => {
+    if (!canSearch) return;
+    const follow = () => {
+      if (document.hidden) link.stopDiscovery();
+      else link.startDiscovery();
+    };
+    follow();
+    document.addEventListener("visibilitychange", follow);
+    return () => {
+      document.removeEventListener("visibilitychange", follow);
+      link.stopDiscovery();
+    };
+  }, [canSearch, link]);
+
   return (
     <ConnectScreen
+      found={state.found}
+      // Android asks once or twice, then only its settings can change it.
+      onAllowSearch={
+        canSearch
+          ? undefined
+          : async () => {
+              if (hasAsked) await link.openSystemSetting("localNetwork");
+              else await link.requestAccess();
+              setHasAsked(true);
+            }
+      }
       initialAddress={state.address ?? undefined}
       error={
         state.phase === "refused"

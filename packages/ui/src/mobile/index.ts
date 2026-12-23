@@ -2,7 +2,7 @@
 // takes data and callbacks, as every view here does; the rows and prompts in
 // them are the desktop's own.
 
-export type { ConnectScreenProps } from "./ConnectScreen";
+export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
 export { ConnectScreen } from "./ConnectScreen";
 export type {
   MobileAccess,

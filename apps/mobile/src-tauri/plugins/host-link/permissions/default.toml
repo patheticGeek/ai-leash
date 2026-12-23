@@ -9,6 +9,8 @@ permissions = [
     "allow-connect",
     "allow-connect-demo",
     "allow-disconnect",
+    "allow-start-discovery",
+    "allow-stop-discovery",
     "allow-send-message",
     "allow-set-takeover",
     "allow-request-access",

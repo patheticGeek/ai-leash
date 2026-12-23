@@ -94,6 +94,19 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  /** Looks for computers on the network until `stopDiscovery`. */
+  @Command
+  fun startDiscovery(invoke: Invoke) = onMain(invoke) {
+    Discovery.start(activity)
+    invoke.resolve()
+  }
+
+  @Command
+  fun stopDiscovery(invoke: Invoke) = onMain(invoke) {
+    Discovery.stop()
+    invoke.resolve()
+  }
+
   @Command
   fun sendMessage(invoke: Invoke) = onMain(invoke) {
     val message: JSONObject = invoke.getArgs().getJSONObject("message")

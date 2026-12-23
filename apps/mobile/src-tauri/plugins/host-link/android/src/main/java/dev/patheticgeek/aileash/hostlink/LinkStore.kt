@@ -23,7 +23,6 @@ internal class LinkStore(context: Context) {
   val pairingCode: String?
     get() = prefs.getString(PAIRING_CODE, null)
 
-  // TODO: encrypt with an Android Keystore key once a real host issues them.
   // The file is private to the app and left out of backups.
   var token: String?
     get() = prefs.getString(TOKEN, null)

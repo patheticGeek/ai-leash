@@ -5,9 +5,9 @@ import android.os.Handler
 import org.json.JSONObject
 
 /**
- * A made-up computer to connect to while the desktop app has no server: it
- * says what `assets/demo-host.json` says, in the real messages, so all that's
- * above it runs as it will. The browser build plays the same file
+ * A made-up computer, to try the app without one: it says what
+ * `assets/demo-host.json` says, in the real messages, so all that's above it
+ * runs as it would. The browser build plays the same file
  * (`apps/mobile/src/link/browserLink.ts`).
  */
 internal class DemoTransport(

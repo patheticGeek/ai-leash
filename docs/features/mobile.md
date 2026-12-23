@@ -4,15 +4,26 @@ An Android app that tells you when an agent needs you and lets you answer from
 the phone. It's a remote for the AI Leash on your computer: agents, projects
 and history stay there.
 
-**It's an early build.** The desktop app can't be connected to yet, so for now
-the phone app only works with its built-in demo. It isn't released; build it
-from `apps/mobile`.
+**It's an early build.** It isn't released; build it from `apps/mobile`.
+
+## Connecting
+
+On the computer, turn on **Let phones find this computer** in **Settings >
+Connectivity** and press **Show code**. On the phone, tap the computer under
+**Found on your network**, enter the code and tap **Connect**.
+
+If it isn't listed, enter the address the computer shows, port included. That's
+also how to connect over Tailscale, which the list doesn't reach. Android 17
+asks before the app may look around the network.
+
+The code is only needed the first time. If the computer's address changes, the
+phone doesn't follow it by itself: tap **Disconnect** in its settings and pair
+again. [Connectivity](./connectivity.md) has the computer's side.
 
 ## What it does
 
-- **Connects to your computer** over the same network or Tailscale. You enter
-  its address and port, and a pairing code the first time. Nothing goes
-  through a server of ours. When the connection drops, it reconnects by
+- **Connects to your computer** over the same network or Tailscale. Nothing
+  goes through a server of ours. When the connection drops, it reconnects by
   itself, waiting a little longer each time.
 - **Lists your threads**: which ones wait for you, run, finished or failed.
   Reading a thread on the phone isn't possible yet.
@@ -58,18 +69,17 @@ messages are JSON over one WebSocket, typed in `packages/core/src/remote/`:
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 | both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
 
-### What the desktop has to provide
+The computer's side is in [Connectivity](./connectivity.md).
 
-- **A WebSocket server** at `ws://<address>/remote`, off until the user turns
-  it on, that speaks the messages above from the events it already has
-  (`permission://request`, `elicitation://request` and their `resolved`, the
-  thread list, the turn ends that `notifications.rs` picks out).
-- **Pairing**: a code shown on the computer that a phone trades for a token of
-  its own, and a list of paired phones to revoke.
-- **Pings** of its own on an idle connection. A sleeping phone stops its
-  timers but wakes for what arrives, so the computer has to be the one to
-  notice a dead connection quickly.
+**Found on your network** is Android's own service discovery (`Discovery.kt`)
+looking for `_ai-leash._tcp`, only while that screen is open. It's a list to
+pick from: the phone never connects, or sends its token, to a computer because
+of its name.
+
+### Not done yet
+
 - **Encryption on a plain local network.** Tailscale encrypts; Wi-Fi traffic
   between two devices may not be, and the messages carry commands and the
   token. A self-signed certificate whose fingerprint comes with the pairing
   code would do. Until then the app allows unencrypted connections.
+- **Reading a thread** on the phone (`subscribe_thread`).

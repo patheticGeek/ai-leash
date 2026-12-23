@@ -25,6 +25,7 @@ const OFF: LinkState = {
   isDemo: false,
   address: null,
   host: null,
+  found: [],
   isTakeoverOn: false,
   access: {
     notifications: true,
@@ -130,6 +131,9 @@ export function createBrowserLink(): HostLink {
     retryNow: async () => {
       if (state.isDemo) open();
     },
+    // A browser can't look around the network.
+    startDiscovery: async () => {},
+    stopDiscovery: async () => {},
     send: async (message: ClientMessage) => {
       if (state.phase !== "connected") throw new Error("Not connected");
       if (

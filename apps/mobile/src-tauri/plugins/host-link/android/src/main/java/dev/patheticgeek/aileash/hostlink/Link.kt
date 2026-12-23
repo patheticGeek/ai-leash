@@ -274,6 +274,7 @@ internal object Link {
     .put("threads", JSONArray(threads.values))
     .put("prompts", JSONArray(prompts.values))
     .put("isTakeoverOn", store.isTakeoverOn)
+    .put("found", Discovery.found())
     .put("access", Access.state(app))
 
   fun changed() {

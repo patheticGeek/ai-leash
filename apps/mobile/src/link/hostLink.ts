@@ -3,7 +3,7 @@ import type {
   RemoteHost,
   RemoteState,
 } from "@ai-leash/core/remote";
-import type { MobileAccess } from "@ai-leash/ui/mobile";
+import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
 /** The connection and what the computer last said (`Link.state` in Kotlin). */
 export interface LinkState extends RemoteState {
@@ -18,6 +18,8 @@ export interface LinkState extends RemoteState {
   isDemo: boolean;
   address: string | null;
   host: RemoteHost | null;
+  /** The computers on the network, between start and stopDiscovery. */
+  found: FoundComputer[];
   isTakeoverOn: boolean;
   access: MobileAccess;
 }
@@ -35,6 +37,8 @@ export interface HostLink {
   connectDemo: () => Promise<void>;
   disconnect: () => Promise<void>;
   retryNow: () => Promise<void>;
+  startDiscovery: () => Promise<void>;
+  stopDiscovery: () => Promise<void>;
   /** Rejects when it isn't connected. */
   send: (message: ClientMessage) => Promise<void>;
 

@@ -2,10 +2,9 @@
 
 `@ai-leash/mobile`: AI Leash on an Android phone, a Tauri v2 app. It's a
 **remote client only** to a desktop AI Leash: it never runs an agent and
-stores nothing but its own settings and pairing. The desktop has no server
-yet, so it only connects to its built-in demo.
-`docs/features/mobile.md` says what it does and what the desktop has to
-provide; the repo root's `AGENTS.md` has the repo-wide context. Paths here
+stores nothing but its own settings and pairing. `docs/features/mobile.md`
+says what it does, `docs/features/connectivity.md` has the desktop's side
+(`apps/desktop/src-tauri/src/remote/`); the repo root's `AGENTS.md` has the repo-wide context. Paths here
 are relative to `apps/mobile/`.
 
 ## Layout
@@ -21,6 +20,7 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   LinkService       the foreground service that keeps the process up
   Transport, DemoTransport   a WebSocket, or the script in
                     assets/demo-host.json
+  Discovery         the computers on the network, for the Connect screen
   Notifications, Takeover, Access, HostLinkPlugin (the commands)
 src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
@@ -61,7 +61,8 @@ CLI finds it by itself.
   came from goes through `on_screen` in the plugin's `src/lib.rs` and uses
   `presentingActivity(invoke)`; `MainActivity` handles Back itself.
 - `Link.receive` (Kotlin) and `applyHostMessage` (core) do the same to a
-  state: change both. A new message goes into core's `messages.ts` first.
+  state: change both. A new message goes into core's `messages.ts` first,
+  then into the desktop's `remote/messages.rs`.
 - `demo-host.json` is played by the phone and by `browserLink`. It's made-up
   data: never real names, paths or addresses.
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the

@@ -5,8 +5,7 @@ export type ParsedAddress =
 /**
  * The computer's address as the user typed it, as `host:port`: an IP address,
  * a name on the network or a Tailscale name, with a scheme or a path a paste
- * may bring along. The port is needed: there's no default until the desktop
- * has a server.
+ * may bring along. The port is needed: each desktop picks its own.
  */
 export function parseHostAddress(text: string): ParsedAddress {
   const bare = text

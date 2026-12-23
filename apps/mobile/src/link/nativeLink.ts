@@ -40,6 +40,8 @@ export function createNativeLink(): HostLink {
     connectDemo: () => call("connect_demo"),
     disconnect: () => call("disconnect"),
     retryNow: () => call("retry_now"),
+    startDiscovery: () => call("start_discovery"),
+    stopDiscovery: () => call("stop_discovery"),
     send: (message) => call("send_message", { message }),
     setTakeover: (isOn) => call("set_takeover", { isOn }),
     requestAccess: () => call("request_access"),

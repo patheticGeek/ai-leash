@@ -1,7 +1,8 @@
 // What a phone (`apps/mobile`) and the desktop app say to each other, as JSON
-// text over one WebSocket. A sketch: the desktop has no server yet, so
-// nothing but the phone's demo sends these. The shapes inside are the
-// desktop's own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
+// text over one WebSocket. The desktop's side is
+// `apps/desktop/src-tauri/src/remote/`, whose `messages.rs` mirrors these; the
+// phone's demo plays them from a script. The shapes inside are the desktop's
+// own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
 //
 // The phone opens with `hello`; the desktop answers `welcome` and a
 // `snapshot`, or `refused` and closes. After that the desktop sends what

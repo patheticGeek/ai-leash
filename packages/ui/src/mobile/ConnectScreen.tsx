@@ -2,11 +2,14 @@ import { parseHostAddress } from "@ai-leash/core/remote";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
+import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import * as stylex from "@stylexjs/stylex";
-import { useState } from "react";
+import { Laptop } from "lucide-react";
+import { useRef, useState } from "react";
+import { PanelRows } from "../panels/PanelRows";
 import { Logo } from "../primitives";
 
 const styles = stylex.create({
@@ -14,7 +17,17 @@ const styles = stylex.create({
   form: { width: "100%" },
 });
 
+/** A computer announcing itself on the network. */
+export interface FoundComputer {
+  name: string;
+  // `host:port`.
+  address: string;
+}
+
 export interface ConnectScreenProps {
+  found: readonly FoundComputer[];
+  // Set while Android doesn't let the app look around the network.
+  onAllowSearch?: () => void;
   // What it last connected to.
   initialAddress?: string;
   // Why the computer refused the last try.
@@ -25,6 +38,8 @@ export interface ConnectScreenProps {
 
 // The phone's first screen, until it has a computer to connect to.
 export function ConnectScreen({
+  found,
+  onAllowSearch,
   initialAddress = "",
   error,
   onConnect,
@@ -33,6 +48,12 @@ export function ConnectScreen({
   const [address, setAddress] = useState(initialAddress);
   const [pairingCode, setPairingCode] = useState("");
   const [addressError, setAddressError] = useState<string>();
+  const codeField = useRef<HTMLInputElement>(null);
+
+  function changeAddress(value: string) {
+    setAddress(value);
+    setAddressError(undefined);
+  }
 
   function connect() {
     const parsed = parseHostAddress(address);
@@ -51,6 +72,37 @@ export function ConnectScreen({
           </Text>
         </VStack>
         {error && <Banner status="error" title={error} />}
+        <VStack gap={1}>
+          <Text type="label">Found on your network</Text>
+          {found.length > 0 ? (
+            <PanelRows
+              label="Found on your network"
+              isInset={false}
+              rows={found.map(({ name, address }) => ({
+                id: name,
+                label: name,
+                description: address,
+                startContent: <Icon icon={Laptop} color="secondary" />,
+              }))}
+              selectedId={found.find((f) => f.address === address)?.name}
+              onActivate={(name) => {
+                const computer = found.find((f) => f.name === name);
+                if (!computer) return;
+                changeAddress(computer.address);
+                codeField.current?.focus();
+              }}
+            />
+          ) : (
+            <Text type="supporting" color="secondary">
+              {onAllowSearch
+                ? "Android has to allow looking for your computer on the local network."
+                : "Looking for computers. Yours shows up once “Let phones find this computer” is on, in its Settings > Connectivity."}
+            </Text>
+          )}
+          {onAllowSearch && (
+            <Button variant="secondary" label="Allow" onClick={onAllowSearch} />
+          )}
+        </VStack>
         <VStack gap={4}>
           <TextInput
             label="Address"
@@ -66,19 +118,17 @@ export function ConnectScreen({
                 ? { type: "error", message: addressError }
                 : undefined
             }
-            onChange={(value) => {
-              setAddress(value);
-              setAddressError(undefined);
-            }}
+            onChange={changeAddress}
             onEnter={connect}
           />
           <TextInput
+            ref={codeField}
             label="Pairing code"
             isOptional
             size="lg"
             width="100%"
-            description="Needed the first time only."
-            autoCapitalize="none"
+            description="Your computer shows it in Settings > Connectivity. Needed the first time only."
+            inputMode="numeric"
             autoComplete="one-time-code"
             enterKeyHint="go"
             value={pairingCode}

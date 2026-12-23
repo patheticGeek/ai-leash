@@ -6,7 +6,7 @@ import { phone } from "./storyFixtures";
 const meta = {
   title: "Mobile/ConnectScreen",
   component: ConnectScreen,
-  args: { onConnect: fn(), onTryDemo: fn() },
+  args: { found: [], onConnect: fn(), onTryDemo: fn() },
   decorators: [phone],
 } satisfies Meta<typeof ConnectScreen>;
 
@@ -28,6 +28,38 @@ export const FirstTime: Story = {
     );
     await userEvent.click(canvas.getByRole("button", { name: "Try the demo" }));
     await expect(args.onTryDemo).toHaveBeenCalled();
+  },
+};
+
+// Picking a computer fills in its address and goes on to the code.
+export const Found: Story = {
+  args: {
+    found: [
+      { name: "attic-server", address: "192.168.1.7:38112" },
+      { name: "studio-laptop", address: "192.168.1.20:41234" },
+    ],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(canvas.getByLabelText(/Address/)).toHaveValue(
+      "192.168.1.20:41234",
+    );
+    await expect(canvas.getByLabelText(/Pairing code/)).toHaveFocus();
+    await userEvent.keyboard("482913{Enter}");
+    await expect(args.onConnect).toHaveBeenCalledWith(
+      "192.168.1.20:41234",
+      "482913",
+    );
+  },
+};
+
+export const NotAllowed: Story = {
+  args: { onAllowSearch: fn() },
+  play: async ({ args, userEvent }) => {
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onAllowSearch).toHaveBeenCalled();
   },
 };
 
