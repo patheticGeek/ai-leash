@@ -119,6 +119,8 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   the same one.
 - **A phone's token** is 32 random bytes, given to it once when it's allowed. The
   database (`paired_phones`) keeps only its SHA-256.
+- **A phone that's gone** is nothing special, for however long: it isn't logged, and
+  the settings say when it was last connected.
 - **Pings** go out every 20 seconds; a phone silent for 20 more is
   disconnected. A connection that says nothing useful in 10 seconds is
   closed, and so is any from a web page (it has an `Origin` header).

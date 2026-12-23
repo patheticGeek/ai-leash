@@ -218,6 +218,10 @@ pub fn init(ctx: &AppContext, version: String) {
 /// At exit.
 pub fn stop(state: &AppState) {
     state.remote.running.lock().unwrap().take();
+    // The connections end with the app, too late to write anything.
+    for id in state.remote.connected.lock().unwrap().keys() {
+        db::saw_phone(&state.db, id);
+    }
 }
 
 /// Brings the server in line with the settings.
@@ -387,7 +391,11 @@ impl Drop for Connected {
                 }
             }
         }
-        emit_changed(&self.ctx);
+        let (ctx, id) = (self.ctx.clone(), std::mem::take(&mut self.phone_id));
+        self.ctx.spawn_blocking(move || {
+            db::saw_phone(&ctx.state.db, &id);
+            emit_changed(&ctx);
+        });
     }
 }
 

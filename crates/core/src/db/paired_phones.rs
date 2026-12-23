@@ -22,7 +22,7 @@ pub struct PairedPhone {
     pub id: String,
     pub name: String,
     pub paired_at: i64,
-    /// When it last connected.
+    /// When it was last connected.
     pub last_seen_at: i64,
 }
 
@@ -84,6 +84,23 @@ pub fn touch_phone(db: &Db, id: &str, name: &str) {
         "UPDATE paired_phones SET last_seen_at = ?2, name = ?3 WHERE id = ?1",
         params![id, now(), name],
     );
+}
+
+/// Phone `id` was connected until now.
+pub fn saw_phone(db: &Db, id: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE paired_phones SET last_seen_at = ?2 WHERE id = ?1",
+        params![id, now()],
+    );
+}
+
+/// As if every phone was last here at `at`.
+#[cfg(test)]
+pub fn set_last_seen(db: &Db, at: i64) {
+    let conn = db.0.lock().unwrap();
+    conn.execute("UPDATE paired_phones SET last_seen_at = ?1", params![at])
+        .unwrap();
 }
 
 pub fn delete_phone(db: &Db, id: &str) -> Result<(), String> {

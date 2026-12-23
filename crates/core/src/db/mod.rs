@@ -45,7 +45,11 @@ pub use messages::{
     set_message_attachments, set_message_duration, start_streaming_message,
     update_streaming_message, update_tool_call, PersistedMessage, StreamingWrite,
 };
-pub use paired_phones::{delete_phone, list_phones, phone_for_token, save_phone, touch_phone};
+#[cfg(test)]
+pub use paired_phones::set_last_seen;
+pub use paired_phones::{
+    delete_phone, list_phones, phone_for_token, save_phone, saw_phone, touch_phone,
+};
 pub use projects::{
     ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
     project_root_for_id, set_project_icon, touch_project, ProjectSummary,

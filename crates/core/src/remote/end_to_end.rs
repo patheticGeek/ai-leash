@@ -119,8 +119,22 @@ async fn a_phone_pairs_answers_and_is_removed() {
     on_turn_end(&t.ctx, "t1", TurnOutcome::Completed, false);
     assert_eq!(phone.hear("turn_finished").await["outcome"], "completed");
 
-    // It comes back with its token, without asking again.
+    // It goes away, for days even: nothing's wrong, and it was here until now.
+    db::set_last_seen(&t.ctx.state.db, 1);
     drop(phone);
+    let gone = async {
+        loop {
+            let status = get_remote_status(&t.ctx).await.unwrap();
+            if !status.phones[0].is_connected && status.phones[0].last_seen_at > 1 {
+                break status;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let gone = timeout(Duration::from_secs(10), gone).await.unwrap();
+    assert_eq!(gone.error, None);
+
+    // It comes back with its token, without asking again.
     let mut phone = TestPhone::connect(&t, Some(&token)).await;
     assert!(phone.hear("welcome").await["token"].is_null());
     phone.hear("snapshot").await;
