@@ -14,6 +14,19 @@ on:
       - "README.md"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      macos:
+        description: macOS
+        type: boolean
+        default: true
+      windows:
+        description: Windows
+        type: boolean
+        default: true
+      linux:
+        description: Linux (deb and Arch)
+        type: boolean
+        default: true
 
 # On master every run has its own group, so none waits for or replaces another:
 # each commit gets its release.
@@ -22,6 +35,34 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # A build started by hand on a PR's branch, usually from the boxes in the PR's
+  # comment (pr-build.yml), reports in that comment.
+  comment-building:
+    name: Comment on the PR (building)
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX: ${{ inputs.linux }}
+        run: .github/scripts/pr-build-comment.sh building
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -30,6 +71,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        # A build started by hand skips the platforms that weren't picked; a
+        # push to master has no inputs and builds them all.
+        exclude:
+          - os: ${{ github.event_name == 'workflow_dispatch' && !inputs.linux && 'ubuntu-latest' || 'none' }}
+          - os: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'macos-latest' || 'none' }}
+          - os: ${{ github.event_name == 'workflow_dispatch' && !inputs.windows && 'windows-latest' || 'none' }}
     # Consumed by apps/desktop/vite.config.ts (frontend) and
     # apps/desktop/src-tauri/src/lib.rs
     # (backend, via option_env!) to badge the window title/UI so a build of
@@ -189,6 +236,33 @@ jobs:
           path: workflow-artifacts/ai-leash*-setup.exe
           archive: false
           if-no-files-found: error
+
+  comment-finished:
+    name: Comment on the PR (downloads)
+    needs: [build, comment-building]
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX: ${{ inputs.linux }}
+        run: .github/scripts/pr-build-comment.sh finished "${{ needs.build.result }}"
 
   release:
     needs: build
