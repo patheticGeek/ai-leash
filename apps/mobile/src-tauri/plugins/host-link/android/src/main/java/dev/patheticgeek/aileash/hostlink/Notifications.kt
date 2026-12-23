@@ -72,47 +72,45 @@ internal object Notifications {
     )
   }
 
-  fun status(context: Context): Notification {
+  /** The ongoing one as it was last put up. */
+  private var shownStatus: Status? = null
+
+  /** For the service to run behind. */
+  fun status(context: Context): Notification = build(context, Links.status)
+
+  /** In its place and silently, and only when it says something else. */
+  fun updateStatus(context: Context) {
+    val status = Links.status
+    if (status != shownStatus) post(context, null, STATUS_ID, build(context, status))
+  }
+
+  private fun build(context: Context, status: Status): Notification {
+    shownStatus = status
+    val text = status.text(
+      { id, arg -> if (arg == null) context.getString(id) else context.getString(id, arg) },
+      { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_TIME) },
+    )
+    val stop =
+      if (status.connected > 0) R.string.hostlink_disconnect else R.string.hostlink_stop_trying
     return NotificationCompat.Builder(context, CHANNEL_CONNECTION)
       .setSmallIcon(R.drawable.hostlink_status)
-      .setContentTitle(statusText(context, Links.inStatus))
+      .setContentTitle(text)
       .setContentIntent(openApp(context, null))
       .setOngoing(true)
       .setOnlyAlertOnce(true)
+      .setSilent(true)
       .setShowWhen(false)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .addAction(
         0,
-        context.getString(R.string.hostlink_disconnect),
+        context.getString(stop),
         PendingIntent.getService(
           context, 0, LinkService.disconnectIntent(context), PendingIntent.FLAG_IMMUTABLE,
         ),
       )
       .build()
   }
-
-  private fun statusText(context: Context, links: List<Link>): String {
-    val link = links.singleOrNull()
-    if (link == null) {
-      val connected = links.count { it.phase == Link.Phase.CONNECTED }
-      return if (connected == links.size) {
-        context.getString(R.string.hostlink_connected_all, connected)
-      } else {
-        context.getString(R.string.hostlink_connected_some, connected, links.size)
-      }
-    }
-    return when (link.phase) {
-      Link.Phase.CONNECTED -> context.getString(R.string.hostlink_connected, link.hostName)
-      Link.Phase.RETRYING -> context.getString(R.string.hostlink_retrying)
-      Link.Phase.REFUSED -> context.getString(R.string.hostlink_refused, link.hostName)
-      Link.Phase.PAIRING -> context.getString(R.string.hostlink_pairing, link.hostName)
-      Link.Phase.CONNECTING, Link.Phase.OFF ->
-        context.getString(R.string.hostlink_connecting, link.hostName)
-    }
-  }
-
-  fun updateStatus(context: Context) = post(context, null, STATUS_ID, status(context))
 
   /** One per thread, so a burst of requests makes one notification. */
   fun showPrompt(context: Context, link: Link, threadId: String, title: String, prompt: JSONObject) {

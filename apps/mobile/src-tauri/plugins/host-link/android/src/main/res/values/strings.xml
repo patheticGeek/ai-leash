@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hostlink_channel_connection">Connection</string>
-    <string name="hostlink_channel_connection_description">Shows that AI Leash is connected to your computers</string>
+    <string name="hostlink_channel_connection_description">Shows whether AI Leash is connected to your computers</string>
     <string name="hostlink_channel_prompts">Needs you</string>
     <string name="hostlink_channel_prompts_description">An agent asks for permission or asks a question</string>
     <string name="hostlink_channel_finished">Finished</string>
@@ -11,17 +11,15 @@
     <string name="hostlink_channel_usage_limit">Usage limit</string>
     <string name="hostlink_channel_usage_limit_description">A thread reached its agent\'s usage limit</string>
 
-    <string name="hostlink_connecting">Connecting to %1$s</string>
-    <string name="hostlink_connected">Connected to %1$s</string>
-    <string name="hostlink_connected_all">Connected to %1$d computers</string>
-    <string name="hostlink_connected_some">Connected to %1$d of %2$d computers</string>
-    <string name="hostlink_retrying">Connection lost, reconnecting</string>
-    <string name="hostlink_pairing">Waiting for %1$s to accept</string>
-    <string name="hostlink_refused">Not connected to %1$s</string>
+    <string name="hostlink_connected_one">Connected to 1 computer</string>
+    <string name="hostlink_connected_many">Connected to %1$d computers</string>
+    <string name="hostlink_disconnected">Disconnected</string>
+    <string name="hostlink_disconnected_until">Disconnected · next try %1$s</string>
     <string name="hostlink_unreachable">Can\'t reach %1$s. %2$s</string>
     <string name="hostlink_pairing_lost">Lost the connection to %1$s before it answered. Try again.</string>
     <string name="hostlink_demo">the demo</string>
     <string name="hostlink_disconnect">Disconnect</string>
+    <string name="hostlink_stop_trying">Stop trying</string>
 
     <!-- The same words as the desktop\'s notifications. -->
     <string name="hostlink_needs_permission">Needs permission: %1$s</string>

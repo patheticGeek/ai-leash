@@ -2,6 +2,7 @@ package dev.patheticgeek.aileash.hostlink
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -16,6 +17,7 @@ internal object Links {
   private lateinit var app: Context
   lateinit var store: LinkStore
     private set
+  private lateinit var clock: RetryClock
 
   /** Those it's paired with, by `Computer.id`, in the order they were added. */
   private val links = LinkedHashMap<String, Link>()
@@ -29,13 +31,21 @@ internal object Links {
     if (::app.isInitialized) return
     app = context.applicationContext
     store = LinkStore(app)
+    clock = RetryClock(app) {
+      val now = SystemClock.elapsedRealtime()
+      all.forEach { it.retryIfDue(now) }
+    }
     store.computers.forEach { links[it.id] = Link(app, it) }
     Notifications.createChannels(app)
   }
 
-  /** What the ongoing notification is about. */
-  val inStatus: List<Link>
-    get() = links.values.ifEmpty { listOfNotNull(adding) }.toList()
+  /** For the ongoing notification. */
+  val status: Status
+    get() = Status.of(
+      links.values.count { it.phase == Link.Phase.CONNECTED },
+      links.values.mapNotNull { it.retryAt },
+      System.currentTimeMillis(),
+    )
 
   private val all: List<Link>
     get() = links.values + listOfNotNull(adding)
@@ -70,7 +80,7 @@ internal object Links {
     if (known != null) store.currentId = known.computer.id
     if (link.phase != Link.Phase.CONNECTED) link.startOver()
     LinkService.start(app)
-    changed()
+    phaseChanged()
   }
 
   fun cancelAdding() {
@@ -118,12 +128,14 @@ internal object Links {
     adding?.close()
     adding = null
     links.values.forEach(Link::pause)
-    changed()
+    phaseChanged()
   }
 
   /** The app came to the front: connect what `pause` or Android ended. */
   fun wake() {
-    if (all.any { it.phase == Link.Phase.OFF }) LinkService.start(app)
+    // This also shows the notification again, if the user swiped it away or
+    // has only now allowed it.
+    if (!isEmpty) LinkService.start(app)
     retryNow()
   }
 
@@ -143,6 +155,7 @@ internal object Links {
   }
 
   fun phaseChanged() {
+    clock.set(all.mapNotNull { it.dueAt }.minOrNull())
     if (all.any { it.phase != Link.Phase.OFF }) Notifications.updateStatus(app)
     changed()
   }

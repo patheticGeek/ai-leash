@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -17,21 +19,34 @@ import androidx.core.content.ContextCompat
  * Keeps the app's process, and `Links` in it, running while no screen is open,
  * behind an ongoing notification that says how the connections are. Android
  * starts it again if it had to kill the process.
+ *
+ * It stays up with every computer off, too: asleep it costs nothing, and from
+ * the background Android wouldn't let it start again to hold a connection.
  */
 class LinkService : Service() {
   private val main = Handler(Looper.getMainLooper())
 
-  // Back on Wi-Fi, or on Tailscale: no need to sit out the backoff.
-  private val network = object : ConnectivityManager.NetworkCallback() {
+  /** A computer may be in reach now: no need to sit out the backoff. */
+  private inner class Gained : ConnectivityManager.NetworkCallback() {
     override fun onAvailable(network: Network) {
       main.post { Links.retryNow() }
     }
   }
 
+  /** The network the app uses is another one: Wi-Fi, mobile data, Tailscale. */
+  private val gainedAny = Gained()
+
+  /** Behind Tailscale or another VPN, joining a Wi-Fi doesn't change that. */
+  private val gainedWifi = Gained()
+
   override fun onCreate() {
     super.onCreate()
     Links.init(this)
-    getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+    val wifi = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+    getSystemService(ConnectivityManager::class.java).run {
+      registerDefaultNetworkCallback(gainedAny)
+      registerNetworkCallback(wifi, gainedWifi)
+    }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -59,7 +74,10 @@ class LinkService : Service() {
   }
 
   override fun onDestroy() {
-    getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+    getSystemService(ConnectivityManager::class.java).run {
+      unregisterNetworkCallback(gainedAny)
+      unregisterNetworkCallback(gainedWifi)
+    }
     Links.pause()
     super.onDestroy()
   }

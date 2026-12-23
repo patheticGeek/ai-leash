@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
@@ -35,7 +36,9 @@ internal class Link(private val app: Context, var computer: Computer) {
   /** Which attempt is current: a closed one's late calls are dropped. */
   private var attempt = 0
   private var retries = 0
-  private val retry = Runnable { open() }
+
+  /** Held while an attempt is under way. */
+  private val awake = Awake.lock(app)
 
   /**
    * Whether the user just asked for this connection, so the computer may ask
@@ -46,7 +49,15 @@ internal class Link(private val app: Context, var computer: Computer) {
   var phase = Phase.OFF
     private set
   private var detail: String? = null
-  private var retryAt: Long? = null
+
+  /** When it's tried again, while `RETRYING`: in epoch ms, */
+  var retryAt: Long? = null
+    private set
+
+  /** and in `SystemClock.elapsedRealtime`, which nobody can set. */
+  var dueAt: Long? = null
+    private set
+
   private val threads = LinkedHashMap<String, JSONObject>()
 
   /** What waits on the user, oldest first, by request id. */
@@ -81,6 +92,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     phase = Phase.OFF
     detail = null
     retryAt = null
+    dueAt = null
   }
 
   /** For good. */
@@ -95,9 +107,14 @@ internal class Link(private val app: Context, var computer: Computer) {
    * connects anew.
    */
   fun retryNow() {
-    if (phase != Phase.RETRYING) return
+    // An attempt already under way may have begun before the change.
     retries = 0
-    open()
+    if (phase == Phase.RETRYING) open()
+  }
+
+  /** The wait is over, unless it was given up meanwhile. */
+  fun retryIfDue(now: Long) {
+    if (dueAt.let { it != null && it <= now }) open()
   }
 
   private fun open() {
@@ -106,7 +123,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     fun onMain(block: () -> Unit) {
       main.post { if (id == attempt) block() }
     }
-    Awake.hold(app, Backoff.CONNECT_TIMEOUT_MS)
+    awake.acquire(Backoff.CONNECT_TIMEOUT_MS)
     setPhase(Phase.CONNECTING)
     val listener = object : Transport.Listener {
       override fun onOpen() = onMain { transport?.send(hello().toString()) }
@@ -137,16 +154,15 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   private fun drop() {
-    main.removeCallbacks(retry)
     attempt++
     transport?.close()
     transport = null
+    awake.release()
   }
 
   private fun waitToRetry(reason: String) {
     val delay = Backoff.delayMs(retries++)
-    setPhase(Phase.RETRYING, reason, System.currentTimeMillis() + delay)
-    main.postDelayed(retry, delay)
+    setPhase(Phase.RETRYING, reason, delay)
   }
 
   private fun failToPair(reason: String) {
@@ -167,10 +183,13 @@ internal class Link(private val app: Context, var computer: Computer) {
       if (isPairing) put("pair", true)
     }
 
-  private fun setPhase(phase: Phase, detail: String? = null, retryAt: Long? = null) {
+  /** @param retryIn ms until `Links` has it tried again */
+  private fun setPhase(phase: Phase, detail: String? = null, retryIn: Long? = null) {
     this.phase = phase
     this.detail = detail
-    this.retryAt = retryAt
+    retryAt = retryIn?.let { System.currentTimeMillis() + it }
+    dueAt = retryIn?.let { SystemClock.elapsedRealtime() + it }
+    if (phase != Phase.CONNECTING) awake.release()
     Links.phaseChanged()
   }
 

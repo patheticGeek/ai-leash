@@ -41,7 +41,8 @@ Tapping one opens the app on that computer.
 
 - **Connects to your computers** over the same network or Tailscale. Nothing
   goes through a server of ours. When the connection drops, it reconnects by
-  itself, waiting a little longer each time.
+  itself: after a few seconds, then waiting twice as long each time, up to an
+  hour. Opening the app or joining a network makes it try at once.
 - **Lists your threads**: which ones wait for you, run, finished, failed or
   reached their usage limit. **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
@@ -51,9 +52,11 @@ Tapping one opens the app on that computer.
   question. Android's settings can silence each of these four kinds. To not have
   one sent at all, use **Send to phones** in the computer's **Settings >
   Connectivity**.
-- **Stays connected in the background.** While it does, Android shows a
-  notification with the state of the connections. Its **Disconnect** button ends
-  them all until you open the app again.
+- **Stays connected in the background.** While it does, Android shows one silent
+  notification: "Connected to 2 computers", or "Disconnected" with the time of
+  the next try if that's a while off. It stays the same notification however
+  long your computers are off. Its **Disconnect** button (**Stop trying** when
+  none is connected) ends it all until you open the app again.
 
 ## Distraction killer
 
@@ -94,6 +97,13 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 | both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
+
+**With a computer off**, the phone waits with no connection open and nothing
+kept awake. `Backoff.kt` has the times (4 seconds, doubling up to an hour, each up to
+20% shorter), and `RetryClock.kt` an inexact alarm for the next try, which also comes
+in Doze, though Android may let it come late. The service stays up meanwhile: it costs
+nothing while the phone sleeps, and Android wouldn't let an alarm start it
+again from the background. An app opened or a network joined starts the times over.
 
 The computer leaves out what its user switched off. A thread whose prompts are
 kept from the phone has `waitingFor`, so the list can still say it waits. The

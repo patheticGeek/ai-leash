@@ -29,10 +29,16 @@ internal interface Transport {
 
 /** A WebSocket to the desktop app. */
 internal class SocketTransport(url: String, private val listener: Transport.Listener) : Transport {
+  @Volatile
+  private var isOpen = false
+
   private val socket: WebSocket = client.newWebSocket(
     Request.Builder().url(url).build(),
     object : WebSocketListener() {
-      override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
+      override fun onOpen(webSocket: WebSocket, response: Response) {
+        isOpen = true
+        listener.onOpen()
+      }
 
       override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(text)
 
@@ -51,7 +57,8 @@ internal class SocketTransport(url: String, private val listener: Transport.List
   override fun send(text: String) = socket.send(text)
 
   override fun close() {
-    socket.close(NORMAL_CLOSURE, null)
+    // One still connecting would go on with that first.
+    if (isOpen) socket.close(NORMAL_CLOSURE, null) else socket.cancel()
   }
 
   private companion object {

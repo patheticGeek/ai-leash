@@ -20,10 +20,11 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
                     per process
   Computer, LinkStore   what the phone remembers of each computer
   LinkService       the foreground service that keeps the process up
+  Backoff, RetryClock   how long until the next try, and what calls it
   Transport, DemoTransport   a WebSocket, or the script in
                     assets/demo-host.json
   Discovery         the computers on the network, for the Connect screen
-  Notifications, Takeover, Access, HostLinkPlugin (the commands)
+  Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
   Screens           what the activities tell the plugin: which computer they
                     were opened for
 src-tauri/gen/android/   the Android project. Checked in and edited by hand:
@@ -56,6 +57,9 @@ CLI finds it by itself.
   Anything that must work with no screen open (notifications, the takeover,
   reconnecting) goes in the plugin; a screen only shows `Links`' state, which
   comes whole with every change.
+- **Waiting must cost nothing.** A computer can be off for days: no wake lock,
+  timer or open socket outlives an attempt, and the ongoing notification
+  changes only when `Status` does. Never post one of its own for a retry.
 - **Two activities, one page.** `TakeoverActivity` can be the first to start.
   `src-tauri/src/lib.rs` gives each activity Android starts a window
   (`RunEvent::ActivityRequested`, Tauri 2.13) and the page asks `screen_role`
