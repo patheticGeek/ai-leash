@@ -64,8 +64,10 @@ CLI finds it by itself.
   state: change both. A new message goes into core's `messages.ts` first.
 - `demo-host.json` is played by the phone and by `browserLink`. It's made-up
   data: never real names, paths or addresses.
-- Tauri, its CLI and `@tauri-apps/api` are on 2.13 here and older in
-  `apps/desktop`; the CLI refuses a build whose api and crate differ.
+- The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the
+  `[profile.*]`s and `target/` are at the repo's root. So one version of Tauri
+  serves this app and `apps/desktop`. The CLI refuses a build whose Tauri
+  crate and `@tauri-apps/api` differ, so update both, in both apps, together.
 - After changing `packages/theme/public/logo.svg`: `pnpm tauri icon
   ../../packages/theme/public/logo.svg`, then keep only `32x32.png`,
   `128x128.png` and `icon.png` in `src-tauri/icons/`.

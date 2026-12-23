@@ -55,7 +55,7 @@ jobs:
           # The backend (the Cargo workspace), and the files outside it its
           # build and tests read (`include_str!` in backend/presets.rs and
           # tools/guides.rs, the generated-types test in crates/protocol).
-          if echo "$files" | grep -qE '^(apps/desktop/src-tauri/|crates/|Cargo\.(toml|lock)$|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
+          if echo "$files" | grep -qE '^(apps/(desktop|mobile)/src-tauri/|crates/|Cargo\.(toml|lock)$|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -185,4 +185,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: cargo check
-        run: cargo check --workspace --all-targets --all-features
+        # Not the phone app: it only ships for Android.
+        run: >-
+          cargo check --workspace --all-targets --all-features
+          --exclude ai-leash-mobile --exclude tauri-plugin-host-link

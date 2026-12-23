@@ -2,8 +2,8 @@
 name = "ai-leash-mobile"
 version = "0.1.0"
 description = "AI Leash on the phone: a remote client for a desktop AI Leash"
-authors = ["geek"]
-edition = "2021"
+authors.workspace = true
+edition.workspace = true
 
 [lib]
 # Android loads the app as a shared library; `rlib` is for `cargo check` and
@@ -19,10 +19,3 @@ tauri-build = { version = "2.8", features = [] }
 # Android, not by us, and needs a window attached to it.
 tauri = { version = "2.13", features = [] }
 tauri-plugin-host-link = { path = "plugins/host-link" }
-
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = "s"
-panic = "abort"
-strip = true

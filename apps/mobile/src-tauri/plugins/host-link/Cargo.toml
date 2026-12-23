@@ -2,13 +2,13 @@
 name = "tauri-plugin-host-link"
 version = "0.1.0"
 description = "AI Leash mobile's Android side: the connection to the desktop held by a foreground service, its notifications and the full-screen takeover"
-authors = ["geek"]
-edition = "2021"
+authors.workspace = true
+edition.workspace = true
 links = "tauri-plugin-host-link"
 publish = false
 
 [dependencies]
-serde_json = "1"
+serde_json.workspace = true
 # `wry`: commands run for a webview bring its activity.
 tauri = { version = "2.13", default-features = false, features = ["wry"] }
 

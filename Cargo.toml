@@ -1,5 +1,10 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "crates/*"]
+members = [
+    "apps/desktop/src-tauri",
+    "apps/mobile/src-tauri",
+    "apps/mobile/src-tauri/plugins/host-link",
+    "crates/*",
+]
 resolver = "2"
 
 [workspace.package]
