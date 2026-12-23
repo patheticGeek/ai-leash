@@ -619,3 +619,25 @@ it("starts a board task: its card moves and gets its thread", () => {
     { id: "t1", status: "in_progress", thread: "task" },
   ]);
 });
+
+it("types an emoji whole", () => {
+  const typed = scene("emoji", [
+    { at: 0, kind: "user", action: { type: "type", text: "a 🚀!", cps: 10 } },
+    { at: 1000, kind: "user", action: { type: "send" } },
+  ]);
+  const { clock, advance } = fakeClock();
+  const drafts: string[] = [];
+  const player = createScenarioPlayer({
+    scenario: { version: 1, title: "Demo", scenes: [typed] },
+    clock,
+    epoch: 0,
+    onState: ({ scene: { threads } }) => {
+      const draft = threads["emoji-thread"].composer;
+      if (draft !== drafts.at(-1)) drafts.push(draft);
+    },
+  });
+  player.play();
+  advance(900);
+  expect(drafts).toEqual(["", "a", "a ", "a 🚀", "a 🚀!"]);
+  player.dispose();
+});

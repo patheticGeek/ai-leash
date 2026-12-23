@@ -19,7 +19,7 @@
           "kind": "user",
           "action": {
             "type": "type",
-            "text": "Prepare the release checklist and verify the onboarding changes before we ship.",
+            "text": "Prepare the release checklist and verify the onboarding changes before we ship 🚢",
             "cps": 55
           }
         },

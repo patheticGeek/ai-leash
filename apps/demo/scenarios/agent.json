@@ -1147,7 +1147,7 @@
           "kind": "event",
           "event": {
             "type": "chunk",
-            "payload": "passing."
+            "payload": "passing.\u00a0🎉"
           }
         },
         {
