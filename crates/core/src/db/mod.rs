@@ -61,7 +61,7 @@ pub use queued_messages::{
 pub use quota::{quota_snapshots, save_quota_snapshot};
 pub use rate_limit::{
     armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit,
-    set_pending_rate_limit, set_rate_limit_choice,
+    reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
 };
 pub use side_threads::{ensure_side_thread, side_thread_main, side_threads_of};
 pub use sub_agents::{

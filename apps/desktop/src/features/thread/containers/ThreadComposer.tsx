@@ -63,6 +63,7 @@ interface ThreadComposerProps {
     rateLimit: RateLimit | null;
     autoResumeArmed: boolean;
     onArmAutoResume: () => void;
+    onAlreadyReset: () => void;
     onDismiss: () => void;
   };
   checkout: CheckoutBarProps;
@@ -492,6 +493,7 @@ export default function ThreadComposer({
           rateLimit={rateLimit.rateLimit}
           autoResumeArmed={rateLimit.autoResumeArmed}
           onArmAutoResume={rateLimit.onArmAutoResume}
+          onAlreadyReset={rateLimit.onAlreadyReset}
           onDismissRateLimit={rateLimit.onDismiss}
           helpOpen={helpOpen}
           commands={allCommands}

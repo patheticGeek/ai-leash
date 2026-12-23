@@ -61,6 +61,8 @@ export function useThreadStream(threadId: string | null) {
     autoResumeArmed: rateLimit?.armed ?? false,
     armAutoResume: () =>
       threadId ? api.armRateLimitResume(threadId) : Promise.resolve(),
+    resumeRateLimitNow: () =>
+      threadId ? api.resumeRateLimitNow(threadId) : Promise.resolve(),
     dismissRateLimit: () =>
       threadId ? api.dismissRateLimitResume(threadId) : Promise.resolve(),
   };

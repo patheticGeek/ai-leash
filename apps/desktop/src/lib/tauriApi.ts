@@ -410,6 +410,9 @@ export const api = {
     invoke<RateLimitResume | null>("get_rate_limit_resume", { threadId }),
   armRateLimitResume: (threadId: string) =>
     invoke<void>("arm_rate_limit_resume", { threadId }),
+  // The limit reset before its time: resumes the turn now.
+  resumeRateLimitNow: (threadId: string) =>
+    invoke<void>("resume_rate_limit_now", { threadId }),
   dismissRateLimitResume: (threadId: string) =>
     invoke<void>("dismiss_rate_limit_resume", { threadId }),
   // Forgets a pending limit (a sub-agent's, from the running banner).

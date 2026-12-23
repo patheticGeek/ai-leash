@@ -13,6 +13,7 @@ export interface ThreadBannersProps {
   rateLimit: RateLimit | null;
   autoResumeArmed: boolean;
   onArmAutoResume: () => void;
+  onAlreadyReset: () => void;
   onDismissRateLimit: () => void;
   helpOpen: boolean;
   commands: AcpCommandInfo[];
@@ -38,6 +39,7 @@ export default function ThreadBanners({
   rateLimit,
   autoResumeArmed,
   onArmAutoResume,
+  onAlreadyReset,
   onDismissRateLimit,
   helpOpen,
   commands,
@@ -55,6 +57,7 @@ export default function ThreadBanners({
           rateLimit={rateLimit}
           autoResumeArmed={autoResumeArmed}
           onArmAutoResume={onArmAutoResume}
+          onAlreadyReset={onAlreadyReset}
           onDismiss={onDismissRateLimit}
         />
       )}

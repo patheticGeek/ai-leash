@@ -54,6 +54,17 @@ pub fn set_rate_limit_choice(db: &Db, thread_id: &str, armed: bool) {
     );
 }
 
+/// The limit reset at `reset_at_ms` after all, and its turn should resume.
+/// `false` when none is pending.
+pub fn reset_rate_limit_early(db: &Db, thread_id: &str, reset_at_ms: i64) -> bool {
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE rate_limits SET reset_at_ms = ?2, armed = 1 WHERE thread_id = ?1",
+        params![thread_id, reset_at_ms],
+    )
+    .is_ok_and(|rows| rows > 0)
+}
+
 /// The limit is over: a new message went out or a turn completed.
 pub fn clear_pending_rate_limit(db: &Db, thread_id: &str) {
     let conn = db.0.lock().unwrap();

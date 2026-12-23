@@ -472,6 +472,20 @@ fn arm_pending(ctx: &AppContext, thread_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The user says the limit has already reset, before its time (they had it
+/// lifted, say): resumes the turn now. With no live connection the resume
+/// stays armed and due, and goes out once there is one (`try_fire`). If the
+/// limit still holds, the prompt fails on it and it's recorded afresh.
+pub fn resume_rate_limit_now(ctx: &AppContext, thread_id: String) -> Result<(), String> {
+    if !db::reset_rate_limit_early(ctx.db(), &thread_id, now_ms() - GRACE_MS) {
+        return Err("No usage limit is pending.".into());
+    }
+    cancel_timer(&ctx.state, &thread_id);
+    publish(ctx, &thread_id);
+    try_fire(ctx, &thread_id);
+    Ok(())
+}
+
 pub fn dismiss_rate_limit_resume(ctx: &AppContext, thread_id: String) {
     dismiss(ctx, &thread_id);
 }
@@ -699,6 +713,18 @@ mod tests {
         db::set_rate_limit_choice(&db, "conv", true);
         assert!(detect(&db, "conv").unwrap().armed);
         assert_eq!(db::armed_rate_limit_threads(&db), vec!["conv"]);
+    }
+
+    #[test]
+    fn an_early_reset_makes_the_resume_due() {
+        let db = temp_db();
+        assert!(!db::reset_rate_limit_early(&db, "conv", 1_000));
+
+        record_error(&db, "conv", &real_limit_error(), 0);
+        assert!(db::reset_rate_limit_early(&db, "conv", 1_000));
+        let d = detect(&db, "conv").expect("pending until the resume goes out");
+        assert_eq!(d.reset_at, 1_000);
+        assert!(d.armed);
     }
 
     #[test]

@@ -273,6 +273,9 @@ export function ThreadView({
               rateLimit={visitor.isRateLimitHidden ? null : rateLimit}
               autoResumeArmed={rateLimit?.armed ?? false}
               onArmAutoResume={() => skipTo(armsAutoResume, NOTHING_SENT)}
+              onAlreadyReset={() =>
+                say("The app resumes this turn right away.")
+              }
               onDismissRateLimit={() => change({ isRateLimitHidden: true })}
               helpOpen={false}
               commands={[]}

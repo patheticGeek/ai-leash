@@ -82,6 +82,11 @@ pub fn arm_rate_limit_resume(ctx: State<'_, AppContext>, thread_id: String) -> R
 }
 
 #[tauri::command]
+pub fn resume_rate_limit_now(ctx: State<'_, AppContext>, thread_id: String) -> Result<(), String> {
+    rate_limit::resume_rate_limit_now(&ctx, thread_id)
+}
+
+#[tauri::command]
 pub fn dismiss_rate_limit_resume(ctx: State<'_, AppContext>, thread_id: String) {
     rate_limit::dismiss_rate_limit_resume(&ctx, thread_id)
 }
