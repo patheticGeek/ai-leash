@@ -25,6 +25,12 @@ internal object Links {
   /** The one the user is adding: kept once it says welcome. */
   private var adding: Link? = null
 
+  /**
+   * How the user turned the distraction killer on, while Android doesn't allow
+   * all it needs: the screens ask for that, and it's done once they have it.
+   */
+  private var askedTakeover: (() -> Unit)? = null
+
   var onChange: (() -> Unit)? = null
 
   fun init(context: Context) {
@@ -46,6 +52,7 @@ internal object Links {
       links.values.mapNotNull { it.retryAt },
       System.currentTimeMillis(),
       if (links.values.any { it.computer.isTakeoverOn }) !store.isTakeoverPaused else null,
+      Access.allowsTakeover(app),
     )
 
   private val all: List<Link>
@@ -106,16 +113,36 @@ internal object Links {
     changed()
   }
 
-  fun setTakeover(id: String, isOn: Boolean) {
-    val link = links[id] ?: return
+  /** On, it also ends the pause: the user wants it to work now. */
+  fun setTakeover(id: String, isOn: Boolean) = changeTakeover(isOn) {
+    val link = links[id] ?: return@changeTakeover
     link.computer = link.computer.copy(isTakeoverOn = isOn)
     save()
-    phaseChanged()
+    if (isOn) store.isTakeoverPaused = false
   }
 
   /** For all of them at once; each keeps what it's set to. */
-  fun setTakeoverPaused(isPaused: Boolean) {
-    store.isTakeoverPaused = isPaused
+  fun setTakeoverPaused(isPaused: Boolean) =
+    changeTakeover(!isPaused) { store.isTakeoverPaused = isPaused }
+
+  private fun changeTakeover(isOn: Boolean, change: () -> Unit) {
+    val mustAsk = isOn && !Access.allowsTakeover(app)
+    askedTakeover = if (mustAsk) change else null
+    if (!mustAsk) change()
+    phaseChanged()
+  }
+
+  fun cancelTakeoverAsk() {
+    askedTakeover = null
+    changed()
+  }
+
+  /** Back from Android's settings, perhaps. */
+  fun checkAccess() {
+    if (Access.allowsTakeover(app)) {
+      askedTakeover?.invoke()
+      askedTakeover = null
+    }
     phaseChanged()
   }
 
@@ -189,6 +216,7 @@ internal object Links {
     .put("currentId", current?.computer?.id ?: JSONObject.NULL)
     .put("adding", adding?.state() ?: JSONObject.NULL)
     .put("isTakeoverPaused", store.isTakeoverPaused)
+    .put("isTakeoverAsked", askedTakeover != null)
     .put("found", Discovery.found())
     .put("access", Access.state(app))
 

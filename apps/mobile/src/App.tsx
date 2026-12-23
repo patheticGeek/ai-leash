@@ -9,6 +9,7 @@ import {
   type MobileConnection,
   MobileSettingsScreen,
   PairingScreen,
+  TakeoverAccessDialog,
   TakeoverScreen,
   ThreadsScreen,
 } from "@ai-leash/ui/mobile";
@@ -39,6 +40,25 @@ export function App({
   if (role === "takeover" || screen === "takeover") {
     return <Takeover link={link} state={state} />;
   }
+  return (
+    <>
+      <Main link={link} state={state} screen={screen} />
+      {/* On whichever screen: the notification's button asks too. */}
+      <TakeoverAccessDialog
+        isOpen={state.isTakeoverAsked}
+        access={state.access}
+        onAllow={link.openSystemSetting}
+        onCancel={link.cancelTakeoverAsk}
+      />
+    </>
+  );
+}
+
+function Main({
+  link,
+  state,
+  screen,
+}: ScreenProps & { screen: ReturnType<typeof useScreen> }) {
   const current = state.computers.find((c) => c.id === state.currentId);
   if (!current || screen === "connect") {
     return (

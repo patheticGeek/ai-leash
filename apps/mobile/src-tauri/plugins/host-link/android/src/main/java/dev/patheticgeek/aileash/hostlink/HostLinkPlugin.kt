@@ -71,7 +71,7 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   // Back from one of Android's settings screens, perhaps.
   override fun onResume(activity: AppCompatActivity) {
     Links.wake()
-    Links.changed()
+    Links.checkAccess()
   }
 
   @Command
@@ -143,6 +143,12 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun setTakeoverPaused(invoke: Invoke) = onMain(invoke) {
     Links.setTakeoverPaused(invoke.parseArgs(SetTakeoverPausedArgs::class.java).isPaused)
+    invoke.resolve()
+  }
+
+  @Command
+  fun cancelTakeoverAsk(invoke: Invoke) = onMain(invoke) {
+    Links.cancelTakeoverAsk()
     invoke.resolve()
   }
 

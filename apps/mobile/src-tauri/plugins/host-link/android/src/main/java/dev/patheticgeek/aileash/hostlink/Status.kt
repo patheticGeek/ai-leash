@@ -11,6 +11,8 @@ internal data class Status(
   val nextTryAt: Long? = null,
   /** Whether the distraction killer is on; null when no computer uses it. */
   val isTakeoverOn: Boolean? = null,
+  /** Resuming it has to ask for permissions first, which takes a screen. */
+  val resumesInApp: Boolean = false,
 ) {
   /** Under `text`; null when there's nothing to say. */
   val detail: Int?
@@ -37,10 +39,17 @@ internal data class Status(
     private const val WORTH_SAYING_MS = 60_000L
 
     /** @param tries when those that wait are tried again, in epoch ms */
-    fun of(connected: Int, tries: List<Long>, now: Long, isTakeoverOn: Boolean? = null) = Status(
+    fun of(
+      connected: Int,
+      tries: List<Long>,
+      now: Long,
+      isTakeoverOn: Boolean? = null,
+      isTakeoverAllowed: Boolean = true,
+    ) = Status(
       connected,
       tries.minOrNull()?.takeIf { connected == 0 && it - now >= WORTH_SAYING_MS },
       isTakeoverOn,
+      isTakeoverOn == false && !isTakeoverAllowed,
     )
   }
 }

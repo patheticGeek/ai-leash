@@ -1,18 +1,17 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import {
-  AppWindow,
   BatteryCharging,
   Bell,
   CircleAlert,
   CircleCheck,
   Gauge,
   Laptop,
-  LockKeyhole,
   Maximize,
   MessageCircleQuestionMark,
   Router,
@@ -23,6 +22,7 @@ import { useState } from "react";
 import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
+import { missingForTakeover } from "./takeoverAccess";
 
 // What the phone's system has to allow, each on or off.
 export interface MobileAccess {
@@ -51,6 +51,8 @@ export interface MobileSettingsScreenProps {
   currentId: string;
   // Paused, no computer takes over the screen, whichever may.
   isTakeoverPaused: boolean;
+  // Turning it on, here or for one computer, may first have to ask Android
+  // (`TakeoverAccessDialog`).
   onTakeoverPausedChange: (isPaused: boolean) => void;
   onTakeoverChange: (id: string, isOn: boolean) => void;
   onRemove: (id: string) => void;
@@ -78,7 +80,11 @@ export function MobileSettingsScreen({
   demoDelaySeconds,
 }: MobileSettingsScreenProps) {
   const [removing, setRemoving] = useState<MobileComputer | null>(null);
-  const isAnyTakeoverOn = computers.some((c) => c.isTakeoverOn);
+  // It was on before Android allowed all of it, or Android no longer does.
+  const isTakeoverLimited =
+    !isTakeoverPaused &&
+    computers.some((c) => c.isTakeoverOn) &&
+    missingForTakeover(access).length > 0;
   // A row for something the system may or may not allow yet.
   const accessRow = (
     key: keyof MobileAccess,
@@ -131,11 +137,26 @@ export function MobileSettingsScreen({
   return (
     <MobileScreen title="Settings" onBack={onBack}>
       <VStack gap={5}>
+        {isTakeoverLimited && (
+          <Banner
+            status="warning"
+            title="Android limits the distraction killer"
+            description="It can't take over the screen everywhere."
+            endContent={
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Allow"
+                onClick={() => onTakeoverPausedChange(false)}
+              />
+            }
+          />
+        )}
         <SettingsCard>
           <SettingsRow
             title="Distraction killer"
             icon={Maximize}
-            description="Permission requests and questions take over the whole screen until you answer or put them off. Off: they only notify you."
+            description="Off pauses it for every computer, as the button in the notification does."
             control={
               <Switch
                 label="Distraction killer"
@@ -170,11 +191,11 @@ export function MobileSettingsScreen({
                 }
                 detail={
                   <Switch
-                    label="May take over the screen"
+                    label="Distraction killer"
                     description={
-                      isTakeoverPaused
-                        ? "Once the distraction killer is on again."
-                        : "With its permission requests and questions."
+                      isTakeoverOn && isTakeoverPaused
+                        ? "Paused, with every other computer's."
+                        : "Its permission requests and questions take over the whole screen until you answer or put them off."
                     }
                     labelPosition="start"
                     labelSpacing="spread"
@@ -194,20 +215,6 @@ export function MobileSettingsScreen({
             Bell,
             "When an agent needs you, finishes, fails or reaches its usage limit.",
           )}
-          {isAnyTakeoverOn &&
-            accessRow(
-              "lockScreen",
-              "Over the lock screen",
-              LockKeyhole,
-              "Turns the screen on when the phone is locked.",
-            )}
-          {isAnyTakeoverOn &&
-            accessRow(
-              "overOtherApps",
-              "Over other apps",
-              AppWindow,
-              "Without it, you get a notification while you use another app.",
-            )}
           {accessRow(
             "localNetwork",
             "Local network",

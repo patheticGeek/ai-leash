@@ -42,6 +42,9 @@ export interface LinkState {
   /** No computer takes over the screen, whatever its `isTakeoverOn`. The
    * ongoing notification has a button for it. */
   isTakeoverPaused: boolean;
+  /** The user turned it on, for one computer or again for all, and it waits for
+   * what Android has to allow (`access`). It goes on by itself once that's so. */
+  isTakeoverAsked: boolean;
   /** The computers on the network, between start and stopDiscovery: also
    * those in `computers`. */
   found: FoundComputer[];
@@ -77,8 +80,11 @@ export interface HostLink {
   /** Rejects when it isn't connected. */
   send: (computerId: string, message: ClientMessage) => Promise<void>;
 
+  /** On, it also ends the pause. Either may first set `isTakeoverAsked`. */
   setTakeover: (computerId: string, isOn: boolean) => Promise<void>;
   setTakeoverPaused: (isPaused: boolean) => Promise<void>;
+  /** Leaves it as it was. */
+  cancelTakeoverAsk: () => Promise<void>;
   /** Asks for the permissions Android asks about in a dialog. */
   requestAccess: () => Promise<void>;
   openSystemSetting: (key: keyof MobileAccess) => Promise<void>;

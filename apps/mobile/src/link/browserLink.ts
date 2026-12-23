@@ -34,6 +34,7 @@ const NONE: LinkState = {
   currentId: null,
   adding: null,
   isTakeoverPaused: false,
+  isTakeoverAsked: false,
   found: [],
   access: {
     notifications: true,
@@ -170,8 +171,13 @@ export function createBrowserLink(): HostLink {
         ),
       );
     },
-    setTakeover: async (_computerId, isTakeoverOn) => setDemo({ isTakeoverOn }),
+    setTakeover: async (_computerId, isTakeoverOn) => {
+      setDemo({ isTakeoverOn });
+      if (isTakeoverOn) set({ isTakeoverPaused: false });
+    },
     setTakeoverPaused: async (isTakeoverPaused) => set({ isTakeoverPaused }),
+    // Nothing to ask a browser for.
+    cancelTakeoverAsk: async () => {},
     requestAccess: async () => {},
     openSystemSetting: async () => {},
     openTakeover,

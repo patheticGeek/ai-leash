@@ -17,7 +17,7 @@ const meta = {
       notifications: true,
       localNetwork: true,
       lockScreen: true,
-      overOtherApps: false,
+      overOtherApps: true,
       background: false,
     },
     onAllow: fn(),
@@ -44,8 +44,8 @@ export const Computers: Story = {
     await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(true);
     await userEvent.tab();
     await userEvent.tab();
-    const [first, second] = canvas.getAllByRole("switch", {
-      name: /^May take over the screen/,
+    const [, first, second] = canvas.getAllByRole("switch", {
+      name: /^Distraction killer/,
     });
     await expect(first).toHaveFocus();
     await expect(first).toBeChecked();
@@ -66,14 +66,14 @@ export const Computers: Story = {
 export const Paused: Story = {
   args: { isTakeoverPaused: true },
   play: async ({ args, canvas, userEvent }) => {
-    const all = canvas.getByRole("switch", { name: "Distraction killer" });
-    await expect(all).not.toBeChecked();
-    const [first] = canvas.getAllByRole("switch", {
-      name: /^May take over the screen/,
+    const [all, first, second] = canvas.getAllByRole("switch", {
+      name: /^Distraction killer/,
     });
+    await expect(all).not.toBeChecked();
     await expect(first).toBeChecked();
+    await expect(second).not.toBeChecked();
     await expect(
-      canvas.getAllByText("Once the distraction killer is on again.")[0],
+      canvas.getByText("Paused, with every other computer's."),
     ).toBeVisible();
     all.focus();
     await userEvent.keyboard(" ");
@@ -84,22 +84,37 @@ export const Paused: Story = {
 export const Access: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Allow over other apps" }),
+      canvas.getByRole("button", { name: "Allow while the phone sleeps" }),
     );
-    await expect(args.onAllow).toHaveBeenCalledWith("overOtherApps");
+    await expect(args.onAllow).toHaveBeenCalledWith("background");
   },
 };
 
-// What only the takeover needs isn't asked for while it's off everywhere.
+// On since before Android was asked, or Android took it back.
+export const Limited: Story = {
+  args: {
+    access: { ...meta.args.access, overOtherApps: false },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("Android limits the distraction killer"),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
+    await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(false);
+  },
+};
+
+// What only the takeover needs doesn't matter while it's off everywhere.
 export const InTheDemo: Story = {
   args: {
     computers: [attic],
+    access: { ...meta.args.access, overOtherApps: false },
     currentId: attic.id,
     onDemoEvent: fn(),
     demoDelaySeconds: 8,
   },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.queryByText("Over other apps")).toBeNull();
+    await expect(canvas.queryByText(/Android limits/)).toBeNull();
     await userEvent.click(
       canvas.getByRole("button", { name: "Play: Ask for permission" }),
     );

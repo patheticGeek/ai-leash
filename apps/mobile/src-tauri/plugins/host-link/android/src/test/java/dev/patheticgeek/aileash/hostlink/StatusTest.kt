@@ -50,6 +50,17 @@ class StatusTest {
     assertEquals(listOf(null, null), words(null))
   }
 
+  @Test
+  fun resumesInTheAppOnlyWhereAndroidHasToBeAsked() {
+    fun resumesInApp(isOn: Boolean?, isAllowed: Boolean) =
+      Status.of(1, emptyList(), now, isOn, isAllowed).resumesInApp
+    assertEquals(true, resumesInApp(isOn = false, isAllowed = false))
+    assertEquals(false, resumesInApp(isOn = false, isAllowed = true))
+    // Pausing never needs it.
+    assertEquals(false, resumesInApp(isOn = true, isAllowed = false))
+    assertEquals(false, resumesInApp(isOn = null, isAllowed = false))
+  }
+
   /** Nothing to update, so nothing is posted: the first tries go unseen. */
   @Test
   fun theFirstTriesDoNotChangeIt() {

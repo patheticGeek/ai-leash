@@ -9,6 +9,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.patheticgeek.aileash.hostlink.Screens.about
+import dev.patheticgeek.aileash.hostlink.Screens.resumingTakeover
 import org.json.JSONObject
 
 /**
@@ -21,6 +22,9 @@ internal object Notifications {
   const val STATUS_ID = 1
   private const val PROMPT_ID = 2
   private const val TURN_END_ID = 3
+
+  /** Apart from `open`'s, whose intents differ from it only in their extras. */
+  private const val RESUME_REQUEST = 1
 
   private const val CHANNEL_CONNECTION = "connection"
   private const val CHANNEL_PROMPTS = "prompts"
@@ -105,8 +109,14 @@ internal object Notifications {
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .apply {
         status.takeoverAction?.let {
-          val isPaused = status.isTakeoverOn == true
-          addAction(it, LinkService.pauseTakeoverIntent(context, isPaused), context)
+          if (status.resumesInApp) {
+            // Android lets a button open a screen only by itself, not through
+            // the service.
+            addAction(0, context.getString(it), resumeInApp(context))
+          } else {
+            val isPaused = status.isTakeoverOn == true
+            addAction(it, LinkService.pauseTakeoverIntent(context, isPaused), context)
+          }
         }
       }
       .addAction(stop, LinkService.disconnectIntent(context), context)
@@ -201,9 +211,20 @@ internal object Notifications {
     }
   }
 
+  private fun launchIntent(context: Context): Intent =
+    context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+
+  private fun resumeInApp(context: Context): PendingIntent =
+    PendingIntent.getActivity(
+      context,
+      RESUME_REQUEST,
+      launchIntent(context).resumingTakeover(),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
   /** On the threads of `link`, or whichever were shown last. */
   private fun openApp(context: Context, link: Link?): PendingIntent {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+    val intent = launchIntent(context)
     return open(context, if (link == null) intent else intent.about(link.computer), link)
   }
 

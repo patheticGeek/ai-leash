@@ -16,6 +16,7 @@ permissions = [
     "allow-send-message",
     "allow-set-takeover",
     "allow-set-takeover-paused",
+    "allow-cancel-takeover-ask",
     "allow-request-access",
     "allow-open-system-setting",
     "allow-open-takeover",

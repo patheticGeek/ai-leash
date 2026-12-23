@@ -70,21 +70,29 @@ the phone in its **Settings > Connectivity**.
 The distraction killer has permission requests and questions take over the whole
 screen until you answer them or press **Not now**, which leaves them waiting. If
 several wait, you go through them one by one, and each says which computer it's
-from. **Settings > Computers** says which computers **May take over the screen**,
-at first none; those of the others only notify you.
+from. Each computer under **Settings > Computers** has its own **Distraction
+killer** switch, at first off; the others only notify you.
 
 **Pause distraction killer** in the ongoing notification stops it for all of them
 at once, and **Resume distraction killer** brings it back. You're still notified
 meanwhile, and what waits by then doesn't take over any more. The button is there
-once a computer may take over the screen. The **Distraction killer** switch in the
-settings is the same thing. Neither changes which computers may.
+once a computer uses the distraction killer. The **Distraction killer** switch at
+the top of the settings is the same thing. Neither changes the computers' own
+switches, but turning one of those on also ends the pause.
 
-It needs two permissions from Android, which the settings ask for once:
+Android has to allow it first. When you turn it on and something is missing,
+**Full-screen permission needed** asks for it: **Allow** opens Android's page, one
+after another if both are missing, and the distraction killer goes on once you
+come back with them allowed. **Cancel** leaves it off. Resuming from the
+notification opens the app for this. The two permissions are:
 
-- **Over the lock screen** turns the screen on when the phone is locked.
-  Anyone holding the phone can then answer without unlocking it.
-- **Over other apps** opens it over the app you're using. Without it, you get
-  a notification there instead.
+- **Full-screen notifications** (Android 14 and later) turns the screen on when
+  the phone is locked. Anyone holding the phone can then answer without
+  unlocking it.
+- **Display over other apps** opens it over the app you're using.
+
+If you take one back later, the distraction killer stays on and does what Android
+still allows: elsewhere you get a notification. The settings then say so.
 
 ## The demo
 

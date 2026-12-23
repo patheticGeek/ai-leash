@@ -16,9 +16,9 @@ let page: HTMLElement;
 
 const text = () => page.textContent ?? "";
 const demo = () => link.getState()?.computers[0] as ComputerLink;
-const press = (label: string) =>
+const press = (label: string, within: HTMLElement = page) =>
   act(async () => {
-    const buttons = [...page.querySelectorAll<HTMLElement>("button")];
+    const buttons = [...within.querySelectorAll<HTMLElement>("button")];
     const button = buttons.find(
       (b) => (b.getAttribute("aria-label") ?? b.textContent) === label,
     );
@@ -97,6 +97,38 @@ it("doesn't take over while that's paused", async () => {
   await act(() => link.runDemoEvent("question", 0));
   await wait(0);
   expect(text()).toContain("An agent needs you");
+});
+
+it("ends the pause when it's turned on for a computer", async () => {
+  await act(() => link.setTakeoverPaused(true));
+  await act(() => link.setTakeover("demo", true));
+  expect(link.getState()?.isTakeoverPaused).toBe(false);
+});
+
+// The notification's button opens the app on it too, so on any screen.
+it("asks for what the distraction killer needs, one after another", async () => {
+  const openSystemSetting = vi.fn(async () => {});
+  const cancelTakeoverAsk = vi.fn(async () => {});
+  const calls = { openSystemSetting, cancelTakeoverAsk };
+  const access = { ...(link.getState() as LinkState).access };
+  const asked = (lockScreen: boolean, overOtherApps: boolean) =>
+    show(
+      {
+        isTakeoverAsked: true,
+        access: { ...access, lockScreen, overOtherApps },
+      },
+      calls,
+    );
+  await asked(false, false);
+  expect(document.body.textContent).toContain("Full-screen permission needed");
+  await press("Allow", document.body);
+  expect(openSystemSetting).toHaveBeenLastCalledWith("lockScreen");
+  // Back from the first page.
+  await asked(true, false);
+  await press("Allow", document.body);
+  expect(openSystemSetting).toHaveBeenLastCalledWith("overOtherApps");
+  await press("Cancel", document.body);
+  expect(cancelTakeoverAsk).toHaveBeenCalled();
 });
 
 it("comes back after losing the connection", async () => {
