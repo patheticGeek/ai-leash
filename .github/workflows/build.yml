@@ -32,8 +32,8 @@ jobs:
     # never visually mistaken for what actually ships — empty for master.
     env:
       AI_LEASH_BUILD_CHANNEL: ${{ github.ref != 'refs/heads/master' && 'pr' || '' }}
-      # The run number that names this build's release tag
-      # (`build-<run_number>-<sha>`); apps/desktop/src-tauri/src/updates.rs compares it
+      # The run number that ends this build's version, and so its release
+      # tag (`v0.2.<run_number>`); apps/desktop/src-tauri/src/updates.rs compares it
       # with the latest release's to offer updates. Same condition as the
       # `release` job below: empty for every build that isn't released (PRs,
       # other branches), so those never prompt.
@@ -203,8 +203,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
-          TAG="build-${{ github.run_number }}-$SHORT_SHA"
           mapfile -t RELEASE_FILES < <(
             find artifacts -type f \
               \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' \) \
@@ -215,6 +213,16 @@ jobs:
             find artifacts -type f -print >&2
             exit 1
           fi
+          # The version the build set (`ai-leash_v<version>_<sha>_<arch>...`),
+          # the same in every file: the release is tagged and titled with it.
+          VERSIONS=$(for f in "${RELEASE_FILES[@]}"; do
+            basename "$f" | sed -n 's/^ai-leash_v\([^_]*\)_.*/\1/p'
+          done | sort -u)
+          if [ "$(printf '%s\n' "$VERSIONS" | grep -c .)" -ne 1 ]; then
+            echo "Expected one version across the release files, got: $VERSIONS" >&2
+            exit 1
+          fi
+          TAG="v$VERSIONS"
           NOTES="Automated build from commit ${{ github.sha }}.
 
           Download the build from below and follow these steps.
@@ -241,6 +249,6 @@ jobs:
           Run the \`-setup.exe\`. It's not signed, so SmartScreen warns first: choose **More info**, then **Run anyway**."
           gh release create "$TAG" \
             --repo "${{ github.repository }}" \
-            --title "Build #${{ github.run_number }} ($SHORT_SHA)" \
+            --title "$TAG" \
             --notes "$NOTES" \
             "${RELEASE_FILES[@]}"
