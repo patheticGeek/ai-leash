@@ -155,6 +155,35 @@ describe("the embed", () => {
     expect(director.getState().scene.id).toBe("c");
   });
 
+  it("plays for a visitor with less motion once the parent asks", () => {
+    const { director, advance } = setUp({ isStill: true });
+    const parent = { postMessage: vi.fn() };
+    const self = Object.assign(new EventTarget(), { parent });
+    connectEmbed(director, self as unknown as Window);
+    advance(600);
+    expect(director.getState()).toMatchObject({
+      isStill: true,
+      isPlaying: false,
+    });
+
+    self.dispatchEvent(
+      Object.assign(new Event("message"), {
+        data: { type: "ai-leash-demo:play" },
+        source: parent,
+      }),
+    );
+    expect(director.getState()).toMatchObject({
+      isStill: false,
+      isPlaying: true,
+      position: 0,
+    });
+    expect(parent.postMessage.mock.lastCall?.[0]).toMatchObject({
+      isStill: false,
+    });
+    advance(600);
+    expect(director.getState().position).toBeGreaterThan(0);
+  });
+
   it("does nothing in a page of its own", () => {
     const { director } = setUp();
     const self = new EventTarget() as unknown as { parent: unknown };

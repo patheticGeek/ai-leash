@@ -2,6 +2,7 @@ import { SceneSwitcher } from "@ai-leash/ui/demo";
 import { UiHostProvider, useUiHost } from "@ai-leash/ui/host";
 import { useEffect } from "react";
 import type { Director } from "./playback/director";
+import { useIsNarrow } from "./workspace/narrow";
 import { useDemo } from "./workspace/useDemo";
 import { Workspace } from "./workspace/Workspace";
 
@@ -17,6 +18,7 @@ export default function App({
 }) {
   const demo = useDemo(director);
   const host = useUiHost();
+  const isNarrow = useIsNarrow();
 
   // Once the visitor works in it, the scene stays put (`Director.hold`).
   // Only what a person did counts, not what the script or a test dispatches.
@@ -56,11 +58,12 @@ export default function App({
           !isEmbed && (
             <SceneSwitcher
               note={NOTE}
+              isCompact={isNarrow}
               scenes={director.scenes}
               sceneId={demo.scene.id}
               onSceneChange={director.showScene}
               isPlaying={demo.isPlaying}
-              onPlayingChange={demo.isStill ? undefined : director.setPlaying}
+              onPlayingChange={director.setPlaying}
             />
           )
         }

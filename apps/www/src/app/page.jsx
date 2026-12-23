@@ -64,7 +64,7 @@ export default function Home() {
         <section className="preview-section" id="workspace" aria-label="The workspace">
           <div className="preview-caption"><span>THE WORK, IN VIEW</span><span>01 / WORKSPACE</span></div>
           <WorkspacePreview />
-          <div className="preview-footnote"><span>A workspace built around the agent, not the other way around.</span><span className="demo-note">SCRIPTED DEMO <a href="/demo/">Open it full screen <span aria-hidden="true">↗</span></a></span><span className="shots-note">SAMPLE WORKSPACE</span></div>
+          <div className="preview-footnote"><span>A workspace built around the agent, not the other way around.</span><span className="demo-note">SCRIPTED DEMO</span><span className="shots-note">SAMPLE WORKSPACE</span></div>
         </section>
 
         <section className="manifesto">

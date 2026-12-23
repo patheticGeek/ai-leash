@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 // The demo is a desktop window: it's laid out at this width and scaled to the
-// laptop's screen. Below this page width it would be too small to use, so the
-// screenshots stay (the same width as in site.css).
+// laptop's screen. Below `WIDE` (the same width as in site.css) that would be
+// too small to read, so it gets the frame's own size, where it shows one pane
+// at a time.
 const DEMO_WIDTH = 1440;
 const WIDE = "(min-width: 900px)";
 
@@ -25,10 +26,10 @@ const onWideChange = (onChange) => {
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
 };
-// Never in the exported HTML, so the page without JavaScript, or on a phone,
-// doesn't load the demo.
+// Null in the exported HTML, so the page without JavaScript doesn't load the
+// demo.
 const useIsWide = () =>
-  useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches, () => false);
+  useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches, () => null);
 
 // The laptop: the live demo over the screenshots. The radios pick a view, and
 // without JavaScript site.css alone shows the checked one's screenshot.
@@ -74,7 +75,7 @@ export default function WorkspacePreview() {
           {VIEWS.map(({ id, src, alt }) => (
             <img key={id} className={`shot-${id}`} src={src} alt={alt} width={2160} height={1215} />
           ))}
-          {isWide && <LiveDemo frame={frame} onScene={onScene} />}
+          {isWide !== null && <LiveDemo frame={frame} isWide={isWide} onScene={onScene} />}
         </div>
       </div>
       <div className="laptop-base" aria-hidden="true" />
@@ -93,8 +94,10 @@ function showScene(frame, id) {
 
 // apps/demo's build, framed (its AGENTS.md has the messages). Hidden until it
 // says it's running, so the screenshot shows while it loads, or if it can't.
-function LiveDemo({ frame, onScene }) {
+function LiveDemo({ frame, isWide, onScene }) {
   const [isReady, setReady] = useState(false);
+  // The visitor asked for less motion, so nothing plays until they say so.
+  const [isStill, setStill] = useState(false);
   const [scale, setScale] = useState(null);
 
   useEffect(() => {
@@ -103,6 +106,7 @@ function LiveDemo({ frame, onScene }) {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type !== "ai-leash-demo:state") return;
       setReady(true);
+      setStill(event.data.isStill);
       onScene(event.data.scene);
     };
     window.addEventListener("message", onMessage);
@@ -117,15 +121,25 @@ function LiveDemo({ frame, onScene }) {
     return () => observer.disconnect();
   }, [frame]);
 
+  const play = () =>
+    frame.current.contentWindow.postMessage({ type: "ai-leash-demo:play" }, window.location.origin);
+
   return (
-    <iframe
-      ref={frame}
-      className="live-demo"
-      src="/demo/?embed=1"
-      title="Live demo of AI Leash: a scripted sample workspace"
-      loading="lazy"
-      data-ready={isReady && scale !== null}
-      style={{ transform: `scale(${scale ?? 1})` }}
-    />
+    <>
+      <iframe
+        ref={frame}
+        className="live-demo"
+        src="/demo/?embed=1"
+        title="Live demo of AI Leash: a scripted sample workspace"
+        loading="lazy"
+        data-ready={isReady && scale !== null}
+        style={isWide ? { transform: `scale(${scale ?? 1})` } : undefined}
+      />
+      {isReady && isStill && (
+        <button type="button" className="button button-primary play-demo" onClick={play}>
+          Play demo
+        </button>
+      )}
+    </>
   );
 }

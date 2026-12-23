@@ -35,7 +35,8 @@ export interface DirectorState {
   isPlaying: boolean;
   // The visitor took over: the script no longer leads.
   isHeld: boolean;
-  // Less motion: every scene is shown at its end and nothing plays.
+  // Less motion: every scene is shown at its end and nothing plays, until the
+  // visitor presses Play.
   isStill: boolean;
   shown: SceneState;
 }
@@ -166,6 +167,14 @@ export function createDirector({
     },
     setPlaying(next) {
       if (isDisposed) return;
+      // Asked for by name: that goes before less motion.
+      if (next && isStill) {
+        isStill = false;
+        isHeld = false;
+        isPlaying = true;
+        start(index);
+        return;
+      }
       isPlaying = next;
       if (next) {
         isHeld = false;

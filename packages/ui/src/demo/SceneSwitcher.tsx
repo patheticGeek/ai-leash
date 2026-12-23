@@ -28,6 +28,8 @@ export interface SceneSwitcherProps {
   onSceneChange: (id: string) => void;
   // What this page is, in a few words, at its start.
   note: string;
+  // On a phone: the scene's name in place of the note and the list of scenes.
+  isCompact?: boolean;
   // Left out: no Play / Pause (a visitor who asked for less motion, where
   // nothing plays).
   isPlaying?: boolean;
@@ -41,6 +43,7 @@ export function SceneSwitcher({
   sceneId,
   onSceneChange,
   note,
+  isCompact = false,
   isPlaying = false,
   onPlayingChange,
 }: SceneSwitcherProps) {
@@ -65,7 +68,7 @@ export function SceneSwitcher({
         maxLines={1}
         xstyle={styles.note}
       >
-        {note}
+        {isCompact ? scenes[at]?.title : note}
       </Text>
       <StackItem>
         <HStack vAlign="center" gap={1}>
@@ -87,16 +90,18 @@ export function SceneSwitcher({
             icon={<Icon icon={ChevronLeft} size="sm" />}
             onClick={() => step(-1)}
           />
-          <SegmentedControl
-            label="Scene"
-            size="sm"
-            value={sceneId}
-            onChange={onSceneChange}
-          >
-            {scenes.map((s) => (
-              <SegmentedControlItem key={s.id} value={s.id} label={s.title} />
-            ))}
-          </SegmentedControl>
+          {!isCompact && (
+            <SegmentedControl
+              label="Scene"
+              size="sm"
+              value={sceneId}
+              onChange={onSceneChange}
+            >
+              {scenes.map((s) => (
+                <SegmentedControlItem key={s.id} value={s.id} label={s.title} />
+              ))}
+            </SegmentedControl>
+          )}
           <IconButton
             variant="ghost"
             size="sm"

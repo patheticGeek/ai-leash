@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDirector, type Director } from "./playback/director";
 import { createFakeClock } from "./playback/fakeClock";
 import { EPOCH, SCENES } from "./playback/scenes";
@@ -166,6 +166,42 @@ it("renders the mockups live, and takes either choice", async () => {
   await act(async () => button(/Build Clean desk/)?.click());
   expect(text()).toContain("This demo goes on with the other");
   expect(text()).toContain("Build Starters.");
+});
+
+describe("on a phone", () => {
+  const resize = (width: number, height: number) =>
+    (
+      window as unknown as {
+        happyDOM: {
+          setViewport(size: { width: number; height: number }): void;
+        };
+      }
+    ).happyDOM.setViewport({ width, height });
+  beforeEach(() => resize(350, 606));
+  afterEach(() => resize(1024, 768));
+  const pane = () =>
+    button(/Uncommitted changes/) ? "diff" : button(/Attach/) ? "thread" : null;
+
+  it("shows one pane, the one the script is in", async () => {
+    const advance = await show("review");
+    expect(text()).not.toContain("studio");
+    expect(pane()).toBe("thread");
+    await advance(3500);
+    expect(pane()).toBe("diff");
+    await advance(6000);
+    // Back in time to see the review sent.
+    expect(pane()).toBe("thread");
+    expect(button(/Send review \(2\)/)).toBeDefined();
+  });
+
+  it("lets the visitor switch panes", async () => {
+    await show("agent");
+    expect(pane()).toBe("thread");
+    await act(async () => button(/side panel/i)?.click());
+    expect(pane()).not.toBe("thread");
+    await act(async () => button(/side panel/i)?.click());
+    expect(pane()).toBe("thread");
+  });
 });
 
 it.each(SCENES.map((s) => s.id))("shows %s at its end, framed", async (id) => {

@@ -69,11 +69,23 @@ press Play. What they changed is dropped when a scene starts. Nothing plays
 in a background tab or while the frame is off screen.
 
 With `prefers-reduced-motion` every scene is shown at its end and nothing
-plays or changes by itself; the switcher has only Previous, Next and the
-scenes.
+plays or changes by itself, until the visitor presses Play: then it plays as
+for anyone else.
 
 `UiHost.now` is the scene's own clock, from the fixed `EPOCH`, so times and
 countdowns are the same on every visit.
+
+## On a phone
+
+Under 900px wide (`workspace/narrow.ts`) there's no nav panel, and one pane
+shows at a time over the whole width: the centre or the side panel. The
+script's own steps say which (`paneAt`): `open_diff`, `write_comment`,
+`open_side_thread` and typing in the thread beside the centre go to the side
+panel; the last `save_comment`, `send_review`, `start_task`, `move_card` and `open_thread` come back.
+The visitor's side panel button, or a tab they open, wins until the next jump
+or scene. A new kind of step that happens in the side panel needs a line
+there. Look at each new scene at 449 × 827 too, the size the website lays it
+out at on a phone (and shows at 0.75).
 
 ## Writing a scene
 
@@ -140,7 +152,13 @@ when it loads and whenever one of these changes:
   isPlaying: true, isStill: false }
 ```
 
-`isStill` is reduced motion. Only messages from the parent window are read.
+`isStill` is reduced motion: nothing plays until
+
+```js
+frame.contentWindow.postMessage({ type: "ai-leash-demo:play" }, "*");
+```
+
+which only a press of a button may send. Only messages from the parent window are read.
 There is nothing private in a state message, so it goes to any origin.
 
 The frame doesn't take the focus from the page around it: while the focus

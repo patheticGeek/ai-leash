@@ -87,37 +87,41 @@ function defaultTab(demo: Demo, subAgents: SubAgentJob[]): string {
 export function SidePane({
   demo,
   subAgents,
+  bandEnd,
 }: {
   demo: Demo;
   subAgents: SubAgentJob[];
+  // Given where only one pane fits: it's the whole workspace then, not a panel
+  // beside the centre, and this is the way back.
+  bandEnd?: ReactNode;
 }) {
   const tabs = tabsOf(demo, subAgents);
   const picked = demo.visitor.sideTab;
   const tab = tabs.some((t) => t.id === picked)
     ? (picked as string)
     : defaultTab(demo, subAgents);
-  return (
-    <SidePanel>
-      <Pane
-        band={
-          <TopBand
-            start={
-              <TabStrip
-                label="Side panel tabs"
-                hasScrollArrows={false}
-                tabs={tabs}
-                value={tab}
-                onSelect={(sideTab) => demo.change({ sideTab })}
-                onClose={() => demo.change({ subAgentId: null, sideTab: null })}
-              />
-            }
-          />
-        }
-      >
-        <SideTab demo={demo} tab={tab} subAgents={subAgents} />
-      </Pane>
-    </SidePanel>
+  const pane = (
+    <Pane
+      band={
+        <TopBand
+          end={bandEnd}
+          start={
+            <TabStrip
+              label="Side panel tabs"
+              hasScrollArrows={false}
+              tabs={tabs}
+              value={tab}
+              onSelect={(sideTab) => demo.change({ sideTab })}
+              onClose={() => demo.change({ subAgentId: null, sideTab: null })}
+            />
+          }
+        />
+      }
+    >
+      <SideTab demo={demo} tab={tab} subAgents={subAgents} />
+    </Pane>
   );
+  return bandEnd ? pane : <SidePanel>{pane}</SidePanel>;
 }
 
 function SideTab({

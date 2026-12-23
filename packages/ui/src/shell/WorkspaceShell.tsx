@@ -47,8 +47,9 @@ const NAV_PANEL_WIDTH: PaneWidth = {
 };
 
 export interface WorkspaceShellProps {
-  // A `NavPanel`, or the app's container that renders one.
-  navPanel: ReactNode;
+  // A `NavPanel`, or the app's container that renders one. Left out where only
+  // one pane fits (the web demo on a phone).
+  navPanel?: ReactNode;
   // A `Pane`: the thread or board, under its top band.
   centre: ReactNode;
   // A `SidePanel`; nothing while it's closed, and the centre takes its width.
@@ -94,7 +95,7 @@ export function WorkspaceShell({
           // inline however narrow the window gets, never a mobile drawer.
           mobileNav={{ breakpoint: "none", hasToggle: false }}
           xstyle={hasBuildFrame ? styles.buildFrame : undefined}
-          sideNav={navPanel}
+          sideNav={navPanel || undefined}
           banner={banner}
         >
           <Layout
