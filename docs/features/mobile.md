@@ -28,7 +28,9 @@ computer's side.
 - **Connects to your computer** over the same network or Tailscale. Nothing
   goes through a server of ours. When the connection drops, it reconnects by
   itself, waiting a little longer each time.
-- **Lists your threads**: which ones wait for you, run, finished or failed.
+- **Lists your threads**: which ones wait for you, run, finished, failed or
+  reached their usage limit. **Idle** is one that hasn't run since AI Leash was
+  started on the computer, or that you stopped.
   Reading a thread on the phone isn't possible yet.
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a

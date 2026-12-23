@@ -8,6 +8,16 @@ import {
   formatRelativeAge,
   taskLabel,
 } from "@ai-leash/core/text";
+import type { IconColor, IconType } from "@astryxdesign/core/Icon";
+import {
+  Circle,
+  CircleCheck,
+  CircleX,
+  LoaderCircle,
+  MessageCircleQuestionMark,
+  ShieldAlert,
+  Timer,
+} from "lucide-react";
 
 /** How the link to the computer is, for the screens' header. */
 export interface MobileConnection {
@@ -38,14 +48,36 @@ export function threadName(thread: RemoteThread | undefined): string {
     : `${taskLabel(thread.taskNumber)}: ${title}`;
 }
 
+export type ThreadStatus =
+  | NonNullable<RemoteThread["waitingFor"]>
+  | RemoteThread["state"];
+
+export const THREAD_STATUS: Record<
+  ThreadStatus,
+  { label: string; icon: IconType; color: IconColor }
+> = {
+  permission: {
+    label: "Needs permission",
+    icon: ShieldAlert,
+    color: "warning",
+  },
+  question: {
+    label: "Asked a question",
+    icon: MessageCircleQuestionMark,
+    color: "warning",
+  },
+  // As the desktop's: the theme's accent is white.
+  running: { label: "Running", icon: LoaderCircle, color: "blue" },
+  failed: { label: "Failed", icon: CircleX, color: "error" },
+  rate_limited: { label: "Usage limit", icon: Timer, color: "warning" },
+  finished: { label: "Finished", icon: CircleCheck, color: "success" },
+  idle: { label: "Idle", icon: Circle, color: "secondary" },
+};
+
 export interface ThreadRow {
   id: string;
   name: string;
-  status: {
-    variant: "accent" | "warning" | "error" | "neutral";
-    label: string;
-  };
-  isRunning: boolean;
+  status: ThreadStatus;
   projectName: string | null;
   /** How long it has run, or how long ago the agent replied. */
   time: string | null;
@@ -68,24 +100,14 @@ export function threadRows(
         rank(a) - rank(b) || (b.lastReplyAt ?? 0) - (a.lastReplyAt ?? 0),
     )
     .map((thread) => {
-      const prompt = waitingFor(thread);
-      const isRunning = !prompt && thread.state === "running";
+      const status = waitingFor(thread) ?? thread.state;
       return {
         id: thread.id,
         name: threadName(thread),
-        status: prompt
-          ? {
-              variant: "warning",
-              label:
-                prompt === "permission"
-                  ? "Needs permission"
-                  : "Asked a question",
-            }
-          : THREAD_STATUS[thread.state],
-        isRunning,
+        status,
         projectName: thread.projectName,
         time:
-          isRunning && thread.runningSince !== null
+          status === "running" && thread.runningSince !== null
             ? formatDuration(now - thread.runningSince)
             : thread.lastReplyAt !== null
               ? formatRelativeAge(now - thread.lastReplyAt)
@@ -93,9 +115,3 @@ export function threadRows(
       };
     });
 }
-
-const THREAD_STATUS = {
-  running: { variant: "accent", label: "Running" },
-  failed: { variant: "error", label: "Failed" },
-  idle: { variant: "neutral", label: "Finished" },
-} as const;

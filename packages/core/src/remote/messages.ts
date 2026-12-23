@@ -26,8 +26,10 @@ export interface RemoteThread {
   projectName: string | null;
   /** The board task it was started for. */
   taskNumber: number | null;
-  /** How it is, but for waiting on the user: its prompts say that. */
-  state: "idle" | "running" | "failed";
+  /** How it is, but for waiting on the user: its prompts say that. Not
+   * running, it's how the last turn ended; `idle` when there was none since
+   * the desktop app started, or the user stopped it. */
+  state: "idle" | "running" | "finished" | "failed" | "rate_limited";
   /** Epoch seconds, while it runs. */
   runningSince: number | null;
   /** Epoch seconds; null before the first reply. */

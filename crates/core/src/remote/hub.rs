@@ -57,6 +57,8 @@ enum Change {
     Finished {
         thread_id: String,
         outcome: TurnOutcome,
+        /// Worth a notification, not only a new state in the list.
+        is_news: bool,
     },
     /// Prompts are sent from now on, or no longer.
     SendsPrompts,
@@ -79,9 +81,9 @@ struct Live {
     prompts: Vec<RemotePrompt>,
     /// Epoch seconds, for each turn in flight.
     running_since: HashMap<String, i64>,
-    /// Threads whose last turn failed. Gone with a restart, like the
-    /// window's own error row.
-    failed: HashSet<String>,
+    /// How each thread's last turn ended, but for one the user stopped. Gone
+    /// with a restart, like the window's own error row.
+    ended: HashMap<String, Outcome>,
 }
 
 impl Default for Hub {
@@ -193,7 +195,7 @@ impl Hub {
                 {
                     let mut live = self.live.lock().unwrap();
                     if active {
-                        live.failed.remove(&thread_id);
+                        live.ended.remove(&thread_id);
                         live.running_since.insert(thread_id, now());
                     } else {
                         live.running_since.remove(&thread_id);
@@ -218,10 +220,17 @@ impl Hub {
                     self.send_threads(state, None);
                 }
             }
-            Change::Finished { thread_id, outcome } => {
+            Change::Finished {
+                thread_id,
+                outcome,
+                is_news,
+            } => {
                 let sends = state.remote.sends();
                 let (is_sent, outcome, error, resets_at) = match outcome {
-                    TurnOutcome::Cancelled => return,
+                    TurnOutcome::Cancelled => {
+                        self.live.lock().unwrap().ended.remove(&thread_id);
+                        return self.send_threads(state, Some(&thread_id));
+                    }
                     TurnOutcome::Completed => (sends.finished, Outcome::Completed, None, None),
                     TurnOutcome::Failed(error) => {
                         let error = one_line(&error, ERROR_CHARS);
@@ -235,11 +244,11 @@ impl Hub {
                         Some(reset_at_ms / 1000),
                     ),
                 };
-                if outcome != Outcome::Completed {
-                    self.live.lock().unwrap().failed.insert(thread_id.clone());
-                }
+                let mut live = self.live.lock().unwrap();
+                live.ended.insert(thread_id.clone(), outcome);
+                drop(live);
                 self.send_threads(state, Some(&thread_id));
-                if is_sent {
+                if is_sent && is_news {
                     self.tell(Event::Message(HostMessage::TurnFinished {
                         thread_id,
                         outcome,
@@ -271,12 +280,13 @@ impl Live {
     }
 }
 
-/// A turn of `thread_id` ended in a way the user should hear about
-/// (`notifications::on_turn_end`).
-pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome) {
+/// A turn of `thread_id` ended (`notifications::on_turn_end`). `is_news`: in a
+/// way the user should hear about.
+pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, is_news: bool) {
     let _ = ctx.state.remote.hub.changes.send(Change::Finished {
         thread_id: thread_id.to_string(),
         outcome,
+        is_news,
     });
 }
 
@@ -381,10 +391,13 @@ fn remote_thread(row: ThreadSummary, is_running: bool, live: &Live) -> RemoteThr
         task_number: row.task_number,
         state: if is_running {
             ThreadState::Running
-        } else if live.failed.contains(&row.id) {
-            ThreadState::Failed
         } else {
-            ThreadState::Idle
+            match live.ended.get(&row.id) {
+                Some(Outcome::Completed) => ThreadState::Finished,
+                Some(Outcome::Failed) => ThreadState::Failed,
+                Some(Outcome::RateLimited) => ThreadState::RateLimited,
+                None => ThreadState::Idle,
+            }
         },
         running_since: live
             .running_since
@@ -558,6 +571,7 @@ mod tests {
             Change::Finished {
                 thread_id: "t1".into(),
                 outcome: TurnOutcome::Failed("Out of\n  tokens".into()),
+                is_news: true,
             },
         );
         let heard = drain(&mut phone);
@@ -568,6 +582,26 @@ mod tests {
                 HostMessage::TurnFinished { outcome: Outcome::Failed, error: Some(error), .. },
             ] if thread.state == ThreadState::Failed && error == "Out of tokens"
         ));
+
+        // How it ended shows in the list also when it's no news.
+        let mut end = |outcome| {
+            hub.apply(
+                &state,
+                Change::Finished {
+                    thread_id: "t1".into(),
+                    outcome,
+                    is_news: false,
+                },
+            );
+            match &drain(&mut phone)[..] {
+                [HostMessage::Thread { thread }] => thread.state,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(end(TurnOutcome::Completed), ThreadState::Finished);
+        let limited = TurnOutcome::RateLimited { reset_at_ms: 0 };
+        assert_eq!(end(limited), ThreadState::RateLimited);
+        assert_eq!(end(TurnOutcome::Cancelled), ThreadState::Idle);
 
         // Done threads leave the list.
         db::set_thread_done(&state.db, "t1", true).unwrap();
@@ -628,7 +662,14 @@ mod tests {
         let mut heard = || -> Vec<(Outcome, Option<i64>)> {
             for outcome in ends() {
                 let thread_id = "t1".into();
-                hub.apply(&state, Change::Finished { thread_id, outcome });
+                hub.apply(
+                    &state,
+                    Change::Finished {
+                        thread_id,
+                        outcome,
+                        is_news: true,
+                    },
+                );
             }
             drain(&mut phone)
                 .into_iter()

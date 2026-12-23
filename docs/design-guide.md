@@ -106,6 +106,8 @@ Ordered: when two conflict, the earlier one wins.
   cards, Activity): **blue** = an agent is running, **amber** = waiting on
   the user (approval, question), **red** = failed, **green** = done.
   Nothing else gets those colours.
+  The phone's thread rows start with an icon in them (`ThreadStatusIcon`,
+  `packages/ui/src/mobile/`); there a usage limit is amber too.
   The one exception is git's own change kinds, which every developer
   already reads in these colours: a changed file in the Files tab
   (`FilesPanel`) is amber for modified, green for added, untracked or

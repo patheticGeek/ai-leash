@@ -32,6 +32,7 @@ export const Threads: Story = {
     ]);
     await expect(canvas.getByText("Needs permission · studio")).toBeVisible();
     await expect(canvas.getByText("1m 35s")).toBeVisible();
+    await expect(canvas.getByText("Finished · studio")).toBeVisible();
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");

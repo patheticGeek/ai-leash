@@ -72,7 +72,7 @@ it("takes over when an agent asks, and goes once it's answered", async () => {
 
   await wait(5000);
   const thread = link.getState()?.threads.find((t) => t.id === "demo-checkout");
-  expect(thread?.state).toBe("idle");
+  expect(thread?.state).toBe("finished");
 });
 
 it("stays out of the way with the takeover off", async () => {
@@ -95,11 +95,14 @@ it("plays the rest of the demo's script", async () => {
     link.getState()?.threads.find((t) => t.id === id)?.state;
   await act(() => link.runDemoEvent("finished", 0));
   await wait(0);
-  expect(state("demo-search")).toBe("idle");
-  for (const event of ["failed", "usage_limit"] as const) {
+  expect(state("demo-search")).toBe("finished");
+  for (const [event, ended] of [
+    ["failed", "failed"],
+    ["usage_limit", "rate_limited"],
+  ] as const) {
     await act(() => link.runDemoEvent(event, 0));
     await wait(0);
-    expect(state("demo-search")).toBe("failed");
+    expect(state("demo-search")).toBe(ended);
   }
 
   await act(() => link.runDemoEvent("question", 0));
@@ -111,7 +114,7 @@ it("plays the rest of the demo's script", async () => {
   await press("Decline");
   expect(link.getState()?.prompts).toEqual([]);
   await wait(5000);
-  expect(state("demo-search")).toBe("idle");
+  expect(state("demo-search")).toBe("finished");
 });
 
 it("waits for the computer to accept", async () => {

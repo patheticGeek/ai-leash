@@ -10,11 +10,13 @@ use serde::{Deserialize, Serialize};
 pub const PROTOCOL: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum ThreadState {
     Idle,
     Running,
+    Finished,
     Failed,
+    RateLimited,
 }
 
 /// A thread as the phone's list shows it.

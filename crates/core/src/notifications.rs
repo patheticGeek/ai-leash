@@ -166,34 +166,41 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
     if thread.role.as_deref() == Some("sub-agent") {
         return;
     }
-    let task = db::task_for_thread(&state.db, thread_id);
-    let (trigger, reason) = match &outcome {
-        TurnOutcome::Cancelled => return,
-        TurnOutcome::Failed(_) => (Trigger::Error, "Turn failed".to_string()),
-        TurnOutcome::RateLimited { .. } => (Trigger::Error, "Hit a rate limit".to_string()),
+    let news = turn_news(&state.db, thread_id, &outcome, continues);
+    // Settings > Connectivity has its own switches for the phones: the user
+    // may be away from this window, or have its notifications off.
+    crate::remote::on_turn_finished(ctx, thread_id, outcome, news.is_some());
+    if let Some((trigger, reason)) = news {
+        notify(ctx, thread_id, trigger, reason.to_string());
+    }
+}
+
+/// What the end of a turn has to tell the user, if anything.
+fn turn_news(
+    db: &db::Db,
+    thread_id: &str,
+    outcome: &TurnOutcome,
+    continues: bool,
+) -> Option<(Trigger, &'static str)> {
+    match outcome {
+        TurnOutcome::Cancelled => None,
+        TurnOutcome::Failed(_) => Some((Trigger::Error, "Turn failed")),
+        TurnOutcome::RateLimited { .. } => Some((Trigger::Error, "Hit a rate limit")),
+        TurnOutcome::Completed if continues => None,
         TurnOutcome::Completed => {
-            if continues {
-                return;
+            let task = db::task_for_thread(db, thread_id);
+            if task.as_ref().is_some_and(|t| t.status == "review") {
+                return Some((Trigger::Complete, "Ready for review"));
             }
-            let in_review = task.as_ref().is_some_and(|t| t.status == "review");
             // A task the project thread started reports to it; the project
             // thread's own turn end is the one to hear about. Unless it's
             // done and waiting for the user's review.
-            if task.as_ref().is_some_and(|t| t.started_by_project) && !in_review {
-                return;
+            if task.is_some_and(|t| t.started_by_project) {
+                return None;
             }
-            let reason = if in_review {
-                "Ready for review"
-            } else {
-                "Finished"
-            };
-            (Trigger::Complete, reason.to_string())
+            Some((Trigger::Complete, "Finished"))
         }
-    };
-    // Settings > Connectivity has its own switches for the phones: the user
-    // may be away from this window, or have its notifications off.
-    crate::remote::on_turn_finished(ctx, thread_id, outcome);
-    notify(ctx, thread_id, trigger, reason);
+    }
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for

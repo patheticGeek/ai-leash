@@ -2,16 +2,17 @@ import type { RemotePrompt, RemoteThread } from "@ai-leash/core/remote";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { MessagesSquare, Settings } from "lucide-react";
 import { PanelRows } from "../panels/PanelRows";
 import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
 import { MetaText } from "../primitives";
 import { useHostClock } from "../thread/useHostClock";
 import { MobileScreen } from "./MobileScreen";
+import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import {
   connectionLabel,
   type MobileConnection,
+  THREAD_STATUS,
   threadRows,
 } from "./threadRows";
 
@@ -74,14 +75,8 @@ export function ThreadsScreen({
           rows={rows.map((row) => ({
             id: row.id,
             label: row.name,
-            startContent: (
-              <StatusDot
-                variant={row.status.variant}
-                label={row.status.label}
-                isPulsing={row.isRunning}
-              />
-            ),
-            description: [row.status.label, row.projectName]
+            startContent: <ThreadStatusIcon status={row.status} />,
+            description: [THREAD_STATUS[row.status].label, row.projectName]
               .filter(Boolean)
               .join(" · "),
             endContent: row.time && (

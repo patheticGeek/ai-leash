@@ -31,7 +31,7 @@
           "title": "Fix the flaky upload test",
           "projectName": "studio",
           "taskNumber": 9,
-          "state": "idle",
+          "state": "finished",
           "runningSince": null,
           "lastReplyAt": -7300
         },
@@ -108,7 +108,7 @@
         "title": "Add search to the gallery",
         "projectName": "studio",
         "taskNumber": null,
-        "state": "idle",
+        "state": "finished",
         "runningSince": null,
         "lastReplyAt": 0
       }
@@ -147,7 +147,7 @@
         "title": "Add search to the gallery",
         "projectName": "studio",
         "taskNumber": null,
-        "state": "failed",
+        "state": "rate_limited",
         "runningSince": null,
         "lastReplyAt": 0
       }
@@ -167,7 +167,7 @@
         "title": "Speed up the checkout page",
         "projectName": "studio",
         "taskNumber": 12,
-        "state": "idle",
+        "state": "finished",
         "runningSince": null,
         "lastReplyAt": 0
       }
@@ -186,7 +186,7 @@
         "title": "Add search to the gallery",
         "projectName": "studio",
         "taskNumber": null,
-        "state": "idle",
+        "state": "finished",
         "runningSince": null,
         "lastReplyAt": 0
       }

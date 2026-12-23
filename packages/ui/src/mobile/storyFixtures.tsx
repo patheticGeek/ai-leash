@@ -28,7 +28,7 @@ export const threads: RemoteThread[] = [
     title: "Fix the flaky upload test",
     projectName: "studio",
     taskNumber: null,
-    state: "idle",
+    state: "finished",
     runningSince: null,
     lastReplyAt: NOW_SECONDS - 7200,
   },
