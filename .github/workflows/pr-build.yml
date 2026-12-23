@@ -1,6 +1,6 @@
 name: PR installers
 
-# Comments on each PR with a box to tick that builds its installers
+# Comments on each PR with boxes to pick platforms and build their installers
 # (build.yml, on the PR's branch). build.yml then puts the progress and the
 # downloads in the same comment.
 #
@@ -9,7 +9,7 @@ name: PR installers
 on:
   pull_request:
     types: [opened, reopened, synchronize]
-  # Ticking the box edits the comment. GitHub always runs this from master.
+  # Ticking a box edits the comment. GitHub always runs this from master.
   issue_comment:
     types: [edited]
 
@@ -51,7 +51,7 @@ jobs:
       && github.event.sender.type != 'Bot'
       && github.event.comment.user.login == 'github-actions[bot]'
       && startsWith(github.event.comment.body, '<!-- ai-leash-pr-build')
-      && contains(github.event.comment.body, '- [x] **Build installers')
+      && contains(github.event.comment.body, '- [x] **Start the build**')
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -61,23 +61,36 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PR: ${{ github.event.issue.number }}
-      RUN_ID: ${{ github.run_id }}
+      MACOS: ${{ contains(github.event.comment.body, '- [x] macOS') }}
+      WINDOWS: ${{ contains(github.event.comment.body, '- [x] Windows') }}
+      LINUX: ${{ contains(github.event.comment.body, '- [x] Linux') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
 
+      - name: Ask for a platform
+        if: env.MACOS != 'true' && env.WINDOWS != 'true' && env.LINUX != 'true'
+        run: |
+          .github/scripts/pr-build-comment.sh not-started "$PR" "Pick at least one platform first."
+          echo "NOTHING_PICKED=true" >> "$GITHUB_ENV"
+
       # Before starting it, so this can't overwrite what the build writes.
       - name: Update the comment
+        if: env.NOTHING_PICKED != 'true'
         run: .github/scripts/pr-build-comment.sh starting "$PR"
 
       - name: Start build.yml on the PR's branch
+        if: env.NOTHING_PICKED != 'true'
         run: |
           set -euo pipefail
           branch=$(gh pr view "$PR" --json headRefName --jq .headRefName)
-          gh workflow run build.yml --ref "$branch"
+          gh workflow run build.yml --ref "$branch" \
+            -f macos="$MACOS" -f windows="$WINDOWS" -f linux="$LINUX"
 
       - name: Say it didn't start
         if: failure()
-        run: .github/scripts/pr-build-comment.sh not-started "$PR"
+        run: |
+          .github/scripts/pr-build-comment.sh not-started "$PR" \
+            "The build couldn't be started, see the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."

@@ -4,17 +4,41 @@
 # (its progress and downloads).
 #
 #   pr-build-comment.sh offer <pr>      add the comment if the PR has none
-#   pr-build-comment.sh starting <pr>   the box was ticked
-#   pr-build-comment.sh not-started <pr>
+#   pr-build-comment.sh starting <pr>   "Start the build" was ticked
+#   pr-build-comment.sh not-started <pr> <why>
 #   pr-build-comment.sh building        for this run's branch, if it has a PR
 #   pr-build-comment.sh finished <result of the build job>
 #
-# Needs GH_TOKEN and GH_REPO; the last two also RUN_ID, BRANCH and SHA.
+# Needs GH_TOKEN and GH_REPO; the last two also RUN_ID, BRANCH and SHA. LINUX,
+# MACOS and WINDOWS are "true" for the platforms picked.
 set -euo pipefail
 
 MARKER='<!-- ai-leash-pr-build'
-BOX='- [ ] **Build installers for this PR** (tick to start)'
 SERVER=${GITHUB_SERVER_URL:-https://github.com}
+
+# The boxes, with the picked platforms ticked so building again is one click.
+# pr-build.yml looks for these exact lines.
+boxes() {
+  local mac=' ' win=' ' lin=' '
+  [ "${MACOS:-}" != true ] || mac=x
+  [ "${WINDOWS:-}" != true ] || win=x
+  [ "${LINUX:-}" != true ] || lin=x
+  printf '%s\n' \
+    "Pick the platforms, then start:" "" \
+    "- [$mac] macOS" "- [$win] Windows" "- [$lin] Linux (deb and Arch)" \
+    "- [ ] **Start the build** (of the latest commit)"
+}
+
+# The picked platforms, e.g. "macOS, Linux".
+picked() {
+  local names=()
+  [ "${MACOS:-}" != true ] || names+=(macOS)
+  [ "${WINDOWS:-}" != true ] || names+=(Windows)
+  [ "${LINUX:-}" != true ] || names+=(Linux)
+  local IFS=,
+  local list="${names[*]}"
+  echo "${list//,/, }"
+}
 
 # "<comment id> <run id it shows, 0 if none>", or nothing.
 find_comment() {
@@ -74,21 +98,21 @@ case $1 in
     if [ -n "$(find_comment "$2")" ]; then
       echo "The PR already has the comment"
     else
-      write "$2" 0 "$BOX"
+      write "$2" 0 "$(boxes)"
     fi
     ;;
   starting)
-    write "$2" 0 "Starting a build…"
+    write "$2" 0 "Starting a build for $(picked)…"
     ;;
   not-started)
-    write "$2" 0 "The build couldn't be started, see the [workflow run]($SERVER/$GH_REPO/actions/runs/$RUN_ID).
+    write "$2" 0 "$3
 
-$BOX"
+$(boxes)"
     ;;
   building)
     pr=$(target_pr)
     [ -n "$pr" ] || exit 0
-    write "$pr" "$RUN_ID" "Building ${SHA:0:7}: [follow the build]($SERVER/$GH_REPO/actions/runs/$RUN_ID). The downloads will appear here."
+    write "$pr" "$RUN_ID" "Building ${SHA:0:7} for $(picked): [follow the build]($SERVER/$GH_REPO/actions/runs/$RUN_ID). The downloads will appear here."
     ;;
   finished)
     pr=$(target_pr)
@@ -105,7 +129,7 @@ $BOX"
 
 ${links:+$links
 
-}${BOX/this PR/the latest commit}"
+}$(boxes)"
     ;;
   *)
     echo "Unknown command: $1" >&2
