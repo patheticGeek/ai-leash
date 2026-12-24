@@ -710,3 +710,137 @@ async fn an_unencrypted_phone_can_only_answer() {
     assert!(!until.contains(&"event".to_string()), "{until:?}");
     stop(&t.ctx.state);
 }
+
+/// How much a phone may do is the user's to say, and counts at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_says_how_much_a_phone_may_do() {
+    let t = test_context();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Fix the build".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    let welcome = phone.hear("welcome").await;
+    let least = json!({ "level": "notify_and_answer", "terminal": false });
+    assert_eq!(welcome["access"], least);
+    phone.hear("snapshot").await;
+    phone
+        .say(json!({ "type": "subscribe", "topic": "thread:t1" }))
+        .await;
+
+    /// Whether it may do what takes full control, and what takes terminal
+    /// access too.
+    async fn may(phone: &mut TestPhone) -> [bool; 2] {
+        let mut may = [false; 2];
+        for (may, method) in may.iter_mut().zip(["needs_full", "needs_terminal"]) {
+            phone
+                .say(json!({ "type": "request", "id": "a", "method": format!("threads.{method}") }))
+                .await;
+            let response = phone.hear("response").await;
+            *may = response["error"].is_null();
+            assert!(*may || response["error"]["code"] == "not_allowed");
+        }
+        may
+    }
+    assert_eq!(may(&mut phone).await, [false, false]);
+
+    let phones = get_remote_status(&t.ctx).await.unwrap().phones;
+    assert_eq!(
+        (phones[0].access, phones[0].terminal_access),
+        (AccessLevel::NotifyAndAnswer, false)
+    );
+    let id = phones[0].id.clone();
+    let (none, full) = (AccessLevel::NotifyAndAnswer, AccessLevel::Full);
+    for (level, terminal, told, can) in [
+        (
+            full,
+            false,
+            json!({ "level": "full", "terminal": false }),
+            [true, false],
+        ),
+        (
+            full,
+            true,
+            json!({ "level": "full", "terminal": true }),
+            [true, true],
+        ),
+        // Terminal access goes with full control.
+        (none, true, least.clone(), [false, false]),
+        (
+            full,
+            true,
+            json!({ "level": "full", "terminal": true }),
+            [true, true],
+        ),
+    ] {
+        let status = set_phone_access(&t.ctx, id.clone(), level, terminal)
+            .await
+            .unwrap();
+        assert_eq!(status.phones[0].access, level);
+        assert_eq!(status.phones[0].terminal_access, told["terminal"] == true);
+        assert_eq!(phone.hear("access").await["access"], told);
+        assert_eq!(may(&mut phone).await, can);
+    }
+
+    // What every phone may follow went on meanwhile.
+    t.ctx.state.generating.lock().unwrap().insert("t1".into());
+    let payload = json!({ "threadId": "t1", "active": true });
+    t.ctx.emit("thread://generating", payload).unwrap();
+    assert!(!phone
+        .hears_until("event")
+        .await
+        .contains(&"unsubscribed".to_string()));
+
+    // It's saved, and another phone's stays its own.
+    let (mut again, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    let all = json!({ "level": "full", "terminal": true });
+    assert_eq!(again.hear("welcome").await["access"], all);
+    let (mut other, _) = TestPhone::open_encrypted(&t, Some(&pin), "p2", None).await;
+    other.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    assert_eq!(other.hear("welcome").await["access"], least);
+    assert_eq!(may(&mut other).await, [false, false]);
+
+    // Without encryption it's as good as none, and an older app isn't told.
+    let hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
+    let mut plain = hello.clone();
+    plain["device"]["id"] = json!("p1");
+    let mut plain = TestPhone::open(&t, plain).await;
+    assert_eq!(plain.hear("welcome").await["access"], least);
+    assert_eq!(may(&mut plain).await, [false, false]);
+    let mut older = hello_of(include_str!("../../../protocol/fixtures/older/client.json"));
+    older["device"]["id"] = json!("p1");
+    let (mut older_phone, _) = TestPhone::over(encrypt(&t, Some(&pin)).await.unwrap()).await;
+    older_phone.say(older).await;
+    assert!(older_phone.hear("welcome").await["access"].is_null());
+    set_phone_access(&t.ctx, id.clone(), none, false)
+        .await
+        .unwrap();
+    older_phone
+        .say(json!({ "type": "answer_permission", "requestId": "gone", "approved": true }))
+        .await;
+    let heard = older_phone.hears_until("prompt_resolved").await;
+    assert!(!heard.contains(&"access".to_string()), "{heard:?}");
+
+    // Removed, it starts over.
+    set_phone_access(&t.ctx, id.clone(), full, true)
+        .await
+        .unwrap();
+    revoke_phone(&t.ctx, id.clone()).await.unwrap();
+    assert!(set_phone_access(&t.ctx, id, full, true).await.is_err());
+    let (mut back, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    back.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    assert_eq!(back.hear("welcome").await["access"], least);
+    stop(&t.ctx.state);
+}

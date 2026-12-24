@@ -26,6 +26,7 @@ import type {
   NewEpic,
   NewTask,
   OwnerUsage,
+  PairedPhone,
   PermissionLevel,
   PersistedMessage,
   Preferences,
@@ -540,6 +541,11 @@ export const api = {
   answerPairRequest: (id: string, isAllowed: boolean) =>
     invoke<void>("answer_pair_request", { id, isAllowed }),
   revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),
+  // Counts at once, also for a connected phone.
+  setPhoneAccess: (
+    id: string,
+    { access, terminalAccess }: Pick<PairedPhone, "access" | "terminalAccess">,
+  ) => invoke<RemoteStatus>("set_phone_access", { id, access, terminalAccess }),
 };
 
 /** What `fs_ops.rs` prefixes the error of a name clash with. */

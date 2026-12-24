@@ -2,7 +2,12 @@
 // something out, or newer, and say something this app doesn't know. Fields
 // this app doesn't know stay where they are; nothing reads them.
 
-import type { RemoteProject, RemotePrompt, RemoteThread } from "./messages.ts";
+import type {
+  RemoteAccess,
+  RemoteProject,
+  RemotePrompt,
+  RemoteThread,
+} from "./messages.ts";
 import type { RemoteState } from "./state.ts";
 
 const STATES: readonly RemoteThread["state"][] = [
@@ -17,6 +22,17 @@ const KINDS: readonly RemotePrompt["kind"][] = ["permission", "question"];
 
 const readKind = (kind: RemotePrompt["kind"]): RemotePrompt["kind"] =>
   KINDS.includes(kind) ? kind : "unknown";
+
+/** Full control only when it's just that: with none said, or a level this app
+ * doesn't know, the phone counts on the least. */
+export function readAccess(
+  access: RemoteAccess | null | undefined,
+): RemoteAccess {
+  if (access?.level !== "full") {
+    return { level: "notify_and_answer", terminal: false };
+  }
+  return { ...access, terminal: access.terminal === true };
+}
 
 /** The first desktops named some projects by their whole path. */
 export function readProject(project: RemoteProject): RemoteProject {
@@ -64,5 +80,6 @@ export function readRemoteState<T extends RemoteState>(state: T): T {
     projects: (state.projects ?? []).map(readProject),
     threads: state.threads.map(readThread),
     prompts: readPrompts(state.prompts),
+    access: readAccess(state.access),
   };
 }

@@ -1,10 +1,12 @@
 import type {
   HostMessage,
+  RemoteAccess,
   RemoteProject,
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
 import {
+  readAccess,
   readProject,
   readPrompts,
   readRemoteState,
@@ -18,12 +20,16 @@ export interface RemoteState {
   threads: RemoteThread[];
   /** Oldest first. */
   prompts: RemotePrompt[];
+  /** What this phone may do there, as last heard: another request is answered
+   * `not_allowed`. */
+  access: RemoteAccess;
 }
 
 export const EMPTY_REMOTE_STATE: RemoteState = {
   projects: [],
   threads: [],
   prompts: [],
+  access: { level: "notify_and_answer", terminal: false },
 };
 
 /** One this app can show, and so answer. */
@@ -57,8 +63,12 @@ export function applyHostMessage(
   message: HostMessage,
 ): RemoteState {
   switch (message.type) {
+    case "welcome":
+    case "access":
+      return { ...state, access: readAccess(message.access) };
     case "snapshot":
       return readRemoteState({
+        ...state,
         projects: message.projects,
         threads: message.threads,
         prompts: message.prompts,

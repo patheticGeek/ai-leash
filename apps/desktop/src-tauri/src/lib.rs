@@ -274,6 +274,7 @@ pub fn run() {
             commands::remote::set_nav_projects,
             commands::remote::answer_pair_request,
             commands::remote::revoke_phone,
+            commands::remote::set_phone_access,
         ])
         .build(context)
         .expect("error while building tauri application");

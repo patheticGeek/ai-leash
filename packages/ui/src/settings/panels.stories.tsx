@@ -191,6 +191,7 @@ const renameDevice = fn();
 const changeSend = fn();
 const answerRequest = fn();
 const removePhone = fn();
+const changeAccess = fn();
 
 const PIXEL = {
   id: "pixel",
@@ -198,6 +199,8 @@ const PIXEL = {
   isConnected: true,
   pairedAt: Date.UTC(2026, 10, 1, 12) / 1000,
   lastSeenAt: Date.UTC(2026, 11, 20, 12) / 1000,
+  access: "notify_and_answer" as const,
+  terminalAccess: false,
 };
 
 // Stands in for the server: on, it has an address; allowing a request pairs
@@ -231,6 +234,14 @@ function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
             request && isAllowed
               ? [...status.phones, { ...PIXEL, id, name: request.name }]
               : status.phones,
+        });
+      }}
+      onAccessChange={(id, access) => {
+        changeAccess(id, access);
+        set({
+          phones: status.phones.map((phone) =>
+            phone.id === id ? { ...phone, ...access } : phone,
+          ),
         });
       }}
       onRemove={(id) => {
@@ -379,6 +390,96 @@ export const PairedDevices: Story = {
     await expect(removePhone).toHaveBeenCalledWith("old");
     await waitFor(() => expect(canvas.queryByText("Old phone")).toBeNull());
     await expect(canvas.getByText("Pixel 9")).toBeVisible();
+  },
+};
+
+// Full control asks first; Terminal access comes with it, off, and goes with
+// it.
+export const PhoneAccess: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          enabled: true,
+          lanAddress: "192.168.1.20:41234",
+          phones: [
+            {
+              ...PIXEL,
+              id: "trusted",
+              name: "Tablet",
+              access: "full",
+              terminalAccess: true,
+            },
+            PIXEL,
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    changeAccess.mockClear();
+    const access = canvas.getByRole("combobox", { name: "Access for Pixel 9" });
+    const terminal = () =>
+      canvas.queryByRole("switch", { name: "Terminal access for Pixel 9" });
+    const pick = async (level: string) => {
+      access.focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(access).toHaveAttribute("aria-expanded", "true"),
+      );
+      await userEvent.keyboard(
+        level === "Full control" ? "{ArrowDown}{Enter}" : "{ArrowUp}{Enter}",
+      );
+    };
+    await expect(access).toHaveTextContent("Notify and answer");
+    await expect(terminal()).toBeNull();
+    await expect(
+      canvas.getByRole("switch", { name: "Terminal access for Tablet" }),
+    ).toBeChecked();
+
+    await pick("Full control");
+    const question = await screen.findByText("Give “Pixel 9” full control?");
+    await waitFor(() => expect(question).toBeVisible());
+    await expect(
+      screen.getByText(/Anyone holding the phone can too/),
+    ).toBeVisible();
+    screen.getByRole("button", { name: "Cancel" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const isAnswered = () =>
+      waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await isAnswered();
+    await expect(changeAccess).not.toHaveBeenCalled();
+    await expect(access).toHaveTextContent("Notify and answer");
+
+    await pick("Full control");
+    const give = await screen.findByRole("button", {
+      name: "Give full control",
+    });
+    give.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", {
+      access: "full",
+      terminalAccess: false,
+    });
+    await isAnswered();
+    await expect(access).toHaveTextContent("Full control");
+    await expect(terminal()).not.toBeChecked();
+    terminal()?.focus();
+    await userEvent.keyboard(" ");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", {
+      access: "full",
+      terminalAccess: true,
+    });
+    await expect(terminal()).toBeChecked();
+
+    // Less needs no asking.
+    await pick("Notify and answer");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", {
+      access: "notify_and_answer",
+      terminalAccess: false,
+    });
+    await expect(terminal()).toBeNull();
   },
 };
 

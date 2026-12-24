@@ -13,7 +13,7 @@ class HostStateTest {
   private val state = HostState({ asked += it }, { settled += it })
 
   /** What `Link` handles itself. */
-  private val links = setOf("pair_pending", "welcome", "refused", "turn_finished")
+  private val links = setOf("pair_pending", "refused", "turn_finished")
 
   /** Those for the page never get to it. */
   private fun isHandled(type: String) = type in links || Protocol.isForPage(type)
@@ -25,6 +25,29 @@ class HostStateTest {
   private fun ids(key: String): List<String> =
     state.putInto(JSONObject()).getJSONArray(key).objects()
       .map { (it.optJSONObject("request") ?: it).getString("id") }
+
+  private fun access(): Any? = plain(state.putInto(JSONObject()).get("access"))
+
+  @Test
+  fun keepsWhatThePhoneMayDo() {
+    val (welcome, change) = listOf("welcome", "access")
+      .map { type -> Fixtures.messages("host").first { it.type == type } }
+    assertEquals(JSONObject.NULL, access())
+    state.apply(welcome)
+    assertEquals(mapOf("level" to "notify_and_answer", "terminal" to false), access())
+    state.apply(change)
+    state.apply(Fixtures.messages("host").first { it.type == "snapshot" })
+    assertEquals(mapOf("level" to "full", "terminal" to true), access())
+    // As it came: the page makes sense of a newer one's.
+    state.apply(Fixtures.messages("newer/host").first { it.type == "access" })
+    assertEquals(mapOf("level" to "telepathy", "terminal" to true, "range" to 9), access())
+    // An older one's doesn't say.
+    state.apply(Fixtures.messages("older/host").first { it.type == "welcome" })
+    assertEquals(JSONObject.NULL, access())
+    state.apply(change)
+    state.clear()
+    assertEquals(JSONObject.NULL, access())
+  }
 
   @Test
   fun readsEverythingTodaysDesktopSays() {

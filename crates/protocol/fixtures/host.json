@@ -15,14 +15,19 @@
       "projects",
       "thread_counts",
       "send_to_phones",
-      "threads"
+      "threads",
+      "access"
     ],
     "host": {
       "id": "h1",
       "name": "studio-laptop",
       "version": "0.2.0"
     },
-    "token": "secret"
+    "token": "secret",
+    "access": {
+      "level": "notify_and_answer",
+      "terminal": false
+    }
   },
   {
     "type": "snapshot",
@@ -74,6 +79,13 @@
         }
       }
     ]
+  },
+  {
+    "type": "access",
+    "access": {
+      "level": "full",
+      "terminal": true
+    }
   },
   {
     "type": "projects",

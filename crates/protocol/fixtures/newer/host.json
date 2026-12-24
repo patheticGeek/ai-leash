@@ -7,6 +7,7 @@
       "projects",
       "thread_counts",
       "send_to_phones",
+      "access",
       "mind_reading"
     ],
     "host": {
@@ -19,11 +20,25 @@
       "a": [
         1
       ]
+    },
+    "access": {
+      "level": "full",
+      "terminal": false,
+      "camera": true
     }
   },
   {
     "type": "weather",
     "sky": "blue"
+  },
+  {
+    "type": "access",
+    "access": {
+      "level": "telepathy",
+      "terminal": true,
+      "range": 9
+    },
+    "since": 4
   },
   {
     "type": "snapshot",

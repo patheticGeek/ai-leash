@@ -6,7 +6,8 @@ import type {
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { Selector } from "@astryxdesign/core/Selector";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -34,8 +35,20 @@ export interface ConnectivitySettingsProps {
   onDeviceNameChange: (deviceName: string) => void;
   onSendChange: (send: Partial<SendToPhones>) => void;
   onAnswerRequest: (requestId: string, isAllowed: boolean) => void;
+  /** Asked about first when it's full control. */
+  onAccessChange: (phoneId: string, access: PhoneAccess) => void;
   onRemove: (phoneId: string) => void;
 }
+
+type PhoneAccess = Pick<PairedPhone, "access" | "terminalAccess">;
+
+const ACCESS_OPTIONS = [
+  { value: "notify_and_answer", label: "Notify and answer" },
+  { value: "full", label: "Full control" },
+];
+
+/** Fits "Notify and answer". */
+const ACCESS_WIDTH = 168;
 
 const SEND_TO_PHONES = [
   {
@@ -74,11 +87,13 @@ export function ConnectivitySettings({
   onDeviceNameChange,
   onSendChange,
   onAnswerRequest,
+  onAccessChange,
   onRemove,
 }: ConnectivitySettingsProps) {
   // Saved when the field loses focus: each save announces the name anew.
   const [draft, setDraft] = useState<string | null>(null);
   const [removing, setRemoving] = useState<PairedPhone | null>(null);
+  const [trusting, setTrusting] = useState<PairedPhone | null>(null);
   const problem = error ?? status.error;
 
   function saveName() {
@@ -222,14 +237,47 @@ export function ConnectivitySettings({
                 </>
               }
               control={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label={`Remove ${phone.name}`}
-                  onClick={() => setRemoving(phone)}
-                >
-                  Remove
-                </Button>
+                <HStack gap={2} align="center">
+                  <Selector
+                    label={`Access for ${phone.name}`}
+                    isLabelHidden
+                    size="sm"
+                    width={ACCESS_WIDTH}
+                    options={ACCESS_OPTIONS}
+                    value={phone.access}
+                    onChange={(access) => {
+                      if (access === phone.access) return;
+                      if (access === "full") setTrusting(phone);
+                      else {
+                        onAccessChange(phone.id, {
+                          access: "notify_and_answer",
+                          terminalAccess: false,
+                        });
+                      }
+                    }}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={`Remove ${phone.name}`}
+                    onClick={() => setRemoving(phone)}
+                  >
+                    Remove
+                  </Button>
+                </HStack>
+              }
+              detail={
+                phone.access === "full" && (
+                  <TerminalAccess
+                    phone={phone}
+                    onChange={(terminalAccess) =>
+                      onAccessChange(phone.id, {
+                        access: "full",
+                        terminalAccess,
+                      })
+                    }
+                  />
+                )
               }
             />
           ))
@@ -256,6 +304,25 @@ export function ConnectivitySettings({
         </SettingsCard>
       )}
       <AlertDialog
+        isOpen={trusting !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setTrusting(null);
+        }}
+        title={`Give “${trusting?.name ?? ""}” full control?`}
+        description="It can read your threads, send messages, start agents and tasks, and see diffs and files on this computer. Anyone holding the phone can too."
+        actionLabel="Give full control"
+        actionVariant="primary"
+        onAction={() => {
+          if (trusting) {
+            onAccessChange(trusting.id, {
+              access: "full",
+              terminalAccess: false,
+            });
+          }
+          setTrusting(null);
+        }}
+      />
+      <AlertDialog
         isOpen={removing !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen) setRemoving(null);
@@ -269,6 +336,34 @@ export function ConnectivitySettings({
         }}
       />
     </VStack>
+  );
+}
+
+// Under a phone with full control, in line with its name.
+function TerminalAccess({
+  phone,
+  onChange,
+}: {
+  phone: PairedPhone;
+  onChange: (isOn: boolean) => void;
+}) {
+  return (
+    <HStack gap={3} align="center" paddingInlineStart={6}>
+      <StackItem size="fill">
+        <VStack gap={0.5}>
+          <Text type="label">Terminal access</Text>
+          <Text type="supporting" color="secondary">
+            Terminals, !command, and adding or editing Actions from this phone.
+          </Text>
+        </VStack>
+      </StackItem>
+      <Switch
+        label={`Terminal access for ${phone.name}`}
+        isLabelHidden
+        value={phone.terminalAccess}
+        onChange={onChange}
+      />
+    </HStack>
   );
 }
 

@@ -413,10 +413,20 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
   },
   {
     title: "Paired devices",
-    description: "The phones that may connect, and removing one",
+    description:
+      "The phones that may connect, what each may do, and removing one",
     panel: "connectivity",
     icon: Smartphone,
-    keywords: "phones pair revoke forget disconnect mobile android remote",
+    keywords:
+      "phones pair revoke forget disconnect access full control notify answer permission mobile android remote",
+  },
+  {
+    title: "Terminal access",
+    row: "Paired devices",
+    description: "Let a phone with full control run commands of its own",
+    panel: "connectivity",
+    icon: Smartphone,
+    keywords: "phone shell command actions mobile android remote",
   },
   {
     title: "Debug mode",

@@ -24,11 +24,13 @@ mod rpc;
 mod server;
 mod tls;
 
+pub use ai_leash_protocol::remote::AccessLevel;
 pub use hub::{on_project_opened, on_turn_finished, set_nav_projects, NavProject, PhoneSink};
 
 use crate::app_context::AppContext;
 use crate::db;
 use crate::state::{blocking, AppState};
+use ai_leash_protocol::remote::RemoteAccess;
 use discovery::Announcement;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -112,6 +114,46 @@ pub struct Remote {
     pairing: pairing::Pairing,
     /// Connections per paired phone.
     connected: Mutex<HashMap<String, usize>>,
+    access: AccessByPhone,
+}
+
+/// What each phone that connected since the start may do, as the database has
+/// it: a connection asks for every message, and mustn't wait for that.
+#[derive(Default)]
+struct AccessByPhone {
+    by_phone: Mutex<HashMap<String, RemoteAccess>>,
+    /// Held while the database and `by_phone` are brought in line, so an older
+    /// read can't undo a newer change.
+    changing: Mutex<()>,
+}
+
+impl AccessByPhone {
+    /// None: the phone isn't paired (any more).
+    fn of(&self, phone_id: &str) -> Option<RemoteAccess> {
+        self.by_phone.lock().unwrap().get(phone_id).copied()
+    }
+
+    /// Runs `change` on the database, and keeps what the phone may do after.
+    fn after(
+        &self,
+        phone_id: &str,
+        change: impl FnOnce() -> Result<Option<RemoteAccess>, String>,
+    ) -> Result<Option<RemoteAccess>, String> {
+        let _changing = self.changing.lock().unwrap();
+        let access = change()?;
+        let mut by_phone = self.by_phone.lock().unwrap();
+        match access {
+            Some(access) => by_phone.insert(phone_id.to_string(), access),
+            None => by_phone.remove(phone_id),
+        };
+        Ok(access)
+    }
+
+    /// Of a phone that connects.
+    fn load(&self, db: &db::Db, phone_id: &str) -> Option<RemoteAccess> {
+        self.after(phone_id, || Ok(db::phone_access(db, phone_id)))
+            .ok()?
+    }
 }
 
 impl Remote {
@@ -170,6 +212,9 @@ struct Phone {
     /// Both epoch seconds.
     paired_at: i64,
     last_seen_at: i64,
+    access: AccessLevel,
+    /// Only ever with full control.
+    terminal_access: bool,
 }
 
 fn settings_path(ctx: &AppContext) -> PathBuf {
@@ -338,6 +383,8 @@ fn status(state: &AppState) -> RemoteStatus {
                 name: phone.name,
                 paired_at: phone.paired_at,
                 last_seen_at: phone.last_seen_at,
+                access: phone.access.level,
+                terminal_access: phone.access.terminal,
             })
             .collect(),
     }
@@ -496,8 +543,37 @@ pub async fn revoke_phone(ctx: &AppContext, id: String) -> Result<RemoteStatus, 
     let ctx = ctx.clone();
     blocking(move || {
         let state = &ctx.state;
-        db::delete_phone(&state.db, &id)?;
+        state.remote.access.after(&id, || {
+            db::delete_phone(&state.db, &id)?;
+            Ok(None)
+        })?;
         state.remote.hub.revoke(&id);
+        emit_changed(&ctx);
+        Ok(status(state))
+    })
+    .await
+}
+
+/// What a phone may do from now on, also while it's connected.
+/// `terminal_access` counts only with full control.
+pub async fn set_phone_access(
+    ctx: &AppContext,
+    id: String,
+    access: AccessLevel,
+    terminal_access: bool,
+) -> Result<RemoteStatus, String> {
+    let ctx = ctx.clone();
+    blocking(move || {
+        let state = &ctx.state;
+        let wanted = RemoteAccess {
+            level: access,
+            terminal: terminal_access,
+        };
+        let change = || db::set_phone_access(&state.db, &id, wanted);
+        if state.remote.access.after(&id, change)?.is_none() {
+            return Err("That phone is no longer paired.".into());
+        }
+        state.remote.hub.on_access_changed(&id);
         emit_changed(&ctx);
         Ok(status(state))
     })

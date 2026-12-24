@@ -173,24 +173,34 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
     // Before the snapshot, so nothing falls in between.
     let mut events = ctx.state.remote.hub.subscribe();
     let phone_id = pairing::phone_id(&device);
-    let _connected = Connected::new(&ctx, &phone_id);
-    let welcome = HostMessage::Welcome {
-        offer: Offer::ours(),
-        host,
-        token,
-    };
-    if send(&mut socket, &welcome).await.is_err()
-        || send_snapshot(&ctx, &mut socket, &agreed).await.is_err()
-    {
-        return;
+    let (state, id) = (ctx.state.clone(), phone_id.clone());
+    match blocking(move || Ok(state.remote.access.load(&state.db, &id))).await {
+        Ok(Some(_)) => {}
+        // Removed since it was let in.
+        Ok(None) => return refuse(&mut socket, Refusal::removed(&host.name)).await,
+        Err(_) => return,
     }
-
+    let _connected = Connected::new(&ctx, &phone_id);
     let caller = Caller {
         phone_id: phone_id.clone(),
         agreed: agreed.clone(),
         is_encrypted,
     };
     let mut rpc = Rpc::new(&ctx, caller);
+    let welcome = HostMessage::Welcome {
+        offer: Offer::ours(),
+        host,
+        token,
+        access: Some(rpc.access()),
+    };
+    if send_all(&mut socket, welcome.limited_to(&agreed))
+        .await
+        .is_err()
+        || send_snapshot(&ctx, &mut socket, &agreed).await.is_err()
+    {
+        return;
+    }
+
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let mut heard = Instant::now();
     loop {
@@ -227,9 +237,17 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                     let name = super::device_name(&ctx.state);
                     return refuse(&mut socket, Refusal::removed(&name)).await;
                 }
-                Ok(Event::Revoked(_)) => Ok(()),
-                // It fell behind: everything as it is now, instead.
+                Ok(Event::Access(id)) if id == phone_id => {
+                    send_all(&mut socket, rpc.on_access_changed()).await
+                }
+                Ok(Event::Revoked(_) | Event::Access(_)) => Ok(()),
+                // It fell behind: everything as it is now, instead. Among what
+                // it missed can be that it was removed.
                 Err(RecvError::Lagged(_)) => {
+                    if ctx.state.remote.access.of(&phone_id).is_none() {
+                        let name = super::device_name(&ctx.state);
+                        return refuse(&mut socket, Refusal::removed(&name)).await;
+                    }
                     match send_snapshot(&ctx, &mut socket, &agreed).await {
                         Ok(()) => send_all(&mut socket, rpc.fell_behind()).await,
                         gone => gone,

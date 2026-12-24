@@ -24,6 +24,8 @@ pub mod feature {
     pub const SEND_TO_PHONES: &str = "send_to_phones";
     /// The `threads.…` requests, and the topic `thread:<id>` (`rpc.rs`).
     pub const THREADS: &str = "threads";
+    /// `Welcome::access` and `HostMessage::Access`.
+    pub const ACCESS: &str = "access";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -31,6 +33,7 @@ pub const FEATURES: &[&str] = &[
     feature::THREAD_COUNTS,
     feature::SEND_TO_PHONES,
     feature::THREADS,
+    feature::ACCESS,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
@@ -235,6 +238,31 @@ pub struct RemoteHost {
     pub version: String,
 }
 
+/// How much of this computer a phone gets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessLevel {
+    /// The list, notifications, and answering prompts.
+    #[default]
+    NotifyAndAnswer,
+    /// Everything, but for what takes `RemoteAccess::terminal`.
+    Full,
+    /// A newer computer's: the phone counts on no more than the least.
+    #[serde(other)]
+    Unknown,
+}
+
+/// What the computer's user lets a phone do, for the phone to show. The
+/// computer checks it by itself, whatever the phone makes of this.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteAccess {
+    pub level: AccessLevel,
+    /// Also terminals, `!command`, and adding or editing Actions. Only ever
+    /// with `AccessLevel::Full`.
+    #[serde(default)]
+    pub terminal: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RefusedReason {
@@ -274,6 +302,13 @@ pub enum HostMessage {
         host: RemoteHost,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// Without it: `RemoteAccess::default`, all there was.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        access: Option<RemoteAccess>,
+    },
+    /// The user changed what the phone may do.
+    Access {
+        access: RemoteAccess,
     },
     /// The user is being asked; `Welcome` or `Refused` follows.
     PairPending {
@@ -346,6 +381,18 @@ impl HostMessage {
         let has_projects = agreed.has(feature::PROJECTS);
         Some(match self {
             Self::Projects { .. } if !has_projects => return None,
+            Self::Access { .. } if !agreed.has(feature::ACCESS) => return None,
+            Self::Welcome {
+                offer,
+                host,
+                token,
+                access,
+            } => Self::Welcome {
+                offer,
+                host,
+                token,
+                access: access.filter(|_| agreed.has(feature::ACCESS)),
+            },
             Self::Snapshot {
                 projects,
                 threads,

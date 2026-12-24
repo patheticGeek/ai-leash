@@ -7,6 +7,7 @@ export type {
   ClientMessage,
   HostMessage,
   Offer,
+  RemoteAccess,
   RemoteHost,
   RemoteProject,
   RemotePrompt,

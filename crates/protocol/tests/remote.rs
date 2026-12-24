@@ -38,6 +38,7 @@ fn every_message_is_in_the_fixtures() {
     // and then needs its fixture.
     let name = |message: &HostMessage| match message {
         HostMessage::Welcome { .. } => "welcome",
+        HostMessage::Access { .. } => "access",
         HostMessage::PairPending { .. } => "pair_pending",
         HostMessage::Refused { .. } => "refused",
         HostMessage::Snapshot { .. } => "snapshot",
@@ -54,7 +55,7 @@ fn every_message_is_in_the_fixtures() {
     };
     let named: HashSet<String> = read(HOST).iter().map(|m| name(m).to_string()).collect();
     assert_eq!(golden::<HostMessage>(HOST), named);
-    assert_eq!(named.len(), 13);
+    assert_eq!(named.len(), 14);
 
     let name = |message: &ClientMessage| match message {
         ClientMessage::Hello(_) => "hello",
@@ -108,10 +109,14 @@ fn reads_older_builds() {
         for feature in ["projects", "thread_counts", "send_to_phones"] {
             assert!(agreed.has(feature), "{feature}");
         }
-        assert!(!agreed.has("threads"));
+        assert!(!agreed.has("threads") && !agreed.has("access"));
     }
     let messages: Vec<HostMessage> = read(include_str!("../fixtures/older/host.json"));
     assert!(!messages.contains(&HostMessage::Unknown));
+    assert!(matches!(
+        &messages[0],
+        HostMessage::Welcome { access: None, .. }
+    ));
     assert!(matches!(
         &messages[1],
         HostMessage::Snapshot { projects, threads, .. }
@@ -137,7 +142,10 @@ fn reads_newer_builds() {
     assert_eq!(Topic::parse(topic), None);
 
     let messages: Vec<HostMessage> = read(include_str!("../fixtures/newer/host.json"));
-    let [HostMessage::Welcome { .. }, HostMessage::Unknown, HostMessage::Snapshot {
+    let [HostMessage::Welcome {
+        access: Some(first),
+        ..
+    }, HostMessage::Unknown, HostMessage::Access { access }, HostMessage::Snapshot {
         threads, prompts, ..
     }, HostMessage::TurnFinished { outcome, .. }, HostMessage::Refused { reason, .. }, HostMessage::Response {
         result: Some(result),
@@ -149,6 +157,8 @@ fn reads_newer_builds() {
     else {
         panic!("{messages:?}");
     };
+    assert_eq!(first.level, AccessLevel::Full);
+    assert_eq!(access.level, AccessLevel::Unknown);
     assert_eq!(threads[0].state, ThreadState::Unknown);
     assert_eq!(threads[1].waiting_for, Some(PromptKind::Unknown));
     assert_eq!(prompts[0].kind, PromptKind::Unknown);
@@ -244,11 +254,18 @@ fn a_phone_gets_only_the_features_it_lists() {
     assert_eq!(with(FEATURES), all);
 
     let mut none = with(&[]);
-    assert_eq!(none.len(), all.len() - 1);
+    // `projects` and `access`.
+    assert_eq!(none.len(), all.len() - 2);
     // Such a phone can't have asked for anything.
     none.retain(|m| m["type"] != "response" && m["type"] != "event");
     let text = json!(none).to_string();
-    for field in ["\"projects\":", "isBoard", "runningSubAgents", "waitingFor"] {
+    for field in [
+        "\"projects\":",
+        "isBoard",
+        "runningSubAgents",
+        "waitingFor",
+        "\"access\":",
+    ] {
         assert!(!text.contains(field), "{field}");
     }
     // The threads themselves still come.

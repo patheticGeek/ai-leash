@@ -105,12 +105,33 @@ export interface RemoteHost {
   version: string;
 }
 
+/** What the desktop's user lets this phone do (Settings > Connectivity). The
+ * desktop checks it by itself: this is for showing what's possible. */
+export interface RemoteAccess {
+  /** `notify_and_answer`: the list, notifications and answering prompts.
+   * `full`: everything else too, but for what takes `terminal`. */
+  level: "notify_and_answer" | "full";
+  /** Also terminals, `!command`, and adding or editing Actions. Only ever with
+   * `full`. */
+  terminal: boolean;
+}
+
 /** The desktop to the phone. */
 export type HostMessage =
   // `token` comes when the user allowed a new phone, or one that's still
   // paired asked again: the phone keeps it and says it in every later `hello`.
   // One it had before stops working.
-  | ({ type: "welcome"; host: RemoteHost; token?: string } & Offer)
+  // `access`: left out by a desktop from before it could be chosen, where every
+  // phone has the least.
+  | ({
+      type: "welcome";
+      host: RemoteHost;
+      token?: string;
+      access?: RemoteAccess;
+    } & Offer)
+  // The user changed it. What the phone follows and no longer may ends with an
+  // `unsubscribed`.
+  | { type: "access"; access: RemoteAccess }
   // The user is being asked whether this phone may connect: `welcome` or
   // `refused` follows. A phone that closes the connection takes its request
   // back.

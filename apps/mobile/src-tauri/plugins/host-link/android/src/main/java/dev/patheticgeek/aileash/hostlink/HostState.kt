@@ -17,6 +17,9 @@ internal class HostState(
 ) {
   var projects = JSONArray()
     private set
+
+  /** What its user lets this phone do. Null for an older one, which doesn't say. */
+  private var access: JSONObject? = null
   private val threads = LinkedHashMap<String, JSONObject>()
 
   /** What waits on the user, oldest first, by request id. */
@@ -25,6 +28,8 @@ internal class HostState(
   /** @return false for a type this app doesn't know, which changes nothing */
   fun apply(message: JSONObject): Boolean {
     when (message.getString("type")) {
+      // The rest of a welcome is `Link`'s.
+      "welcome", "access" -> access = message.optJSONObject("access")
       "snapshot" -> {
         // Older ones don't send them.
         projects = message.optJSONArray("projects") ?: JSONArray()
@@ -55,6 +60,7 @@ internal class HostState(
   fun clear() {
     resolveAll()
     projects = JSONArray()
+    access = null
     threads.clear()
   }
 
@@ -65,6 +71,7 @@ internal class HostState(
     .put("projects", projects)
     .put("threads", JSONArray(threads.values))
     .put("prompts", JSONArray(prompts.values))
+    .put("access", access ?: JSONObject.NULL)
 
   private fun putThread(thread: JSONObject) {
     threads[thread.getString("id")] = thread

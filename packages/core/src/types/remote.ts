@@ -45,4 +45,10 @@ export interface PairedPhone {
   /** Both epoch seconds. */
   pairedAt: number;
   lastSeenAt: number;
+  /** What it may do here. `notify_and_answer`: see the list, be notified and
+   * answer prompts. `full`: everything, but for what takes `terminalAccess`. */
+  access: "notify_and_answer" | "full";
+  /** Also terminals, `!command`, and adding or editing Actions. Only ever with
+   * `full`. */
+  terminalAccess: boolean;
 }

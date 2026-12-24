@@ -42,6 +42,7 @@ const MIGRATIONS: &[Migration] = &[
     v23_thread_turns,
     v24_turn_model_details,
     v25_paired_phones,
+    v26_phone_access,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -595,6 +596,14 @@ fn v25_paired_phones(conn: &Connection) {
         .expect("failed to create paired_phones");
 }
 
+/// What the user lets each phone do (`paired_phones.rs`): those already
+/// paired go on as they were.
+fn v26_phone_access(conn: &Connection) {
+    for (name, kind) in super::paired_phones::ACCESS_COLUMNS {
+        add_column_if_missing(conn, "paired_phones", name, kind);
+    }
+}
+
 /// The thread rename: the chat unit is a *thread* everywhere now (see
 /// `docs/features/threads.md`), so the schema says so too. `conversations`
 /// becomes `threads`; every `conversation_id` (and `owner_`/`from_`
@@ -1047,6 +1056,28 @@ mod tests {
         // Already there (a renumbered migration running again): no error.
         v20_sub_agent_runtime(&conn);
         assert!(has_column(&conn, "conversations", "sub_agent_runtime"));
+    }
+
+    #[test]
+    fn v26_leaves_paired_phones_with_the_access_they_had() {
+        let conn = Connection::open_in_memory().unwrap();
+        v25_paired_phones(&conn);
+        conn.execute_batch(
+            "INSERT INTO paired_phones (id, name, token_hash, paired_at, last_seen_at)
+                 VALUES ('p1', 'Pixel', 'hash', 1, 2);",
+        )
+        .unwrap();
+        v26_phone_access(&conn);
+        // Already there (a renumbered migration running again): no error.
+        v26_phone_access(&conn);
+        let phone: (String, i64, bool) = conn
+            .query_row(
+                "SELECT access, last_seen_at, terminal_access FROM paired_phones WHERE id = 'p1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(phone, ("notify_and_answer".into(), 2, false));
     }
 
     #[test]

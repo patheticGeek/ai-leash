@@ -118,7 +118,9 @@ describe("other versions", () => {
   const played = (messages: unknown) => play(...(messages as HostMessage[]));
 
   it("reads everything today's desktop says", () => {
-    const { projects, threads, prompts } = played(hostMessages);
+    const { projects, threads, prompts, access } = played(hostMessages);
+    // Changed since the welcome, and kept through the snapshot.
+    expect(access).toEqual({ level: "full", terminal: true });
     // Named by the nav panel, whatever its folder is called.
     expect(projects.map((p) => p.name)).toEqual(["studio", "My blog"]);
     expect(threads.map((t) => [t.id, t.state])).toEqual([
@@ -137,7 +139,8 @@ describe("other versions", () => {
   });
 
   it("fills in what an older one leaves out", () => {
-    const { projects, threads, prompts } = played(olderMessages);
+    const { projects, threads, prompts, access } = played(olderMessages);
+    expect(access).toEqual({ level: "notify_and_answer", terminal: false });
     expect(projects).toEqual([]);
     expect(threads).toMatchObject([
       { id: "t1", projectId: "studio", updatedAt: 1_700_000_000 },
@@ -158,7 +161,13 @@ describe("other versions", () => {
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { projects, threads, prompts } = played(newerMessages);
+    const { projects, threads, prompts, access } = played(newerMessages);
+    // A level it doesn't know is the least, whatever comes with it.
+    expect(access).toEqual({ level: "notify_and_answer", terminal: false });
+    expect(played(newerMessages.slice(0, 1)).access).toMatchObject({
+      level: "full",
+      terminal: false,
+    });
     expect(projects.map((p) => p.name)).toEqual(["studio"]);
     expect(threads.map((t) => [t.id, t.state, t.waitingFor])).toEqual([
       ["t1", "idle", undefined],
@@ -168,6 +177,17 @@ describe("other versions", () => {
     expect(prompts.map((p) => p.kind)).toEqual(["unknown"]);
     expect(prompts.map(promptThreadId)).toEqual(["t1"]);
     expect(waitingCount({ threads, prompts })).toBe(2);
+  });
+
+  it("goes back to the least with a desktop that no longer says", () => {
+    const access = { level: "full", terminal: true };
+    const [, welcome] = hostMessages;
+    expect(
+      played([
+        { type: "access", access },
+        { ...welcome, access: undefined },
+      ]).access,
+    ).toEqual({ level: "notify_and_answer", terminal: false });
   });
 
   it("drops a prompt that doesn't say what it's about", () => {

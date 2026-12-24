@@ -54,8 +54,15 @@ a request you were expecting.
     them or show them, and you answer on the computer. Its thread list still
     says that the thread waits.
 - **Paired devices** lists each phone, when it was paired and when it was last
-  connected. **Remove** disconnects it at once, and it has to ask again. Do that
-  when you no longer have the phone.
+  connected, and has what it may do ([below](#what-a-phone-can-do)):
+  - **Notify and answer** or **Full control**. Every phone starts on the first.
+    Choosing **Full control** asks you to confirm it.
+  - **Terminal access**, a switch under a phone with full control, at first off.
+    Taking full control away turns it off too.
+  - **Remove** disconnects the phone at once, and it has to ask again. Do that
+    when you no longer have it.
+
+  A change counts at once, also for a phone that's connected.
 
 Announcements reach only the network you're on. Over Tailscale, enter the
 computer's Tailscale address on the phone, with the same port.
@@ -66,10 +73,24 @@ for the phone to find the computer by itself, mDNS (UDP port 5353).
 
 ## What a phone can do
 
-A paired phone sees the projects and threads in the nav panel (their titles,
-state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions
-that wait, with the command or file they're about. It can answer those, and nothing else: it can't start a
-turn, read a thread or change a setting.
+You choose that for each phone, under **Paired devices**:
+
+| Access | The phone can |
+|---|---|
+| **Notify and answer** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. Nothing else: it can't start a turn, read a thread or change a setting |
+| **Full control** | also read threads, send messages, start agents and tasks, see diffs and files, and run and stop your Actions |
+| **Terminal access**, on top of full control | also use terminals, send a `!command`, and add or edit Actions |
+
+The phone app has no screens yet for what full control adds, so for now the choice
+makes no difference on the phone.
+
+Anyone holding the phone can do what it can. Without **Terminal access** it can't
+run a command of its own, but with full control it can still ask an agent to run
+one, and that agent may be on **Full access**.
+
+This computer checks every request, whatever the phone's app thinks it may do. Over
+an unencrypted connection (below) a phone never gets more than **Notify and
+answer**.
 
 An answer from the phone counts exactly like one in the window. Whichever
 comes first is used, and the request disappears from the other.
@@ -120,9 +141,17 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   `respond_elicitation`, the commands the window calls.
 - **Requests.** `rpc.rs` maps each method a phone can call onto what the app's
   own command calls, and runs it beside the connection, so a slow one holds
-  up nothing else. Each says what the phone has to be allowed (`Access`). For now
-  every phone gets only what it could already see, and anything that needs more is
-  answered `not_allowed`, as is every request on an unencrypted connection. Requests and subscriptions end with the connection.
+  up nothing else. Each says what the phone has to be allowed (`Access`, least
+  first: `NotifyAndAnswer`, `Full`, `Terminal`). What needs more than the phone
+  has is answered `not_allowed`, as is every request on an unencrypted
+  connection. Requests and subscriptions end with the connection.
+- **What a phone may do** is in the database with the phone (`access` and
+  `terminal_access` in `paired_phones`), and in memory (`AccessByPhone`) from when it
+  connects: it's checked for every request, subscription and event, on the
+  connection's task, which mustn't wait for the database. `set_phone_access`
+  changes both. A connected phone is then told, and each topic it may no longer
+  follow ends with `unsubscribed` and `not_allowed`. A request already under way
+  is still answered.
 - **The port** is one the system picks the first time, then kept, so the
   address a phone remembers stays right. If something else has taken it, a new
   one is picked. A development build keeps its settings, and so its port, apart
