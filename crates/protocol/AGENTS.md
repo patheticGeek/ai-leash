@@ -76,6 +76,16 @@ It's written three times, and a change goes into all of them: here,
 - **Never reject what you don't know**: no `deny_unknown_fields`, no `else ->
   error`.
 
+### Encryption
+
+Every connection is encrypted. It can't be a feature: `hello` has the phone's
+token, so it has to be there before anything is said. An unencrypted phone only
+hears to update, in protocol 1's `refused` (`phone_too_old`), which the released
+apps know: never change that message's shape. A phone that meets a computer that
+can't encrypt says so. It opens a plain WebSocket only to ask that, and says
+nothing over it: a computer that can encrypt says so in that handshake
+(`TLS_HEADER`).
+
 ### Breaking changes
 
 Only for what can't be added. The new behaviour gets the next `PROTOCOL`

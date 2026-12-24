@@ -22,7 +22,7 @@ internal class DemoTransport(
   private var asked = 0
 
   init {
-    after(0) { listener.onOpen(null) }
+    after(0) { listener.onOpen(null, null) }
   }
 
   override fun send(text: String): Boolean {

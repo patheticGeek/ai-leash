@@ -110,6 +110,11 @@ impl Agreed {
 /// phone's `Transport.kt`.
 pub const HOST_ID_HEADER: &str = "x-ai-leash-id";
 
+/// Of the same answer, on an unencrypted connection, which a phone only opens
+/// to ask why the computer can't be reached encrypted: it can. `TLS_HEADER` in
+/// `Transport.kt`.
+pub const TLS_HEADER: &str = "x-ai-leash-tls";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadState {

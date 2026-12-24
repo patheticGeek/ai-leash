@@ -74,9 +74,13 @@ turn, read a thread or change a setting.
 An answer from the phone counts exactly like one in the window. Whichever
 comes first is used, and the request disappears from the other.
 
-**The connection isn't encrypted on a plain local network.** Someone on the
-same Wi-Fi who can record its traffic could read the requests and take over
-the phone's place. Tailscale encrypts, so use it on networks you don't trust.
+The connection is always encrypted, and the phone remembers this computer from
+when you allowed it ([Encryption](./mobile.md#encryption)). A phone whose app is
+too old for that is told to update it, and gets nothing else.
+
+Updating the computer forgets the phones that were paired before connections were
+always encrypted: what they said went over the network for anyone to read. Once
+its app is updated too, each asks once more, under **Requests**.
 
 ## How it works
 
@@ -86,7 +90,8 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 |---|---|
 | `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, and what Settings shows and does (the topic `connectivity`, `connectivity.update`, `answer_request` and `revoke_phone`) |
 | `hub.rs` | what phones are told; the only hook into the rest of the app |
-| `server.rs` | the WebSocket at `ws://<address>/remote` |
+| `server.rs` | the WebSocket at `wss://<address>/remote` |
+| `tls.rs` | the certificate |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 
@@ -130,15 +135,25 @@ computer's own window can change who may connect.
 - **This computer's id** is random, made when the server first starts, and goes to
   phones with its name: a phone that adds it again at another address knows it's
   the same one. It's no secret.
+- **The certificate** is made when the server first starts and signed by itself.
+  It's kept with its private key in `remote-certificate.pem` in the config folder,
+  which only your user can read. It has no names in it and doesn't expire. Phones know this
+  computer by it, so without the file each has to be added again. If it can't be
+  read, the server doesn't start and Settings says why, rather than make another.
+- **Phones too old to encrypt** use the same port: the first byte of a connection
+  says which kind it is. An unencrypted one is never served. It hears `refused`
+  with `phone_too_old`, which the released app shows as **Update AI Leash on your
+  phone**, and is closed. The answer to its WebSocket has the header
+  `X-AI-Leash-TLS`, for a newer phone that only asks whether this computer can
+  encrypt.
 - **A phone's token** is 32 random bytes, given to it once when it's allowed. The
   database (`paired_phones`) keeps only its SHA-256.
 - **A phone's id** lets it back in without asking, when its user connects to this
   computer and it's still in the list. It gets a new token then, and the old one
   stops working. So the id is a secret too: the database and the settings have
-  only its SHA-256, and a phone says a different one to each computer, so one
-  computer can't use what it heard at another. To know which computer it's
-  talking to, the phone reads the header `X-AI-Leash-Id` in the WebSocket's
-  handshake.
+  only its SHA-256, and a phone says a different one to each computer, which it
+  tells apart by their certificates. So one computer can't use what it heard at
+  another.
 - **A phone that's gone** is nothing special, for however long: it isn't logged, and
   the settings say when it was last connected.
 - **Pings** go out every 20 seconds; a phone silent for 20 more is

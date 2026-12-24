@@ -3,28 +3,35 @@
 //! changes, and the user's answers back. Answers go to the very prompts the window
 //! answers (`prompts.rs`), so both resolve the same one and hear that.
 //!
+//! It's encrypted (`tls`). A phone from before that connects to the same port,
+//! told apart by the first byte: it hears that it's to be updated, in the words
+//! of protocol 1, and nothing else.
+//!
 //! The phone's app is updated apart from this one: `hello` says what it can do,
 //! and it's only sent that much (`HostMessage::limited_to`).
 
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
-use super::{changed, Connected};
+use super::{changed, tls, Connected};
 use crate::app_context::AppContext;
 use crate::prompts::{answer_permission, answer_question};
 use crate::state::blocking;
 use ai_leash_protocol::envelope::{ErrorCode, HostError};
 use ai_leash_protocol::remote::{
-    Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, HOST_ID_HEADER,
+    Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, TooOld, HOST_ID_HEADER,
+    TLS_HEADER,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinSet;
 use tokio::time::{interval_at, timeout, Instant};
+use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::{header, HeaderValue, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -44,10 +51,14 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
 /// Far more than an answer's text; a stranger can't make us hold more.
 pub(crate) const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
-type Socket = WebSocketStream<TcpStream>;
+/// The connection, encrypted or not.
+pub(super) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
+type Socket = WebSocketStream<Box<dyn Stream>>;
 
 /// Serves phones until its task is aborted, which closes every connection.
-pub async fn run(ctx: AppContext, listener: std::net::TcpListener) {
+pub async fn run(ctx: AppContext, listener: std::net::TcpListener, tls: TlsAcceptor) {
     let listener = match TcpListener::from_std(listener) {
         Ok(listener) => listener,
         Err(e) => {
@@ -60,7 +71,7 @@ pub async fn run(ctx: AppContext, listener: std::net::TcpListener) {
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((stream, from)) => {
-                    connections.spawn(connection(ctx.clone(), stream, from.ip()));
+                    connections.spawn(connection(ctx.clone(), stream, from.ip(), tls.clone()));
                 }
                 // Out of file descriptors, say: don't spin on it.
                 Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
@@ -75,6 +86,7 @@ fn check_request(
     request: &Request,
     mut response: Response,
     host_id: &str,
+    is_encrypted: bool,
 ) -> Result<Response, ErrorResponse> {
     let refuse = |status| {
         let mut response = ErrorResponse::new(None);
@@ -92,18 +104,37 @@ fn check_request(
     if let Ok(id) = HeaderValue::from_str(host_id) {
         response.headers_mut().insert(HOST_ID_HEADER, id);
     }
+    if !is_encrypted {
+        let yes = HeaderValue::from_static("1");
+        response.headers_mut().insert(TLS_HEADER, yes);
+    }
     Ok(response)
 }
 
-async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
+/// Opens the WebSocket, and says whether it's encrypted.
+async fn accept(stream: TcpStream, tls: TlsAcceptor, host_id: &str) -> Option<(Socket, bool)> {
+    let mut first = [0];
+    stream.peek(&mut first).await.ok()?;
+    let is_encrypted = first[0] == tls::FIRST_BYTE;
+    let stream: Box<dyn Stream> = if is_encrypted {
+        Box::new(tls.accept(stream).await.ok()?)
+    } else {
+        Box::new(stream)
+    };
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let host_id = ctx.state.remote.id();
     #[allow(clippy::result_large_err)] // as `check_request`
-    let check = |request: &Request, response| check_request(request, response, &host_id);
-    let accepting = accept_hdr_async_with_config(stream, check, Some(config));
-    let Ok(Ok(mut socket)) = timeout(HELLO_WITHIN, accepting).await else {
+    let check =
+        |request: &Request, response| check_request(request, response, host_id, is_encrypted);
+    let socket = accept_hdr_async_with_config(stream, check, Some(config)).await;
+    Some((socket.ok()?, is_encrypted))
+}
+
+async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAcceptor) {
+    let host_id = ctx.state.remote.id();
+    let accepting = accept(stream, tls, &host_id);
+    let Ok(Some((mut socket, is_encrypted))) = timeout(HELLO_WITHIN, accepting).await else {
         return;
     };
     let hello = match timeout(HELLO_WITHIN, socket.next()).await {
@@ -120,6 +151,10 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
         version: ctx.state.remote.version(),
     };
     let name = host.name.clone();
+    // Anything it'd go on to say or hear is for anyone on the network to read.
+    if !is_encrypted {
+        return refuse(&mut socket, Refusal::too_old(TooOld::Them, &name)).await;
+    }
     let device = hello.device.clone();
     let agreed = match Offer::ours().agree(&hello.offer) {
         Ok(agreed) => agreed,
@@ -130,10 +165,16 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     let token = match admitted {
         Ok(Ok(Admission::Known)) => None,
         Ok(Ok(Admission::Renewed(token))) => Some(token),
-        Ok(Ok(Admission::Asks)) => match ask(&ctx, &mut socket, &device, from, &host).await {
-            Some(token) => Some(token),
-            None => return,
-        },
+        Ok(Ok(Admission::Asks)) => {
+            let allow = {
+                let (state, device) = (ctx.state.clone(), device.clone());
+                move || pairing::pair(&state.db, &device)
+            };
+            match ask(&ctx, &mut socket, &device, from, &host, allow).await {
+                Some(token) => Some(token),
+                None => return,
+            }
+        }
         Ok(Err(refusal)) => return refuse(&mut socket, refusal).await,
         Err(_) => return,
     };
@@ -207,6 +248,7 @@ async fn ask(
     device: &Device,
     from: IpAddr,
     host: &RemoteHost,
+    allow: impl FnOnce() -> Result<String, String> + Send + 'static,
 ) -> Option<String> {
     let asked = ctx
         .state
@@ -233,14 +275,10 @@ async fn ask(
         () = left(socket) => return None,
     };
     let refusal = match answered {
-        Ok(Ok(true)) => {
-            let device = device.clone();
-            let state = ctx.state.clone();
-            match blocking(move || pairing::pair(&state.db, &device)).await {
-                Ok(token) => return Some(token),
-                Err(e) => Refusal::not_saved(&host.name, &e),
-            }
-        }
+        Ok(Ok(true)) => match blocking(allow).await {
+            Ok(token) => return Some(token),
+            Err(e) => Refusal::not_saved(&host.name, &e),
+        },
         Ok(Ok(false)) => Refusal::declined(&host.name),
         // The phone asked again on another connection.
         Ok(Err(_)) => return None,
