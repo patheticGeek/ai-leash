@@ -16,7 +16,7 @@ vi.mock("../../store", () => ({
 }));
 
 const isSubAgentFollowed = vi.fn(() => false);
-vi.mock("./threadStreams", () => ({ isSubAgentFollowed }));
+vi.mock("./threadStreams", () => ({ threadStreams: { isSubAgentFollowed } }));
 
 const { REFRESH_MS, syncSubAgentTranscript } = await import(
   "./subAgentTranscript"

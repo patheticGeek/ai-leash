@@ -3,7 +3,7 @@ import { PlanView } from "@ai-leash/ui/thread";
 import { planRequestFor, useAppStore } from "../../store";
 import { focusComposerAfterAnswer } from "../thread/containers/focusComposerAfterAnswer";
 import { useThreadStreamField } from "../thread/hooks/useThreadStream";
-import { setThreadStreamError } from "../thread/threadStreams";
+import { threadStreams } from "../thread/threadStreams";
 
 // The side panel's Plan tab: the active thread's plan-mode proposal, from its
 // stream (`plans.proposal`, `threadPlans.ts` in `@ai-leash/core/transcript`),
@@ -25,7 +25,7 @@ export default function PlanTab() {
       onAnswer={(approved, feedback) => {
         if (!request || !threadId) return;
         answerPermission(request.id, approved, feedback).catch((e: unknown) =>
-          setThreadStreamError(threadId, String(e)),
+          threadStreams.setError(threadId, String(e)),
         );
       }}
       onAnswered={focusComposerAfterAnswer}

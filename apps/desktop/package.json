@@ -19,6 +19,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-leash/client": "workspace:*",
     "@ai-leash/core": "workspace:*",
     "@ai-leash/theme": "workspace:*",
     "@ai-leash/ui": "workspace:*",

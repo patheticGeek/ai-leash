@@ -16,6 +16,10 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   is: the banner, reminder and block; About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests)
+src/host/         remoteHost (one computer's `HostApi`, for
+                  `@ai-leash/client`), over a RemoteTransport: its request
+                  channel, which the plugin doesn't have yet; fakeTransport
+                  for tests
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once

@@ -73,6 +73,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@ai-leash/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@ai-leash/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -203,6 +206,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@ai-leash/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@ai-leash/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -352,6 +358,34 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(happy-dom@21.0.4)(vite@8.2.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/client:
+    dependencies:
+      '@ai-leash/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.8
+        version: 19.2.18
+      '@types/react-dom':
+        specifier: ^19.1.6
+        version: 19.2.7(@types/react@19.2.18)
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      react:
+        specifier: ^19.1.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.8(react@19.2.8)
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

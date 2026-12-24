@@ -3,9 +3,9 @@ import {
   reconcileWithPersisted,
 } from "@ai-leash/core/transcript";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/hostApi";
 import { useAppStore } from "../../store";
-import { isSubAgentFollowed } from "./threadStreams";
+import { threadStreams } from "./threadStreams";
 
 // How often a running sub-agent's saved transcript is read again while its
 // events aren't followed.
@@ -28,14 +28,14 @@ export function syncSubAgentTranscript(
   const isFinished = status === "done" || status === "error";
 
   const load = async () => {
-    const messages = await api.loadThreadHistory(subThreadId);
+    const messages = await host.threads.loadHistory(subThreadId);
     if (isStopped) return;
     const saved = messagesToEntries(messages);
     // Live events are ahead of disk, so while they're followed they win.
     // Otherwise, and once it's finished, disk has the most there is; entries
     // that haven't changed are kept as they are, so their rows don't render
     // again.
-    const isLive = !isFinished && isSubAgentFollowed(subThreadId);
+    const isLive = !isFinished && threadStreams.isSubAgentFollowed(subThreadId);
     useAppStore
       .getState()
       .setSubAgentEntries(subThreadId, (prev) =>
@@ -50,7 +50,7 @@ export function syncSubAgentTranscript(
   const refreshLater = () => {
     if (isStopped || status !== "running") return;
     timer = setTimeout(() => {
-      if (isSubAgentFollowed(subThreadId)) {
+      if (threadStreams.isSubAgentFollowed(subThreadId)) {
         refreshLater();
         return;
       }
