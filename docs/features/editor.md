@@ -175,8 +175,10 @@ A Markdown file (`.md` or `.markdown`) opens as a rendered preview. A small
 neither view loses any room to a toolbar. Preview shows the
 document the way it reads, rendered like the agent's thread replies but with
 the file's soft-wrapped lines joined into paragraphs, and laid out as a
-document: wider margins, a readable line length in a wide pane, and more
-space before the top two heading levels, which get a rule under them.
+document: a centred column with side margins, and more space before the top
+two heading levels, which get a rule under them. Its text is at most as wide
+as the thread's, set by **Settings > Thread > Max transcript width** (see
+[Threads](./threads.md)); a narrower pane is filled.
 Source is the editor. The tab remembers which one you picked, and the last
 one you picked is how the next Markdown file opens (Preview until you
 choose), including files an agent opens for you and after a restart.

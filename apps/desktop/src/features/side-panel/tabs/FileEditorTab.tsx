@@ -18,6 +18,7 @@ import {
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePreference } from "../../../data/preferences";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
 import { folderOf, isHtmlFile } from "../../../lib/markdownLinks";
@@ -112,6 +113,8 @@ export default function FileEditorTab({ path }: { path: string }) {
         : "source",
   );
   const setFileViewMode = useAppStore((s) => s.setFileViewMode);
+  // A Markdown preview is as wide as the thread's transcript.
+  const transcriptWidth = usePreference("transcriptWidth");
   const previewRef = useRef<HTMLDivElement>(null);
   // Where the view being left was scrolled to, to carry over on a switch.
   const carriedScroll = useRef<number | null>(null);
@@ -356,6 +359,7 @@ export default function FileEditorTab({ path }: { path: string }) {
       }
       // Its relative links resolve against the file's own folder.
       linkBase={folderOf(activeFile.path)}
+      width={transcriptWidth}
       isDeleted={!!activeFile.deleted}
       onSave={() => void saveFile(path)}
       editorRef={containerRef}

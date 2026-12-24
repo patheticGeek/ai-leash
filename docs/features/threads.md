@@ -301,8 +301,9 @@ time/copy line all start where the reply's text starts. The
 transcript is a centred column (it uses the whole width in a narrow panel).
 **Settings > Thread > Max transcript width** is a segmented switcher: SM
 (800 px), MD (912 px, the default), LG (1024 px), XL (1280 px), or Full (no
-maximum); the message box follows the same setting, and compact threads always
-fill their panel. A saved width from before SM and MD existed ("Default",
+maximum); the message box and a Markdown file's
+[Preview](./editor.md#preview-markdown) follow the same setting, and compact
+threads always fill their panel. A saved width from before SM and MD existed ("Default",
 800 px) becomes MD. A new thread keeps its 720 px landing width at SM and MD.
 Every message has a timestamp and a copy button, lined up with the
 message's text: under an agent reply they start where the reply's text

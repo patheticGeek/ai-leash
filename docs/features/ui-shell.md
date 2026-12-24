@@ -1004,7 +1004,7 @@ survive a restart and are not tied to the window.
   default, when **Enter** sends and **Shift+Enter** adds a new line. **Max thread
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
-  transcript and message box to SM (800 px), MD (912 px, the default), LG
+  transcript, message box and Markdown previews to SM (800 px), MD (912 px, the default), LG
   (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
   SM and MD). **Collapse the agent's steps** folds a turn's
   thinking, tool calls and earlier messages into one row: "Earlier steps"
