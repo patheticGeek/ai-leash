@@ -181,4 +181,17 @@ export const host: HostApi = {
       });
     },
   },
+  threadActions: {
+    rename: (threadId, title) => api.setThreadTitle(threadId, title),
+    setDone: async (threadId, isDone, confirmedTaskId) => {
+      const result = await api.setThreadDone(threadId, isDone, confirmedTaskId);
+      if (result.outcome === "done") return null;
+      return { task: result.task, changes: result.changes };
+    },
+    delete: (threadId) => api.deleteThread(threadId),
+    openSideThread: async (threadId, sideThreadId) => {
+      await api.openSideThread(threadId, sideThreadId);
+    },
+    deleteSubAgent: (subAgentId) => api.deleteSubAgent(subAgentId),
+  },
 };

@@ -75,6 +75,7 @@ export function readRemoteState<T extends RemoteState>(state: T): T {
     ...state,
     projects: (state.projects ?? []).map(readProject),
     threads: state.threads.map(readThread),
+    done: state.done ?? null,
     prompts: readPrompts(state.prompts),
     access: readAccess(state.access),
   };

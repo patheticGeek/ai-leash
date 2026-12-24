@@ -11,6 +11,7 @@
 //! - `transcript`: a thread as a phone reads it.
 //! - `compose`: writing in one from a phone.
 //! - `new_thread`: starting one from there.
+//! - `thread_actions`: renaming, finishing and deleting one, and side threads.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -27,6 +28,7 @@ mod new_thread;
 mod pairing;
 mod rpc;
 mod server;
+mod thread_actions;
 mod tls;
 mod transcript;
 

@@ -80,3 +80,35 @@ it("lists projects in the nav panel's order, by its names", () => {
   expect(names(projects)).toEqual(["My blog", "docs", "shop", "empty", "site"]);
   expect(names(moreProjects)).toEqual(["app", "try", "studio"]);
 });
+
+it("has a done thread that runs once, as the list has it", () => {
+  const done = (id: string, updatedAt: number): RemoteThread => ({
+    id,
+    title: id,
+    projectId: null,
+    projectName: null,
+    taskNumber: null,
+    state: "idle",
+    runningSince: null,
+    lastReplyAt: null,
+    updatedAt,
+    isDone: true,
+  });
+  const running = { ...done("a", 30), state: "running" as const };
+  // Marked as not done since the done ones were loaded.
+  const { isDone: _, ...back } = done("c", 5);
+  const lists = threadLists(
+    {
+      projects: [],
+      threads: [running, back],
+      prompts: [],
+      doneThreads: [done("b", 20), done("a", 10), done("c", 5)],
+    },
+    { layout: "flat", taskThreads: "all" },
+  );
+  expect(lists.threads.map((t) => t.id)).toEqual(["c"]);
+  expect(lists.done.map((t) => [t.id, t.status])).toEqual([
+    ["a", "running"],
+    ["b", "idle"],
+  ]);
+});

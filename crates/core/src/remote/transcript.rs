@@ -22,9 +22,9 @@ use std::collections::{HashMap, VecDeque};
 /// always room for what goes around them.
 pub const MAX_BYTES: usize = MAX_MESSAGE_BYTES / 2;
 
-/// Messages in a page, unless the phone says: as many as Slack's
+/// Messages or threads in a page, unless the phone says: as many as Slack's
 /// `conversations.history` gives by default.
-const PAGE: usize = 100;
+pub const PAGE: usize = 100;
 
 /// Ends a text that was too long to send.
 const CUT: &str = "\n… Cut short: all of it is on the computer.";

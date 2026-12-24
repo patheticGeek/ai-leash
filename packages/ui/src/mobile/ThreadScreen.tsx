@@ -13,10 +13,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { Bot, MessagesSquare, Wrench } from "lucide-react";
+import { Bot, EllipsisVertical, MessagesSquare, Wrench } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -62,7 +62,9 @@ import {
   QueuedMessageSheet,
   type QueuedMessageSheetProps,
 } from "./QueuedMessageSheet";
+import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadToolsSheet } from "./ThreadToolsSheet";
+import type { ThreadActionSheet } from "./threadActionSheets";
 
 const styles = stylex.create({
   fill: { height: "100%" },
@@ -73,7 +75,11 @@ const styles = stylex.create({
 });
 
 /** What's open over a thread. One at a time, each its own step back. */
-export type ThreadSheet = "tools" | MessageSheet | `queued-${number}`;
+export type ThreadSheet =
+  | "tools"
+  | ThreadActionSheet
+  | MessageSheet
+  | `queued-${number}`;
 
 /** Writing in the thread: its message box and that box's sheets. */
 export interface ThreadWriting
@@ -117,6 +123,8 @@ export interface ThreadScreenProps
   // Null for one that can't be written in, with why, once it's known.
   writing: ThreadWriting | null;
   cannotWrite?: string;
+  // What can be done to the thread itself.
+  actions: ThreadActionsProps;
   sheet: ThreadSheet | null;
   // Null closes the one that's open.
   onSheetChange: (sheet: ThreadSheet | null) => void;
@@ -165,6 +173,7 @@ export function ThreadScreen({
   onAnswerQuestion,
   writing,
   cannotWrite,
+  actions,
   sheet,
   onSheetChange,
   onOpenThread,
@@ -210,15 +219,27 @@ export function ThreadScreen({
       padding={0}
       isScrollable={false}
       end={
-        <IconButton
-          variant="ghost"
-          size="lg"
-          label="Tools"
-          aria-haspopup="dialog"
-          aria-expanded={isToolsOpen}
-          icon={<Wrench size={20} />}
-          onClick={openTools}
-        />
+        <HStack gap={1}>
+          <IconButton
+            variant="ghost"
+            size="lg"
+            label="Tools"
+            aria-haspopup="dialog"
+            aria-expanded={isToolsOpen}
+            icon={<Wrench size={20} />}
+            onClick={openTools}
+          />
+          <IconButton
+            variant="ghost"
+            size="lg"
+            label="Thread options"
+            aria-haspopup="dialog"
+            aria-expanded={sheet === "menu"}
+            isDisabled={open === null}
+            icon={<EllipsisVertical size={20} />}
+            onClick={() => onSheetChange("menu")}
+          />
+        </HStack>
       }
       footer={
         <VStack gap={2} xstyle={styles.dock}>
@@ -307,7 +328,11 @@ export function ThreadScreen({
                       <Icon icon={MessagesSquare} size="lg" color="secondary" />
                     }
                     title="No messages yet"
-                    description="What's said in this thread shows up here."
+                    description={
+                      open?.kind === "side-thread"
+                        ? "Ask a quick side question. It reads its main thread only when it needs to, and nothing here reaches it."
+                        : "What's said in this thread shows up here."
+                    }
                   />
                 }
               />
@@ -320,6 +345,12 @@ export function ThreadScreen({
         subAgents={subAgents}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}
+      />
+      <ThreadActionsSheets
+        {...actions}
+        thread={open}
+        sheet={sheet}
+        onSheetChange={onSheetChange}
       />
       {writing && (
         <MessageSheets

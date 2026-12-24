@@ -1,11 +1,11 @@
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Search } from "lucide-react";
-import { useState } from "react";
 import { PanelRows } from "../panels/PanelRows";
-import { PanelEmptyState } from "../panels/PanelStates";
+import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
 import { ThreadRowDetail } from "./ThreadRowDetail";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import { findThreads, type ThreadRow } from "./threadRows";
@@ -13,13 +13,18 @@ import { findThreads, type ThreadRow } from "./threadRows";
 export interface SearchSheetProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
   // The latest first.
   threads: readonly ThreadRow[];
+  // More of them are on their way.
+  isLoading: boolean;
+  // Why some that match may not be there.
+  note?: string;
   onOpenThread: (id: string) => void;
 }
 
-// Finds a thread by its title, its task or its project, among all that the
-// phone lists.
+// Finds a thread by its title, its task or its project, a done one too.
 export function SearchSheet({
   isOpen,
   onOpenChange,
@@ -32,17 +37,19 @@ export function SearchSheet({
       label="Search threads"
       height="tall"
     >
-      {/* It begins empty each time. */}
       {isOpen && <Results {...search} />}
     </BottomSheet>
   );
 }
 
 function Results({
+  query,
+  onQueryChange,
   threads,
+  isLoading,
+  note,
   onOpenThread,
-}: Pick<SearchSheetProps, "threads" | "onOpenThread">) {
-  const [query, setQuery] = useState("");
+}: Omit<SearchSheetProps, "isOpen" | "onOpenChange">) {
   const found = findThreads(threads, query);
   return (
     <VStack gap={4}>
@@ -55,9 +62,11 @@ function Results({
         hasAutoFocus
         hasClear
         value={query}
-        onChange={setQuery}
+        onChange={onQueryChange}
       />
-      {found.length === 0 ? (
+      {found.length === 0 && isLoading ? (
+        <PanelSkeletonRows />
+      ) : found.length === 0 ? (
         <PanelEmptyState
           icon={Search}
           title="No threads found"
@@ -75,6 +84,11 @@ function Results({
             startContent: <ThreadStatusIcon status={row.status} />,
           }))}
         />
+      )}
+      {note && (
+        <Text type="supporting" color="secondary">
+          {note}
+        </Text>
       )}
     </VStack>
   );

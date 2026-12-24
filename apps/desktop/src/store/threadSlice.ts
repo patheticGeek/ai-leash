@@ -15,6 +15,7 @@ import {
   refreshThreads,
   removeThread,
 } from "../data/threads";
+import { host } from "../lib/hostApi";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import { threadDraftKey } from "../lib/threadDraft";
@@ -165,7 +166,13 @@ export interface ThreadSlice {
   setThreadTitle: (id: string, title: string | null) => void;
   setThreadDone: (id: string, done: boolean) => Promise<void>;
   deleteThread: (id: string) => Promise<void>;
+  // The same for one that was deleted somewhere else, such as on a phone: a
+  // listed thread, or a side thread with a tab here.
+  forgetDeletedThread: (id: string) => Promise<void>;
 }
+
+// The backend tells of a deletion before the call for it returns.
+const deletingHere = new Set<string>();
 
 export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   set,
@@ -629,8 +636,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     const before = getThreads().find((c) => c.id === id)?.done;
     if (!done) patchThread(id, (c) => ({ ...c, done }));
     try {
-      const result = await api.setThreadDone(id, done);
-      if (result.outcome === "needsConfirmation") {
+      if (await host.threadActions.setDone(id, done)) {
         throw new Error("Finishing this task requires worktree confirmation");
       }
       if (done) patchThread(id, (c) => ({ ...c, done }));
@@ -654,12 +660,23 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   // `threadTabs`) via the same `clearSubAgentJobsForOwner` action `/clear`
   // already uses.
   deleteThread: async (id) => {
+    deletingHere.add(id);
+    try {
+      await host.threadActions.delete(id);
+    } finally {
+      deletingHere.delete(id);
+    }
+    await get().forgetDeletedThread(id);
+  },
+
+  forgetDeletedThread: async (id) => {
+    if (deletingHere.has(id)) return;
     const thread = getThreads().find((c) => c.id === id);
-    await api.deleteThread(id);
     get().clearSubAgentJobsForOwner(id);
     get().forgetThreadBackend(id);
     get().forgetPermissionMode(id);
     get().forgetThreadPanelState(id);
+    get().closeSideThreadTab(id);
     get().clearReviewComments(id);
     try {
       localStorage.removeItem(threadDraftKey(id));

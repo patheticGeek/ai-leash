@@ -22,6 +22,8 @@ import {
   type ThreadScreenRef,
   useSheet,
 } from "./useScreen";
+import { useThreadActions } from "./useThreadActions";
+import { useThreadRow } from "./useThreadRow";
 import { useWriting } from "./useWriting";
 
 /** When the last turn began. */
@@ -48,7 +50,7 @@ export function Thread({
   link,
   host,
   current,
-  screen: { threadId, parentId, sheet },
+  screen: { threadId, parentId, sheet, isNew },
 }: {
   link: HostLink;
   host: ThreadHost;
@@ -57,7 +59,8 @@ export function Thread({
 }) {
   const stream = useThreadStream(host.streams, threadId);
   const { threads, prompts } = current;
-  const thread = threads.find((t) => t.id === threadId);
+  // One of another's isn't in the list, nor done.
+  const thread = useThreadRow(host, current, parentId ? null : threadId);
   const parent = threads.find((t) => t.id === parentId);
   const answer = useSendAnswer(link, current);
 
@@ -85,8 +88,13 @@ export function Thread({
   };
 
   const openSheet = useCallback(
-    (next: ThreadSheet) => openScreen({ threadId, parentId, sheet: next }),
-    [threadId, parentId],
+    (next: ThreadSheet) => {
+      const screen = { threadId, parentId, isNew, sheet: next };
+      // What the menu leads to takes its place.
+      if (sheet === "menu" || sheet === "finish") replaceScreen(screen);
+      else openScreen(screen);
+    },
+    [threadId, parentId, isNew, sheet],
   );
   const onSheetChange = useSheet(sheet, openSheet);
 
@@ -98,7 +106,10 @@ export function Thread({
 
   const open: OpenThread | null = thread
     ? { kind: "thread", thread }
-    : findRelated(siblings, threadId);
+    : (findRelated(siblings, threadId) ??
+      (isNew
+        ? { kind: "side-thread", sideThread: { id: threadId, updatedAt: 0 } }
+        : null));
   const cannotWrite =
     open?.kind === "sub-agent"
       ? "Only its thread writes to it."
@@ -112,6 +123,13 @@ export function Thread({
     stream,
     sheet,
     onSheetChange,
+  });
+  const actions = useThreadActions({
+    host,
+    current,
+    thread: open,
+    sheet,
+    canCompact: writing?.options?.canCompact === true,
   });
 
   return (
@@ -143,6 +161,7 @@ export function Thread({
       }
       writing={writing}
       cannotWrite={cannotWrite ?? undefined}
+      actions={actions}
       sheet={sheet}
       onSheetChange={onSheetChange}
       onOpenThread={goTo}

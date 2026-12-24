@@ -14,9 +14,13 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   NewThread (starting one),
                   useRelatedThreads (its sub-agents and side threads),
+                  useDoneThreads (the done ones, a page at a time),
+                  useThreadRow (an open thread's row, also a done one's),
                   useWriting (the message box: sending, the queue, commands),
                   useNewThread (the same for a thread that isn't there yet),
                   newThreadSettings (what's picked for it, beside its draft),
+                  useThreadActions (renaming, finishing, deleting: from the
+                  list and from a thread),
                   newThreadHints, useAttaching (files for either),
                   access (why the phone may not), errors,
                   useMessageOptions (who answers), drafts (what's typed, in
@@ -30,7 +34,8 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   hostClient (asks a computer for something, or follows it),
                   demoRpc (what the demo answers to that), demoThreads
                   (what's in its threads), demoWriting (what the user writes
-                  there), demoNewThread (the threads they start),
+                  there), demoNewThread (the threads they start), demoThreadActions (what they do to
+                  a thread itself),
                   demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for

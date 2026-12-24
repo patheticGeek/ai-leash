@@ -10,6 +10,7 @@
 use super::compose::{self, Uploads};
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
+use super::thread_actions;
 use super::transcript;
 use crate::app_context::AppContext;
 use crate::db;
@@ -17,9 +18,9 @@ use crate::state::{blocking, AppState};
 use ai_leash_protocol::remote::{feature, AccessLevel, Agreed, HostMessage, RemoteAccess};
 use ai_leash_protocol::rpc::{
     feature_of, method, ErrorCode, Request, RpcError, SideThread, SubAgent, SubAgentState,
-    ThreadTopicEvent, ThreadsGetParams, ThreadsGetResult, ThreadsHistoryParams,
-    ThreadsRelatedParams, ThreadsRelatedResult, ThreadsStatusParams, ThreadsStatusResult, Topic,
-    MAX_MESSAGE_BYTES,
+    ThreadTopicEvent, ThreadsDoneParams, ThreadsDoneResult, ThreadsGetParams, ThreadsGetResult,
+    ThreadsHistoryParams, ThreadsRelatedParams, ThreadsRelatedResult, ThreadsStatusParams,
+    ThreadsStatusResult, Topic, MAX_MESSAGE_BYTES,
 };
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
@@ -130,6 +131,10 @@ fn route(
         let work = new_thread::route(ctx, &request.method, request.params)?;
         return Some((Access::ReadWrite, work));
     }
+    if feature == feature::THREAD_ACTIONS {
+        let work = thread_actions::route(ctx, &request.method, request.params)?;
+        return Some((Access::ReadWrite, work));
+    }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
         // The phone has the list already, and answers better for having read
@@ -138,6 +143,7 @@ fn route(
         method::THREADS_HISTORY => (Access::Read, Box::pin(threads_history(ctx, params))),
         method::THREADS_STATUS => (Access::Read, Box::pin(threads_status(ctx, params))),
         method::THREADS_RELATED => (Access::Read, Box::pin(threads_related(ctx, params))),
+        method::THREADS_DONE => (Access::Read, Box::pin(threads_done(ctx, caller, params))),
         _ => return None,
     })
 }
@@ -151,6 +157,19 @@ async fn threads_get(ctx: AppContext, caller: Caller, params: Value) -> Answer {
         .ok_or_else(|| error(ErrorCode::NotFound, "That thread isn't in the list."))?;
     write(ThreadsGetResult {
         thread: thread.limited_to(&caller.agreed),
+    })
+}
+
+async fn threads_done(ctx: AppContext, caller: Caller, params: Value) -> Answer {
+    let params: ThreadsDoneParams = read(params)?;
+    let state = ctx.state.clone();
+    let page = blocking(move || Ok(state.remote.hub.done_page(&state, params)))
+        .await
+        .map_err(|e| error(ErrorCode::Failed, e))?;
+    let threads = page.threads.into_iter();
+    write(ThreadsDoneResult {
+        threads: threads.map(|t| t.limited_to(&caller.agreed)).collect(),
+        ..page
     })
 }
 
@@ -203,16 +222,20 @@ async fn threads_related(ctx: AppContext, params: Value) -> Answer {
                 .filter_map(|id| db::get_thread(db, id))
                 // One nothing was written in has none.
                 .filter(|thread| thread.title.is_some())
-                .map(|thread| SideThread {
-                    running_since: ctx.state.remote.hub.running_since(&thread.id),
-                    id: thread.id,
-                    title: thread.title,
-                    updated_at: thread.updated_at,
-                })
+                .map(|thread| side_thread(ctx, thread))
                 .collect(),
         }
     });
     write(related.await?)
+}
+
+pub(super) fn side_thread(ctx: &AppContext, thread: db::ThreadSummary) -> SideThread {
+    SideThread {
+        running_since: ctx.state.remote.hub.running_since(&thread.id),
+        id: thread.id,
+        title: thread.title,
+        updated_at: thread.updated_at,
+    }
 }
 
 fn sub_agent(agent: db::SubAgentSummary) -> SubAgent {

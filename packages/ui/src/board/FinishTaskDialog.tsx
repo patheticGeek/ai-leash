@@ -7,7 +7,10 @@ const plural = (n: number, one: string, many: string) =>
 
 // AlertDialog's description is plain text, so the files and commits are
 // summarised in it: counts, plus the first few of each.
-function describe(task: Task, changes: WorktreeChanges): string {
+function describe(
+  task: Pick<Task, "number">,
+  changes: WorktreeChanges,
+): string {
   const sample = (lines: string[]) =>
     lines.length === 0
       ? ""
@@ -33,7 +36,10 @@ function describe(task: Task, changes: WorktreeChanges): string {
 export interface FinishTaskDialogProps {
   // The task whose worktree still holds work, and what removing it would
   // lose; null when there's nothing to confirm.
-  pending: { task: Task; changes: WorktreeChanges } | null;
+  pending: {
+    task: Pick<Task, "number">;
+    changes: WorktreeChanges;
+  } | null;
   // Why finishing failed. With nothing pending it's shown on its own.
   error: string | null;
   isWorking: boolean;

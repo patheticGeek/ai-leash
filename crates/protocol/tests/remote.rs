@@ -5,6 +5,7 @@ use ai_leash_protocol::compose::*;
 use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
 use ai_leash_protocol::rpc::*;
+use ai_leash_protocol::thread_actions::*;
 use ai_leash_protocol::transcript::{
     AgentSwitch, AttachmentKind, Handoff, Plan, PlanApproval, PlanItemStatus, TranscriptEntry,
 };
@@ -48,6 +49,7 @@ fn every_message_is_in_the_fixtures() {
         HostMessage::Projects { .. } => "projects",
         HostMessage::Thread { .. } => "thread",
         HostMessage::ThreadRemoved { .. } => "thread_removed",
+        HostMessage::DoneThreads { .. } => "done_threads",
         HostMessage::Prompt { .. } => "prompt",
         HostMessage::PromptResolved { .. } => "prompt_resolved",
         HostMessage::TurnFinished { .. } => "turn_finished",
@@ -58,7 +60,7 @@ fn every_message_is_in_the_fixtures() {
     };
     let named: HashSet<String> = read(HOST).iter().map(|m| name(m).to_string()).collect();
     assert_eq!(golden::<HostMessage>(HOST), named);
-    assert_eq!(named.len(), 14);
+    assert_eq!(named.len(), 15);
 
     let name = |message: &ClientMessage| match message {
         ClientMessage::Hello(_) => "hello",
@@ -112,7 +114,13 @@ fn reads_older_builds() {
         for feature in ["projects", "thread_counts", "send_to_phones"] {
             assert!(agreed.has(feature), "{feature}");
         }
-        for feature in ["threads", "access", "compose", "new_thread"] {
+        for feature in [
+            "threads",
+            "access",
+            "compose",
+            "new_thread",
+            "thread_actions",
+        ] {
             assert!(!agreed.has(feature), "{feature}");
         }
     }
@@ -258,6 +266,11 @@ fn requests_and_topics_have_the_shapes_they_say() {
             same::<ThreadsRelatedResult>,
         ),
         (
+            method::THREADS_DONE,
+            same::<ThreadsDoneParams>,
+            same::<ThreadsDoneResult>,
+        ),
+        (
             method::COMPOSE_SEND,
             same::<ComposeSendParams>,
             same::<ComposeDone>,
@@ -396,6 +409,31 @@ fn requests_and_topics_have_the_shapes_they_say() {
             method::NEW_THREAD_START,
             same::<NewThreadStartParams>,
             same::<NewThreadStartResult>,
+        ),
+        (
+            method::THREAD_ACTIONS_RENAME,
+            same::<ThreadRenameParams>,
+            same::<ThreadActionDone>,
+        ),
+        (
+            method::THREAD_ACTIONS_SET_DONE,
+            same::<ThreadSetDoneParams>,
+            same::<ThreadSetDoneResult>,
+        ),
+        (
+            method::THREAD_ACTIONS_DELETE,
+            same::<ThreadActionParams>,
+            same::<ThreadActionDone>,
+        ),
+        (
+            method::THREAD_ACTIONS_OPEN_SIDE_THREAD,
+            same::<OpenSideThreadParams>,
+            same::<OpenSideThreadResult>,
+        ),
+        (
+            method::THREAD_ACTIONS_DELETE_SUB_AGENT,
+            same::<ThreadActionParams>,
+            same::<ThreadActionDone>,
         ),
     ];
     // By the request's id, how its result reads.
@@ -567,14 +605,16 @@ fn a_phone_gets_only_the_features_it_lists() {
     assert_eq!(with(FEATURES), all);
 
     let mut none = with(&[]);
-    // `projects` and `access`.
-    assert_eq!(none.len(), all.len() - 2);
+    // `projects`, `access` and `done_threads`.
+    assert_eq!(none.len(), all.len() - 3);
     // Such a phone can't have asked for anything.
     none.retain(|m| m["type"] != "response" && m["type"] != "event");
     let text = json!(none).to_string();
     for field in [
         "\"projects\":",
         "isBoard",
+        "isDone",
+        "\"done\":",
         "runningSubAgents",
         "waitingFor",
         "\"access\":",

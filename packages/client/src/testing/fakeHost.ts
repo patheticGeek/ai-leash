@@ -1,6 +1,7 @@
 import type {
   ComposeApi,
   HostApi,
+  LosesWork,
   NewThread,
   OutgoingMessage,
   ProjectCheckouts,
@@ -36,6 +37,8 @@ export interface FakeHostData {
   checkouts: Record<string, ProjectCheckouts>;
   /** What `newThread` started, in order. */
   started: NewThread[];
+  /** By thread id: what finishing it would lose, until it's confirmed. */
+  losesWork: Record<string, LosesWork>;
 }
 
 export interface FakeHost extends HostApi {
@@ -83,6 +86,7 @@ export function createFakeHost(
     sent: [],
     checkouts: {},
     started: [],
+    losesWork: {},
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -100,6 +104,12 @@ export function createFakeHost(
   };
   const without = (threadId: string, id: number) =>
     queueOf(threadId).filter((m) => m.id !== id);
+  const change = (id: string, to: Partial<ThreadSummary>) => {
+    all.threads = all.threads.map((t) => (t.id === id ? { ...t, ...to } : t));
+  };
+  const remove = async (id: string) => {
+    all.threads = all.threads.filter((t) => t.id !== id);
+  };
   const send = async (message: OutgoingMessage) => {
     all.sent.push(message);
   };
@@ -183,6 +193,18 @@ export function createFakeHost(
       start: async (thread) => {
         all.started.push(thread);
       },
+    },
+    threadActions: {
+      rename: async (id, title) => change(id, { title }),
+      setDone: async (id, done, confirmedTaskId) => {
+        const loses = done ? all.losesWork[id] : undefined;
+        if (loses && loses.task.id !== confirmedTaskId) return loses;
+        change(id, { done });
+        return null;
+      },
+      delete: remove,
+      openSideThread: async () => {},
+      deleteSubAgent: remove,
     },
     setQueue,
     emit: (id, event) => {

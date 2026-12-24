@@ -29,11 +29,18 @@ use crate::state::AppState;
 use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::compose::ComposeTopicEvent;
 use ai_leash_protocol::remote::{
-    HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
+    DoneThreads, HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread,
+    ThreadState,
 };
-use ai_leash_protocol::rpc::{ThreadTopicEvent, Topic};
+use ai_leash_protocol::rpc::{
+    DoneBefore, ThreadTopicEvent, ThreadsDoneParams, ThreadsDoneResult, Topic,
+};
+use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use serde::Deserialize;
+use std::cmp::Reverse;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
@@ -109,6 +116,15 @@ pub struct Hub {
 struct Sent {
     projects: Vec<RemoteProject>,
     threads: HashMap<String, RemoteThread>,
+    done: DoneThreads,
+}
+
+struct Listed {
+    projects: Vec<RemoteProject>,
+    threads: Vec<RemoteThread>,
+    /// Every one that's done, the latest first. Those that are in `threads`
+    /// too.
+    done: Vec<RemoteThread>,
 }
 
 /// What the database doesn't know.
@@ -207,7 +223,11 @@ impl Hub {
     /// Everything a phone shows. Subscribe first: a change made meanwhile
     /// then comes as a message too, and saying it twice is harmless.
     pub fn snapshot(&self, state: &AppState) -> HostMessage {
-        let (projects, threads) = self.sync_threads(state, None);
+        let Listed {
+            projects,
+            threads,
+            done,
+        } = self.sync_threads(state, None);
         let prompts = if state.remote.sends().prompts {
             self.live.lock().unwrap().prompts.clone()
         } else {
@@ -217,17 +237,15 @@ impl Hub {
             projects,
             threads,
             prompts,
+            done: Some(done_threads(&done)),
         }
     }
 
-    /// The projects the nav panel lists, and the threads the phone does: the nav panel's that aren't done, plus
-    /// any other that runs, waits on the user or is `also` (a side thread, a
-    /// done one).
-    fn list(
-        &self,
-        state: &AppState,
-        also: Option<&str>,
-    ) -> (Vec<RemoteProject>, Vec<RemoteThread>) {
+    /// The projects the nav panel lists, and the threads the phone does: the
+    /// nav panel's that aren't done, plus any other that runs, waits on the user
+    /// or is `also` (a side thread, a done one). Apart from those, what the nav
+    /// panel has under Done.
+    fn list(&self, state: &AppState, also: Option<&str>) -> Listed {
         let generating = state.generating.lock().unwrap().clone();
         let mut wanted = generating.clone();
         {
@@ -240,6 +258,8 @@ impl Hub {
         let known = db::list_projects(&state.db);
         let listed = self.listed_projects(&known, || all.clone());
         let projects = remote_projects(&listed, &known);
+        let mut done: Vec<_> = all.iter().filter(|t| t.done).cloned().collect();
+        done.sort_by(|a, b| place(a.updated_at, &a.id).cmp(&place(b.updated_at, &b.id)));
         let mut rows: Vec<ThreadSummary> = all
             .into_iter()
             .filter(|t| wanted.contains(&t.id) || (!t.done && !is_unused_board(t)))
@@ -256,24 +276,30 @@ impl Hub {
         );
 
         let sends_prompts = state.remote.sends().prompts;
-        let mut under = running_under_threads(state);
+        let under = running_under_threads(state);
         let live = self.live.lock().unwrap();
-        let threads = rows
-            .into_iter()
-            .map(|row| {
-                let is_running = generating.contains(&row.id);
-                let under = under.remove(&row.id).unwrap_or_default();
-                let mut listed = listed.iter();
-                let name = listed.find(|p| p.path == row.project_root);
-                let name = name.map(|p| p.name.clone());
-                let mut thread = remote_thread(row, name, is_running, under, &live);
-                if !sends_prompts {
-                    thread.waiting_for = live.waiting_for(&thread.id);
-                }
-                thread
-            })
-            .collect();
-        (projects, threads)
+        let remote = |row: ThreadSummary| {
+            let is_running = generating.contains(&row.id);
+            let under = under.get(&row.id).cloned().unwrap_or_default();
+            let mut listed = listed.iter();
+            let name = listed.find(|p| p.path == row.project_root);
+            let name = name.map(|p| p.name.clone());
+            let mut thread = remote_thread(row, name, is_running, under, &live);
+            if !sends_prompts {
+                thread.waiting_for = live.waiting_for(&thread.id);
+            }
+            thread
+        };
+        Listed {
+            projects,
+            threads: rows.into_iter().map(remote).collect(),
+            done: done.into_iter().map(remote).collect(),
+        }
+    }
+
+    /// A page of the threads under Done.
+    pub fn done_page(&self, state: &AppState, params: ThreadsDoneParams) -> ThreadsDoneResult {
+        done_page(self.list(state, None).done, params)
     }
 
     /// What the nav panel lists, or most likely does. `all`: every thread.
@@ -298,10 +324,10 @@ impl Hub {
         projects.zip(listed.into_iter().map(|p| p.path)).collect()
     }
 
-    /// A thread as the phones' list has it, if it does.
+    /// A thread as the phones' list has it, if it does or it's done.
     pub fn thread(&self, state: &AppState, id: &str) -> Option<RemoteThread> {
-        let (_, threads) = self.list(state, None);
-        threads.into_iter().find(|thread| thread.id == id)
+        let Listed { threads, done, .. } = self.list(state, None);
+        threads.into_iter().chain(done).find(|t| t.id == id)
     }
 
     /// When the turn that runs in any thread began, in epoch seconds.
@@ -319,24 +345,25 @@ impl Hub {
     /// Reads the list and brings `sent`, and with it every phone, up to
     /// date. A snapshot goes through here too: what a new phone starts from
     /// has to be what later changes are compared with.
-    fn sync_threads(
-        &self,
-        state: &AppState,
-        also: Option<&str>,
-    ) -> (Vec<RemoteProject>, Vec<RemoteThread>) {
+    fn sync_threads(&self, state: &AppState, also: Option<&str>) -> Listed {
         // Held while reading, so an older read can't follow a newer one.
         let mut sent = self.sent.lock().unwrap();
-        let (projects, threads) = self.list(state, also);
-        if sent.projects != projects {
-            sent.projects = projects.clone();
+        let listed = self.list(state, also);
+        if sent.projects != listed.projects {
+            sent.projects = listed.projects.clone();
             self.tell(Event::Message(HostMessage::Projects {
-                projects: projects.clone(),
+                projects: listed.projects.clone(),
             }));
         }
-        for message in changes(&mut sent.threads, threads.clone()) {
+        for message in changes(&mut sent.threads, listed.threads.clone()) {
             self.tell(Event::Message(message));
         }
-        (projects, threads)
+        let done = done_threads(&listed.done);
+        if sent.done != done {
+            sent.done = done.clone();
+            self.tell(Event::Message(HostMessage::DoneThreads { done }));
+        }
+        listed
     }
 
     /// Works one change off: what the phones must know first (the thread a
@@ -583,6 +610,102 @@ async fn run(state: AppState, mut queue: mpsc::UnboundedReceiver<Change>) {
     }
 }
 
+fn done_threads(done: &[RemoteThread]) -> DoneThreads {
+    if done.is_empty() {
+        return DoneThreads::default();
+    }
+    let mut version = DefaultHasher::new();
+    serde_json::to_string(done)
+        .unwrap_or_default()
+        .hash(&mut version);
+    DoneThreads {
+        count: done.len(),
+        task_count: done.iter().filter(|t| t.task_number.is_some()).count(),
+        version: format!("{:016x}", version.finish()),
+    }
+}
+
+/// What the done threads are ordered by: the latest first, and always the same
+/// for those of one second.
+fn place(updated_at: i64, id: &str) -> (Reverse<i64>, &str) {
+    (Reverse(updated_at), id)
+}
+
+/// `done`: all of them, in order.
+fn done_page(done: Vec<RemoteThread>, params: ThreadsDoneParams) -> ThreadsDoneResult {
+    let ThreadsDoneParams {
+        before,
+        limit,
+        query,
+        without_tasks,
+    } = params;
+    let mut search = query.as_deref().map(Search::new);
+    let mut rest = done
+        .into_iter()
+        .filter(|t| !without_tasks || t.task_number.is_none())
+        .filter(|t| {
+            before
+                .as_ref()
+                .is_none_or(|b| place(t.updated_at, &t.id) > place(b.updated_at, &b.id))
+        })
+        .filter(|t| search.as_mut().is_none_or(|s| s.finds(t)))
+        .peekable();
+    let limit = limit.unwrap_or(transcript::PAGE).max(1);
+    let mut threads: Vec<RemoteThread> = Vec::new();
+    let mut size = 0;
+    while threads.len() < limit {
+        let Some(next) = rest.peek() else { break };
+        size += serde_json::to_string(next).map_or(0, |text| text.len());
+        if size > transcript::MAX_BYTES && !threads.is_empty() {
+            break;
+        }
+        threads.extend(rest.next());
+    }
+    let last = threads.last().filter(|_| rest.peek().is_some());
+    ThreadsDoneResult {
+        before: last.map(|t| DoneBefore {
+            updated_at: t.updated_at,
+            id: t.id.clone(),
+        }),
+        threads,
+    }
+}
+
+/// Finds whatever the phone's own search could (`fuzzyMatch.ts`), which ranks
+/// it: both are fzf's matching, a word at a time, for which `-` and the like
+/// only separate words.
+struct Search {
+    matcher: nucleo_matcher::Matcher,
+    pattern: Pattern,
+    buf: Vec<char>,
+}
+
+impl Search {
+    fn new(query: &str) -> Self {
+        let words = query.replace(['-', '_', '/', '.', '#'], " ");
+        Self {
+            matcher: nucleo_matcher::Matcher::new(nucleo_matcher::Config::DEFAULT),
+            pattern: Pattern::new(
+                &words,
+                CaseMatching::Ignore,
+                Normalization::Smart,
+                AtomKind::Fuzzy,
+            ),
+            buf: Vec::new(),
+        }
+    }
+
+    fn finds(&mut self, thread: &RemoteThread) -> bool {
+        let title = thread.title.as_deref().unwrap_or_default();
+        // As the phone's rows name one without a project.
+        let project = thread.project_name.as_deref().unwrap_or("No project");
+        let task = thread.task_number.map(|n| format!("Task {n}"));
+        let text = format!("{title} {project} {}", task.unwrap_or_default());
+        let hay = nucleo_matcher::Utf32Str::new(&text, &mut self.buf);
+        self.pattern.score(hay, &mut self.matcher).is_some()
+    }
+}
+
 /// A project's board thread nobody has written in: the nav panel has it as
 /// the project's Board row, not as a thread.
 fn is_unused_board(thread: &ThreadSummary) -> bool {
@@ -667,6 +790,7 @@ fn remote_thread(
         project_id: row.project_id,
         project_name,
         is_board,
+        is_done: row.done,
         task_number: row.task_number,
         state: if is_running {
             ThreadState::Running
@@ -731,6 +855,7 @@ mod tests {
             project_id: None,
             project_name: None,
             is_board: false,
+            is_done: false,
             task_number: None,
             state: ThreadState::Idle,
             running_since: None,
@@ -980,15 +1105,148 @@ mod tests {
         assert_eq!(end(limited), ThreadState::RateLimited);
         assert_eq!(end(TurnOutcome::Cancelled), ThreadState::Idle);
 
-        // Done threads leave the list.
+        // Done, it leaves the list and counts under Done.
+        let count = |message: &HostMessage| match message {
+            HostMessage::DoneThreads { done } => done.count,
+            other => panic!("{other:?}"),
+        };
+        let gone = HostMessage::ThreadRemoved {
+            thread_id: "t1".into(),
+        };
         db::set_thread_done(&state.db, "t1", true).unwrap();
         hub.apply(&state, Change::Threads);
-        assert_eq!(
-            drain(&mut phone),
-            vec![HostMessage::ThreadRemoved {
-                thread_id: "t1".into()
-            }]
+        let heard = drain(&mut phone);
+        assert_eq!((&heard[0], count(&heard[1])), (&gone, 1));
+        // It's back for as long as it runs, and still counts.
+        state.generating.lock().unwrap().insert("t1".into());
+        hub.apply(&state, Change::Threads);
+        let heard = drain(&mut phone);
+        assert!(matches!(&heard[0], HostMessage::Thread { thread } if thread.is_done));
+        assert_eq!(count(&heard[1]), 1);
+        state.generating.lock().unwrap().clear();
+        hub.apply(&state, Change::Threads);
+        assert_eq!(drain(&mut phone)[0], gone);
+    }
+
+    fn done(id: &str, title: &str, updated_at: i64) -> RemoteThread {
+        RemoteThread {
+            is_done: true,
+            updated_at,
+            ..thread(id, title)
+        }
+    }
+
+    #[test]
+    fn done_threads_come_a_page_at_a_time() {
+        let mut all = vec![
+            done("d", "Newest", 30),
+            done("a", "Same second", 20),
+            done("b", "Same second", 20),
+            done("c", "Oldest", 10),
+        ];
+        all[1].task_number = Some(7);
+        let ids = |page: &ThreadsDoneResult| -> Vec<String> {
+            page.threads.iter().map(|t| t.id.clone()).collect()
+        };
+        let first = ThreadsDoneParams {
+            limit: Some(2),
+            ..Default::default()
+        };
+        let page = done_page(all.clone(), first.clone());
+        assert_eq!(ids(&page), ["d", "a"]);
+        // The one the next page begins after is gone meanwhile.
+        let rest: Vec<_> = all.iter().filter(|t| t.id != "a").cloned().collect();
+        let next = done_page(
+            rest,
+            ThreadsDoneParams {
+                before: page.before,
+                ..first.clone()
+            },
         );
+        assert_eq!(
+            (ids(&next), next.before),
+            (vec!["b".into(), "c".into()], None)
+        );
+        let page = done_page(
+            all.clone(),
+            ThreadsDoneParams {
+                without_tasks: true,
+                ..first
+            },
+        );
+        assert_eq!(ids(&page), ["d", "b"]);
+        assert_eq!(ids(&done_page(all, ThreadsDoneParams::default())).len(), 4);
+    }
+
+    #[test]
+    fn a_page_of_done_threads_fits_in_a_message() {
+        let title = "x".repeat(transcript::MAX_BYTES / 3);
+        let all: Vec<_> = (0..5).map(|i| done(&format!("t{i}"), &title, -i)).collect();
+        let mut before = None;
+        let mut sizes = Vec::new();
+        loop {
+            let page = done_page(
+                all.clone(),
+                ThreadsDoneParams {
+                    before,
+                    ..Default::default()
+                },
+            );
+            sizes.push(page.threads.len());
+            before = page.before;
+            if before.is_none() {
+                break;
+            }
+        }
+        assert_eq!(sizes, [2, 2, 1]);
+        // One that's too long by itself is no reason to stop.
+        let long = "x".repeat(transcript::MAX_BYTES);
+        let page = done_page(vec![done("a", &long, 1)], ThreadsDoneParams::default());
+        assert_eq!(page.threads.len(), 1);
+    }
+
+    #[test]
+    fn done_threads_are_found_by_title_project_and_task() {
+        let mut all = vec![
+            done("a", "Add a dark theme", 3),
+            done("b", "Café menu", 2),
+            done("c", "Rename the cart", 1),
+        ];
+        all[0].project_name = Some("ai-leash".into());
+        all[1].task_number = Some(12);
+        let found = |query: &str| -> String {
+            let query = Some(query.to_string());
+            let params = ThreadsDoneParams {
+                query,
+                ..Default::default()
+            };
+            let page = done_page(all.clone(), params);
+            page.threads.iter().map(|t| t.id.as_str()).collect()
+        };
+        for (query, ids) in [
+            ("DARK", "a"),
+            ("theme ai_leash", "a"),
+            ("drk thm", "a"),
+            ("cafe", "b"),
+            ("task #12", "b"),
+            ("no project", "bc"),
+            ("zzz", ""),
+            ("dark cart", ""),
+            (" ", "abc"),
+        ] {
+            assert_eq!(found(query), ids, "{query}");
+        }
+    }
+
+    /// Renaming one changes no count.
+    #[test]
+    fn what_a_phone_has_of_done_threads_goes_out_of_date() {
+        let version = |all: &[RemoteThread]| done_threads(all).version;
+        let one = done("a", "Add a dark theme", 3);
+        let same = version(std::slice::from_ref(&one));
+        assert_eq!(same, version(&[one]));
+        assert_ne!(same, version(&[done("a", "Dark theme", 3)]));
+        assert_ne!(same, version(&[]));
     }
 
     /// The thread went back to how the phones last knew it while none was

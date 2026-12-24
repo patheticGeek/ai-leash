@@ -9,7 +9,7 @@ import {
 import { useEffect, useState } from "react";
 import { getPreferences } from "../../data/preferences";
 import { useThreadSummary } from "../../data/threads";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/hostApi";
 import { isPermissionMode, useAppStore, type WorkspaceTab } from "../../store";
 import ThreadView from "./ThreadView";
 
@@ -82,10 +82,11 @@ export default function SideThreadTab({ tab }: { tab: WorkspaceTab }) {
     if (!main || !side) return;
     let cancelled = false;
     setError(null);
-    api
+    host.threadActions
       .openSideThread(main, side)
+      .then(() => host.threads.get(side))
       .then((row) => {
-        if (cancelled) return;
+        if (cancelled || !row) return;
         seedSelection(row, main);
         setReady(true);
       })

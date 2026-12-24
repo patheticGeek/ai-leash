@@ -32,6 +32,8 @@ pub mod method {
     pub const THREADS_STATUS: &str = "threads.status";
     /// `ThreadsRelatedParams` to `ThreadsRelatedResult`.
     pub const THREADS_RELATED: &str = "threads.related";
+    /// `ThreadsDoneParams` to `ThreadsDoneResult`.
+    pub const THREADS_DONE: &str = "threads.done";
 
     // What goes in and comes out of these is in `compose.rs`.
 
@@ -96,6 +98,22 @@ pub mod method {
     pub const NEW_THREAD_THREADS: &str = "new_thread.threads";
     /// `NewThreadStartParams` to `NewThreadStartResult`.
     pub const NEW_THREAD_START: &str = "new_thread.start";
+
+    // And of these in `thread_actions.rs`. Not for a project's own thread,
+    // but for a side thread of it.
+
+    /// `ThreadRenameParams` to `ThreadActionDone`.
+    pub const THREAD_ACTIONS_RENAME: &str = "thread_actions.rename";
+    /// `ThreadSetDoneParams` to `ThreadSetDoneResult`.
+    pub const THREAD_ACTIONS_SET_DONE: &str = "thread_actions.set_done";
+    /// `ThreadActionParams` to `ThreadActionDone`. With its sub-agents and
+    /// side threads; what runs is stopped first. A side thread, too.
+    pub const THREAD_ACTIONS_DELETE: &str = "thread_actions.delete";
+    /// `OpenSideThreadParams` to `OpenSideThreadResult`.
+    pub const THREAD_ACTIONS_OPEN_SIDE_THREAD: &str = "thread_actions.open_side_thread";
+    /// `ThreadActionParams`, the sub-agent's own, to `ThreadActionDone`. Not
+    /// while it runs.
+    pub const THREAD_ACTIONS_DELETE_SUB_AGENT: &str = "thread_actions.delete_sub_agent";
 }
 
 /// The feature a method belongs to.
@@ -150,7 +168,7 @@ pub struct ThreadsGetParams {
     pub thread_id: String,
 }
 
-/// `NotFound` for one that isn't in the phone's list.
+/// `NotFound` for one that's neither in the phone's list nor done.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThreadsGetResult {
     pub thread: RemoteThread,
@@ -215,6 +233,48 @@ pub struct ThreadsRelatedResult {
     pub sub_agents: Vec<SubAgent>,
     #[serde(default)]
     pub side_threads: Vec<SideThread>,
+}
+
+/// A page of the threads that are done, those that run too. What the phone has
+/// is out of date once `DoneThreads::version` is another.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsDoneParams {
+    /// `ThreadsDoneResult::before` of the page above this one. None: the
+    /// latest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<DoneBefore>,
+    /// How many threads. A page can have fewer, to stay within
+    /// `MAX_MESSAGE_BYTES`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+    /// Only those with every word of it in their title, project or task
+    /// (`Task 12`), also with other letters in between. In the same order: the
+    /// phone ranks them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// Leaves out those with a board task.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_tasks: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsDoneResult {
+    /// The latest first.
+    pub threads: Vec<RemoteThread>,
+    /// For the page below this one. None: there are no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<DoneBefore>,
+}
+
+/// Where a page begins: right after this thread, whether that's still there or
+/// not.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DoneBefore {
+    pub updated_at: i64,
+    pub id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

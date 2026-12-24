@@ -18,7 +18,8 @@
       "threads",
       "access",
       "compose",
-      "new_thread"
+      "new_thread",
+      "thread_actions"
     ],
     "host": {
       "id": "h1",
@@ -79,7 +80,12 @@
           "reason": null
         }
       }
-    ]
+    ],
+    "done": {
+      "count": 3,
+      "taskCount": 1,
+      "version": "5e1f0c2a9b7d4e63"
+    }
   },
   {
     "type": "access",
@@ -129,12 +135,21 @@
       "runningSince": null,
       "lastReplyAt": null,
       "updatedAt": 1700000000,
-      "waitingFor": "permission"
+      "waitingFor": "permission",
+      "isDone": true
     }
   },
   {
     "type": "thread_removed",
     "threadId": "t4"
+  },
+  {
+    "type": "done_threads",
+    "done": {
+      "count": 4,
+      "taskCount": 2,
+      "version": "0a4be71c55d2f908"
+    }
   },
   {
     "type": "prompt",
@@ -514,6 +529,37 @@
           "updatedAt": 1700000000
         }
       ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "q7",
+    "result": {
+      "threads": [
+        {
+          "id": "t4",
+          "title": "Fix the build",
+          "projectId": "p2",
+          "projectName": "My blog",
+          "taskNumber": null,
+          "state": "idle",
+          "runningSince": null,
+          "lastReplyAt": 1700000000,
+          "updatedAt": 1700000000,
+          "isDone": true
+        }
+      ],
+      "before": {
+        "updatedAt": 1700000000,
+        "id": "t4"
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "q8",
+    "result": {
+      "threads": []
     }
   },
   {
@@ -940,6 +986,58 @@
     "result": {
       "threadId": "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11"
     }
+  },
+  {
+    "type": "response",
+    "id": "a1",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "a2",
+    "result": {
+      "needsConfirmation": {
+        "taskId": "k12",
+        "taskNumber": 12,
+        "uncommitted": [
+          " M src/login.tsx",
+          "?? notes.md"
+        ],
+        "unmergedCommits": [
+          "4fb30b9 Try a cache"
+        ]
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "a3",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "a4",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "a5",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "a6",
+    "result": {
+      "sideThread": {
+        "id": "5d0c7b1e-3a52-4f4e-8c57-1b9e60d2f7a3",
+        "updatedAt": 1000
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "a7",
+    "result": {}
   },
   {
     "type": "event",

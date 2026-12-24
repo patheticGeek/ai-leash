@@ -17,6 +17,7 @@ export type {
 } from "./compose.ts";
 export type {
   ClientMessage,
+  DoneThreads,
   HostMessage,
   Offer,
   RemoteAccess,
@@ -41,6 +42,7 @@ export {
   readUsage,
 } from "./readTranscript.ts";
 export type {
+  DoneBefore,
   RemoteMethod,
   RemoteMethods,
   RemoteSideThread,
@@ -65,6 +67,10 @@ export {
   promptThreadId,
   waitingCount,
 } from "./state.ts";
+export type {
+  FinishConfirmation,
+  ThreadActionsMethods,
+} from "./threadActions.ts";
 export type {
   RemoteAttachment,
   ThreadTopicEvent,

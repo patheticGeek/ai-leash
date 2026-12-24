@@ -17,6 +17,7 @@ import {
 import type { RemoteThread } from "./messages.ts";
 import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
 import { readThread } from "./read.ts";
+import { readSetDone, type ThreadActionsMethods } from "./threadActions.ts";
 import type {
   RemoteContextUsage,
   RemoteRateLimit,
@@ -28,8 +29,12 @@ import type {
  * connection. */
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
-export interface RemoteMethods extends ComposeMethods, NewThreadMethods {
-  /** A thread as the list has it; `not_found` for one that isn't in it. */
+export interface RemoteMethods
+  extends ComposeMethods,
+    NewThreadMethods,
+    ThreadActionsMethods {
+  /** A thread as the list has it; `not_found` for one that's neither in it nor
+   * done. */
   "threads.get": {
     params: { threadId: string };
     result: { thread: RemoteThread };
@@ -54,6 +59,31 @@ export interface RemoteMethods extends ComposeMethods, NewThreadMethods {
     params: { threadId: string };
     result: { subAgents: RemoteSubAgent[]; sideThreads: RemoteSideThread[] };
   };
+  /** A page of the threads that are done, those that run too: from the latest,
+   * or below an earlier page. What came is out of date once
+   * `DoneThreads.version` is another. */
+  "threads.done": {
+    params: {
+      before?: DoneBefore;
+      /** How many threads. A page can have fewer, to fit in a message. */
+      limit?: number;
+      /** Only those with every word of it in their title, project or task, also
+       * with other letters in between. In the same order: ranking them is up to
+       * the phone. */
+      query?: string;
+      /** Leaves out those with a board task. */
+      withoutTasks?: true;
+    };
+    /** No `before`: there are no more. */
+    result: { threads: RemoteThread[]; before?: DoneBefore };
+  };
+}
+
+/** Where a page of done threads begins: right after this one, whether that's
+ * still there or not. */
+export interface DoneBefore {
+  updatedAt: number;
+  id: string;
 }
 
 export interface RemoteSubAgent {
@@ -153,6 +183,10 @@ const RESULTS: {
     })),
     sideThreads,
   }),
+  "threads.done": (result) => ({
+    ...result,
+    threads: result.threads.map(readThread),
+  }),
   "compose.send": asItIs,
   "compose.stop": asItIs,
   "compose.retry": asItIs,
@@ -185,6 +219,11 @@ const RESULTS: {
   "new_thread.files": ({ files }) => ({ files: [...files] }),
   "new_thread.threads": ({ threads }) => ({ threads: [...threads] }),
   "new_thread.start": asItIs,
+  "thread_actions.rename": asItIs,
+  "thread_actions.set_done": readSetDone,
+  "thread_actions.delete": asItIs,
+  "thread_actions.open_side_thread": asItIs,
+  "thread_actions.delete_sub_agent": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */

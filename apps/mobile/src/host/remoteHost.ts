@@ -227,6 +227,41 @@ export function createRemoteHost(
         });
       },
     },
+    threadActions: {
+      rename: async (threadId, title) => {
+        await transport.request("thread_actions.rename", { threadId, title });
+      },
+      setDone: async (threadId, isDone, confirmedTaskId) => {
+        const { needsConfirmation: asked } = await transport.request(
+          "thread_actions.set_done",
+          {
+            threadId,
+            isDone,
+            ...(confirmedTaskId ? { confirmedTaskId } : {}),
+          },
+        );
+        if (!asked) return null;
+        const { taskId, taskNumber, uncommitted, unmergedCommits } = asked;
+        return {
+          task: { id: taskId, number: taskNumber },
+          changes: { uncommitted, unmergedCommits },
+        };
+      },
+      delete: async (threadId) => {
+        await transport.request("thread_actions.delete", { threadId });
+      },
+      openSideThread: async (threadId, sideThreadId) => {
+        await transport.request("thread_actions.open_side_thread", {
+          threadId,
+          sideThreadId,
+        });
+      },
+      deleteSubAgent: async (threadId) => {
+        await transport.request("thread_actions.delete_sub_agent", {
+          threadId,
+        });
+      },
+    },
   };
 }
 
@@ -323,7 +358,7 @@ const threadSummary = (thread: RemoteThread): ThreadSummary => ({
   projectRoot: thread.projectId,
   updatedAt: thread.updatedAt,
   lastReplyAt: thread.lastReplyAt,
-  done: false,
+  done: thread.isDone === true,
   worktreePath: null,
   backend: null,
   model: null,

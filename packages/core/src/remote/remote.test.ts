@@ -91,6 +91,18 @@ describe("applyHostMessage", () => {
     );
   });
 
+  it("counts the done threads, if the desktop does", () => {
+    const done = { count: 3, taskCount: 1, version: "a" };
+    expect(play(snapshot).done).toBeNull();
+    expect(play({ ...snapshot, done }).done).toEqual(done);
+    const more = { ...done, count: 4, version: "b" };
+    expect(
+      play({ ...snapshot, done }, { type: "done_threads", done: more }).done,
+    ).toEqual(more);
+    // One that no longer says.
+    expect(play({ ...snapshot, done }, snapshot).done).toBeNull();
+  });
+
   it("holds a prompt once, until it's resolved", () => {
     const ask: HostMessage = { type: "prompt", prompt: permission };
     expect(play(snapshot, ask, ask).prompts).toEqual([permission]);
@@ -230,12 +242,14 @@ describe("what the phone asks for and follows", () => {
   it("reads today's desktop's answers and events", () => {
     const { results, errors, events } = read(hostMessages);
     const thread = { id: "t3", state: "failed" };
-    expect(results.slice(0, 5)).toMatchObject([
+    expect(results.slice(0, 7)).toMatchObject([
       { thread },
       { before: 1 },
       { items: [] },
       { usage: { promptTokens: 42_000 }, rateLimit: { resumes: true } },
       { subAgents: [{ state: "running" }, {}, {}], sideThreads: [{}, {}] },
+      { threads: [{ id: "t4", isDone: true }], before: { id: "t4" } },
+      { threads: [] },
     ]);
     expect(errors.map((e) => readRpcError(e as never).code)).toEqual([
       "unknown_method",
@@ -335,6 +349,35 @@ describe("what the phone asks for and follows", () => {
     expect(readResult("new_thread.starts_with", {})).toMatchObject({
       agentsMd: [],
       skills: 0,
+    });
+  });
+
+  it("reads what came of doing something to a thread", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("a")
+        ? [readResult(METHODS[m.id], m.result)]
+        : [],
+    );
+    expect(answers).toEqual([
+      {},
+      {
+        needsConfirmation: {
+          taskId: "k12",
+          taskNumber: 12,
+          uncommitted: [" M src/login.tsx", "?? notes.md"],
+          unmergedCommits: ["4fb30b9 Try a cache"],
+        },
+      },
+      {},
+      {},
+      {},
+      { sideThread: { id: expect.any(String), updatedAt: 1000 } },
+      {},
+    ]);
+    // What a computer leaves out.
+    const asked = { needsConfirmation: { taskId: "k1", taskNumber: 1 } };
+    expect(readResult("thread_actions.set_done", asked)).toMatchObject({
+      needsConfirmation: { uncommitted: [], unmergedCommits: [] },
     });
   });
 

@@ -341,6 +341,8 @@ async fn older_and_newer_phones_work() {
     };
     db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
     db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
+    db::save_message(&t.ctx.state.db, "t2", "/code/studio", &message);
+    db::set_thread_done(&t.ctx.state.db, "t2", true).unwrap();
     init(&t.ctx, "1.2.3".into());
     set(&t, json!({ "enabled": true })).await;
 
@@ -376,6 +378,10 @@ async fn older_and_newer_phones_work() {
     }
     assert_eq!(heard[0]["projects"][0]["name"], "studio");
     assert_eq!(heard[0]["threads"][0]["runningSubAgents"], 1);
+    // The done one is only counted, and the older one has no use for that.
+    assert_eq!(heard[0]["threads"].as_array().unwrap().len(), 1);
+    let done = heard[0].as_object_mut().unwrap().remove("done").unwrap();
+    assert_eq!((&done["count"], &done["taskCount"]), (&json!(1), &json!(0)));
     assert_eq!(heard[0], heard[1]);
     // The newer one no longer lists `projects`.
     assert!(heard[2]["projects"].is_null());
@@ -557,6 +563,9 @@ async fn a_phone_asks_for_a_thread_and_follows_it() {
         response,
         json!({ "type": "response", "id": "a", "result": { "thread": listed } })
     );
+    phone.say(ask("d", "threads.done", json!({}))).await;
+    let response = phone.hear("response").await;
+    assert_eq!(response["result"], json!({ "threads": [] }));
     for (request, code) in [
         (get("b", "gone"), "not_found"),
         (ask("b", "threads.get", json!({})), "invalid_params"),
@@ -812,6 +821,7 @@ async fn an_unencrypted_phone_can_only_answer() {
         "threads.history",
         "threads.status",
         "threads.related",
+        "threads.done",
         "threads.dance",
     ] {
         phone
@@ -1545,6 +1555,216 @@ async fn a_phone_starts_a_thread() {
     stop(state);
 }
 
+const SIDE: &str = "5d0c7b1e-3a52-4f4e-8c57-1b9e60d2f7a3";
+
+impl Writer {
+    async fn act(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("thread_actions.{method}"), params)
+            .await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_renames_finishes_and_deletes_threads() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let title = || db::get_thread(&state.db, T1).unwrap().title;
+
+    let unnamed = phone.act("rename", on_t1(json!({ "title": " " }))).await;
+    assert_eq!(unnamed.unwrap_err()["code"], "invalid_params");
+    let name = on_t1(json!({ "title": " Mine " }));
+    assert_eq!(phone.act("rename", name).await.unwrap(), json!({}));
+    assert_eq!(phone.next("thread").await["thread"]["title"], "Mine");
+    assert_eq!(title().as_deref(), Some("Mine"));
+
+    // Done, it leaves the list, and is asked for instead.
+    let done = |is_done: bool| on_t1(json!({ "isDone": is_done }));
+    assert_eq!(phone.act("set_done", done(true)).await.unwrap(), json!({}));
+    assert_eq!(phone.next("thread_removed").await["threadId"], T1);
+    assert_eq!(phone.next("done_threads").await["done"]["count"], 1);
+    let page = phone.request("threads.done", json!({})).await.unwrap();
+    assert_eq!(page["threads"][0]["title"], "Mine");
+    assert!(page["before"].is_null());
+    let one = phone
+        .request("threads.get", on_t1(json!({})))
+        .await
+        .unwrap();
+    assert_eq!(one["thread"], page["threads"][0]);
+    phone.act("set_done", done(false)).await.unwrap();
+    assert_eq!(phone.next("thread").await["thread"]["id"], T1);
+    // While a turn runs in it, it stays, and says so.
+    let wait = on_t1(json!({ "text": "wait for it" }));
+    phone.compose("send", wait).await.unwrap();
+    phone.act("set_done", done(true)).await.unwrap();
+    while phone.next("thread").await["thread"]["isDone"] != true {}
+    phone.act("set_done", done(false)).await.unwrap();
+
+    // What runs is stopped, and all that belongs to it goes with it.
+    db::record_sub_agent_started(&state.db, "s1", T1, "Look around", "m", None);
+    let side = on_t1(json!({ "sideThreadId": SIDE }));
+    phone.act("open_side_thread", side).await.unwrap();
+    phone.act("delete", on_t1(json!({}))).await.unwrap();
+    while phone.next("thread_removed").await["threadId"] != T1 {}
+    assert!(!crate::thread::is_generating(state, T1));
+    for id in [T1, SIDE, "s1"] {
+        assert!(db::get_thread(&state.db, id).is_none(), "{id}");
+    }
+    for (method, more) in [
+        ("rename", json!({ "title": "Mine" })),
+        ("set_done", json!({ "isDone": true })),
+        ("delete", json!({})),
+        ("open_side_thread", json!({ "sideThreadId": SIDE })),
+    ] {
+        let gone = phone.act(method, on_t1(more)).await.unwrap_err();
+        assert_eq!(gone["code"], "not_found", "{method}");
+    }
+
+    // The board's own thread is the project's.
+    let root = folder.path().to_string_lossy();
+    let board = db::ensure_project_thread(&state.db, &root);
+    for (method, more) in [
+        ("rename", json!({ "title": "Mine" })),
+        ("set_done", json!({ "isDone": true })),
+        ("delete", json!({})),
+    ] {
+        let mut params = more;
+        params["threadId"] = json!(board);
+        let refused = phone.act(method, params).await.unwrap_err();
+        assert_eq!(refused["code"], "failed", "{method}");
+    }
+    assert!(db::get_thread(&state.db, &board).is_some());
+    stop(state);
+}
+
+/// Finishing one with a task takes its worktree away, once the user says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_confirms_what_finishing_would_lose() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, outer) = writing_phone(&t, &model).await;
+    let outer = outer.path().canonicalize().unwrap();
+    let folder = outer.join("studio");
+    let worktree = outer.join("task-1");
+    std::fs::create_dir(&folder).unwrap();
+    run_git(&folder, &["init", "-b", "main"]);
+    let commit = ["commit", "--no-gpg-sign", "--allow-empty", "-m"];
+    run_git(&folder, &[&commit[..], &["First"]].concat());
+    let path = worktree.to_string_lossy().into_owned();
+    run_git(&folder, &["worktree", "add", "-b", "task/1", &path]);
+    std::fs::write(worktree.join("notes.md"), "Not yet").unwrap();
+    run_git(&worktree, &[&commit[..], &["Try a cache"]].concat());
+    let root = folder.to_string_lossy().into_owned();
+    let new = json!({ "title": "Faster login" });
+    let new = serde_json::from_value(new).unwrap();
+    let task = db::create_task(&state.db, &root, new).unwrap();
+    db::set_task_thread(&state.db, &task.id, Some(T1), false);
+    db::set_thread_worktree(&state.db, T1, &root, Some(&path));
+
+    let done = |more: Value| {
+        let mut params = on_t1(more);
+        params["isDone"] = json!(true);
+        params
+    };
+    let asked = phone.act("set_done", done(json!({}))).await.unwrap();
+    let asked = &asked["needsConfirmation"];
+    assert_eq!(asked["taskId"], json!(task.id));
+    assert_eq!(asked["taskNumber"], json!(task.number));
+    assert_eq!(asked["uncommitted"], json!(["?? notes.md"]));
+    let commit = asked["unmergedCommits"][0].as_str().unwrap();
+    assert!(commit.ends_with("Try a cache"), "{commit}");
+    assert!(worktree.exists() && !db::get_thread(&state.db, T1).unwrap().done);
+
+    // Said of another task, it's no go-ahead for this one.
+    let other = done(json!({ "confirmedTaskId": "other" }));
+    let refused = phone.act("set_done", other).await.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    assert!(worktree.exists());
+    let confirmed = done(json!({ "confirmedTaskId": task.id }));
+    let finished = phone.act("set_done", confirmed).await.unwrap();
+    assert_eq!(finished, json!({}));
+    while phone.next("thread_removed").await["threadId"] != T1 {}
+    assert!(!worktree.exists());
+    let finished = db::get_task(&state.db, &task.id).unwrap();
+    assert_eq!(finished.status, "done");
+    stop(state);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_opens_side_threads_and_deletes_sub_agents() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let picks = json!({ "model": "large", "permission": "full_access" });
+    phone.compose("pick", on_t1(picks)).await.unwrap();
+    state.backends.lock().unwrap().default_backend_id = "off".into();
+
+    let wrong = on_t1(json!({ "sideThreadId": "../s" }));
+    let wrong = phone.act("open_side_thread", wrong).await.unwrap_err();
+    assert_eq!(wrong["code"], "invalid_params");
+    let open = on_t1(json!({ "sideThreadId": SIDE }));
+    let opened = phone.act("open_side_thread", open.clone()).await.unwrap();
+    assert_eq!(opened["sideThread"]["id"], SIDE);
+    // Asked again, it's the same one.
+    let again = phone.act("open_side_thread", open).await.unwrap();
+    assert_eq!(again, opened);
+    assert_eq!(db::side_threads_of(&state.db, T1), [SIDE]);
+    // Its main thread's agent answers, asking first.
+    let on_side = |params: Value| {
+        let mut params = params;
+        params["threadId"] = json!(SIDE);
+        params
+    };
+    let options = phone.compose("options", on_side(json!({}))).await.unwrap();
+    assert_eq!(options["agent"]["id"], "local");
+    assert_eq!(options["permission"], "ask_first");
+    let hello = on_side(json!({ "text": "Why?" }));
+    phone.compose("send", hello).await.unwrap();
+    let related = loop {
+        let related = phone.request("threads.related", on_t1(json!({}))).await;
+        let related = related.unwrap();
+        if related["sideThreads"][0]["title"] == "Why" {
+            break related;
+        }
+    };
+    assert_eq!(related["sideThreads"][0]["id"], SIDE);
+    // It isn't one to finish, or to open another from.
+    let nested = on_side(json!({ "sideThreadId": "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11" }));
+    let done = on_side(json!({ "isDone": true }));
+    for (method, params) in [("open_side_thread", nested), ("set_done", done)] {
+        let refused = phone.act(method, params).await.unwrap_err();
+        assert_eq!(refused["code"], "failed", "{method}");
+    }
+    let name = on_side(json!({ "title": "The reason" }));
+    phone.act("rename", name).await.unwrap();
+    phone.act("delete", on_side(json!({}))).await.unwrap();
+    assert!(db::get_thread(&state.db, SIDE).is_none());
+
+    db::record_sub_agent_started(&state.db, "s1", T1, "Look around", "m", None);
+    let agent = json!({ "threadId": "s1" });
+    let running = phone.act("delete_sub_agent", agent.clone()).await;
+    assert_eq!(running.unwrap_err()["code"], "failed");
+    db::record_sub_agent_finished(&state.db, "s1", "done");
+    // Each only by the method that's for it.
+    let refused = phone.act("delete", agent.clone()).await.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    let refused = phone.act("delete_sub_agent", on_t1(json!({}))).await;
+    assert_eq!(refused.unwrap_err()["code"], "not_found");
+    t.events.take();
+    phone.act("delete_sub_agent", agent.clone()).await.unwrap();
+    assert!(db::get_thread(&state.db, "s1").is_none());
+    // For a window that lists it.
+    let events = t.events.take();
+    let told = events.iter().find(|(e, _)| e == "sub_agent://lifecycle");
+    assert_eq!(told.unwrap().1["ownerId"], T1);
+    let gone = phone.act("delete_sub_agent", agent).await.unwrap_err();
+    assert_eq!(gone["code"], "not_found");
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -1565,7 +1785,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
     let fixture = include_str!("../../../protocol/fixtures/client.json");
     let messages: Vec<Value> = serde_json::from_str(fixture).unwrap();
     let requests = messages.into_iter().filter(|m| m["type"] == "request");
-    let mut refused = [("compose.", 0), ("new_thread.", 0)];
+    let mut refused = [("compose.", 0), ("new_thread.", 0), ("thread_actions.", 0)];
     for request in requests {
         let method = request["method"].as_str().unwrap();
         let group = refused.iter_mut().find(|(g, _)| method.starts_with(g));
@@ -1574,7 +1794,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
         assert_eq!(error.unwrap_err()["code"], "not_allowed", "{method}");
         *count += 1;
     }
-    assert!(refused[0].1 >= 20 && refused[1].1 >= 8);
+    assert!(refused[0].1 >= 20 && refused[1].1 >= 8 && refused[2].1 >= 5);
     assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
     phone.phone.say(topic).await;
     let error = phone.next("unsubscribed").await["error"].take();

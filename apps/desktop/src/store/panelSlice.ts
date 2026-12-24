@@ -3,6 +3,7 @@ import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
 import { closeBrowserPage } from "../lib/browserPages";
 import { isSvgFile } from "../lib/fileKinds";
+import { host } from "../lib/hostApi";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import { isHtmlFile } from "../lib/markdownLinks";
 import type { PageTrail } from "../lib/pageTrail";
@@ -624,6 +625,8 @@ export interface PanelSlice {
   // `generatingQuery.ts`) needs no equivalent cleanup — React Query garbage
   // collects it on its own once nothing's observing that key anymore.
   forgetThreadPanelState: (threadId: string) => void;
+  // Drops the tab of a side thread that's gone, whichever thread it's in.
+  closeSideThreadTab: (sideThreadId: string) => void;
   // Writes the active thread's panel preferences and tabs to disk,
   // keyed by its id. Unsent threads are not listed and cannot be restored.
   // Called after panel/tab changes and from `markThreadStarted` to
@@ -1020,7 +1023,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     // connection closed and its rows gone (`delete_thread`).
     const side = tab?.kind === "sidethread" ? tab.sideThreadId : undefined;
     if (side) {
-      void api.deleteThread(side).catch(() => {});
+      void host.threadActions.delete(side).catch(() => {});
       // Its sub-agents went with it, and so do their transcript tabs.
       get().clearSubAgentJobsForOwner(side);
       get().forgetThreadBackend(side);
@@ -1190,6 +1193,33 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
         autonomousGeneratingThreads: nextAutonomous,
       };
     }),
+
+  closeSideThreadTab: (sideThreadId) => {
+    const isIts = (t: WorkspaceTab) => t.sideThreadId === sideThreadId;
+    if ([...get().threadTabs, ...get().panelTabs].some(isIts)) {
+      set((s) => withoutTabs(s, isIts));
+      get().persistActiveThreadTabState();
+      return;
+    }
+    const { panelStateByThread, threadTabsByThread } = get();
+    const found = Object.entries(panelStateByThread).find(([, panel]) =>
+      panel.panelTabs.some(isIts),
+    );
+    if (!found) return;
+    const [threadId, panel] = found;
+    const panelTabs = panel.panelTabs.filter((t) => !isIts(t));
+    const isKept = panelTabs.some((t) => t.id === panel.activePanelTabId);
+    const next = {
+      ...panel,
+      panelTabs,
+      activePanelTabId: isKept
+        ? panel.activePanelTabId
+        : (panelTabs[panelTabs.length - 1]?.id ?? null),
+    };
+    set({ panelStateByThread: { ...panelStateByThread, [threadId]: next } });
+    const threadTabs = threadTabsByThread[threadId];
+    if (threadTabs) queueTabStateWrite(threadId, { ...next, ...threadTabs });
+  },
 
   forgetThreadPanelState: (threadId) => {
     // Its terminals (the backend drops their saved output) and browser pages

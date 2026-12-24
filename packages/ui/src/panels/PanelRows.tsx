@@ -37,6 +37,8 @@ export interface PanelRow {
   endContent?: ReactNode;
   actions?: readonly RowAction[];
   menuLabel?: string;
+  // Can't be activated, for now: `description` says why.
+  isDisabled?: boolean;
   // An HTML drag source; the owner handles the drag on a container around
   // the list, reading the row with `rowIdAt`.
   isDraggable?: boolean;
@@ -93,6 +95,7 @@ export function PanelRows({
                 posInSet: index + 1,
                 setSize: rows.length,
                 hasMenu: (row.actions?.length ?? 0) > 0,
+                isDisabled: row.isDisabled,
               })}
               density="compact"
               xstyle={[
@@ -101,6 +104,7 @@ export function PanelRows({
               ]}
               draggable={row.isDraggable}
               isSelected={row.id === selectedId}
+              isDisabled={row.isDisabled}
               startContent={row.startContent}
               label={row.title ?? row.label}
               description={row.description}
@@ -112,7 +116,9 @@ export function PanelRows({
                   </>
                 ) : undefined
               }
-              onClick={() => onActivate(row.id)}
+              onClick={() => {
+                if (!row.isDisabled) onActivate(row.id);
+              }}
             />
           )}
         </RowFrame>

@@ -10,7 +10,8 @@
       "threads",
       "access",
       "compose",
-      "new_thread"
+      "new_thread",
+      "thread_actions"
     ],
     "device": {
       "id": "d1",
@@ -90,6 +91,26 @@
     "params": {
       "threadId": "t1"
     }
+  },
+  {
+    "type": "request",
+    "id": "q7",
+    "method": "threads.done",
+    "params": {
+      "before": {
+        "updatedAt": 1700000100,
+        "id": "t5"
+      },
+      "limit": 5,
+      "query": "build",
+      "withoutTasks": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "q8",
+    "method": "threads.done",
+    "params": {}
   },
   {
     "type": "request",
@@ -390,6 +411,68 @@
     "params": {
       "threadId": "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11",
       "command": "git status"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a1",
+    "method": "thread_actions.rename",
+    "params": {
+      "threadId": "t1",
+      "title": "Faster login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a2",
+    "method": "thread_actions.set_done",
+    "params": {
+      "threadId": "t1",
+      "isDone": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "a3",
+    "method": "thread_actions.set_done",
+    "params": {
+      "threadId": "t1",
+      "isDone": true,
+      "confirmedTaskId": "k12"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a4",
+    "method": "thread_actions.set_done",
+    "params": {
+      "threadId": "t1",
+      "isDone": false
+    }
+  },
+  {
+    "type": "request",
+    "id": "a5",
+    "method": "thread_actions.delete",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a6",
+    "method": "thread_actions.open_side_thread",
+    "params": {
+      "threadId": "t1",
+      "sideThreadId": "5d0c7b1e-3a52-4f4e-8c57-1b9e60d2f7a3"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a7",
+    "method": "thread_actions.delete_sub_agent",
+    "params": {
+      "threadId": "s1"
     }
   },
   {

@@ -43,8 +43,11 @@ export default function GlobalSubscriptions() {
   // per-thread one.
   useGeneratingListener();
   // Always on — keeps the thread list query live off the backend's
-  // `thread://changed` event (see its comment).
-  useThreadsListener();
+  // `thread://changed` event (see its comment). One can also be deleted on a
+  // phone.
+  useThreadsListener((threadId) => {
+    void useAppStore.getState().forgetDeletedThread(threadId);
+  });
   useProjectsListener();
   // Always on — an agent tied a thread without a project to one
   // (`attach_to_project`): the nav panel moves it, and if it's the thread shown,

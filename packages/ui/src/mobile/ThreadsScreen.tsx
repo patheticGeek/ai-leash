@@ -24,7 +24,9 @@ import { ConnectionBanner } from "./ConnectionBanner";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { SearchSheet } from "./SearchSheet";
+import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
+import type { ThreadActionSheet } from "./threadActionSheets";
 import { threadLists } from "./threadRows";
 
 const styles = stylex.create({
@@ -33,6 +35,18 @@ const styles = stylex.create({
   state: { flexShrink: 0 },
   fill: { width: "100%" },
 });
+
+export interface ThreadSearch {
+  query: string;
+  onQueryChange: (query: string) => void;
+  // The done threads the computer found for it, and maybe others: they're
+  // ranked with the rest here.
+  done: readonly RemoteThread[];
+  // More of those are on their way.
+  isLoading: boolean;
+  // Why some that match may not be there.
+  note?: string;
+}
 
 export interface ThreadsScreenProps
   extends Omit<ThreadListsProps, "lists" | "onNewThread"> {
@@ -51,8 +65,14 @@ export interface ThreadsScreenProps
   onNewThread: (projectId?: string) => void;
   isSearchOpen: boolean;
   onSearchOpenChange: (isOpen: boolean) => void;
+  // The thread whose menu is open, and which of its steps.
+  menuThread: RemoteThread | null;
+  menuSheet: ThreadActionSheet | null;
+  onMenuSheetChange: (sheet: ThreadActionSheet | null) => void;
+  actions: ThreadActionsProps;
   // One that was searched for.
   onOpenFound: (id: string) => void;
+  search: ThreadSearch;
   onOpenSettings: () => void;
   onRetry: () => void;
   // Once it's offline.
@@ -79,7 +99,12 @@ export function ThreadsScreen({
   onNewThread,
   isSearchOpen,
   onSearchOpenChange,
+  menuThread,
+  menuSheet,
+  onMenuSheetChange,
+  actions,
   onOpenFound,
+  search,
   onOpenSettings,
   onRetry,
   onConnect,
@@ -91,9 +116,13 @@ export function ThreadsScreen({
   const { connection } = current;
   // Whatever the filter leaves out.
   const everyThread = { layout: "flat", taskThreads: "all" } as const;
-  const searchable = isSearchOpen
-    ? threadLists({ projects, threads, prompts }, everyThread).threads
-    : [];
+  const every =
+    isSearchOpen &&
+    threadLists(
+      { projects, threads, prompts, doneThreads: search.done },
+      everyThread,
+    );
+  const searchable = every ? [...every.threads, ...every.done] : [];
   return (
     <MobileScreen
       title={connection.hostName}
@@ -163,9 +192,12 @@ export function ThreadsScreen({
         onRetry={onRetry}
         onConnect={onConnect}
       />
-      {projects.length + threads.length > 0 ? (
+      {projects.length + threads.length + listProps.done.count > 0 ? (
         <ThreadLists
-          lists={threadLists({ projects, threads, prompts }, listProps.view)}
+          lists={threadLists(
+            { projects, threads, prompts, doneThreads: listProps.done.threads },
+            listProps.view,
+          )}
           onNewThread={onNewThread}
           {...listProps}
         />
@@ -181,8 +213,15 @@ export function ThreadsScreen({
       <SearchSheet
         isOpen={isSearchOpen}
         onOpenChange={onSearchOpenChange}
+        {...search}
         threads={searchable}
         onOpenThread={onOpenFound}
+      />
+      <ThreadActionsSheets
+        {...actions}
+        thread={menuThread && { kind: "thread", thread: menuThread }}
+        sheet={menuSheet}
+        onSheetChange={onMenuSheetChange}
       />
       <ComputersSheet
         isOpen={isComputersOpen}

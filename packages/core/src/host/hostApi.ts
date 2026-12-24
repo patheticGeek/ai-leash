@@ -21,12 +21,14 @@ import type {
   RateLimitResume,
   StartingContext,
   ThreadSummary,
+  WorktreeChanges,
 } from "../types/index.ts";
 
 export interface HostApi {
   threads: ThreadsApi;
   compose: ComposeApi;
   newThread: NewThreadApi;
+  threadActions: ThreadActionsApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -236,4 +238,33 @@ export interface NewThread extends NewThreadPlace {
   attachments: readonly string[];
   /** Runs in the thread's folder, in place of a message. */
   command?: string;
+}
+
+/** What the user does to a thread itself. A call resolves once it's done, and
+ * rejects with what the user is to know. */
+export interface ThreadActionsApi {
+  /** Its agent leaves the name alone from then on. */
+  rename: (threadId: string, title: string) => Promise<void>;
+  /** Done also finishes the board task it works on, if any, and removes its
+   * worktree. When that would lose work, nothing is done and it resolves with
+   * what: once the user agreed, call it again with that task's id. */
+  setDone: (
+    threadId: string,
+    isDone: boolean,
+    confirmedTaskId?: string,
+  ) => Promise<LosesWork | null>;
+  /** For good, with its sub-agents and side threads. What runs is stopped
+   * first. A side thread, too. */
+  delete: (threadId: string) => Promise<void>;
+  /** Makes `sideThreadId`, a new UUID, a side thread of `threadId`, unless it
+   * is one already. */
+  openSideThread: (threadId: string, sideThreadId: string) => Promise<void>;
+  /** One that has ended. */
+  deleteSubAgent: (subAgentId: string) => Promise<void>;
+}
+
+/** What finishing a task would take away with its worktree. */
+export interface LosesWork {
+  task: { id: string; number: number };
+  changes: WorktreeChanges;
 }

@@ -61,6 +61,40 @@ it("asks the computer, and passes on what it refuses", async () => {
   await expect(threads.loadHistory("a")).rejects.toThrow("Unknown method");
 });
 
+it("asks what finishing a thread would lose, and then for it to be lost", async () => {
+  const setDone = vi.fn(({ confirmedTaskId }: { confirmedTaskId?: string }) =>
+    confirmedTaskId
+      ? {}
+      : {
+          needsConfirmation: {
+            taskId: "t",
+            taskNumber: 12,
+            uncommitted: [" M a.ts"],
+            unmergedCommits: [],
+          },
+        },
+  );
+  const { transport } = createFakeTransport({
+    "thread_actions.set_done": setDone,
+  });
+  const { threadActions, threads } = createRemoteHost(transport, () => ({
+    ...lists(),
+    threads: [{ ...thread, isDone: true }],
+  }));
+  expect(await threads.list()).toMatchObject([{ done: true }]);
+  expect(await threadActions.setDone("a", true)).toEqual({
+    task: { id: "t", number: 12 },
+    changes: { uncommitted: [" M a.ts"], unmergedCommits: [] },
+  });
+  expect(setDone).toHaveBeenLastCalledWith({ threadId: "a", isDone: true });
+  expect(await threadActions.setDone("a", true, "t")).toBeNull();
+  expect(setDone).toHaveBeenLastCalledWith({
+    threadId: "a",
+    isDone: true,
+    confirmedTaskId: "t",
+  });
+});
+
 it("reads how full the context is and the limit it waits on", async () => {
   const { transport } = createFakeTransport({
     "threads.status": () => ({

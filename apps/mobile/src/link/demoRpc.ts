@@ -2,7 +2,8 @@
 // phone and in a browser alike: from what its script has said so far, and
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
 // these messages to the page. What the user writes is `demoWriting`'s,
-// and what they start `demoNewThread`'s.
+// what they start `demoNewThread`'s, and what they do to a thread itself
+// `demoThreadActions`'s.
 
 import type {
   ClientMessage,
@@ -16,6 +17,10 @@ import type {
   TranscriptItem,
 } from "@ai-leash/core/remote";
 import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
+import {
+  createDemoThreadActions,
+  type ThreadActionsAnswers,
+} from "./demoThreadActions";
 import { DEMO_THREADS, type DemoItem } from "./demoThreads";
 import { type ComposeAnswers, createDemoWriting } from "./demoWriting";
 import type { ComputerLink } from "./hostLink";
@@ -29,12 +34,16 @@ const LIMIT_SECONDS = 7200;
 
 type Answers = {
   /** Null: what it's about isn't there. */
-  [M in Exclude<RemoteMethod, keyof ComposeAnswers | keyof NewThreadAnswers>]: (
+  [M in Exclude<
+    RemoteMethod,
+    keyof ComposeAnswers | keyof NewThreadAnswers | keyof ThreadActionsAnswers
+  >]: (
     demo: ComputerLink,
     params: RemoteMethods[M]["params"],
   ) => RemoteMethods[M]["result"] | null;
 } & ComposeAnswers &
-  NewThreadAnswers;
+  NewThreadAnswers &
+  ThreadActionsAnswers;
 
 const find = (demo: ComputerLink, id: string) =>
   demo.threads.find((t) => t.id === id);
@@ -64,6 +73,7 @@ export function createDemoRpc(
     onChange,
   });
   const newThread = createDemoNewThread(writing);
+  const actions = createDemoThreadActions(writing, onChange);
   const itemsOf = (demo: ComputerLink, id: string) =>
     writing.itemsOf(id) ?? scriptItemsOf(demo, id);
 
@@ -94,10 +104,12 @@ export function createDemoRpc(
   const answers: Answers = {
     ...writing.answers,
     ...newThread.answers,
+    ...actions.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
     },
+    "threads.done": (demo, params) => actions.donePage(demo, params),
     "threads.history": (demo, { threadId, before = Infinity }) => {
       const items = itemsOf(demo, threadId)?.filter((i) => i.id < before);
       if (!items) return null;
@@ -119,7 +131,7 @@ export function createDemoRpc(
       const thread = DEMO_THREADS[threadId];
       if (!row && !thread) return null;
       const running = row?.runningSubAgents ?? 0;
-      return {
+      return actions.relatedOf(threadId, {
         subAgents: (thread?.subAgents ?? []).map(
           ({ id, description, at }, i) => ({
             id,
@@ -137,7 +149,7 @@ export function createDemoRpc(
           updatedAt: startedAt + at,
           runningSince: writing.runningSince(id),
         })),
-      };
+      });
     },
   };
 
@@ -191,15 +203,13 @@ export function createDemoRpc(
   }
 
   /** The demo with what the user did in it. */
-  const shown = (demo: ComputerLink): ComputerLink => ({
-    ...demo,
-    threads: writing.rowsOf(demo.threads),
-  });
+  const all = (demo: ComputerLink): ComputerLink =>
+    actions.rowsOf({ ...demo, threads: writing.rowsOf(demo.threads) });
   const threadOn = (demo: ComputerLink, topic: string) =>
     demo.threads.find((t) => `thread:${t.id}` === topic);
 
   return {
-    shown,
+    shown: (demo: ComputerLink) => actions.listed(all(demo)),
     /** Whether it's a message for it. Throws when there's no connection. */
     hear: (demo: ComputerLink | undefined, message: ClientMessage): boolean => {
       const { type } = message;
@@ -207,9 +217,9 @@ export function createDemoRpc(
         type === "request" || type === "subscribe" || type === "unsubscribe";
       if (!isForIt) return false;
       if (demo?.phase !== "connected") throw new Error("Not connected");
-      if (type === "request") say(respond(shown(demo), message));
+      if (type === "request") say(respond(all(demo), message));
       else if (type === "subscribe") {
-        follow(message.topic, threadOn(shown(demo), message.topic));
+        follow(message.topic, threadOn(all(demo), message.topic));
       } else unfollow(message.topic);
       return true;
     },
@@ -218,12 +228,13 @@ export function createDemoRpc(
       if (!from) {
         writing.forget();
         newThread.forget();
+        actions.forget();
       }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);
         return;
       }
-      const demo = shown(from);
+      const demo = all(from);
       for (const [topic, { said }] of [...topics]) {
         const thread = threadOn(demo, topic);
         if (JSON.stringify(thread) === JSON.stringify(said)) continue;

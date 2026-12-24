@@ -184,6 +184,33 @@ it("says where a new thread can work", async () => {
   expect(await host.newThread.listCheckouts("/code")).toBeNull();
 });
 
+it("does things to threads with the backend's commands", async () => {
+  const { threadActions } = host;
+  await threadActions.rename("a", "Mine");
+  await threadActions.delete("a");
+  await threadActions.openSideThread("a", "b");
+  await threadActions.deleteSubAgent("c");
+  expect(invoke.mock.calls).toEqual([
+    ["set_thread_title", { threadId: "a", title: "Mine" }],
+    ["delete_thread", { threadId: "a" }],
+    ["open_side_thread", { mainThreadId: "a", sideThreadId: "b" }],
+    ["delete_sub_agent", { subThreadId: "c" }],
+  ]);
+
+  const task = { id: "k", number: 12 };
+  const changes = { uncommitted: ["?? a"], unmergedCommits: [] };
+  const asks = { outcome: "needsConfirmation", task, changes };
+  invoke.mockResolvedValueOnce(asks as never);
+  expect(await threadActions.setDone("a", true)).toEqual({ task, changes });
+  invoke.mockResolvedValueOnce({ outcome: "done", task: null } as never);
+  expect(await threadActions.setDone("a", true, "k")).toBeNull();
+  expect(invoke).toHaveBeenLastCalledWith("set_thread_done", {
+    threadId: "a",
+    done: true,
+    confirmedTaskId: "k",
+  });
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

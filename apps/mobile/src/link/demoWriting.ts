@@ -90,7 +90,9 @@ export function createDemoWriting({
   const stateOf = (demo: ComputerLink, id: string) =>
     own.get(id)?.row.state ?? find(demo, id)?.state;
   const isThere = (demo: ComputerLink, id: string) =>
-    DEMO_THREADS[id] !== undefined || find(demo, id) !== undefined;
+    DEMO_THREADS[id] !== undefined ||
+    own.has(id) ||
+    find(demo, id) !== undefined;
 
   /** The thread, as the user's own from here on. */
   function takeOver(demo: ComputerLink, id: string): OwnThread {
@@ -398,6 +400,10 @@ export function createDemoWriting({
       created = [row, ...created];
       onChange();
     },
+    /** An empty one, which has no row either. */
+    openSideThread: takeOver,
+    /** Ends its turn, if one runs. */
+    stop,
     /** What's in a thread the user wrote in; undefined for the others. */
     itemsOf: (id: string) => own.get(id)?.items,
     /** Also of a side thread, which has no row. */

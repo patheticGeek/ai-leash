@@ -9,7 +9,9 @@ import type {
   ComposePick,
   NewThreadProject,
   RemoteMethods,
+  RemoteThread,
 } from "@ai-leash/core/remote";
+import { codeOf } from "../errors";
 import { createHostClient } from "../link/hostClient";
 import type { HostLink } from "../link/hostLink";
 import { createRemoteHost, projectParams } from "./remoteHost";
@@ -48,6 +50,12 @@ export interface ThreadHost {
   streams: ThreadStreams;
   /** The threads that belong to one. */
   loadRelated: (threadId: string) => Promise<RelatedThreads>;
+  /** One the list has, or that's done; null for any other. */
+  loadThread: (threadId: string) => Promise<RemoteThread | null>;
+  /** A page of the done ones. */
+  loadDone: (
+    params: RemoteMethods["threads.done"]["params"],
+  ) => Promise<RemoteMethods["threads.done"]["result"]>;
 }
 
 /** Each computer's, by its id. Made once for the page: it follows what's open
@@ -101,6 +109,15 @@ export function createThreadHosts(link: HostLink) {
       }),
       loadRelated: (threadId) =>
         transport.request("threads.related", { threadId }),
+      loadThread: (threadId) =>
+        transport.request("threads.get", { threadId }).then(
+          ({ thread }) => thread,
+          (e) => {
+            if (codeOf(e) === "not_found") return null;
+            throw e;
+          },
+        ),
+      loadDone: (params) => transport.request("threads.done", params),
     };
   }
 

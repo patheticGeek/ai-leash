@@ -3,8 +3,8 @@ import type { Entry } from "@ai-leash/core/transcript";
 import type { StateCreator } from "zustand";
 import { qk } from "../data/keys";
 import { getSubAgents, setSubAgents } from "../data/subAgents";
+import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { sideThreadIdsOf, withoutTabs } from "./panelSlice";
 
@@ -106,7 +106,7 @@ export const subAgentSlice: StateCreator<AppStore, [], [], SubAgentSlice> = (
     },
 
     deleteSubAgentJob: async (ownerThreadId, subThreadId) => {
-      await api.deleteSubAgent(subThreadId);
+      await host.threadActions.deleteSubAgent(subThreadId);
       setSubAgents(ownerThreadId, (prev) =>
         prev.filter((t) => t.subThreadId !== subThreadId),
       );

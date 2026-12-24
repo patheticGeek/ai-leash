@@ -1,15 +1,15 @@
-import type { Task, WorktreeChanges } from "@ai-leash/core/types";
+import type { LosesWork } from "@ai-leash/core/host";
+import type { Task } from "@ai-leash/core/types";
 import { FinishTaskDialog } from "@ai-leash/ui/board";
 import { type ReactNode, useState } from "react";
 import { getThreads, refreshThreads } from "../../data/threads";
+import { host } from "../../lib/hostApi";
 import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 
-interface Pending {
-  task: Task;
-  beforeId: string | null;
-  changes: WorktreeChanges;
-  threadId?: string;
+interface Pending extends LosesWork {
+  // What was to be finished: a card, dropped above another, or a thread.
+  of: { task: Task; beforeId: string | null } | { threadId: string };
 }
 
 // Moving a task to Done goes through here: it removes the task's worktree,
@@ -28,7 +28,7 @@ export function useFinishTask(): {
   async function run(task: Task, beforeId: string | null, force: boolean) {
     const result = await api.finishTask(task.id, beforeId, force);
     if (result.outcome === "needsConfirmation") {
-      setPending({ task, beforeId, changes: result.changes });
+      setPending({ task, changes: result.changes, of: { task, beforeId } });
       return;
     }
     setPending(null);
@@ -43,39 +43,36 @@ export function useFinishTask(): {
     }
   }
 
-  async function runThread(threadId: string, confirmedTaskId: string | null) {
-    const result = await api.setThreadDone(threadId, true, confirmedTaskId);
-    if (result.outcome === "needsConfirmation") {
-      setPending({
-        task: result.task,
-        beforeId: null,
-        changes: result.changes,
-        threadId,
-      });
+  async function runThread(threadId: string, confirmedTaskId?: string) {
+    const loses = await host.threadActions.setDone(
+      threadId,
+      true,
+      confirmedTaskId,
+    );
+    if (loses) {
+      setPending({ ...loses, of: { threadId } });
       return;
     }
     setPending(null);
     const { activeThreadId, openThread } = useAppStore.getState();
     await refreshThreads();
-    if (
-      result.task &&
-      threadId === activeThreadId &&
-      getThreads().some((c) => c.id === activeThreadId)
-    ) {
-      await openThread(activeThreadId);
+    const thread = getThreads().find((c) => c.id === threadId);
+    if (thread?.taskId && threadId === activeThreadId) {
+      await openThread(threadId);
     }
   }
 
   async function confirm() {
     if (!pending) return;
+    const { of, task } = pending;
+    const finishAnyway = () =>
+      "task" in of
+        ? run(of.task, of.beforeId, true)
+        : runThread(of.threadId, task.id);
     setWorking(true);
     setError(null);
     try {
-      if (pending.threadId) {
-        await runThread(pending.threadId, pending.task.id);
-      } else {
-        await run(pending.task, pending.beforeId, true);
-      }
+      await finishAnyway();
     } catch (err) {
       setError(String(err));
     }
@@ -103,7 +100,7 @@ export function useFinishTask(): {
     finishThread: async (threadId) => {
       setError(null);
       try {
-        await runThread(threadId, null);
+        await runThread(threadId);
       } catch (err) {
         setError(String(err));
       }

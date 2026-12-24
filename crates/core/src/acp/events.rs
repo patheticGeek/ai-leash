@@ -391,15 +391,16 @@ fn record_usage(
 
 /// `session_info_update`'s title, unless the thread is a task's: a task's thread
 /// keeps the task's title (set by `start_task`); the nav panel already
-/// prefixes it with the task's `#N`.
+/// prefixes it with the task's `#N`. One the user named keeps that name.
 fn set_agent_title(ctx: &AppContext, thread_id: &str, title: Option<&String>) {
     let title = title.and_then(|t| strip_context_block(t));
     let state = &ctx.state;
     if db::get_thread(&state.db, thread_id).is_some_and(|c| c.task_id.is_some()) {
         return;
     }
-    db::set_thread_title(&state.db, thread_id, title.as_deref());
-    let _ = ctx.emit(&format!("thread://{thread_id}/title"), title);
+    if db::set_agent_title(&state.db, thread_id, title.as_deref()) {
+        let _ = ctx.emit(&format!("thread://{thread_id}/title"), title);
+    }
 }
 
 /// One ACP v2 `session/update` (the connection routes `state_update`s to

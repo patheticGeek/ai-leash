@@ -10,15 +10,18 @@ import {
   PairingScreen,
   TakeoverAccessDialog,
   TakeoverScreen,
+  type ThreadActionSheet,
   ThreadsScreen,
   UpdateReminderDialog,
   UpdateRequiredScreen,
+  VISIBLE_DONE,
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { whyNot } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { forgetDrafts } from "./drafts";
-import type { ThreadHosts } from "./host/threadHosts";
+import type { ThreadHost, ThreadHosts } from "./host/threadHosts";
 import type {
   ComputerLink,
   DemoEvent,
@@ -29,7 +32,17 @@ import { NewThread } from "./NewThread";
 import { prepareNewThread } from "./newThreadSettings";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
-import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
+import { useDoneThreads } from "./useDoneThreads";
+import {
+  closeThreadActions,
+  goBack,
+  openScreen,
+  replaceScreen,
+  type ThreadMenuRef,
+  useScreen,
+  useSheet,
+} from "./useScreen";
+import { useThreadActions } from "./useThreadActions";
 import { useThreadsView } from "./useThreadsView";
 
 /** Time to lock the phone or open another app before the demo acts. */
@@ -161,7 +174,11 @@ function Main({
       />
     );
   }
-  if (screen !== null && typeof screen === "object") {
+  const menu =
+    screen !== null && typeof screen === "object" && "menuOf" in screen
+      ? screen
+      : null;
+  if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
     return (
       <Thread
         key={`${current.id} ${screen.threadId}`}
@@ -175,8 +192,10 @@ function Main({
   return (
     <Threads
       link={link}
+      host={hosts.of(current.id)}
       state={state}
       current={current}
+      menu={menu}
       isComputersOpen={screen === "computers"}
       isSearchOpen={screen === "search"}
       update={updateProps.update}
@@ -308,16 +327,41 @@ function Connect({
   );
 }
 
+/** Whether the agent of the thread that was asked about last can sum it up, once
+ * the computer has said. */
+function useCanCompact({ picks }: ThreadHost, threadId: string | null) {
+  const [compactable, setCompactable] = useState<string | null>(null);
+  useEffect(() => {
+    if (!threadId) return;
+    let isStale = false;
+    picks.load(threadId, false).then(
+      ({ canCompact }) => {
+        if (!isStale) setCompactable(canCompact ? threadId : null);
+      },
+      // It's not offered then.
+      () => {},
+    );
+    return () => {
+      isStale = true;
+    };
+  }, [picks, threadId]);
+  return compactable;
+}
+
 function Threads({
   link,
+  host,
   state,
   current,
+  menu,
   isComputersOpen,
   isSearchOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
+  host: ThreadHost;
   current: ComputerLink;
+  menu: ThreadMenuRef | null;
   isComputersOpen: boolean;
   isSearchOpen: boolean;
   update: AppUpdate;
@@ -325,6 +369,45 @@ function Threads({
 }) {
   const showToast = useToast();
   const listView = useThreadsView();
+  const isConnected = current.phase === "connected";
+  // It's still to be seen while its menu slides away.
+  const [menuOf, setMenuOf] = useState(menu?.menuOf ?? null);
+  if (menu && menu.menuOf !== menuOf) setMenuOf(menu.menuOf);
+  const [query, setQuery] = useState("");
+  const { done, prompts, projects, threads } = current;
+  const withoutTasks = listView.view.taskThreads === "hide";
+  const donePages = useDoneThreads(host, current, {
+    isOn: listView.isDoneOpen,
+    first: VISIBLE_DONE,
+    withoutTasks,
+  });
+  const isSearching = isSearchOpen && query.trim() !== "";
+  const found = useDoneThreads(host, current, { isOn: isSearching, query });
+  const menuThread =
+    [...threads, ...donePages.threads].find((t) => t.id === menuOf) ?? null;
+  const canWrite =
+    current.features !== null && whyNot(current, "compose", "write") === null;
+  const actions = useThreadActions({
+    host,
+    current,
+    thread: menuThread && { kind: "thread", thread: menuThread },
+    sheet: menu?.sheet ?? null,
+    canCompact:
+      useCanCompact(host, menu && canWrite ? menu.menuOf : null) === menuOf,
+  });
+  const onMenuSheetChange = useSheet(
+    menu?.sheet ?? null,
+    (sheet: ThreadActionSheet) => {
+      if (menu) replaceScreen({ ...menu, sheet });
+    },
+  );
+
+  // It was finished or deleted meanwhile.
+  const goneId = menu && !menuThread ? menu.menuOf : null;
+  useEffect(() => {
+    if (goneId) closeThreadActions(goneId);
+  }, [goneId]);
+
   return (
     <ThreadsScreen
       {...listView}
@@ -340,23 +423,45 @@ function Threads({
         goBack();
       }}
       onAddComputer={() => replaceScreen("connect")}
-      projects={current.projects}
-      threads={current.threads}
-      prompts={current.prompts}
+      projects={projects}
+      threads={threads}
+      prompts={prompts}
+      done={{
+        ...donePages,
+        count: done ? done.count - (withoutTasks ? done.taskCount : 0) : 0,
+        onLoadMore: donePages.loadMore,
+      }}
+      search={{
+        query,
+        onQueryChange: setQuery,
+        done: isSearching ? found.threads : [],
+        isLoading: found.isLoading,
+        note:
+          isSearching && done?.count && (found.error || !isConnected)
+            ? "Done threads couldn't be searched."
+            : undefined,
+      }}
       onOpenBoard={() =>
         showToast({ body: "Boards can't be opened on the phone yet." })
       }
       onOpenThread={(threadId) =>
         openScreen({ threadId, parentId: null, sheet: null })
       }
+      onOpenThreadMenu={(id) => openScreen({ menuOf: id, sheet: "menu" })}
+      menuThread={menuThread}
+      menuSheet={menu?.sheet ?? null}
+      onMenuSheetChange={onMenuSheetChange}
+      actions={actions}
       onNewThread={(projectId) => {
         prepareNewThread(current.id, projectId);
         openScreen({ newThread: { sheet: null } });
       }}
       isSearchOpen={isSearchOpen}
       onSearchOpenChange={(isOpen) => {
-        if (isOpen) openScreen("search");
-        else if (isSearchOpen) goBack();
+        if (isOpen) {
+          setQuery("");
+          openScreen("search");
+        } else if (isSearchOpen) goBack();
       }}
       onOpenFound={(threadId) =>
         replaceScreen({ threadId, parentId: null, sheet: null })

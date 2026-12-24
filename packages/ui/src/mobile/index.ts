@@ -2,6 +2,7 @@
 // takes data and callbacks, as every view here does; the rows and prompts in
 // them are the desktop's own.
 
+export { VISIBLE_DONE } from "../nav/navRows";
 export type {
   UpdateBannerProps,
   UpdateReminderDialogProps,
@@ -40,11 +41,20 @@ export { TakeoverAccessDialog } from "./TakeoverAccessDialog";
 export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
 export type {
+  ThreadActionsProps,
+  ThreadActionsSheetsProps,
+} from "./ThreadActions";
+export { ThreadActionsSheets } from "./ThreadActions";
+export type { DonePages } from "./ThreadLists";
+export type {
   ThreadScreenProps,
   ThreadSheet,
   ThreadWriting,
 } from "./ThreadScreen";
 export { ThreadScreen } from "./ThreadScreen";
-export type { ThreadsScreenProps } from "./ThreadsScreen";
+export type { ThreadSearch, ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
+export type { ThreadActionSheet } from "./threadActionSheets";
+export { THREAD_ACTION_SHEETS } from "./threadActionSheets";
 export type { ThreadsView } from "./threadRows";
+export { useThreadDoneToast } from "./useThreadDoneToast";

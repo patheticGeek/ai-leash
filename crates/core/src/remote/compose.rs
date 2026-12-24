@@ -133,7 +133,7 @@ async fn with_row<P: OnThread, T: Send + 'static>(
 
 /// Runs to its end whatever becomes of the request: that's dropped with the
 /// connection, and when it takes too long.
-async fn see_through<T: Send + 'static>(
+pub(super) async fn see_through<T: Send + 'static>(
     ctx: &AppContext,
     work: impl Future<Output = Result<T, String>> + Send + 'static,
 ) -> Outcome<T> {

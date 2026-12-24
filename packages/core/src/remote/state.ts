@@ -1,4 +1,5 @@
 import type {
+  DoneThreads,
   HostMessage,
   RemoteAccess,
   RemoteProject,
@@ -18,6 +19,8 @@ export interface RemoteState {
   /** In the nav panel's order. */
   projects: RemoteProject[];
   threads: RemoteThread[];
+  /** Null for one that doesn't say. */
+  done: DoneThreads | null;
   /** Oldest first. */
   prompts: RemotePrompt[];
   /** What this phone may do there, as last heard: another request is answered
@@ -28,6 +31,7 @@ export interface RemoteState {
 export const EMPTY_REMOTE_STATE: RemoteState = {
   projects: [],
   threads: [],
+  done: null,
   prompts: [],
   access: { level: "read" },
 };
@@ -71,6 +75,7 @@ export function applyHostMessage(
         ...state,
         projects: message.projects,
         threads: message.threads,
+        done: message.done ?? null,
         prompts: message.prompts,
       });
     case "projects":
@@ -90,6 +95,8 @@ export function applyHostMessage(
         ...state,
         threads: state.threads.filter((t) => t.id !== message.threadId),
       };
+    case "done_threads":
+      return { ...state, done: message.done };
     case "prompt": {
       const added = readPrompts([message.prompt]).filter(
         ({ request }) =>

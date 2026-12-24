@@ -127,6 +127,38 @@ describe("side thread tabs", () => {
     expect(deleteThread).toHaveBeenCalledWith(tab.sideThreadId);
   });
 
+  it("closes the tab of one that was deleted on a phone", async () => {
+    const s = useAppStore.getState();
+    s.openPanelTab("filetree");
+    s.openPanelTab("sidethread");
+    const [side] = sideThreadIdsOf(useAppStore.getState());
+    await s.forgetDeletedThread(side);
+    expect(useAppStore.getState().panelTabs).toHaveLength(1);
+    expect(deleteThread).not.toHaveBeenCalled();
+
+    // In a thread that isn't on screen.
+    const { panelTabs } = useAppStore.getState();
+    const tab = {
+      id: "s",
+      kind: "sidethread",
+      title: "",
+      sideThreadId: "gone",
+    };
+    useAppStore.setState({
+      panelStateByThread: {
+        other: {
+          panelTabs: [...panelTabs, tab as (typeof panelTabs)[0]],
+          activePanelTabId: "s",
+        },
+      },
+    });
+    await s.forgetDeletedThread("gone");
+    expect(useAppStore.getState().panelStateByThread.other).toMatchObject({
+      panelTabs,
+      activePanelTabId: panelTabs[0].id,
+    });
+  });
+
   describe("with sub-agents of its own", () => {
     const job = (subThreadId: string, ownerThreadId: string) =>
       ({ subThreadId, ownerThreadId }) as SubAgentJob;

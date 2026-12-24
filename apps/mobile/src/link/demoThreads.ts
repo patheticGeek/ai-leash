@@ -374,6 +374,22 @@ WebP opens in more places, and is quicker to make.`,
       ),
     ],
   },
+  "demo-dark": {
+    items: [
+      user(-260_400, "Add a dark theme that follows the phone's setting."),
+      tool(
+        -260_300,
+        "edit_file",
+        { path: "src/theme.css" },
+        "+@media (prefers-color-scheme: dark) {",
+      ),
+      reply(
+        -260_000,
+        "The site now goes dark when the phone does. Photos keep their colors.",
+        400,
+      ),
+    ],
+  },
 
   // Sub-agents and side threads, which the list doesn't have.
   "demo-cart": {

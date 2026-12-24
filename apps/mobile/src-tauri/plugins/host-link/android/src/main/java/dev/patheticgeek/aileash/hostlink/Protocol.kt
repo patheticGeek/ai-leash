@@ -23,6 +23,7 @@ internal object Protocol {
       "access",
       "compose",
       "new_thread",
+      "thread_actions",
     )
 
   /** What only the page asked for: answers, and events on what it follows. */

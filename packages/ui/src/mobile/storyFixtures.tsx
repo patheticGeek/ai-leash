@@ -8,8 +8,10 @@ import type {
 } from "@ai-leash/core/remote";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
+import { fn } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import type { MobileComputer, MobileConnection } from "./computers";
+import type { ThreadActionsProps } from "./ThreadActions";
 
 const NOW = Date.UTC(2026, 0, 12, 15, 30);
 const NOW_SECONDS = NOW / 1000;
@@ -109,6 +111,23 @@ export const loose: RemoteThread = {
   lastReplyAt: NOW_SECONDS - 86_400,
   updatedAt: NOW_SECONDS - 86_400,
 };
+
+// One more than the Done group shows at first, the latest first.
+export const done: RemoteThread[] = [
+  "Add a dark theme",
+  "Rename the cart",
+  "Resize old photos",
+  "Fix the footer links",
+  "Update the readme",
+  "Remove the old banner",
+].map((title, i) => ({
+  ...threads[0],
+  id: `done-${i}`,
+  title,
+  updatedAt: NOW_SECONDS - 100_000 * (i + 1),
+  lastReplyAt: NOW_SECONDS - 100_000 * (i + 1),
+  isDone: true,
+}));
 
 // The project thread, once somebody wrote in it.
 export const board: RemoteThread = {
@@ -211,3 +230,18 @@ export const queue: QueueItem[] = [
   { id: 7, text: "Then run the tests", attachments: [], error: null },
   { id: 8, text: "And open a PR", attachments: [], error: null },
 ];
+
+/** All of them, for a phone that may read and write. */
+export const actions: ThreadActionsProps = {
+  isWorking: false,
+  losesWork: null,
+  error: null,
+  onRename: fn(),
+  onOpenSideThread: fn(),
+  onChangeAgent: fn(),
+  onClear: fn(),
+  onCompact: fn(),
+  onDoneChange: fn(),
+  onConfirmFinish: fn(),
+  onDelete: fn(),
+};

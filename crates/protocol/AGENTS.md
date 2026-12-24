@@ -49,7 +49,7 @@ and subscription on another. A new message has to check `is_encrypted` itself, i
 What a screen of the phone asks for or follows is no new message: it's a method
 or a topic in `src/rpc.rs` and `rpc.ts` (what's in a thread: `transcript.rs` and
 `transcript.ts`; writing in one: `compose.rs` and `compose.ts`; starting one: `new_thread.rs` and
-`newThread.ts`), carried by `request` and `subscribe`.
+`newThread.ts`; what's done to one itself: `thread_actions.rs` and `threadActions.ts`), carried by `request` and `subscribe`.
 The rules above hold for what goes in and comes out, and:
 
 - **A method is named `<feature>.<what>`**, and a topic belongs to a feature too
@@ -66,9 +66,10 @@ The rules above hold for what goes in and comes out, and:
 - **`type` is written first.** The phone's service passes these on unread and
   tells them by how they begin; any other order works, but costs it a parse.
 - The computer's side is a line in `route` in `crates/core/src/remote/rpc.rs`, with
-  the access it needs (`compose.…` and `new_thread.…` have their own `route`, in `compose.rs` and
-  `new_thread.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
-  `demoWriting.ts` for `compose.…` and `demoNewThread.ts` for `new_thread.…`.
+  the access it needs (`compose.…`, `new_thread.…` and `thread_actions.…` have their own `route`, in
+  `compose.rs`, `new_thread.rs` and `thread_actions.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
+  `demoWriting.ts` for `compose.…`, `demoNewThread.ts` for `new_thread.…` and
+  `demoThreadActions.ts` for `thread_actions.…`.
 
 ## Breaking changes
 
