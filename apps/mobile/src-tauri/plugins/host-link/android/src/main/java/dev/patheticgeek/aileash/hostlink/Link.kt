@@ -247,6 +247,7 @@ internal class Link(private val app: Context, var computer: Computer) {
         isPairing = false
         retries = 0
         features = message.optJSONArray("features")
+        hostState.apply(message)
         val host = message.getJSONObject("host")
         computer = computer.copy(
           name = host.getString("name"),

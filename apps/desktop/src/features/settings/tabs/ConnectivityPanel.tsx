@@ -32,6 +32,7 @@ export default function ConnectivityPanel() {
       onAnswerRequest={(id, isAllowed) =>
         run(api.answerPairRequest(id, isAllowed))
       }
+      onAccessChange={(id, access) => run(api.setPhoneAccess(id, access))}
       onRemove={(id) => run(api.revokePhone(id))}
     />
   );

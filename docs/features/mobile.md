@@ -86,6 +86,12 @@ It takes a recent AI Leash on both sides. If either is older, they connect as th
 used to: unencrypted, unless Tailscale does it. Once both are updated, the phone
 switches over by itself, without asking on the computer, and never goes back.
 
+## What it may do
+
+Each computer decides what your phone may do there, under **Paired devices** in its
+**Settings > Connectivity**: **Read**, as every phone starts, or **Read & write**.
+[Connectivity](./connectivity.md#what-a-phone-can-do) has what each allows. It can't be changed from the phone.
+
 ## Several computers
 
 The phone stays connected to every computer you add, and shows the threads of
@@ -209,7 +215,8 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 |---|---|---|
 | phone | `hello` | opens: the versions and features it knows, the phone, its token; `pair` when its user just picked this computer |
 | computer | `pair_pending` | a new phone: the computer's user is being asked |
-| computer | `welcome` | accepted, with the versions and features the computer knows; hands out the token when the user just allowed the phone |
+| computer | `welcome` | accepted, with the versions and features the computer knows, and what the phone may do (`access`); hands out the token when the user just allowed the phone |
+| computer | `access` | the computer's user changed what the phone may do |
 | computer | `refused` | declined, nobody answered, asked too often, not paired, or one of the apps is too old (`phone_too_old`, `desktop_too_old`); the phone waits for its user |
 | computer | `snapshot` | every project, thread and waiting prompt, after each connect and when prompts are switched on or off |
 | computer | `projects` | another set of projects, or one was opened |
@@ -235,7 +242,8 @@ uses them yet. `packages/core/src/remote/rpc.ts` has them all:
   doesn't list it, and one that's asked for something it doesn't have answers
   `unknown_method`.
 - The computer checks for each request and topic whether the phone may
-  (`rpc.rs`); if not, it answers `not_allowed`. Over an unencrypted connection
+  (`rpc.rs`); if not, it answers `not_allowed`. When its user takes some of that
+  back, the topics it covered end with `unsubscribed` and `not_allowed`. Over an unencrypted connection
   that's every one of them: there a phone only gets the list and answers prompts.
 - Answers come in any order. The computer gives itself 60 seconds for one, and
   the phone waits 65. A message is at most 1 MB, either way. A phone can have 100
@@ -245,6 +253,11 @@ uses them yet. `packages/core/src/remote/rpc.ts` has them all:
   have missed something. It follows nothing while the app isn't in front.
 - The service passes `response`, `event` and `unsubscribed` on to the page
   unread (`Protocol.isForPage`), and keeps nothing of them.
+
+**Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
+computer (`ComputerLink.access`), to show only what's possible there. From a
+computer that doesn't say, or with a level the app doesn't know, it's
+`read`. The computer doesn't rely on any of this: it checks by itself.
 
 **Encryption.** The WebSocket is `wss://`, with a certificate the computer made
 itself. Its SHA-256 is all the phone looks at (`CertificatePin.kt`), and keeps from
@@ -283,6 +296,7 @@ version, and the optional parts they know (`features`):
 | `thread_counts` | sub-agents and background terminals under a thread |
 | `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
 | `threads` | the `threads.…` requests and the topic `thread:<id>` |
+| `access` | what the phone may do: `access` in `welcome`, and the message `access` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.

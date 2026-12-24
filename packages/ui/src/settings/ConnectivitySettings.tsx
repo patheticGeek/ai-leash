@@ -6,6 +6,7 @@ import type {
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
@@ -34,8 +35,18 @@ export interface ConnectivitySettingsProps {
   onDeviceNameChange: (deviceName: string) => void;
   onSendChange: (send: Partial<SendToPhones>) => void;
   onAnswerRequest: (requestId: string, isAllowed: boolean) => void;
+  /** Asked about first when it's `read_write`. */
+  onAccessChange: (phoneId: string, access: PairedPhone["access"]) => void;
   onRemove: (phoneId: string) => void;
 }
+
+const ACCESS_OPTIONS = [
+  { value: "read", label: "Read" },
+  { value: "read_write", label: "Read & write" },
+];
+
+/** Fits "Read & write". */
+const ACCESS_WIDTH = 132;
 
 const SEND_TO_PHONES = [
   {
@@ -74,11 +85,13 @@ export function ConnectivitySettings({
   onDeviceNameChange,
   onSendChange,
   onAnswerRequest,
+  onAccessChange,
   onRemove,
 }: ConnectivitySettingsProps) {
   // Saved when the field loses focus: each save announces the name anew.
   const [draft, setDraft] = useState<string | null>(null);
   const [removing, setRemoving] = useState<PairedPhone | null>(null);
+  const [trusting, setTrusting] = useState<PairedPhone | null>(null);
   const problem = error ?? status.error;
 
   function saveName() {
@@ -222,14 +235,29 @@ export function ConnectivitySettings({
                 </>
               }
               control={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label={`Remove ${phone.name}`}
-                  onClick={() => setRemoving(phone)}
-                >
-                  Remove
-                </Button>
+                <HStack gap={2} align="center">
+                  <Selector
+                    label={`Access for ${phone.name}`}
+                    isLabelHidden
+                    size="sm"
+                    width={ACCESS_WIDTH}
+                    options={ACCESS_OPTIONS}
+                    value={phone.access}
+                    onChange={(access) => {
+                      if (access === phone.access) return;
+                      if (access === "read_write") setTrusting(phone);
+                      else onAccessChange(phone.id, "read");
+                    }}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={`Remove ${phone.name}`}
+                    onClick={() => setRemoving(phone)}
+                  >
+                    Remove
+                  </Button>
+                </HStack>
               }
             />
           ))
@@ -255,6 +283,20 @@ export function ConnectivitySettings({
           ))}
         </SettingsCard>
       )}
+      <AlertDialog
+        isOpen={trusting !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setTrusting(null);
+        }}
+        title={`Give “${trusting?.name ?? ""}” read & write access?`}
+        description="It can send messages, start agents and tasks, and run terminals and commands on this computer. Anyone holding the phone can too."
+        actionLabel="Give access"
+        actionVariant="primary"
+        onAction={() => {
+          if (trusting) onAccessChange(trusting.id, "read_write");
+          setTrusting(null);
+        }}
+      />
       <AlertDialog
         isOpen={removing !== null}
         onOpenChange={(isOpen) => {

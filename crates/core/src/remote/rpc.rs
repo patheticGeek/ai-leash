@@ -4,11 +4,12 @@
 //! A method is a line in `route`, a topic one in `Rpc::subscribe` and
 //! `event_for`. Each says what the phone has to be allowed (`Access`), and a
 //! method calls what the window's own command calls, turned into the
-//! protocol's shapes.
+//! protocol's shapes. The user says how much that is, for each phone
+//! (`Remote::access`), and can change it while the phone is connected.
 
 use crate::app_context::AppContext;
 use crate::state::{blocking, AppState};
-use ai_leash_protocol::remote::{Agreed, HostMessage};
+use ai_leash_protocol::remote::{AccessLevel, Agreed, HostMessage, RemoteAccess};
 use ai_leash_protocol::rpc::{
     feature_of, method, ErrorCode, Request, RpcError, ThreadTopicEvent, ThreadsGetParams,
     ThreadsGetResult, Topic, MAX_MESSAGE_BYTES,
@@ -31,24 +32,30 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 /// to allow at least (RFC 9113, `SETTINGS_MAX_CONCURRENT_STREAMS`).
 const AT_ONCE: usize = 100;
 
-/// What a phone may do on this computer, least first.
+/// What a phone may do on this computer, least first: each includes those
+/// before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Access {
     /// What every paired phone can: see the list, be notified, answer.
-    NotifyAndAnswer,
-    /// Everything. No method needs it yet.
-    #[allow(dead_code)]
-    Full,
+    Read,
+    /// Everything else, also what runs commands of one's own: terminals,
+    /// `!command`, and adding or editing Actions.
+    ReadWrite,
+}
+
+impl From<AccessLevel> for Access {
+    fn from(level: AccessLevel) -> Self {
+        match level {
+            AccessLevel::ReadWrite => Self::ReadWrite,
+            AccessLevel::Read | AccessLevel::Unknown => Self::Read,
+        }
+    }
 }
 
 /// What the user lets this phone do. Asked again for every request, new
 /// subscription and event, so a change counts at once.
-///
-/// TODO(Task 178): read the phone's level (`paired_phones`, by `phone_id`,
-/// `NotifyAndAnswer` for those already there). Keep it in memory: this runs on
-/// the connection's task, which mustn't wait for the database.
-fn access_of(_state: &AppState, _phone_id: &str) -> Access {
-    Access::NotifyAndAnswer
+fn access_of(state: &AppState, phone_id: &str) -> Access {
+    state.remote.access.of(phone_id).unwrap_or_default().into()
 }
 
 /// The one check of whether a phone may do something.
@@ -58,7 +65,7 @@ fn authorize(state: &AppState, caller: &Caller, needs: Access) -> Result<(), Rpc
     }
     Err(error(
         ErrorCode::NotAllowed,
-        "This phone isn't allowed to do that. Change it on the computer, in Settings > Connectivity.",
+        "Give this phone Read & write on the computer, in Settings > Connectivity.",
     ))
 }
 
@@ -107,10 +114,10 @@ fn route(
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
         // The phone has the list already.
-        method::THREADS_GET => (
-            Access::NotifyAndAnswer,
-            Box::pin(threads_get(ctx, caller, params)),
-        ),
+        method::THREADS_GET => (Access::Read, Box::pin(threads_get(ctx, caller, params))),
+        // Until there is a method that needs as much, for the tests.
+        #[cfg(test)]
+        "threads.needs_write" => (Access::ReadWrite, Box::pin(async { write(()) })),
         _ => return None,
     })
 }
@@ -165,7 +172,12 @@ pub struct Rpc {
     /// Dropping it stops them.
     under_way: JoinSet<HostMessage>,
     /// By the name the phone gave each.
-    topics: HashMap<String, Topic>,
+    topics: HashMap<String, Followed>,
+}
+
+struct Followed {
+    topic: Topic,
+    needs: Access,
 }
 
 impl Rpc {
@@ -176,6 +188,39 @@ impl Rpc {
             under_way: JoinSet::new(),
             topics: HashMap::new(),
         }
+    }
+
+    /// What the phone is told it may do: over an unencrypted connection that's
+    /// the least, whatever the user chose.
+    pub fn access(&self) -> RemoteAccess {
+        if !self.caller.is_encrypted {
+            return RemoteAccess::default();
+        }
+        let level = self.ctx.state.remote.access.of(&self.caller.phone_id);
+        RemoteAccess {
+            level: level.unwrap_or_default(),
+        }
+    }
+
+    fn access_message(&self) -> Option<HostMessage> {
+        let access = self.access();
+        HostMessage::Access { access }.limited_to(&self.caller.agreed)
+    }
+
+    /// The user changed what the phone may do: that, and the topics it can no
+    /// longer follow.
+    pub fn on_access_changed(&mut self) -> Vec<HostMessage> {
+        let mut messages = Vec::from_iter(self.access_message());
+        let (state, caller) = (&self.ctx.state, &self.caller);
+        self.topics.retain(|name, followed| {
+            let Err(error) = authorize(state, caller, followed.needs) else {
+                return true;
+            };
+            let topic = name.clone();
+            messages.push(HostMessage::Unsubscribed { topic, error });
+            false
+        });
+        messages
     }
 
     /// Starts on a request: its answer comes from `next_response`, or here
@@ -224,10 +269,11 @@ impl Rpc {
                 if self.topics.len() >= AT_ONCE && !self.topics.contains_key(&name) {
                     error(ErrorCode::Busy, "The phone follows too much at once.")
                 } else {
-                    match authorize(&self.ctx.state, &self.caller, needed_for(&topic)) {
+                    let needs = needed_for(&topic);
+                    match authorize(&self.ctx.state, &self.caller, needs) {
                         Err(refused) => refused,
                         Ok(()) => {
-                            self.topics.insert(name, topic);
+                            self.topics.insert(name, Followed { topic, needs });
                             return None;
                         }
                     }
@@ -255,11 +301,11 @@ impl Rpc {
         let HostMessage::Thread { thread } = message else {
             return None;
         };
-        let (name, topic) = self
+        let (name, followed) = self
             .topics
             .iter()
-            .find(|(_, topic)| matches!(topic, Topic::Thread(id) if *id == thread.id))?;
-        let (name, needs) = (name.clone(), needed_for(topic));
+            .find(|(_, f)| matches!(&f.topic, Topic::Thread(id) if *id == thread.id))?;
+        let (name, needs) = (name.clone(), followed.needs);
         if let Err(error) = authorize(&self.ctx.state, &self.caller, needs) {
             self.topics.remove(&name);
             return Some(HostMessage::Unsubscribed { topic: name, error });
@@ -272,29 +318,32 @@ impl Rpc {
     }
 
     /// The phone missed some events, there's no telling which: it starts over
-    /// with every topic.
+    /// with every topic. What it may do can be among what it missed.
     pub fn fell_behind(&mut self) -> Vec<HostMessage> {
-        self.topics
+        let mut messages = Vec::from_iter(self.access_message());
+        let ended = self
+            .topics
             .drain()
             .map(|(topic, _)| HostMessage::Unsubscribed {
                 topic,
                 error: error(ErrorCode::Lagged, "The phone fell behind."),
-            })
-            .collect()
+            });
+        messages.extend(ended);
+        messages
     }
 }
 
 fn needed_for(topic: &Topic) -> Access {
     match topic {
         // Every phone is told these changes anyway.
-        Topic::Thread(_) => Access::NotifyAndAnswer,
+        Topic::Thread(_) => Access::Read,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_context::tests::test_context;
+    use crate::app_context::tests::{test_context, TestContext};
     use ai_leash_protocol::remote::Offer;
     use serde_json::json;
 
@@ -314,13 +363,69 @@ mod tests {
         }
     }
 
-    /// Until Task 178, no phone gets past what they all could before.
+    fn allow(t: &TestContext, level: AccessLevel) {
+        let saved = t.ctx.state.remote.access.after("p1", || Ok(Some(level)));
+        assert_eq!(saved, Ok(Some(level)));
+    }
+
     #[test]
-    fn more_than_answering_needs_the_users_leave() {
+    fn more_than_reading_needs_the_users_leave() {
         let t = test_context();
-        assert!(authorize(&t.ctx.state, &caller(), Access::NotifyAndAnswer).is_ok());
-        let refused = authorize(&t.ctx.state, &caller(), Access::Full).unwrap_err();
+        let may = |needs| authorize(&t.ctx.state, &caller(), needs);
+        // One the user hasn't said anything about, and one from a newer build.
+        assert!(may(Access::Read).is_ok());
+        assert!(may(Access::ReadWrite).is_err());
+        allow(&t, AccessLevel::Unknown);
+        assert!(may(Access::ReadWrite).is_err());
+
+        allow(&t, AccessLevel::ReadWrite);
+        assert!(may(Access::Read).is_ok() && may(Access::ReadWrite).is_ok());
+        allow(&t, AccessLevel::Read);
+        assert!(may(Access::Read).is_ok());
+        let refused = may(Access::ReadWrite).unwrap_err();
         assert_eq!(refused.code, ErrorCode::NotAllowed);
+        assert!(refused.message.contains("Read & write"));
+    }
+
+    #[test]
+    fn a_phone_that_may_do_less_stops_following_what_takes_more() {
+        let t = test_context();
+        allow(&t, AccessLevel::ReadWrite);
+        let mut rpc = Rpc::new(&t.ctx, caller());
+        for (name, needs) in [("read", Access::Read), ("write", Access::ReadWrite)] {
+            let topic = Topic::Thread(name.into());
+            rpc.topics.insert(name.into(), Followed { topic, needs });
+        }
+        let mut change = |level| {
+            allow(&t, level);
+            let messages = rpc.on_access_changed();
+            let access = RemoteAccess { level };
+            assert_eq!(messages[0], HostMessage::Access { access });
+            let ended = messages[1..].iter().map(|message| match message {
+                HostMessage::Unsubscribed { topic, error } => {
+                    assert_eq!(error.code, ErrorCode::NotAllowed);
+                    topic.clone()
+                }
+                other => panic!("{other:?}"),
+            });
+            ended.collect::<Vec<_>>()
+        };
+        assert_eq!(change(AccessLevel::Read), ["write"]);
+        // Allowed again, it has to subscribe again.
+        assert!(change(AccessLevel::ReadWrite).is_empty());
+        assert_eq!(Vec::from_iter(rpc.topics.keys()), ["read"]);
+    }
+
+    #[test]
+    fn an_unencrypted_phone_is_told_it_can_do_the_least() {
+        let t = test_context();
+        allow(&t, AccessLevel::ReadWrite);
+        let mut caller = caller();
+        let access = Rpc::new(&t.ctx, caller.clone()).access();
+        assert_eq!(access.level, AccessLevel::ReadWrite);
+        caller.is_encrypted = false;
+        let access = Rpc::new(&t.ctx, caller).access();
+        assert_eq!(access, RemoteAccess::default());
     }
 
     #[tokio::test]
@@ -360,7 +465,8 @@ mod tests {
         let busy = rpc.subscribe("thread:x".into()).unwrap();
         assert_eq!(code(&busy), Some(ErrorCode::Busy));
 
-        let ended = rpc.fell_behind();
+        let mut ended = rpc.fell_behind();
+        assert!(matches!(ended.remove(0), HostMessage::Access { .. }));
         assert_eq!(ended.len(), AT_ONCE);
         assert!(ended.iter().all(|m| code(m) == Some(ErrorCode::Lagged)));
         assert_eq!(rpc.subscribe("thread:x".into()), None);

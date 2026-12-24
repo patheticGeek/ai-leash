@@ -80,6 +80,7 @@ export function createBrowserLink(): HostLink {
   function receive(message: HostMessage) {
     if (message.type === "welcome") {
       setDemo({
+        ...applyHostMessage(demo(), message),
         phase: "connected",
         name: message.host.name,
         detail: null,

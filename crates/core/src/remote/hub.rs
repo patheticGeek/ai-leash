@@ -46,6 +46,8 @@ pub enum Event {
     Message(HostMessage),
     /// This phone may not stay.
     Revoked(String),
+    /// What this phone may do changed (`Remote::access`).
+    Access(String),
 }
 
 enum Change {
@@ -122,6 +124,10 @@ impl Hub {
 
     pub fn revoke(&self, phone_id: &str) {
         self.tell(Event::Revoked(phone_id.to_string()));
+    }
+
+    pub fn on_access_changed(&self, phone_id: &str) {
+        self.tell(Event::Access(phone_id.to_string()));
     }
 
     /// Everything a phone shows. Subscribe first: a change made meanwhile
@@ -607,7 +613,7 @@ mod tests {
         std::iter::from_fn(|| phone.try_recv().ok())
             .map(|event| match event {
                 Event::Message(message) => message,
-                Event::Revoked(id) => panic!("{id} revoked"),
+                Event::Revoked(id) | Event::Access(id) => panic!("{id}"),
             })
             .collect()
     }

@@ -4,6 +4,7 @@
 //! nothing to guess and no need for a slow, salted hash.
 
 use super::{now, Db};
+use ai_leash_protocol::remote::AccessLevel;
 use rusqlite::params;
 
 pub(super) const SCHEMA: &str = "
@@ -16,6 +17,12 @@ pub(super) const SCHEMA: &str = "
     );
 ";
 
+/// The column with what the user lets each phone do, on a table migration 25
+/// made without it. The default is what a phone starts with.
+pub(super) const ACCESS_COLUMN: (&str, &str) = ("access", "TEXT NOT NULL DEFAULT 'read'");
+
+const READ_WRITE: &str = "read_write";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PairedPhone {
     /// The hash of what it names itself with.
@@ -24,6 +31,16 @@ pub struct PairedPhone {
     pub paired_at: i64,
     /// When it was last connected.
     pub last_seen_at: i64,
+    pub access: AccessLevel,
+}
+
+/// Anything it doesn't know is the least there is.
+fn access(level: &str) -> AccessLevel {
+    if level == READ_WRITE {
+        AccessLevel::ReadWrite
+    } else {
+        AccessLevel::Read
+    }
 }
 
 fn phone(row: &rusqlite::Row) -> rusqlite::Result<PairedPhone> {
@@ -32,6 +49,7 @@ fn phone(row: &rusqlite::Row) -> rusqlite::Result<PairedPhone> {
         name: row.get(1)?,
         paired_at: row.get(2)?,
         last_seen_at: row.get(3)?,
+        access: access(&row.get::<_, String>(4)?),
     })
 }
 
@@ -39,7 +57,7 @@ fn phone(row: &rusqlite::Row) -> rusqlite::Result<PairedPhone> {
 pub fn list_phones(db: &Db) -> Vec<PairedPhone> {
     let conn = db.0.lock().unwrap();
     let Ok(mut stmt) = conn.prepare(
-        "SELECT id, name, paired_at, last_seen_at FROM paired_phones
+        "SELECT id, name, paired_at, last_seen_at, access FROM paired_phones
          ORDER BY paired_at DESC, id",
     ) else {
         return vec![];
@@ -47,6 +65,36 @@ pub fn list_phones(db: &Db) -> Vec<PairedPhone> {
     stmt.query_map([], phone)
         .map(|rows| rows.filter_map(Result::ok).collect())
         .unwrap_or_default()
+}
+
+/// None: phone `id` isn't paired.
+pub fn phone_access(db: &Db, id: &str) -> Option<AccessLevel> {
+    let conn = db.0.lock().unwrap();
+    conn.query_row(
+        "SELECT access FROM paired_phones WHERE id = ?1",
+        params![id],
+        |row| Ok(access(&row.get::<_, String>(0)?)),
+    )
+    .ok()
+}
+
+/// What phone `id` may do from now on. What was saved; None: it isn't paired.
+pub fn set_phone_access(
+    db: &Db,
+    id: &str,
+    wanted: AccessLevel,
+) -> Result<Option<AccessLevel>, String> {
+    let level = match wanted {
+        AccessLevel::ReadWrite => READ_WRITE,
+        AccessLevel::Read | AccessLevel::Unknown => "read",
+    };
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE paired_phones SET access = ?2 WHERE id = ?1",
+        params![id, level],
+    )
+    .map(|changed| (changed > 0).then(|| access(level)))
+    .map_err(|e| e.to_string())
 }
 
 /// Pairs phone `id`, whom the user just allowed.
@@ -139,5 +187,39 @@ mod tests {
         assert!(!touch_phone(&db, "hash-2", "p1-new", "Pixel 10"));
         assert_eq!(renew_phone(&db, "p1-new", "Pixel", "hash-4"), Ok(false));
         assert!(list_phones(&db).is_empty());
+    }
+
+    #[test]
+    fn a_phone_can_do_the_least_until_the_user_says_more() {
+        let db = Db::open(
+            crate::test_support::scratch_dir()
+                .join(format!("ai-leash-test-{}.db", uuid::Uuid::new_v4())),
+        );
+        let (least, all) = (AccessLevel::Read, AccessLevel::ReadWrite);
+        save_phone(&db, "p1", "Pixel", "hash-1").unwrap();
+        save_phone(&db, "p2", "Tablet", "hash-2").unwrap();
+        assert_eq!(phone_access(&db, "p1"), Some(least));
+        assert_eq!(phone_access(&db, "gone"), None);
+
+        assert_eq!(set_phone_access(&db, "p1", all), Ok(Some(all)));
+        assert_eq!(set_phone_access(&db, "gone", all), Ok(None));
+        assert_eq!(phone_access(&db, "p2"), Some(least));
+        // It's the phone's, whatever id and token it goes by.
+        assert!(touch_phone(&db, "hash-1", "p1-new", "Pixel"));
+        renew_phone(&db, "p1-new", "Pixel", "hash-3").unwrap();
+        let phones = list_phones(&db);
+        let phone = phones.iter().find(|p| p.id == "p1-new").unwrap();
+        assert_eq!(phone.access, all);
+
+        // A level this build doesn't know is the least.
+        let unknown = AccessLevel::Unknown;
+        assert_eq!(set_phone_access(&db, "p1-new", unknown), Ok(Some(least)));
+        assert_eq!(phone_access(&db, "p1-new"), Some(least));
+
+        // Paired anew, it starts over.
+        set_phone_access(&db, "p1-new", all).unwrap();
+        delete_phone(&db, "p1-new").unwrap();
+        save_phone(&db, "p1-new", "Pixel", "hash-4").unwrap();
+        assert_eq!(phone_access(&db, "p1-new"), Some(least));
     }
 }
