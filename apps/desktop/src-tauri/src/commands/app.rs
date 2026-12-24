@@ -3,6 +3,7 @@
 
 use ai_leash_core::{
     app_context::AppContext,
+    character::{self, CharacterSnapshot},
     crashlog,
     fonts::{self, FontFamilyInfo},
     notifications,
@@ -46,4 +47,14 @@ pub fn set_preferences(
     patch: serde_json::Value,
 ) -> Result<Preferences, String> {
     preferences::set_preferences(&ctx, patch)
+}
+
+#[tauri::command]
+pub fn get_character_theme(ctx: State<'_, AppContext>) -> CharacterSnapshot {
+    character::get_character_theme(&ctx)
+}
+
+#[tauri::command]
+pub fn set_character_theme(ctx: State<'_, AppContext>, id: String) -> Result<(), String> {
+    character::set_character_theme(&ctx, id)
 }

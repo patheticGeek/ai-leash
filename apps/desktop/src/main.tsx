@@ -1,15 +1,15 @@
 // First: declares the cascade-layer order every other stylesheet lands in.
 import "./index.css";
 import { preloadCodeLanguages } from "@ai-leash/ui/primitives";
-import { UiRoot } from "@ai-leash/ui/shell";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";
-import { desktopUiHost } from "./app/uiHost";
+import DesktopUiRoot from "./app/DesktopUiRoot";
 import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
+import { bootCharacter } from "./lib/character";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
@@ -19,7 +19,7 @@ installCrashReporting();
 // Preferences live in Rust; load them first so the first paint already has the
 // saved fonts and toggles.
 // Same for the backend registry, so the thread bar never renders without it.
-await Promise.all([bootPreferences(), bootBackends()]);
+await Promise.all([bootPreferences(), bootBackends(), bootCharacter()]);
 installFontPreferences();
 // Thread's common code languages, so its first code blocks are highlighted
 // (@ai-leash/ui's `codeHighlight.ts`).
@@ -37,12 +37,12 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     {/* Around `UiRoot`, whose layer context draws the toasts: one may read a
         query. */}
     <QueryClientProvider client={queryClient}>
-      <UiRoot host={desktopUiHost}>
+      <DesktopUiRoot>
         <App />
         {/* Renders null whenever NODE_ENV !== "development" (the package's
             own internal check), so this doesn't need an env guard here. */}
         <ReactQueryDevtools initialIsOpen={false} />
-      </UiRoot>
+      </DesktopUiRoot>
     </QueryClientProvider>
   </Strict>,
 );

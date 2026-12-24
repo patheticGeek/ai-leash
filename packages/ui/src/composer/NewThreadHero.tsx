@@ -1,10 +1,18 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { Folder, FolderPlus, MessageSquare, Sparkles } from "lucide-react";
+import {
+  Folder,
+  FolderPlus,
+  Heart,
+  MessageSquare,
+  Sparkles,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { useCharacterTheme } from "../primitives/characterTheme";
 
 const ADD_PROJECT = "\0add-project";
 const NO_PROJECT = "\0no-project";
@@ -104,27 +112,44 @@ export interface NewThreadHeroProps extends ProjectPickerProps {
 
 // The `ai-thread-landing` template's greeting + display headline, above the
 // composer on the "new thread" screen (a thread with no message sent yet).
-// `ThreadPanel` lays out the column.
+// `ThreadPanel` lays out the column. A character theme
+// (`CharacterThemeContext`) adds its artwork above, its name to the heading,
+// its own headline, and its greeting above the hint.
 export default function NewThreadHero({
   hint,
   setup,
   ...picker
 }: NewThreadHeroProps) {
+  const { character, artwork } = useCharacterTheme();
   return (
-    <VStack gap={1}>
+    <VStack gap={character ? 2 : 1}>
+      {artwork && (
+        <Avatar
+          src={artwork}
+          name={character?.name ?? "Character"}
+          size="xl"
+          shape="square"
+          tooltip={false}
+        />
+      )}
       {/* In a narrow pane the picker drops to its own line rather than
           squeezing "New thread in" onto two. */}
       <HStack gap={1} vAlign="center" wrap="wrap">
-        <Icon icon={Sparkles} size="md" color="accent" />
+        <Icon icon={character ? Heart : Sparkles} size="md" color="accent" />
         <Text type="large" as="h2" textWrap="nowrap">
-          New thread in
+          {character ? `${character.name} · New thread in` : "New thread in"}
         </Text>
         <ProjectPicker {...picker} />
       </HStack>
       <Text type="display-2" as="h1">
-        What should the agent work on?
+        {character?.headline ?? "What should the agent work on?"}
       </Text>
       {setup}
+      {character && !setup && (
+        <Text type="supporting" color="secondary">
+          {character.greeting}
+        </Text>
+      )}
       {hint && !setup && (
         <Text type="supporting" color="secondary">
           {hint.text}

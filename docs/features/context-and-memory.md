@@ -173,6 +173,21 @@ external agent's from connect time. The `thread_info` tool (see
 thread, reads the same facts live, plus the task's status; the always-sent guidance
 points at it in one line.
 
+The selected character is separate presentation guidance, not a change to
+permissions or tools. The backend persists the selection for background
+turns (`crates/core/src/character.rs`) and exposes `get_character_theme`
+and `set_character_theme` to the frontend. On first migration the frontend sends its local-storage selection;
+afterwards the backend is authoritative. The native system prompt reads it
+each turn and adds nothing when no character is selected. An ACP agent whose
+protocol has a setup system prompt (`session.systemPrompt`) gets the
+selection there; otherwise it rides on the connection's first prompt as an
+AI Leash context block (`CharacterPromptContext` in `crates/core/src/acp/process.rs`), with
+an explicit no-character instruction when none is selected, to supersede
+older guidance in a resumed session. After that, a block goes with a prompt
+only when the selection has changed since the last one sent, so ordinary
+turns aren't padded. An external agent owns its history and may not follow that
+instruction. Before first migration, background turns have no selection.
+
 ## Built-in guides
 
 The longer how-tos for AI Leash's own features aren't in that always-sent

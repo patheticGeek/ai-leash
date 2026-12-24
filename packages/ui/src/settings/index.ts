@@ -7,6 +7,8 @@ export type { AddKind, SetupCli } from "./AgentSetup";
 export { AgentSetup } from "./AgentSetup";
 export type { AgentsSettingsProps } from "./AgentsSettings";
 export { AgentsSettings } from "./AgentsSettings";
+export type { CharacterSettingsProps } from "./CharacterSettings";
+export { CharacterSettings } from "./CharacterSettings";
 export type { ConnectivitySettingsProps } from "./ConnectivitySettings";
 export { ConnectivitySettings } from "./ConnectivitySettings";
 export { CrashLogSettings } from "./CrashLogSettings";

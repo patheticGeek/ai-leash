@@ -5,6 +5,7 @@ import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 import { transcriptToolRows } from "./useTranscriptKeys";
@@ -80,6 +81,7 @@ export default function WorkSummary({
   onOpenChange,
   children,
 }: WorkSummaryProps) {
+  const copy = useCharacterCopy();
   const ref = useRef<HTMLDivElement>(null);
   // `ChatToolCalls` keeps a lone row's open state to itself, so this presses
   // the row.
@@ -104,8 +106,8 @@ export default function WorkSummary({
           name: isRunning
             ? "Earlier steps"
             : turnDuration !== undefined
-              ? `Worked for ${formatDuration(turnDuration)}`
-              : "Worked",
+              ? `${copy.workedFor} ${formatDuration(turnDuration)}`
+              : copy.worked,
           target: summary || undefined,
           status: "complete",
           resultDetail: (

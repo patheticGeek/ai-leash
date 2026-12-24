@@ -12,6 +12,13 @@ export type { ChipOptionProps, ChipRow, ChipRowsProps } from "./ChipRows";
 export { ChipOption, ChipRows } from "./ChipRows";
 export type { CodeBlockProps } from "./CodeBlock";
 export { CodeBlock } from "./CodeBlock";
+export type { CharacterTheme } from "./characterTheme";
+export {
+  CharacterThemeContext,
+  NO_CHARACTER_THEME,
+  useCharacterCopy,
+  useCharacterTheme,
+} from "./characterTheme";
 export { preloadCodeLanguages } from "./codeHighlight";
 export {
   isMarkdownFile,

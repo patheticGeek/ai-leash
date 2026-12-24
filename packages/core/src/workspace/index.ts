@@ -2,10 +2,12 @@
 // a thread show, as data: what's running under a thread, how an Action or a
 // background terminal stands, the nav
 // panel's lists and what each thread in them is doing, git markers, the Diff tab's sources, review
-// comments, usage (quota and spend), and the bounds Settings offers.
+// comments, usage (quota and spend), the bounds Settings offers, and the
+// character themes.
 
 export * from "./backends.ts";
 export * from "./bgTerminalState.ts";
+export * from "./characters.ts";
 export * from "./diffModel.ts";
 export * from "./diffRows.ts";
 export * from "./gitMarkers.ts";

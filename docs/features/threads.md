@@ -191,6 +191,17 @@ bar. Below the message box, messages fade away going down, to the page
 colour at the bottom of the window; the worktree and branch buttons have a
 frosted backdrop of their own so their names stay readable over it.
 
+With a character selected under **Settings > Sanrio**, the
+new-thread greeting, message-box placeholder and activity labels use themed
+wording. Prototype artwork from Sanrio appears above the greeting; an optional
+image added in Settings replaces it. The characters, their palettes and
+wording are data in `@ai-leash/core/workspace` (`characters.ts`); the views
+read the selection from `@ai-leash/ui`'s `CharacterThemeContext`, which the
+desktop provides (`app/DesktopUiRoot.tsx`). The phone app and the web demo
+don't, so they keep the default look and wording. The selected character also adds
+presentation guidance to the agent's instructions, while the image itself is
+only decoration. The guidance does not change permissions or tools.
+
 The agent's response appears as it is produced. While it works, the panel can
 show:
 

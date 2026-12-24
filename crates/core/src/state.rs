@@ -253,6 +253,8 @@ pub struct AppStateInner {
     pub rate_limit_timers: Mutex<HashMap<String, tokio::task::AbortHandle>>,
     /// Settings > Preferences — see `preferences.rs`.
     pub preferences: Mutex<Preferences>,
+    /// Settings > Sanrio — see `character.rs`.
+    pub character: Mutex<crate::character::CharacterState>,
     /// See `AcpAgentCatalogEntry`'s doc comment.
     pub acp_agent_catalog: Mutex<Vec<AcpAgentCatalogEntry>>,
     /// Guards `acp::refresh_acp_catalog_in_background` so it only ever runs
@@ -323,6 +325,7 @@ impl AppState {
             acp_sessions: Default::default(),
             rate_limit_timers: Default::default(),
             preferences: Default::default(),
+            character: Default::default(),
             acp_agent_catalog: Default::default(),
             acp_catalog_refresh_started: Default::default(),
             mcp_bridge: Default::default(),

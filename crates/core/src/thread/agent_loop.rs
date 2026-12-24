@@ -336,7 +336,9 @@ fn refresh_system_prompt(
 ) {
     let mut threads = ctx.state.thread_messages.lock().unwrap();
     let history = threads.entry(thread_id.to_string()).or_default();
-    let system_prompt = context::build_system_prompt(&ctx.paths, root, touched_dirs, thread);
+    let character = ctx.state.character.lock().unwrap().selected;
+    let system_prompt =
+        context::build_system_prompt(&ctx.paths, root, touched_dirs, thread, character);
     let has_system_first = history.first().is_some_and(|m| m.role == "system");
 
     let _ = ctx.emit(

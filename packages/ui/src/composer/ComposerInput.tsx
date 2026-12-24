@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useCharacterCopy } from "../primitives/characterTheme";
 
 // The box's height with little or nothing in it, in lines (the least the
 // desktop's "maximum height" preference offers: `COMPOSER_MIN_ROWS`).
@@ -84,8 +85,8 @@ const styles = stylex.create({
 });
 
 // The `/`-to-focus key isn't here: the `/` hint at the box's end shows it.
-const placeholderText = (sendKeys: string) =>
-  `Ask the agent, @ for files/threads, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
+const placeholderText = (sendKeys: string, intro: string) =>
+  `${intro}, @ for files/threads, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
 
 // Grows the textarea with its content between `minRows` and `maxRows`
 // lines, then scrolls. Re-measured whenever the text changes — typed or
@@ -208,6 +209,7 @@ export default function ComposerInput({
   // The app's shortcut to this field, as `Kbd`'s `keys`; no hint without it.
   focusKeys?: string;
 }) {
+  const copy = useCharacterCopy();
   useAutoGrow(textareaRef, value, MIN_ROWS, maxRows);
 
   // Lets a click on the composer's empty space focus this field.
@@ -235,7 +237,7 @@ export default function ComposerInput({
         onChange={(next) => onChange(next)}
         onKeyDown={(e) => onKeyDown(e as KeyboardEvent<HTMLTextAreaElement>)}
         onPaste={onPaste}
-        placeholder={placeholderText(sendKeys)}
+        placeholder={placeholderText(sendKeys, copy.composer)}
         rows={MIN_ROWS}
         startIcon={isShellMode ? SquareTerminal : undefined}
         controlXstyle={styles.bareControl}

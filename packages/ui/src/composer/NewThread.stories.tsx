@@ -1,7 +1,10 @@
+import { findCharacter } from "@ai-leash/core/workspace";
+import logoUrl from "@ai-leash/theme/logo.svg";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import { CharacterThemeContext } from "../primitives/characterTheme";
 import NewThreadHero from "./NewThreadHero";
 import StartsWithRow from "./StartsWithRow";
 
@@ -88,6 +91,30 @@ export const HintWithoutLink: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/type \/ for commands/)).toBeInTheDocument();
     await expect(canvas.queryByText("Thread settings")).toBeNull();
+  },
+};
+
+// A character theme: its artwork, name and headline, its greeting over the
+// hint.
+export const WithCharacter: Story = {
+  render: (args) => (
+    <CharacterThemeContext
+      value={{ character: findCharacter("kuromi") ?? null, artwork: logoUrl }}
+    >
+      <NewThreadHero {...args} />
+    </CharacterThemeContext>
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Kuromi · New thread in"),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("heading", { name: "Ready to shake things up?" }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByText("Pick a task and make it your own."),
+    ).toBeInTheDocument();
+    await expect(canvas.getByText("Thread settings")).toBeInTheDocument();
   },
 };
 

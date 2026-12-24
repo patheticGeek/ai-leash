@@ -50,6 +50,8 @@ const FOUND_THROUGH_ANOTHER_ENTRY = new Set([
   "When a turn fails or hits a rate limit",
   "Play a sound",
   "Flash the taskbar icon",
+  // The character picker's "no theme" option, under "Who are you today?".
+  "None",
   // About.
   "Build",
   "Commit",

@@ -28,6 +28,7 @@ import {
   TimerReset,
   Volume2,
 } from "lucide-react";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import type { PreferencesProps } from "./preferencesProps";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 import type { ComposeKeys } from "./settingsCatalog";
@@ -86,6 +87,7 @@ export function ThreadBehaviourCards({
   onChange,
   keys,
 }: PreferencesProps<ThreadBehaviourPreferences> & { keys: ComposeKeys }) {
+  const copy = useCharacterCopy();
   return (
     <>
       <SettingsCard title="Message box">
@@ -149,7 +151,7 @@ export function ThreadBehaviourCards({
         <SettingsRow
           title="Collapse the agent's steps"
           icon={ListCollapse}
-          description="While the agent works, only its latest message and what it’s running now stay on show; earlier steps fold into one expandable row. Once it finishes, everything before the final reply folds into “Worked for”."
+          description={`While the agent works, only its latest message and what it’s running now stay on show; earlier steps fold into one expandable row. Once it finishes, everything before the final reply folds into “${copy.workedFor}”.`}
           control={
             <Switch
               label="Collapse the agent's steps"

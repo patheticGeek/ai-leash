@@ -13,9 +13,9 @@ use super::events::{
 };
 use super::permissions::bridge_acp_permission;
 use super::process::{
-    apply_configs, begin_turn, end_turn, mcp_servers_debug, open_background_turn, prompt_blocks,
-    publish_ready, set_prompt_cancel, AcpCommand, Commands, Connection, FirstPromptContext,
-    TurnEnd,
+    apply_configs, begin_turn, end_turn, join_prompt_context, mcp_servers_debug,
+    open_background_turn, prompt_blocks, publish_ready, selected_character, set_prompt_cancel,
+    AcpCommand, CharacterPromptContext, Commands, Connection, FirstPromptContext, TurnEnd,
 };
 use crate::db;
 use crate::thread_context::{BackendKind, ThreadContext};
@@ -408,6 +408,7 @@ pub(super) async fn drive(
             // Whether the session was new or loaded, its first prompt here
             // carries the thread's context.
             let mut first_prompt_context = FirstPromptContext::new(&thread);
+            let mut character_context = CharacterPromptContext::new();
 
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
@@ -426,7 +427,10 @@ pub(super) async fn drive(
                         } else {
                             text
                         };
-                        let context = first_prompt_context.take();
+                        let context = join_prompt_context(
+                            first_prompt_context.take(),
+                            character_context.take(selected_character(&ctx)),
+                        );
                         emit_acp_debug(
                             &ctx,
                             &thread_id,

@@ -24,6 +24,11 @@ export const LS_KEYS = {
   // migration into `recentProjects` (see `projectSlice.ts`), never written.
   lastProjectRoot: "ai-leash:lastProjectRoot",
   navPanelWidth: "ai-leash:leftBarWidth",
+  // Legacy: the character picked in Settings > Sanrio before the backend
+  // kept it (`crates/core/src/character.rs`); read once by `bootCharacter`.
+  character: "ai-leash:character",
+  // A character's own image (Settings > Sanrio), as a data URL, per id.
+  characterArtworkPrefix: "ai-leash:character-artwork:",
   // The Diff tab's last-picked source (`features/diff/DiffTab.tsx`).
   diffSource: "ai-leash:diffSource",
   // Which of the nav panel's groups are folded: the project roots whose
