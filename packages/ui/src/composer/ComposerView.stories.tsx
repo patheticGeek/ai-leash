@@ -149,6 +149,29 @@ export const Typing: Story = {
   },
 };
 
+// macOS autocorrect changes the text, then selects the word, and only then
+// sends `input`: the `select` in between must not put the old text back.
+export const Autocorrect: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message",
+    });
+    await userEvent.type(text, "fix teh");
+    // As the browser writes it: past React's own `value` setter.
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set?.call(text, "fix the ");
+    text.setSelectionRange(4, 7);
+    text.dispatchEvent(new Event("select", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    await expect(text).toHaveValue("fix the ");
+    text.dispatchEvent(new Event("input", { bubbles: true }));
+    await expect(args.onChange).toHaveBeenLastCalledWith("fix the ");
+    await expect(text).toHaveValue("fix the ");
+  },
+};
+
 // Compose mode: Enter is a new line, Ctrl+Enter sends.
 export const ComposeMode: Story = {
   args: { isComposeMode: true },

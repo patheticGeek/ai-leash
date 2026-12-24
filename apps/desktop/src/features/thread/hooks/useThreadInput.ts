@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { draftKeyForThread, newThreadDraftKey } from "../../../lib/threadDraft";
 
-function loadThreadDraft(key: string | null): string {
+// Drafts typed but not in localStorage yet, by key. A box that remounts reads
+// its draft before the old one's unmount writes it, so without this it would
+// come back with the text as of the last pause in typing.
+const unsaved = new Map<string, string>();
+
+export function holdThreadDraft({ key, value }: PendingDraft) {
+  unsaved.set(key, value);
+}
+
+export function loadThreadDraft(key: string): string {
+  const held = unsaved.get(key);
+  if (held !== undefined) return held;
   try {
-    return key ? (localStorage.getItem(key) ?? "") : "";
+    return localStorage.getItem(key) ?? "";
   } catch {
     return "";
   }
@@ -18,7 +29,8 @@ interface PendingDraft {
   value: string;
 }
 
-function saveThreadDraft({ key, value }: PendingDraft) {
+export function saveThreadDraft({ key, value }: PendingDraft) {
+  unsaved.delete(key);
   try {
     if (value) {
       localStorage.setItem(key, value);
@@ -65,6 +77,7 @@ export function useThreadInput(threadId: string | null) {
       flush();
     }
     pending.current = { key: threadDraftKey, value: input };
+    holdThreadDraft(pending.current);
     const timer = window.setTimeout(flush, DRAFT_SAVE_MS);
     return () => window.clearTimeout(timer);
   }, [threadDraftKey, input]);

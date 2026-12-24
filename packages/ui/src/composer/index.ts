@@ -35,3 +35,4 @@ export type { PermissionModeOption } from "./permissionModes";
 export { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 export { default as StartsWithRow } from "./StartsWithRow";
 export type { ThreadDrop } from "./ThreadDropDrawer";
+export { useCaretSync } from "./useCaretSync";
