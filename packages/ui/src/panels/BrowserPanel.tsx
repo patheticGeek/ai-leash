@@ -67,6 +67,9 @@ export interface BrowserPanelProps {
   snapshot: string | null;
   /** The box the app lays the page over, there whatever it holds. */
   pageRef: Ref<HTMLDivElement>;
+  /** The tab stop that stands for the page. The app focuses it while the page
+   * has the keyboard, so that's where focus is when the page is hidden. */
+  standInRef: Ref<HTMLDivElement>;
   /** Tab reached the page. */
   onFocusPage: () => void;
   onGo: (url: string) => void;
@@ -79,9 +82,15 @@ export interface BrowserPanelProps {
   onOpenSettings: () => void;
 }
 
+type PanelProps = Omit<BrowserPanelProps, "pageRef" | "standInRef">;
+
 // A web page in a tab. The page itself is the app's: a native view laid over
 // `pageRef`'s box, above everything HTML draws.
-export function BrowserPanel({ pageRef, ...props }: BrowserPanelProps) {
+export function BrowserPanel({
+  pageRef,
+  standInRef,
+  ...props
+}: BrowserPanelProps) {
   const { blocked, error, isNew, title } = props;
   return (
     <VStack xstyle={styles.host}>
@@ -114,10 +123,12 @@ export function BrowserPanel({ pageRef, ...props }: BrowserPanelProps) {
         ) : (
           // A tab stop that hands focus to the page over it.
           <VStack
+            ref={standInRef}
             role="group"
             aria-label={title ? `Page: ${title}` : "Page"}
             tabIndex={0}
             onFocus={props.onFocusPage}
+            onKeyDown={keepTyping}
             xstyle={[styles.page, rowFocusStyles.ring]}
           >
             {props.snapshot !== null && (
@@ -133,6 +144,13 @@ export function BrowserPanel({ pageRef, ...props }: BrowserPanelProps) {
       </VStack>
     </VStack>
   );
+}
+
+// Typed for the page while it's hidden under something: lost, but not taken
+// for one of the app's plain-key shortcuts (`/`).
+function keepTyping(e: KeyboardEvent) {
+  const isTyping = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (isTyping) e.stopPropagation();
 }
 
 /** The tab on a system the native page isn't built for. */
@@ -160,7 +178,7 @@ function BrowserToolbar({
   onGo,
   onHistory,
   onOpenExternal,
-}: Omit<BrowserPanelProps, "pageRef">) {
+}: PanelProps) {
   // An address that isn't one: said in a row of its own, since the page would
   // cover a message floating under the field.
   const [problem, setProblem] = useState<string | null>(null);
@@ -337,7 +355,7 @@ function AddressField({
   );
 }
 
-type BlockedProps = Omit<BrowserPanelProps, "blocked" | "pageRef"> & {
+type BlockedProps = Omit<PanelProps, "blocked"> & {
   blocked: BrowserBlocked;
 };
 

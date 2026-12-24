@@ -237,10 +237,12 @@ export function hideBrowserPage(tabId: string) {
   if (entry) placeBrowserPage(tabId, { ...entry.wanted, isShown: false });
 }
 
-/** Hands the page the keyboard, if it's there to take it. */
+/** Hands the page the keyboard, if it's there to take it. Not while something
+ * covers it: focus may go elsewhere before that's gone, and the view asks
+ * again then. */
 export function focusBrowserPage(tabId: string) {
   const entry = entries.get(tabId);
-  if (!entry) return;
+  if (!entry || entry.wanted.isCovered) return;
   entry.wantsFocus = true;
   void pump(tabId, entry);
 }

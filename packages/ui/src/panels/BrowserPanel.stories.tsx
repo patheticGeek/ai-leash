@@ -60,6 +60,7 @@ const meta = {
     blocked: null,
     snapshot: null,
     pageRef: null,
+    standInRef: null,
     onFocusPage: fn(),
     onGo: fn(),
     onHistory: fn(),
@@ -160,13 +161,20 @@ export const Loading: Story = {
   },
 };
 
-// The page is hidden under a menu: its picture stands in.
+// The page is hidden under a menu: its picture stands in. What's typed for the
+// page meanwhile isn't a shortcut of the app's, but Ctrl+K still is.
 export const UnderAMenu: Story = {
   args: { snapshot: SNAPSHOT },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.getByRole("group", { name: "Page: Guide" })).toBe(
-      canvasElement.querySelector("img")?.parentElement,
-    );
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = canvas.getByRole("group", { name: "Page: Guide" });
+    await expect(page).toBe(canvasElement.querySelector("img")?.parentElement);
+    const pressed: string[] = [];
+    const onKeyDown = (e: KeyboardEvent) => pressed.push(e.key);
+    document.addEventListener("keydown", onKeyDown);
+    page.focus();
+    await userEvent.keyboard("/a{Control>}k{/Control}");
+    document.removeEventListener("keydown", onKeyDown);
+    await expect(pressed).toEqual(["Control", "k"]);
   },
 };
 

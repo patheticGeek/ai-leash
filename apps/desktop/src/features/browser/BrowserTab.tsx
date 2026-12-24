@@ -1,5 +1,5 @@
 import { webAddressHost } from "@ai-leash/core/text";
-import type { BrowserHistoryAction } from "@ai-leash/core/types";
+import type { BrowserFocus, BrowserHistoryAction } from "@ai-leash/core/types";
 import { useUiHost } from "@ai-leash/ui/host";
 import { BrowserPanel, BrowserUnavailable } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
@@ -18,9 +18,14 @@ import {
   subscribeBrowserPages,
 } from "../../lib/browserPages";
 import { api } from "../../lib/tauriApi";
+import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import { usePagePlacement } from "./usePagePlacement";
 import { useSaveAllowedSites } from "./useSaveAllowedSites";
+
+// Rust's news that the page has the keyboard comes just before the app's own
+// webview knows that it doesn't.
+const FOCUS_LEAVES_MS = 50;
 
 // A website in a tab (docs/features/browser.md): `BrowserPanel` around a page
 // that Rust lays over it (`lib/browserPages.ts`).
@@ -40,8 +45,20 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
   const { openExternal } = useUiHost();
   const showToast = useToast();
   const boxRef = useRef<HTMLDivElement>(null);
+  const standInRef = useRef<HTMLDivElement>(null);
 
-  usePagePlacement(id, boxRef);
+  usePagePlacement(id, boxRef, standInRef);
+  // The page has the keyboard, which the app only knows from Rust. Focus goes
+  // to its stand-in, so when a menu or toast hides the page, what's typed
+  // doesn't land where the app had focus before (the message box).
+  useTauriEvent<BrowserFocus>("browser://focus", ({ tabId }) => {
+    if (tabId !== id) return;
+    setTimeout(() => {
+      // Back in the app already.
+      if (document.hasFocus()) return;
+      standInRef.current?.focus({ preventScroll: true });
+    }, FOCUS_LEAVES_MS);
+  });
   // After it's placed, so the page opens where it belongs. A no-op for one
   // that's already open.
   useEffect(() => {
@@ -91,6 +108,7 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
       blocked={pending ? null : (state?.blocked ?? null)}
       snapshot={picture}
       pageRef={boxRef}
+      standInRef={standInRef}
       onFocusPage={() => focusBrowserPage(id)}
       onGo={go}
       onHistory={onHistory}

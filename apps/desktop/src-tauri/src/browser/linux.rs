@@ -40,6 +40,7 @@ use webkit2gtk::{
 
 const STATE_EVENT: &str = "browser://state";
 const SHORTCUT_EVENT: &str = "browser://shortcut";
+const FOCUS_EVENT: &str = "browser://focus";
 
 /// A tab's webview.
 #[derive(Clone)]
@@ -793,6 +794,19 @@ fn wire(app: &AppHandle, tab_id: &str, label: &str, view: &WebView) {
     let from = origin.clone();
     view.connect_web_process_terminated(move |_, _| {
         from.change(|tab| tab.fail("The page crashed.".into(), None));
+    });
+
+    // However it got it: a click in the page isn't the app's to see.
+    let from = origin.clone();
+    view.connect_focus_in_event(move |_, _| {
+        #[derive(Clone, Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Payload {
+            tab_id: String,
+        }
+        let tab_id = from.tab_id.clone();
+        let _ = from.app.emit_to(MAIN, FOCUS_EVENT, Payload { tab_id });
+        glib::Propagation::Proceed
     });
 
     view.connect_key_press_event(move |_, event| {

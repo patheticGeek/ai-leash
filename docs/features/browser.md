@@ -119,5 +119,11 @@ shows that in its place and hides the page until the way is clear.
 what's in the way; see "Native views" in
 `docs/design-guide.md`.
 
+A page that takes the keyboard says so (`browser://focus`), and the tab moves
+the app's own focus to the box's stand-in. A hidden page can't keep the
+keyboard, so what you type while a toast is up is dropped instead of landing
+in the message box, and the page gets the keyboard back when the way is clear,
+unless you've gone somewhere else.
+
 The saved address and title are on the tab (`WorkspaceTab.url`, `title`), and
 the list is the `browserAllowedSites` preference.

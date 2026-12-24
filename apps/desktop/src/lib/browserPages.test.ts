@@ -150,6 +150,23 @@ describe("browser pages", () => {
     expect(calls).toEqual(["snapshot", "hide", "show"]);
   });
 
+  it("takes the keyboard only while nothing covers the page", async () => {
+    await open();
+    pages.focusBrowserPage(id);
+    await settled();
+    expect(calls).toEqual(["focus"]);
+    pages.placeBrowserPage(id, COVERED);
+    await settled();
+    calls = [];
+    pages.focusBrowserPage(id);
+    pages.placeBrowserPage(id, SHOWN);
+    await settled();
+    expect(calls).toEqual(["show"]);
+    pages.focusBrowserPage(id);
+    await settled();
+    expect(calls).toEqual(["show", "focus"]);
+  });
+
   it("shows an address as on its way until its page is there", async () => {
     await open();
     pages.goToAddress(id, "http://b/");

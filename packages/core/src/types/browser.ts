@@ -37,6 +37,11 @@ export interface BrowserState {
 
 export type BrowserHistoryAction = "back" | "forward" | "reload" | "stop";
 
+/** `browser://focus`: the page took the keyboard, from a click or the app. */
+export interface BrowserFocus {
+  tabId: string;
+}
+
 /** `browser://shortcut`: an app shortcut pressed while the page had focus. */
 export interface BrowserShortcut {
   tabId: string;
