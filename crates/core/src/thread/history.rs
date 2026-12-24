@@ -37,11 +37,23 @@ pub async fn load_thread_history(
     thread_id: String,
 ) -> Result<Vec<PersistedMessage>, String> {
     let ctx = ctx.clone();
-    blocking(move || Ok(load_and_hydrate(&ctx.state, &thread_id))).await
+    blocking(move || Ok(load_to_show(&ctx.state, &thread_id))).await
+}
+
+/// `thread_id`'s transcript to show. A sub-agent's isn't hydrated: its run
+/// does that itself (`sub_agents::run_sub_agent`) and drops the copy when it
+/// ends, and its open tab reads this again and again meanwhile. A read from
+/// just before the end, hydrated just after, would leave a copy without its
+/// last messages for the next run to go on from.
+fn load_to_show(state: &AppState, thread_id: &str) -> Vec<PersistedMessage> {
+    if db::is_sub_agent(&state.db, thread_id) {
+        return db::load_messages(&state.db, thread_id);
+    }
+    load_and_hydrate(state, thread_id)
 }
 
 /// `thread_id`'s transcript from disk, hydrating its in-memory history on
-/// the way — the body of `load_thread_history`.
+/// the way.
 pub(crate) fn load_and_hydrate(state: &AppState, thread_id: &str) -> Vec<PersistedMessage> {
     let messages = db::load_messages(&state.db, thread_id);
     hydrate_in_memory(state, thread_id, &messages);
@@ -637,6 +649,30 @@ mod tests {
             notice: None,
             turn_report: None,
         }
+    }
+
+    #[test]
+    fn showing_a_sub_agent_leaves_its_history_to_its_runs() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        db::record_sub_agent_started(&state.db, "sub", "owner", "do it", "", None);
+        for id in ["owner", "sub"] {
+            db::save_message(
+                &state.db,
+                id,
+                "/proj",
+                &ChatMessage {
+                    role: "user".into(),
+                    content: "go".into(),
+                    tool_calls: None,
+                    attachments: Vec::new(),
+                },
+            );
+            assert_eq!(load_to_show(state, id).len(), 1, "{id}");
+        }
+        let in_memory = state.thread_messages.lock().unwrap();
+        assert!(in_memory.contains_key("owner"));
+        assert!(!in_memory.contains_key("sub"));
     }
 
     #[test]

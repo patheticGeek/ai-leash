@@ -936,6 +936,83 @@ fn mapped_option(payload: &Value, (index, count): (usize, usize)) -> Option<Stri
 mod tests {
     use super::*;
 
+    /// A backend whose tasks finish at once, with nothing said.
+    struct IdleBackend;
+
+    impl Backend for IdleBackend {
+        fn capabilities(&self) -> crate::backend::Capabilities {
+            unreachable!()
+        }
+        fn native(&self) -> &NativeBackend {
+            unreachable!()
+        }
+        fn send<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: String,
+            _: Vec<crate::attachments::Attachment>,
+        ) -> crate::backend::BoxFuture<'a, Result<(), String>> {
+            unreachable!()
+        }
+        fn continue_turn<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: String,
+        ) -> crate::backend::BoxFuture<'a, Result<(), String>> {
+            unreachable!()
+        }
+        fn run_task<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+            _: &'a Arc<AtomicBool>,
+        ) -> crate::backend::BoxFuture<'a, Result<String, String>> {
+            Box::pin(async { Ok(String::new()) })
+        }
+        fn deliver_background_result<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: BackgroundResult,
+        ) -> crate::backend::BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+    }
+
+    #[test]
+    fn a_follow_up_is_sent_to_the_sub_agents_open_transcript() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        db::record_sub_agent_started(&state.db, "sub", "owner", "do it", "", None);
+        state.sub_agent_backends.lock().unwrap().insert(
+            "sub".into(),
+            SubAgentRuntime {
+                backend: Arc::new(IdleBackend),
+                parent: Arc::new(IdleBackend),
+            },
+        );
+        let args = json!({ "sub_agent": "sub", "message": " And the tests? " });
+        let sent = |events: Vec<(String, Value)>| {
+            events
+                .into_iter()
+                .filter(|(name, _)| name == "thread://sub/user_message")
+                .map(|(_, payload)| payload)
+                .collect::<Vec<_>>()
+        };
+
+        // Still running, it takes no message, so none shows.
+        assert!(message_sub_agent(&t.ctx, "owner", &args).is_err());
+        assert!(sent(t.events.take()).is_empty());
+
+        db::record_sub_agent_finished(&state.db, "sub", "done");
+        message_sub_agent(&t.ctx, "owner", &args).unwrap();
+        assert_eq!(sent(t.events.take()), [json!("And the tests?")]);
+    }
+
     #[test]
     fn accepts_supported_effort_levels() {
         for effort in ["low", "medium", "high"] {

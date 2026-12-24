@@ -1,13 +1,9 @@
-import {
-  messagesToEntries,
-  reconcileWithPersisted,
-} from "@ai-leash/core/transcript";
 import { SubAgentPanel, useTurnDurations } from "@ai-leash/ui/thread";
 import { useEffect, useState } from "react";
 import { useSubAgent } from "../../data/subAgents";
-import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 import ThreadTranscript from "./containers/ThreadTranscript";
+import { syncSubAgentTranscript } from "./subAgentTranscript";
 
 // A sub-agent's own transcript: the very `ThreadTranscript` a top-level
 // thread's `ThreadView` renders, with the same props and density, so
@@ -24,54 +20,27 @@ export default function SubAgentThreadTab({
   subThreadId: string;
 }) {
   const entries = useAppStore((s) => s.subAgentThreads[subThreadId]) ?? [];
-  const setSubAgentEntries = useAppStore((s) => s.setSubAgentEntries);
   // By its own id: it may be a side thread's, not the open thread's.
   const task = useSubAgent(subThreadId, true);
 
-  // The persisted transcript is the source of truth for what a sub-agent was
-  // asked to do (its opening user message is written by the backend before
-  // it runs, and never streamed as an event), so always reconcile with it on
-  // mount rather than only when nothing else has populated the store yet —
-  // a live thread built purely from stream events would otherwise lack it,
-  // and a tab reopened after an app restart has nothing else to show at all.
-  // Also re-run whenever its status changes: a sub-agent that fails or
-  // finishes without a reply gets its outcome written as a final message
-  // (`thread::run_sub_agent`/`acp::run_sub_agent_acp`) that's persisted but
-  // never streamed, so an already-open tab would otherwise never show it.
-  // `status` comes from the lifecycle-driven `useSubAgent` query, so the
-  // transition can't be missed the way a per-sub-agent stream event can.
+  // The saved transcript is the source of truth for what a sub-agent was
+  // asked to do and how it ended: neither its first message nor the final one
+  // written for a run that failed or gave no reply is sent as an event. So
+  // it's read on mount and whenever the status changes (which comes from the
+  // lifecycle-driven `useSubAgent` query, so a change can't be missed), and
+  // over and over while it runs with nothing following its events.
   const status = task?.status;
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is trigger-only — bumping it re-runs the load for the transcript's Try again
   useEffect(() => {
-    let cancelled = false;
     setLoadError(null);
-    api
-      .loadThreadHistory(subThreadId)
-      .then((messages) => {
-        if (cancelled) return;
-        const persisted = messagesToEntries(messages);
-        // Once it's finished, disk has the whole transcript (including that
-        // final message), so it replaces the live copy outright; while it's
-        // still running, live events are ahead of disk and win.
-        setSubAgentEntries(subThreadId, (prev) =>
-          status === "done" || status === "error"
-            ? persisted
-            : reconcileWithPersisted(prev, persisted),
-        );
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setLoadError(String(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [subThreadId, setSubAgentEntries, status, attempt]);
+    return syncSubAgentTranscript(subThreadId, status, (error) => {
+      setLoadError(error);
+      setLoaded(true);
+    });
+  }, [subThreadId, status, attempt]);
 
   const running = status === "running";
   // "Worked for" times the way `ThreadView` keeps them: from disk for

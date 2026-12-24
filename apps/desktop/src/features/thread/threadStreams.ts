@@ -109,6 +109,15 @@ interface ThreadStream {
 }
 
 const streams = new Map<string, ThreadStream>();
+// The sub-agents whose events a stream is following into the store.
+const followedSubAgents = new Set<string>();
+
+/** Whether `subThreadId`'s events reach the store: only while the stream of
+ * the thread that started it, open at the time, still is. */
+export function isSubAgentFollowed(subThreadId: string): boolean {
+  return followedSubAgents.has(subThreadId);
+}
+
 setLiveStreamCheck((id) => streams.has(id));
 // Per id rather than per stream, so a subscriber outlives a stream being
 // dropped and made again.
@@ -316,6 +325,7 @@ function startStream(stream: ThreadStream) {
   const id = stream.id;
   let stopped = false;
   const unlistens: Promise<() => void>[] = [];
+  const followed: string[] = [];
   const set = (changes: Partial<ThreadStreamState>) => {
     if (!stopped) patch(stream, changes);
   };
@@ -327,6 +337,7 @@ function startStream(stream: ThreadStream) {
     stopped = true;
     stream.loadAttempt++;
     for (const u of unlistens) u.then((f) => f());
+    for (const subThreadId of followed) followedSubAgents.delete(subThreadId);
   };
 
   if (!stream.newThread) {
@@ -439,6 +450,8 @@ function startStream(stream: ThreadStream) {
     const promptEntry = subAgentPromptEntry(p, Date.now());
     update((prev) => addSubAgentThread(prev, p, [promptEntry]));
     setSubAgentEntries(subThreadId, () => [promptEntry]);
+    followed.push(subThreadId);
+    followedSubAgents.add(subThreadId);
     // Its status (running → done/error) isn't tracked here: the Sub-agents
     // list is a query (`useSubAgents`) refreshed by the global
     // `sub_agent://lifecycle` event, which can't be missed the way a

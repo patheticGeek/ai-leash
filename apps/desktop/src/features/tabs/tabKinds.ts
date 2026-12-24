@@ -143,7 +143,8 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
         : null,
     mountMode: "keep-mounted-per-tab",
     // Its thread is the store's (`subAgentThreads`), fed by its parent's
-    // stream, so it needs no keeper of its own.
+    // stream (or from disk, once that has closed), so it needs no keeper of
+    // its own.
     pauseWhenHidden: true,
     openableFromPicker: false,
     icon: Bot,

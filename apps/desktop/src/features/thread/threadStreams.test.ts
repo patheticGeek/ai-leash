@@ -43,6 +43,7 @@ vi.stubGlobal("requestAnimationFrame", () => 0);
 vi.stubGlobal("cancelAnimationFrame", () => {});
 
 const {
+  isSubAgentFollowed,
   threadStreamState,
   peekThreadStream,
   retainThreadStream,
@@ -99,6 +100,35 @@ describe("threadStreams", () => {
     expect(threadStreamState("c").historyLoaded).toBe(true);
     expect(loadThreadHistory).not.toHaveBeenCalled();
     release();
+    await tick();
+  });
+});
+
+describe("a sub-agent", () => {
+  it("is followed from its start until its thread's stream closes", async () => {
+    const start = () =>
+      emit("thread://o/sub_agent_start", {
+        callId: "1",
+        subThreadId: "sub",
+        description: "Look",
+        prompt: "Look around",
+        model: "m",
+        effort: null,
+      });
+    expect(isSubAgentFollowed("sub")).toBe(false);
+    const release = retainThreadStream("o", { start: true });
+    await whenThreadStreamListening("o");
+    start();
+    expect(isSubAgentFollowed("sub")).toBe(true);
+    expect(handlers.get("thread://sub/user_message")?.size).toBe(1);
+    release();
+    await tick();
+    expect(isSubAgentFollowed("sub")).toBe(false);
+    // Opened again, its thread hears nothing more of it.
+    const again = retainThreadStream("o", { start: true });
+    await whenThreadStreamListening("o");
+    expect(isSubAgentFollowed("sub")).toBe(false);
+    again();
     await tick();
   });
 });
