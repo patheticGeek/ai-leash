@@ -70,6 +70,22 @@ If they're too far apart to work together, the phone says **Update AI Leash on
 your phone** or **on your computer**, and stops trying to connect. Once you've
 updated, open the app: it tries again by itself.
 
+## Encryption
+
+Once a computer has let the phone in, the phone knows it by its certificate, and
+the connection is encrypted. If something else answers at its address, the phone
+says **This isn't the … your phone knows**, sends it nothing and stops trying.
+That's also what you see after AI Leash was set up anew on the computer. Then
+remove the computer in the phone's settings and add it again.
+
+The first time, the phone can't tell your computer from another device that
+pretends to be it. So add a computer on a network you trust, or over
+Tailscale.
+
+It takes a recent AI Leash on both sides. If either is older, they connect as they
+used to: unencrypted, unless Tailscale does it. Once both are updated, the phone
+switches over by itself, without asking on the computer, and never goes back.
+
 ## Several computers
 
 The phone stays connected to every computer you add, and shows the threads of
@@ -87,8 +103,8 @@ the phone in its **Settings > Connectivity**.
 
 ## What it does
 
-- **Connects to your computers** over the same network or Tailscale. Nothing
-  goes through a server of ours. When the connection drops, it reconnects by
+- **Connects to your computers** over the same network or Tailscale,
+  [encrypted](#encryption). Nothing goes through a server of ours. When the connection drops, it reconnects by
   itself: after a few seconds, then waiting twice as long each time, up to an
   hour. Opening the app or joining a network makes it try at once.
 - **Lists your threads** as the computer's nav panel does (see
@@ -203,6 +219,26 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 | both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
 
+**Encryption.** The WebSocket is `wss://`, with a certificate the computer made
+itself. Its SHA-256 is all the phone looks at (`CertificatePin.kt`), and keeps from
+the first `welcome` over it (`Computer.certificate`):
+
+| The phone | It connects |
+|---|---|
+| knows the computer's certificate | encrypted, to that certificate only |
+| doesn't, as for a new computer or one paired before there was encryption | encrypted, to any certificate, which it then keeps |
+| doesn't, and the computer hangs up on that | unencrypted: its app is too old |
+
+The computer's answer to an unencrypted WebSocket has the header `X-AI-Leash-TLS`
+when it can encrypt. The phone hangs up on seeing it, before it says its token:
+something kept the encrypted connection from working. It tries again later as
+usual.
+
+A phone paired before there was encryption has said its id and its token for
+anyone on the network to read. So the first time it comes encrypted, it goes by a
+new id (`DeviceId.kt` makes it from the certificate) and gets a new token, and
+the old ones stop working.
+
 **With a computer off**, the phone waits with no connection open and nothing
 kept awake. `Backoff.kt` has the times (4 seconds, doubling up to an hour, each up to
 20% shorter), and `RetryClock.kt` an inexact alarm for the next try, which also comes
@@ -257,8 +293,6 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **Encryption on a plain local network.** Tailscale encrypts; Wi-Fi traffic
-  between two devices may not be, and the messages carry commands and the
-  token. A self-signed certificate that the phone remembers from when it was
-  allowed would do. Until then the app allows unencrypted connections.
+- **Refusing unencrypted connections**, on both sides, once no supported version
+  needs them.
 - **Reading a thread** on the phone (`subscribe_thread`).

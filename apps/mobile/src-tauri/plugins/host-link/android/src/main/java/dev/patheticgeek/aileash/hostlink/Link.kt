@@ -44,6 +44,9 @@ internal class Link(private val app: Context, var computer: Computer) {
    */
   private var isPairing = false
 
+  /** What this attempt's computer showed: pinned once it says welcome. */
+  private var certificate: String? = null
+
   var phase = Phase.OFF
     private set
   private var detail: String? = null
@@ -130,7 +133,10 @@ internal class Link(private val app: Context, var computer: Computer) {
     awake.acquire(Backoff.CONNECT_TIMEOUT_MS)
     setPhase(Phase.CONNECTING)
     val listener = object : Transport.Listener {
-      override fun onOpen(hostId: String?) = onMain { transport?.send(hello(hostId).toString()) }
+      override fun onOpen(hostId: String?, certificate: String?) = onMain {
+        this@Link.certificate = certificate
+        transport?.send(hello(hostId).toString())
+      }
 
       override fun onMessage(text: String) = onMain {
         Awake.hold(app, MESSAGE_AWAKE_MS)
@@ -139,6 +145,10 @@ internal class Link(private val app: Context, var computer: Computer) {
         } catch (e: JSONException) {
           Log.w(TAG, "Not a message this app reads", e)
         }
+      }
+
+      override fun onWrongCertificate() = onMain {
+        refuse(app.getString(R.string.hostlink_wrong_certificate, hostName))
       }
 
       override fun onClosed(reason: String) = onMain {
@@ -153,7 +163,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     transport = if (computer.isDemo) {
       DemoTransport(app, main, listener)
     } else {
-      SocketTransport("ws://${computer.address}/remote", listener)
+      SocketTransport(computer.address, computer.certificate, listener)
     }
   }
 
@@ -161,6 +171,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     attempt++
     transport?.close()
     transport = null
+    certificate = null
     awake.release()
   }
 
@@ -179,7 +190,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   private fun hello(hostId: String?) = Protocol.hello(
-    DeviceId.of(Links.store.deviceSecret, hostId),
+    DeviceId.of(Links.store.deviceSecret, hostId, certificate),
     Build.MODEL,
     app.packageManager.getPackageInfo(app.packageName, 0).versionName,
     computer.token,
@@ -229,6 +240,7 @@ internal class Link(private val app: Context, var computer: Computer) {
         computer = computer.copy(
           name = host.getString("name"),
           hostId = host.optText("id") ?: computer.hostId,
+          certificate = certificate ?: computer.certificate,
           token = message.optText("token") ?: computer.token,
         )
         Links.keep(this)

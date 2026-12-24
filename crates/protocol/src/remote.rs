@@ -110,6 +110,11 @@ impl Agreed {
 /// phone's `Transport.kt`.
 pub const HOST_ID_HEADER: &str = "x-ai-leash-id";
 
+/// Of the same answer, on an unencrypted connection: this computer can be
+/// reached encrypted at this very address. A phone that knows of that hangs up
+/// before its `hello`, which has its token. `TLS_HEADER` in `Transport.kt`.
+pub const TLS_HEADER: &str = "x-ai-leash-tls";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadState {

@@ -28,6 +28,7 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Backoff, RetryClock   how long until the next try, and what calls it
   Transport, DemoTransport   a WebSocket, or the script in
                     assets/demo-host.json
+  CertificatePin    which computer the WebSocket may be to
   Discovery         the computers on the network, for the Connect screen
   Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
   Screens           what the activities tell the plugin: which computer they

@@ -6,6 +6,7 @@
 //! - `hub`: what the phones are told, and the only hook into the rest of the
 //!   app.
 //! - `server`: the WebSocket.
+//! - `tls`: the certificate it's encrypted with.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -19,6 +20,7 @@ mod end_to_end;
 mod hub;
 mod pairing;
 mod server;
+mod tls;
 
 pub use hub::{on_project_opened, on_turn_finished, set_nav_projects, NavProject, PhoneSink};
 
@@ -251,6 +253,7 @@ fn apply(ctx: &AppContext) {
 /// The server, with what's wrong if it's up but can't be found.
 fn start(ctx: &AppContext, port: Option<u16>) -> io::Result<(Running, Option<String>)> {
     let state = &ctx.state;
+    let tls = tls::acceptor(&ctx.paths.versioned_file("remote-certificate", "pem"))?;
     let listener = bind(port)?;
     // tokio takes only a non-blocking one.
     listener.set_nonblocking(true)?;
@@ -268,7 +271,7 @@ fn start(ctx: &AppContext, port: Option<u16>) -> io::Result<(Running, Option<Str
     let (announcement, error) = announce(state, port);
     let running = Running {
         port,
-        task: ctx.spawn(server::run(ctx.clone(), listener)),
+        task: ctx.spawn(server::run(ctx.clone(), listener, tls)),
         announcement,
     };
     Ok((running, error))
