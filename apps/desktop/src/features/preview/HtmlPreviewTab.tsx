@@ -7,8 +7,12 @@ import { useSaveHtml } from "./useHtmlPreviewActions";
 type Loaded = { html: string; error?: undefined } | { error: string };
 
 // Reads a file preview's `.html` from its thread's checkout. `null` while
-// loading.
-function useFileHtml(path: string | undefined, threadId: string | null) {
+// loading. A new `reloads` reads it again.
+function useFileHtml(
+  path: string | undefined,
+  threadId: string | null,
+  reloads: number,
+) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const load = useCallback(() => {
     if (!path) return;
@@ -18,7 +22,8 @@ function useFileHtml(path: string | undefined, threadId: string | null) {
       .then((html) => setLoaded({ html }))
       .catch((e) => setLoaded({ error: String(e) }));
   }, [path, threadId]);
-  useEffect(load, [load]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloads` re-runs it when the tab is opened again
+  useEffect(load, [load, reloads]);
   return { loaded, reload: load };
 }
 
@@ -30,6 +35,7 @@ export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
   const { loaded, reload } = useFileHtml(
     isFile ? tab.path : undefined,
     tab.threadId ?? null,
+    tab.reloads ?? 0,
   );
   const saveHtml = useSaveHtml();
   return (

@@ -16,6 +16,8 @@ describe("openAgentFile", () => {
   beforeEach(() => {
     useAppStore.setState({
       activeThreadId: "on-screen",
+      panelTabs: [],
+      activePanelTabId: null,
       panelStateByThread: {},
       threadTabsByThread: {},
       fileViewModes: {},
@@ -51,6 +53,43 @@ describe("openAgentFile", () => {
     const s = useAppStore.getState();
     expect(s.panelStateByThread.other.panelTabs).toHaveLength(1);
     expect(s.fileViewModes[PATH]).toBe("source");
+  });
+
+  it("opens an HTML file as its preview, in the side panel", () => {
+    const html = "/proj/mock.html";
+    const { openAgentFile } = useAppStore.getState();
+    openAgentFile("other", html);
+    expect(useAppStore.getState().panelStateByThread.other).toEqual({
+      panelTabs: [
+        {
+          id: `preview:file:${html}`,
+          kind: "preview",
+          path: html,
+          threadId: "other",
+          label: "mock.html",
+        },
+      ],
+      activePanelTabId: `preview:file:${html}`,
+    });
+
+    openAgentFile("on-screen", html);
+    let s = useAppStore.getState();
+    expect(s.panelTabs.map((t) => t.kind)).toEqual(["preview"]);
+    expect(s.activePanelTabId).toBe(`preview:file:${html}`);
+    expect(s.panelTabs[0].reloads).toBeUndefined();
+
+    // Opened again: the same tab, reading the file afresh.
+    openAgentFile("on-screen", html);
+    s = useAppStore.getState();
+    expect(s.panelTabs).toHaveLength(1);
+    expect(s.panelTabs[0].reloads).toBe(1);
+  });
+
+  it("opens an HTML file's source for a line", () => {
+    useAppStore.getState().openAgentFile("other", "/proj/mock.html", 3);
+    expect(
+      useAppStore.getState().panelStateByThread.other.panelTabs[0].kind,
+    ).toBe("file");
   });
 
   it("activates the file where it already is, in the centre", () => {

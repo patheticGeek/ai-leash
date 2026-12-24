@@ -1,5 +1,6 @@
 //! `open_file`: the agent shows the user a file in the thread's side panel
-//! (the file viewer tab; Markdown opens in its rendered Preview) — e.g. a
+//! (the file viewer tab; Markdown opens in its rendered Preview, HTML in the
+//! live preview tab) — e.g. a
 //! spec it just wrote, for the user to review right there. Offered to the
 //! native agent and, relayed over the MCP bridge, to ACP agents; either way
 //! the path is confined to the thread's own checkout.
@@ -75,7 +76,9 @@ pub(super) fn open_file(
     let shown = path
         .strip_prefix(root.canonicalize().unwrap_or_default())
         .unwrap_or(&path);
-    let rendered = if is_markdown(&path) {
+    let rendered = if line.is_none() && is_html(&path) {
+        " (as a live preview)"
+    } else if is_markdown(&path) {
         " (as a rendered preview)"
     } else if is_media(&path) {
         " (in its viewer)"
@@ -95,6 +98,12 @@ fn is_media(path: &Path) -> bool {
         .is_some_and(|e| commands::VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str()))
 }
 
+fn is_html(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
+}
+
 fn is_markdown(path: &Path) -> bool {
     matches!(
         path.extension()
@@ -109,12 +118,12 @@ fn is_markdown(path: &Path) -> bool {
 pub(crate) fn open_file_def() -> Value {
     json!({
         "name": "open_file",
-        "description": "Open a file for the user in the file viewer of this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
+        "description": "Open a file for the user in this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; HTML files (.html, .htm) open running, in the sandboxed preview tab (inline CSS and JavaScript only, no network), so use it to show a prototype or mockup you wrote; call it again after editing one to refresh it; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
         "parameters": {
             "type": "object",
             "properties": {
                 "path": { "type": "string", "description": "Path relative to the project root (or absolute, inside it)" },
-                "line": { "type": "integer", "description": "Optional 1-based line to scroll to and select; opens the source rather than the Markdown preview" }
+                "line": { "type": "integer", "description": "Optional 1-based line to scroll to and select; opens the source rather than the Markdown or HTML preview" }
             },
             "required": ["path"]
         }
@@ -143,6 +152,14 @@ mod tests {
         let (_, line) = resolve(&root, &json!({ "path": "docs/spec.md", "line": 0 })).unwrap();
         assert_eq!(line, None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn knows_html_files() {
+        assert!(is_html(Path::new("/p/mock.html")));
+        assert!(is_html(Path::new("/p/OLD.HTM")));
+        assert!(!is_html(Path::new("/p/spec.md")));
+        assert!(!is_html(Path::new("/p/html")));
     }
 
     #[test]

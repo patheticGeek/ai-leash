@@ -162,6 +162,9 @@ export interface FileEditorFrameProps {
   preview: "markdown" | "svg" | null;
   mode: FileViewMode;
   onModeChange: (mode: FileViewMode) => void;
+  // Opens the saved file's preview in a tab of its own (an HTML file), from a
+  // Preview button in the corner. Omitted for a file without one.
+  onOpenPreview?: () => void;
   // The folder a Markdown preview's relative links resolve against.
   linkBase: string;
   // Moved to the trash with unsaved edits.
@@ -177,13 +180,15 @@ export interface FileEditorFrameProps {
 }
 
 // A text file's tab, around the app's code editor: Markdown gets a rendered
-// Preview beside its Source, and an SVG an image Preview.
+// Preview beside its Source, an SVG an image Preview, and an HTML file a
+// button that opens its preview tab.
 export function FileEditorFrame({
   name,
   content,
   preview,
   mode,
   onModeChange,
+  onOpenPreview,
   linkBase,
   isDeleted,
   onSave,
@@ -236,6 +241,18 @@ export function FileEditorFrame({
           <LinkBaseContext.Provider value={linkBase}>
             <Markdown content={content} isDocument />
           </LinkBaseContext.Provider>
+        </VStack>
+      )}
+      {onOpenPreview && (
+        <VStack xstyle={styles.corner}>
+          <Button
+            label="Preview"
+            tooltip="Preview the saved file"
+            variant="ghost"
+            size="sm"
+            icon={<Icon icon={Eye} size="sm" />}
+            onClick={onOpenPreview}
+          />
         </VStack>
       )}
       {preview !== null && (

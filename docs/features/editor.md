@@ -199,6 +199,15 @@ The agent can open a file here for you, too, typically a spec or plan it
 has just written for you to review; Markdown lands in Preview. See [Show you
 a file](./tools.md#show-you-a-file).
 
+## Preview HTML
+
+An `.html` or `.htm` file opens as its source, with a **Preview** button in the
+tab's top-right corner. It opens the file in a preview tab in the centre, so
+the two can sit side by side. The preview shows the saved file: save, then
+press **Preview** again (or the preview's **Reload**) to see your edits. It
+runs in the same sandbox as any other [HTML
+preview](./threads.md#html-previews), with no network.
+
 ## Save your changes
 
 Edits are held in the open file until you save them. Use **Ctrl+S** on

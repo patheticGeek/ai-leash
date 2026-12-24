@@ -2578,8 +2578,10 @@ for one complete, self-contained document in a fenced block tagged `html`.
 - **Open, Save, Copy.** **Open in a tab** shows it full-size in a centre tab
   of its own; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
-- **Files.** A tool call that wrote (or read) an `.html` / `.htm` file has a
-  **Preview** button on its row, which opens that file from the
+- **Files.** The agent can open an `.html` / `.htm` file it wrote in a preview
+  tab in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
+  call that wrote (or read) one has a **Preview** button on its row, as does
+  [the file's own tab](./editor.md#preview-html), which opens that file from the
   thread's checkout in a preview tab, with **Reload** to pick up later
   edits. Only the file itself is loaded — relative links to its CSS, scripts
   or images aren't, so a previewed file should inline them too.

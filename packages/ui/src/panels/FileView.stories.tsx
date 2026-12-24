@@ -76,6 +76,45 @@ export const Deleted: Story = {
   },
 };
 
+function HtmlDemo() {
+  const [last, setLast] = useState("none");
+  const editorRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  return (
+    <VStack gap={2}>
+      <VStack xstyle={styles.panel}>
+        <FileEditorFrame
+          name="index.html"
+          content="<h1>Hi</h1>"
+          preview={null}
+          mode="source"
+          onModeChange={() => {}}
+          onOpenPreview={() => setLast("previewed")}
+          linkBase="/r"
+          isDeleted={false}
+          onSave={() => setLast("saved")}
+          editorRef={editorRef}
+          previewRef={previewRef}
+        >
+          <Text type="code">{"<h1>Hi</h1>"}</Text>
+        </FileEditorFrame>
+      </VStack>
+      <Text type="supporting">Last: {last}</Text>
+    </VStack>
+  );
+}
+
+// An HTML file's Preview button opens its preview tab.
+export const Html: Story = {
+  render: () => <HtmlDemo />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Preview" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Last: previewed")).toBeInTheDocument();
+  },
+};
+
 function MediaDemo({ kind }: { kind: "error" | "binary" }) {
   const [last, setLast] = useState("none");
   const open = () => setLast("opened outside");
