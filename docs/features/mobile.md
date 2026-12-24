@@ -4,15 +4,18 @@ An Android app that tells you when an agent needs you and lets you answer from
 the phone. It's a remote for the AI Leash on your computer, or on several:
 agents, projects and history stay there.
 
-**It's an early build.** To install it, download the `.apk` from the latest
-`android-v…` release on the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
-with the phone and open it. Android asks once to allow installing apps from
+**It's an early build.** To install it, open the
+[download page](https://ai-leash.pgd.sh/download) with the phone, download the
+`.apk` and open it. Android asks once to allow installing apps from
 your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 or
 later.
 
-It doesn't look for updates itself: **Releases** at the end of its settings
-opens the same page. A newer version installs over the old one and keeps your
+At the end of its settings, **Download latest** downloads the newest version's
+`.apk` in your browser, or opens the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
+if it can't tell which that is. **Update available** beside the version says when
+there's a newer one. The app asks GitHub only when you open the settings, never
+in the background. A newer version installs over the old one and keeps your
 computers.
 
 ## Connecting

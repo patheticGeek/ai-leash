@@ -11,7 +11,8 @@ context. Paths here are relative to `apps/mobile/`.
 
 ```
 src/              containers only, no markup (Biome, as in apps/desktop):
-                  App (which screen), useScreen (history, for Android's back)
+                  App (which screen), useScreen (history, for Android's back),
+                  useLatestApp (the newest release, for About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests)
 src-tauri/src/    a window per Android activity; nothing else

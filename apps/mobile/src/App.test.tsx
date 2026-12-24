@@ -421,3 +421,68 @@ it("goes through every computer's prompts, the current one's first", async () =>
   );
   expect(closeTakeover).toHaveBeenCalled();
 });
+
+const RELEASES_PAGE =
+  "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true";
+
+// The settings as they open, with GitHub's answer; returns what's opened.
+async function openSettings(answer: () => Promise<Response>) {
+  vi.stubGlobal("fetch", vi.fn(answer));
+  const openExternal = vi.fn();
+  await act(async () => {
+    window.location.hash = "settings";
+    root.render(
+      <UiRoot host={createStaticUiHost({ openExternal })}>
+        <App link={link} role="main" version="0.2.2" />
+      </UiRoot>,
+    );
+  });
+  await wait(0);
+  return openExternal;
+}
+
+const release = (tag_name: string, file: string) => ({
+  tag_name,
+  draft: false,
+  prerelease: false,
+  published_at: "2026-12-24T00:50:24Z",
+  assets: [{ name: file, browser_download_url: `https://example.com/${file}` }],
+});
+
+it("says when a newer version is out, and downloads it", async () => {
+  const opened = await openSettings(async () =>
+    Response.json([
+      release("desktop-v0.2.2001", "app.deb"),
+      release("android-v0.2.5", "app.apk"),
+      release("android-v0.2.2", "old.apk"),
+    ]),
+  );
+  expect(text()).toContain("0.2.2 · Update available: 0.2.5");
+  await press("Download latest");
+  expect(opened).toHaveBeenCalledWith("https://example.com/app.apk");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("has no update when it's the newest", async () => {
+  await openSettings(async () =>
+    Response.json([release("android-v0.2.2", "app.apk")]),
+  );
+  expect(text()).toContain("0.2.2");
+  expect(text()).not.toContain("Update available");
+});
+
+it("opens the releases page when GitHub doesn't answer", async () => {
+  let opened = await openSettings(
+    async () => new Response("", { status: 403 }),
+  );
+  expect(text()).not.toContain("Update available");
+  await press("Download latest");
+  await wait(0);
+  expect(opened).toHaveBeenCalledWith(RELEASES_PAGE);
+
+  await act(async () => root.render(null));
+  opened = await openSettings(() => Promise.reject(new Error("offline")));
+  await press("Download latest");
+  await wait(0);
+  expect(opened).toHaveBeenCalledWith(RELEASES_PAGE);
+});
