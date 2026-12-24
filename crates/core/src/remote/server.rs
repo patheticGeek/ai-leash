@@ -334,13 +334,19 @@ fn note_unknown(text: &str) {
 
 async fn send_snapshot(ctx: &AppContext, socket: &mut Socket, agreed: &Agreed) -> Result<(), ()> {
     let state = ctx.state.clone();
-    let snapshot = blocking(move || Ok(state.remote.hub.snapshot(&state)))
-        .await
-        .map_err(drop)?;
-    match snapshot.limited_to(agreed) {
-        Some(snapshot) => send(socket, &snapshot).await,
-        None => Ok(()),
+    let (snapshot, theme) = blocking(move || {
+        let hub = &state.remote.hub;
+        Ok((hub.snapshot(&state), hub.character_theme(&state)))
+    })
+    .await
+    .map_err(drop)?;
+    // The theme after the threads: the list is what the phone waits for.
+    for message in [snapshot, theme] {
+        if let Some(message) = message.limited_to(agreed) {
+            send(socket, &message).await?;
+        }
     }
+    Ok(())
 }
 
 async fn refuse(socket: &mut Socket, refusal: Refusal) {

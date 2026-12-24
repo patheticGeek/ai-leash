@@ -6,7 +6,8 @@
     "features": [
       "projects",
       "thread_counts",
-      "send_to_phones"
+      "send_to_phones",
+      "character_theme"
     ],
     "device": {
       "id": "d1",

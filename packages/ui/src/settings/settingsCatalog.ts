@@ -13,10 +13,13 @@ import {
   CircleAlert,
   CircleCheck,
   Code,
+  ExternalLink,
   EyeOff,
   Fingerprint,
   FolderTree,
   Gauge,
+  Heart,
+  Image as ImageIcon,
   Info,
   Keyboard,
   Laptop,
@@ -42,6 +45,7 @@ export type PanelId =
   | "thread"
   | "usage"
   | "fonts"
+  | "character"
   | "editor"
   | "files"
   | "terminal"
@@ -92,6 +96,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Fonts",
         icon: Type,
         description: "Families and sizes for interface and code text.",
+      },
+      {
+        id: "character",
+        label: "Sanrio",
+        icon: Heart,
+        description: "A Sanrio character's colours, wording and artwork.",
       },
       {
         id: "editor",
@@ -330,6 +340,31 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: Code,
     row: "Code text",
     keywords: "monospace text size typeface terminal",
+  },
+  {
+    title: "Character theme",
+    description: "A Sanrio character's colours and wording",
+    panel: "character",
+    icon: Heart,
+    row: "Who are you today?",
+    keywords:
+      "sanrio hello kitty my melody kuromi cinnamoroll pompompurin pochacco keroppi colour color light",
+  },
+  {
+    title: "Character image",
+    description: "Your own image for the nav panel and new threads",
+    panel: "character",
+    icon: ImageIcon,
+    row: "Your image",
+    keywords: "sanrio artwork picture wallpaper upload",
+  },
+  {
+    title: "Find character artwork",
+    description: "Sanrio's character wallpapers",
+    panel: "character",
+    icon: ExternalLink,
+    row: "Find artwork",
+    keywords: "sanrio wallpapers download",
   },
   {
     title: "Editor command",

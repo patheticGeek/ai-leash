@@ -42,8 +42,9 @@ use super::extension;
 use super::mapping::same_shape;
 use super::permissions::bridge_acp_permission_v2;
 use super::process::{
-    apply_configs, begin_turn, cache_acp_config, end_turn, mcp_servers_debug, open_background_turn,
-    prompt_blocks, publish_ready, retry_as_v1, set_prompt_cancel, AcpCommand, Commands, Connection,
+    apply_configs, begin_turn, cache_acp_config, end_turn, join_prompt_context, mcp_servers_debug,
+    open_background_turn, prompt_blocks, publish_ready, retry_as_v1, selected_character,
+    set_prompt_cancel, AcpCommand, CharacterPromptContext, Commands, Connection,
     FirstPromptContext, TurnEnd,
 };
 use crate::app_context::AppContext;
@@ -371,6 +372,8 @@ pub(super) async fn drive(
             // that reads our `systemPromptIncludes`, the AGENTS.md files)
             // goes in at setup, on every `session/new` and `session/resume`,
             // instead of riding along with the first prompt.
+            // The theme selected at setup; later changes go with a prompt.
+            let setup_character = selected_character(&ctx);
             let system_prompt = session_caps.system_prompt.is_some().then(|| {
                 let with_instructions = extension::reads_setup_field(
                     init.capabilities.meta.as_ref(),
@@ -381,6 +384,7 @@ pub(super) async fn drive(
                         &ctx.paths,
                         &cwd,
                         &thread,
+                        setup_character,
                         with_instructions,
                     ),
                     with_instructions,
@@ -669,10 +673,16 @@ pub(super) async fn drive(
                     }
                 });
             }
-            let mut first_prompt_context = if system_prompt.is_some() {
-                FirstPromptContext::none()
+            let (mut first_prompt_context, mut character_context) = if system_prompt.is_some() {
+                (
+                    FirstPromptContext::none(),
+                    CharacterPromptContext::already_sent(setup_character),
+                )
             } else {
-                FirstPromptContext::new(&thread)
+                (
+                    FirstPromptContext::new(&thread),
+                    CharacterPromptContext::new(),
+                )
             };
 
             loop {
@@ -742,7 +752,10 @@ pub(super) async fn drive(
                         } else {
                             text
                         };
-                        let context = first_prompt_context.take();
+                        let context = join_prompt_context(
+                            first_prompt_context.take(),
+                            character_context.take(selected_character(&ctx)),
+                        );
                         emit_acp_debug(
                             &ctx,
                             &thread_id,

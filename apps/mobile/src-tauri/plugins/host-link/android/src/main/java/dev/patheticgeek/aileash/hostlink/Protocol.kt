@@ -14,7 +14,8 @@ internal object Protocol {
   private const val OLDEST = 1
 
   /** The optional parts it can use: a computer sends no others. */
-  private val FEATURES = listOf("projects", "thread_counts", "send_to_phones")
+  private val FEATURES =
+    listOf("projects", "thread_counts", "send_to_phones", "character_theme")
 
   /** Whose app has to be updated before the two can talk. */
   enum class Outdated(val id: String, val text: Int) {

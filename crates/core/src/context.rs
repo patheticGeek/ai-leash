@@ -370,11 +370,13 @@ pub fn build_system_prompt(
     root: &Path,
     touched_dirs: &[PathBuf],
     thread: &ThreadContext,
+    character: Option<crate::character::Character>,
 ) -> Option<String> {
     // First, so the user's own AGENTS.md/memory read as additions to (and
     // can override) these built-in defaults rather than the other way round.
     // Rebuilt every turn, so its "This thread" section survives compaction.
     let mut sections = vec![guidance::guidance(thread)];
+    sections.extend(character.map(|c| c.guidance()));
 
     if let Some(global_agents) = global_agents_md(paths) {
         sections.push(format!(
@@ -418,9 +420,11 @@ pub fn acp_system_prompt(
     paths: &AppPaths,
     root: &Path,
     thread: &ThreadContext,
+    character: Option<crate::character::Character>,
     with_instructions: bool,
 ) -> String {
     let mut sections = vec![guidance::guidance(thread)];
+    sections.extend(character.map(|c| c.guidance()));
     if with_instructions {
         if let Some(global_agents) = global_agents_md(paths) {
             sections.push(format!(
@@ -439,6 +443,30 @@ pub fn acp_system_prompt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn character_guidance_is_only_added_when_selected() {
+        let chat = crate::thread_context::ThreadContext {
+            kind: crate::thread_context::ThreadKind::Plain,
+            backend: crate::thread_context::BackendKind::Native,
+            project_name: "test".into(),
+            project_root: ".".into(),
+            in_worktree: false,
+        };
+        let paths = AppPaths::at(&temp_dir());
+        let default = build_system_prompt(&paths, Path::new("."), &[], &chat, None).unwrap();
+        let themed = build_system_prompt(
+            &paths,
+            Path::new("."),
+            &[],
+            &chat,
+            Some(crate::character::Character::Keroppi),
+        )
+        .unwrap();
+        assert!(!default.contains("# Character theme"));
+        assert!(themed.contains("AI Leash is themed as Keroppi"));
+        assert!(themed.contains(&guidance::guidance(&chat)));
+    }
 
     fn action(name: &str, command: &str) -> ActionDef {
         ActionDef {
@@ -467,11 +495,11 @@ mod tests {
             in_worktree: false,
         };
         let paths = AppPaths::at(&temp_dir());
-        let with = acp_system_prompt(&paths, &project, &thread, true);
+        let with = acp_system_prompt(&paths, &project, &thread, None, true);
         assert!(with.starts_with("# AI Leash"));
         assert!(with.contains("# This thread"));
         assert!(with.contains("# Project instructions (AGENTS.md)\n\nuse tabs"));
-        let without = acp_system_prompt(&paths, &project, &thread, false);
+        let without = acp_system_prompt(&paths, &project, &thread, None, false);
         assert!(without.contains("# This thread"));
         assert!(!without.contains("use tabs"));
     }

@@ -22,11 +22,15 @@ public/logo.svg       square app icon: the desktop app serves it at
                       the Tauri icons, and the docs site's favicon
 assets/logo.svg       "ai leash" text wordmark (@ai-leash/ui's Logo,
                       the docs site's navbar logo)
+assets/characters/    the Sanrio character themes' prototype artwork, one
+                      PNG per character id (@ai-leash/ui's
+                      `CHARACTER_ARTWORK`, on the desktop and the phone)
 ```
 
 Exports: `@ai-leash/theme/themes/ai-leash` (+ `.css`, `.fonts.css`), the
 built theme `astryx theme add` wires into an app;
-`@ai-leash/theme/logo.svg` and `@ai-leash/theme/wordmark.svg`.
+`@ai-leash/theme/logo.svg`, `@ai-leash/theme/wordmark.svg` and
+`@ai-leash/theme/characters/<id>.png`.
 
 ## The theme
 

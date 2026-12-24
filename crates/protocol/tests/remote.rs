@@ -44,11 +44,12 @@ fn every_message_is_in_the_fixtures() {
         HostMessage::Prompt { .. } => "prompt",
         HostMessage::PromptResolved { .. } => "prompt_resolved",
         HostMessage::TurnFinished { .. } => "turn_finished",
+        HostMessage::CharacterTheme { .. } => "character_theme",
         HostMessage::Unknown => panic!("a fixture this build doesn't know"),
     };
     let named: HashSet<String> = read(HOST).iter().map(|m| name(m).to_string()).collect();
     assert_eq!(golden::<HostMessage>(HOST), named);
-    assert_eq!(named.len(), 10);
+    assert_eq!(named.len(), 11);
 
     let name = |message: &ClientMessage| match message {
         ClientMessage::Hello(_) => "hello",
@@ -176,7 +177,8 @@ fn a_phone_gets_only_the_features_it_lists() {
     assert_eq!(with(FEATURES), all);
 
     let none = with(&[]);
-    assert_eq!(none.len(), all.len() - 1);
+    // Without `projects` and `character_theme`.
+    assert_eq!(none.len(), all.len() - 2);
     let text = json!(none).to_string();
     for field in ["\"projects\":", "isBoard", "runningSubAgents", "waitingFor"] {
         assert!(!text.contains(field), "{field}");

@@ -33,6 +33,17 @@ class HostStateTest {
     assertEquals(listOf("t1", "t2"), asked.map { it.threadId })
     assertTrue(asked.all { it.isAnswerable })
     assertEquals(listOf("t1"), settled)
+    assertEquals("kuromi", state.putInto(JSONObject()).getString("character"))
+  }
+
+  @Test
+  fun keepsTheThemeThroughASnapshotButNotAClear() {
+    state.apply(JSONObject().put("type", "character_theme").put("character", "keroppi"))
+    val snapshot = JSONObject().put("type", "snapshot").put("threads", JSONArray())
+    state.apply(snapshot.put("prompts", JSONArray()))
+    assertEquals("keroppi", state.character)
+    state.clear()
+    assertFalse(state.putInto(JSONObject()).has("character"))
   }
 
   @Test
@@ -42,6 +53,7 @@ class HostStateTest {
     assertEquals(listOf("t1", "t2"), ids("threads"))
     assertEquals("failed", state.thread("t2")?.getString("state"))
     assertEquals(listOf("r1"), ids("prompts"))
+    assertEquals(null, state.character)
   }
 
   @Test

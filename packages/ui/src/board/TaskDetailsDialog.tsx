@@ -28,6 +28,7 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import * as stylex from "@stylexjs/stylex";
 import { ExternalLink, Pencil, Play, Square, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import Markdown from "../primitives/Markdown";
 import MetaText from "../primitives/MetaText";
 import { TaskAgentSummary, type TaskThreadAgent } from "./AgentFields";
@@ -57,9 +58,11 @@ export interface TaskThread {
 
 function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
   // The duration never splits ("1h" over "24m"); the words before it may wrap.
+  const copy = useCharacterCopy();
   return (
     <Text>
-      Working for <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
+      {copy.workingFor}{" "}
+      <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
     </Text>
   );
 }

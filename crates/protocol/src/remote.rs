@@ -21,12 +21,16 @@ pub mod feature {
     pub const THREAD_COUNTS: &str = "thread_counts";
     /// `waitingFor`: the user can keep prompts from phones.
     pub const SEND_TO_PHONES: &str = "send_to_phones";
+    /// `HostMessage::CharacterTheme`: the phone takes the computer's Sanrio
+    /// theme.
+    pub const CHARACTER_THEME: &str = "character_theme";
 }
 
 pub const FEATURES: &[&str] = &[
     feature::PROJECTS,
     feature::THREAD_COUNTS,
     feature::SEND_TO_PHONES,
+    feature::CHARACTER_THEME,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
@@ -288,6 +292,12 @@ pub enum HostMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resets_at: Option<i64>,
     },
+    /// The Sanrio character theme the computer has selected: after the
+    /// snapshot, and again when the user picks another. `character` is a
+    /// character's id or `"none"`; one the phone doesn't know means none.
+    CharacterTheme {
+        character: String,
+    },
     /// A newer computer's message.
     #[serde(other)]
     Unknown,
@@ -312,6 +322,7 @@ impl HostMessage {
         };
         match &mut self {
             Self::Projects { .. } if !has_projects => return None,
+            Self::CharacterTheme { .. } if !agreed.has(feature::CHARACTER_THEME) => return None,
             Self::Snapshot {
                 projects, threads, ..
             } => {

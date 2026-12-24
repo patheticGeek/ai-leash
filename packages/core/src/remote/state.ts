@@ -5,6 +5,7 @@ import type {
   RemoteThread,
 } from "./messages.ts";
 import {
+  readCharacter,
   readProject,
   readPrompts,
   readRemoteState,
@@ -18,6 +19,9 @@ export interface RemoteState {
   threads: RemoteThread[];
   /** Oldest first. */
   prompts: RemotePrompt[];
+  /** The desktop's Sanrio character theme (`readCharacter`): left out until
+   * it has said, and by desktops from before there were themes. */
+  character?: string;
 }
 
 export const EMPTY_REMOTE_STATE: RemoteState = {
@@ -62,7 +66,11 @@ export function applyHostMessage(
         projects: message.projects,
         threads: message.threads,
         prompts: message.prompts,
+        // Its own message, after the snapshot.
+        character: state.character,
       });
+    case "character_theme":
+      return { ...state, character: readCharacter(message.character) };
     case "projects":
       return { ...state, projects: message.projects.map(readProject) };
     case "thread": {

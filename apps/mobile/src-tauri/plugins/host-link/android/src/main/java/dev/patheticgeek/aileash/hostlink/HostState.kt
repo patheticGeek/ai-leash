@@ -22,6 +22,11 @@ internal class HostState(
   /** What waits on the user, oldest first, by request id. */
   private val prompts = LinkedHashMap<String, JSONObject>()
 
+  /** The computer's Sanrio theme, as it said it (`character_theme`); null
+   * until it has, and from one with no themes. A snapshot leaves it. */
+  var character: String? = null
+    private set
+
   /** @return false for a type this app doesn't know, which changes nothing */
   fun apply(message: JSONObject): Boolean {
     when (message.getString("type")) {
@@ -40,6 +45,7 @@ internal class HostState(
       "thread_removed" -> threads.remove(message.getString("threadId"))
       "prompt" -> message.getJSONObject("prompt").let { if (it.isReadable) ask(it) }
       "prompt_resolved" -> resolve(message.getString("requestId"))
+      "character_theme" -> character = message.optText("character")
       else -> return false
     }
     return true
@@ -56,6 +62,7 @@ internal class HostState(
     resolveAll()
     projects = JSONArray()
     threads.clear()
+    character = null
   }
 
   fun thread(id: String): JSONObject? = threads[id]
@@ -65,6 +72,7 @@ internal class HostState(
     .put("projects", projects)
     .put("threads", JSONArray(threads.values))
     .put("prompts", JSONArray(prompts.values))
+    .putOpt("character", character)
 
   private fun putThread(thread: JSONObject) {
     threads[thread.getString("id")] = thread

@@ -7,21 +7,24 @@ import ErrorBoundary from "../primitives/ErrorBoundary";
 
 // What every app puts around everything it renders, once: the `UiHost`
 // (outermost, so the root `ErrorBoundary` reports through it), that boundary,
-// the leash theme, dark-only (a `display: contents` wrapper, so layout is untouched) and
+// the leash theme, dark unless `mode` says light (a `display: contents` wrapper, so layout is untouched) and
 // the app-wide layer context, whose one ToastViewport `useToast()` toasts land
 // in, at the Astryx default bottom-end. A provider a toast's content reads (a
 // query client) goes around this.
 export function UiRoot({
   host,
+  mode = "dark",
   children,
 }: {
   host: UiHost;
+  /** The colour scheme: a light character theme sets "light". */
+  mode?: "light" | "dark";
   children: ReactNode;
 }) {
   return (
     <UiHostProvider host={host}>
       <ErrorBoundary>
-        <Theme theme={themes[defaultThemeSlug]} mode="dark">
+        <Theme theme={themes[defaultThemeSlug]} mode={mode}>
           <LayerProvider>{children}</LayerProvider>
         </Theme>
       </ErrorBoundary>

@@ -20,7 +20,10 @@ mod hub;
 mod pairing;
 mod server;
 
-pub use hub::{on_project_opened, on_turn_finished, set_nav_projects, NavProject, PhoneSink};
+pub use hub::{
+    on_character_changed, on_project_opened, on_turn_finished, set_nav_projects, NavProject,
+    PhoneSink,
+};
 
 use crate::app_context::AppContext;
 use crate::db;

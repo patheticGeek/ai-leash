@@ -297,6 +297,14 @@ with `useUiHost()`:
   sending a ui block's choice to *this* thread (`UiSendContext`). A scoped
   context with no provider turns its feature off (no Run button, no
   chips); the host has no "off".
+  One app-wide exception: the Sanrio character theme
+  (`CharacterThemeContext`, `primitives/characterTheme.ts`), read by views
+  deep in the transcript (the "Worked for" labels) as well as the
+  new-thread hero and the nav panel's logo, so a context rather than a prop
+  through every row. Both apps provide it: the desktop its own selection
+  (`app/DesktopUiRoot.tsx`), the phone the one of the computer it shows
+  (`MobileUiRoot.tsx`). With no provider (the web demo, a story) there's no
+  theme: the default look and wording.
 - **Preferences aren't ports.** The code font and size reach ui as CSS
   variables (`--al-code-size`, `--al-font-*`), whose defaults are in
   `src/styles/page.css`; they change without re-rendering

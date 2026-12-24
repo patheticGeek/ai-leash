@@ -3,6 +3,7 @@ import { ChatMessageMetadata } from "@astryxdesign/core/Chat";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { MetaText } from "../primitives";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import { turnInset } from "./turnInset";
 import { useHostClock } from "./useHostClock";
 
@@ -28,11 +29,12 @@ export default function WorkingForIndicator({
   replyStartedAt,
 }: WorkingForIndicatorProps) {
   const now = useHostClock(1000);
+  const copy = useCharacterCopy();
 
   const label =
     hasActivity && replyStartedAt
-      ? `Working for ${formatDuration(Math.max(0, Math.round((now - replyStartedAt) / 1000)))}`
-      : "Waiting";
+      ? `${copy.workingFor} ${formatDuration(Math.max(0, Math.round((now - replyStartedAt) / 1000)))}`
+      : copy.waiting;
   return (
     <ChatMessageMetadata
       xstyle={turnInset.inset}

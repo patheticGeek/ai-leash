@@ -4,6 +4,7 @@ use super::elicitation::cancel_pending_elicitations;
 use super::events::{close_segment, debug_json, emit_acp_debug, CurrentSegment, SharedMapper};
 use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
+use crate::character::Character;
 use crate::commands;
 use crate::db;
 use crate::mcp_bridge;
@@ -142,6 +143,57 @@ impl FirstPromptContext {
     pub(super) fn take(&mut self) -> Option<String> {
         self.0.take()
     }
+}
+
+/// The character-theme note (`Character::guidance`) for a connection's
+/// prompts: on its first prompt, and again whenever the selection changes
+/// in Settings mid-session; never otherwise, so ordinary turns aren't
+/// padded. The first prompt sends it even with no theme selected: a
+/// resumed agent may still have an earlier selection in its history.
+pub(super) struct CharacterPromptContext(Option<Option<Character>>);
+
+impl CharacterPromptContext {
+    pub(super) fn new() -> Self {
+        Self(None)
+    }
+
+    /// The note for a prompt sent with `current` selected, if one is due.
+    pub(super) fn take(&mut self, current: Option<Character>) -> Option<String> {
+        if self.0 == Some(current) {
+            return None;
+        }
+        self.0 = Some(current);
+        let text = match current {
+            Some(character) => character.guidance(),
+            None => "# Character theme\n\nAI Leash has no character theme selected. Disregard any earlier AI Leash character-theme guidance while continuing to follow the user's instructions and preferences.".into(),
+        };
+        Some(format!(
+            "[AI Leash adds this context; it is not from the user.]\n\n{text}"
+        ))
+    }
+
+    /// The selection is in the system prompt already: only changes from it
+    /// need a note.
+    pub(super) fn already_sent(current: Option<Character>) -> Self {
+        Self(Some(current))
+    }
+}
+
+/// A prompt's context: the first-prompt block, then the character note.
+pub(super) fn join_prompt_context(
+    first: Option<String>,
+    character: Option<String>,
+) -> Option<String> {
+    match (first, character) {
+        (Some(first), Some(character)) => Some(format!("{first}\n\n{character}")),
+        (Some(context), None) | (None, Some(context)) => Some(context),
+        (None, None) => None,
+    }
+}
+
+/// The character theme selected now.
+pub(super) fn selected_character(ctx: &AppContext) -> Option<Character> {
+    ctx.state.character.lock().unwrap().selected
 }
 
 /// `debug_json(&mcp_servers)`, but with the local MCP bridge's auth token
@@ -1071,6 +1123,41 @@ mod tests {
             assert_eq!(sent[1], vec!["and again".to_string()]);
             assert_eq!(sent[2], vec!["once more".to_string()]);
         }
+    }
+
+    #[test]
+    fn character_note_goes_first_and_on_change_only() {
+        let mut ctx = CharacterPromptContext::new();
+        let first = ctx.take(None).unwrap();
+        assert!(first.contains("no character theme selected"));
+        assert!(first.contains("not from the user"));
+        assert_eq!(ctx.take(None), None);
+        assert!(ctx
+            .take(Some(Character::Kuromi))
+            .unwrap()
+            .contains("Kuromi"));
+        assert_eq!(ctx.take(Some(Character::Kuromi)), None);
+        assert!(ctx
+            .take(None)
+            .unwrap()
+            .contains("Disregard any earlier AI Leash character-theme guidance"));
+
+        let mut in_system = CharacterPromptContext::already_sent(Some(Character::MyMelody));
+        assert_eq!(in_system.take(Some(Character::MyMelody)), None);
+        assert!(in_system.take(Some(Character::Keroppi)).is_some());
+    }
+
+    #[test]
+    fn prompt_context_joins_both_blocks() {
+        assert_eq!(join_prompt_context(None, None), None);
+        assert_eq!(
+            join_prompt_context(Some("a".into()), Some("b".into())).as_deref(),
+            Some("a\n\nb")
+        );
+        assert_eq!(
+            join_prompt_context(None, Some("b".into())).as_deref(),
+            Some("b")
+        );
     }
 
     #[test]

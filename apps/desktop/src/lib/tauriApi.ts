@@ -178,6 +178,11 @@ export const api = {
   listSystemFonts: () => invoke<FontFamilyInfo[]>("list_system_fonts"),
   checkForUpdate: () => invoke<UpdateInfo | null>("check_for_update"),
   getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
+  // The Sanrio character theme; `persisted` is false until one is saved.
+  getCharacterTheme: () =>
+    invoke<{ id: string; persisted: boolean }>("get_character_theme"),
+  setCharacterTheme: (id: string) =>
+    invoke<void>("set_character_theme", { id }),
   setPreferences: (patch: Partial<Preferences>) =>
     invoke<Preferences>("set_preferences", { patch }),
   // The threads on screen, so the backend doesn't notify about them.

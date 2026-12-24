@@ -8,8 +8,8 @@ use ai_leash_core::event_sink::FanOut;
 use ai_leash_core::paths::AppPaths;
 use ai_leash_core::state::AppState;
 use ai_leash_core::{
-    acp, attachments, backend, bg_terminals, crashlog, db, env, mcp_bridge, notifications,
-    preferences, project_icon, pty, remote, terminals, tools,
+    acp, attachments, backend, bg_terminals, character, crashlog, db, env, mcp_bridge,
+    notifications, preferences, project_icon, pty, remote, terminals, tools,
 };
 use std::sync::Arc;
 use tauri::Manager;
@@ -74,6 +74,7 @@ pub fn run() {
     // construction, no ordering-with-`.setup()` assumption needed.
     *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk(&paths);
     *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
+    *state.character.lock().unwrap() = character::load_character_from_disk(&paths);
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
     let app = tauri::Builder::default()
@@ -166,6 +167,8 @@ pub fn run() {
             commands::app::list_system_fonts,
             commands::app::get_preferences,
             commands::app::set_preferences,
+            commands::app::get_character_theme,
+            commands::app::set_character_theme,
             commands::files::detect_agent_clis,
             commands::backend::refresh_builtin_agents,
             commands::git::list_git_branches,

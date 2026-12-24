@@ -11,6 +11,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { Fragment } from "react";
 import { MetaText } from "../primitives";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import { turnInset } from "./turnInset";
 import { transcriptControl } from "./useTranscriptKeys";
 
@@ -59,6 +60,7 @@ export default function MessageFooter({
   model,
   isInset = false,
 }: MessageFooterProps) {
+  const copy = useCharacterCopy();
   return (
     <ChatMessageMetadata
       xstyle={isInset ? turnInset.inset : undefined}
@@ -93,7 +95,7 @@ export default function MessageFooter({
           {turnDuration !== undefined && (
             <>
               <MetaText color="secondary">
-                Worked for {formatDuration(turnDuration)}
+                {copy.workedFor} {formatDuration(turnDuration)}
               </MetaText>
               <Text type="supporting" color="secondary" aria-hidden>
                 ·
