@@ -92,23 +92,28 @@ export const Access: Story = {
   },
 };
 
+// Not known yet whether there's a newer one.
 export const About: Story = {
-  play: async ({ args, canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(canvas.getByText("0.2.57")).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Download latest" }),
-    );
-    await expect(args.onDownloadLatest).toHaveBeenCalled();
+    await expect(
+      canvas.queryByRole("button", { name: "Download latest" }),
+    ).toBeNull();
+    await expect(canvas.queryByText("Latest")).toBeNull();
   },
 };
 
 export const UpdateAvailable: Story = {
   args: { newerVersion: "0.2.61" },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas, userEvent }) => {
     await expect(
       canvas.getByText("0.2.57 · Update available: 0.2.61"),
     ).toBeVisible();
     await expect(canvas.queryByText("Latest")).toBeNull();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Download latest" }),
+    );
+    await expect(args.onDownloadLatest).toHaveBeenCalled();
   },
 };
 

@@ -10,13 +10,10 @@ agents, projects and history stay there.
 your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 or
 later.
 
-At the end of its settings, **Download latest** downloads the newest version's
-`.apk` in your browser, or opens the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
-if it can't tell which that is. **Update available** beside the version says when
-there's a newer one; **Latest** next to
-**Version** says it's the newest. A newer version installs over the old one and keeps your
-computers.
+At the end of its settings, the version says **Update available** when there's
+a newer one, with **Download latest** to download its `.apk` in your browser,
+and **Latest** when it's the newest. Until the app has checked, it says neither.
+A newer version installs over the old one and keeps your computers.
 
 ### Staying up to date
 

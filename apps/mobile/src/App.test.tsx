@@ -424,9 +424,6 @@ it("goes through every computer's prompts, the current one's first", async () =>
   expect(closeTakeover).toHaveBeenCalled();
 });
 
-const RELEASES_PAGE =
-  "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true";
-
 // The app as it opens on `hash`, with GitHub's answer; returns what's opened.
 async function openApp(
   answer: () => Promise<Response>,
@@ -477,23 +474,15 @@ it("has no update when it's the newest", async () => {
   );
   expect(text()).toContain("0.2.2");
   expect(text()).toContain("Latest");
+  expect(text()).not.toContain("Download latest");
   expect(text()).not.toContain("Update available");
 });
 
-it("opens the releases page when GitHub doesn't answer", async () => {
-  let opened = await openSettings(
-    async () => new Response("", { status: 403 }),
-  );
+it("offers no download when GitHub doesn't answer", async () => {
+  await openSettings(async () => new Response("", { status: 403 }));
   expect(text()).not.toContain("Update available");
-  await press("Download latest");
-  await wait(0);
-  expect(opened).toHaveBeenCalledWith(RELEASES_PAGE);
-
-  await act(async () => root.render(null));
-  opened = await openSettings(() => Promise.reject(new Error("offline")));
-  await press("Download latest");
-  await wait(0);
-  expect(opened).toHaveBeenCalledWith(RELEASES_PAGE);
+  expect(text()).not.toContain("Download latest");
+  expect(text()).not.toContain("Latest");
 });
 
 const behind =

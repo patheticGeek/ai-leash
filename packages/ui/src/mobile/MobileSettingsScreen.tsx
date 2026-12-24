@@ -65,7 +65,7 @@ export interface MobileSettingsScreenProps {
   onBack: () => void;
   // The phone app's own.
   version: string;
-  // A newer one that's out, if any.
+  // A newer one that's out, if any: only then can it be downloaded here.
   newerVersion?: string;
   // Known to be the newest: neither this nor a newer one while it can't tell.
   isLatest?: boolean;
@@ -273,12 +273,14 @@ export function MobileSettingsScreen({
                 : version
             }
             control={
-              <Button
-                variant="primary"
-                size="lg"
-                label="Download latest"
-                onClick={onDownloadLatest}
-              />
+              newerVersion && (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  label="Download latest"
+                  onClick={onDownloadLatest}
+                />
+              )
             }
           />
         </SettingsCard>
