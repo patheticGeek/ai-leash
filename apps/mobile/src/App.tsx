@@ -1,4 +1,3 @@
-import { isNewerVersion } from "@ai-leash/core/releases";
 import {
   type AnswerablePrompt,
   isAnswerable,
@@ -14,6 +13,8 @@ import {
   TakeoverAccessDialog,
   TakeoverScreen,
   ThreadsScreen,
+  UpdateReminderDialog,
+  UpdateRequiredScreen,
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -23,33 +24,80 @@ import type {
   HostLink,
   LinkState,
 } from "./link/hostLink";
-import { useLatestApp } from "./useLatestApp";
+import { useAppUpdate } from "./useAppUpdate";
 import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
 import { useThreadsView } from "./useThreadsView";
 
 /** Time to lock the phone or open another app before the demo acts. */
 const DEMO_DELAY_SECONDS = 8;
 
+type AppUpdate = ReturnType<typeof useAppUpdate>;
+
 export function App({
   link,
   role,
   version,
+  commit,
+  appId,
+  isDevBuild,
 }: {
   link: HostLink;
   // Which activity this page is in.
   role: "main" | "takeover";
   // The app's own.
   version: string;
+  // What it was built from, for the settings.
+  commit: string;
+  appId: string;
+  // Built from source: never asked to update.
+  isDevBuild: boolean;
 }) {
   const state = useSyncExternalStore(link.subscribe, link.getState);
   const screen = useScreen();
+  const update = useAppUpdate({
+    version,
+    isDevBuild,
+    canCheck: role === "main",
+  });
+  // Put off until the app opens again.
+  const [isReminderPutOff, setIsReminderPutOff] = useState(false);
   if (!state) return null;
-  if (role === "takeover" || screen === "takeover") {
+  const isTakeover = role === "takeover" || screen === "takeover";
+  const { notice } = update;
+
+  if (notice?.level === "required") {
+    return (
+      <UpdateRequiredScreen
+        notice={notice}
+        now={update.now}
+        onUpdate={update.download}
+        onClose={isTakeover ? link.closeTakeover : undefined}
+      />
+    );
+  }
+  if (isTakeover) {
     return <Takeover link={link} state={state} />;
   }
   return (
     <>
-      <Main link={link} state={state} screen={screen} version={version} />
+      <Main
+        link={link}
+        state={state}
+        screen={screen}
+        version={version}
+        commit={commit}
+        appId={appId}
+        isDevBuild={isDevBuild}
+        update={update}
+      />
+      {notice && (
+        <UpdateReminderDialog
+          isOpen={notice.level === "reminder" && !isReminderPutOff}
+          notice={notice}
+          onUpdate={update.download}
+          onLater={() => setIsReminderPutOff(true)}
+        />
+      )}
       {/* On whichever screen: the notification's button asks too. */}
       <TakeoverAccessDialog
         isOpen={state.isTakeoverAsked}
@@ -61,12 +109,20 @@ export function App({
   );
 }
 
+interface UpdateProps {
+  version: string;
+  commit: string;
+  appId: string;
+  isDevBuild: boolean;
+  update: AppUpdate;
+}
+
 function Main({
   link,
   state,
   screen,
-  version,
-}: ScreenProps & { screen: ReturnType<typeof useScreen>; version: string }) {
+  ...updateProps
+}: ScreenProps & { screen: ReturnType<typeof useScreen> } & UpdateProps) {
   const current = state.computers.find((c) => c.id === state.currentId);
   if (!current || screen === "connect") {
     return (
@@ -79,7 +135,7 @@ function Main({
   }
   if (screen === "settings") {
     return (
-      <Settings link={link} state={state} current={current} version={version} />
+      <Settings link={link} state={state} current={current} {...updateProps} />
     );
   }
   return (
@@ -88,6 +144,8 @@ function Main({
       state={state}
       current={current}
       isComputersOpen={screen === "computers"}
+      update={updateProps.update}
+      isDevBuild={updateProps.isDevBuild}
     />
   );
 }
@@ -253,7 +311,14 @@ function Threads({
   state,
   current,
   isComputersOpen,
-}: ScreenProps & { current: ComputerLink; isComputersOpen: boolean }) {
+  update,
+  isDevBuild,
+}: ScreenProps & {
+  current: ComputerLink;
+  isComputersOpen: boolean;
+  update: AppUpdate;
+  isDevBuild: boolean;
+}) {
   const showToast = useToast();
   const listView = useThreadsView();
   return (
@@ -287,6 +352,13 @@ function Threads({
       onConnect={() =>
         current.isDemo ? link.connectDemo() : link.connect(current.address)
       }
+      update={
+        update.notice?.level === "banner" || update.notice?.level === "reminder"
+          ? update.notice
+          : undefined
+      }
+      onUpdate={update.download}
+      isDevBuild={isDevBuild}
     />
   );
 }
@@ -296,8 +368,11 @@ function Settings({
   state,
   current,
   version,
-}: ScreenProps & { current: ComputerLink; version: string }) {
-  const { latest, download } = useLatestApp();
+  commit,
+  appId,
+  isDevBuild,
+  update,
+}: ScreenProps & { current: ComputerLink } & UpdateProps) {
   return (
     <MobileSettingsScreen
       computers={state.computers.map(computerOf)}
@@ -314,12 +389,12 @@ function Settings({
       onAllow={link.openSystemSetting}
       onBack={goBack}
       version={version}
-      newerVersion={
-        latest && isNewerVersion(latest.version, version)
-          ? latest.version
-          : undefined
-      }
-      onDownloadLatest={download}
+      commit={commit}
+      appId={appId}
+      newerVersion={update.notice?.newest.version}
+      isLatest={update.isLatest}
+      onDownloadLatest={update.download}
+      isDevBuild={isDevBuild}
       onDemoEvent={
         state.computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>

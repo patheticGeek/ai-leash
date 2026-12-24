@@ -12,10 +12,11 @@ context. Paths here are relative to `apps/mobile/`.
 ```
 src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), useScreen (history, for Android's back),
-                  useLatestApp (the newest release, for About)
+                  useAppUpdate (how far behind its newest release the app
+                  is: the banner, reminder and block; About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests)
-src-tauri/src/    a window per Android activity; nothing else
+src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
                     per process
