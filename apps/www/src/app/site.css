@@ -332,3 +332,71 @@
   .bottom-cta { padding: 75px 0; align-items: start; flex-direction: column; }
   .site-footer { flex-direction: column; }
 }
+
+/* A touch of the logo's colours further down the landing page. */
+.feature { position: relative; isolation: isolate; --accent: #a855f7; }
+.feature:nth-child(2) { --accent: #3b82f6; }
+.feature:nth-child(3) { --accent: #f97316; }
+.feature-number { color: var(--accent); }
+.feature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(60% 50% at 30% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
+  opacity: .55;
+  transition: opacity .3s;
+}
+.feature:hover::before { opacity: 1; }
+
+.detail { --accent: #f97316; }
+.detail:nth-child(2) { --accent: #eab308; }
+.detail:nth-child(3) { --accent: #22c55e; }
+.detail:nth-child(4) { --accent: #3b82f6; }
+.detail:nth-child(5) { --accent: #a855f7; }
+.detail:nth-child(6) { --accent: #f97316; }
+.detail h3::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 12px 2px 0;
+  border-radius: 1px;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+/* The closing call to action echoes the top of the page. */
+.bottom-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 96px 0;
+  padding: 64px 56px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.bottom-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(45% 80% at 10% 100%, #a855f726, transparent 70%),
+    radial-gradient(40% 70% at 50% 110%, #3b82f61f, transparent 70%),
+    radial-gradient(45% 80% at 95% 100%, #f973161f, transparent 70%),
+    radial-gradient(#ffffff14 1px, transparent 1.2px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(transparent, #000 70%);
+}
+@media (max-width: 560px) {
+  .bottom-cta { margin: 64px 0; padding: 40px 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feature::before { transition: none; }
+}
+
+/* The download page's other platforms lift a little on hover. */
+.download-platform { transition: border-color .2s; }
+.download-platform:hover { border-color: #46464a; }
