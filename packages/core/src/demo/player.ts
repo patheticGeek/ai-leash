@@ -104,6 +104,8 @@ export interface SceneState {
   modelPicker: { thread: string; query: string } | null;
   // The command palette, while open, with what's typed in it.
   palette: { query: string } | null;
+  // The user's phone, while they hold it: how many videos they've swiped past.
+  phone: { swipes: number } | null;
 }
 
 export interface ThreadDrag {
@@ -163,6 +165,7 @@ function initialState(scene: DemoScene): Built {
       selection: null,
       modelPicker: null,
       palette: null,
+      phone: null,
     },
     typing: {},
     drag: null,
@@ -578,6 +581,18 @@ function applyStep(
             action.text === null ? null : { thread: id, text: action.text },
         },
       };
+    case "open_phone":
+      return { ...built, scene: { ...built.scene, phone: { swipes: 0 } } };
+    case "scroll_phone": {
+      const { phone } = built.scene;
+      return {
+        ...built,
+        scene: {
+          ...built.scene,
+          phone: phone && { swipes: phone.swipes + 1 },
+        },
+      };
+    }
     case "open_palette":
       return {
         ...built,

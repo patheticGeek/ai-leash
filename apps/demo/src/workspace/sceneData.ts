@@ -87,6 +87,8 @@ export function subAgentsAt(
 // The steps a visitor can jump to by doing what the script does there.
 export const answersPermission = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "answer_permission";
+export const answersQuestion = (step: DemoStep) =>
+  step.kind === "user" && step.action.type === "answer_elicitation";
 export const opensSideThread = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "open_side_thread";
 export const mentionsThread = (id: string) => (step: DemoStep) =>
@@ -152,7 +154,12 @@ export function activityOf(
   return {
     startedAtMs: turnStartedAt(thread),
     runningUnder: runningSummary({ subAgents, limited: 0, commands: 0 }),
-    attention: shown.permission?.threadId === threadId ? "approval" : null,
+    attention:
+      shown.permission?.threadId === threadId
+        ? "approval"
+        : shown.elicitation?.threadId === threadId
+          ? "question"
+          : null,
   };
 }
 

@@ -6,6 +6,7 @@ import agent from "../../scenarios/agent.json";
 import autoResume from "../../scenarios/auto-resume.json";
 import board from "../../scenarios/board.json";
 import connectedThreads from "../../scenarios/connected-threads.json";
+import distractionKiller from "../../scenarios/distraction-killer.json";
 import mockups from "../../scenarios/mockups.json";
 import palette from "../../scenarios/palette.json";
 import review from "../../scenarios/review.json";
@@ -26,5 +27,6 @@ export const SCENES: readonly DemoScene[] = [
   mockups,
   sideThread,
   autoResume,
+  distractionKiller,
   palette,
 ].flatMap((file) => parseScenario(file).scenes);

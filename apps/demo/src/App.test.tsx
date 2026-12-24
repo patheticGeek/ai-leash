@@ -181,6 +181,56 @@ it("moves a thread to other agents, with its history or a note", async () => {
   expect(text()).toContain("nothing covers this order with a test yet");
 });
 
+it("takes the phone over when the agent needs an answer", async () => {
+  const advance = await show("distraction-killer");
+  const phone = () => document.querySelector('[aria-label="Phone"]');
+  const isTakenOver = () =>
+    phone()?.textContent?.includes("An agent needs you") ?? false;
+  const press = (label: string) =>
+    act(async () => {
+      const pressed = [...(phone()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent === label,
+      );
+      expect(pressed, label).toBeDefined();
+      pressed?.click();
+    });
+  // What covered the phone stays until it has left, which happy-dom doesn't
+  // animate.
+  const leave = () =>
+    act(async () => {
+      const cover = phone()?.querySelector("[inert]");
+      expect(cover).not.toBeNull();
+      cover?.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+
+  expect(phone()).toBeNull();
+  await advance(5000);
+  expect(phone()).not.toBeNull();
+  expect(isTakenOver()).toBe(false);
+  await advance(4000);
+  expect(isTakenOver()).toBe(true);
+
+  // Put off, it still waits in the thread, and the next one takes over again.
+  await press("Not now");
+  await leave();
+  expect(isTakenOver()).toBe(false);
+  expect(button(/Allow once/)).toBeDefined();
+  await advance(8000);
+  expect(isTakenOver()).toBe(true);
+  expect(phone()?.textContent).toContain(
+    "Which version should this release be",
+  );
+
+  // Its buttons take no tap until it has been up for a moment.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+  await press("Submit");
+  await leave();
+  expect(isTakenOver()).toBe(false);
+  expect(text()).not.toContain("goes on with its own answer");
+  await advance(5000);
+  expect(phone()?.textContent).toContain("Finished");
+});
+
 it("renders the mockups live, and takes either choice", async () => {
   const advance = await show("mockups");
   await advance(9000);

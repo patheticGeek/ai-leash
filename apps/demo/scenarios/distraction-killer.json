@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "title": "Distraction killer",
+  "scenes": [
+    {
+      "id": "distraction-killer",
+      "title": "Distraction killer",
+      "thread": {
+        "id": "release",
+        "title": "Prepare the release checklist",
+        "project": "studio",
+        "agent": "Claude Code",
+        "model": "Claude Code"
+      },
+      "duration": 29000,
+      "steps": [
+        {
+          "at": 500,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Get the next release ready: run the checks, then set the version. I'll be on my phone.",
+            "cps": 45
+          }
+        },
+        {
+          "at": 2700,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 3300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll see what "
+          }
+        },
+        {
+          "at": 3385,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "changed, then run "
+          }
+        },
+        {
+          "at": 3470,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the checks before "
+          }
+        },
+        {
+          "at": 3500,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 21400,
+              "completionTokens": 310,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 3555,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I touch the "
+          }
+        },
+        {
+          "at": 3640,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "version."
+          }
+        },
+        {
+          "at": 4300,
+          "kind": "user",
+          "action": {
+            "type": "open_phone"
+          }
+        },
+        {
+          "at": 4500,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "d1",
+              "name": "Read CHANGELOG.md",
+              "arguments": {
+                "file_path": "CHANGELOG.md"
+              },
+              "kind": "read",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 5300,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "d1",
+              "result": "## Unreleased\n\n- New welcome screen\n- Search ignores case\n- Fixed: the editor lost its scroll position"
+            }
+          }
+        },
+        {
+          "at": 5900,
+          "kind": "user",
+          "action": {
+            "type": "scroll_phone"
+          }
+        },
+        {
+          "at": 7300,
+          "kind": "user",
+          "action": {
+            "type": "scroll_phone"
+          }
+        },
+        {
+          "at": 8300,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "d2",
+              "name": "pnpm test && pnpm build",
+              "arguments": {
+                "command": "pnpm test && pnpm build"
+              },
+              "kind": "execute",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 8500,
+          "kind": "event",
+          "event": {
+            "type": "permission_request",
+            "payload": {
+              "id": "phone-permission",
+              "threadId": "release",
+              "ownerThreadId": null,
+              "kind": "shell",
+              "title": "Run shell command",
+              "detail": "pnpm test && pnpm build",
+              "reason": "Run the tests and build the app"
+            }
+          }
+        },
+        {
+          "at": 12300,
+          "kind": "user",
+          "action": {
+            "type": "answer_permission",
+            "approved": true
+          }
+        },
+        {
+          "at": 13400,
+          "kind": "user",
+          "action": {
+            "type": "scroll_phone"
+          }
+        },
+        {
+          "at": 14600,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "d2",
+              "result": " Test Files  14 passed (14)\n      Tests  96 passed (96)\n\n✓ built in 2.41s"
+            }
+          }
+        },
+        {
+          "at": 14900,
+          "kind": "user",
+          "action": {
+            "type": "scroll_phone"
+          }
+        },
+        {
+          "at": 15000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "All 96 tests "
+          }
+        },
+        {
+          "at": 15085,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "pass and the "
+          }
+        },
+        {
+          "at": 15170,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "app builds. One "
+          }
+        },
+        {
+          "at": 15255,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "thing is yours "
+          }
+        },
+        {
+          "at": 15340,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "to decide."
+          }
+        },
+        {
+          "at": 16400,
+          "kind": "event",
+          "event": {
+            "type": "elicitation_request",
+            "payload": {
+              "id": "phone-question",
+              "threadId": "release",
+              "agentLabel": "Claude Code",
+              "message": "Which version should this release be?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "title": "Version",
+                    "default": "1.3.0",
+                    "oneOf": [
+                      {
+                        "const": "1.3.0",
+                        "title": "1.3.0",
+                        "description": "There are new features."
+                      },
+                      {
+                        "const": "1.2.5",
+                        "title": "1.2.5",
+                        "description": "Call it a small fix."
+                      }
+                    ]
+                  }
+                },
+                "required": ["version"]
+              }
+            }
+          }
+        },
+        {
+          "at": 20800,
+          "kind": "user",
+          "action": {
+            "type": "answer_elicitation",
+            "answer": {
+              "action": "accept",
+              "content": {
+                "version": "1.3.0"
+              }
+            }
+          }
+        },
+        {
+          "at": 21600,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "d3",
+              "name": "Edit package.json",
+              "arguments": {
+                "file_path": "package.json",
+                "old_string": "\"version\": \"1.2.4\"",
+                "new_string": "\"version\": \"1.3.0\""
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 22000,
+          "kind": "user",
+          "action": {
+            "type": "scroll_phone"
+          }
+        },
+        {
+          "at": 22400,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "d3",
+              "result": "Edited package.json"
+            }
+          }
+        },
+        {
+          "at": 22900,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Version 1.3.0 is "
+          }
+        },
+        {
+          "at": 22985,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "ready to release. "
+          }
+        },
+        {
+          "at": 23070,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The tests pass, "
+          }
+        },
+        {
+          "at": 23155,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the app builds, "
+          }
+        },
+        {
+          "at": 23240,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "and `package.json` has "
+          }
+        },
+        {
+          "at": 23325,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the new version."
+          }
+        },
+        {
+          "at": 23600,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 24800,
+              "completionTokens": 890,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": 24300,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        }
+      ]
+    }
+  ]
+}

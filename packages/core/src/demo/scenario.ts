@@ -135,6 +135,11 @@ export type UserAction =
   // Selects `text` in the thread's transcript, as if to quote it; null
   // clears the selection.
   | { type: "select_text"; text: string | null }
+  // The user picks up their phone, on a feed of videos, and keeps it to the
+  // scene's end. What a thread asks takes it over (the distraction killer).
+  | { type: "open_phone" }
+  // Swipes that feed on to its next video.
+  | { type: "scroll_phone" }
   | { type: "open_palette"; query?: string }
   | { type: "close_palette" };
 
@@ -302,6 +307,8 @@ const USER_ACTION_TYPES: readonly UserActionType[] = [
   "open_side_thread",
   "open_thread",
   "select_text",
+  "open_phone",
+  "scroll_phone",
   "open_palette",
   "close_palette",
 ];
@@ -609,6 +616,8 @@ function action(
     case "open_palette":
       str(v, "query", path, true);
       break;
+    case "open_phone":
+    case "scroll_phone":
     case "close_palette":
       break;
   }

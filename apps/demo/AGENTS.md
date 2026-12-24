@@ -15,7 +15,7 @@ anything that looks like an email address.
 
 **It never pretends to run an agent.** What the script did, a visitor may
 also do (allow the command, send the review, start the task, mention the
-thread, pick a model or a choice, open the side thread, arm auto-resume): that jumps to
+thread, pick a model or a choice, answer on the phone, open the side thread, arm auto-resume): that jumps to
 the step. Anything else that needs a backend shows a toast saying what the app
 would do. Local things just work (drafts, tabs, menus, moving cards, the
 palette, resizing, the previews).
@@ -45,7 +45,8 @@ src/playback/         no React: scenes (loads the files, EPOCH), director
 src/workspace/        a scene's state as the views' props: Workspace (the
                       layout), ThreadView, NavPane, BoardPane, SidePane,
                       Palette, Running; useDemo (what the visitor changed and
-                      can do); project (threads, epics, Actions, models);
+                      can do); answers (what answering an agent does);
+                      Phone (the phone on its video feed); project (threads, epics, Actions, models);
                       files + diff + review (the Diff tab and its comments);
                       quota + Usage (the nav panel's usage cards); sceneData
 ```
@@ -134,13 +135,20 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   agent, which take the thread's history; for any other agent `generating`,
   then the event again as `handedOff` with the `note`, which `open_handoff`
   shows.
+- `open_phone` puts a phone over the corner of the workspace (the middle on a
+  narrow page), on a feed of made-up videos that `scroll_phone` swipes on. While
+  it's out, a `permission_request` or `elicitation_request` takes its screen over
+  with the phone app's own `TakeoverScreen`, until the step that answers it or
+  the visitor's **Not now**. The end of the turn shows there as a notification.
+  A question's `default` is the option shown picked, so have the script answer
+  with that one.
 - Text copies the app's own wording. Stream it a few words per `chunk`.
 
 ## URL options
 
 - `?scene=<id>`: only this scene, again and again. Ids: `agent`,
   `review`, `board`, `connected-threads`, `switch-agents`, `mockups`, `side-thread`,
-  `auto-resume`, `palette`. An unknown one starts the tour.
+  `auto-resume`, `distraction-killer`, `palette`. An unknown one starts the tour.
 - `?embed=1`: no scene switcher, for a page with its own.
 
 ## The postMessage API

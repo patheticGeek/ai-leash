@@ -98,7 +98,7 @@ app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
   onto the composer, which takes its `ms`), `pick_choice`, `open_thread`, `answer_permission`,
   `answer_elicitation`, `move_card`, `start_task`, `open_work`,
   `open_model_picker`, `pick_model`, `open_handoff`, `open_diff`, `write_comment`, `save_comment`, `send_review`,
-  `open_side_thread`, `select_text`,
+  `open_side_thread`, `select_text`, `open_phone`, `scroll_phone`,
   `open_palette`, `close_palette`). `at` is ms from the scene's start,
   negative for what the scene opens on. `start_task` moves a card to In
   progress and gives it its thread; `open_work` opens or folds the last
@@ -107,7 +107,8 @@ app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
   closes it on the thread's new `agent` and `model`; `open_handoff` opens or
   folds the note on its last `agent_switch`; `open_diff`, `write_comment` (typed, on
   a line or, with `endLine`, a range), `save_comment` and `send_review` review the thread's
-  changes, the message being `formatReview`'s. A step's optional `thread`
+  changes, the message being `formatReview`'s; `open_phone` puts the user on
+  their phone, on a feed that `scroll_phone` swipes on. A step's optional `thread`
   routes it to a side thread or a sub-agent. A change old files can't be read with bumps `version`.
 - `parseScenario(json)`: a hand-written guard that throws a
   `ScenarioError` naming the path (`scenes[0].steps[3].event.type: …`) and
