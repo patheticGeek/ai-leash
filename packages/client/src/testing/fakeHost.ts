@@ -1,9 +1,12 @@
+import { placeTask } from "@ai-leash/core/board";
 import type {
+  BoardApi,
   ComposeApi,
   HostApi,
   LosesWork,
   NewThread,
   OutgoingMessage,
+  ProjectBoard,
   ProjectCheckouts,
   QueueItem,
   ThreadListener,
@@ -13,10 +16,12 @@ import type { ThreadEvent } from "@ai-leash/core/transcript";
 import type {
   Attachment,
   ContextUsagePayload,
+  Epic,
   PersistedMessage,
   ProjectSummary,
   QuotaSnapshot,
   RateLimitResume,
+  Task,
   ThreadSummary,
 } from "@ai-leash/core/types";
 
@@ -41,6 +46,9 @@ export interface FakeHostData {
   started: NewThread[];
   /** By thread id: what finishing it would lose, until it's confirmed. */
   losesWork: Record<string, LosesWork>;
+  /** By project root. Finishing a task whose thread is in `losesWork` asks
+   * first. */
+  boards: Record<string, ProjectBoard>;
 }
 
 export interface FakeHost extends HostApi {
@@ -77,6 +85,7 @@ export function createFakeHost(
   data: Partial<FakeHostData> = {},
   overrides: Partial<ThreadsApi> = {},
   composeOverrides: Partial<ComposeApi> = {},
+  boardOverrides: Partial<BoardApi> = {},
 ): FakeHost {
   const all: FakeHostData = {
     threads: [],
@@ -90,6 +99,7 @@ export function createFakeHost(
     checkouts: {},
     started: [],
     losesWork: {},
+    boards: {},
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -122,6 +132,41 @@ export function createFakeHost(
   };
   const remove = async (id: string) => {
     all.threads = all.threads.filter((t) => t.id !== id);
+  };
+  const boardListeners = new Map<
+    string,
+    Set<{ onChange: () => void; onMissed: (() => void) | undefined }>
+  >();
+  const boardOf = (root: string): ProjectBoard =>
+    all.boards[root] ?? {
+      tasks: [],
+      epics: [],
+      doneCount: 0,
+      parallelMainCheckoutTasks: false,
+    };
+  const changeBoard = (root: string, to: Partial<ProjectBoard>) => {
+    all.boards[root] = { ...boardOf(root), ...to };
+    for (const { onChange } of boardListeners.get(root) ?? []) onChange();
+  };
+  /** Of the board that has it. */
+  const changeTasks = (id: string, next: (tasks: Task[]) => Task[]) => {
+    for (const [root, { tasks }] of Object.entries(all.boards)) {
+      if (tasks.some((t) => t.id === id)) {
+        return changeBoard(root, { tasks: next(tasks) });
+      }
+    }
+    throw new Error("That task is gone.");
+  };
+  const changeTask = (id: string, to: Partial<Task>) =>
+    changeTasks(id, (tasks) =>
+      tasks.map((t) => (t.id === id ? { ...t, ...to } : t)),
+    );
+  const changeEpics = (id: string, next: (epics: Epic[]) => Epic[]) => {
+    for (const [root, { epics }] of Object.entries(all.boards)) {
+      if (epics.some((e) => e.id === id)) {
+        changeBoard(root, { epics: next(epics) });
+      }
+    }
   };
   const send = async (message: OutgoingMessage) => {
     all.sent.push(message);
@@ -229,6 +274,104 @@ export function createFakeHost(
       dismissLimit: async (id) => setLimit(id, null),
       forgetLimit: async (id) => setLimit(id, null),
     },
+    board: {
+      get: async (root) => boardOf(root),
+      listSummaries: async () =>
+        Object.entries(all.boards).map(([projectRoot, { tasks }]) => {
+          const count = (status: Task["status"]) =>
+            tasks.filter((t) => t.status === status).length;
+          return {
+            projectRoot,
+            backlog: count("backlog"),
+            todo: count("todo"),
+            inProgress: count("in_progress"),
+            review: count("review"),
+            done: count("done"),
+          };
+        }),
+      openProjectThread: async (root) => `project-${root}`,
+      createTask: async (root, fields) => {
+        const { tasks } = boardOf(root);
+        const number = 1 + Math.max(0, ...tasks.map((t) => t.number));
+        const status = fields.status ?? "backlog";
+        const task: Task = {
+          id: `task-${number}`,
+          projectId: root,
+          number,
+          description: "",
+          priority: "medium",
+          size: null,
+          epicId: null,
+          position: 0,
+          threadId: null,
+          startedByProject: false,
+          createdAt: 0,
+          updatedAt: 0,
+          startedAt: null,
+          completedAt: null,
+          agent: {},
+          ...fields,
+          status,
+        };
+        changeBoard(root, {
+          tasks: placeTask([...tasks, task], task.id, status, null),
+        });
+        return task;
+      },
+      updateTask: async (id, patch) => changeTask(id, patch),
+      moveTask: async (id, status, beforeId) =>
+        changeTasks(id, (tasks) => placeTask(tasks, id, status, beforeId)),
+      deleteTask: async (id) =>
+        changeTasks(id, (tasks) => tasks.filter((t) => t.id !== id)),
+      startTask: async (id) => {
+        const threadId = `thread-${id}`;
+        changeTask(id, { status: "in_progress", threadId });
+        return threadId;
+      },
+      finishTask: async (id, { isConfirmed = false } = {}) => {
+        const tasks = Object.values(all.boards).flatMap((b) => b.tasks);
+        const threadId = tasks.find((t) => t.id === id)?.threadId;
+        const loses = threadId ? all.losesWork[threadId] : undefined;
+        if (loses && !isConfirmed) return loses.changes;
+        changeTask(id, { status: "done" });
+        return null;
+      },
+      createEpic: async (
+        root,
+        { title, description = "", color = "#f97316" },
+      ) => {
+        const { epics } = boardOf(root);
+        const epic: Epic = {
+          id: `epic-${epics.length + 1}`,
+          projectId: root,
+          title,
+          description,
+          color,
+          position: epics.length + 1,
+          archived: false,
+          createdAt: 0,
+          updatedAt: 0,
+        };
+        changeBoard(root, { epics: [...epics, epic] });
+        return epic;
+      },
+      updateEpic: async (id, patch) =>
+        changeEpics(id, (epics) =>
+          epics.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+        ),
+      deleteEpic: async (id) =>
+        changeEpics(id, (epics) => epics.filter((e) => e.id !== id)),
+      subscribe: (root, onChange, onMissed) => {
+        const set = boardListeners.get(root) ?? new Set();
+        const listener = { onChange, onMissed };
+        boardListeners.set(root, set.add(listener));
+        return {
+          ready: Promise.resolve(),
+          close: () => set.delete(listener),
+        };
+      },
+      ...boardOverrides,
+    },
     setQueue,
     emit,
     miss: () => {
@@ -236,6 +379,9 @@ export function createFakeHost(
         for (const listener of set) listener.onMissed?.();
       }
       for (const set of queueListeners.values()) {
+        for (const listener of set) listener.onMissed?.();
+      }
+      for (const set of boardListeners.values()) {
         for (const listener of set) listener.onMissed?.();
       }
     },

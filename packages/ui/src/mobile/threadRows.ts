@@ -116,6 +116,17 @@ function threadRow(
   };
 }
 
+/** One thread's, for a screen that has no list. */
+export const threadRowOf = (
+  thread: RemoteThread,
+  prompts: readonly RemotePrompt[],
+): ThreadRow =>
+  threadRow(
+    thread,
+    prompts.find((p) => promptThreadId(p) === thread.id)?.kind ??
+      thread.waitingFor,
+  );
+
 /** How the user has the list, on this phone. */
 export interface ThreadsView {
   layout: NavLayout;

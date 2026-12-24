@@ -30,6 +30,7 @@ import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import type { RowProps } from "../primitives/useRowList";
 import type { DropData } from "./boardDrag";
+import { cardLabel, isStartable } from "./cards";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
 import { useElapsed } from "./useElapsed";
 
@@ -79,8 +80,6 @@ export interface TaskCardHandlers {
   onMentionThread: (task: Task) => void;
   onMove: (task: Task, status: TaskStatus) => void;
 }
-
-const isStartable = (task: Task) => !task.threadId && task.status !== "done";
 
 // Everything a card can do, for its menu. Start and Open its thread are also
 // buttons on the card, which `CardAction` draws where the card has always
@@ -144,12 +143,16 @@ function CardAction({
   isWorking,
   workingSince,
   isRevealed,
+  canStart,
+  size,
 }: {
   task: Task;
-  handlers?: TaskCardHandlers;
+  handlers?: Pick<TaskCardHandlers, "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   isRevealed: boolean;
+  canStart: boolean;
+  size: "sm" | "lg";
 }) {
   return (
     <HStack gap={1.5} vAlign="center">
@@ -167,7 +170,7 @@ function CardAction({
         {task.threadId && (
           <IconButton
             variant="ghost"
-            size="sm"
+            size={size}
             tabIndex={-1}
             label="Open its thread"
             tooltip={isRevealed ? "Open its thread" : undefined}
@@ -175,10 +178,10 @@ function CardAction({
             onClick={() => handlers?.onOpenThread(task)}
           />
         )}
-        {isStartable(task) && (
+        {canStart && isStartable(task) && (
           <Button
             variant="ghost"
-            size="sm"
+            size={size}
             tabIndex={-1}
             label="Start"
             tooltip={
@@ -200,7 +203,7 @@ function CardAction({
 // `memo`'d: a sortable card re-renders on every pointer move of a drag (its
 // `useSortable` transform), and this — the ⋯, buttons and tooltips — needn't
 // with it.
-const TaskCardBody = memo(function TaskCardBody({
+export const TaskCardBody = memo(function TaskCardBody({
   task,
   epic,
   showEpic,
@@ -209,12 +212,14 @@ const TaskCardBody = memo(function TaskCardBody({
   workingSince,
   more,
   isRevealed = false,
+  canStart = true,
+  size = "sm",
 }: {
   task: Task;
   epic: Epic | undefined;
   // Off in epic swimlanes, where the lane already names it.
   showEpic: boolean;
-  handlers?: TaskCardHandlers;
+  handlers?: Pick<TaskCardHandlers, "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   // The ⋯ (`RowFrame`'s buttons).
@@ -222,6 +227,9 @@ const TaskCardBody = memo(function TaskCardBody({
   // Hovered, focused or its menu open: with its tooltips. At rest, buttons
   // that look the same without them.
   isRevealed?: boolean;
+  canStart?: boolean;
+  // Of its buttons.
+  size?: "sm" | "lg";
 }) {
   return (
     <VStack gap={2}>
@@ -249,6 +257,8 @@ const TaskCardBody = memo(function TaskCardBody({
             isWorking={isWorking}
             workingSince={workingSince}
             isRevealed={isRevealed}
+            canStart={canStart}
+            size={size}
           />
         </StackItem>
       </HStack>
@@ -318,8 +328,6 @@ export interface TaskCardProps {
   rowProps: RowProps;
   handlers: TaskCardHandlers;
 }
-
-const cardLabel = (task: Task) => `${taskLabel(task.number)}: ${task.title}`;
 
 // What the sortable slot hands its card.
 interface CardDrag {

@@ -37,7 +37,8 @@ pub use acp_sessions::{
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
 pub use epics::{
-    create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
+    create_epic, delete_epic, find_epic, get_epic, list_epics, update_epic, Epic, EpicPatch,
+    NewEpic,
 };
 pub use messages::{
     consecutive_agent_messages, delete_message, finish_streaming_message, latest_row_since_turn,

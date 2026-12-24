@@ -1,11 +1,7 @@
 import { useMentionSearch } from "@ai-leash/client/compose";
 import type { HostApi, ProjectCheckouts } from "@ai-leash/core/host";
 import { addPrefill, randomBranchName } from "@ai-leash/core/new-thread";
-import type {
-  AgentModels,
-  ComposeOptions,
-  ComposePick,
-} from "@ai-leash/core/remote";
+import type { ComposePick } from "@ai-leash/core/remote";
 import {
   localCommandIn,
   localCommandsFor,
@@ -29,29 +25,8 @@ import {
   pickProject,
   useNewThreadSettings,
 } from "./newThreadSettings";
+import { useAnswer, useModels } from "./useAnswer";
 import { useAttaching } from "./useAttaching";
-
-/** What the computer says to `ask`, asked anew with every `ask`; null until it
- * has said, and when it can't. `about`: an answer about something else doesn't
- * count, while an older one about the same does until the next is there. */
-function useAnswer<T>(about: string, ask: (() => Promise<T>) | null): T | null {
-  const [answer, setAnswer] = useState<{ about: string; is: T } | null>(null);
-  useEffect(() => {
-    if (!ask) return;
-    let isStale = false;
-    ask().then(
-      (is) => {
-        if (!isStale) setAnswer({ about, is });
-      },
-      // Asked again with the next connection.
-      () => {},
-    );
-    return () => {
-      isStale = true;
-    };
-  }, [about, ask]);
-  return answer?.about === about ? answer.is : null;
-}
 
 /** The project it's for: the one picked, the last one used here, or else on the
  * computer. */
@@ -120,14 +95,14 @@ export function useNewThread({
     () => newThreadPicks.loadProjects(),
     [newThreadPicks],
   );
-  const listed = useAnswer("", canAsk ? askProjects : null);
+  const { answer: listed } = useAnswer("", canAsk ? askProjects : null);
   const askCheckouts = useCallback(
     async () =>
       projectId === null ? null : api.newThread.listCheckouts(projectId),
     [api, projectId],
   );
   const about = projectId ?? "";
-  const checkouts = useAnswer(about, canAsk ? askCheckouts : null);
+  const { answer: checkouts } = useAnswer(about, canAsk ? askCheckouts : null);
   const checkout = checkoutIn(settings.checkout, checkouts);
   const worktreePath = checkout.kind === "worktree" ? checkout.path : null;
   const startsWith = useStartsWith(api, projectId, worktreePath, canAsk);
@@ -136,10 +111,7 @@ export function useNewThread({
     () => newThreadPicks.load(projectId, picks),
     [newThreadPicks, projectId, picks],
   );
-  const options: ComposeOptions | null = useAnswer(
-    about,
-    canAsk ? askOptions : null,
-  );
+  const { answer: options } = useAnswer(about, canAsk ? askOptions : null);
   const { models, modelsError, loadModels } = useModels(
     newThreadPicks.loadModels,
     canAsk && sheet === "models",
@@ -316,22 +288,5 @@ function useStartsWith(
     () => api.newThread.getStartingContext({ projectRoot, worktreePath }),
     [api, projectRoot, worktreePath],
   );
-  return useAnswer(projectRoot ?? "", canAsk ? ask : null);
-}
-
-/** Read each time they're looked at: the computer's agents may have others by
- * now. */
-function useModels(load: () => Promise<AgentModels[]>, isOpen: boolean) {
-  const [models, setModels] = useState<AgentModels[] | null>(null);
-  const [modelsError, setModelsError] = useState<string | null>(null);
-  const loadModels = useCallback(() => {
-    setModelsError(null);
-    load().then(setModels, (e) => {
-      setModelsError(messageOf(e));
-    });
-  }, [load]);
-  useEffect(() => {
-    if (isOpen) loadModels();
-  }, [isOpen, loadModels]);
-  return { models, modelsError, loadModels };
+  return useAnswer(projectRoot ?? "", canAsk ? ask : null).answer;
 }

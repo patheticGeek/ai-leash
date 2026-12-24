@@ -73,6 +73,10 @@ fn get_epic_connection(conn: &Connection, epic_id: &str) -> Option<Epic> {
     .flatten()
 }
 
+pub fn get_epic(db: &Db, epic_id: &str) -> Option<Epic> {
+    get_epic_connection(&db.reader(), epic_id)
+}
+
 /// Every epic on `project_root`'s board, archived ones included (the board
 /// still needs their colour for tasks that point at them).
 pub fn list_epics(db: &Db, project_root: &str) -> Vec<Epic> {

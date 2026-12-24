@@ -382,7 +382,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   },
 
   openProjectBoard: async (projectRoot) => {
-    const id = await api.openProjectThread(projectRoot);
+    const id = await host.board.openProjectThread(projectRoot);
     if (!getThreads().some((c) => c.id === id)) {
       await refreshThreads();
     }

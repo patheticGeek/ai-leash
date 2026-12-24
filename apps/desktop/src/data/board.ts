@@ -1,8 +1,8 @@
 import { placeTask } from "@ai-leash/core/board";
 import type { Board, BoardSummary, TaskStatus } from "@ai-leash/core/types";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
@@ -17,7 +17,7 @@ export function useBoard(
 ): Board | undefined {
   const { data } = useQuery({
     queryKey: qk.board(projectRoot, includeOlderDone),
-    queryFn: () => api.getBoard(projectRoot, includeOlderDone),
+    queryFn: () => host.board.get(projectRoot, { includeOlderDone }),
     placeholderData: keepPreviousData,
     enabled,
   });
@@ -30,7 +30,7 @@ const NO_SUMMARIES: BoardSummary[] = [];
 export function useBoardSummaries(): BoardSummary[] {
   const { data } = useQuery({
     queryKey: qk.boardSummaries,
-    queryFn: api.listBoardSummaries,
+    queryFn: host.board.listSummaries,
   });
   return data ?? NO_SUMMARIES;
 }
@@ -68,7 +68,7 @@ export async function moveTask(
     };
   });
   try {
-    await api.moveTask(taskId, status, beforeId);
+    await host.board.moveTask(taskId, status, beforeId);
   } finally {
     void queryClient.invalidateQueries({ queryKey: prefix });
   }

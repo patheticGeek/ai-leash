@@ -110,8 +110,9 @@ it("keeps how the threads are listed", async () => {
   await pick("Flat list");
   await reopen();
   expect(text()).toContain("Running · blog");
+  // In the flat list a project's row is its board's.
   await act(async () => row("blog")?.click());
-  expect(document.body.textContent).toContain("Boards can't be opened");
+  expect(window.location.hash).toBe("#board?project=demo-blog");
 });
 
 it("takes over when an agent asks, and goes once it's answered", async () => {
@@ -832,6 +833,195 @@ it("shows how much is used of the context and the limits", async () => {
   expect(dialog()?.textContent).toContain("64%");
 });
 
+/** The titles on the cards of the column that shows. */
+const cards = () =>
+  [
+    ...page.querySelectorAll<HTMLElement>(
+      "[data-board-column] [data-row-label]",
+    ),
+  ].map((card) => card.dataset.rowLabel);
+const hasCards = (titles: string[]) =>
+  eventually(() => expect(cards()).toEqual(titles));
+const openBoard = async () => {
+  await tap("Board", page);
+  await hasCards(["Speed up the checkout page"]);
+};
+const openColumn = (label: string) =>
+  act(async () => {
+    const tabs = [
+      ...page.querySelectorAll<HTMLElement>("nav button, [role=tab]"),
+    ];
+    const tab = tabs.find((t) => t.textContent?.startsWith(label));
+    if (!tab) throw new Error(`No column "${label}" in: ${text()}`);
+    tab.click();
+  });
+const pressOn = (title: string, label: string) =>
+  press(
+    label,
+    page.querySelector(`[data-row-label="${title}"]`) as HTMLElement,
+  );
+const isThread = () =>
+  eventually(() => expect(window.location.hash).toMatch(/^#thread/));
+
+it("opens a board on what's in progress, then on the column last looked at", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  const todo = [
+    "Let people sign in with a passkey",
+    "Serve the photos as AVIF",
+  ];
+  await hasCards(todo);
+  await press("Back");
+  await isHome();
+  await tap("Board", page);
+  await hasCards(todo);
+});
+
+it("moves a card to another column from its menu", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await pressOn("Serve the photos as AVIF", "Task actions");
+  await asked("Move to");
+  await tap("Backlog", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await hasCards(["Let people sign in with a passkey"]);
+  await openColumn("Backlog");
+  await hasCards(["Gift cards", "Serve the photos as AVIF"]);
+});
+
+it("puts a card back when it couldn't be moved, and says why", async () => {
+  await openBoard();
+  const { board } = hosts.of("demo").api;
+  vi.spyOn(board, "moveTask").mockRejectedValueOnce(new Error("No room"));
+  await pressOn("Speed up the checkout page", "Task actions");
+  await asked("Move to");
+  await tap("Review", dialog() as HTMLElement);
+  await sees("No room");
+  await hasCards(["Speed up the checkout page"]);
+});
+
+it("asks who works on a task when its card starts it, then opens its thread", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  const { board } = hosts.of("demo").api;
+  const startTask = vi.spyOn(board, "startTask");
+  await pressOn("Serve the photos as AVIF", "Start");
+  await asked("Open its thread after starting");
+  await asked("Opus");
+  await tap("Opus", dialog() as HTMLElement);
+  await asked("Sonnet");
+  await tap("Sonnet", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(dialog()?.getAttribute("aria-label")).toBe("Start task"),
+  );
+  await asked("Sonnet");
+  await press("Start", dialog() as HTMLElement);
+  await isThread();
+  expect(startTask).toHaveBeenCalledWith(
+    "demo-studio-15",
+    expect.objectContaining({ backendId: "claude", model: "sonnet" }),
+  );
+  await sees("Work on Task 15");
+  // Back is to the board, not to what was asked.
+  await press("Back");
+  await hasCards(["Let people sign in with a passkey"]);
+  expect(dialog()).toBeNull();
+});
+
+it("asks before a task that's moved to Done loses work", async () => {
+  await openBoard();
+  await pressOn("Speed up the checkout page", "Task actions");
+  await asked("Move to");
+  await tap("Done", dialog() as HTMLElement);
+  await asked("Finish Task 12 with uncommitted changes?");
+  await press("Remove worktree", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await hasCards([]);
+  await openColumn("Done");
+  await eventually(() =>
+    expect(cards()).toContain("Speed up the checkout page"),
+  );
+});
+
+it("shows a task, saves what's changed and starts it at once", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await tap("Let people sign in with a passkey", page);
+  await sees("Register one in the settings");
+  const { board } = hosts.of("demo").api;
+  const updateTask = vi.spyOn(board, "updateTask");
+  await press("Edit description");
+  await type("Only on **phones**");
+  await press("Save");
+  await sees("Only on phones");
+  expect(updateTask).toHaveBeenCalledWith("demo-studio-14", {
+    description: "Only on **phones**",
+  });
+  const startTask = vi.spyOn(board, "startTask");
+  await press("Start");
+  await isThread();
+  // With what's set for it.
+  expect(startTask).toHaveBeenCalledWith("demo-studio-14", null);
+  await press("Back");
+  await sees("Working for");
+  await sees("task/14-let-people-sign-in-with-a-passkey");
+});
+
+it("deletes a task once that's confirmed, and is back at its board", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await tap("Serve the photos as AVIF", page);
+  await sees("Changes save as you make them.");
+  await openPicker("Task actions");
+  await tap("Delete task", dialog() as HTMLElement);
+  await asked("Delete Task 15?");
+  await press("Delete task", dialog() as HTMLElement);
+  await hasCards(["Let people sign in with a passkey"]);
+  expect(dialog()).toBeNull();
+});
+
+it("keeps what's written of a new task until it's on the board", async () => {
+  const typeTitle = (title: string) =>
+    act(async () => {
+      const field = page.querySelector("input") as HTMLInputElement;
+      const { set } = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ) as PropertyDescriptor;
+      set?.call(field, title);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await openBoard();
+  await press("New task");
+  await eventually(() => expect(page.querySelector("input")).toBeTruthy());
+  await typeTitle("Add a site map");
+  await press("Back");
+  await hasCards(["Speed up the checkout page"]);
+  await openColumn("Backlog");
+  await press("New task in Backlog");
+  await eventually(() =>
+    expect(page.querySelector("input")?.value).toBe("Add a site map"),
+  );
+  const { board } = hosts.of("demo").api;
+  vi.spyOn(board, "createTask").mockRejectedValueOnce(new Error("No room"));
+  await press("Create");
+  await sees("No room");
+  await press("Create");
+  await hasCards(["Gift cards", "Add a site map"]);
+  await press("New task");
+  await eventually(() => expect(page.querySelector("input")?.value).toBe(""));
+});
+
+it("mentions a task's thread to the project thread", async () => {
+  await openBoard();
+  await pressOn("Speed up the checkout page", "Task actions");
+  await asked("Mention in thread");
+  await tap("Mention in thread", dialog() as HTMLElement);
+  await isThread();
+  await sees("Project thread");
+  await eventually(() => expect(box()?.value).toMatch(/^@thread:\S+ $/));
+});
+
 // What only a phone can do: computers that aren't the demo.
 async function show(
   state: Partial<LinkState>,
@@ -984,6 +1174,24 @@ it("says why no thread can be started", async () => {
   await on({ name: "laptop", features: ["threads", "compose"] });
   await sees("Update AI Leash on laptop to start threads from here.");
   expect(box()).toBeNull();
+});
+
+it("shows a board it can't change, and says why", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({
+      computers: [computer({ id: "demo", ...changes })],
+      currentId: "demo",
+    });
+  await on({ name: "laptop", access: { level: "read" } });
+  await openBoard();
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(page.querySelector('button[aria-label="New task"]')).toBeNull();
+  await openColumn("Todo");
+  await tap("Let people sign in with a passkey", page);
+  await sees("Register one in the settings");
+  expect(page.querySelector('button[aria-label="Edit title"]')).toBeNull();
+  await on({ name: "laptop", features: ["threads", "compose"] });
+  await sees("Update AI Leash on laptop to change its tasks from here.");
 });
 
 it("switches between computers, and adds another", async () => {

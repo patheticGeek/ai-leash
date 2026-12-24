@@ -13,6 +13,7 @@
 //! - `new_thread`: starting one from there.
 //! - `thread_actions`: renaming, finishing and deleting one, and side threads.
 //! - `usage_limits`: how much of an agent's limits is used, and resuming.
+//! - `board`: a project's board, its tasks and epics, and starting tasks.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -20,6 +21,7 @@
 //! What both sides say is `ai_leash_protocol::remote`. This file holds the
 //! settings, starts and stops the server, and has the commands Settings calls.
 
+mod board;
 mod compose;
 mod discovery;
 #[cfg(test)]

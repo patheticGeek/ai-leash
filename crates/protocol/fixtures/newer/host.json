@@ -327,5 +327,41 @@
       "type": "mood_changed",
       "mood": "good"
     }
+  },
+  {
+    "type": "response",
+    "id": "b1",
+    "result": {
+      "tasks": [
+        {
+          "id": "k18",
+          "number": 18,
+          "title": "Sign in with a passkey",
+          "status": "blocked",
+          "priority": "someday",
+          "createdAt": 1000,
+          "updatedAt": 1000,
+          "size": "xxl",
+          "mood": "good"
+        }
+      ],
+      "epics": [
+        {
+          "id": "e1",
+          "title": "Sign-in",
+          "color": "#a855f7",
+          "icon": "key"
+        }
+      ],
+      "doneCount": 0,
+      "sprints": []
+    }
+  },
+  {
+    "type": "event",
+    "topic": "board:p1",
+    "payload": {
+      "type": "cheered"
+    }
   }
 ]

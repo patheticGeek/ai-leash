@@ -227,6 +227,48 @@ it("deals with usage limits with the backend's commands", async () => {
   ]);
 });
 
+it("has a board with the backend's commands", async () => {
+  const { board } = host;
+  await board.get("/code");
+  await board.startTask("k", { backendId: "claude", model: "opus" });
+  await board.moveTask("k", "review", null);
+  const options = {
+    backendId: "claude",
+    model: "opus",
+    effort: null,
+    agentMode: null,
+    permissionLevel: undefined,
+  };
+  expect(invoke.mock.calls).toEqual([
+    ["get_board", { projectRoot: "/code", includeOlderDone: false }],
+    ["start_task", { taskId: "k", options }],
+    ["move_task", { taskId: "k", status: "review", beforeTaskId: null }],
+  ]);
+
+  const changes = { uncommitted: ["?? a"], unmergedCommits: [] };
+  const asks = { outcome: "needsConfirmation", changes };
+  invoke.mockResolvedValueOnce(asks as never);
+  expect(await board.finishTask("k", { beforeId: "j" })).toEqual(changes);
+  invoke.mockResolvedValueOnce({ outcome: "done", task: {} } as never);
+  expect(await board.finishTask("k", { isConfirmed: true })).toBeNull();
+  expect(invoke).toHaveBeenLastCalledWith("finish_task", {
+    taskId: "k",
+    beforeTaskId: null,
+    force: true,
+  });
+});
+
+it("hears only its own project's board", async () => {
+  const onChange = vi.fn();
+  await host.board.subscribe("/code", onChange).ready;
+  const say = (projectRoot: string) =>
+    handlers.get("board://changed")?.({ payload: { projectRoot } });
+  say("/blog");
+  expect(onChange).not.toHaveBeenCalled();
+  say("/code");
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

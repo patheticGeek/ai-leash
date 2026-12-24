@@ -1,5 +1,10 @@
 import {
+  BOARD_SHEETS,
+  type BoardSheet,
   type NewThreadSheet,
+  TASK_SHEETS,
+  type TaskAgentSheet,
+  type TaskSheet,
   THREAD_ACTION_SHEETS,
   type ThreadActionSheet,
   type ThreadSheet,
@@ -46,9 +51,32 @@ export interface NewThreadScreenRef {
   newThread: { sheet: NewThreadSheet | null };
 }
 
+/** A project's board. */
+export interface BoardScreenRef {
+  boardOf: string;
+  sheet: BoardSheet | null;
+  /** The card `sheet` is about. */
+  taskId?: string;
+}
+
+/** One of its tasks. */
+export interface TaskScreenRef {
+  taskId: string;
+  projectId: string;
+  sheet: TaskSheet | null;
+}
+
+/** That of a task that isn't there yet (`newTaskDraft`). */
+export interface NewTaskScreenRef {
+  newTaskIn: string;
+  sheet: TaskAgentSheet | null;
+}
+
 const MESSAGE_SHEETS = ["attach", "options", "models"] as const;
 const SHEETS = ["tools", ...THREAD_ACTION_SHEETS, ...MESSAGE_SHEETS] as const;
 const NEW_THREAD_SHEETS = ["project", "checkout", ...MESSAGE_SHEETS] as const;
+
+const AGENT_SHEETS = ["agent", "models"] as const;
 
 const parseSheet = (name: string | null): ThreadSheet | null =>
   SHEETS.find((sheet) => sheet === name) ??
@@ -59,6 +87,9 @@ type Screen =
   | ThreadScreenRef
   | ThreadMenuRef
   | NewThreadScreenRef
+  | BoardScreenRef
+  | TaskScreenRef
+  | NewTaskScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -99,7 +130,52 @@ function parse(hash: string): Screen {
     const sheet = NEW_THREAD_SHEETS.find((s) => s === asked) ?? null;
     return { newThread: { sheet } };
   }
+  if (name === "board" || name === "task" || name === "new-task") {
+    return parseBoardScreen(name, new URLSearchParams(query));
+  }
   return SCREENS.find((screen) => screen === name) ?? null;
+}
+
+function parseBoardScreen(
+  name: "board" | "task" | "new-task",
+  params: URLSearchParams,
+): Screen {
+  const projectId = params.get("project");
+  const taskId = params.get("id");
+  const asked = params.get("sheet");
+  if (!projectId) return null;
+  switch (name) {
+    case "board": {
+      const sheet = BOARD_SHEETS.find((s) => s === asked) ?? null;
+      return { boardOf: projectId, sheet, ...(taskId ? { taskId } : {}) };
+    }
+    case "task": {
+      const sheet = TASK_SHEETS.find((s) => s === asked) ?? null;
+      return taskId ? { taskId, projectId, sheet } : null;
+    }
+    case "new-task": {
+      const sheet = AGENT_SHEETS.find((s) => s === asked) ?? null;
+      return { newTaskIn: projectId, sheet };
+    }
+  }
+}
+
+function writeBoardScreen(
+  screen: BoardScreenRef | TaskScreenRef | NewTaskScreenRef,
+): string {
+  const [name, project, id] =
+    "boardOf" in screen
+      ? ["board", screen.boardOf, screen.taskId]
+      : "newTaskIn" in screen
+        ? ["new-task", screen.newTaskIn]
+        : ["task", screen.projectId, screen.taskId];
+  const { sheet } = screen;
+  const params = new URLSearchParams({
+    project,
+    ...(id ? { id } : {}),
+    ...(sheet ? { sheet } : {}),
+  });
+  return `#${name}?${params}`;
 }
 
 function write(screen: NonNullable<Screen>): string {
@@ -112,6 +188,7 @@ function write(screen: NonNullable<Screen>): string {
     const { menuOf: id, sheet } = screen;
     return `#menu?${new URLSearchParams({ id, sheet })}`;
   }
+  if (!("threadId" in screen)) return writeBoardScreen(screen);
   const params = new URLSearchParams({ id: screen.threadId });
   if (screen.parentId) params.set("of", screen.parentId);
   if (screen.isNew) params.set("new", "");
@@ -131,14 +208,23 @@ export function openScreen(
     | "search"
     | ThreadScreenRef
     | ThreadMenuRef
-    | NewThreadScreenRef,
+    | NewThreadScreenRef
+    | BoardScreenRef
+    | TaskScreenRef
+    | NewTaskScreenRef,
 ) {
   window.location.hash = write(screen);
 }
 
 /** From a sheet, which Back then doesn't return to. */
 export function replaceScreen(
-  screen: "connect" | ThreadScreenRef | ThreadMenuRef,
+  screen:
+    | "connect"
+    | ThreadScreenRef
+    | ThreadMenuRef
+    | BoardScreenRef
+    | TaskScreenRef
+    | NewTaskScreenRef,
 ) {
   window.history.replaceState(null, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -167,18 +253,31 @@ for (const event of EVENTS) {
   });
 }
 
+/** What's open, for `isStillAt`. */
+export const whereIsIt = () => window.location.hash;
+
+/** Whether the user is still there, and not on the way back. */
+export const isStillAt = (place: string) =>
+  window.location.hash === place && isLeaving !== place;
+
+/** Goes back from there, unless they've left it by themselves. */
+export function goBackFrom(place: string, steps = 1) {
+  if (!isStillAt(place)) return;
+  isLeaving = place;
+  window.history.go(-steps);
+}
+
 /** Closes the thread's menu, or what it led to. `isGone`: leaves its screen
  * too. */
 export function closeThreadActions(threadId: string, { isGone = false } = {}) {
   const screen = screenOf(threadId);
-  if (!screen || isLeaving === window.location.hash) return;
+  if (!screen) return;
   const isItsOwn = "threadId" in screen;
   const steps =
     (isItsOwn && isGone ? 1 : 0) +
     (isActionSheet(screen.sheet) || (isGone && screen.sheet) ? 1 : 0);
   if (steps === 0) return;
-  isLeaving = window.location.hash;
-  window.history.go(-steps);
+  goBackFrom(whereIsIt(), steps);
 }
 
 /** Has another sheet take the menu's place, if that's still open. The computer's

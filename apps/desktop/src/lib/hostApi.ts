@@ -201,4 +201,45 @@ export const host: HostApi = {
     dismissLimit: (threadId) => api.dismissRateLimitResume(threadId),
     forgetLimit: (subAgentId) => api.clearRateLimit(subAgentId),
   },
+  board: {
+    get: (projectRoot, { includeOlderDone = false } = {}) =>
+      api.getBoard(projectRoot, includeOlderDone),
+    listSummaries: () => api.listBoardSummaries(),
+    openProjectThread: (projectRoot) => api.openProjectThread(projectRoot),
+    createTask: (projectRoot, task) => api.createTask(projectRoot, task),
+    updateTask: async (taskId, patch) => {
+      await api.updateTask(taskId, patch);
+    },
+    moveTask: async (taskId, status, beforeId) => {
+      await api.moveTask(taskId, status, beforeId);
+    },
+    deleteTask: (taskId) => api.deleteTask(taskId),
+    startTask: (taskId, agent) =>
+      api.startTask(taskId, {
+        backendId: agent?.backendId ?? undefined,
+        model: agent?.model ?? undefined,
+        effort: agent?.effort ?? null,
+        agentMode: agent?.agentMode ?? null,
+        permissionLevel: agent?.permissionMode ?? undefined,
+      }),
+    finishTask: async (
+      taskId,
+      { isConfirmed = false, beforeId = null } = {},
+    ) => {
+      const result = await api.finishTask(taskId, beforeId, isConfirmed);
+      return result.outcome === "done" ? null : result.changes;
+    },
+    createEpic: (projectRoot, epic) => api.createEpic(projectRoot, epic),
+    updateEpic: async (epicId, patch) => {
+      await api.updateEpic(epicId, patch);
+    },
+    deleteEpic: (epicId) => api.deleteEpic(epicId),
+    // One event for every project's board.
+    subscribe: (projectRoot, onChange) =>
+      subscription([
+        listen<{ projectRoot: string }>("board://changed", ({ payload }) => {
+          if (payload.projectRoot === projectRoot) onChange();
+        }),
+      ]),
+  },
 };

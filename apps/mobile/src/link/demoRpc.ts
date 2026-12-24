@@ -3,7 +3,8 @@
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
 // these messages to the page. What the user writes is `demoWriting`'s,
 // what they start `demoNewThread`'s, what they do to a thread itself
-// `demoThreadActions`'s, and what's about usage limits `demoUsage`'s.
+// `demoThreadActions`'s, the boards are `demoBoard`'s, and what's about usage
+// limits is `demoUsage`'s.
 
 import type {
   ClientMessage,
@@ -16,6 +17,7 @@ import type {
   TopicEvent,
   TranscriptItem,
 } from "@ai-leash/core/remote";
+import { type BoardAnswers, createDemoBoard } from "./demoBoard";
 import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
 import {
   createDemoThreadActions,
@@ -37,6 +39,7 @@ type Answers = {
   /** Null: what it's about isn't there. */
   [M in Exclude<
     RemoteMethod,
+    | keyof BoardAnswers
     | keyof ComposeAnswers
     | keyof NewThreadAnswers
     | keyof ThreadActionsAnswers
@@ -45,7 +48,8 @@ type Answers = {
     demo: ComputerLink,
     params: RemoteMethods[M]["params"],
   ) => RemoteMethods[M]["result"] | null;
-} & ComposeAnswers &
+} & BoardAnswers &
+  ComposeAnswers &
   NewThreadAnswers &
   ThreadActionsAnswers &
   UsageAnswers;
@@ -80,6 +84,18 @@ export function createDemoRpc(
   const newThread = createDemoNewThread(writing);
   const actions = createDemoThreadActions(writing, onChange);
   const usage = createDemoUsage(writing, tell);
+  const board = createDemoBoard({
+    writing,
+    finishThread: (demo, threadId, isConfirmed) =>
+      actions.answers["thread_actions.set_done"](demo, {
+        threadId,
+        isDone: true,
+        ...(isConfirmed ? { confirmedTaskId: `task-${threadId}` } : {}),
+      }),
+    onChange,
+  });
+  /** The boards followed, by topic: how each was last said to be. */
+  const boards = new Map<`board:${string}`, string>();
   const itemsOf = (demo: ComputerLink, id: string) =>
     writing.itemsOf(id) ?? scriptItemsOf(demo, id);
 
@@ -112,6 +128,7 @@ export function createDemoRpc(
     ...newThread.answers,
     ...actions.answers,
     ...usage.answers,
+    ...board.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -215,7 +232,13 @@ export function createDemoRpc(
     topics.set(topic, { said: thread, stop });
   }
 
+  const isBoard = (topic: string): topic is `board:${string}` =>
+    topic.startsWith("board:");
+  const looksOf = (demo: ComputerLink, topic: string) =>
+    board.looks(demo, topic.slice("board:".length));
+
   function unfollow(topic: string) {
+    if (isBoard(topic)) boards.delete(topic);
     topics.get(topic)?.stop();
     topics.delete(topic);
   }
@@ -237,7 +260,9 @@ export function createDemoRpc(
       if (demo?.phase !== "connected") throw new Error("Not connected");
       if (type === "request") say(respond(all(demo), message));
       else if (type === "subscribe") {
-        follow(message.topic, threadOn(all(demo), message.topic));
+        const { topic } = message;
+        follow(topic, threadOn(all(demo), topic));
+        if (isBoard(topic)) boards.set(topic, looksOf(all(demo), topic));
       } else unfollow(message.topic);
       return true;
     },
@@ -248,12 +273,19 @@ export function createDemoRpc(
         newThread.forget();
         actions.forget();
         usage.forget();
+        board.forget();
       }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);
         return;
       }
       const demo = all(from);
+      for (const [topic, said] of [...boards]) {
+        const looks = looksOf(demo, topic);
+        if (looks === said) continue;
+        boards.set(topic, looks);
+        tell(topic, { type: "changed" });
+      }
       for (const [topic, { said }] of [...topics]) {
         const thread = threadOn(demo, topic);
         if (JSON.stringify(thread) === JSON.stringify(said)) continue;

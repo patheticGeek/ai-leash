@@ -20,7 +20,8 @@
       "compose",
       "new_thread",
       "thread_actions",
-      "usage"
+      "usage",
+      "board"
     ],
     "host": {
       "id": "h1",
@@ -1121,6 +1122,330 @@
     "result": {}
   },
   {
+    "type": "response",
+    "id": "b1",
+    "result": {
+      "tasks": [
+        {
+          "id": "k18",
+          "number": 18,
+          "title": "Sign in with a passkey",
+          "status": "todo",
+          "priority": "medium",
+          "createdAt": 1000,
+          "updatedAt": 1000
+        },
+        {
+          "id": "k12",
+          "number": 12,
+          "title": "Fix the login redirect loop",
+          "status": "in_progress",
+          "priority": "high",
+          "size": "m",
+          "epicId": "e1",
+          "threadId": "t1",
+          "createdAt": 1000,
+          "updatedAt": 1200,
+          "startedAt": 1100
+        },
+        {
+          "id": "k9",
+          "number": 9,
+          "title": "Drop the old sessions",
+          "status": "done",
+          "priority": "low",
+          "size": "xs",
+          "createdAt": 900,
+          "updatedAt": 1300,
+          "startedAt": 950,
+          "completedAt": 1300
+        }
+      ],
+      "epics": [
+        {
+          "id": "e1",
+          "title": "Sign-in",
+          "description": "All of it",
+          "color": "#a855f7"
+        },
+        {
+          "id": "e2",
+          "title": "Launch",
+          "color": "#22c55e",
+          "isArchived": true
+        }
+      ],
+      "doneCount": 21
+    }
+  },
+  {
+    "type": "response",
+    "id": "b2",
+    "result": {
+      "tasks": [],
+      "epics": [],
+      "doneCount": 0,
+      "isSharedCheckout": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "b3",
+    "result": {
+      "boards": [
+        {
+          "projectId": "p1",
+          "backlog": 7,
+          "todo": 1,
+          "inProgress": 1,
+          "review": 0,
+          "done": 21
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "b4",
+    "result": {
+      "task": {
+        "id": "k12",
+        "number": 12,
+        "title": "Fix the login redirect loop",
+        "status": "in_progress",
+        "priority": "high",
+        "size": "m",
+        "epicId": "e1",
+        "threadId": "t1",
+        "createdAt": 1000,
+        "updatedAt": 1200,
+        "startedAt": 1100
+      },
+      "description": "Keep `next` across the redirect.",
+      "agent": {
+        "agent": "claude",
+        "model": "opus",
+        "effort": "high",
+        "permission": "auto_review"
+      },
+      "thread": {
+        "agent": {
+          "id": "claude",
+          "name": "Claude Code"
+        },
+        "model": "Opus",
+        "effort": "High",
+        "permission": "auto_review",
+        "worktree": "task-12-fix-the-login-redirect-loop",
+        "branch": "task/12-fix-the-login-redirect-loop"
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b5",
+    "result": {
+      "task": {
+        "id": "k18",
+        "number": 18,
+        "title": "Sign in with a passkey",
+        "status": "todo",
+        "priority": "medium",
+        "createdAt": 1000,
+        "updatedAt": 1000
+      },
+      "description": "",
+      "agent": {}
+    }
+  },
+  {
+    "type": "response",
+    "id": "b6",
+    "result": {
+      "task": {
+        "id": "k14",
+        "number": 14,
+        "title": "Sign in with a passkey",
+        "status": "review",
+        "priority": "medium",
+        "createdAt": 1000,
+        "updatedAt": 1000,
+        "threadId": "t9"
+      },
+      "description": "",
+      "agent": {
+        "mode": "plan"
+      },
+      "thread": {
+        "agent": {
+          "id": "codex",
+          "name": "Codex"
+        },
+        "mode": "Plan"
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b7",
+    "result": {
+      "agent": {
+        "id": "claude",
+        "name": "Claude Code"
+      },
+      "model": "opus",
+      "modelName": "Opus",
+      "effort": {
+        "value": "high",
+        "options": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "high",
+            "name": "High"
+          }
+        ]
+      },
+      "permission": "auto_review",
+      "canRetry": false,
+      "canCompact": false,
+      "refusesImages": false,
+      "isExternal": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "b8",
+    "result": {
+      "threadId": "b1"
+    }
+  },
+  {
+    "type": "response",
+    "id": "b9",
+    "result": {
+      "task": {
+        "id": "k18",
+        "number": 18,
+        "title": "Sign in with a passkey",
+        "status": "todo",
+        "priority": "medium",
+        "createdAt": 1000,
+        "updatedAt": 1000
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b10",
+    "result": {
+      "task": {
+        "id": "k12",
+        "number": 12,
+        "title": "Fix the login redirect loop",
+        "status": "todo",
+        "priority": "high",
+        "size": "m",
+        "epicId": "e1",
+        "createdAt": 1000,
+        "updatedAt": 1200
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b11",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b12",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b13",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b14",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b15",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b16",
+    "result": {
+      "threadId": "t18"
+    }
+  },
+  {
+    "type": "response",
+    "id": "b17",
+    "result": {
+      "threadId": "t17"
+    }
+  },
+  {
+    "type": "response",
+    "id": "b18",
+    "result": {
+      "needsConfirmation": {
+        "taskId": "k12",
+        "taskNumber": 12,
+        "uncommitted": [
+          "?? notes.md"
+        ],
+        "unmergedCommits": []
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b19",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b20",
+    "result": {
+      "epic": {
+        "id": "e1",
+        "title": "Sign-in",
+        "color": "#a855f7"
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b21",
+    "result": {
+      "epic": {
+        "id": "e1",
+        "title": "Sign-in",
+        "description": "All of it",
+        "color": "#a855f7"
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "b22",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b23",
+    "result": {}
+  },
+  {
     "type": "event",
     "topic": "thread:t1",
     "payload": {
@@ -1623,6 +1948,13 @@
     "topic": "compose:t1",
     "payload": {
       "type": "options_changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "board:p1",
+    "payload": {
+      "type": "changed"
     }
   },
   {

@@ -2,7 +2,7 @@ import { resolveAgent } from "@ai-leash/core/board";
 import { folderName, taskLabel } from "@ai-leash/core/text";
 import type { Epic, NewTask, TaskStatus } from "@ai-leash/core/types";
 import { NewTaskDialog as NewTaskDialogView } from "@ai-leash/ui/board";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/hostApi";
 import { TaskAgentFields } from "./AgentFields";
 import { startTaskWith } from "./startTaskWith";
 
@@ -29,7 +29,7 @@ export default function NewTaskDialog({
   onStartFailed: (message: string) => void;
 }) {
   async function create(fields: NewTask, startNow: boolean) {
-    const task = await api.createTask(projectRoot, fields);
+    const task = await host.board.createTask(projectRoot, fields);
     onOpenChange(false);
     if (startNow) {
       startTaskWith(task, resolveAgent(task.agent)).catch((err) =>

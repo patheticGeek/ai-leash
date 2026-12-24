@@ -8,7 +8,7 @@ import { useState } from "react";
 import { moveTask, useBoard } from "../../data/board";
 import { useHasOpened } from "../../hooks/useHasOpened";
 import { useWorkingThreads } from "../../lib/generatingQuery";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/hostApi";
 import {
   endThreadDrag,
   moveThreadDrag,
@@ -77,7 +77,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
 
   function move(task: Task, { status, beforeId, epicId }: TaskMove) {
     setBoardError(null);
-    if (epicId !== undefined) void api.updateTask(task.id, { epicId });
+    if (epicId !== undefined) void host.board.updateTask(task.id, { epicId });
     // Into Done from elsewhere: finishing removes the task's worktree.
     const done =
       status === "done" && task.status !== "done"

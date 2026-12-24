@@ -16,6 +16,10 @@
       "types": "./src/compose/index.ts",
       "default": "./src/compose/index.ts"
     },
+    "./board": {
+      "types": "./src/board/index.ts",
+      "default": "./src/board/index.ts"
+    },
     "./testing": {
       "types": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"

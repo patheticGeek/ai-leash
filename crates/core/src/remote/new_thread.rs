@@ -65,14 +65,16 @@ async fn projects(ctx: AppContext) -> Answer {
 }
 
 /// The project's folder, as `threads.project_root` has it: empty for none.
-async fn root_of(ctx: &AppContext, project_id: Option<String>) -> Outcome<String> {
+pub(super) async fn root_of(ctx: &AppContext, project_id: Option<String>) -> Outcome<String> {
     let Some(id) = project_id else {
         return Ok(String::new());
     };
     let state = ctx.state.clone();
     let root = blocking(move || {
         let mut listed = state.remote.hub.projects(&state).into_iter();
-        let root = listed.find(|(p, _)| p.id == id).map(|(_, root)| root);
+        // Its folder is its id until something is saved for it.
+        let found = listed.find(|(p, root)| p.id == id || *root == id);
+        let root = found.map(|(_, root)| root);
         Ok(root.filter(|root| PathBuf::from(root).is_dir()))
     });
     let gone = "That project isn't on the computer any more.";

@@ -11,12 +11,15 @@ import {
   type RemoteProject,
   type RemoteThread,
   readAttachments,
+  readEpic,
   readQueue,
   readQuota,
   readRateLimit,
+  readTask,
   readThreadEvent,
   readTranscript,
   readUsage,
+  writeTaskAgent,
 } from "@ai-leash/core/remote";
 import { THREAD_EVENT_TYPES } from "@ai-leash/core/transcript";
 import type { ProjectSummary, ThreadSummary } from "@ai-leash/core/types";
@@ -280,6 +283,120 @@ export function createRemoteHost(
       forgetLimit: async (threadId) => {
         await transport.request("usage.forget_limit", { threadId });
       },
+    },
+    board: {
+      get: async (projectId, { includeOlderDone = false } = {}) => {
+        const { tasks, epics, doneCount, isSharedCheckout } =
+          await transport.request("board.get", {
+            projectId,
+            ...(includeOlderDone ? { includeOlderDone } : {}),
+          });
+        return {
+          tasks: tasks.map((task, i) => ({
+            ...readTask(task, projectId, i),
+            description: "",
+            agent: {},
+          })),
+          epics: epics.map((epic, i) => readEpic(epic, projectId, i)),
+          doneCount,
+          isSharedCheckout: isSharedCheckout === true,
+          parallelMainCheckoutTasks: false,
+        };
+      },
+      listSummaries: async () => {
+        const { boards } = await transport.request("board.summaries", {});
+        return boards.map(({ projectId, ...counts }) => ({
+          ...counts,
+          projectRoot: projectId,
+        }));
+      },
+      openProjectThread: async (projectId) => {
+        const { threadId } = await transport.request("board.open_thread", {
+          projectId,
+        });
+        return threadId;
+      },
+      createTask: async (
+        projectId,
+        { size, epicId, agent = {}, ...fields },
+      ) => {
+        const { task } = await transport.request("board.create_task", {
+          projectId,
+          ...fields,
+          ...(size ? { size } : {}),
+          ...(epicId ? { epicId } : {}),
+          agent: writeTaskAgent(agent),
+        });
+        const { description = "" } = fields;
+        return { ...readTask(task, projectId), description, agent };
+      },
+      updateTask: async (taskId, { status, agent, ...fields }) => {
+        if (agent || Object.keys(fields).length > 0) {
+          await transport.request("board.update_task", {
+            taskId,
+            ...fields,
+            ...(agent ? { agent: writeTaskAgent(agent) } : {}),
+          });
+        }
+        if (status) {
+          await transport.request("board.move_task", { taskId, status });
+        }
+      },
+      moveTask: async (taskId, status, beforeId) => {
+        await transport.request("board.move_task", {
+          taskId,
+          status,
+          ...(beforeId ? { beforeTaskId: beforeId } : {}),
+        });
+      },
+      deleteTask: async (taskId) => {
+        await transport.request("board.delete_task", { taskId });
+      },
+      startTask: async (taskId, agent) => {
+        const { threadId } = await transport.request("board.start_task", {
+          taskId,
+          ...(agent
+            ? {
+                agent: writeTaskAgent({
+                  ...agent,
+                  modelBackendId: agent.backendId,
+                }),
+              }
+            : {}),
+        });
+        return threadId;
+      },
+      // Its place in Done is the computer's to say.
+      finishTask: async (taskId, { isConfirmed = false } = {}) => {
+        const { needsConfirmation: asked } = await transport.request(
+          "board.finish_task",
+          { taskId, ...(isConfirmed ? { isConfirmed } : {}) },
+        );
+        if (!asked) return null;
+        const { uncommitted, unmergedCommits } = asked;
+        return { uncommitted, unmergedCommits };
+      },
+      createEpic: async (projectId, { title, description, color }) => {
+        const { epic } = await transport.request("board.create_epic", {
+          projectId,
+          title,
+          ...(description ? { description } : {}),
+          ...(color ? { color } : {}),
+        });
+        return readEpic(epic, projectId);
+      },
+      updateEpic: async (epicId, { archived, ...fields }) => {
+        await transport.request("board.update_epic", {
+          epicId,
+          ...fields,
+          ...(archived === undefined ? {} : { isArchived: archived }),
+        });
+      },
+      deleteEpic: async (epicId) => {
+        await transport.request("board.delete_epic", { epicId });
+      },
+      subscribe: (projectId, onChange, onMissed) =>
+        transport.subscribe(`board:${projectId}`, onChange, () => onMissed?.()),
     },
   };
 }

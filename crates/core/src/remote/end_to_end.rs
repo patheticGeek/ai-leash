@@ -575,7 +575,8 @@ async fn a_phone_asks_for_a_thread_and_follows_it() {
             "invalid_params",
         ),
         (ask("b", "threads.dance", json!({})), "unknown_method"),
-        (ask("b", "board.get", json!({})), "unknown_method"),
+        (ask("b", "board.dance", json!({})), "unknown_method"),
+        (ask("b", "moon.get", json!({})), "unknown_method"),
     ] {
         phone.say(request).await;
         let response = phone.hear("response").await;
@@ -1892,12 +1893,236 @@ async fn a_phone_resumes_from_a_usage_limit() {
     stop(state);
 }
 
+impl Writer {
+    async fn board(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("board.{method}"), params).await
+    }
+}
+
+/// Tasks and epics, as the window's board makes and changes them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_works_on_a_board() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let root = folder.path().to_string_lossy().into_owned();
+    let project = db::ensure_project(&state.db, &root);
+    let topic = format!("board:{project}");
+    let subscribe = json!({ "type": "subscribe", "topic": topic });
+    phone.phone.say(subscribe).await;
+    let here = |more: Value| {
+        let mut params = more;
+        params["projectId"] = json!(project);
+        params
+    };
+
+    let empty = phone.board("get", here(json!({}))).await.unwrap();
+    let nothing = json!({
+        "tasks": [], "epics": [], "doneCount": 0, "isSharedCheckout": true,
+    });
+    assert_eq!(empty, nothing);
+    let none = json!({ "boards": [] });
+    assert_eq!(phone.board("summaries", json!({})).await.unwrap(), none);
+
+    let epic = here(json!({ "title": "Sign-in", "color": "#a855f7" }));
+    let epic = phone.board("create_epic", epic).await.unwrap()["epic"].take();
+    assert_eq!(epic["color"], "#a855f7");
+    phone.follows(&topic, "changed").await;
+    let whole = here(json!({
+        "title": "Fix the login", "description": "Keep `next`.", "status": "todo",
+        "priority": "high", "size": "m", "epicId": epic["id"],
+        "agent": { "agent": "local", "model": "large", "permission": "full_access" },
+    }));
+    let first = phone.board("create_task", whole).await.unwrap()["task"].take();
+    assert_eq!(
+        (&first["number"], &first["status"]),
+        (&json!(1), &json!("todo"))
+    );
+    let short = here(json!({ "title": "Passkeys", "status": "todo" }));
+    let second = phone.board("create_task", short).await.unwrap()["task"].take();
+    let unnamed = phone.board("create_task", here(json!({ "title": " " })));
+    assert_eq!(unnamed.await.unwrap_err()["code"], "failed");
+    let on = |task: &Value, more: Value| {
+        let mut params = more;
+        params["taskId"] = task["id"].clone();
+        params
+    };
+
+    let read = phone.board("task", on(&first, json!({}))).await.unwrap();
+    assert_eq!(read["description"], "Keep `next`.");
+    let agent = json!({ "agent": "local", "model": "large", "permission": "full_access" });
+    assert_eq!(read["agent"], agent);
+    assert!(read["thread"].is_null());
+    // Whom that is, and who it is without it.
+    let options = phone.board("options", json!({ "agent": agent })).await;
+    let options = options.unwrap();
+    assert_eq!(options["agent"]["name"], "My server");
+    assert_eq!(
+        (&options["model"], &options["permission"]),
+        (&json!("large"), &json!("full_access"))
+    );
+    let options = phone.board("options", json!({})).await.unwrap();
+    assert_eq!(options["model"], "small");
+
+    // What isn't said stays; `null` is said.
+    let patch = json!({ "priority": "low", "size": null });
+    let patched = phone.board("update_task", on(&first, patch)).await;
+    assert_eq!(patched.unwrap(), json!({}));
+    let read = phone.board("task", on(&first, json!({}))).await.unwrap();
+    assert_eq!(read["task"]["priority"], "low");
+    assert!(read["task"]["size"].is_null());
+    assert_eq!(read["task"]["epicId"], epic["id"]);
+    assert_eq!(read["description"], "Keep `next`.");
+    let newer = on(&first, json!({ "priority": "someday" }));
+    let newer = phone.board("update_task", newer).await.unwrap_err();
+    assert_eq!(newer["code"], "invalid_params");
+
+    let up = json!({ "status": "todo", "beforeTaskId": first["id"] });
+    phone.board("move_task", on(&second, up)).await.unwrap();
+    let board = phone.board("get", here(json!({}))).await.unwrap();
+    let titles = board["tasks"].as_array().unwrap().iter();
+    let titles: Vec<_> = titles.map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Passkeys", "Fix the login"]);
+    let done = on(&first, json!({ "status": "done" }));
+    let refused = phone.board("move_task", done).await.unwrap_err();
+    assert_eq!(refused["code"], "invalid_params");
+    let summaries = phone.board("summaries", json!({})).await.unwrap();
+    let counts = json!([{
+        "projectId": project, "backlog": 0, "todo": 2, "inProgress": 0, "review": 0, "done": 0,
+    }]);
+    assert_eq!(summaries["boards"], counts);
+
+    // An epic's tasks stay without it.
+    let archive = json!({ "epicId": epic["id"], "isArchived": true });
+    phone.board("update_epic", archive).await.unwrap();
+    let board = phone.board("get", here(json!({}))).await.unwrap();
+    assert_eq!(board["epics"][0]["isArchived"], true);
+    assert_eq!(board["epics"][0]["title"], "Sign-in");
+    let red = json!({ "epicId": epic["id"], "color": "red" });
+    let red = phone.board("update_epic", red).await.unwrap_err();
+    assert_eq!(red["code"], "invalid_params");
+    let that = json!({ "epicId": epic["id"] });
+    phone.board("delete_epic", that.clone()).await.unwrap();
+    let gone = phone.board("update_epic", that).await.unwrap_err();
+    assert_eq!(gone["code"], "not_found");
+    // Asked twice, it's gone all the same.
+    for _ in 0..2 {
+        let deleted = phone.board("delete_task", on(&second, json!({}))).await;
+        assert_eq!(deleted.unwrap(), json!({}));
+    }
+    let board = phone.board("get", here(json!({}))).await.unwrap();
+    assert_eq!(board["tasks"].as_array().unwrap().len(), 1);
+    assert!(board["tasks"][0]["epicId"].is_null());
+    for method in ["task", "update_task", "start_task", "finish_task"] {
+        let gone = phone.board(method, on(&second, json!({}))).await;
+        assert_eq!(gone.unwrap_err()["code"], "not_found", "{method}");
+    }
+    let nowhere = phone.board("get", json!({ "projectId": "nope" })).await;
+    assert_eq!(nowhere.unwrap_err()["code"], "not_found");
+
+    // The project's own thread isn't in the list before it's used, but can be
+    // opened.
+    let opened = phone.board("open_thread", here(json!({}))).await.unwrap();
+    let id = opened["threadId"].clone();
+    let own = phone
+        .request("threads.get", json!({ "threadId": id }))
+        .await;
+    assert_eq!(own.unwrap()["thread"]["isBoard"], true);
+    let again = phone.board("open_thread", here(json!({}))).await.unwrap();
+    assert_eq!(again["threadId"], id);
+    stop(state);
+}
+
+/// From a card to its thread, and to Done.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_starts_and_finishes_a_task() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, outer) = writing_phone(&t, &model).await;
+    // In a folder of its own, since its worktrees go next to it.
+    let folder = outer.path().canonicalize().unwrap().join("studio");
+    std::fs::create_dir(&folder).unwrap();
+    run_git(&folder, &["init", "-b", "main"]);
+    let commit = ["commit", "--no-gpg-sign", "--allow-empty", "-m", "First"];
+    run_git(&folder, &commit);
+    let root = folder.to_string_lossy().into_owned();
+    let project = db::ensure_project(&state.db, &root);
+    let nav = NavProject {
+        path: root.clone(),
+        name: "studio".into(),
+    };
+    set_nav_projects(state, vec![nav]);
+
+    let mut ids = Vec::new();
+    for title in ["Faster login", "Passkeys"] {
+        // Set for the task, so that what's said at its start has to win.
+        let agent = json!({ "agent": "local", "model": "large" });
+        let new = json!({ "projectId": project, "title": title, "agent": agent });
+        let made = phone.board("create_task", new).await.unwrap();
+        ids.push(made["task"]["id"].clone());
+    }
+    let start = json!({ "taskId": ids[0] });
+    let started = phone.board("start_task", start.clone()).await.unwrap();
+    let thread = started["threadId"].as_str().unwrap().to_string();
+    while phone.next("thread").await["thread"]["id"] != thread {}
+    let twice = phone.board("start_task", start).await.unwrap_err();
+    assert_eq!(twice["code"], "failed");
+    // As Settings have it, whatever is set for the task.
+    let start = json!({ "taskId": ids[1], "agent": { "permission": "full_access" } });
+    let other = phone.board("start_task", start).await.unwrap();
+    let other = db::get_thread(&state.db, other["threadId"].as_str().unwrap()).unwrap();
+    assert_eq!(other.model.as_deref(), Some("small"));
+    assert_eq!(other.permission_mode.as_deref(), Some("full-access"));
+    while model.heard().len() < 2 || crate::thread::is_generating(state, &thread) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let task = phone.board("task", json!({ "taskId": ids[0] })).await;
+    let task = task.unwrap();
+    assert_eq!(task["task"]["status"], "in_progress");
+    assert_eq!(task["task"]["threadId"], thread);
+    let expected = json!({
+        "agent": { "id": "local", "name": "My server" }, "model": "large",
+        "permission": task["thread"]["permission"],
+        "worktree": "task-1-faster-login", "branch": "task/1-faster-login",
+    });
+    assert_eq!(task["thread"], expected);
+
+    let worktree = db::get_thread(&state.db, &thread).unwrap().worktree_path;
+    let worktree = std::path::PathBuf::from(worktree.unwrap());
+    std::fs::write(worktree.join("notes.md"), "Not yet").unwrap();
+    let finish = json!({ "taskId": ids[0] });
+    let asked = phone.board("finish_task", finish.clone()).await.unwrap();
+    let asked = &asked["needsConfirmation"];
+    assert_eq!(
+        (&asked["taskId"], &asked["taskNumber"]),
+        (&ids[0], &json!(1))
+    );
+    assert_eq!(asked["uncommitted"], json!(["?? notes.md"]));
+    assert!(worktree.exists());
+    let confirmed = json!({ "taskId": ids[0], "isConfirmed": true });
+    let finished = phone.board("finish_task", confirmed).await.unwrap();
+    assert_eq!(finished, json!({}));
+    assert!(!worktree.exists());
+    assert!(db::get_thread(&state.db, &thread).unwrap().done);
+    // The answer got lost: it's done.
+    let again = phone.board("finish_task", finish).await.unwrap();
+    assert_eq!(again, json!({}));
+    let board = json!({ "projectId": project });
+    let board = phone.board("get", board).await.unwrap();
+    assert_eq!(board["doneCount"], 1);
+    assert!(board["isSharedCheckout"].is_null());
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
     let t = test_context();
     let model = FakeModel::start().await;
-    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
     let topic = json!({ "type": "subscribe", "topic": "compose:t1" });
     phone.phone.say(topic.clone()).await;
     phone.compose("queue", on_t1(json!({}))).await.unwrap();
@@ -1912,7 +2137,13 @@ async fn a_phone_that_may_only_read_cannot_write() {
     let fixture = include_str!("../../../protocol/fixtures/client.json");
     let messages: Vec<Value> = serde_json::from_str(fixture).unwrap();
     let requests = messages.into_iter().filter(|m| m["type"] == "request");
-    let groups = ["compose.", "new_thread.", "thread_actions.", "usage."];
+    let groups = [
+        "compose.",
+        "new_thread.",
+        "thread_actions.",
+        "usage.",
+        "board.",
+    ];
     let mut refused = groups.map(|group| (group, 0));
     for request in requests {
         let method = request["method"].as_str().unwrap();
@@ -1920,6 +2151,16 @@ async fn a_phone_that_may_only_read_cannot_write() {
         if method == "usage.quota" {
             let quota = phone.request(method, json!({})).await.unwrap();
             assert_eq!(quota, json!({ "agents": [] }));
+            continue;
+        }
+        // A board and its tasks too. The fixtures' aren't on this computer.
+        if ["get", "summaries", "task", "options"]
+            .map(|m| format!("board.{m}"))
+            .contains(&method.to_string())
+        {
+            if let Err(error) = phone.request(method, request["params"].clone()).await {
+                assert_eq!(error["code"], "not_found", "{method}");
+            }
             continue;
         }
         let group = refused.iter_mut().find(|(g, _)| method.starts_with(g));
@@ -1930,7 +2171,29 @@ async fn a_phone_that_may_only_read_cannot_write() {
     }
     assert!(refused[0].1 >= 20 && refused[1].1 >= 8 && refused[2].1 >= 5);
     assert_eq!(refused[3].1, 4);
+    assert!(refused[4].1 >= 10);
     assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
+
+    // What someone else does to the board is told all the same.
+    let root = folder.path().to_string_lossy().into_owned();
+    let project = db::ensure_project(&t.ctx.state.db, &root);
+    let board = format!("board:{project}");
+    phone
+        .phone
+        .say(json!({ "type": "subscribe", "topic": board }))
+        .await;
+    let here = json!({ "projectId": project });
+    let empty = phone.request("board.get", here.clone()).await.unwrap();
+    assert_eq!(empty["tasks"], json!([]));
+    let new = serde_json::from_value(json!({ "title": "Faster login" })).unwrap();
+    crate::board::create_task(&t.ctx, root, new).await.unwrap();
+    phone.follows(&board, "changed").await;
+    let tasks = phone.request("board.get", here).await.unwrap()["tasks"].take();
+    assert_eq!(tasks[0]["title"], "Faster login");
+    let task = json!({ "taskId": tasks[0]["id"] });
+    let read = phone.request("board.task", task).await.unwrap();
+    assert_eq!(read["task"], tasks[0]);
+
     phone.phone.say(topic).await;
     let error = phone.next("unsubscribed").await["error"].take();
     assert_eq!(error["code"], "not_allowed");

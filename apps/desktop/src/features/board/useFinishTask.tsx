@@ -4,7 +4,6 @@ import { FinishTaskDialog } from "@ai-leash/ui/board";
 import { type ReactNode, useState } from "react";
 import { getThreads, refreshThreads } from "../../data/threads";
 import { host } from "../../lib/hostApi";
-import { api } from "../../lib/tauriApi";
 import { useAppStore } from "../../store";
 
 interface Pending extends LosesWork {
@@ -26,9 +25,12 @@ export function useFinishTask(): {
   const [working, setWorking] = useState(false);
 
   async function run(task: Task, beforeId: string | null, force: boolean) {
-    const result = await api.finishTask(task.id, beforeId, force);
-    if (result.outcome === "needsConfirmation") {
-      setPending({ task, changes: result.changes, of: { task, beforeId } });
+    const changes = await host.board.finishTask(task.id, {
+      beforeId,
+      isConfirmed: force,
+    });
+    if (changes) {
+      setPending({ task, changes, of: { task, beforeId } });
       return;
     }
     setPending(null);
