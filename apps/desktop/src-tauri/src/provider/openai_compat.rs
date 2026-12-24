@@ -355,7 +355,7 @@ async fn stream_turn_openai(
     } else {
         ImageMode::OpenAi
     };
-    let tools = tools::tool_definitions(root, touched_dirs, thread);
+    let tools = tools::tool_definitions(&ctx.paths, root, touched_dirs, thread);
     let resp = loop {
         let body = OpenAiChatRequest {
             model,

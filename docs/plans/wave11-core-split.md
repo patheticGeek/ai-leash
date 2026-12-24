@@ -10,8 +10,8 @@ Behaviour doesn't change in this wave. Every PR is a seam or a move.
 | --- | --- | --- |
 | 1 | `AppContext` + `EventSink`, db and state moved onto them | done |
 | 2 | Groundwork for the areas (below) | done, `wave11-bridge` |
-| 3 | The three areas: **acp**, **thread + provider**, **tools + board** | in parallel, each branched from step 2 |
-| 4 | **The rest**, and delete the bridge | after all of 3 |
+| 3 | The three areas: **acp**, **thread + provider**, **tools + board** | done |
+| 4 | **The rest**, and delete the bridge | done, `wave11-rest` |
 | 5 | Cargo workspace + `crates/protocol` | after 4 |
 | 6 | `crates/core` | after 5 |
 
@@ -31,9 +31,9 @@ Paths below are relative to `apps/desktop/src-tauri/src/` unless they start with
   | `paths::versioned_file(..)` | `ctx.paths.versioned_file(..)` |
 
 - **`EventSink`** (`event_sink.rs`) carries the events. `shell::TauriSink` is the app's; tests get a `RecordingSink`.
-- **`shell.rs`** is the Tauri side: `TauriSink`, `off_main`, and `AppHandleExt::ctx()`, which gets the context from an `AppHandle`.
-- **`legacy_app.rs`** is the way back, `ctx.legacy_app()`, and it's **temporary**. It lets a function that already takes an `&AppContext` call code in its own area that doesn't yet. It panics in tests, which have no app.
-- **`app_context::tests::test_context()`** builds a context for a test, on its own database and config folder: `t.ctx`, and `t.events.take()` for what was emitted.
+- **`Notifier`** (`notifications.rs`) shows desktop notifications. `notifications.rs` decides which and words them; `os_notifications::OsNotifier` is the app's, and tests get a `RecordingNotifier`.
+- **`shell.rs`** is the Tauri side: `TauriSink`. During steps 2 and 3 it also had `off_main` and `AppHandleExt::ctx()`, and `legacy_app.rs` (`ctx.legacy_app()`) was the temporary way back to an `AppHandle`. Step 4 deleted all three.
+- **`app_context::tests::test_context()`** builds a context for a test, on its own database and config folder: `t.ctx`, `t.events.take()` for what was emitted, and `t.notifications.take()` for what would have been shown.
 
 ### What step 2 settled
 
@@ -131,7 +131,7 @@ cargo fmt --check
 
 ## The rest (step 4)
 
-One PR, after the three areas are merged. It owns every file the areas don't:
+**Done.** One PR, after the three areas. It owned every file the areas didn't:
 
 - **To convert:** `actions.rs`, `attachments.rs`, `bg_terminals.rs`, `commands.rs`, `fs_ops.rs`, `git.rs`, `notifications.rs`, `preferences.rs` (its command still takes an `AppHandle`), `pty.rs`, `run.rs`, `terminals.rs`
 - **Only commands or an `async_runtime` call to tidy:** `crashlog.rs`, `fonts.rs`, `git_diff.rs`, `git_status.rs`, `mentions.rs`, `updates.rs`

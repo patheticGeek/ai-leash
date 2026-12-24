@@ -1,4 +1,5 @@
 use crate::context;
+use crate::paths::AppPaths;
 use crate::thread_context::ThreadContext;
 use crate::tools::{
     action_tools, attach_project, board_tools, guides, main_thread, memory_tools, open_file,
@@ -8,6 +9,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub fn tool_definitions(
+    paths: &AppPaths,
     root: Option<&Path>,
     touched_dirs: &[PathBuf],
     thread: &ThreadContext,
@@ -120,7 +122,7 @@ pub fn tool_definitions(
     // A projectless thread's root is the home directory: global skills only.
     let project = root.filter(|_| thread.has_project());
     let has_skills = (root.is_some() || !thread.has_project())
-        && !context::list_skills(project, touched_dirs).is_empty();
+        && !context::list_skills(paths, project, touched_dirs).is_empty();
     if has_skills {
         if let Value::Array(arr) = &mut tools {
             arr.push(json!({ "type": "function", "function": memory_tools::load_skill_def() }));
@@ -194,8 +196,13 @@ mod tests {
         }
     }
 
+    /// A config folder that doesn't exist: no global skills.
+    fn no_paths() -> AppPaths {
+        AppPaths::at(&crate::test_support::scratch_dir().join("no-config"))
+    }
+
     fn names_for(thread: &ThreadContext) -> Vec<String> {
-        tool_definitions(None, &[], thread)
+        tool_definitions(&no_paths(), None, &[], thread)
             .as_array()
             .unwrap()
             .iter()
@@ -205,7 +212,7 @@ mod tests {
 
     fn names(kind: ThreadKind) -> Vec<String> {
         let thread = ctx(kind);
-        tool_definitions(None, &[], &thread)
+        tool_definitions(&no_paths(), None, &[], &thread)
             .as_array()
             .unwrap()
             .iter()

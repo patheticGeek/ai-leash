@@ -65,7 +65,7 @@ pub struct GitStatus {
 /// git isn't installed): the Files tab then just shows no markers.
 #[tauri::command]
 pub async fn git_status(checkout_path: String) -> Result<Option<GitStatus>, String> {
-    tauri::async_runtime::spawn_blocking(move || read_status(Path::new(&checkout_path)))
+    tokio::task::spawn_blocking(move || read_status(Path::new(&checkout_path)))
         .await
         .map_err(|e| e.to_string())
 }

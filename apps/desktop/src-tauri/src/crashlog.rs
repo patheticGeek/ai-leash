@@ -7,7 +7,7 @@ use std::path::PathBuf;
 const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
 fn log_path() -> PathBuf {
-    crate::paths::versioned_file("crash", "log")
+    crate::paths::AppPaths::platform().versioned_file("crash", "log")
 }
 
 fn unix_timestamp() -> u64 {

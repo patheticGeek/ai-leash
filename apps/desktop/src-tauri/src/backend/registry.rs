@@ -1,6 +1,6 @@
 //! Every configured backend — Ollama connections, OpenAI-compatible APIs and
 //! ACP agents — and which one a new thread starts on. Owned here and
-//! persisted to `backends.json` (`paths::versioned_file`); the frontend reads
+//! persisted to `backends.json` (`AppPaths::versioned_file`); the frontend reads
 //! it with `get_backends`, changes it only through the commands below, and
 //! hears about every change on `backends://changed` (payload: the whole
 //! registry). Commands that talk to a model take a backend id and resolve it
@@ -11,7 +11,7 @@
 use super::{builtin, presets, secrets, Backend, NativeBackend};
 use crate::acp::AcpBackend;
 use crate::app_context::AppContext;
-use crate::paths;
+use crate::paths::AppPaths;
 use crate::provider::ProviderConfig;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
@@ -461,7 +461,7 @@ impl Registry {
 /// share the vendor's session store); if that fails the thread starts a new
 /// one, as for any session the agent no longer knows.
 pub fn migrate_saved_registry(ctx: &AppContext) {
-    if !registry_path().exists() {
+    if !registry_path(&ctx.paths).exists() {
         return;
     }
     let pending = !ctx
@@ -547,21 +547,21 @@ pub fn move_file_keys_to_keychain(ctx: &AppContext) {
     });
 }
 
-fn registry_path() -> PathBuf {
-    paths::versioned_file("backends", "json")
+fn registry_path(paths: &AppPaths) -> PathBuf {
+    paths.versioned_file("backends", "json")
 }
 
 /// `Default` on any read/parse failure — same idiom as the preferences file.
-pub fn load_registry_from_disk() -> Registry {
-    std::fs::read_to_string(registry_path())
+pub fn load_registry_from_disk(paths: &AppPaths) -> Registry {
+    std::fs::read_to_string(registry_path(paths))
         .ok()
         .and_then(|s| serde_json::from_str::<Registry>(&s).ok())
         .unwrap_or_default()
         .reconciled()
 }
 
-fn save_registry_to_disk(registry: &Registry) -> Result<(), String> {
-    let path = registry_path();
+fn save_registry_to_disk(paths: &AppPaths, registry: &Registry) -> Result<(), String> {
+    let path = registry_path(paths);
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -597,7 +597,7 @@ fn update(
         if commands(&next) != commands(&current) {
             next.unavailable = builtin::check(&next.backends);
         }
-        save_registry_to_disk(&next)?;
+        save_registry_to_disk(&ctx.paths, &next)?;
         *current = next.clone();
         next
     };
@@ -708,7 +708,7 @@ pub struct BackendsSnapshot {
 pub fn get_backends(ctx: State<'_, AppContext>) -> BackendsSnapshot {
     BackendsSnapshot {
         view: current_view(&ctx.state),
-        persisted: registry_path().exists(),
+        persisted: registry_path(&ctx.paths).exists(),
     }
 }
 
@@ -724,7 +724,7 @@ pub fn import_backends(
 }
 
 fn import(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> {
-    if registry_path().exists() {
+    if registry_path(&ctx.paths).exists() {
         return Err("agents were already imported".into());
     }
     for backend in &registry.backends {

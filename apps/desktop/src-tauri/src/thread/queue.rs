@@ -160,7 +160,8 @@ async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
     let thread_id = message.thread_id.clone();
     let result = async {
         let ids: Vec<String> = message.attachments.iter().map(|a| a.id.clone()).collect();
-        let attachments = crate::attachments::load_all(&crate::attachments::root(), &ids)?;
+        let attachments =
+            crate::attachments::load_all(&crate::attachments::root(&ctx.paths), &ids)?;
         let backend = registry::resolve(
             state,
             &message.backend_id,
@@ -205,7 +206,7 @@ pub fn queue_message(
     agent_mode: Option<String>,
 ) -> Result<(), String> {
     let attachments: Vec<Attachment> =
-        crate::attachments::load_all(&crate::attachments::root(), &attachments)?;
+        crate::attachments::load_all(&crate::attachments::root(&ctx.paths), &attachments)?;
     enqueue(
         &ctx,
         &thread_id,

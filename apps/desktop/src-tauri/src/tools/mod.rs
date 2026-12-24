@@ -200,7 +200,7 @@ pub async fn execute_tool(
         "list_sub_agents" => sub_agent_tools::list_sub_agents(state, thread_id),
         "read_sub_agent" => sub_agent_tools::read_sub_agent(state, thread_id, args),
         "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,
-        "load_skill" => memory_tools::load_skill(state, thread_id, &root, args),
+        "load_skill" => memory_tools::load_skill(ctx, thread_id, &root, args),
         "read_guide" => guides::read_guide(args),
         "open_file" => open_file::open_file(ctx, thread_id, &root, args),
         "attach_to_project" => attach_project::attach_to_project(ctx, thread_id, args),

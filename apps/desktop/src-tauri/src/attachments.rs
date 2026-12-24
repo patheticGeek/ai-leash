@@ -26,13 +26,16 @@
 //! `ChatMessage::attachments`. An ACP agent's own images come back the
 //! same way, staged onto its assistant message.
 
+use crate::app_context::AppContext;
+use crate::paths::AppPaths;
+use crate::state::blocking;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// The most an image may weigh once prepared.
@@ -113,9 +116,9 @@ impl Attachment {
 }
 
 /// Where staged attachments live: next to the database, split dev/release
-/// like it (`paths::versioned_dir`).
-pub fn root() -> PathBuf {
-    let dir = crate::paths::versioned_dir("attachments");
+/// like it (`AppPaths::versioned_dir`).
+pub fn root(paths: &AppPaths) -> PathBuf {
+    let dir = paths.versioned_dir("attachments");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -516,9 +519,9 @@ fn collect_garbage_older_than(root: &Path, referenced: &HashSet<String>, age: Du
 }
 
 /// Startup sweep: every attachment no message references any more.
-pub fn sweep(db: &crate::db::Db) {
-    let referenced = crate::db::referenced_attachment_ids(db);
-    collect_garbage(&root(), &referenced);
+pub fn sweep(ctx: &AppContext) {
+    let referenced = crate::db::referenced_attachment_ids(ctx.db());
+    collect_garbage(&root(&ctx.paths), &referenced);
 }
 
 /// Percent-decodes a header value the frontend wrote with
@@ -544,16 +547,21 @@ pub fn percent_decode(s: &str) -> String {
 
 /// Stages a file from disk — see `stage_path`.
 #[tauri::command]
-pub async fn stage_attachment_path(path: String) -> Result<Attachment, String> {
-    tauri::async_runtime::spawn_blocking(move || stage_path(&root(), Path::new(&path)))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn stage_attachment_path(
+    ctx: State<'_, AppContext>,
+    path: String,
+) -> Result<Attachment, String> {
+    let root = root(&ctx.paths);
+    blocking(move || stage_path(&root, Path::new(&path))).await
 }
 
 /// Stages pasted bytes — the request body is the raw file, its name in the
 /// `x-attachment-name` header (URI-encoded). See `stage_bytes`.
 #[tauri::command]
-pub async fn stage_attachment_bytes(request: Request<'_>) -> Result<Attachment, String> {
+pub async fn stage_attachment_bytes(
+    ctx: State<'_, AppContext>,
+    request: Request<'_>,
+) -> Result<Attachment, String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("Expected the file's bytes as the request body.".into());
     };
@@ -564,23 +572,27 @@ pub async fn stage_attachment_bytes(request: Request<'_>) -> Result<Attachment, 
         .and_then(|v| v.to_str().ok())
         .map(percent_decode)
         .unwrap_or_else(|| "attachment".into());
-    tauri::async_runtime::spawn_blocking(move || stage_bytes(&root(), &name, bytes))
-        .await
-        .map_err(|e| e.to_string())?
+    let root = root(&ctx.paths);
+    blocking(move || stage_bytes(&root, &name, bytes)).await
 }
 
 /// Removes a staged attachment that was never sent.
 #[tauri::command]
-pub fn discard_attachment(id: String) {
-    discard(&root(), &id);
+pub fn discard_attachment(ctx: State<'_, AppContext>, id: String) {
+    discard(&root(&ctx.paths), &id);
 }
 
 /// Opens an attachment with the OS's default app, or (`reveal`) shows it in
 /// the file manager — the original file if it's still there when revealing
 /// (that's the one the user knows), the stored copy otherwise.
 #[tauri::command]
-pub fn open_attachment(app: AppHandle, id: String, reveal: bool) -> Result<(), String> {
-    let attachment = load(&root(), &id).ok_or("No such attachment.")?;
+pub fn open_attachment(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    id: String,
+    reveal: bool,
+) -> Result<(), String> {
+    let attachment = load(&root(&ctx.paths), &id).ok_or("No such attachment.")?;
     let original = attachment
         .original_path
         .as_ref()

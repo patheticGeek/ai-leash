@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 #[cfg(test)]
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::State;
 
-use crate::shell::off_main;
+use crate::app_context::AppContext;
 use crate::state::{blocking, AppState, GitWatcher};
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -470,14 +470,15 @@ pub async fn checkout_git_branch(
 /// primary checkout; the frontend excludes it from the delete affordance.
 #[tauri::command]
 pub async fn delete_git_worktree(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     root_path: String,
     worktree_path: String,
     force: bool,
 ) -> Result<(), String> {
-    off_main(&app, move |_, state| {
+    let ctx = ctx.inner().clone();
+    blocking(move || {
         remove_worktree(
-            state,
+            &ctx.state,
             &PathBuf::from(root_path),
             &PathBuf::from(worktree_path),
             force,
@@ -514,25 +515,21 @@ pub async fn delete_git_branch(
 /// call it freely (every mount of a branch picker, and once per known
 /// project/worktree at startup).
 #[tauri::command]
-pub async fn watch_git_branch(app: AppHandle, root_path: String) -> Result<(), String> {
-    off_main(&app, move |app, state| {
-        watch_git_branch_blocking(app.clone(), state, root_path)
-    })
-    .await
+pub async fn watch_git_branch(ctx: State<'_, AppContext>, root_path: String) -> Result<(), String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || watch_git_branch_blocking(&ctx, root_path)).await
 }
 
-fn watch_git_branch_blocking(
-    app: AppHandle,
-    state: &AppState,
-    root_path: String,
-) -> Result<(), String> {
+fn watch_git_branch_blocking(ctx: &AppContext, root_path: String) -> Result<(), String> {
+    let state = &ctx.state;
     let root = PathBuf::from(&root_path);
     if state.git_watchers.lock().unwrap().contains_key(&root) {
         return Ok(());
     }
     let dir = git_dir(&root)?;
+    let head_ctx = ctx.clone();
     let mut watcher = head_watcher(move || {
-        let _ = app.emit("git://branch_changed", &root_path);
+        let _ = head_ctx.emit("git://branch_changed", &root_path);
     })?;
     watcher
         .watch(&dir, RecursiveMode::NonRecursive)

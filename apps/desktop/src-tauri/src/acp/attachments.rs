@@ -22,6 +22,7 @@
 //! message as an attachment (see `events.rs`).
 
 use crate::attachments::{self, Attachment, AttachmentKind};
+use crate::paths::AppPaths;
 use agent_client_protocol::v1::schema::{
     BlobResourceContents, ContentBlock, EmbeddedResource, EmbeddedResourceResource, ImageContent,
     ResourceLink, TextResourceContents,
@@ -124,8 +125,8 @@ fn prompt_block(a: &Attachment, caps: PromptCaps) -> Option<ContentBlock> {
 /// Stages an `image` block the agent sent (its base64 `data`, or else the
 /// local file its `file://` uri names) as an attachment, to show on its
 /// message. None if there's nothing usable in it.
-pub fn stage_agent_image(image: &ImageContent) -> Option<Attachment> {
-    let root = attachments::root();
+pub fn stage_agent_image(paths: &AppPaths, image: &ImageContent) -> Option<Attachment> {
+    let root = attachments::root(paths);
     let extension = image
         .mime_type
         .strip_prefix("image/")

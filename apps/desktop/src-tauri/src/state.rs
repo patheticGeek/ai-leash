@@ -335,8 +335,9 @@ impl AppState {
 
 /// Runs `f` on the async runtime's blocking pool, for work that shouldn't
 /// hold up the caller's thread (files, git, the `Db` lock). Call it from
-/// async code. `shell::off_main` is the same for a command's work that needs
-/// the `AppHandle` too.
+/// async code. A sync `#[tauri::command]` runs on the main (UI) thread, so one
+/// that does such work freezes the window meanwhile; an `async` command that
+/// hands it to this doesn't.
 pub async fn blocking<T, F>(f: F) -> Result<T, String>
 where
     T: Send + 'static,

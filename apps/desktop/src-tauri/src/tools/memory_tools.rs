@@ -1,7 +1,6 @@
 use super::{diff_text, fix_literal_escapes, request_permission};
 use crate::app_context::AppContext;
 use crate::context;
-use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -35,7 +34,7 @@ pub(super) async fn update_memory(
         .and_then(|v| v.as_str())
         .map(fix_literal_escapes)
         .ok_or("missing `content`")?;
-    let path = context::memory_path(root, global)
+    let path = context::memory_path(&ctx.paths, root, global)
         .ok_or("could not determine the global memory file location")?;
     let old_content = std::fs::read_to_string(&path).unwrap_or_default();
 
@@ -64,7 +63,7 @@ pub(super) async fn update_memory(
 }
 
 pub(super) fn load_skill(
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     root: &Path,
     args: &Value,
@@ -73,6 +72,7 @@ pub(super) fn load_skill(
         .get("name")
         .and_then(|v| v.as_str())
         .ok_or("missing `name`")?;
+    let state = &ctx.state;
     let touched: Vec<PathBuf> = state
         .touched_dirs
         .lock()
@@ -83,10 +83,10 @@ pub(super) fn load_skill(
         .into_iter()
         .collect();
     let project = crate::commands::thread_has_project(state, thread_id).then_some(root);
-    match context::load_skill_body(project, &touched, name) {
+    match context::load_skill_body(&ctx.paths, project, &touched, name) {
         Some(body) => Ok(body),
         None => {
-            let available: Vec<String> = context::list_skills(project, &touched)
+            let available: Vec<String> = context::list_skills(&ctx.paths, project, &touched)
                 .into_iter()
                 .map(|s| s.name)
                 .collect();

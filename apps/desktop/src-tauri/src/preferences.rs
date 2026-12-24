@@ -8,7 +8,7 @@ use crate::app_context::AppContext;
 use crate::paths::AppPaths;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::{AppHandle, State};
+use tauri::State;
 
 pub const MIN_FONT_SIZE: f64 = 8.0;
 pub const MAX_FONT_SIZE: f64 = 32.0;
@@ -387,13 +387,12 @@ pub fn get_preferences(ctx: State<'_, AppContext>) -> PreferencesSnapshot {
 /// changed `watcherExclude` rebuilds the file-tree watcher.
 #[tauri::command]
 pub fn set_preferences(
-    app: AppHandle,
     ctx: State<'_, AppContext>,
     patch: serde_json::Value,
 ) -> Result<Preferences, String> {
     let updated = update(&ctx, patch)?;
     if updated.exclude_changed {
-        crate::commands::restart_fs_watcher(app, &ctx.state);
+        crate::commands::restart_fs_watcher(&ctx);
     }
     Ok(updated.preferences)
 }

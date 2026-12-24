@@ -226,7 +226,7 @@ fn push_segment_image(
     current: &CurrentSegment,
     image: &agent_client_protocol::v1::schema::ImageContent,
 ) {
-    let Some(attachment) = super::attachments::stage_agent_image(image) else {
+    let Some(attachment) = super::attachments::stage_agent_image(&ctx.paths, image) else {
         return;
     };
     push_segment_chunk(ctx, thread_id, current, SegmentRole::Assistant, "", false);

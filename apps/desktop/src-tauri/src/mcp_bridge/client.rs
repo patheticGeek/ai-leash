@@ -1,6 +1,7 @@
 use super::{BridgeRequest, BridgeResponse};
 use crate::actions;
 use crate::context;
+use crate::paths::AppPaths;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use crate::tools::{
     action_tools, attach_project, board_tools, guidance, guides, main_thread, memory_tools,
@@ -189,7 +190,7 @@ fn tools_list_result(root: &Path, thread: &ThreadContext) -> Value {
 
     // Gated like the native list: only worth a tool slot if there's a skill
     // to load. A snapshot from connect time, same as the instructions' count.
-    if !context::list_skills(project_scope(root, thread), &[]).is_empty() {
+    if !context::list_skills(&paths(), project_scope(root, thread), &[]).is_empty() {
         tools.push(mcp_tool(list_skills_def()));
         tools.push(mcp_tool(memory_tools::load_skill_def()));
     }
@@ -207,7 +208,7 @@ fn bridge_instructions(root: &Path, thread: &ThreadContext) -> String {
     instructions_for(
         thread,
         project.map_or(0, |root| actions::load_actions(root).len()),
-        context::list_skills(project, &[]).len(),
+        context::list_skills(&paths(), project, &[]).len(),
     )
 }
 
@@ -255,8 +256,15 @@ fn list_skills_def() -> Value {
 }
 
 fn list_skills_tool(root: Option<&Path>) -> Result<String, String> {
-    Ok(context::skills_section(&context::list_skills(root, &[]))
-        .unwrap_or_else(|| "There are no skills available in this project.".to_string()))
+    Ok(
+        context::skills_section(&context::list_skills(&paths(), root, &[]))
+            .unwrap_or_else(|| "There are no skills available in this project.".to_string()),
+    )
+}
+
+/// This process has no `AppContext`; it finds the same files itself.
+fn paths() -> AppPaths {
+    AppPaths::platform()
 }
 
 fn mcp_tool(mut definition: Value) -> Value {
@@ -367,7 +375,8 @@ fn tools_call_result(
 /// a discoverability/convenience surface, not a security boundary.
 fn read_memory_tool(root: &Path, args: &Value) -> Result<String, String> {
     let global = args.get("scope").and_then(Value::as_str) == Some("global");
-    let path = context::memory_path(root, global).ok_or("could not resolve memory path")?;
+    let path =
+        context::memory_path(&paths(), root, global).ok_or("could not resolve memory path")?;
     Ok(std::fs::read_to_string(&path).unwrap_or_default())
 }
 
@@ -377,7 +386,8 @@ fn update_memory_tool(root: &Path, args: &Value) -> Result<String, String> {
         .get("content")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let path = context::memory_path(root, global).ok_or("could not resolve memory path")?;
+    let path =
+        context::memory_path(&paths(), root, global).ok_or("could not resolve memory path")?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -390,8 +400,8 @@ fn load_skill_tool(root: Option<&Path>, args: &Value) -> Result<String, String> 
         .get("name")
         .and_then(Value::as_str)
         .ok_or("missing `name`")?;
-    context::load_skill_body(root, &[], name).ok_or_else(|| {
-        let available: Vec<String> = context::list_skills(root, &[])
+    context::load_skill_body(&paths(), root, &[], name).ok_or_else(|| {
+        let available: Vec<String> = context::list_skills(&paths(), root, &[])
             .into_iter()
             .map(|s| s.name)
             .collect();

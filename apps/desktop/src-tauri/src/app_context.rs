@@ -1,14 +1,15 @@
 //! What logic code works with instead of a Tauri `AppHandle`: the app's
-//! state (with the database), its paths, and where its events go. Nothing
+//! state (with the database), its paths, and where its events and
+//! notifications go. Nothing
 //! here names Tauri, so code that takes an `&AppContext` can be called by a
 //! `#[tauri::command]`, a test, or anything else that builds one.
 //!
 //! `lib.rs` builds the app's one context and manages it before the first
-//! window exists. A command takes it as `State<'_, AppContext>`; code that
-//! still has only an `AppHandle` gets it with `shell::AppHandleExt::ctx`.
+//! window exists. A command takes it as `State<'_, AppContext>`.
 
 use crate::db::Db;
 use crate::event_sink::EventSink;
+use crate::notifications::Notifier;
 use crate::paths::AppPaths;
 use crate::state::AppState;
 use serde::Serialize;
@@ -24,6 +25,7 @@ pub struct AppContext {
     pub state: AppState,
     pub paths: AppPaths,
     sink: Arc<dyn EventSink>,
+    notifier: Arc<dyn Notifier>,
     runtime: Handle,
 }
 
@@ -33,18 +35,25 @@ impl AppContext {
         state: AppState,
         paths: AppPaths,
         sink: Arc<dyn EventSink>,
+        notifier: Arc<dyn Notifier>,
         runtime: Handle,
     ) -> Self {
         AppContext {
             state,
             paths,
             sink,
+            notifier,
             runtime,
         }
     }
 
     pub fn db(&self) -> &Db {
         &self.state.db
+    }
+
+    /// Shows desktop notifications. `notifications.rs` decides which.
+    pub fn notifier(&self) -> &dyn Notifier {
+        &*self.notifier
     }
 
     /// Sends `event` to the frontend. Used like Tauri's `Emitter::emit`;
@@ -80,6 +89,7 @@ impl AppContext {
 pub(crate) mod tests {
     use super::*;
     use crate::event_sink::RecordingSink;
+    use crate::notifications::Notification;
     use serde_json::json;
     use std::sync::LazyLock;
 
@@ -88,11 +98,29 @@ pub(crate) mod tests {
     static RUNTIME: LazyLock<tokio::runtime::Runtime> =
         LazyLock::new(|| tokio::runtime::Runtime::new().unwrap());
 
+    /// Keeps what would have been shown.
+    #[derive(Default)]
+    pub(crate) struct RecordingNotifier(std::sync::Mutex<Vec<Notification>>);
+
+    impl RecordingNotifier {
+        pub(crate) fn take(&self) -> Vec<Notification> {
+            std::mem::take(&mut self.0.lock().unwrap())
+        }
+    }
+
+    impl Notifier for RecordingNotifier {
+        fn show(&self, notification: Notification) {
+            self.0.lock().unwrap().push(notification);
+        }
+    }
+
     /// An `AppContext` on an empty database and config folder of its own,
-    /// with the events it emits recorded in `events`.
+    /// with the events it emits recorded in `events`, and its notifications in
+    /// `notifications`.
     pub(crate) struct TestContext {
         pub ctx: AppContext,
         pub events: Arc<RecordingSink>,
+        pub notifications: Arc<RecordingNotifier>,
         /// Removes the config folder when the test ends.
         _config_dir: tempfile::TempDir,
     }
@@ -100,15 +128,18 @@ pub(crate) mod tests {
     pub(crate) fn test_context() -> TestContext {
         let config_dir = tempfile::tempdir().unwrap();
         let events = Arc::new(RecordingSink::default());
+        let notifications = Arc::new(RecordingNotifier::default());
         let ctx = AppContext::new(
             crate::thread::tests::test_state(),
             AppPaths::at(config_dir.path()),
             events.clone(),
+            notifications.clone(),
             Handle::try_current().unwrap_or_else(|_| RUNTIME.handle().clone()),
         );
         TestContext {
             ctx,
             events,
+            notifications,
             _config_dir: config_dir,
         }
     }

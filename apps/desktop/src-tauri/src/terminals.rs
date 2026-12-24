@@ -17,6 +17,7 @@
 //!
 //! Action terminals aren't tracked here; `run.rs` keeps their last run.
 
+use crate::app_context::AppContext;
 use crate::db;
 use crate::state::AppState;
 use serde::Serialize;
@@ -26,7 +27,6 @@ use std::time::Duration;
 use sysinfo::System;
 #[cfg(unix)]
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
-use tauri::{AppHandle, Emitter, Manager};
 
 const TICK: Duration = Duration::from_secs(1);
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -70,27 +70,25 @@ pub struct LiveTerminals {
     poller: OnceLock<()>,
 }
 
-pub fn register(app: &AppHandle, pty_id: &str, live: Arc<LiveTerminal>) {
-    let state = app.state::<AppState>();
-    state
+pub fn register(ctx: &AppContext, pty_id: &str, live: Arc<LiveTerminal>) {
+    ctx.state
         .terminals
         .by_pty
         .lock()
         .unwrap()
         .insert(pty_id.to_string(), live);
-    ensure_poller(app);
+    ensure_poller(ctx);
 }
 
 /// Terminal ids with a shell running now.
-pub fn live_ids(app: &AppHandle) -> Vec<String> {
-    let state = app.state::<AppState>();
+pub fn live_ids(state: &AppState) -> Vec<String> {
     let map = state.terminals.by_pty.lock().unwrap();
     map.values().map(|l| l.terminal_id.clone()).collect()
 }
 
 /// The shell's output has ended (it exited, or the tab killed it): records
 /// when, and stops tracking it.
-pub fn finish(app: &AppHandle, pty_id: &str, live: &LiveTerminal) {
+pub fn finish(state: &AppState, pty_id: &str, live: &LiveTerminal) {
     {
         let mut s = live.state.lock().unwrap();
         if s.ended {
@@ -98,7 +96,6 @@ pub fn finish(app: &AppHandle, pty_id: &str, live: &LiveTerminal) {
         }
         s.ended = true;
     }
-    let state = app.state::<AppState>();
     db::end_terminal(&state.db, &live.terminal_id);
     let mut map = state.terminals.by_pty.lock().unwrap();
     if map
@@ -111,8 +108,7 @@ pub fn finish(app: &AppHandle, pty_id: &str, live: &LiveTerminal) {
 
 /// App exit: every live terminal is marked ended. (Its output was saved by
 /// the tab when the window closed.)
-pub fn finish_all(app: &AppHandle) {
-    let state = app.state::<AppState>();
+pub fn finish_all(state: &AppState) {
     let all: Vec<(String, Arc<LiveTerminal>)> = state
         .terminals
         .by_pty
@@ -122,25 +118,24 @@ pub fn finish_all(app: &AppHandle) {
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     for (pty_id, live) in all {
-        finish(app, &pty_id, &live);
+        finish(state, &pty_id, &live);
     }
 }
 
-fn ensure_poller(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let app = app.clone();
-    state.terminals.poller.get_or_init(move || {
-        std::thread::spawn(move || poll_loop(app));
+fn ensure_poller(ctx: &AppContext) {
+    ctx.state.terminals.poller.get_or_init(|| {
+        let ctx = ctx.clone();
+        std::thread::spawn(move || poll_loop(ctx));
     });
 }
 
-fn poll_loop(app: AppHandle) {
+fn poll_loop(ctx: AppContext) {
+    let state = &ctx.state;
     // Without it (it couldn't start) the running cue still works; only the
     // program and cwd are missing.
     let mut sys = System::new().ok();
     loop {
         std::thread::sleep(TICK);
-        let state = app.state::<AppState>();
         let all: Vec<(String, Arc<LiveTerminal>)> = state
             .terminals
             .by_pty
@@ -150,7 +145,7 @@ fn poll_loop(app: AppHandle) {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (pty_id, live) in all {
-            let Some(status) = read_status(&state, &pty_id, sys.as_mut()) else {
+            let Some(status) = read_status(state, &pty_id, sys.as_mut()) else {
                 continue;
             };
             let changed = {
@@ -165,7 +160,7 @@ fn poll_loop(app: AppHandle) {
                 changed
             };
             if changed {
-                let _ = app.emit(&format!("pty://{pty_id}/status"), &status);
+                let _ = ctx.emit(&format!("pty://{pty_id}/status"), &status);
             }
         }
     }
