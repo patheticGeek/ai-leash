@@ -18,7 +18,7 @@ export const metadata = {
 // page is.
 export default function DownloadPage() {
   return (
-    <main className="landing download-page dark">
+    <main className="landing dark">
       <div className="landing-inner">
         <SiteHeader />
         <Downloads />
