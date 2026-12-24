@@ -194,7 +194,7 @@ function OwnPlatform({ platform, releases }) {
         <ol className="download-steps">
           <li><h3>Download</h3><p>{saved}</p></li>
           <li><h3>Install</h3>{entry.install}</li>
-          <li><h3>Open AI Leash and pick an agent</h3><p>Each thread has its own: see <a href="/docs/features/threads/#choose-who-answers">Choose who answers</a>.</p></li>
+          <li><h3>Open AI Leash and pick an agent</h3></li>
         </ol>
       )}
     </section>
