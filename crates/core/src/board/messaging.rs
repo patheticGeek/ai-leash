@@ -199,12 +199,9 @@ pub(crate) fn with_pending_notes(state: &AppState, thread_id: &str, prompt: Stri
 /// `with_pending_notes`). A native agent reads its transcript, so there's
 /// nothing to do for one.
 pub(crate) fn note_for_acp_agent(state: &AppState, row: &ThreadSummary, text: String) {
-    if state
-        .backends
-        .lock()
-        .unwrap()
-        .is_native(&backend_id(state, row))
-    {
+    // Read the id first: `backend_id` takes the `backends` lock itself.
+    let id = backend_id(state, row);
+    if state.backends.lock().unwrap().is_native(&id) {
         return;
     }
     state
@@ -234,12 +231,9 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
         },
         Some(from),
     );
-    if state
-        .backends
-        .lock()
-        .unwrap()
-        .is_native(&backend_id(state, &row))
-    {
+    // Read the id first: `backend_id` takes the `backends` lock itself.
+    let id = backend_id(state, &row);
+    if state.backends.lock().unwrap().is_native(&id) {
         thread::remember_in_memory(
             state,
             to,
@@ -1268,5 +1262,21 @@ mod tests {
         assert_eq!(from, "project");
         assert_eq!(text, "one\n\n---\n\ntwo");
         assert!(mailroom.take_queued("task-thread").is_none());
+    }
+
+    /// A thread with no saved agent falls back to the default one, read
+    /// under the `backends` lock: noting it must not take that lock twice
+    /// (it hung, holding the lock, before).
+    #[test]
+    fn noting_a_thread_without_a_saved_agent_does_not_deadlock() {
+        let state = crate::thread::tests::test_state();
+        thread(&state.db, "t", "/proj", "a");
+        let row = db::get_thread(&state.db, "t").unwrap();
+        assert!(row.backend.is_none());
+        let id = backend_id(&state, &row);
+        let native = state.backends.lock().unwrap().is_native(&id);
+        note_for_acp_agent(&state, &row, "hello".into());
+        let queued = state.mailroom.notes.lock().unwrap().get("t").cloned();
+        assert_eq!(queued.is_some(), !native);
     }
 }
