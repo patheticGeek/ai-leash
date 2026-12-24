@@ -127,6 +127,19 @@ export function parseWebAddress(typed: string): ParsedWebAddress {
 }
 
 /**
+ * The `file:` URL of a full path (or `file:` URL) typed in a browser tab's
+ * address; null for anything else.
+ */
+export function parseFileAddress(typed: string): string | null {
+  const text = typed.trim();
+  if (/^file:/i.test(text)) return text;
+  if (!/^(\/(?!\/)|[a-z]:[\\/])/i.test(text)) return null;
+  const path = text.replace(/\\/g, "/").replace(/^(?!\/)/, "/");
+  const escaped = encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F");
+  return `file://${escaped}`;
+}
+
+/**
  * A site for the Browser tab's allow list, from what was typed or pasted: a
  * host, `*.host`, or a URL, which is reduced to its host.
  */

@@ -16,7 +16,7 @@ function nameOf(path: string): string {
 // here too), over the root host from `main.tsx`: routed by
 // `routeLink` against the thread's checkout (or the `LinkBaseContext` folder),
 // a file opens in the side panel like the file tree's, an `.html` file in a
-// preview tab there. A file outside the checkout opens in the OS's default
+// browser tab there. A file outside the checkout opens in the OS's default
 // app after an Open/Cancel toast; one that can't be read isn't opened, and a
 // quiet toast says so. External links aren't handled, so
 // they open as before. Its own component, so the checkout it follows only

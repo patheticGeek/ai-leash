@@ -4,8 +4,9 @@ Open a website or your own dev server in a tab beside the thread, without
 leaving AI Leash. It's for you: agents can't see the page or control it, and
 have no tool for it.
 
-The browser tab is only available on Linux for now. On other systems the tab
-chooser leaves it out, and **Settings > Browser** says so.
+Websites open only on Linux for now. On other systems the tab chooser leaves
+the browser out, and **Settings > Browser** says so. [HTML files](#html-files)
+open everywhere.
 
 ## Open a page
 
@@ -16,7 +17,8 @@ chooser leaves it out, and **Settings > Browser** says so.
    An `http://` or `https://` you type yourself is kept.
 
 There's no search engine, so plain words aren't an address, and the tab says
-so. Other kinds of address (`file:`, `ftp:`) don't open.
+so. The full path of a file opens that file, an `.html` one [as a
+page](#html-files). Other kinds of address (`ftp:`) don't open.
 
 The toolbar has **Back**, **Forward**, **Reload** (**Stop** while a page
 loads), the address, and **Open in system browser**. The address starts with
@@ -31,6 +33,26 @@ restarting AI Leash, a tab opens its last address again once you show it.
 
 The app's shortcuts (such as **Ctrl+K**) work while the page has the keyboard.
 Copy, paste, undo and other text editing keys stay with the page.
+
+## HTML files
+
+An `.html` or `.htm` file from your project opens as a page in a browser tab of
+its own: when the agent shows you one with
+[`open_file`](./tools.md#show-you-a-file), from a link in a thread, and from the
+**Preview** button on the file's tab or on the tool call that wrote it.
+
+The address shows the file's path in the project; click it for the full path.
+**View source**, next to it, opens the file in the editor, and **Reload** reads
+it again. Enter a web address there and the site opens in a tab of its own, or
+in your system browser where the app can't open websites.
+
+The page is separate from websites: it runs in the [HTML preview
+sandbox](./threads.md#the-sandbox), so it has no network, and the CSS, scripts
+and images it links to don't load. **Open in system browser** opens it without
+those limits.
+
+In code it's a `preview` tab with a `path` (`HtmlPreviewTab`), drawn by
+`HtmlFilePanel` with the same `AddressBar` as `BrowserPanel`.
 
 ## Which sites open
 

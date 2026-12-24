@@ -40,6 +40,8 @@ export type {
 } from "./FileView";
 export { BinaryFileView, FileEditorFrame, MediaFileView } from "./FileView";
 export { TabSlotBox, TerminalBox } from "./HostBox";
+export type { HtmlFilePanelProps } from "./HtmlFilePanel";
+export { HtmlFilePanel } from "./HtmlFilePanel";
 export type { HtmlPreviewPanelProps } from "./HtmlPreviewPanel";
 export { HtmlPreviewPanel } from "./HtmlPreviewPanel";
 export { OpenInEditorButton } from "./OpenInEditorButton";

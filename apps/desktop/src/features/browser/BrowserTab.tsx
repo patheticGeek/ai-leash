@@ -20,6 +20,7 @@ import {
 import { api } from "../../lib/tauriApi";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore, type WorkspaceTab } from "../../store";
+import { useOpenFileAddress } from "./useOpenFileAddress";
 import { usePagePlacement } from "./usePagePlacement";
 import { useSaveAllowedSites } from "./useSaveAllowedSites";
 
@@ -44,6 +45,7 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
   const saveSites = useSaveAllowedSites();
   const { openExternal } = useUiHost();
   const showToast = useToast();
+  const openFileAddress = useOpenFileAddress();
   const boxRef = useRef<HTMLDivElement>(null);
   const standInRef = useRef<HTMLDivElement>(null);
 
@@ -111,6 +113,7 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
       standInRef={standInRef}
       onFocusPage={() => focusBrowserPage(id)}
       onGo={go}
+      onOpenFile={openFileAddress}
       onHistory={onHistory}
       onRetry={() => goToAddress(id, url)}
       onOpenExternal={() => openExternal(url)}

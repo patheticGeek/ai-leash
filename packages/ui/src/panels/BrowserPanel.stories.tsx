@@ -63,6 +63,7 @@ const meta = {
     standInRef: null,
     onFocusPage: fn(),
     onGo: fn(),
+    onOpenFile: fn(),
     onHistory: fn(),
     onRetry: fn(),
     onOpenExternal: fn(),

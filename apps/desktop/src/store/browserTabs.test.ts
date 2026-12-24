@@ -65,6 +65,12 @@ describe("browser tabs", () => {
     expect(store().panelTabs[0].label).toBe("Browser");
   });
 
+  it("opens at an address", () => {
+    const url = "http://localhost:3000";
+    store().openPanelTab("browser", { url, label: "localhost" });
+    expect(store().panelTabs[0]).toMatchObject({ url, label: "localhost" });
+  });
+
   it("ends its page when it's closed, not when it moves", () => {
     store().openPanelTab("browser");
     const [id] = browserIds();

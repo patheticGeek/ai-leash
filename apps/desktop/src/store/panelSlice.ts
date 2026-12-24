@@ -543,6 +543,8 @@ export interface PanelSlice {
       path?: string;
       label?: string;
       command?: string;
+      /** Browser tabs: the address to open. */
+      url?: string;
     },
   ) => void;
   // Transcript text quoted into a side thread, by its side thread id, until
@@ -786,6 +788,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       kind,
       path: opts?.path,
       command: opts?.command,
+      url: opts?.url,
       label: opts?.label ?? defaultLabels[kind],
     };
     set((s) => {

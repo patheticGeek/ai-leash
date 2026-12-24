@@ -1,4 +1,3 @@
-import { displayWebAddress, parseWebAddress } from "@ai-leash/core/text";
 import type {
   BrowserBlocked,
   BrowserHistoryAction,
@@ -6,9 +5,7 @@ import type {
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Toolbar } from "@astryxdesign/core/Toolbar";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import {
   ArrowLeft,
@@ -20,22 +17,13 @@ import {
   ShieldBan,
   X,
 } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { rowFocusStyles } from "../primitives/rowActions";
+import { AddressBar } from "./AddressBar";
 import { PanelEmptyState, PanelErrorState } from "./PanelStates";
 
 const styles = stylex.create({
   host: { height: "100%", minHeight: 0 },
-  toolbar: { width: "100%" },
-  address: { minWidth: 0 },
   body: { position: "relative", flexGrow: 1, minHeight: 0 },
   scroll: { height: "100%", overflowY: "auto" },
   page: { height: "100%" },
@@ -73,6 +61,8 @@ export interface BrowserPanelProps {
   /** Tab reached the page. */
   onFocusPage: () => void;
   onGo: (url: string) => void;
+  /** The address entered is a file on this computer, as a `file:` URL. */
+  onOpenFile: (fileUrl: string) => void;
   onHistory: (action: BrowserHistoryAction) => void;
   onRetry: () => void;
   onOpenExternal: () => void;
@@ -176,181 +166,58 @@ function BrowserToolbar({
   canGoBack,
   canGoForward,
   onGo,
+  onOpenFile,
   onHistory,
   onOpenExternal,
 }: PanelProps) {
-  // An address that isn't one: said in a row of its own, since the page would
-  // cover a message floating under the field.
-  const [problem, setProblem] = useState<string | null>(null);
   return (
-    <>
-      <Toolbar
-        label="Browser"
-        size="sm"
-        dividers={["bottom"]}
-        // Without the toolbar's "← → to navigate" hint, which would drop onto
-        // the page: in the address the arrows move the caret.
-        onFocus={(e) => {
-          if (e.target instanceof HTMLInputElement) e.preventDefault();
-        }}
-        startContent={
-          <HStack gap={0.5} vAlign="center" xstyle={styles.toolbar}>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Back"
-              tooltip="Back"
-              isDisabled={!canGoBack}
-              icon={<ArrowLeft size={13} />}
-              onClick={() => onHistory("back")}
-            />
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Forward"
-              tooltip="Forward"
-              isDisabled={!canGoForward}
-              icon={<ArrowRight size={13} />}
-              onClick={() => onHistory("forward")}
-            />
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={isLoading ? "Stop" : "Reload"}
-              tooltip={isLoading ? "Stop" : "Reload"}
-              isDisabled={isNew}
-              icon={isLoading ? <X size={13} /> : <RotateCw size={13} />}
-              onClick={() => onHistory(isLoading ? "stop" : "reload")}
-            />
-            <StackItem size="fill" xstyle={styles.address}>
-              <AddressField
-                url={url}
-                problem={problem}
-                onProblem={setProblem}
-                onGo={onGo}
-              />
-            </StackItem>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Open in system browser"
-              tooltip="Open in system browser"
-              isDisabled={url === ""}
-              icon={<ExternalLink size={13} />}
-              onClick={onOpenExternal}
-            />
-          </HStack>
-        }
-      />
-      {problem !== null && (
-        <Banner
-          role="alert"
-          container="section"
-          status="error"
-          title={problem}
-        />
-      )}
-    </>
-  );
-}
-
-// The address. At rest it reads from the site's real name on (see
-// `displayWebAddress`); with focus it's the whole URL, selected.
-function AddressField({
-  url,
-  problem,
-  onProblem,
-  onGo,
-}: {
-  url: string;
-  problem: string | null;
-  onProblem: (problem: string | null) => void;
-  onGo: (url: string) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  // Focus came from the press under way, whose release would drop the
-  // selection again.
-  const isFocusingPress = useRef(false);
-  const isEditing = draft !== null;
-
-  // Each time the tab shows with nothing in it, not only the first.
-  const isEmpty = url === "";
-  useEffect(() => {
-    if (isEmpty) inputRef.current?.focus();
-  }, [isEmpty]);
-
-  // Once the field holds the whole URL. Not on the first letter typed: a
-  // window without focus sends no focus event, and that letter would be
-  // selected and typed over.
-  const isJustFocused = useRef(false);
-  useLayoutEffect(() => {
-    if (isEditing && isJustFocused.current) inputRef.current?.select();
-    isJustFocused.current = false;
-  }, [isEditing]);
-
-  function go() {
-    const parsed = parseWebAddress(draft ?? url);
-    if (!parsed.ok) {
-      onProblem(parsed.error);
-      return;
-    }
-    onProblem(null);
-    setDraft(parsed.url);
-    onGo(parsed.url);
-  }
-
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
-    if (draft === url && problem === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onProblem(null);
-    setDraft(url);
-  }
-
-  return (
-    <TextInput
-      ref={inputRef}
-      label="Address"
-      isLabelHidden
-      size="sm"
-      width="100%"
-      placeholder="Enter an address"
-      value={draft ?? displayWebAddress(url)}
-      autoComplete="off"
-      hasSpellCheck={false}
-      status={
-        problem === null ? undefined : { type: "error", message: problem }
+    <AddressBar
+      label="Browser"
+      url={url}
+      onGo={onGo}
+      onOpenFile={onOpenFile}
+      startContent={
+        <>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Back"
+            tooltip="Back"
+            isDisabled={!canGoBack}
+            icon={<ArrowLeft size={13} />}
+            onClick={() => onHistory("back")}
+          />
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Forward"
+            tooltip="Forward"
+            isDisabled={!canGoForward}
+            icon={<ArrowRight size={13} />}
+            onClick={() => onHistory("forward")}
+          />
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label={isLoading ? "Stop" : "Reload"}
+            tooltip={isLoading ? "Stop" : "Reload"}
+            isDisabled={isNew}
+            icon={isLoading ? <X size={13} /> : <RotateCw size={13} />}
+            onClick={() => onHistory(isLoading ? "stop" : "reload")}
+          />
+        </>
       }
-      // The message is in the row under the toolbar; this marks the field.
-      statusVariant="tooltip"
-      onChange={(text) => {
-        setDraft(text);
-        onProblem(null);
-      }}
-      onEnter={go}
-      onKeyDown={onKeyDown}
-      onFocus={() => {
-        if (isEditing) return;
-        isJustFocused.current = true;
-        setDraft(url);
-      }}
-      onBlur={() => {
-        // What was typed on a new tab has no address to give way to.
-        if (isEmpty) return;
-        setDraft(null);
-        onProblem(null);
-      }}
-      onMouseDown={() => {
-        isFocusingPress.current = document.activeElement !== inputRef.current;
-      }}
-      onMouseUp={() => {
-        const input = inputRef.current;
-        const hasSelection = input?.selectionStart !== input?.selectionEnd;
-        if (isFocusingPress.current && !hasSelection) input?.select();
-        isFocusingPress.current = false;
-      }}
+      endContent={
+        <IconButton
+          variant="ghost"
+          size="sm"
+          label="Open in system browser"
+          tooltip="Open in system browser"
+          isDisabled={url === ""}
+          icon={<ExternalLink size={13} />}
+          onClick={onOpenExternal}
+        />
+      }
     />
   );
 }

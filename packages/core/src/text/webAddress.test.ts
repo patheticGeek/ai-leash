@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   displayWebAddress,
   parseAllowedSite,
+  parseFileAddress,
   parseWebAddress,
   webAddressHost,
 } from "./webAddress.ts";
@@ -149,5 +150,20 @@ describe("a loaded page's address", () => {
     expect(webAddressHost("https://github.com@evil.com:8/")).toBe("evil.com");
     expect(webAddressHost("http://[::1]:3000/")).toBe("[::1]");
     expect(webAddressHost("")).toBe("");
+  });
+});
+
+describe("parseFileAddress", () => {
+  it.each([
+    ["/p/a b.html", "file:///p/a%20b.html"],
+    ["/p/50%#1?.html", "file:///p/50%25%231%3F.html"],
+    ["C:\\p\\a.html", "file:///C:/p/a.html"],
+    ["file:///p/a.html", "file:///p/a.html"],
+    ["localhost:3000/a.html", null],
+    ["example.com", null],
+    ["//example.com", null],
+    ["", null],
+  ])("%s", (typed, expected) => {
+    expect(parseFileAddress(typed)).toBe(expected);
   });
 });
