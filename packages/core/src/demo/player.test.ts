@@ -505,6 +505,34 @@ describe("mentioning a thread", () => {
   });
 });
 
+it("moves a thread to another agent", () => {
+  const user = (at: number, action: UserAction): DemoStep => ({
+    at,
+    kind: "user",
+    action,
+  });
+  const switching = scene("s", [
+    user(0, { type: "open_model_picker" }),
+    user(10, { type: "open_model_picker", query: "ant" }),
+    user(20, { type: "pick_model", agent: "Antigravity", model: "Auto" }),
+    user(30, { type: "open_handoff", open: true }),
+    user(40, { type: "open_handoff", open: false }),
+  ]);
+  const at = (t: number) => sceneStateAt(switching, t);
+  const threadAt = (t: number) => at(t).threads["s-thread"];
+
+  expect(at(0).modelPicker).toEqual({ thread: "s-thread", query: "" });
+  expect(at(10).modelPicker?.query).toBe("ant");
+  expect(threadAt(10).meta.agent).not.toBe("Antigravity");
+  expect(at(20).modelPicker).toBeNull();
+  expect(threadAt(20).meta).toMatchObject({
+    agent: "Antigravity",
+    model: "Auto",
+  });
+  expect(threadAt(30).isHandoffOpen).toBe(true);
+  expect(threadAt(40).isHandoffOpen).toBe(false);
+});
+
 describe("reviewing a thread's work", () => {
   const user = (at: number, action: UserAction): DemoStep => ({
     at,

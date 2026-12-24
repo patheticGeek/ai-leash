@@ -15,6 +15,7 @@ const VIEWS = [
   { id: "review", label: "Code review", src: "/review.webp", alt: "Two review comments on lines of the diff, ready to send to the agent as one review" },
   { id: "board", label: "Project board", src: "/board.webp", alt: "A project board with three tasks in progress, beside the project thread that started one of them" },
   { id: "connected-threads", label: "Connected threads", src: "/connected-threads.webp", alt: "A Claude Code thread being dragged into the message box of a GitHub Copilot thread" },
+  { id: "switch-agents", label: "Switch agents", src: "/switch-agents.webp", alt: "A thread moved from Claude Code to GitHub Copilot to Antigravity, with the handoff note Copilot wrote opened" },
   { id: "mockups", label: "Mockups", src: "/mockups.webp", alt: "An agent reply with two live mockups and buttons to choose one" },
   { id: "side-thread", label: "Side thread", src: "/sidethread.webp", alt: "A side thread answering a question beside the main agent thread" },
   { id: "auto-resume", label: "Auto resume", src: "/rate-limit.webp", alt: "An agent thread with automatic resume armed after a usage limit" },

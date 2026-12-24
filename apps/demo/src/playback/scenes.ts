@@ -10,6 +10,7 @@ import mockups from "../../scenarios/mockups.json";
 import palette from "../../scenarios/palette.json";
 import review from "../../scenarios/review.json";
 import sideThread from "../../scenarios/side-thread.json";
+import switchAgents from "../../scenarios/switch-agents.json";
 
 // The wall-clock time every scene starts at: made up and fixed, so times
 // read the same on every visit. A `rate_limit` step's `resetAt` is an
@@ -21,6 +22,7 @@ export const SCENES: readonly DemoScene[] = [
   review,
   board,
   connectedThreads,
+  switchAgents,
   mockups,
   sideThread,
   autoResume,

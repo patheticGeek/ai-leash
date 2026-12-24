@@ -157,6 +157,30 @@ it("mentions a thread dragged onto the message box", async () => {
   expect(text()).not.toContain("@thread:");
 });
 
+it("moves a thread to other agents, with its history or a note", async () => {
+  const advance = await show("switch-agents");
+  const model = () => button(/^(Claude Code|GitHub Copilot|Antigravity)$/);
+  expect(model()?.textContent).toContain("Claude Code");
+  await advance(3000);
+  expect(
+    document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search models..."]',
+    )?.value,
+  ).toBe("cop");
+  await advance(4000);
+  expect(model()?.getAttribute("aria-expanded")).not.toBe("true");
+  // Copilot takes the history itself, so there's no note.
+  expect(text()).toContain("Claude Code → GitHub Copilot");
+  expect(text()).not.toContain("handoff");
+  await advance(11_000);
+  expect(text()).toContain(
+    "GitHub Copilot → Antigravity · Generating handoff…",
+  );
+  await advance(4000);
+  expect(text()).toContain("GitHub Copilot → Antigravity · Handoff note");
+  expect(text()).toContain("nothing covers this order with a test yet");
+});
+
 it("renders the mockups live, and takes either choice", async () => {
   const advance = await show("mockups");
   await advance(9000);

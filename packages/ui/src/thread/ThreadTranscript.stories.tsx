@@ -175,6 +175,39 @@ export const LastWorkOpen: Story = {
   },
 };
 
+// The thread moved to another agent, with the note the one before wrote for
+// it; `isLastHandoffOpen` opens it from outside.
+export const HandoffOpen: Story = {
+  args: {
+    isLastHandoffOpen: true,
+    entries: [
+      ...thread,
+      {
+        kind: "agent_switch",
+        change: {
+          from: { agent: "GitHub Copilot", model: "Auto" },
+          to: { agent: "Antigravity" },
+          handoff: "handedOff",
+          note: "**Next:** the login redirect has no test yet.",
+        },
+        time: NOW - 60_000,
+      },
+      {
+        kind: "text",
+        role: "user",
+        content: "Add a test for it.",
+        time: NOW - 60_000,
+      },
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/has no test yet/)).toBeVisible();
+    // It's still the reader's to fold.
+    await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
+    await expect(canvas.queryByText(/has no test yet/)).toBeNull();
+  },
+};
+
 // The running turn's time counts from the message that opened it, on the
 // host's clock.
 export const Running: Story = {

@@ -1,0 +1,637 @@
+{
+  "version": 1,
+  "title": "Switch agents",
+  "scenes": [
+    {
+      "id": "switch-agents",
+      "title": "Switch agents",
+      "thread": {
+        "id": "recent",
+        "title": "Sort projects by last opened",
+        "project": "studio",
+        "agent": "Claude Code",
+        "model": "Claude Code"
+      },
+      "duration": 33000,
+      "steps": [
+        {
+          "at": -61000,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Sort the Projects page by last opened, newest first.",
+            "cps": 1000
+          }
+        },
+        {
+          "at": -60000,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": -57000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "I'll find where "
+          }
+        },
+        {
+          "at": -56915,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the page sorts "
+          }
+        },
+        {
+          "at": -56830,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "its projects."
+          }
+        },
+        {
+          "at": -55000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c1",
+              "name": "Read src/projects/sort.ts",
+              "arguments": {
+                "file_path": "src/projects/sort.ts"
+              },
+              "kind": "read",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -54000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c1",
+              "result": "import type { Project } from \"../projects\";\n\nexport function sortProjects(projects: Project[]) {\n  return projects.toSorted((a, b) => a.name.localeCompare(b.name));\n}\n"
+            }
+          }
+        },
+        {
+          "at": -44000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "c2",
+              "name": "Edit src/projects/sort.ts",
+              "arguments": {
+                "file_path": "src/projects/sort.ts",
+                "old_string": "(a, b) => a.name.localeCompare(b.name)",
+                "new_string": "(a, b) => b.openedAt - a.openedAt"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": -43000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "c2",
+              "result": "Edited src/projects/sort.ts"
+            }
+          }
+        },
+        {
+          "at": -36000,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The Projects page "
+          }
+        },
+        {
+          "at": -35915,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "now opens with "
+          }
+        },
+        {
+          "at": -35830,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the one you "
+          }
+        },
+        {
+          "at": -35745,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "used last. Pinned "
+          }
+        },
+        {
+          "at": -35660,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "projects sort like "
+          }
+        },
+        {
+          "at": -35575,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the rest for "
+          }
+        },
+        {
+          "at": -35490,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "now."
+          }
+        },
+        {
+          "at": -35000,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 21400,
+              "completionTokens": 380,
+              "contextLength": 200000
+            }
+          }
+        },
+        {
+          "at": -34500,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 1000,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker"
+          }
+        },
+        {
+          "at": 2030,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker",
+            "query": "c"
+          }
+        },
+        {
+          "at": 2160,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker",
+            "query": "co"
+          }
+        },
+        {
+          "at": 2290,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker",
+            "query": "cop"
+          }
+        },
+        {
+          "at": 3500,
+          "kind": "user",
+          "action": {
+            "type": "pick_model",
+            "agent": "GitHub Copilot",
+            "model": "GitHub Copilot"
+          }
+        },
+        {
+          "at": 4200,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Keep pinned projects at the top.",
+            "cps": 45
+          }
+        },
+        {
+          "at": 5500,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 5550,
+          "kind": "event",
+          "event": {
+            "type": "agent_switch",
+            "payload": {
+              "from": {
+                "agent": "Claude Code"
+              },
+              "to": {
+                "agent": "GitHub Copilot"
+              },
+              "handoff": "seeded"
+            }
+          }
+        },
+        {
+          "at": 6700,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Claude Code sorted "
+          }
+        },
+        {
+          "at": 6785,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "these by last "
+          }
+        },
+        {
+          "at": 6870,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "opened. I'll put "
+          }
+        },
+        {
+          "at": 6955,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "pinned projects first "
+          }
+        },
+        {
+          "at": 7040,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "and keep that "
+          }
+        },
+        {
+          "at": 7125,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "order within each "
+          }
+        },
+        {
+          "at": 7210,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "group."
+          }
+        },
+        {
+          "at": 8000,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "p1",
+              "name": "Edit src/projects/sort.ts",
+              "arguments": {
+                "path": "src/projects/sort.ts",
+                "old_string": "(a, b) => b.openedAt - a.openedAt",
+                "new_string": "\n    (a, b) =>\n      Number(b.pinned) - Number(a.pinned) || b.openedAt - a.openedAt,\n  "
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 8900,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "p1",
+              "result": "Edited src/projects/sort.ts"
+            }
+          }
+        },
+        {
+          "at": 9300,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "Pinned projects now "
+          }
+        },
+        {
+          "at": 9385,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "lead. Below them, "
+          }
+        },
+        {
+          "at": 9470,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "the last opened "
+          }
+        },
+        {
+          "at": 9555,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "still comes first."
+          }
+        },
+        {
+          "at": 9700,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 24100,
+              "completionTokens": 290,
+              "contextLength": 128000
+            }
+          }
+        },
+        {
+          "at": 10100,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        },
+        {
+          "at": 12500,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker"
+          }
+        },
+        {
+          "at": 13530,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker",
+            "query": "a"
+          }
+        },
+        {
+          "at": 13660,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker",
+            "query": "an"
+          }
+        },
+        {
+          "at": 13790,
+          "kind": "user",
+          "action": {
+            "type": "open_model_picker",
+            "query": "ant"
+          }
+        },
+        {
+          "at": 15000,
+          "kind": "user",
+          "action": {
+            "type": "pick_model",
+            "agent": "Antigravity",
+            "model": "Antigravity"
+          }
+        },
+        {
+          "at": 15700,
+          "kind": "user",
+          "action": {
+            "type": "type",
+            "text": "Add a test for that order.",
+            "cps": 45
+          }
+        },
+        {
+          "at": 16900,
+          "kind": "user",
+          "action": {
+            "type": "send"
+          }
+        },
+        {
+          "at": 16950,
+          "kind": "event",
+          "event": {
+            "type": "agent_switch",
+            "payload": {
+              "from": {
+                "agent": "GitHub Copilot"
+              },
+              "to": {
+                "agent": "Antigravity"
+              },
+              "handoff": "generating"
+            }
+          }
+        },
+        {
+          "at": 20200,
+          "kind": "event",
+          "event": {
+            "type": "agent_switch",
+            "payload": {
+              "from": {
+                "agent": "GitHub Copilot"
+              },
+              "to": {
+                "agent": "Antigravity"
+              },
+              "handoff": "handedOff",
+              "note": "**Goal:** the Projects page shows pinned projects first, then the last opened.\n\n**Done**\n- Claude Code changed `sortProjects` in `src/projects/sort.ts` from by name to by `openedAt`, newest first.\n- I put `pinned` projects ahead of the rest. Each group keeps that order.\n\n**Next:** nothing covers this order with a test yet. Tests run with `pnpm test`."
+            }
+          }
+        },
+        {
+          "at": 21200,
+          "kind": "user",
+          "action": {
+            "type": "open_handoff",
+            "open": true
+          }
+        },
+        {
+          "at": 22600,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "From the note, "
+          }
+        },
+        {
+          "at": 22685,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "two things need "
+          }
+        },
+        {
+          "at": 22770,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "covering: pinned projects "
+          }
+        },
+        {
+          "at": 22855,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "first, then the "
+          }
+        },
+        {
+          "at": 22940,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "last opened."
+          }
+        },
+        {
+          "at": 24200,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "g1",
+              "name": "Create src/projects/sort.test.ts",
+              "arguments": {
+                "path": "src/projects/sort.test.ts",
+                "content": "import { expect, it } from \"vitest\";\nimport { sortProjects } from \"./sort\";\n\nconst projects = [\n  { name: \"Field notes\", pinned: false, openedAt: 3 },\n  { name: \"Reading list\", pinned: true, openedAt: 1 },\n  { name: \"Notebook\", pinned: false, openedAt: 4 },\n  { name: \"Travel\", pinned: true, openedAt: 2 },\n];\n\nit(\"puts pinned projects first, each group newest first\", () => {\n  expect(sortProjects(projects).map((p) => p.name)).toEqual([\n    \"Travel\",\n    \"Reading list\",\n    \"Notebook\",\n    \"Field notes\",\n  ]);\n});\n"
+              },
+              "kind": "edit",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 25000,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "g1",
+              "result": "Created src/projects/sort.test.ts"
+            }
+          }
+        },
+        {
+          "at": 25400,
+          "kind": "event",
+          "event": {
+            "type": "tool_call",
+            "payload": {
+              "id": "g2",
+              "name": "pnpm test sort",
+              "arguments": {
+                "command": "pnpm test sort"
+              },
+              "kind": "execute",
+              "locations": []
+            }
+          }
+        },
+        {
+          "at": 26800,
+          "kind": "event",
+          "event": {
+            "type": "tool_result",
+            "payload": {
+              "id": "g2",
+              "result": " ✓ src/projects/sort.test.ts (1 test) 6ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n"
+            }
+          }
+        },
+        {
+          "at": 27200,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "The order now "
+          }
+        },
+        {
+          "at": 27285,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "has a test, "
+          }
+        },
+        {
+          "at": 27370,
+          "kind": "event",
+          "event": {
+            "type": "chunk",
+            "payload": "and it passes."
+          }
+        },
+        {
+          "at": 27400,
+          "kind": "event",
+          "event": {
+            "type": "usage",
+            "payload": {
+              "promptTokens": 9800,
+              "completionTokens": 410,
+              "contextLength": 1000000
+            }
+          }
+        },
+        {
+          "at": 27700,
+          "kind": "event",
+          "event": {
+            "type": "done",
+            "payload": null
+          }
+        }
+      ]
+    }
+  ]
+}

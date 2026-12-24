@@ -29,6 +29,8 @@ export interface ComposerToolbarProps {
     // Set to open it from outside ("/model"); else it's opened by its button.
     isOpen?: boolean;
     onOpenChange?: (isOpen: boolean) => void;
+    // Types into its search for the user (the web demo's script).
+    query?: string;
   };
   // The agent's own "thought level" picker; hidden when it has none.
   effort?: {
@@ -81,6 +83,7 @@ export default function ComposerToolbar({
           dangerMessage={model.blockedReason}
           loading={model.isPending}
           open={model.isOpen ?? isModelOpen}
+          query={model.query}
           onOpenChange={(isOpen) => {
             setIsModelOpen(isOpen);
             model.onOpenChange?.(isOpen);

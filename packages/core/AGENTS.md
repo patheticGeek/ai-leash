@@ -97,12 +97,15 @@ app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
   "user", action }` (`UserAction`: `type`, `send`, `mention_thread` (a drag
   onto the composer, which takes its `ms`), `pick_choice`, `open_thread`, `answer_permission`,
   `answer_elicitation`, `move_card`, `start_task`, `open_work`,
-  `open_diff`, `write_comment`, `save_comment`, `send_review`,
+  `open_model_picker`, `pick_model`, `open_handoff`, `open_diff`, `write_comment`, `save_comment`, `send_review`,
   `open_side_thread`, `select_text`,
   `open_palette`, `close_palette`). `at` is ms from the scene's start,
   negative for what the scene opens on. `start_task` moves a card to In
   progress and gives it its thread; `open_work` opens or folds the last
-  finished turn's "Worked for" row; `open_diff`, `write_comment` (typed, on
+  finished turn's "Worked for" row; `open_model_picker` opens the composer's
+  picker (again, with a longer `query`, to type in it) and `pick_model`
+  closes it on the thread's new `agent` and `model`; `open_handoff` opens or
+  folds the note on its last `agent_switch`; `open_diff`, `write_comment` (typed, on
   a line or, with `endLine`, a range), `save_comment` and `send_review` review the thread's
   changes, the message being `formatReview`'s. A step's optional `thread`
   routes it to a side thread or a sub-agent. A change old files can't be read with bumps `version`.

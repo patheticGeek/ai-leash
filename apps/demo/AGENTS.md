@@ -15,7 +15,7 @@ anything that looks like an email address.
 
 **It never pretends to run an agent.** What the script did, a visitor may
 also do (allow the command, send the review, start the task, mention the
-thread, pick a choice, open the side thread, arm auto-resume): that jumps to
+thread, pick a model or a choice, open the side thread, arm auto-resume): that jumps to
 the step. Anything else that needs a backend shows a toast saying what the app
 would do. Local things just work (drafts, tabs, menus, moving cards, the
 palette, resizing, the previews).
@@ -34,6 +34,8 @@ cd apps/demo && pnpm exec astryx doctor --built dist   # after a build
 ```
 scenarios/            a scene each, in the recorded format
 src/main.tsx          the page: CSS first, the director, what pauses it
+src/scrollbars.*      slim scrollbars, as the app's webview has, where the
+                      browser's own take up room
 src/Root.tsx          the providers (host, theme, toasts); the only file that
                       may import Astryx
 src/App.tsx           the workspace, plus the scene switcher when not framed
@@ -125,12 +127,19 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   app's own sandboxed preview: no network, a fixed `height` on `body`, and it
   keeps to `prefers-reduced-motion`. Two of up to 180px fit at 1440 × 810.
   `pick_choice` names the `message` of an option in the reply's `choices`.
+- `open_model_picker` again with a longer `query` types in the picker;
+  `pick_model` takes a model of `MODELS` in `workspace/project.ts`. The
+  message after it needs an `agent_switch` event just after its `send`, as the
+  backend adds: `handoff: "seeded"` for Claude Code, Copilot and the native
+  agent, which take the thread's history; for any other agent `generating`,
+  then the event again as `handedOff` with the `note`, which `open_handoff`
+  shows.
 - Text copies the app's own wording. Stream it a few words per `chunk`.
 
 ## URL options
 
 - `?scene=<id>`: only this scene, again and again. Ids: `agent`,
-  `review`, `board`, `connected-threads`, `mockups`, `side-thread`,
+  `review`, `board`, `connected-threads`, `switch-agents`, `mockups`, `side-thread`,
   `auto-resume`, `palette`. An unknown one starts the tour.
 - `?embed=1`: no scene switcher, for a page with its own.
 

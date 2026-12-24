@@ -69,6 +69,8 @@ export interface ThreadEntryProps {
   // or the transcript has no "send this again" of its own (a sub-agent's),
   // where the button would be a dead control.
   allowRetry: boolean;
+  /** Opens or folds an agent switch's handoff note whenever it changes. */
+  isHandoffOpen?: boolean;
 }
 
 // A compaction (the agent's own, or "/compact"): a divider across the
@@ -86,12 +88,19 @@ function CompactionRow({ summary }: { summary: string | undefined }) {
 // while it's being written, that the previous agent is writing the new one
 // a handoff note; once written, Show opens the note the new agent got. A
 // failed one says why on hover.
-function AgentSwitchRow({ change }: { change: AgentSwitchEvent }) {
+function AgentSwitchRow({
+  change,
+  isOpen,
+}: {
+  change: AgentSwitchEvent;
+  isOpen: boolean | undefined;
+}) {
   return (
     <SystemNotice
       variant="divider"
       label={agentSwitchLabel(change)}
       labelTooltip={change.error}
+      isOpen={isOpen}
     >
       {change.note ? <Markdown content={change.note} /> : undefined}
     </SystemNotice>
@@ -175,6 +184,7 @@ function ThreadEntry({
   report,
   showFooter,
   allowRetry,
+  isHandoffOpen,
 }: ThreadEntryProps) {
   // The thread's commands: a user message that opens with one shows it
   // highlighted (`leadingCommand`).
@@ -183,7 +193,7 @@ function ThreadEntry({
     return <CompactionRow summary={entry.summary} />;
   }
   if (entry.kind === "agent_switch") {
-    return <AgentSwitchRow change={entry.change} />;
+    return <AgentSwitchRow change={entry.change} isOpen={isHandoffOpen} />;
   }
 
   if (entry.kind === "note" && entry.notice) {
