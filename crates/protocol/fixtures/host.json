@@ -131,12 +131,30 @@
         "id": "r2",
         "threadId": "sub2",
         "ownerThreadId": "t2",
+        "agentLabel": "Claude Code",
         "message": "Which one?",
         "schema": {
           "type": "object",
           "properties": {
             "which": {
-              "type": "string"
+              "type": "string",
+              "title": "Layout",
+              "oneOf": [
+                {
+                  "const": "Tabs",
+                  "title": "Tabs",
+                  "description": "One panel at a time.",
+                  "_meta": {
+                    "sh.pgd.ai-leash": {
+                      "preview": "[ One ][ Two ]"
+                    }
+                  }
+                },
+                {
+                  "const": "Split",
+                  "title": "Split"
+                }
+              ]
             }
           },
           "required": [

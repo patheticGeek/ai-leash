@@ -64,6 +64,11 @@ pub struct ElicitationRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub owner_thread_id: Option<String>,
+    /// Who asks, as the user named the agent in Settings > Agents. Left out
+    /// when it isn't known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent_label: Option<String>,
     pub message: String,
     #[cfg_attr(test, ts(type = "unknown"))]
     pub schema: serde_json::Value,

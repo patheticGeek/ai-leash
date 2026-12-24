@@ -186,7 +186,7 @@ export default function PromptCard({
   onKeyAction: (
     action: Exclude<PromptKeyAction, { type: "previous" | "next" | "move" }>,
   ) => void;
-  // ↑/↓ inside the card, for a question with one answer to pick.
+  // ↑/↓ inside the card, for a question with choices.
   onMove?: (delta: 1 | -1) => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);

@@ -65,6 +65,27 @@ export const QUOTA_PRIMARY_FIELD = "primary";
 export const PERMISSION_FEEDBACK_FIELD = "feedback";
 
 /**
+ * Fields the agent sets under `_meta["sh.pgd.ai-leash"]` inside an
+ * `elicitation/create` form, for what ACP's schema has no place for. A form
+ * reads right without them.
+ *
+ * - `preview` (on an option, an `EnumOption`): Markdown or plain text laid out
+ *   for a monospace font, such as a mockup or a snippet, to show while the
+ *   option is the picked one.
+ * - `header` (on a property): the question's topic in a word or two, when
+ *   `title` is the question itself.
+ * - `otherFor` (on a string property): the name of the choice this is the
+ *   free-text "Other" answer to. It takes the pick's place, or in a
+ *   multi-select joins the picks.
+ * - `isMessageFiller: true` (on the schema): `message`, which ACP requires,
+ *   says nothing the questions don't.
+ */
+export const QUESTION_PREVIEW_FIELD = "preview";
+export const QUESTION_HEADER_FIELD = "header";
+export const QUESTION_OTHER_FIELD = "otherFor";
+export const QUESTION_FILLER_FIELD = "isMessageFiller";
+
+/**
  * Fields a client may set under `_meta["sh.pgd.ai-leash"]` on `session/new`
  * (and `session/resume`, for `systemPromptIncludes`):
  *

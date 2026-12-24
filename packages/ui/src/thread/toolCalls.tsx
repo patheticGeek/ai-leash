@@ -1,4 +1,9 @@
-import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import {
+  isToolError,
+  type PanelEntry,
+  type QuestionCall,
+  questionCall,
+} from "@ai-leash/core/transcript";
 import type { Plan } from "@ai-leash/core/types";
 import type { ChatToolCallItem } from "@astryxdesign/core/Chat";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -9,6 +14,7 @@ import {
   OpenPlanButton,
   PlanDetail,
   PreviewFileButton,
+  QuestionDetail,
   ToolDetail,
 } from "./ToolDetail";
 
@@ -112,6 +118,13 @@ function planTarget(plan: Plan): string {
   return firstLine(plan.text);
 }
 
+// A question row's summary: the question, or how many when it's several.
+function questionTarget({ questions }: QuestionCall): string {
+  return questions.length === 1
+    ? questions[0].question.replace(/\s+/g, " ")
+    : `${questions.length} questions`;
+}
+
 // One thinking or tool entry as a `ThreadToolCalls` row. `isLast` — whether
 // it's the transcript's last entry — is what makes an unfinished thought
 // "Thinking…" rather than a thought the stream simply never closed.
@@ -170,6 +183,19 @@ export function toolCallFor(
     };
   }
   if (entry.kind !== "tool") return null;
+  // An agent's question, with what was answered; as any other call when it
+  // can't be read.
+  const question = questionCall(entry);
+  if (question) {
+    const isWaiting = question.outcome === "waiting";
+    return {
+      key,
+      name: isWaiting ? "Asking you a question" : "Asked you a question",
+      target: questionTarget(question),
+      status: isWaiting ? "running" : "complete",
+      resultDetail: <QuestionDetail call={question} />,
+    };
+  }
   const failed = isToolError(entry.result);
   const htmlFile =
     entry.result !== undefined && !failed ? htmlFileOf(entry) : undefined;

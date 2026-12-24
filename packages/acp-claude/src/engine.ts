@@ -727,6 +727,9 @@ export class ClaudeEngineSession implements EngineSession {
         ? { allowDangerouslySkipPermissions: true }
         : {}),
       canUseTool: this.onPermission,
+      // The SDK's default, spelled out: an option's `preview` is shown as text
+      // (`questions.ts`), never as HTML.
+      toolConfig: { askUserQuestion: { previewFormat: "markdown" } },
       // The summary a compaction kept: the SDK gives it to this hook only,
       // never in a message (`onPostCompact`).
       // `Stop`: the effort the turn ran at, after Claude Code's own choice

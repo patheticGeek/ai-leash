@@ -63,8 +63,10 @@ src/host/         the UiHost context (decision 3 of the plan, "UiHost"
                   createStaticUiHost), UiHostProvider.tsx
 src/thread/       a thread's transcript and what sits around it ("Thread"
                   below): ThreadTranscript and its rows, ThreadBanners,
-                  the prompts, PlanView, QuoteSelection, ThreadPanel (the
-                  layout around the composer)
+                  the prompts (a question's: ElicitationPrompt, with
+                  QuestionOptions and OptionPreview; questionFixtures.ts is
+                  their stories' data), PlanView, QuoteSelection, ThreadPanel
+                  (the layout around the composer)
 src/nav/          the nav panel: NavPanel (projects, threads, Done, the icon
                   rail) and its rows ThreadRow, ProjectRow, BoardRow,
                   ThreadHoverCard, ProjectHoverCard; tones.ts holds the rows' text colours;

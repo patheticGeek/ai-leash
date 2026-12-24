@@ -427,3 +427,62 @@ export const LoadFailed: Story = {
     await expect(args.onReloadHistory).toHaveBeenCalled();
   },
 };
+
+const askedAbout = {
+  questions: [
+    {
+      question: "Which chart should the summary open on?",
+      header: "Chart",
+      options: [{ label: "Bars" }, { label: "Line" }],
+    },
+  ],
+};
+
+// An agent's question says what was asked, and opens on the answer. One whose
+// result can't be read shows as any other call does.
+export const AnsweredQuestion: Story = {
+  args: {
+    sending: true,
+    entries: [
+      {
+        kind: "text",
+        role: "user",
+        content: "Add a summary page.",
+        time: NOW - 60_000,
+      },
+      {
+        kind: "tool",
+        callId: "q1",
+        name: "Ask you a question",
+        args: askedAbout,
+        result:
+          'Your questions have been answered: "Which chart should the summary open on?"="Bars". You can now continue with these answers in mind.',
+      },
+      {
+        kind: "tool",
+        callId: "q2",
+        name: "Ask you a question",
+        args: askedAbout,
+        result: "Something this version doesn't know.",
+      },
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Earlier steps"));
+    const row = canvas.getByRole("button", { name: /Asked you a question/ });
+    await expect(row).toHaveTextContent(
+      "Which chart should the summary open on?",
+    );
+    row.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Bars")).toBeVisible();
+
+    const raw = canvas.getByRole("button", { name: /Ask you a question/ });
+    raw.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Input")).toBeVisible();
+    await expect(
+      canvas.getByText("Something this version doesn't know."),
+    ).toBeVisible();
+  },
+};

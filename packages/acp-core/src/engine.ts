@@ -274,6 +274,8 @@ export interface ElicitationAsk {
     description?: string;
     properties: Record<string, Record<string, unknown>>;
     required?: string[];
+    /** Ours are listed in `extension.ts`. */
+    _meta?: Record<string, unknown>;
   };
   toolCallId?: string;
 }

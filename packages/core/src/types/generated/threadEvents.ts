@@ -364,4 +364,9 @@ export type ElicitationRequest = { id: string, threadId: string,
  * As `PermissionRequest`'s: the thread a sub-agent works for, which is
  * where the user is asked. Left out for any other thread.
  */
-ownerThreadId?: string, message: string, schema: unknown, };
+ownerThreadId?: string, 
+/**
+ * Who asks, as the user named the agent in Settings > Agents. Left out
+ * when it isn't known.
+ */
+agentLabel?: string, message: string, schema: unknown, };

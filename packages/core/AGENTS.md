@@ -37,7 +37,9 @@ src/transcript/   a thread's transcript as data: the event/message reducer
                   (threadEntries), a whole `thread://` event applied to a
                   thread's state (threadEvents: applyThreadEvent), its
                   current plans (threadPlans), turn and activity grouping
-                  (entryGrouping), PanelEntry, usage figures
+                  (entryGrouping), an agent's question with its answer, read
+                  back from the saved call (questions), PanelEntry, usage
+                  figures
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
                   emoji shortcodes, fuzzy matching

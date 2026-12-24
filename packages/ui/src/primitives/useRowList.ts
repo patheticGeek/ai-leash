@@ -63,6 +63,12 @@ export interface UseRowListOptions {
   // Whether Space activates the row (default on). The board turns it off,
   // leaving Space to dnd-kit's keyboard sensor.
   isSpaceActivation?: boolean;
+  // Enter activates the row (default on). Off for a list inside something that
+  // has its own use for Enter (a prompt's options), which then gets the key.
+  isEnterActivation?: boolean;
+  // Letters and digits jump to a row (default on). Off where they're keys of
+  // their own (a prompt's `1`-`9`).
+  hasTypeahead?: boolean;
   // Tree rows: ← → expand, collapse and move between levels.
   onExpandedChange?: (id: string, isExpanded: boolean) => void;
   // Keys the caller moves focus for itself (the board's columns), before the
@@ -293,6 +299,8 @@ export function useRowList({
   onActivate,
   hasPaging = true,
   isSpaceActivation = true,
+  isEnterActivation = true,
+  hasTypeahead = true,
   onExpandedChange,
   onNavigate,
   groupOf,
@@ -519,11 +527,16 @@ export function useRowList({
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const isMidWord = e.timeStamp - lastTypedAt.current < TYPEAHEAD_MS;
-    if ((isMidWord || startsWord(e.key)) && typeahead.onKeyDown(e)) {
+    if (
+      hasTypeahead &&
+      (isMidWord || startsWord(e.key)) &&
+      typeahead.onKeyDown(e)
+    ) {
       lastTypedAt.current = e.timeStamp;
       e.preventDefault();
       return;
     }
+    if (e.key === "Enter" && !isEnterActivation) return;
     if (e.key === "Enter" || (e.key === " " && isSpaceActivation)) {
       if (row && id !== undefined) {
         e.preventDefault();
