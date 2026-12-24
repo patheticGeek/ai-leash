@@ -12,6 +12,7 @@ import { createStaticUiHost, UiHostProvider } from "../host";
 import {
   attachment,
   betweenThreads,
+  mixed,
   NOW,
   PLAN_TEXT,
   PROJECT_THREAD,
@@ -525,4 +526,26 @@ export const AnsweredQuestion: Story = {
       canvas.getByText("Something this version doesn't know."),
     ).toBeVisible();
   },
+};
+
+// One rhythm down the transcript, whatever the lines are, to look at: every turn
+// 16px from the next, a turn's parts 8px apart, a reply's footer 4px under it,
+// and each one-line row as tall as a tool row (24px).
+const playSpacing: Story["play"] = async ({ canvasElement }) => {
+  // What set off a turn the agent started goes with that turn.
+  const own = Array.from(
+    canvasElement.querySelectorAll<HTMLElement>("[data-transcript-row]"),
+  ).find((row) => row.textContent?.includes("Background task completed"));
+  await expect(own).toHaveTextContent("All green.");
+  await expect(own).not.toHaveTextContent("Started it in the background.");
+};
+
+export const Spacing: Story = {
+  args: { entries: mixed, sending: true },
+  play: playSpacing,
+};
+
+export const SpacingCompact: Story = {
+  args: { entries: mixed, sending: true, isCompact: true },
+  play: playSpacing,
 };

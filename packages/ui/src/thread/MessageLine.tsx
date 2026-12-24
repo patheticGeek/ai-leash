@@ -101,10 +101,11 @@ export default function MessageLine({
         ref={rowRef}
         gap={1.5}
         vAlign="center"
-        // On the left the line starts at the turn's text edge, like its tool
-        // rows, and its icon sits in their status icons' column (`rowIcon`);
-        // the bubble under it keeps its own padding to the same edge.
-        xstyle={[styles.row, isOutgoing && turnInset.inset]}
+        // On either side the line keeps to the text edge: on the left the
+        // turn's, its icon in the tool rows' status icons' column (`rowIcon`);
+        // on the right the text of the user's bubbles. The bubble under it
+        // keeps its own padding to the same edge.
+        xstyle={[styles.row, turnInset.inset, turnInset.line]}
         onClick={clickable.onClick}
         onPointerDown={clickable.onPointerDown}
         onMouseEnter={() => setIsHovered(true)}

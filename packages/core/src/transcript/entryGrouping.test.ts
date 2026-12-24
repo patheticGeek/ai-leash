@@ -487,6 +487,33 @@ describe("a turn the agent started on its own", () => {
     ]);
     expect([...visibleFinalChunks(entries, true)]).toEqual([2]);
   });
+
+  it("is a row of its own, with the status that set it off", () => {
+    const entries = [
+      user(),
+      tool(),
+      reply("started"),
+      status(),
+      turnStart(),
+      tool(),
+      reply("done"),
+    ];
+    const rows = toRows(entries, groupEntries(entries, false, true));
+    expect(rows.map((row) => [row.kind, row.key])).toEqual([
+      ["user", "0"],
+      ["assistant", "1"],
+      ["assistant", "3"],
+    ]);
+  });
+
+  it("leaves no empty row for one that came to nothing", () => {
+    const entries = [user(), reply("hi"), turnStart(), turnStart(), reply("x")];
+    const keys = (e: PanelEntry[]) =>
+      toRows(e, groupEntries(e, true, true)).map((row) => row.key);
+    expect(keys(entries)).toEqual(["0", "1", "3"]);
+    // The last may be about to say something.
+    expect(keys(entries.slice(0, 3))).toEqual(["0", "1", "2"]);
+  });
 });
 
 describe("a turn a background result starts", () => {

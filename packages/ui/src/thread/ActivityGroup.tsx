@@ -4,6 +4,7 @@ import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   colorVars,
+  spacingVars,
   typeScaleVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -11,7 +12,7 @@ import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { memo, useState } from "react";
 import { toolCallFor } from "./toolCalls";
-import { turnInset } from "./turnInset";
+import { rowIcon, turnInset } from "./turnInset";
 import { transcriptControl, transcriptToolRows } from "./useTranscriptKeys";
 
 const styles = stylex.create({
@@ -34,6 +35,9 @@ const styles = stylex.create({
       ":hover": colorVars["--color-text-primary"],
     },
     fontSize: typeScaleVars["--text-supporting-size"],
+    // Its text starts where the rows' names do: past their icon and its gap,
+    // less the button's own padding.
+    marginInlineStart: `calc(${spacingVars["--spacing-4"]} + ${spacingVars["--spacing-1-5"]} - ${spacingVars["--spacing-3"]})`,
   },
 });
 
@@ -94,7 +98,7 @@ function ActivityGroup({
               <Icon icon={isExpanded ? ChevronUp : ChevronDown} size="sm" />
             }
             onClick={() => setIsExpanded((v) => !v)}
-            xstyle={styles.showMore}
+            xstyle={[rowIcon.inLine, styles.showMore]}
           />
         </VStack>
       )}

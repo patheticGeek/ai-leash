@@ -744,6 +744,9 @@ export default function ThreadTranscript({
                   // template uses: `ChatLayout`'s "spacious" sizes the
                   // column, not the messages, whose spacious bubbles pad 16/20.
                   density={isCompact ? "compact" : "balanced"}
+                  // Turns stay further apart than a turn's own parts
+                  // (compact's own gap is no wider than theirs).
+                  gap={4}
                   isStreaming={sending}
                   emptyState={state}
                 >

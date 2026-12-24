@@ -503,12 +503,18 @@ export function hasTurnActivity(entries: PanelEntry[]): boolean {
 // row, on the right with the user's; a compaction its own system row;
 // and everything the agent did in
 // between (activity, folded work, reply text) one assistant `ThreadMessage`,
-// so a turn's tool rows, prose and footer share one left edge.
+// so a turn's tool rows, prose and footer share one left edge. A turn the agent
+// starts on its own (`turn_start`) is a row of its own too, set apart from the
+// one before it like any other turn.
 export type Row =
   | { kind: "user"; key: string; item: RenderItem }
   | { kind: "incoming"; key: string; item: RenderItem }
   | { kind: "system"; key: string; item: RenderItem }
   | { kind: "assistant"; key: string; items: RenderItem[] };
+
+function isTurnStart(entries: PanelEntry[], item: RenderItem): boolean {
+  return item.kind === "single" && entries[item.index].kind === "turn_start";
+}
 
 export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
   const rows: Row[] = [];
@@ -537,6 +543,22 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
       }
     }
     const last = rows[rows.length - 1];
+    if (isTurnStart(entries, item) && last?.kind === "assistant") {
+      // What set it off ("Background task completed") comes right before it,
+      // and belongs with it.
+      const cause = last.items[last.items.length - 1];
+      const isCause =
+        last.items.length > 1 &&
+        cause.kind === "activitygroup" &&
+        cause.indices.every((i) => entries[i].kind === "status");
+      const opening = isCause ? last.items.splice(-1) : [];
+      rows.push({
+        kind: "assistant",
+        key: String(firstIndex(opening[0] ?? item)),
+        items: [...opening, item],
+      });
+      continue;
+    }
     if (last?.kind === "assistant") {
       last.items.push(item);
       last.key = String(Math.min(Number(last.key), firstIndex(item)));
@@ -553,5 +575,11 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
       });
     }
   }
-  return rows;
+  // One that came to nothing has nothing to show; the last may still.
+  return rows.filter(
+    (row, r) =>
+      r === rows.length - 1 ||
+      row.kind !== "assistant" ||
+      !row.items.every((item) => isTurnStart(entries, item)),
+  );
 }

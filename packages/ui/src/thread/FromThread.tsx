@@ -8,7 +8,7 @@ import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useContext } from "react";
 import MessageLine, { LineLink } from "./MessageLine";
 import { ThreadSurfaceContext, threadSourceText } from "./threadSurface";
-import { rowIcon } from "./turnInset";
+import { rowIcon, turnInset } from "./turnInset";
 
 // The thread a message came from or went to, as a muted link that opens it:
 // a task as "Task 42 · title", the project thread, or a thread's name, then its
@@ -97,7 +97,11 @@ export function FollowEventRow({
   const { label, icon } = FOLLOW_EVENTS[notice];
   return (
     <HStack hAlign="end" width="100%">
-      <HStack gap={1.5} vAlign="center" xstyle={styles.followRow}>
+      <HStack
+        gap={1.5}
+        vAlign="center"
+        xstyle={[styles.followRow, turnInset.inset, turnInset.line]}
+      >
         <HStack hAlign="center" vAlign="center" xstyle={rowIcon.box}>
           <Icon icon={icon} size="xsm" color="secondary" />
         </HStack>
