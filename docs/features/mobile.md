@@ -79,6 +79,11 @@ the phone in its **Settings > Connectivity**.
   question. Android's settings can silence each of these four kinds. To not have
   one sent at all, use **Send to phones** in the computer's **Settings >
   Connectivity**.
+- **Looks like your computer.** With a Sanrio character picked in the
+  computer's **Settings > Sanrio**, the phone takes it too: its palette (Hello
+  Kitty's light), wording and bundled artwork, for whichever computer it's
+  showing. An image of your own stays on the computer. A computer from before
+  themes, or with none picked, gives the stock look.
 - **Stays connected in the background.** While it does, Android shows one silent
   notification: "Connected to 2 computers", or "Disconnected" with the time of
   the next try if that's a while off. It stays the same notification however
@@ -176,6 +181,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
+| computer | `character_theme` | its Sanrio theme (a character's id, or `none`): after the snapshot and when you pick another |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 | both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
 
@@ -195,6 +201,7 @@ version, and the optional parts they know (`features`):
 | `projects` | the projects and their boards' threads |
 | `thread_counts` | sub-agents and background terminals under a thread |
 | `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
+| `character_theme` | `character_theme`: the phone takes the computer's Sanrio theme |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.

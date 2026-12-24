@@ -301,8 +301,10 @@ with `useUiHost()`:
   (`CharacterThemeContext`, `primitives/characterTheme.ts`), read by views
   deep in the transcript (the "Worked for" labels) as well as the
   new-thread hero and the nav panel's logo, so a context rather than a prop
-  through every row. With no provider there's no theme: the default look
-  and wording.
+  through every row. Both apps provide it: the desktop its own selection
+  (`app/DesktopUiRoot.tsx`), the phone the one of the computer it shows
+  (`MobileUiRoot.tsx`). With no provider (the web demo, a story) there's no
+  theme: the default look and wording.
 - **Preferences aren't ports.** The code font and size reach ui as CSS
   variables (`--al-code-size`, `--al-font-*`), whose defaults are in
   `src/styles/page.css`; they change without re-rendering

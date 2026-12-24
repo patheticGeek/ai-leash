@@ -12,7 +12,7 @@ export type {
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
-export { readRemoteState } from "./read.ts";
+export { readCharacter, readRemoteState } from "./read.ts";
 export type { AnswerablePrompt, RemoteState } from "./state.ts";
 export {
   applyHostMessage,

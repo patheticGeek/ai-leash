@@ -163,6 +163,21 @@ describe("other versions", () => {
     expect(waitingCount({ threads, prompts })).toBe(2);
   });
 
+  it("takes the desktop's character theme, which a snapshot keeps", () => {
+    expect(played(hostMessages).character).toBe("kuromi");
+    // Older desktops never say one.
+    expect(played(olderMessages).character).toBeUndefined();
+    const themed = played([
+      { type: "character_theme", character: "keroppi" },
+      { type: "snapshot", projects: [], threads: [], prompts: [] },
+    ]);
+    expect(themed.character).toBe("keroppi");
+    // A newer desktop's character this app doesn't have is none.
+    expect(
+      played([{ type: "character_theme", character: "badtz-maru" }]).character,
+    ).toBe("none");
+  });
+
   it("drops a prompt that doesn't say what it's about", () => {
     const prompt = { kind: "signature", document: "x" };
     expect(played([{ type: "prompt", prompt }]).prompts).toEqual([]);

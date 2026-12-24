@@ -12,6 +12,7 @@ export type { ChipOptionProps, ChipRow, ChipRowsProps } from "./ChipRows";
 export { ChipOption, ChipRows } from "./ChipRows";
 export type { CodeBlockProps } from "./CodeBlock";
 export { CodeBlock } from "./CodeBlock";
+export { CHARACTER_ARTWORK } from "./characterArtwork";
 export type { CharacterTheme } from "./characterTheme";
 export {
   CharacterThemeContext,

@@ -2,28 +2,13 @@
 // added in Settings > Sanrio, kept in localStorage as a data URL (never sent
 // to an agent).
 import { CHARACTERS } from "@ai-leash/core/workspace";
+import { CHARACTER_ARTWORK } from "@ai-leash/ui/primitives";
 import { useSyncExternalStore } from "react";
-import cinnamorollArtwork from "../assets/cinnamoroll.png";
-import helloKittyArtwork from "../assets/hello-kitty.png";
-import keroppiArtwork from "../assets/keroppi.png";
-import kuromiArtwork from "../assets/kuromi.png";
-import myMelodyArtwork from "../assets/my-melody.png";
-import pochaccoArtwork from "../assets/pochacco.png";
-import pompompurinArtwork from "../assets/pompompurin.png";
 import { notifyCharacterChanged, subscribeCharacter } from "./character";
 import { LS_KEYS } from "./localStorageKeys";
 
 export const MAX_CHARACTER_ARTWORK_SIZE = 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const DEFAULT_ARTWORK = new Map([
-  ["hello-kitty", helloKittyArtwork],
-  ["my-melody", myMelodyArtwork],
-  ["kuromi", kuromiArtwork],
-  ["cinnamoroll", cinnamorollArtwork],
-  ["pompompurin", pompompurinArtwork],
-  ["pochacco", pochaccoArtwork],
-  ["keroppi", keroppiArtwork],
-]);
 
 function artworkKey(characterId: string) {
   if (!CHARACTERS.some((character) => character.id === characterId)) {
@@ -45,11 +30,10 @@ export function useCharacterArtwork(characterId: string) {
 }
 
 /** Every character's bundled artwork, by id. */
-export const DEFAULT_CHARACTER_ARTWORK: Readonly<Record<string, string>> =
-  Object.fromEntries(DEFAULT_ARTWORK);
+export const DEFAULT_CHARACTER_ARTWORK = CHARACTER_ARTWORK;
 
 export function defaultCharacterArtwork(characterId: string) {
-  return DEFAULT_ARTWORK.get(characterId) ?? null;
+  return CHARACTER_ARTWORK[characterId] ?? null;
 }
 
 export function getCharacterImage(characterId: string) {

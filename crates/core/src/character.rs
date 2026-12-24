@@ -73,8 +73,8 @@ pub struct CharacterState {
 
 #[derive(serde::Serialize)]
 pub struct CharacterSnapshot {
-    id: &'static str,
-    persisted: bool,
+    pub id: &'static str,
+    pub persisted: bool,
 }
 
 impl CharacterState {
@@ -122,7 +122,7 @@ impl CharacterState {
         Ok(())
     }
 
-    fn snapshot(&self) -> CharacterSnapshot {
+    pub fn snapshot(&self) -> CharacterSnapshot {
         CharacterSnapshot {
             id: self.selected.map(Character::id).unwrap_or("none"),
             persisted: self.persisted,
@@ -149,7 +149,10 @@ pub fn set_character_theme(ctx: &AppContext, id: String) -> Result<(), String> {
         .character
         .lock()
         .unwrap()
-        .set(&character_path(&ctx.paths), &id)
+        .set(&character_path(&ctx.paths), &id)?;
+    // Paired phones take the computer's theme.
+    crate::remote::on_character_changed(&ctx.state);
+    Ok(())
 }
 
 #[cfg(test)]

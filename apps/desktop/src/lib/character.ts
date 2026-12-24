@@ -4,7 +4,12 @@
 // mirrors it for the UI and retints the theme's tokens with the character's
 // palette, as a stylesheet over them ("none" removes it).
 
-import { CHARACTERS, NO_CHARACTER } from "@ai-leash/core/workspace";
+import {
+  CHARACTERS,
+  characterStylesheet,
+  findCharacter,
+  NO_CHARACTER,
+} from "@ai-leash/core/workspace";
 import { useSyncExternalStore } from "react";
 import { LS_KEYS } from "./localStorageKeys";
 import { api } from "./tauriApi";
@@ -35,35 +40,11 @@ export function useCharacterId() {
 
 export function applyCharacter(id: string) {
   document.getElementById(STYLE_ID)?.remove();
-  const c = CHARACTERS.find((x) => x.id === id);
+  const c = findCharacter(id);
   if (!c) return;
   const style = document.createElement("style");
   style.id = STYLE_ID;
-  // !important: the theme's tokens may be set inline on the Theme element.
-  style.textContent = `[data-astryx-theme] {
-  --color-accent: ${c.accent} !important;
-  --color-text-accent: ${c.accent} !important;
-  --color-icon-accent: ${c.accent} !important;
-  --color-accent-muted: color-mix(in srgb, ${c.accent} 35%, #000) !important;
-  --color-on-accent: ${c.onAccent} !important;
-  --color-background-surface: ${c.surface} !important;
-  --color-background-body: ${c.body} !important;
-  --color-background-muted: ${c.body} !important;
-  --color-background-card: ${c.card} !important;
-  --color-background-popover: ${c.card} !important;
-  --color-border-emphasized: ${c.border} !important;${
-    c.text
-      ? `
-  --color-text-primary: ${c.text} !important;
-  --color-text-secondary: ${c.textSecondary} !important;
-  --color-text-info: ${c.info} !important;
-  --color-text-blue: ${c.info} !important;
-  --color-border-blue: ${c.info} !important;
-  --color-text-yellow: ${c.text} !important;
-  --color-border-yellow: ${c.highlight} !important;`
-      : ""
-  }
-}`;
+  style.textContent = characterStylesheet(c);
   document.head.appendChild(style);
 }
 

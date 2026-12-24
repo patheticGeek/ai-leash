@@ -168,6 +168,11 @@ export type HostMessage =
       /** Epoch seconds. */
       resetsAt?: number;
     }
+  // The Sanrio character theme the desktop has selected (Settings > Sanrio),
+  // which the phone takes too: after the snapshot, and again when the user
+  // picks another. A character's id, or "none"; one this app doesn't know
+  // means none. Only to a phone that lists `character_theme`.
+  | { type: "character_theme"; character: string }
   // For a thread the phone subscribed to: its transcript, live. Not used yet.
   | { type: "thread_event"; threadId: string; event: ThreadEvent };
 

@@ -11,8 +11,9 @@ import { createContext, use } from "react";
  * the views that change with it: the new-thread greeting and artwork, the
  * nav panel's logo, and the wording of the composer and activity labels.
  * Read by views deep in the transcript, so a context rather than a prop
- * through every row. With no provider (the phone, the web demo, a story
- * that doesn't set one) there's no theme: the default look and wording.
+ * through every row. With no provider (the web demo, a story that doesn't
+ * set one) there's no theme: the default look and wording. The phone
+ * provides the theme of the computer it shows.
  */
 export interface CharacterTheme {
   character: Character | null;

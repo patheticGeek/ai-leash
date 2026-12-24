@@ -133,6 +133,38 @@ export function findCharacter(id: string): Character | undefined {
   return CHARACTERS.find((c) => c.id === id);
 }
 
+/**
+ * A character's palette as CSS over the Astryx theme's tokens, for an app to
+ * add to its page (`!important`: the theme may set them inline on its
+ * element). The theme's own look needs none.
+ */
+export function characterStylesheet(c: Character): string {
+  return `[data-astryx-theme] {
+  --color-accent: ${c.accent} !important;
+  --color-text-accent: ${c.accent} !important;
+  --color-icon-accent: ${c.accent} !important;
+  --color-accent-muted: color-mix(in srgb, ${c.accent} 35%, #000) !important;
+  --color-on-accent: ${c.onAccent} !important;
+  --color-background-surface: ${c.surface} !important;
+  --color-background-body: ${c.body} !important;
+  --color-background-muted: ${c.body} !important;
+  --color-background-card: ${c.card} !important;
+  --color-background-popover: ${c.card} !important;
+  --color-border-emphasized: ${c.border} !important;${
+    c.text
+      ? `
+  --color-text-primary: ${c.text} !important;
+  --color-text-secondary: ${c.textSecondary} !important;
+  --color-text-info: ${c.info} !important;
+  --color-text-blue: ${c.info} !important;
+  --color-border-blue: ${c.info} !important;
+  --color-text-yellow: ${c.text} !important;
+  --color-border-yellow: ${c.highlight} !important;`
+      : ""
+  }
+}`;
+}
+
 /** The colour scheme a character uses: Hello Kitty's is light. */
 export function characterMode(id: string): "light" | "dark" {
   return findCharacter(id)?.mode ?? "dark";

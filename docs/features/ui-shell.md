@@ -1000,6 +1000,7 @@ survive a restart and are not tied to the window.
   artwork you have permission to display. Custom images are kept in local
   browser storage and are not sent to agents; the selected character is
   persisted in the app's config folder and included as guidance for agents.
+  Paired phones take the same theme, with the bundled artwork.
   Removing an image or choosing another character takes effect immediately. [Sanrio's downloadable
   wallpapers](https://www.sanrio.com/pages/2026-sanrio-character-wallpapers)
   include Hello Kitty and other characters; check their terms before use.

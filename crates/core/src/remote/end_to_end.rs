@@ -48,13 +48,21 @@ impl TestPhone {
 
     /// The next `kind` of message, past any others.
     async fn hear(&mut self, kind: &str) -> Value {
+        self.hear_up_to(kind).await.pop().unwrap()
+    }
+
+    /// Every message up to and with the next `kind`.
+    async fn hear_up_to(&mut self, kind: &str) -> Vec<Value> {
         let next = async {
+            let mut heard = Vec::new();
             loop {
                 let frame = self.0.next().await.expect("closed").unwrap();
                 let Message::Text(text) = frame else { continue };
                 let message: Value = serde_json::from_str(&text).unwrap();
-                if message["type"] == kind {
-                    break message;
+                let done = message["type"] == kind;
+                heard.push(message);
+                if done {
+                    break heard;
                 }
             }
         };
@@ -256,6 +264,41 @@ async fn older_and_newer_phones_work() {
     // The newer one no longer lists `projects`.
     assert!(heard[2]["projects"].is_null());
     assert_eq!(heard[2]["threads"][0]["runningSubAgents"], 1);
+    stop(&t.ctx.state);
+}
+
+/// A phone that lists `character_theme` takes the computer's Sanrio theme,
+/// after the snapshot and when the user picks another; an older one never
+/// hears of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn phones_follow_the_computers_character_theme() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    crate::character::set_character_theme(&t.ctx, "kuromi".into()).unwrap();
+
+    let today = include_str!("../../../protocol/fixtures/client.json");
+    let mut phone = TestPhone::open(&t, hello_of(today)).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    phone.hear("snapshot").await;
+    assert_eq!(phone.hear("character_theme").await["character"], "kuromi");
+    crate::character::set_character_theme(&t.ctx, "none".into()).unwrap();
+    assert_eq!(phone.hear("character_theme").await["character"], "none");
+
+    let older = include_str!("../../../protocol/fixtures/older/client.json");
+    let mut old = TestPhone::open(&t, hello_of(older)).await;
+    crate::character::set_character_theme(&t.ctx, "keroppi".into()).unwrap();
+    old.say(json!({ "type": "answer_permission", "requestId": "gone", "approved": true }))
+        .await;
+    let heard = old.hear_up_to("prompt_resolved").await;
+    assert!(heard.iter().any(|m| m["type"] == "snapshot"));
+    assert!(
+        !heard.iter().any(|m| m["type"] == "character_theme"),
+        "{heard:?}"
+    );
+    assert_eq!(phone.hear("character_theme").await["character"], "keroppi");
     stop(&t.ctx.state);
 }
 

@@ -14,7 +14,8 @@
     "features": [
       "projects",
       "thread_counts",
-      "send_to_phones"
+      "send_to_phones",
+      "character_theme"
     ],
     "host": {
       "id": "h1",
@@ -73,6 +74,10 @@
         }
       }
     ]
+  },
+  {
+    "type": "character_theme",
+    "character": "kuromi"
   },
   {
     "type": "projects",

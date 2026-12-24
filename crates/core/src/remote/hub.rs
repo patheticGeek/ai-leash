@@ -309,6 +309,13 @@ impl Hub {
         }
     }
 
+    /// The computer's Sanrio theme, as a phone hears it after the snapshot.
+    pub fn character_theme(&self, state: &AppState) -> HostMessage {
+        HostMessage::CharacterTheme {
+            character: state.character.lock().unwrap().snapshot().id.to_string(),
+        }
+    }
+
     /// The user switched prompts on or off: the phones start over from what
     /// they may know now.
     pub fn on_sends_prompts_changed(&self) {
@@ -335,6 +342,13 @@ pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome,
 }
 
 /// The user opened a project: the most recent ones are listed first.
+/// The user picked another Sanrio theme (`character::set_character_theme`):
+/// the phones take it too.
+pub fn on_character_changed(state: &AppState) {
+    let hub = &state.remote.hub;
+    hub.tell(Event::Message(hub.character_theme(state)));
+}
+
 pub fn on_project_opened(state: &AppState) {
     let _ = state.remote.hub.changes.send(Change::Threads);
 }
