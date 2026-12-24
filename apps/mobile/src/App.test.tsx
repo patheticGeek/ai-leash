@@ -476,6 +476,7 @@ it("has no update when it's the newest", async () => {
     Response.json([release("android-v0.2.2", "app.apk")]),
   );
   expect(text()).toContain("0.2.2");
+  expect(text()).toContain("Latest");
   expect(text()).not.toContain("Update available");
 });
 
@@ -534,15 +535,9 @@ it("can't be used three weeks behind, even offline", async () => {
   expect(text()).toContain("Update AI Leash to keep using it");
 });
 
-it("never looks in a build from source, and previews instead", async () => {
+it("never looks in a build from source", async () => {
   await openApp(behind(30), { isDevBuild: true });
   expect(fetch).not.toHaveBeenCalled();
   expect(text()).toContain("Dev");
-  await press("Show: Update required");
-  expect(text()).toContain("Update AI Leash to keep using it");
-  await press("End preview");
-  await press("Show: Update reminder");
-  expect(dialog()?.textContent).toContain("Update AI Leash");
-  await press("Later", dialog() ?? page);
-  expect(dialog()).toBeNull();
+  expect(text()).not.toContain("Update available");
 });

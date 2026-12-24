@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { AppRelease } from "./releases.ts";
 import {
   isCheckDue,
+  isUpToDate,
   recordCheck,
   type UpdateCheck,
   updateNotice,
@@ -106,4 +107,12 @@ it("counts versions without a date, but not their time", () => {
     NOW,
   );
   expect(notice).toMatchObject({ level: "banner", outSince: null });
+});
+
+it("is up to date only from a recent check for this version", () => {
+  expect(isUpToDate(checked([]), "0.2.2", NOW)).toBe(true);
+  expect(isUpToDate(checked([release("0.2.3", 1)]), "0.2.2", NOW)).toBe(false);
+  expect(isUpToDate(checked([], 8), "0.2.2", NOW)).toBe(false);
+  expect(isUpToDate(checked([]), "0.2.3", NOW)).toBe(false);
+  expect(isUpToDate(null, "0.2.2", NOW)).toBe(false);
 });

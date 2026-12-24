@@ -1,4 +1,5 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
@@ -9,7 +10,6 @@ import {
   BatteryCharging,
   Bell,
   CircleAlert,
-  CircleArrowUp,
   CircleCheck,
   Gauge,
   Laptop,
@@ -67,6 +67,8 @@ export interface MobileSettingsScreenProps {
   version: string;
   // A newer one that's out, if any.
   newerVersion?: string;
+  // Known to be the newest: neither this nor a newer one while it can't tell.
+  isLatest?: boolean;
   onDownloadLatest: () => void;
   // Only while connected to the demo: has it do something in a few seconds,
   // time enough to lock the phone or open another app.
@@ -74,12 +76,7 @@ export interface MobileSettingsScreenProps {
   demoDelaySeconds?: number;
   // A build from source: it's never asked to update.
   isDevBuild?: boolean;
-  // Shows what the app looks like when it's behind, without being.
-  onPreviewUpdate?: (level: PreviewedUpdate) => void;
 }
-
-/** What an update preview shows. */
-export type PreviewedUpdate = "banner" | "reminder" | "required";
 
 export function MobileSettingsScreen({
   computers,
@@ -97,7 +94,7 @@ export function MobileSettingsScreen({
   onDemoEvent,
   demoDelaySeconds,
   isDevBuild = false,
-  onPreviewUpdate,
+  isLatest = false,
 }: MobileSettingsScreenProps) {
   const [removing, setRemoving] = useState<MobileComputer | null>(null);
   // It was on before Android allowed all of it, or Android no longer does.
@@ -149,29 +146,6 @@ export function MobileSettingsScreen({
           onClick={() => onDemoEvent?.(event)}
         >
           Play
-        </Button>
-      }
-    />
-  );
-
-  const previewRow = (
-    level: PreviewedUpdate,
-    title: string,
-    description: string,
-  ) => (
-    <SettingsRow
-      key={level}
-      title={title}
-      icon={CircleArrowUp}
-      description={description}
-      control={
-        <Button
-          variant="secondary"
-          size="lg"
-          label={`Show: ${title}`}
-          onClick={() => onPreviewUpdate?.(level)}
-        >
-          Show
         </Button>
       }
     />
@@ -285,28 +259,13 @@ export function MobileSettingsScreen({
             {demoRow("drop", "Lose the connection", Unplug)}
           </SettingsCard>
         )}
-        {onPreviewUpdate && (
-          <SettingsCard title="Update previews">
-            {previewRow(
-              "banner",
-              "Update banner",
-              "Two versions or a week behind: on the home screen.",
-            )}
-            {previewRow(
-              "reminder",
-              "Update reminder",
-              "Two weeks behind: each time the app opens.",
-            )}
-            {previewRow(
-              "required",
-              "Update required",
-              "Three weeks behind: in place of the app.",
-            )}
-          </SettingsCard>
-        )}
         <SettingsCard title="About">
           <SettingsRow
             title="Version"
+            titleAccessory={
+              isLatest &&
+              !newerVersion && <Badge variant="success" label="Latest" />
+            }
             icon={Tag}
             description={
               newerVersion
@@ -315,7 +274,7 @@ export function MobileSettingsScreen({
             }
             control={
               <Button
-                variant="secondary"
+                variant={newerVersion ? "primary" : "secondary"}
                 size="lg"
                 label="Download latest"
                 onClick={onDownloadLatest}

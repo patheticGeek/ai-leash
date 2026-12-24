@@ -108,6 +108,14 @@ export const UpdateAvailable: Story = {
     await expect(
       canvas.getByText("0.2.57 · Update available: 0.2.61"),
     ).toBeVisible();
+    await expect(canvas.queryByText("Latest")).toBeNull();
+  },
+};
+
+export const Latest: Story = {
+  args: { isLatest: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Latest")).toBeVisible();
   },
 };
 

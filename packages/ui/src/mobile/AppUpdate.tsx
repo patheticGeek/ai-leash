@@ -86,9 +86,9 @@ export interface UpdateRequiredScreenProps {
   // Milliseconds since the epoch.
   now: number;
   onUpdate: () => void;
-  // Without it there's no way past it.
+  // In place of the takeover, which it closes. Elsewhere there's no way past
+  // it.
   onClose?: () => void;
-  closeLabel?: string;
 }
 
 /** In place of the app once an update has been out for three weeks. */
@@ -97,7 +97,6 @@ export function UpdateRequiredScreen({
   now,
   onUpdate,
   onClose,
-  closeLabel = "Close",
 }: UpdateRequiredScreenProps) {
   const days = daysBehind(notice, now);
   return (
@@ -120,12 +119,7 @@ export function UpdateRequiredScreen({
             onClick={onUpdate}
           />
           {onClose && (
-            <Button
-              variant="ghost"
-              size="lg"
-              label={closeLabel}
-              onClick={onClose}
-            />
+            <Button variant="ghost" size="lg" label="Close" onClick={onClose} />
           )}
         </VStack>
       </VStack>

@@ -21,7 +21,6 @@ export type { MobileComputer, MobileConnection } from "./computers";
 export type {
   MobileAccess,
   MobileSettingsScreenProps,
-  PreviewedUpdate,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
 export type { PairingScreenProps } from "./PairingScreen";

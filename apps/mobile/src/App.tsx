@@ -10,7 +10,6 @@ import {
   type MobileConnection,
   MobileSettingsScreen,
   PairingScreen,
-  type PreviewedUpdate,
   TakeoverAccessDialog,
   TakeoverScreen,
   ThreadsScreen,
@@ -67,14 +66,7 @@ export function App({
         notice={notice}
         now={update.now}
         onUpdate={update.download}
-        onClose={
-          update.isPreview
-            ? update.endPreview
-            : isTakeover
-              ? link.closeTakeover
-              : undefined
-        }
-        closeLabel={update.isPreview ? "End preview" : "Close"}
+        onClose={isTakeover ? link.closeTakeover : undefined}
       />
     );
   }
@@ -90,20 +82,13 @@ export function App({
         version={version}
         isDevBuild={isDevBuild}
         update={update}
-        onPreviewUpdate={(level) => {
-          setIsReminderPutOff(false);
-          update.showPreview(level);
-        }}
       />
       {notice && (
         <UpdateReminderDialog
           isOpen={notice.level === "reminder" && !isReminderPutOff}
           notice={notice}
           onUpdate={update.download}
-          onLater={() => {
-            setIsReminderPutOff(true);
-            if (update.isPreview) update.endPreview();
-          }}
+          onLater={() => setIsReminderPutOff(true)}
         />
       )}
       {/* On whichever screen: the notification's button asks too. */}
@@ -121,7 +106,6 @@ interface UpdateProps {
   version: string;
   isDevBuild: boolean;
   update: AppUpdate;
-  onPreviewUpdate: (level: PreviewedUpdate) => void;
 }
 
 function Main({
@@ -377,7 +361,6 @@ function Settings({
   version,
   isDevBuild,
   update,
-  onPreviewUpdate,
 }: ScreenProps & { current: ComputerLink } & UpdateProps) {
   return (
     <MobileSettingsScreen
@@ -395,12 +378,10 @@ function Settings({
       onAllow={link.openSystemSetting}
       onBack={goBack}
       version={version}
-      newerVersion={
-        update.isPreview ? undefined : update.notice?.newest.version
-      }
+      newerVersion={update.notice?.newest.version}
+      isLatest={update.isLatest}
       onDownloadLatest={update.download}
       isDevBuild={isDevBuild}
-      onPreviewUpdate={isDevBuild ? onPreviewUpdate : undefined}
       onDemoEvent={
         state.computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>

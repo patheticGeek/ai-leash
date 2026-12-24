@@ -55,6 +55,20 @@ export function recordCheck(
   return { version, checkedAt: now, newer: [...byVersion.values()] };
 }
 
+/** Known to be the newest, from a check that's recent enough to trust. */
+export function isUpToDate(
+  check: UpdateCheck | null,
+  version: string,
+  now: number,
+): boolean {
+  return (
+    check !== null &&
+    check.version === version &&
+    now - check.checkedAt <= CHECK_TRUSTED_MS &&
+    !check.newer.some((r) => isNewerVersion(r.version, version))
+  );
+}
+
 /** How hard the app asks: a banner on the home screen, a reminder it can put
  * off, or not letting it be used until it's updated. */
 export type UpdateLevel = "none" | "banner" | "reminder" | "required";

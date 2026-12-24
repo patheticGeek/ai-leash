@@ -23,4 +23,9 @@ export {
   releasesPageUrl,
 } from "./releases.ts";
 export type { UpdateCheck, UpdateLevel, UpdateNotice } from "./updates.ts";
-export { isCheckDue, recordCheck, updateNotice } from "./updates.ts";
+export {
+  isCheckDue,
+  isUpToDate,
+  recordCheck,
+  updateNotice,
+} from "./updates.ts";

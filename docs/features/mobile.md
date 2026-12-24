@@ -14,7 +14,8 @@ At the end of its settings, **Download latest** downloads the newest version's
 `.apk` in your browser, or opens the
 [Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
 if it can't tell which that is. **Update available** beside the version says when
-there's a newer one. A newer version installs over the old one and keeps your
+there's a newer one, and the button is highlighted then; **Latest** next to
+**Version** says it's the newest. A newer version installs over the old one and keeps your
 computers.
 
 ### Staying up to date
@@ -37,8 +38,7 @@ Notifications keep coming while it's blocked.
 
 A build from source (`tauri android dev`, or `build --debug`) never asks
 GitHub and never asks to be updated. It shows a **Dev** badge next to the
-settings button and the settings' title, and its settings have **Update
-previews** to see the banner, the reminder and the block with made-up releases.
+settings button and the settings' title.
 
 ## Connecting
 
