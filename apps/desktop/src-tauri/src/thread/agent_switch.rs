@@ -18,10 +18,7 @@ use super::events::{AgentSide, AgentSwitchEvent, Handoff};
 use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::db;
-use crate::legacy_app::LegacyApp;
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
-use tauri::{AppHandle, Emitter, Manager};
 
 /// The transcript row's role.
 pub(crate) const ROLE: &str = "agent_switch";
@@ -40,12 +37,12 @@ pub(crate) fn agent_label(state: &AppState, backend_id: &str) -> String {
 
 /// `model`'s name, when the thread's live connection to `backend_id` lists
 /// it; the id otherwise (the native agent's models are their ids).
-fn model_label(app: &AppHandle, thread_id: &str, backend_id: &str, model: &str) -> Option<String> {
+fn model_label(ctx: &AppContext, thread_id: &str, backend_id: &str, model: &str) -> Option<String> {
     if model.is_empty() {
         return None;
     }
-    let launch = match app
-        .state::<AppState>()
+    let launch = match ctx
+        .state
         .backends
         .lock()
         .unwrap()
@@ -56,15 +53,15 @@ fn model_label(app: &AppHandle, thread_id: &str, backend_id: &str, model: &str) 
         _ => None,
     };
     launch
-        .and_then(|launch| crate::acp::model_name(app.ctx(), thread_id, &launch, model))
+        .and_then(|launch| crate::acp::model_name(ctx, thread_id, &launch, model))
         .or_else(|| Some(model.to_string()))
 }
 
 /// Before a turn on `backend_id` (with `model` picked) starts on
 /// `thread_id`: adds the divider when its last turn ran on another agent.
 /// Returns whether it did.
-pub(crate) fn note(app: &AppHandle, thread_id: &str, backend_id: &str, model: &str) -> bool {
-    let state = app.state::<AppState>();
+pub(crate) fn note(ctx: &AppContext, thread_id: &str, backend_id: &str, model: &str) -> bool {
+    let state = &ctx.state;
     db::note_turn_backend(&state.db, thread_id, backend_id, model);
     let Some(last) = db::last_turn(&state.db, thread_id, None) else {
         return false;
@@ -86,21 +83,21 @@ pub(crate) fn note(app: &AppHandle, thread_id: &str, backend_id: &str, model: &s
     // before this message).
     let seeded = launch
         .as_deref()
-        .is_some_and(|launch| crate::acp::seeded(app.ctx(), thread_id, launch));
+        .is_some_and(|launch| crate::acp::seeded(ctx, thread_id, launch));
     let event = AgentSwitchEvent {
         from: AgentSide {
-            agent: agent_label(&state, previous),
+            agent: agent_label(state, previous),
             model: last.model_label.clone().or(last.model.clone()),
         },
         to: AgentSide {
-            agent: agent_label(&state, backend_id),
-            model: model_label(app, thread_id, backend_id, model),
+            agent: agent_label(state, backend_id),
+            model: model_label(ctx, thread_id, backend_id, model),
         },
         handoff: seeded.then_some(Handoff::Seeded),
         note: None,
         error: None,
     };
-    let Some(row) = super::start_streaming_message(&state, thread_id, ROLE) else {
+    let Some(row) = super::start_streaming_message(state, thread_id, ROLE) else {
         return false;
     };
     db::update_streaming_message(
@@ -108,7 +105,7 @@ pub(crate) fn note(app: &AppHandle, thread_id: &str, backend_id: &str, model: &s
         row,
         &serde_json::to_string(&event).unwrap_or_default(),
     );
-    let _ = app.emit(&format!("thread://{thread_id}/agent_switch"), &event);
+    let _ = ctx.emit(&format!("thread://{thread_id}/agent_switch"), &event);
     true
 }
 
@@ -122,8 +119,7 @@ pub(crate) fn name_new_model(
     launch_command: &str,
     end: Option<i64>,
 ) {
-    let app = ctx.legacy_app();
-    update(app, thread_id, end, |event| {
+    update(ctx, thread_id, end, |event| {
         let id = event.to.model.clone()?;
         let name = crate::acp::model_name(ctx, thread_id, launch_command, &id)?;
         (name != id).then(|| event.to.model = Some(name))
@@ -134,12 +130,12 @@ pub(crate) fn name_new_model(
 /// turn opened between it and `end`), saves and sends it again when it
 /// changed something (`Some`).
 fn update(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     end: Option<i64>,
     change: impl FnOnce(&mut AgentSwitchEvent) -> Option<()>,
 ) {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let Some((row, content)) = db::latest_row_since_turn(&state.db, thread_id, ROLE, end) else {
         return;
     };
@@ -154,7 +150,7 @@ fn update(
         row,
         &serde_json::to_string(&event).unwrap_or_default(),
     );
-    let _ = app.emit(&format!("thread://{thread_id}/agent_switch"), &event);
+    let _ = ctx.emit(&format!("thread://{thread_id}/agent_switch"), &event);
 }
 
 /// Records how the new agent got the earlier thread on `thread_id`'s
@@ -163,8 +159,7 @@ fn update(
 /// ends), and sends it again. A connection opened before the divider was
 /// written (warmed up when the agent was picked) is asked by `note` instead.
 pub(crate) fn set_handoff(ctx: &AppContext, thread_id: &str, handoff: Handoff, end: Option<i64>) {
-    let app = ctx.legacy_app();
-    update(app, thread_id, end, |event| {
+    update(ctx, thread_id, end, |event| {
         event.handoff = Some(handoff);
         Some(())
     });
@@ -187,7 +182,6 @@ pub(crate) async fn with_handoff(
     end: Option<i64>,
     prompt: String,
 ) -> String {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     let Some(previous) = db::last_turn(&state.db, thread_id, end.map(|e| e + 1)) else {
         return prompt;
@@ -241,7 +235,7 @@ pub(crate) async fn with_handoff(
     let note = match note {
         Ok(note) => note,
         Err(error) => {
-            update(app, thread_id, end, |event| {
+            update(ctx, thread_id, end, |event| {
                 event.handoff = Some(Handoff::Failed);
                 event.error = Some(error);
                 Some(())
@@ -249,7 +243,7 @@ pub(crate) async fn with_handoff(
             return prompt;
         }
     };
-    update(app, thread_id, end, |event| {
+    update(ctx, thread_id, end, |event| {
         event.handoff = Some(Handoff::HandedOff);
         event.note = Some(note.clone());
         Some(())

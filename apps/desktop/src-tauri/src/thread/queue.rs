@@ -36,14 +36,12 @@ use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::backend::{self, registry};
 use crate::db::{self, NewQueuedMessage, QueuedMessage};
-use crate::legacy_app::LegacyApp;
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 
 /// In-memory send state, in `AppState::message_queue`.
 #[derive(Default)]
@@ -101,10 +99,9 @@ impl QueueGate {
     }
 }
 
-fn emit_queue(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
-    let messages = db::list_queued_messages(&state.db, thread_id);
-    let _ = app.emit(
+fn emit_queue(ctx: &AppContext, thread_id: &str) {
+    let messages = db::list_queued_messages(ctx.db(), thread_id);
+    let _ = ctx.emit(
         "thread://queue",
         json!({ "threadId": thread_id, "messages": messages }),
     );
@@ -137,50 +134,48 @@ fn take_at_turn_end(state: &AppState, thread_id: &str) -> Option<(QueuedMessage,
 
 /// Sends `thread_id`'s next queued message if it's idle. True if one went.
 pub(crate) fn drain(ctx: &AppContext, thread_id: &str) -> bool {
-    let app = ctx.legacy_app();
     let next = take_next(&ctx.state, thread_id);
-    dispatch(app, thread_id, next)
+    dispatch(ctx, thread_id, next)
 }
 
 /// A turn on `thread_id` just ended. True if a queued message went, which
 /// starts the next turn.
 pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
-    let app = ctx.legacy_app();
     let next = take_at_turn_end(&ctx.state, thread_id);
-    dispatch(app, thread_id, next)
+    dispatch(ctx, thread_id, next)
 }
 
-fn dispatch(app: &AppHandle, thread_id: &str, next: Option<(QueuedMessage, u64)>) -> bool {
+fn dispatch(ctx: &AppContext, thread_id: &str, next: Option<(QueuedMessage, u64)>) -> bool {
     let Some((message, token)) = next else {
         return false;
     };
-    emit_queue(app, thread_id);
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move { send(&app, message, token).await });
+    emit_queue(ctx, thread_id);
+    let task_ctx = ctx.clone();
+    ctx.spawn(async move { send(&task_ctx, message, token).await });
     true
 }
 
-async fn send(app: &AppHandle, message: QueuedMessage, token: u64) {
-    let state = app.state::<AppState>();
+async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
+    let state = &ctx.state;
     let thread_id = message.thread_id.clone();
     let result = async {
         let ids: Vec<String> = message.attachments.iter().map(|a| a.id.clone()).collect();
         let attachments = crate::attachments::load_all(&crate::attachments::root(), &ids)?;
         let backend = registry::resolve(
-            &state,
+            state,
             &message.backend_id,
             &message.model,
             message.effort.as_deref(),
             message.agent_mode.as_deref(),
         )?;
-        registry::remember_model(app, &message.backend_id, &message.model);
+        registry::remember_model(ctx, &message.backend_id, &message.model);
         // The open thread shows it now; the backend saves it.
-        let _ = app.emit(
+        let _ = ctx.emit(
             &format!("thread://{thread_id}/user_message"),
             json!({ "content": message.text, "attachments": attachments }),
         );
         backend
-            .send(app.ctx(), &thread_id, message.text.clone(), attachments)
+            .send(ctx, &thread_id, message.text.clone(), attachments)
             .await
     }
     .await;
@@ -189,9 +184,9 @@ async fn send(app: &AppHandle, message: QueuedMessage, token: u64) {
     };
     if state.message_queue.abandon(&thread_id, token) {
         db::requeue_at_head(&state.db, &message, &error);
-        emit_queue(app, &thread_id);
+        emit_queue(ctx, &thread_id);
     } else {
-        let _ = app.emit(&format!("thread://{thread_id}/error"), error);
+        let _ = ctx.emit(&format!("thread://{thread_id}/error"), error);
     }
 }
 
@@ -200,8 +195,7 @@ async fn send(app: &AppHandle, message: QueuedMessage, token: u64) {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn queue_message(
-    app: AppHandle,
-    state: State<AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     text: String,
     attachments: Vec<String>,
@@ -212,9 +206,8 @@ pub fn queue_message(
 ) -> Result<(), String> {
     let attachments: Vec<Attachment> =
         crate::attachments::load_all(&crate::attachments::root(), &attachments)?;
-    let was_empty = db::list_queued_messages(&state.db, &thread_id).is_empty();
-    db::enqueue_message(
-        &state.db,
+    enqueue(
+        &ctx,
         &thread_id,
         NewQueuedMessage {
             text: &text,
@@ -225,40 +218,57 @@ pub fn queue_message(
             agent_mode: agent_mode.as_deref(),
         },
     );
-    emit_queue(&app, &thread_id);
+    Ok(())
+}
+
+fn enqueue(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) {
+    let was_empty = db::list_queued_messages(ctx.db(), thread_id).is_empty();
+    db::enqueue_message(ctx.db(), thread_id, message);
+    emit_queue(ctx, thread_id);
     // The turn it was queued behind may have ended while it was on its way
     // here. Only for a queue that was empty: older ones (kept from before a
     // restart) wait for a turn end or Send now.
     if was_empty {
-        drain(app.ctx(), &thread_id);
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn list_queued_messages(state: State<AppState>, thread_id: String) -> Vec<QueuedMessage> {
-    db::list_queued_messages(&state.db, &thread_id)
-}
-
-#[tauri::command]
-pub fn edit_queued_message(app: AppHandle, state: State<AppState>, id: i64, text: String) {
-    if let Some(thread_id) = db::edit_queued_message(&state.db, id, &text) {
-        emit_queue(&app, &thread_id);
+        drain(ctx, thread_id);
     }
 }
 
 #[tauri::command]
-pub fn remove_queued_message(app: AppHandle, state: State<AppState>, id: i64) {
-    if let Some(thread_id) = db::remove_queued_message(&state.db, id) {
-        emit_queue(&app, &thread_id);
+pub fn list_queued_messages(ctx: State<'_, AppContext>, thread_id: String) -> Vec<QueuedMessage> {
+    db::list_queued_messages(ctx.db(), &thread_id)
+}
+
+#[tauri::command]
+pub fn edit_queued_message(ctx: State<'_, AppContext>, id: i64, text: String) {
+    edit(&ctx, id, &text);
+}
+
+fn edit(ctx: &AppContext, id: i64, text: &str) {
+    if let Some(thread_id) = db::edit_queued_message(ctx.db(), id, text) {
+        emit_queue(ctx, &thread_id);
+    }
+}
+
+#[tauri::command]
+pub fn remove_queued_message(ctx: State<'_, AppContext>, id: i64) {
+    remove(&ctx, id);
+}
+
+fn remove(ctx: &AppContext, id: i64) {
+    if let Some(thread_id) = db::remove_queued_message(ctx.db(), id) {
+        emit_queue(ctx, &thread_id);
     }
 }
 
 /// Moves a queued message to `index` (0 = next to go).
 #[tauri::command]
-pub fn move_queued_message(app: AppHandle, state: State<AppState>, id: i64, index: usize) {
-    if let Some(thread_id) = db::move_queued_message(&state.db, id, index) {
-        emit_queue(&app, &thread_id);
+pub fn move_queued_message(ctx: State<'_, AppContext>, id: i64, index: usize) {
+    move_to(&ctx, id, index);
+}
+
+fn move_to(ctx: &AppContext, id: i64, index: usize) {
+    if let Some(thread_id) = db::move_queued_message(ctx.db(), id, index) {
+        emit_queue(ctx, &thread_id);
     }
 }
 
@@ -266,15 +276,20 @@ pub fn move_queued_message(app: AppHandle, state: State<AppState>, id: i64, inde
 /// thread is idle, or stops the running turn so it goes as that turn
 /// ends.
 #[tauri::command]
-pub fn send_queued_message_now(app: AppHandle, state: State<AppState>, id: i64) {
+pub fn send_queued_message_now(ctx: State<'_, AppContext>, id: i64) {
+    send_now(&ctx, id);
+}
+
+fn send_now(ctx: &AppContext, id: i64) {
+    let state = &ctx.state;
     let Some(thread_id) = db::move_queued_message(&state.db, id, 0) else {
         return;
     };
-    emit_queue(&app, &thread_id);
-    if send_now_stops_turn(&state, &thread_id) {
-        backend::cancel(&state, &thread_id);
+    emit_queue(ctx, &thread_id);
+    if send_now_stops_turn(state, &thread_id) {
+        backend::cancel(state, &thread_id);
     } else {
-        drain(app.ctx(), &thread_id);
+        drain(ctx, &thread_id);
     }
 }
 
@@ -411,5 +426,67 @@ mod tests {
         // The stopped turn ends: not held, so the picked message goes.
         generating(&state, "s", false);
         assert_eq!(text(take_at_turn_end(&state, "s")).as_deref(), Some("two"));
+    }
+
+    /// What `thread://queue` says is queued on `thread`, as (text, error).
+    fn queue_event(texts: &[&str], error: Option<&str>) -> Vec<(String, Option<String>)> {
+        texts
+            .iter()
+            .map(|t| (t.to_string(), error.map(str::to_string)))
+            .collect()
+    }
+
+    fn queued_in((name, payload): &(String, serde_json::Value)) -> Vec<(String, Option<String>)> {
+        assert_eq!(name, "thread://queue");
+        assert_eq!(payload["threadId"], "s");
+        payload["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["text"].as_str().unwrap().to_string(),
+                    m["error"].as_str().map(str::to_string),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_change_sends_the_whole_queue() {
+        let t = crate::app_context::tests::test_context();
+        let one = queue(&t.ctx.state, "s", "one");
+        let two = queue(&t.ctx.state, "s", "two");
+
+        edit(&t.ctx, one, "first");
+        move_to(&t.ctx, two, 0);
+        remove(&t.ctx, one);
+        // Already gone: nothing changed, so nothing is sent.
+        remove(&t.ctx, one);
+
+        let sent: Vec<_> = t.events.take().iter().map(queued_in).collect();
+        assert_eq!(
+            sent,
+            [
+                queue_event(&["first", "two"], None),
+                queue_event(&["two", "first"], None),
+                queue_event(&["two"], None),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_message_whose_agent_is_gone_goes_back_with_the_error() {
+        let t = crate::app_context::tests::test_context();
+        queue(&t.ctx.state, "s", "one");
+        let (message, token) = take_next(&t.ctx.state, "s").unwrap();
+
+        // No agent is set up in a test's context, so "claude" can't be found.
+        send(&t.ctx, message, token).await;
+
+        let error = db::list_queued_messages(t.ctx.db(), "s")[0].error.clone();
+        assert!(error.as_deref().unwrap().contains("was deleted"));
+        let sent: Vec<_> = t.events.take().iter().map(queued_in).collect();
+        assert_eq!(sent, [queue_event(&["one"], error.as_deref())]);
     }
 }

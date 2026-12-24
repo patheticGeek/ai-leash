@@ -13,9 +13,9 @@
 //! (`UsageTotals`, in `get_owner_usage`).
 
 use crate::app_context::AppContext;
-use crate::state::AppState;
+use crate::state::blocking;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::State;
 
 /// `thread://{id}/usage` (and `get_context_usage`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -166,27 +166,23 @@ pub fn emit_usage_changed(ctx: &AppContext, thread_id: &str) {
 /// that aren't detached (`db::owner_usage`).
 #[tauri::command]
 pub async fn get_owner_usage(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
 ) -> Result<crate::db::OwnerUsage, String> {
-    crate::shell::off_main(&app, move |_, state| {
-        Ok(crate::db::owner_usage(&state.db, &thread_id))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(crate::db::owner_usage(ctx.db(), &thread_id))).await
 }
 
 /// Settings > Usage: every turn total recorded in `[from, to)` (Unix
 /// seconds), whether or not its thread still exists (`db::usage_report`).
 #[tauri::command]
 pub async fn get_usage_report(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     from: i64,
     to: i64,
 ) -> Result<Vec<crate::db::SpendRow>, String> {
-    crate::shell::off_main(&app, move |_, state| {
-        Ok(crate::db::usage_report(&state.db, from, to))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(crate::db::usage_report(ctx.db(), from, to))).await
 }
 
 fn emit(ctx: &AppContext, thread_id: &str, usage: Option<&ContextUsage>) {
@@ -240,8 +236,13 @@ pub fn forget_context_length(ctx: &AppContext, thread_id: &str) {
 /// `thread_id`'s latest context usage, if any turn has reported one since
 /// the app started (and it hasn't been cleared since).
 #[tauri::command]
-pub fn get_context_usage(state: State<AppState>, thread_id: String) -> Option<ContextUsage> {
-    state.context_usage.lock().unwrap().get(&thread_id).cloned()
+pub fn get_context_usage(ctx: State<'_, AppContext>, thread_id: String) -> Option<ContextUsage> {
+    ctx.state
+        .context_usage
+        .lock()
+        .unwrap()
+        .get(&thread_id)
+        .cloned()
 }
 
 /// An agent's account quota as it last reported it (ACP's unstable

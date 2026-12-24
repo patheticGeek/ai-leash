@@ -9,13 +9,12 @@ pub(crate) mod usage;
 use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};
 use crate::db;
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
+use crate::state::{blocking, AppState};
 use crate::tools::ToolCall;
 use history::emit_thread_changed;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{AppHandle, State};
+use tauri::State;
 
 // `pub(crate)`, not `pub use`: `tools/shell_tools.rs`, `tools/sub_agent_tools.rs`,
 // and `acp/events.rs`/`acp/process.rs` reference these by their
@@ -101,12 +100,16 @@ pub(crate) fn is_generating(state: &AppState, thread_id: &str) -> bool {
 }
 
 /// Stops `thread_id`'s turn.
-#[tauri::command]
-pub fn cancel_prompt(state: State<AppState>, thread_id: String) -> Result<(), String> {
+fn stop(state: &AppState, thread_id: &str) {
     // Stopped means "don't keep going": its end doesn't send the next
     // queued message (see `queue`).
-    state.message_queue.hold(&thread_id);
-    backend::cancel(state.inner(), &thread_id);
+    state.message_queue.hold(thread_id);
+    backend::cancel(state, thread_id);
+}
+
+#[tauri::command]
+pub fn cancel_prompt(ctx: State<'_, AppContext>, thread_id: String) -> Result<(), String> {
+    stop(&ctx.state, &thread_id);
     Ok(())
 }
 
@@ -159,15 +162,17 @@ pub(crate) async fn await_idle(state: &AppState, thread_id: &str) {
 /// `retry_last`), so there's no live turn whose `push_message` calls could
 /// otherwise land in the freshly-cleared history right after this runs.
 #[tauri::command]
-pub async fn clear_thread(app: AppHandle, thread_id: String) -> Result<(), String> {
-    crate::shell::off_main(&app, move |app, state| {
-        clear_thread_blocking(app, state, &thread_id);
+pub async fn clear_thread(ctx: State<'_, AppContext>, thread_id: String) -> Result<(), String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        clear_thread_blocking(&ctx, &thread_id);
         Ok(())
     })
     .await
 }
 
-fn clear_thread_blocking(app: &AppHandle, state: &AppState, thread_id: &str) {
+fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
     // Sub-agent ids must be read *before* the DB wipe below deletes their
     // thread rows — there'd be nothing left to query afterward.
     let sub_agent_ids: Vec<String> =
@@ -177,12 +182,12 @@ fn clear_thread_blocking(app: &AppHandle, state: &AppState, thread_id: &str) {
             .collect();
     for id in std::iter::once(thread_id.to_string()).chain(sub_agent_ids) {
         backend::close(state, &id, false);
-        usage::forget(app.ctx(), &id);
+        usage::forget(ctx, &id);
     }
     db::clear_thread(&state.db, thread_id);
     // The row itself stays (see `db::clear_thread`), but its sub-agents
     // and activity don't — let the nav panel refresh.
-    emit_thread_changed(app.ctx(), thread_id, "cleared");
+    emit_thread_changed(ctx, thread_id, "cleared");
 }
 
 /// The native backend's "/compact" (`Backend::compact`). An ACP agent's
@@ -263,13 +268,12 @@ pub(crate) async fn compact(
 /// its per-thread lock — shared by a typed message, a retry and a
 /// finished sub-agent's result (`autonomous`).
 pub(crate) async fn run_turn(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     native: &NativeBackend,
     autonomous: bool,
 ) -> Result<(), String> {
-    agent_loop::run_with_cancellation(app, state, thread_id, thread_id, native, autonomous).await
+    agent_loop::run_with_cancellation(ctx, thread_id, thread_id, native, autonomous).await
 }
 
 /// Drops trailing assistant/tool messages back to the last user message, then
@@ -279,20 +283,19 @@ pub(crate) async fn run_turn(
 /// reply came back) — in both cases the effect is "answer the last user
 /// message again from scratch".
 pub(crate) async fn retry(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     native: &NativeBackend,
 ) -> Result<(), String> {
     {
-        let mut threads = state.thread_messages.lock().unwrap();
+        let mut threads = ctx.state.thread_messages.lock().unwrap();
         if let Some(history) = threads.get_mut(thread_id) {
             while matches!(history.last(), Some(m) if m.role != "user") {
                 history.pop();
             }
         }
     }
-    run_turn(app, state, thread_id, native, false).await
+    run_turn(ctx, thread_id, native, false).await
 }
 
 #[cfg(test)]

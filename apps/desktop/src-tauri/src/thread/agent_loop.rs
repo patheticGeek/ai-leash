@@ -1,17 +1,16 @@
 use super::ChatMessage;
+use crate::app_context::AppContext;
 use crate::backend::{Backend, NativeBackend};
 use crate::commands;
 use crate::context;
 use crate::db;
 use crate::provider::{BackendError, TurnRequest};
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::{BackendKind, ThreadContext};
 use crate::tools;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
 
 const MAX_MALFORMED_TOOL_CALL_RETRIES: usize = 2;
 
@@ -53,13 +52,13 @@ fn thread_lock(state: &AppState, thread_id: &str) -> Arc<tokio::sync::Mutex<()>>
 /// that matters to them, off the one event.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_with_cancellation(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     scope_id: &str,
     native: &NativeBackend,
     autonomous: bool,
 ) -> Result<(), String> {
+    let state = &ctx.state;
     let lock = thread_lock(state, thread_id);
     let _guard = lock.lock().await;
 
@@ -69,14 +68,14 @@ pub(super) async fn run_with_cancellation(
         .lock()
         .unwrap()
         .insert(thread_id.to_string(), cancel_flag.clone());
-    super::set_generating(app.ctx(), thread_id, true, autonomous);
+    super::set_generating(ctx, thread_id, true, autonomous);
 
-    let result = run_agent_loop(app, state, thread_id, scope_id, native, &cancel_flag).await;
+    let result = run_agent_loop(ctx, thread_id, scope_id, native, &cancel_flag).await;
 
     state.cancellations.lock().unwrap().remove(thread_id);
-    super::set_generating(app.ctx(), thread_id, false, autonomous);
+    super::set_generating(ctx, thread_id, false, autonomous);
     // After the reply is saved, which the board's turn-ended update quotes.
-    let continues = crate::board::messaging::on_turn_end(app.ctx(), thread_id);
+    let continues = crate::board::messaging::on_turn_end(ctx, thread_id);
     let outcome = match &result {
         Err(_) => crate::notifications::TurnOutcome::Failed,
         Ok(()) if cancel_flag.load(std::sync::atomic::Ordering::SeqCst) => {
@@ -84,19 +83,19 @@ pub(super) async fn run_with_cancellation(
         }
         Ok(()) => crate::notifications::TurnOutcome::Completed,
     };
-    crate::notifications::on_turn_end(app.ctx(), thread_id, outcome, continues);
+    crate::notifications::on_turn_end(ctx, thread_id, outcome, continues);
     result
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_agent_loop(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     scope_id: &str,
     native: &NativeBackend,
     cancel_flag: &Arc<AtomicBool>,
 ) -> Result<(), String> {
+    let state = &ctx.state;
     let model = native.model.as_str();
     let effort = native.effort.as_deref();
     // What the tools this loop runs see as the thread's backend —
@@ -141,7 +140,7 @@ pub(super) async fn run_agent_loop(
     let iteration_limit = native.settings.iteration_limit;
     for _ in 0..iteration_limit {
         if cancel_flag.load(Ordering::SeqCst) {
-            let _ = app.emit(&done_event, ());
+            let _ = ctx.emit(&done_event, ());
             return Ok(());
         }
 
@@ -150,7 +149,7 @@ pub(super) async fn run_agent_loop(
         // skills should apply starting with the very next model call.
         let touched = touched_dirs_for(state, scope_id);
         if let Some(r) = &root {
-            refresh_system_prompt(app, state, thread_id, r, &touched, &thread);
+            refresh_system_prompt(ctx, thread_id, r, &touched, &thread);
         }
 
         let history = {
@@ -180,7 +179,7 @@ pub(super) async fn run_agent_loop(
                 db::update_streaming_message(&state.db, id, "");
             }
             let request = TurnRequest {
-                app,
+                ctx,
                 model,
                 history: &history,
                 chunk_event: &chunk_event,
@@ -201,12 +200,12 @@ pub(super) async fn run_agent_loop(
                 }
                 Err(BackendError::Transient(e)) => {
                     let msg = format!("The provider kept failing even after retrying ({e}). If the model produces malformed tool calls, simplify the request or switch to a model that handles tool calling more reliably.");
-                    let _ = app.emit(&error_event, &msg);
+                    let _ = ctx.emit(&error_event, &msg);
                     return Err(msg);
                 }
                 Err(e) => {
                     let msg = e.message().to_string();
-                    let _ = app.emit(&error_event, &msg);
+                    let _ = ctx.emit(&error_event, &msg);
                     return Err(msg);
                 }
             }
@@ -214,7 +213,7 @@ pub(super) async fn run_agent_loop(
 
         if let (Some(p), Some(c)) = (turn.prompt_tokens, turn.completion_tokens) {
             super::usage::record(
-                app.ctx(),
+                ctx,
                 thread_id,
                 super::usage::ContextUsage {
                     prompt_tokens: p,
@@ -245,25 +244,25 @@ pub(super) async fn run_agent_loop(
         }
 
         if cancel_flag.load(Ordering::SeqCst) {
-            let _ = app.emit(&done_event, ());
+            let _ = ctx.emit(&done_event, ());
             return Ok(());
         }
 
         let calls = match turn.tool_calls {
             Some(c) if !c.is_empty() => c,
             _ => {
-                let _ = app.emit(&done_event, ());
+                let _ = ctx.emit(&done_event, ());
                 return Ok(());
             }
         };
 
         for call in calls {
             if cancel_flag.load(Ordering::SeqCst) {
-                let _ = app.emit(&done_event, ());
+                let _ = ctx.emit(&done_event, ());
                 return Ok(());
             }
 
-            let _ = app.emit(
+            let _ = ctx.emit(
                 &tool_call_event,
                 crate::thread::events::ToolCallEvent {
                     id: call.id.clone(),
@@ -284,7 +283,7 @@ pub(super) async fn run_agent_loop(
                 )
             } else {
                 tools::execute_tool(
-                    app.ctx(),
+                    ctx,
                     crate::thread_context::BackendKind::Native,
                     scope_id,
                     call.id.as_deref(),
@@ -297,7 +296,7 @@ pub(super) async fn run_agent_loop(
             };
             last_call = Some((call.function.name.clone(), call.function.arguments.clone()));
 
-            let _ = app.emit(
+            let _ = ctx.emit(
                 &tool_result_event,
                 crate::thread::events::ToolResultEvent {
                     id: call.id.clone(),
@@ -319,7 +318,7 @@ pub(super) async fn run_agent_loop(
 
     let msg =
         format!("Stopped after {iteration_limit} agent iterations without finishing. Send Continue to keep going.");
-    let _ = app.emit(&error_event, &msg);
+    let _ = ctx.emit(&error_event, &msg);
     Err(msg)
 }
 
@@ -329,19 +328,18 @@ pub(super) async fn run_agent_loop(
 /// start of a thread — otherwise editing AGENTS.md (or adding a skill) after
 /// a thread already started would never be picked up for that thread.
 fn refresh_system_prompt(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     root: &std::path::Path,
     touched_dirs: &[std::path::PathBuf],
     thread: &ThreadContext,
 ) {
-    let mut threads = state.thread_messages.lock().unwrap();
+    let mut threads = ctx.state.thread_messages.lock().unwrap();
     let history = threads.entry(thread_id.to_string()).or_default();
     let system_prompt = context::build_system_prompt(root, touched_dirs, thread);
     let has_system_first = history.first().is_some_and(|m| m.role == "system");
 
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/system_prompt"),
         &system_prompt,
     );

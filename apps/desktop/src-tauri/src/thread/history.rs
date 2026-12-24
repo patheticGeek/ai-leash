@@ -1,11 +1,10 @@
 use super::ChatMessage;
 use crate::app_context::AppContext;
 use crate::db::{self, PersistedMessage};
-use crate::shell::{off_main, AppHandleExt};
-use crate::state::AppState;
+use crate::state::{blocking, AppState};
 use serde::Serialize;
 use serde_json::json;
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
 
 /// Tells the frontend's query cache one thread changed — see
 /// `src/data/threads.ts`'s cache-event bridge, which invalidates
@@ -36,13 +35,11 @@ pub(crate) fn emit_thread_changed(ctx: &AppContext, thread_id: &str, reason: &st
 /// hasn't pushed itself into `thread_messages` yet — see `TurnSegment`).
 #[tauri::command]
 pub async fn load_thread_history(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
 ) -> Result<Vec<PersistedMessage>, String> {
-    off_main(&app, move |_, state| {
-        Ok(load_and_hydrate(state, &thread_id))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(load_and_hydrate(&ctx.state, &thread_id))).await
 }
 
 /// `thread_id`'s transcript from disk, hydrating its in-memory history on
@@ -243,37 +240,44 @@ pub(crate) fn ensure_in_memory(state: &AppState, thread_id: &str) {
 /// as part of persisting the message itself.
 #[tauri::command]
 pub async fn set_message_duration(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     seconds: i64,
 ) -> Result<(), String> {
-    off_main(&app, move |_, state| {
-        db::set_message_duration(&state.db, &thread_id, seconds);
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        db::set_message_duration(ctx.db(), &thread_id, seconds);
         Ok(())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn get_thread_title(app: AppHandle, thread_id: String) -> Result<Option<String>, String> {
-    off_main(&app, move |_, state| {
-        Ok(db::get_thread_title(&state.db, &thread_id))
-    })
-    .await
+pub async fn get_thread_title(
+    ctx: State<'_, AppContext>,
+    thread_id: String,
+) -> Result<Option<String>, String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::get_thread_title(ctx.db(), &thread_id))).await
+}
+
+fn rename(ctx: &AppContext, thread_id: &str, title: Option<&str>) {
+    db::set_thread_title(ctx.db(), thread_id, title);
+    emit_thread_changed(ctx, thread_id, "title");
 }
 
 #[tauri::command]
 pub async fn set_thread_title(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     title: Option<String>,
 ) -> Result<(), String> {
     let title = title
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
-    off_main(&app, move |app, state| {
-        db::set_thread_title(&state.db, &thread_id, title.as_deref());
-        emit_thread_changed(app.ctx(), &thread_id, "title");
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        rename(&ctx, &thread_id, title.as_deref());
         Ok(())
     })
     .await
@@ -296,50 +300,68 @@ pub struct BackendSelection {
 /// DB: only the frontend knows how to build and read it.
 #[tauri::command]
 pub async fn set_thread_backend(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     project_root: String,
     selection: BackendSelection,
 ) -> Result<(), String> {
-    off_main(&app, move |app, state| {
-        db::set_thread_backend(
-            &state.db,
-            &thread_id,
-            &project_root,
-            &selection.backend,
-            selection.model.as_deref(),
-            selection.effort.as_deref(),
-            selection.agent_mode.as_deref(),
-        );
-        emit_thread_changed(app.ctx(), &thread_id, "backend");
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        choose_backend(&ctx, &thread_id, &project_root, &selection);
         Ok(())
     })
     .await
 }
 
+fn choose_backend(
+    ctx: &AppContext,
+    thread_id: &str,
+    project_root: &str,
+    selection: &BackendSelection,
+) {
+    db::set_thread_backend(
+        ctx.db(),
+        thread_id,
+        project_root,
+        &selection.backend,
+        selection.model.as_deref(),
+        selection.effort.as_deref(),
+        selection.agent_mode.as_deref(),
+    );
+    emit_thread_changed(ctx, thread_id, "backend");
+}
+
 #[tauri::command]
 pub async fn set_thread_done(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    ctx: State<'_, AppContext>,
     thread_id: String,
     done: bool,
     confirmed_task_id: Option<String>,
 ) -> Result<ThreadDoneOutcome, String> {
+    set_done(&ctx, &thread_id, done, confirmed_task_id.as_deref()).await
+}
+
+/// Marks a thread done or not. Done also finishes the task it works on, if
+/// any, which may need the user's go-ahead first: `confirmed_task_id` is the
+/// task they gave it for.
+async fn set_done(
+    ctx: &AppContext,
+    thread_id: &str,
+    done: bool,
+    confirmed_task_id: Option<&str>,
+) -> Result<ThreadDoneOutcome, String> {
     if done {
-        let task = db::task_for_thread(&state.db, &thread_id);
-        if confirmed_task_id
-            .as_deref()
-            .is_some_and(|id| task.as_ref().map(|t| t.id.as_str()) != Some(id))
-        {
+        let task = db::task_for_thread(ctx.db(), thread_id);
+        if confirmed_task_id.is_some_and(|id| task.as_ref().map(|t| t.id.as_str()) != Some(id)) {
             return Err("the thread's task has changed".into());
         }
         if let Some(task) = task {
             return match crate::board::lifecycle::finish(
-                app.ctx(),
+                ctx,
                 &task.id,
                 None,
                 confirmed_task_id.is_some(),
-                Some(&thread_id),
+                Some(thread_id),
             )
             .await?
             {
@@ -355,8 +377,8 @@ pub async fn set_thread_done(
             };
         }
     }
-    db::set_thread_done(&state.db, &thread_id, done)?;
-    emit_thread_changed(app.ctx(), &thread_id, "done");
+    db::set_thread_done(ctx.db(), thread_id, done)?;
+    emit_thread_changed(ctx, thread_id, "done");
     Ok(ThreadDoneOutcome::Done { task: None })
 }
 
@@ -377,49 +399,51 @@ pub enum ThreadDoneOutcome {
 /// nav panel's own scope, same cross-project reasoning as `list_sub_agents`
 /// below. See `db::list_all_threads`.
 #[tauri::command]
-pub async fn list_threads(app: AppHandle) -> Result<Vec<db::ThreadSummary>, String> {
-    off_main(&app, |_, state| Ok(db::list_all_threads(&state.db))).await
+pub async fn list_threads(ctx: State<'_, AppContext>) -> Result<Vec<db::ThreadSummary>, String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::list_all_threads(ctx.db()))).await
 }
 
 /// One thread's row, hidden or not (a side thread's, for its tab's title);
 /// `None` once it's gone. See `db::get_thread`.
 #[tauri::command]
 pub async fn get_thread(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
 ) -> Result<Option<db::ThreadSummary>, String> {
-    off_main(&app, move |_, state| {
-        Ok(db::get_thread(&state.db, &thread_id))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::get_thread(ctx.db(), &thread_id))).await
 }
 
 /// The threads the composer's `@` picker offers in `thread_id`: its
 /// project's threads and its own side threads. See `db::list_mention_threads`.
 #[tauri::command]
 pub async fn list_mention_threads(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
 ) -> Result<Vec<db::ThreadSummary>, String> {
-    off_main(&app, move |_, state| {
-        Ok(db::list_mention_threads(&state.db, &thread_id))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::list_mention_threads(ctx.db(), &thread_id))).await
 }
 
 /// Lists canonical projects for future project-management UI. The current
 /// frontend still owns its existing project picker and does not call this yet.
 #[tauri::command]
-pub async fn list_projects(app: AppHandle) -> Result<Vec<db::ProjectSummary>, String> {
-    off_main(&app, |_, state| Ok(db::list_projects(&state.db))).await
+pub async fn list_projects(ctx: State<'_, AppContext>) -> Result<Vec<db::ProjectSummary>, String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::list_projects(ctx.db()))).await
 }
 
 /// The project at `project_root`'s icon as a `data:` URL, or `None` when it
 /// has none (or it can't be read). See `project_icon.rs`.
 #[tauri::command]
-pub async fn project_icon(app: AppHandle, project_root: String) -> Result<Option<String>, String> {
-    off_main(&app, move |_, state| {
-        let icon = db::project_icon_path(&state.db, &project_root);
+pub async fn project_icon(
+    ctx: State<'_, AppContext>,
+    project_root: String,
+) -> Result<Option<String>, String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        let icon = db::project_icon_path(ctx.db(), &project_root);
         Ok(icon.and_then(|icon| {
             crate::project_icon::icon_data_url(std::path::Path::new(&project_root), &icon)
         }))
@@ -442,30 +466,31 @@ pub async fn project_icon(app: AppHandle, project_root: String) -> Result<Option
 /// row right after this returns, via `upsert_thread`'s
 /// `INSERT ... ON CONFLICT DO UPDATE`.
 #[tauri::command]
-pub async fn delete_thread(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    thread_id: String,
-) -> Result<(), String> {
+pub async fn delete_thread(ctx: State<'_, AppContext>, thread_id: String) -> Result<(), String> {
+    delete(&ctx, &thread_id).await;
+    Ok(())
+}
+
+async fn delete(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
     // Everything it owns goes with it, so its sub-agents', its side threads'
     // and their sub-agents' turns and connections must stop too. Marked
     // first: a stopped sub-agent's turn may end only after the rows are gone,
     // and mustn't write them back or hand its result to its owner.
-    let ids = db::mark_deleted(&state.db, &thread_id);
+    let ids = db::mark_deleted(&state.db, thread_id);
     for id in &ids {
-        crate::backend::cancel(state.inner(), id);
+        crate::backend::cancel(state, id);
     }
-    crate::tools::reject_pending(app.ctx(), &ids);
+    crate::tools::reject_pending(ctx, &ids);
     for id in &ids {
-        super::await_idle(state.inner(), id).await;
+        super::await_idle(state, id).await;
     }
     for id in &ids {
-        crate::backend::close(state.inner(), id, true);
-        super::usage::forget(app.ctx(), id);
+        crate::backend::close(state, id, true);
+        super::usage::forget(ctx, id);
     }
-    db::delete_thread(&state.db, &thread_id);
-    emit_thread_changed(app.ctx(), &thread_id, "deleted");
-    Ok(())
+    db::delete_thread(&state.db, thread_id);
+    emit_thread_changed(ctx, thread_id, "deleted");
 }
 
 /// Opens side thread `side_thread_id` of `main_thread_id` (see
@@ -480,14 +505,12 @@ pub async fn delete_thread(
 /// (a hidden row isn't in `list_threads`).
 #[tauri::command]
 pub async fn open_side_thread(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     main_thread_id: String,
     side_thread_id: String,
 ) -> Result<db::ThreadSummary, String> {
-    off_main(&app, move |_, state| {
-        open_side_thread_blocking(state, &main_thread_id, &side_thread_id)
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || open_side_thread_blocking(&ctx.state, &main_thread_id, &side_thread_id)).await
 }
 
 fn open_side_thread_blocking(
@@ -523,12 +546,13 @@ fn open_side_thread_blocking(
 /// changes). See `db::list_sub_agents_for_parent`.
 #[tauri::command]
 pub async fn list_sub_agents(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     thread_id: String,
 ) -> Result<Vec<db::SubAgentSummary>, String> {
-    off_main(&app, move |_, state| {
+    let ctx = ctx.inner().clone();
+    blocking(move || {
         Ok(db::list_sub_agents_for_parent(
-            &state.db,
+            ctx.db(),
             &thread_id,
             usize::MAX,
         ))
@@ -542,13 +566,11 @@ pub async fn list_sub_agents(
 /// opens its tab in that parent. `None` once it's deleted.
 #[tauri::command]
 pub async fn get_sub_agent(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     sub_thread_id: String,
 ) -> Result<Option<db::SubAgentSummary>, String> {
-    off_main(&app, move |_, state| {
-        Ok(db::get_sub_agent(&state.db, &sub_thread_id))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::get_sub_agent(ctx.db(), &sub_thread_id))).await
 }
 
 /// The one sub-agent whose id starts with `handle`
@@ -558,13 +580,11 @@ pub async fn get_sub_agent(
 /// more than one, matches.
 #[tauri::command]
 pub async fn find_sub_agent(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     handle: String,
 ) -> Result<Option<db::SubAgentSummary>, String> {
-    off_main(&app, move |_, state| {
-        Ok(db::find_sub_agent_by_handle(&state.db, &handle))
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(db::find_sub_agent_by_handle(ctx.db(), &handle))).await
 }
 
 /// What runs under one thread while it may be idle itself: its running
@@ -576,25 +596,33 @@ pub struct RunningUnder {
     commands: usize,
 }
 
+fn running_under_threads(state: &AppState) -> std::collections::HashMap<String, RunningUnder> {
+    let mut out = std::collections::HashMap::<String, RunningUnder>::new();
+    for (owner, n) in db::running_sub_agent_counts(&state.db) {
+        out.entry(owner).or_default().sub_agents = n;
+    }
+    for owner in state.bg_terminals.running_owners() {
+        out.entry(owner).or_default().commands += 1;
+    }
+    out
+}
+
 /// Every thread that has sub-agents or background terminals running, by id —
 /// the nav panel shows those threads as still working when no turn of their
 /// own runs. One call for every row; the frontend refetches it on
 /// `sub_agent://lifecycle` and `bg-terminal://changed`.
 #[tauri::command]
 pub async fn list_running_under_threads(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
 ) -> Result<std::collections::HashMap<String, RunningUnder>, String> {
-    off_main(&app, move |_, state| {
-        let mut out = std::collections::HashMap::<String, RunningUnder>::new();
-        for (owner, n) in db::running_sub_agent_counts(&state.db) {
-            out.entry(owner).or_default().sub_agents = n;
-        }
-        for owner in state.bg_terminals.running_owners() {
-            out.entry(owner).or_default().commands += 1;
-        }
-        Ok(out)
-    })
-    .await
+    let ctx = ctx.inner().clone();
+    blocking(move || Ok(running_under_threads(&ctx.state))).await
+}
+
+fn remove_sub_agent(ctx: &AppContext, sub_thread_id: &str) {
+    db::delete_sub_agent(ctx.db(), sub_thread_id);
+    // Its ledger rows no longer count as its owner's sub-agents'.
+    super::usage::emit_usage_changed(ctx, sub_thread_id);
 }
 
 /// Removes one entry from the Sub-agents tab for good — see
@@ -602,11 +630,13 @@ pub async fn list_running_under_threads(
 /// are no longer `running`, so there's no live turn that could still be
 /// writing to this id's transcript.
 #[tauri::command]
-pub async fn delete_sub_agent(app: AppHandle, sub_thread_id: String) -> Result<(), String> {
-    off_main(&app, move |app, state| {
-        db::delete_sub_agent(&state.db, &sub_thread_id);
-        // Its ledger rows no longer count as its owner's sub-agents'.
-        let _ = app.emit("usage://changed", &sub_thread_id);
+pub async fn delete_sub_agent(
+    ctx: State<'_, AppContext>,
+    sub_thread_id: String,
+) -> Result<(), String> {
+    let ctx = ctx.inner().clone();
+    blocking(move || {
+        remove_sub_agent(&ctx, &sub_thread_id);
         Ok(())
     })
     .await
@@ -740,5 +770,40 @@ mod tests {
             row("event", "A note"),
         ]);
         assert_eq!(roles(&history), [("user", "Question"), ("user", "A note")]);
+    }
+
+    #[tokio::test]
+    async fn changes_to_a_thread_tell_the_frontend_why() {
+        let t = crate::app_context::tests::test_context();
+        let selection = BackendSelection {
+            backend: "claude".into(),
+            model: None,
+            effort: None,
+            agent_mode: None,
+        };
+        choose_backend(&t.ctx, "t1", "/p", &selection);
+        rename(&t.ctx, "t1", Some("Fix the bug"));
+        assert_eq!(
+            db::get_thread_title(t.ctx.db(), "t1").as_deref(),
+            Some("Fix the bug")
+        );
+        delete(&t.ctx, "t1").await;
+        assert!(db::get_thread(t.ctx.db(), "t1").is_none());
+
+        let changed = |reason| {
+            (
+                "thread://changed".to_string(),
+                json!({ "threadId": "t1", "reason": reason }),
+            )
+        };
+        assert_eq!(
+            t.events.take(),
+            [
+                changed("backend"),
+                changed("title"),
+                ("usage://changed".into(), json!("t1")),
+                changed("deleted"),
+            ]
+        );
     }
 }

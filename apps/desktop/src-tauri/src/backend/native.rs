@@ -5,7 +5,6 @@
 use super::{Backend, BackgroundResult, BoxFuture, Capabilities};
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
-use crate::legacy_app::LegacyApp;
 use crate::provider::ProviderConfig;
 use crate::thread;
 use std::sync::atomic::AtomicBool;
@@ -39,7 +38,6 @@ impl Backend for NativeBackend {
         message: String,
         attachments: Vec<Attachment>,
     ) -> BoxFuture<'a, Result<(), String>> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
             let state = &ctx.state;
             // `@thread:` mentions and `@path` mentions ride along inside
@@ -65,7 +63,7 @@ impl Backend for NativeBackend {
                     attachments,
                 },
             );
-            thread::run_turn(app, state, thread_id, self, false).await
+            thread::run_turn(ctx, thread_id, self, false).await
         })
     }
 
@@ -75,11 +73,7 @@ impl Backend for NativeBackend {
         thread_id: &'a str,
         _prompt: String,
     ) -> BoxFuture<'a, Result<(), String>> {
-        let app = ctx.legacy_app();
-        Box::pin(async move {
-            let state = &ctx.state;
-            thread::run_turn(app, state, thread_id, self, true).await
-        })
+        Box::pin(async move { thread::run_turn(ctx, thread_id, self, true).await })
     }
 
     fn retry<'a>(
@@ -87,11 +81,7 @@ impl Backend for NativeBackend {
         ctx: &'a AppContext,
         thread_id: &'a str,
     ) -> BoxFuture<'a, Result<(), String>> {
-        let app = ctx.legacy_app();
-        Box::pin(async move {
-            let state = &ctx.state;
-            thread::retry(app, state, thread_id, self).await
-        })
+        Box::pin(async move { thread::retry(ctx, thread_id, self).await })
     }
 
     fn compact<'a>(
@@ -99,10 +89,7 @@ impl Backend for NativeBackend {
         ctx: &'a AppContext,
         thread_id: &'a str,
     ) -> BoxFuture<'a, Result<String, String>> {
-        Box::pin(async move {
-            let state = &ctx.state;
-            thread::compact(state, thread_id, self).await
-        })
+        Box::pin(async move { thread::compact(&ctx.state, thread_id, self).await })
     }
 
     fn run_task<'a>(
@@ -113,12 +100,9 @@ impl Backend for NativeBackend {
         prompt: &'a str,
         cancel_flag: &'a Arc<AtomicBool>,
     ) -> BoxFuture<'a, Result<String, String>> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
-            let state = &ctx.state;
             thread::run_sub_agent(
-                app,
-                state,
+                ctx,
                 owner_thread_id,
                 sub_thread_id,
                 prompt,
@@ -135,7 +119,6 @@ impl Backend for NativeBackend {
         thread_id: &'a str,
         result: BackgroundResult,
     ) -> BoxFuture<'a, ()> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
             let state = &ctx.state;
             state.background_results.push(thread_id, result);
@@ -150,7 +133,7 @@ impl Backend for NativeBackend {
             // Nobody typed this turn — the model reacting to the result on
             // its own — so it's `autonomous`, and a failure has already been
             // shown on the thread's error event.
-            let _ = thread::run_turn(app, state, thread_id, self, true).await;
+            let _ = thread::run_turn(ctx, thread_id, self, true).await;
         })
     }
 }

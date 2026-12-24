@@ -2,12 +2,9 @@ use super::agent_loop::{push_message, run_agent_loop};
 use super::ChatMessage;
 use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
-use crate::legacy_app::LegacyApp;
-use crate::state::AppState;
 use crate::tools::{ToolCall, ToolCallFunction};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
 /// Runs one turn of an isolated sub-agent, for `spawn_sub_agent` and
@@ -40,8 +37,7 @@ use uuid::Uuid;
 /// to infer.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_sub_agent<'a>(
-    app: &'a AppHandle,
-    state: &'a AppState,
+    ctx: &'a AppContext,
     owner_thread_id: &'a str,
     sub_thread_id: &'a str,
     prompt: &'a str,
@@ -49,6 +45,7 @@ pub(crate) fn run_sub_agent<'a>(
     cancel_flag: &'a Arc<AtomicBool>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, String>> + Send + 'a>> {
     Box::pin(async move {
+        let state = &ctx.state;
         // A sub-agent the parent continues (`message_sub_agent`) picks up
         // its own earlier transcript, dropped from memory when its last run
         // ended; a fresh one has none.
@@ -72,15 +69,8 @@ pub(crate) fn run_sub_agent<'a>(
             .get(sub_thread_id)
             .map_or(0, Vec::len);
 
-        let loop_result = run_agent_loop(
-            app,
-            state,
-            sub_thread_id,
-            owner_thread_id,
-            native,
-            cancel_flag,
-        )
-        .await;
+        let loop_result =
+            run_agent_loop(ctx, sub_thread_id, owner_thread_id, native, cancel_flag).await;
 
         let final_text = state
             .thread_messages
@@ -168,13 +158,10 @@ pub(crate) fn open_background_turn(
     thread_id: &str,
     results: &[BackgroundResult],
 ) {
-    let app = ctx.legacy_app();
     save_turn_start(ctx, thread_id);
-    let state = &ctx.state;
     for result in results {
         record_background_result(
-            app,
-            state,
+            ctx,
             thread_id,
             result.tool,
             result.arguments.clone(),
@@ -198,21 +185,21 @@ pub(crate) fn open_background_turn(
 /// sent to that subprocess is still a plain-text prompt; without this call,
 /// that prompt would have no visible transcript entry in AI Leash at all.
 fn record_background_result(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     tool: &str,
     arguments: serde_json::Value,
     result: &str,
 ) {
+    let state = &ctx.state;
     let (call_id, call, output) = background_result_messages(tool, arguments.clone(), result);
     push_message(state, thread_id, call);
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/tool_call"),
         crate::thread::events::ToolCallEvent::native(&call_id, tool, arguments),
     );
     push_message(state, thread_id, output);
-    let _ = app.emit(
+    let _ = ctx.emit(
         &format!("thread://{thread_id}/tool_result"),
         crate::thread::events::ToolResultEvent::new(&call_id, result),
     );
@@ -248,4 +235,53 @@ pub(crate) fn background_result_messages(
         attachments: Vec::new(),
     };
     (call_id, call, output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The turn a background result starts opens with its marker, then the
+    /// result as a tool call and its output, saved and sent alike.
+    #[test]
+    fn a_background_turn_opens_with_its_marker_then_each_result() {
+        let t = crate::app_context::tests::test_context();
+        t.ctx.state.thread_roots.lock().unwrap().insert(
+            "t1".into(),
+            crate::state::ThreadRoot {
+                project_root: "/p".into(),
+                cwd: "/p".into(),
+            },
+        );
+
+        open_background_turn(
+            &t.ctx,
+            "t1",
+            &[BackgroundResult {
+                tool: "sub_agent_result",
+                arguments: json!({ "id": "sub-1" }),
+                header: String::new(),
+                result: "Done.".into(),
+            }],
+        );
+
+        let events = t.events.take();
+        let names: Vec<_> = events.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "thread://t1/turn_start",
+                "thread://t1/tool_call",
+                "thread://t1/tool_result",
+            ]
+        );
+        assert_eq!(events[1].1["name"], "sub_agent_result");
+        assert_eq!(events[2].1["result"], "Done.");
+        assert_eq!(events[1].1["id"], events[2].1["id"]);
+
+        let saved = crate::db::load_messages(t.ctx.db(), "t1");
+        let roles: Vec<_> = saved.iter().map(|m| m.role.as_str()).collect();
+        assert_eq!(roles, ["turn_start", "assistant", "tool"]);
+    }
 }
