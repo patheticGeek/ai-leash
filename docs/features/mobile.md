@@ -148,7 +148,8 @@ something it's built from. The version is `0.2.<run number>`, counted apart from
 the version: `0.2.57` is 2057.
 
 It's signed with the key in the repo's secrets (`ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), and
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`; the PKCS12 keystore's one
+password unlocks the key too), and
 the workflow checks the certificate before anything is published. **That key
 can't be replaced**: Android updates an app only to one signed with the same key.
 

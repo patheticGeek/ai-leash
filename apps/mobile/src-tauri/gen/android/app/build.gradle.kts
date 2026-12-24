@@ -15,7 +15,8 @@ val tauriProperties = Properties().apply {
 }
 
 // The release key, only ever from the environment: ANDROID_KEYSTORE_FILE (a
-// path), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
+// path), ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS. A PKCS12 keystore has
+// one password, for the store and the key in it alike.
 // Without the first, a release build comes out unsigned.
 fun signingValue(name: String): String? =
     System.getenv(name)?.takeIf { it.isNotEmpty() }
@@ -47,7 +48,7 @@ android {
                 storeFile = file(keystore)
                 storePassword = requiredSigningValue("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = requiredSigningValue("ANDROID_KEY_ALIAS")
-                keyPassword = requiredSigningValue("ANDROID_KEY_PASSWORD")
+                keyPassword = storePassword
             }
         }
     }
