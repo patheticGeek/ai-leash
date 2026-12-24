@@ -16,7 +16,8 @@
       "!!**/themes",
       "!!**/src/themes",
       "!!**/src/astryx-themes.ts",
-      "!!**/src/types/generated"
+      "!!**/src/types/generated",
+      "!!docs/plans/**/*.html"
     ]
   },
   "formatter": {
