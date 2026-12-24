@@ -263,7 +263,8 @@ Use the stock variants only, by role:
 - A thread tab that waits for the user while another tab is in front swaps
   its kind icon for the nav panel's amber attention icon (`ATTENTION_LOOK`)
   and takes an amber title. It wins over the running shine, and the selected
-  tab never has it: its content shows the prompt.
+  tab never has it: its content shows the prompt. In a closed side panel, the
+  panel's toggle carries the icon instead.
 - A view the thread can't do without is a pinned tab (`isPinnedTab`), never
   a separate layout switch: the Agent tab, and on a board the Board tab
   and the Project thread tab. Pinned tabs don't close; only a thread's Agent

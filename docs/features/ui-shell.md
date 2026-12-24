@@ -353,6 +353,8 @@ becomes the nav panel's shield for an approval or question mark for a
 question. This covers **Agent**, a board's **Project thread** and side
 threads, in either area, and a sub-agent's request marks the tab of the
 thread it works for. Opening the tab, where the prompt is, clears the mark.
+While the side panel is closed, a waiting thread in it marks the button that
+opens the panel instead, with the same amber icon.
 In code, both read `useThreadAttention` (`data/threadAttention.ts`).
 
 Point at a file's tab, or a preview of a file, to see the file's full path in

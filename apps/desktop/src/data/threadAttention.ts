@@ -20,6 +20,19 @@ export function threadAttention(
   return null;
 }
 
+// What the first of several threads waits for, an approval before a question.
+export function anyThreadAttention(
+  s: Parameters<typeof threadAttention>[0],
+  threadIds: readonly (string | null)[],
+): ThreadAttentionKind | null {
+  const waiting = threadIds.map((id) => threadAttention(s, id));
+  return waiting.includes("approval")
+    ? "approval"
+    : waiting.includes("question")
+      ? "question"
+      : null;
+}
+
 // The nav panel's rows and the tab strips both read this, so they never
 // disagree about which thread is waiting.
 export function useThreadAttention(

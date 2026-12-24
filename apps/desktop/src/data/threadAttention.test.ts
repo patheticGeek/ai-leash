@@ -11,7 +11,9 @@ vi.stubGlobal("localStorage", {
   removeItem: () => {},
 });
 
-const { threadAttention } = await import("./threadAttention");
+const { anyThreadAttention, threadAttention } = await import(
+  "./threadAttention"
+);
 
 const approval = (
   threadId: string,
@@ -62,4 +64,11 @@ it("puts an approval before a question", () => {
 
 it("is nothing without a thread", () => {
   expect(threadAttention(waiting([approval("main")]), null)).toBeNull();
+});
+
+it("finds the one waiting among several, an approval first", () => {
+  const s = waiting([approval("b")], [question("a")]);
+  expect(anyThreadAttention(s, [null, "a", "b"])).toBe("approval");
+  expect(anyThreadAttention(s, [null, "a"])).toBe("question");
+  expect(anyThreadAttention(s, [null, "c"])).toBeNull();
 });
