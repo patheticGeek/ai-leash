@@ -1,3 +1,4 @@
+import { isNewerVersion } from "@ai-leash/core/releases";
 import {
   type AnswerablePrompt,
   isAnswerable,
@@ -22,6 +23,7 @@ import type {
   HostLink,
   LinkState,
 } from "./link/hostLink";
+import { useLatestApp } from "./useLatestApp";
 import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
 import { useThreadsView } from "./useThreadsView";
 
@@ -295,6 +297,7 @@ function Settings({
   current,
   version,
 }: ScreenProps & { current: ComputerLink; version: string }) {
+  const { latest, download } = useLatestApp();
   return (
     <MobileSettingsScreen
       computers={state.computers.map(computerOf)}
@@ -311,6 +314,12 @@ function Settings({
       onAllow={link.openSystemSetting}
       onBack={goBack}
       version={version}
+      newerVersion={
+        latest && isNewerVersion(latest.version, version)
+          ? latest.version
+          : undefined
+      }
+      onDownloadLatest={download}
       onDemoEvent={
         state.computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>

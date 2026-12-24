@@ -10,7 +10,7 @@ small native binary with a Rust backend, not a bundled Chromium.
 
 **[See the live demo →](https://ai-leash.pgd.sh)**
 
-**[Download the latest release →](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)**
+**[Download AI Leash →](https://ai-leash.pgd.sh/download)**
 
 ## Table of contents
 
@@ -83,6 +83,9 @@ There's more in the [feature guides](./docs/features), including
 [command palette](./docs/features/ui-shell.md#command-palette).
 
 ## Install
+
+**[Download AI Leash](https://ai-leash.pgd.sh/download)**: the latest version
+for your computer or phone, and how to install it. Or by hand, as below.
 
 Changes to an app on `master` build and publish it via GitHub Actions
 ([desktop](./.github/workflows/build-desktop.yml),

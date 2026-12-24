@@ -26,6 +26,24 @@
 .landing * { box-sizing: border-box; }
 .landing a { color: inherit; text-decoration: none; }
 .landing a:focus-visible { outline: 2px solid #eeeeec; outline-offset: 5px; }
+
+/* The landing and download pages' backdrop: a faint glow in the logo's purple, blue and
+   orange across the top, over a dot grid, both fading out down the page. */
+.landing { position: relative; isolation: isolate; overflow-x: clip; }
+.landing::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(900px, 100%);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 50% at 18% 0%, #a855f724, transparent 70%),
+    radial-gradient(35% 45% at 50% -5%, #3b82f61f, transparent 70%),
+    radial-gradient(40% 50% at 85% 0%, #f973161c, transparent 70%),
+    radial-gradient(#ffffff17 1px, transparent 1.2px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(#000 20%, transparent);
+}
 .landing-inner { max-width: 1440px; margin: auto; padding: 0 7%; }
 .site-header { height: 88px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .site-logo { display: inline-flex; align-items: center; }
@@ -188,6 +206,71 @@
 .site-footer > div { display: flex; gap: 24px; }
 .footer-separator { padding: 0 8px; color: #555; }
 
+/* /download */
+.download-hero { padding: 84px 0 56px; }
+.download-hero h1 { font-size: clamp(42px, 5.6vw, 78px); }
+.download-hero > p { max-width: none; }
+.download p { color: #aaa9ad; line-height: 1.7; }
+.download p a { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.download strong { color: var(--text); font-weight: 500; }
+.download h2 { margin: 0; font-size: clamp(26px, 2.6vw, 36px); font-weight: 500; letter-spacing: -.03em; line-height: 1.2; }
+.download h2 span { color: #858589; }
+.download-icon { flex: none; width: 20px; height: 20px; color: #aaa9a5; }
+
+/* The visitor's own platform. */
+.download-card { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.download-get { display: flex; flex-direction: column; align-items: flex-start; padding: 36px; }
+.download-get > p { margin: 18px 0 0; font-size: 14px; }
+.download-name { display: flex; align-items: center; gap: 12px; }
+.download .download-name h2, .download-name h3 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -.025em; line-height: 1.3; }
+.download-name .section-kicker { margin-left: 2px; }
+.download-formats { display: flex; margin: 28px 0 0; padding: 3px; border: 1px solid #414143; border-radius: 8px; background: var(--page); }
+.download-formats label { position: relative; padding: 8px 14px; border-radius: 5px; color: #9c9c9f; font-size: 13px; cursor: pointer; }
+.download-formats label:hover { color: #fff; }
+.download-formats label:has(:checked) { background: #303032; color: #fff; }
+.download-formats label:has(:focus-visible) { outline: 2px solid #eee; outline-offset: 2px; }
+.download-formats input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.download-get .button { margin-top: 28px; padding: 18px 24px; font-size: 16px; }
+.download .download-details { margin: 12px 0 0; color: var(--muted); font: 11px/1.6 var(--x-font-mono); }
+.download-steps { margin: 0; padding: 36px; border-left: 1px solid var(--line); list-style: none; counter-reset: step; }
+.download-steps li { position: relative; padding-left: 44px; counter-increment: step; }
+.download-steps li + li { margin-top: 26px; }
+.download-steps li::before { content: "0" counter(step); position: absolute; left: 0; top: 4px; color: #77777a; font: 10px var(--x-font-mono); letter-spacing: .12em; }
+.download-steps h3 { margin: 0 0 6px; font-size: 16px; font-weight: 500; letter-spacing: -.02em; line-height: 1.4; }
+.download-steps p, .download-platform p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+
+/* Nextra pads the lines of code it highlights; these aren't. Its copy button
+   only shows on hover, which a phone doesn't have. */
+.download .nextra-code { margin-top: 10px; }
+.download .nextra-code pre { padding: 13px 56px 13px 16px; font: 12px/1.6 var(--x-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.download .nextra-code pre > div { opacity: 1; }
+
+/* The others: as many columns as cards, then two, then one. */
+.download-others { padding: 88px 0 96px; }
+.download-hero + .download-others { padding-top: 0; }
+.download-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; margin-top: 32px; }
+.download-platform { padding: 26px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.download-platform .download-name { margin-bottom: 20px; }
+.download-platform .download-name + p { margin-bottom: 18px; }
+.download-file + .download-file { margin-top: 18px; }
+.download-file .button { width: 100%; justify-content: space-between; gap: 14px; }
+.download .download-file .download-details { margin-top: 8px; }
+.download-platform .download-more { margin-top: 18px; }
+.download-platform details { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.download-platform summary { display: flex; justify-content: space-between; border-radius: 3px; color: #c4c4c6; font-size: 13px; cursor: pointer; list-style: none; }
+.download-platform summary::-webkit-details-marker { display: none; }
+.download-platform summary:hover { color: #fff; }
+.download-platform summary:focus-visible { outline: 2px solid #eee; outline-offset: 4px; }
+.download-platform details[open] summary span { transform: rotate(180deg); }
+.download-how { margin-top: 14px; }
+
+.download-needs { border-top: 1px solid var(--line); padding: 56px 0 64px; }
+.download-needs h2 { margin-top: 22px; }
+.download-needs-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 32px; margin-top: 36px; }
+.download .download-all { margin: 0; padding: 26px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.download-all span { margin: 0 10px; color: #525254; }
+.download-all a + a { margin-left: 12px; }
+
 /* Without JavaScript: the screenshots, not the live demo. */
 .preview-section:not(:has(.live-demo)) .demo-note { display: none; }
 .preview-section:not(:has(.live-demo)) .shots-note { display: inline; }
@@ -217,12 +300,26 @@
   .preview-section { padding-bottom: 85px; }
 }
 
+@media (max-width: 1000px) {
+  .download-card { grid-template-columns: minmax(0, 1fr); }
+  .download-steps { border-top: 1px solid var(--line); border-left: 0; }
+  .download-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+  .download-platform:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .download-needs-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 560px) {
   .site-header { height: 72px; }
   .site-logo img { width: 105px; }
   .site-header nav { gap: 15px; font-size: 12px; }
   .site-header .header-download { padding: 8px 10px; }
   .hero { padding: 72px 0 55px; }
+  .download-hero { padding: 56px 0 40px; }
+  .download-get, .download-steps { padding: 22px; }
+  .download-get .button { width: 100%; justify-content: space-between; gap: 14px; padding: 17px 18px; }
+  .download-steps li { padding-left: 34px; }
+  .download-others { padding: 60px 0 68px; }
+  .download-grid, .download-needs-list { grid-template-columns: minmax(0, 1fr); }
   .hero h1 { font-size: clamp(43px, 10.5vw, 58px); }
   .hero-meta { gap: 10px; font-size: 9px; }
   .hero-meta span + span::before { margin-right: 10px; }
@@ -234,4 +331,84 @@
   .included ul { grid-template-columns: repeat(2, 1fr); gap: 14px 20px; }
   .bottom-cta { padding: 75px 0; align-items: start; flex-direction: column; }
   .site-footer { flex-direction: column; }
+}
+
+/* A touch of the logo's colours further down the landing page. */
+.feature { position: relative; isolation: isolate; --accent: #a855f7; }
+.feature:nth-child(2) { --accent: #3b82f6; }
+.feature:nth-child(3) { --accent: #f97316; }
+.feature-number { color: var(--accent); }
+.feature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(60% 50% at 30% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
+  opacity: .55;
+  transition: opacity .3s;
+}
+.feature:hover::before { opacity: 1; }
+
+/* The closing call to action echoes the top of the page. */
+.bottom-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 96px 0;
+  padding: 64px 56px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.bottom-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(45% 80% at 10% 100%, #a855f726, transparent 70%),
+    radial-gradient(40% 70% at 50% 110%, #3b82f61f, transparent 70%),
+    radial-gradient(45% 80% at 95% 100%, #f973161f, transparent 70%),
+    radial-gradient(#ffffff14 1px, transparent 1.2px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(transparent, #000 70%);
+}
+@media (max-width: 560px) {
+  .bottom-cta { margin: 64px 0; padding: 40px 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feature::before { transition: none; }
+}
+
+/* The download page's other platforms lift a little on hover. */
+.download-platform { transition: border-color .2s; }
+.download-platform:hover { border-color: #46464a; }
+
+/* Download links: on hover the button lifts a little and a sheen passes over
+   it. */
+a.button-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: background .15s, transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s;
+}
+a.button-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, #a855f724 42%, #3b82f624 50%, #f9731624 58%, transparent 70%) -150% 0 / 250% 100% no-repeat;
+}
+a.button-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 28px -10px #ffffff59;
+}
+a.button-primary:hover::after { animation: button-sheen .8s ease-out; }
+a.button-primary:active { transform: translateY(0) scale(.985); box-shadow: none; }
+@keyframes button-sheen { to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  a.button-primary { transition: background .15s; }
+  a.button-primary:hover { transform: none; }
+  a.button-primary:hover::after { animation: none; }
 }

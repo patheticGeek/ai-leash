@@ -20,15 +20,10 @@ import {
   Unplug,
 } from "lucide-react";
 import { useState } from "react";
-import { useUiHost } from "../host";
 import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { missingForTakeover } from "./takeoverAccess";
-
-// The repo's releases, only the phone app's (`android-v<version>`).
-const RELEASES_URL =
-  "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true";
 
 // What the phone's system has to allow, each on or off.
 export interface MobileAccess {
@@ -68,6 +63,9 @@ export interface MobileSettingsScreenProps {
   onBack: () => void;
   // The phone app's own.
   version: string;
+  // A newer one that's out, if any.
+  newerVersion?: string;
+  onDownloadLatest: () => void;
   // Only while connected to the demo: has it do something in a few seconds,
   // time enough to lock the phone or open another app.
   onDemoEvent?: (event: DemoEvent) => void;
@@ -85,10 +83,11 @@ export function MobileSettingsScreen({
   onAllow,
   onBack,
   version,
+  newerVersion,
+  onDownloadLatest,
   onDemoEvent,
   demoDelaySeconds,
 }: MobileSettingsScreenProps) {
-  const { openExternal } = useUiHost();
   const [removing, setRemoving] = useState<MobileComputer | null>(null);
   // It was on before Android allowed all of it, or Android no longer does.
   const isTakeoverLimited =
@@ -252,13 +251,17 @@ export function MobileSettingsScreen({
           <SettingsRow
             title="Version"
             icon={Tag}
-            description={version}
+            description={
+              newerVersion
+                ? `${version} · Update available: ${newerVersion}`
+                : version
+            }
             control={
               <Button
                 variant="secondary"
                 size="lg"
-                label="Releases"
-                onClick={() => openExternal(RELEASES_URL)}
+                label="Download latest"
+                onClick={onDownloadLatest}
               />
             }
           />

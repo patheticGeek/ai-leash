@@ -1,11 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen } from "storybook/test";
-import { createStaticUiHost, UiHostProvider } from "../host";
 import { MobileSettingsScreen } from "./MobileSettingsScreen";
 import { attic, laptop, phone } from "./storyFixtures";
-
-const openExternal = fn();
-const HOST = createStaticUiHost({ openExternal });
 
 const meta = {
   title: "Mobile/MobileSettingsScreen",
@@ -27,6 +23,7 @@ const meta = {
     onAllow: fn(),
     onBack: fn(),
     version: "0.2.57",
+    onDownloadLatest: fn(),
   },
   decorators: [phone],
 } satisfies Meta<typeof MobileSettingsScreen>;
@@ -96,19 +93,21 @@ export const Access: Story = {
 };
 
 export const About: Story = {
-  decorators: [
-    (Story) => (
-      <UiHostProvider host={HOST}>
-        <Story />
-      </UiHostProvider>
-    ),
-  ],
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("0.2.57")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Releases" }));
-    await expect(openExternal).toHaveBeenCalledWith(
-      "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true",
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Download latest" }),
     );
+    await expect(args.onDownloadLatest).toHaveBeenCalled();
+  },
+};
+
+export const UpdateAvailable: Story = {
+  args: { newerVersion: "0.2.61" },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("0.2.57 · Update available: 0.2.61"),
+    ).toBeVisible();
   },
 };
 
