@@ -55,25 +55,39 @@ export function isNewerVersion(version: string, than: string): boolean {
   return false;
 }
 
+/** The app's published releases, in the list's order. */
+export function appReleases(
+  releases: readonly GithubRelease[],
+  app: ReleaseApp,
+): AppRelease[] {
+  const published = releases.filter((r) => !r.draft && !r.prerelease);
+  for (const prefix of TAG_PREFIXES[app]) {
+    const found: AppRelease[] = [];
+    for (const { tag_name, published_at, assets } of published) {
+      const version = tag_name.slice(prefix.length);
+      if (!tag_name.startsWith(prefix) || !VERSION.test(version)) continue;
+      found.push({ version, publishedAt: published_at, assets });
+    }
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+
 /** The app's release with the highest version. Builds can finish out of order,
  * so it isn't always the first in the list. */
 export function newestRelease(
   releases: readonly GithubRelease[],
   app: ReleaseApp,
 ): AppRelease | null {
-  const published = releases.filter((r) => !r.draft && !r.prerelease);
-  for (const prefix of TAG_PREFIXES[app]) {
-    let newest: AppRelease | null = null;
-    for (const { tag_name, published_at, assets } of published) {
-      const version = tag_name.slice(prefix.length);
-      if (!tag_name.startsWith(prefix) || !VERSION.test(version)) continue;
-      if (newest && !isNewerVersion(version, newest.version)) continue;
-      newest = { version, publishedAt: published_at, assets };
-    }
-    if (newest) return newest;
-  }
-  return null;
+  return newestOf(appReleases(releases, app));
 }
+
+export const newestOf = (releases: readonly AppRelease[]): AppRelease | null =>
+  releases.reduce<AppRelease | null>(
+    (newest, r) =>
+      newest && !isNewerVersion(r.version, newest.version) ? newest : r,
+    null,
+  );
 
 // The ends of the names the build workflows give them, such as
 // `ai-leash_v0.2.2001_81f4811_x86_64-setup.exe`.

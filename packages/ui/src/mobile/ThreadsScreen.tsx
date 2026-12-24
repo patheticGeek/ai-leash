@@ -1,3 +1,4 @@
+import type { UpdateNotice } from "@ai-leash/core/releases";
 import type {
   RemoteProject,
   RemotePrompt,
@@ -12,6 +13,7 @@ import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, MessagesSquare, Settings } from "lucide-react";
 import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
+import { DevBadge, UpdateBanner } from "./AppUpdate";
 import { ComputersSheet } from "./ComputersSheet";
 import {
   connectionLabel,
@@ -44,6 +46,11 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   onRetry: () => void;
   // Once it's offline.
   onConnect: () => void;
+  // When the app is behind enough for a banner.
+  update?: UpdateNotice;
+  onUpdate?: () => void;
+  // A build from source: it's never asked to update.
+  isDevBuild?: boolean;
 }
 
 function offlineTitle({ hostName, outdated }: MobileConnection): string {
@@ -72,6 +79,9 @@ export function ThreadsScreen({
   onOpenSettings,
   onRetry,
   onConnect,
+  update,
+  onUpdate,
+  isDevBuild = false,
   ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
@@ -101,15 +111,21 @@ export function ThreadsScreen({
       }
       padding={0}
       end={
-        <IconButton
-          variant="ghost"
-          size="lg"
-          label="Settings"
-          icon={<Settings size={20} />}
-          onClick={onOpenSettings}
-        />
+        <HStack gap={1} align="center">
+          {isDevBuild && <DevBadge />}
+          <IconButton
+            variant="ghost"
+            size="lg"
+            label="Settings"
+            icon={<Settings size={20} />}
+            onClick={onOpenSettings}
+          />
+        </HStack>
       }
     >
+      {update && onUpdate && (
+        <UpdateBanner notice={update} onUpdate={onUpdate} />
+      )}
       {connection.phase === "retrying" && (
         <Banner
           status="error"

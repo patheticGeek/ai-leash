@@ -2,6 +2,17 @@
 // takes data and callbacks, as every view here does; the rows and prompts in
 // them are the desktop's own.
 
+export type {
+  UpdateBannerProps,
+  UpdateReminderDialogProps,
+  UpdateRequiredScreenProps,
+} from "./AppUpdate";
+export {
+  DevBadge,
+  UpdateBanner,
+  UpdateReminderDialog,
+  UpdateRequiredScreen,
+} from "./AppUpdate";
 export type { ComputersSheetProps } from "./ComputersSheet";
 export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";

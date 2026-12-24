@@ -23,6 +23,8 @@ const meta = {
     onAllow: fn(),
     onBack: fn(),
     version: "0.2.57",
+    commit: "441c270",
+    appId: "dev.patheticgeek.aileash",
     onDownloadLatest: fn(),
   },
   decorators: [phone],
@@ -92,9 +94,27 @@ export const Access: Story = {
   },
 };
 
+// Not known yet whether there's a newer one.
 export const About: Story = {
-  play: async ({ args, canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(canvas.getByText("0.2.57")).toBeVisible();
+    await expect(canvas.getByText("441c270")).toBeVisible();
+    await expect(canvas.getByText("dev.patheticgeek.aileash")).toBeVisible();
+    await expect(
+      canvas.getByText("github.com/patheticGeek/ai-leash"),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "Download latest" }),
+    ).toBeNull();
+    await expect(canvas.queryByText("Latest")).toBeNull();
+  },
+};
+
+export const UpdateAvailable: Story = {
+  args: { newerVersion: "0.2.61" },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Update available: 0.2.61")).toBeVisible();
+    await expect(canvas.queryByText("Latest")).toBeNull();
     await userEvent.click(
       canvas.getByRole("button", { name: "Download latest" }),
     );
@@ -102,12 +122,10 @@ export const About: Story = {
   },
 };
 
-export const UpdateAvailable: Story = {
-  args: { newerVersion: "0.2.61" },
+export const Latest: Story = {
+  args: { isLatest: true },
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByText("0.2.57 · Update available: 0.2.61"),
-    ).toBeVisible();
+    await expect(canvas.getByText("Latest")).toBeVisible();
   },
 };
 

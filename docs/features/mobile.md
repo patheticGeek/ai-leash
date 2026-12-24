@@ -10,13 +10,34 @@ agents, projects and history stay there.
 your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 or
 later.
 
-At the end of its settings, **Download latest** downloads the newest version's
-`.apk` in your browser, or opens the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
-if it can't tell which that is. **Update available** beside the version says when
-there's a newer one. The app asks GitHub only when you open the settings, never
-in the background. A newer version installs over the old one and keeps your
-computers.
+At the end of its settings, as on the desktop, **Build** has the version, the
+commit it was built from and the app id, and **Links** opens the source code and
+the website. The version says **Update available** when there's
+a newer one, with **Download latest** to download its `.apk` in your browser,
+and **Latest** when it's the newest. Until the app has checked, it says neither.
+A newer version installs over the old one and keeps your computers.
+
+### Staying up to date
+
+The app asks GitHub for its releases when it opens or comes back to the front:
+the first time, after it's updated, and then at most once a day. Never in the
+background. How far behind it is counts from when the first newer version came
+out, not the newest:
+
+| Behind | The app |
+| --- | --- |
+| 2 versions, or an update out for more than a week | a banner on the home screen, under the bar, with **Update** |
+| an update out for more than 2 weeks | also asks once each time it opens, saying how many days are left; **Later** puts it off |
+| an update out for more than 3 weeks | can't be used until it's updated: only **Download update** is left, also in place of the distraction killer's screen |
+
+It remembers what it found, so it can't be dodged by going offline, but a check
+more than a week old isn't trusted and shows nothing. Releases it saw once stay
+counted after GitHub's list (the latest 50 of every app) no longer has them.
+Notifications keep coming while it's blocked.
+
+A build from source (`tauri android dev`, or `build --debug`) never asks
+GitHub and never asks to be updated. It shows a **Dev** badge next to the
+settings button and the settings' title.
 
 ## Connecting
 
