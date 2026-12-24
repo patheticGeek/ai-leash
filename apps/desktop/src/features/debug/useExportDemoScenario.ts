@@ -10,6 +10,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";
 import { useBackends } from "../../data/backends";
 import { usePreference } from "../../data/preferences";
+import { host } from "../../lib/hostApi";
 import { api } from "../../lib/tauriApi";
 
 export type ExportDemoScenario = (
@@ -61,7 +62,7 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
           ...(backend ? { agent: backend.label } : {}),
           ...(thread.model ? { model: thread.model } : {}),
         };
-        const messages = await api.loadThreadHistory(thread.id);
+        const messages = await host.threads.loadHistory(thread.id);
         let scenario = scenarioFromMessages(messages, meta);
         if (scrub) {
           scenario = scrubScenario(scenario, {

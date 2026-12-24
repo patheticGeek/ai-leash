@@ -1,11 +1,11 @@
 // A thread's live state as the backend's `thread://{id}/<type>` events drive
 // it (see `docs/features/threads.md`): the transcript's entries, its
 // plans, and the rest the panel shows (usage, the error banner, …). The
-// desktop app's `threadStreams.ts` listens to the events and applies them
-// here; the web demo replays recorded ones through the same functions
+// apps' streams (`@ai-leash/client`'s `threadStreams.ts`) listen to the events
+// and apply them here; the web demo replays recorded ones through the same functions
 // (`@ai-leash/core/demo`), so the two can't drift.
 //
-// Two halves, because the desktop applies them at different moments:
+// Two halves, because the streams apply them at different moments:
 // `applyEntriesEvent` changes the entries (batched there, once per frame)
 // and `threadStateChanges` everything else (applied at once).
 // `applyThreadEvent` is both, for a caller that doesn't batch.

@@ -49,6 +49,11 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   `lib.rs`'s `generate_handler!`. Only what the desktop does itself (opening
   files in other apps, raw IPC bodies, windows, OS notifications, updates)
   is written here.
+- **What a phone can do too goes through `host`** (`src/lib/hostApi.ts`, this
+  app's `HostApi`), not `api`: today reading threads and their events. `api`
+  (`tauriApi.ts`) has the commands themselves and everything only the desktop
+  does. Live state both apps need is in `@ai-leash/client`, whose `AGENTS.md`
+  says how to add to it.
 - **Read the root `docs/design-guide.md` before any UI change.** It is
   the app's design guide: the principles (keep the leash visible, speed, the work
   is the centre, calm defaults) and the concrete rules that follow from

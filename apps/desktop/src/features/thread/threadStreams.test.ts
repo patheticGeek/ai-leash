@@ -42,15 +42,16 @@ vi.mock("../../store", () => ({
 vi.stubGlobal("requestAnimationFrame", () => 0);
 vi.stubGlobal("cancelAnimationFrame", () => {});
 
+const { threadStreams } = await import("./threadStreams");
 const {
   isSubAgentFollowed,
-  threadStreamState,
-  peekThreadStream,
-  retainThreadStream,
-  setThreadStreamEntries,
-  startNewThreadStream,
-  whenThreadStreamListening,
-} = await import("./threadStreams");
+  getState: threadStreamState,
+  peek: peekThreadStream,
+  retain: retainThreadStream,
+  setEntries: setThreadStreamEntries,
+  startNew: startNewThreadStream,
+  whenListening: whenThreadStreamListening,
+} = threadStreams;
 
 const tick = () => new Promise((r) => setTimeout(r, 150));
 

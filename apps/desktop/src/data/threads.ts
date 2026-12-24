@@ -4,6 +4,7 @@ import {
   useQueries,
   useQuery,
 } from "@tanstack/react-query";
+import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
@@ -56,7 +57,7 @@ export function useThreadRow(
 ): ThreadSummary | null | undefined {
   const { data } = useQuery({
     queryKey: qk.threadRow(threadId ?? ""),
-    queryFn: () => api.getThread(threadId ?? ""),
+    queryFn: () => host.threads.get(threadId ?? ""),
     enabled: !!threadId,
   });
   return data;
@@ -72,7 +73,7 @@ export function useThreadRows(
   return useQueries({
     queries: threadIds.map((id) => ({
       queryKey: qk.threadRow(id),
-      queryFn: () => api.getThread(id),
+      queryFn: () => host.threads.get(id),
     })),
     combine: combineRows,
   });
@@ -150,7 +151,7 @@ export function refreshThreads(): Promise<ThreadSummary[]> {
 const pendingInserts = new Map<string, ThreadSummary>();
 
 async function listThreads(): Promise<ThreadSummary[]> {
-  const rows = await api.listThreads();
+  const rows = await host.threads.list();
   for (const row of rows) pendingInserts.delete(row.id);
   return pendingInserts.size ? [...pendingInserts.values(), ...rows] : rows;
 }

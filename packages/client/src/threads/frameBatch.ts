@@ -1,5 +1,5 @@
 // Collects items pushed between frames and hands them to `flush` together,
-// once per animation frame — a streamed reply arrives as many small Tauri
+// once per animation frame — a streamed reply arrives as many small
 // events per frame, and applying each one as its own state update would
 // re-render the transcript for every chunk rather than for every frame.
 //

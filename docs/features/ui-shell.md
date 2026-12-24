@@ -405,7 +405,7 @@ sub-agents) are also paused there: `TabContentHost` wraps them in React's
 their effects until they show again (the terminal reattaches and measures
 itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`. A
 thread keeps listening while paused: its transcript and the rest of its
-stream live in `features/thread/threadStreams.ts`, outside the component, held
+stream live in `@ai-leash/client`'s `threadStreams.ts`, outside the component, held
 open by a `ThreadStreamKeeper` the tab renders outside its `<Activity>`
 (`keepAlive`). A thread streaming in the background doesn't re-render, and
 shows the whole reply so far when it's shown again. An open file

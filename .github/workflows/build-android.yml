@@ -10,6 +10,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "crates/protocol/**"
+      - "packages/client/**"
       - "packages/core/**"
       - "packages/theme/**"
       - "packages/ui/**"

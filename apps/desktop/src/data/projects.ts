@@ -1,6 +1,7 @@
 import type { ProjectSummary } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
@@ -15,7 +16,7 @@ import { useThreadsLoaded } from "./threads";
 export function useProjectLastOpened(): Map<string, number> {
   const { data } = useQuery({
     queryKey: qk.projects,
-    queryFn: api.listProjects,
+    queryFn: host.threads.listProjects,
     select: byRoot,
   });
   return data ?? EMPTY;
@@ -35,7 +36,7 @@ function byRoot(rows: ProjectSummary[]): Map<string, number> {
 export function useProjectIcon(root: string): string | null {
   const { data: iconPath } = useQuery({
     queryKey: qk.projects,
-    queryFn: api.listProjects,
+    queryFn: host.threads.listProjects,
     select: (rows) => rows.find((p) => p.rootPath === root)?.iconPath ?? null,
   });
   const { data } = useQuery({

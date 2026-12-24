@@ -111,9 +111,39 @@
                       "@tanstack/**",
                       "@ai-leash/desktop/**",
                       "@ai-leash/ui/**",
+                      "@ai-leash/client/**",
                       "node:*"
                     ],
                     "message": "@ai-leash/core is pure TS: no React, DOM, Node, Astryx, StyleX, Tauri, stores or React Query (see packages/core/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    // @ai-leash/client reads a HostApi for every app (packages/client/AGENTS.md):
+    // React hooks, but nothing that renders and nothing of one app's.
+    {
+      "includes": ["packages/client/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@tauri-apps/**",
+                      "@astryxdesign/**",
+                      "@stylexjs/**",
+                      "@ai-leash/ui/**",
+                      "@ai-leash/desktop/**",
+                      "@ai-leash/mobile/**"
+                    ],
+                    "message": "@ai-leash/client is the data side every app shares: no Tauri (take a HostApi), no views (see packages/client/AGENTS.md)."
                   }
                 ]
               }
@@ -145,6 +175,7 @@
                       "zustand/**",
                       "@tanstack/*query*",
                       "@tanstack/*query*/**",
+                      "@ai-leash/client/**",
                       "@ai-leash/desktop/**"
                     ],
                     "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
@@ -192,6 +223,7 @@
                       "zustand/**",
                       "@tanstack/*query*",
                       "@tanstack/*query*/**",
+                      "@ai-leash/client/**",
                       "@ai-leash/desktop/**"
                     ],
                     "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
