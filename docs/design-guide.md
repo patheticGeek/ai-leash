@@ -260,6 +260,10 @@ Use the stock variants only, by role:
   above it.
 - Both tab areas use the same `TabStrip`; a tab's decorations follow its
   kind, not the area it's in.
+- A thread tab that waits for the user while another tab is in front swaps
+  its kind icon for the nav panel's amber attention icon (`ATTENTION_LOOK`)
+  and takes an amber title. It wins over the running shine, and the selected
+  tab never has it: its content shows the prompt.
 - A view the thread can't do without is a pinned tab (`isPinnedTab`), never
   a separate layout switch: the Agent tab, and on a board the Board tab
   and the Project thread tab. Pinned tabs don't close; only a thread's Agent

@@ -1,3 +1,4 @@
+import type { ThreadAttentionKind } from "@ai-leash/core/workspace";
 import { Badge } from "@astryxdesign/core/Badge";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -12,6 +13,7 @@ import {
   sizeVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import * as stylex from "@stylexjs/stylex";
 import { type LucideIcon, X } from "lucide-react";
 import {
@@ -28,6 +30,7 @@ import {
   type WheelEvent,
 } from "react";
 import { defaultThemeSlug, themes } from "../astryx-themes";
+import { ATTENTION_LOOK } from "../nav/attentionLook";
 import { type RowAction, rowMenuItems } from "../primitives/rowActions";
 import { clipTitle, isClippedTitle } from "./tabTitle";
 
@@ -58,6 +61,8 @@ const styles = stylex.create({
   // The context menu's trigger wrapper takes no box, so the tab stays a
   // direct flex child of the strip.
   menuTrigger: { display: "contents" },
+  // A tab whose thread waits for the user: its title in the icon's amber.
+  attention: { color: colorVars["--color-text-warning"] },
   // A running tab's label until it's opened: a light sweeping across it.
   shining: {
     backgroundImage: `linear-gradient(100deg, ${DIM} 40%, ${BRIGHT} 50%, ${DIM} 60%)`,
@@ -114,6 +119,10 @@ export interface StripTab {
   title: string;
   icon: LucideIcon;
   iconTone?: TabIconTone;
+  // Its thread waits for the user, and isn't on screen: the amber icon of the
+  // nav panel's row in place of the kind's, and an amber title. Wins over
+  // `iconTone` and `isShining`.
+  attention?: ThreadAttentionKind | null;
   // Something runs in it that isn't on screen: its title shines.
   isShining?: boolean;
   // A running count after the title.
@@ -314,7 +323,8 @@ function DrawnTab({
     }
   }
 
-  const icon =
+  const attention = tab.attention ? ATTENTION_LOOK[tab.attention] : null;
+  const shownIcon =
     onClose && (isHovered || isFocused) ? (
       <>
         <HStack
@@ -339,8 +349,22 @@ function DrawnTab({
         <Tooltip anchorRef={closeRef} content={closeLabel} />
       </>
     ) : (
-      <Icon icon={tab.icon} size="sm" color={tab.iconTone ?? "secondary"} />
+      <Icon
+        icon={attention?.icon ?? tab.icon}
+        size="sm"
+        color={attention ? "warning" : (tab.iconTone ?? "secondary")}
+      />
     );
+  // The words stay in the tab's name while the × has the icon's place, which
+  // is when the tab is focused and read out.
+  const icon = attention ? (
+    <>
+      {shownIcon}
+      <VisuallyHidden>{attention.label}</VisuallyHidden>
+    </>
+  ) : (
+    shownIcon
+  );
 
   const drawn = (
     <Tab
@@ -352,7 +376,10 @@ function DrawnTab({
       value={tab.id}
       label={clipTitle(tab.title)}
       icon={icon}
-      xstyle={[tab.isShining && styles.shining, isDragging && styles.dragging]}
+      xstyle={[
+        attention ? styles.attention : tab.isShining && styles.shining,
+        isDragging && styles.dragging,
+      ]}
       endContent={
         tab.count ? (
           <Badge variant="info" label={tab.count} />

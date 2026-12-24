@@ -347,6 +347,14 @@ green or red once it exited), an eye for a preview, two speech bubbles for a sid
 for **Agent** and **Project thread**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 
+When an agent waits for you (an approval or a question) and its thread's tab
+isn't the one in front, that tab turns amber: its title, and its icon, which
+becomes the nav panel's shield for an approval or question mark for a
+question. This covers **Agent**, a board's **Project thread** and side
+threads, in either area, and a sub-agent's request marks the tab of the
+thread it works for. Opening the tab, where the prompt is, clears the mark.
+In code, both read `useThreadAttention` (`data/threadAttention.ts`).
+
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close
 a tab, click that **×** (hover it for a "Close …" tooltip), middle-click

@@ -16,6 +16,7 @@ import {
 import { AtSign, Pencil, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
+import { useThreadAttention } from "@/data/threadAttention";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
 import { useGenerating } from "../../lib/generatingQuery";
 import {
@@ -29,7 +30,7 @@ import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { useShownSubAgents } from "../thread/hooks/useShownSubAgents";
 import { tabIcon } from "./tabKinds";
-import { tabThreadId } from "./tabThread";
+import { tabAttentionThreadId, tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";
 import { useTabTitle } from "./useTabTitle";
 
@@ -54,8 +55,8 @@ function bgTerminalTone(
 }
 
 // One tab: makes it draggable, and adds what it takes a hook per tab to know
-// (a side thread's title, its running turn, the program in its terminal) and
-// its menu.
+// (a side thread's title, its running turn, the program in its terminal,
+// whether its thread waits for the user) and its menu.
 function SortableTab({
   tab,
   isBoard,
@@ -92,6 +93,13 @@ function SortableTab({
     tab.kind === "sidethread" ? (tab.sideThreadId ?? "") : "",
   ).active;
 
+  // The selected tab's own content already shows the prompt. With the tab
+  // chooser over the content, the strip has no selected tab.
+  const waitingFor = useThreadAttention(
+    useAppStore((s) => tabAttentionThreadId(tab, s.activeThreadId, isBoard)),
+  );
+  const attention = isSelected ? null : waitingFor;
+
   const actions: RowAction[] = [];
   if (threadId) {
     // Its `@thread:` token into the message box used last (`useMentionThread`),
@@ -124,6 +132,7 @@ function SortableTab({
   return draw(drag, {
     title,
     actions,
+    attention,
     isShining: isShining || (isSideRunning && !isSelected),
     ...((isProgramRunning || isPlanWaiting) && { iconTone: "warning" }),
     ...(isTerminal && { onDoubleClick: () => setRenamingTabId(tab.id) }),

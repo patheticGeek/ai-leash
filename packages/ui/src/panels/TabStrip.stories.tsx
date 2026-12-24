@@ -6,6 +6,7 @@ import {
   FileDiff,
   FolderTree,
   MessageSquare,
+  MessagesSquare,
   Pencil,
   SquareTerminal,
 } from "lucide-react";
@@ -26,8 +27,27 @@ const TABS: StripTab[] = [
   { id: "diff", title: "Diff", icon: FileDiff, count: 2, isClosable: true },
 ];
 
-function Demo() {
-  const [tabs, setTabs] = useState(TABS);
+// Threads that wait for the user while another tab is in front.
+const WAITING_TABS: StripTab[] = [
+  {
+    id: "agent",
+    title: "Agent",
+    icon: MessageSquare,
+    isShining: true,
+    attention: "approval",
+  },
+  { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+  {
+    id: "side",
+    title: "Side thread",
+    icon: MessagesSquare,
+    attention: "question",
+    isClosable: true,
+  },
+];
+
+function Demo({ initialTabs = TABS }: { initialTabs?: StripTab[] }) {
+  const [tabs, setTabs] = useState(initialTabs);
   const [value, setValue] = useState("files");
   const [last, setLast] = useState("none");
   return (
@@ -123,5 +143,29 @@ export const Menu: Story = {
     ).toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
     await expect(canvas.getByText("Last: rename terminal")).toBeInTheDocument();
+  },
+};
+
+// A tab whose thread waits for the user says so in its name, also while it's
+// focused or pointed at and its icon has given way to the ×.
+export const NeedsAttention: Story = {
+  args: { initialTabs: WAITING_TABS },
+  play: async ({ canvas, userEvent }) => {
+    const tab = (name: RegExp) => canvas.getByRole("button", { name });
+    const waiting = /Has a question.*Side thread/;
+    await expect(tab(/Needs approval.*Agent/)).toBeInTheDocument();
+    await expect(tab(/Files/)).not.toHaveAccessibleName(/Needs|question/);
+    const icon = () => tab(waiting).querySelector("svg");
+    await expect(icon()).toHaveClass("lucide-question-mark");
+    await userEvent.hover(tab(waiting));
+    await expect(icon()).toHaveClass("lucide-x");
+    await userEvent.unhover(tab(waiting));
+    await expect(icon()).toHaveClass("lucide-question-mark");
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(tab(waiting)).toHaveFocus();
+    await userEvent.keyboard("{Delete}");
+    await expect(canvas.getByText("Last: close side")).toBeInTheDocument();
   },
 };
