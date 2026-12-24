@@ -270,7 +270,7 @@ export default function Downloads() {
       <section className="hero download-hero">
         <div className="section-kicker">DOWNLOAD <span>↘</span></div>
         <h1>Get AI Leash.<br /><span>Run it next to your agents.</span></h1>
-        <p role="status">Free and open source · {isPhone && releases.desktop && "Desktop "}{versionText(releases, releases.desktop)}</p>
+        <p role="status">{isPhone && releases.desktop && "Desktop "}{versionText(releases, releases.desktop)}</p>
       </section>
 
       {isPhone && <PhoneApp platform={platform} releases={releases} />}
