@@ -204,8 +204,9 @@ a file](./tools.md#show-you-a-file).
 ## Preview HTML
 
 An `.html` or `.htm` file opens as its source, with a **Preview** button in the
-tab's top-right corner. It opens the file in a preview tab in the centre, so
-the two can sit side by side. The preview shows the saved file: save, then
+tab's top-right corner. It opens the file in a preview tab in the side
+panel, opening the panel if it's collapsed; drag either tab to the centre to
+see the two side by side. The preview shows the saved file: save, then
 press **Preview** again (or the preview's **Reload**) to see your edits. It
 runs in the same sandbox as any other [HTML
 preview](./threads.md#html-previews), with no network.

@@ -2576,15 +2576,16 @@ for one complete, self-contained document in a fenced block tagged `html`.
   height to the app), up to half the window; taller content gets an
   **Expand** button (up to 85% of the window) and scrolls inside the frame
   past that.
-- **Open, Save, Copy.** **Open in a tab** shows it full-size in a centre tab
-  of its own; **Save as file** writes it wherever you pick in a Save dialog;
+- **Open, Save, Copy.** **Open in a tab** shows it in a tab of its own in
+  the side panel, beside the thread; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
 - **Files.** The agent can open an `.html` / `.htm` file it wrote in a preview
   tab in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
   call that wrote (or read) one has a **Preview** button on its row, as does
   [the file's own tab](./editor.md#preview-html), which opens that file from the
-  thread's checkout in a preview tab, with **Reload** to pick up later
-  edits. Only the file itself is loaded — relative links to its CSS, scripts
+  thread's checkout in a preview tab there too, with **Reload** to pick up
+  later edits. A preview that's already open comes forward where it is, even if
+  you dragged it to the centre. Only the file itself is loaded — relative links to its CSS, scripts
   or images aren't, so a previewed file should inline them too.
 
 ### The sandbox

@@ -559,10 +559,11 @@ export interface PanelSlice {
   setRenamingTabId: (id: string | null) => void;
   // Same, for a sub-agent's transcript, opening in the centre area.
   openThreadTab: (subThreadId: string, label: string) => void;
-  // Same, for an HTML preview (a ```html block or an `.html` file), opening
-  // in the centre area unless told otherwise. A file's preview that's already
-  // open comes forward and reads the file again.
-  openPreviewTab: (source: PreviewSource, area?: TabArea) => void;
+  // Same, for an HTML preview (a ```html block or an `.html` file), always
+  // opening in the side panel, which opens if it's collapsed. One that's
+  // already open comes forward in whichever area it's in, and a file's reads
+  // the file again.
+  openPreviewTab: (source: PreviewSource) => void;
   // The agent's `open_file` tool (`agent://open_file`, see
   // `useAgentOpenFile`): opens `path` in `threadId`'s side panel — the
   // file's own tab, landing in Preview for Markdown, or in Source at
@@ -794,7 +795,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const name = path.split(/[\\/]/).pop() ?? path;
     const isPreview = isHtmlFile(path) && !line;
     if (isPreview && get().activeThreadId === threadId) {
-      get().openPreviewTab({ path, threadId }, "side");
+      get().openPreviewTab({ path, threadId });
       return;
     }
     set((s) => ({
@@ -922,7 +923,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
   },
 
-  openPreviewTab: (source, area = "center") => {
+  openPreviewTab: (source) => {
     const id =
       "html" in source
         ? `preview:${hashText(source.html)}`
@@ -951,14 +952,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             label:
               source.label ?? source.path.split(/[\\/]/).pop() ?? "Preview",
           };
-    if (area === "side") {
-      set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
-      // Opens the panel and saves the tabs, too.
-      get().activateTab(id);
-      return;
-    }
-    set((s) => ({ threadTabs: [...s.threadTabs, tab], activeThreadTabId: id }));
-    get().persistActiveThreadTabState();
+    set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
+    // Opens the panel and saves the tabs, too.
+    get().activateTab(id);
   },
 
   activateTab: (id) => {

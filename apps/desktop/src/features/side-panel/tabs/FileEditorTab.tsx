@@ -353,7 +353,7 @@ export default function FileEditorTab({ path }: { path: string }) {
       preview={isMarkdown ? "markdown" : isSvg ? "svg" : null}
       mode={mode}
       onModeChange={switchView}
-      // An HTML file's preview is a tab of its own, beside the source.
+      // An HTML file's preview is a tab of its own, in the side panel.
       onOpenPreview={
         isHtmlFile(path) ? () => openPreviewTab({ path, threadId }) : undefined
       }
