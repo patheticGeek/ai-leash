@@ -32,6 +32,17 @@ It's written three times, and a change goes into all of them: here,
 - **Never reject what you don't know**: no `deny_unknown_fields`, no `else ->
   error`.
 
+## Before the first message
+
+Encryption can't be a feature: `hello` has the phone's token, so the phone has to
+know before it says one. It tries TLS first, on the same port. A computer that
+can do it says so in the plain handshake too (`TLS_HEADER`), and the phone then
+hangs up without a word. Both sides keep speaking plain WebSocket, the phone only
+to a computer it knows no certificate of, for as long as a supported version of
+the other can't encrypt. **Anything beyond what an old phone can do needs an
+encrypted connection**: `connection` in `core/src/remote/server.rs` has
+`is_encrypted`.
+
 ## Breaking changes
 
 Only for what can't be added. The new behaviour gets the next `PROTOCOL`

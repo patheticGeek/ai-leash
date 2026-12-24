@@ -9,15 +9,103 @@ use crate::notifications::{on_turn_end, Target, TurnOutcome};
 use crate::tools::permissions::request_permission_with_reason;
 use agent_client_protocol::v1::schema::ElicitationAction;
 use ai_leash_protocol::prompts::PermissionKind;
+use ai_leash_protocol::remote::{HOST_ID_HEADER, TLS_HEADER};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
+use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::client::danger::{
+    HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
+};
+use tokio_rustls::rustls::crypto::{ring, verify_tls12_signature, verify_tls13_signature};
+use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use tokio_rustls::rustls::{
+    CertificateError, ClientConfig, DigitallySignedStruct, Error, SignatureScheme,
+};
+use tokio_rustls::TlsConnector;
+use tokio_tungstenite::tungstenite::handshake::client::Response;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{client_async, WebSocketStream};
 
-struct TestPhone(WebSocketStream<MaybeTlsStream<TcpStream>>);
+fn port(t: &TestContext) -> u16 {
+    t.ctx.state.remote.settings.lock().unwrap().port.unwrap()
+}
+
+async fn tcp(t: &TestContext) -> TcpStream {
+    TcpStream::connect(("127.0.0.1", port(t))).await.unwrap()
+}
+
+/// As the phone's `CertificatePin` does: only the certificate it knows, if it
+/// knows one.
+#[derive(Debug)]
+struct Pin(Option<String>);
+
+impl ServerCertVerifier for Pin {
+    fn verify_server_cert(
+        &self,
+        certificate: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
+        match &self.0 {
+            Some(pin) if *pin != fingerprint(certificate) => {
+                Err(CertificateError::ApplicationVerificationFailure.into())
+            }
+            _ => Ok(ServerCertVerified::assertion()),
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        certificate: &CertificateDer<'_>,
+        signed: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        let algorithms = ring::default_provider().signature_verification_algorithms;
+        verify_tls12_signature(message, certificate, signed, &algorithms)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        certificate: &CertificateDer<'_>,
+        signed: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        let algorithms = ring::default_provider().signature_verification_algorithms;
+        verify_tls13_signature(message, certificate, signed, &algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        let algorithms = ring::default_provider().signature_verification_algorithms;
+        algorithms.supported_schemes()
+    }
+}
+
+fn fingerprint(certificate: &CertificateDer) -> String {
+    let digest = Sha256::digest(certificate);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn encrypt(t: &TestContext, pin: Option<&str>) -> std::io::Result<TlsStream<TcpStream>> {
+    let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Pin(pin.map(Into::into))))
+        .with_no_client_auth();
+    let address = "127.0.0.1".try_into().unwrap();
+    TlsConnector::from(Arc::new(config))
+        .connect(address, tcp(t).await)
+        .await
+}
+
+struct TestPhone(WebSocketStream<Box<dyn server::Stream>>);
 
 impl TestPhone {
     /// As the builds from before `Offer` did.
@@ -30,13 +118,36 @@ impl TestPhone {
     }
 
     async fn open(t: &TestContext, hello: Value) -> Self {
-        let port = t.ctx.state.remote.settings.lock().unwrap().port.unwrap();
-        let (socket, _) = connect_async(format!("ws://127.0.0.1:{port}/remote"))
-            .await
-            .unwrap();
-        let mut phone = Self(socket);
+        let (mut phone, _) = Self::over(tcp(t).await).await;
         phone.say(hello).await;
         phone
+    }
+
+    /// As today's: encrypted, by its fixture's `hello`. Also the certificate it
+    /// was shown.
+    async fn open_encrypted(
+        t: &TestContext,
+        pin: Option<&str>,
+        id: &str,
+        token: Option<&str>,
+    ) -> (Self, String) {
+        let stream = encrypt(t, pin).await.unwrap();
+        let shown = fingerprint(&stream.get_ref().1.peer_certificates().unwrap()[0]);
+        let (mut phone, response) = Self::over(stream).await;
+        assert!(response.headers().contains_key(HOST_ID_HEADER));
+        assert!(!response.headers().contains_key(TLS_HEADER));
+        let mut hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
+        hello["device"]["id"] = json!(id);
+        hello["token"] = json!(token);
+        hello["pair"] = json!(token.is_none());
+        phone.say(hello).await;
+        (phone, shown)
+    }
+
+    async fn over(stream: impl server::Stream + 'static) -> (Self, Response) {
+        let stream: Box<dyn server::Stream> = Box::new(stream);
+        let (socket, response) = client_async("ws://computer/remote", stream).await.unwrap();
+        (Self(socket), response)
     }
 
     async fn say(&mut self, message: Value) {
@@ -278,6 +389,70 @@ async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
         // The user isn't bothered with it.
         assert!(get_remote_status(&t.ctx).await.unwrap().requests.is_empty());
     }
+    stop(&t.ctx.state);
+}
+
+/// The certificate a phone pins stays the same, whatever else happens to the
+/// server, and is all it needs to tell this computer from another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_pins_the_certificate_it_was_paired_with() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    let token = phone.hear("welcome").await["token"].take();
+    phone.hear("snapshot").await;
+
+    // Also once it was off and on again.
+    set(&t, json!({ "enabled": false })).await;
+    set(&t, json!({ "enabled": true })).await;
+    let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", token.as_str()).await;
+    assert!(phone.hear("welcome").await["token"].is_null());
+
+    // Another computer, whatever it says it is, isn't talked to at all.
+    let other = test_context();
+    init(&other.ctx, "1.2.3".into());
+    set(&other, json!({ "enabled": true })).await;
+    let refused = encrypt(&other, Some(&pin)).await.unwrap_err().to_string();
+    assert!(refused.contains("certificate"), "{refused}");
+    stop(&other.ctx.state);
+    stop(&t.ctx.state);
+}
+
+/// Paired before either app could encrypt: it goes on as it was, and once
+/// it's updated it moves over by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_paired_unencrypted_moves_over_without_asking() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let mut phone = TestPhone::connect(&t, None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    let old = phone.hear("welcome").await["token"].take();
+    let mut phone = TestPhone::connect(&t, old.as_str()).await;
+    phone.hear("snapshot").await;
+
+    // One that can encrypt but got here unencrypted hears so before its hello.
+    let (_, response) = TestPhone::over(tcp(&t).await).await;
+    assert!(response.headers().contains_key(TLS_HEADER));
+
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1-tls", old.as_str()).await;
+    let new = phone.hear("welcome").await["token"].take();
+    assert!(new.is_string() && new != old);
+    let status = get_remote_status(&t.ctx).await.unwrap();
+    assert!(status.requests.is_empty());
+    assert_eq!(status.phones.len(), 1);
+    let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1-tls", new.as_str()).await;
+    phone.hear("welcome").await;
+
+    // What went over the network unencrypted no longer lets anyone in.
+    let mut overheard = TestPhone::connect(&t, old.as_str()).await;
+    assert_eq!(overheard.hear("refused").await["reason"], "not_paired");
     stop(&t.ctx.state);
 }
 

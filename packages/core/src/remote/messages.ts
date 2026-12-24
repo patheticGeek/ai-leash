@@ -1,5 +1,5 @@
 // What a phone (`apps/mobile`) and the desktop app say to each other, as JSON
-// text over one WebSocket. The desktop's side is `crates/core/src/remote/`, and
+// text over one WebSocket, encrypted unless one of the two is too old to. The desktop's side is `crates/core/src/remote/`, and
 // `crates/protocol/src/remote.rs` mirrors these; the phone's demo plays them
 // from a script. The shapes inside are the desktop's
 // own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).

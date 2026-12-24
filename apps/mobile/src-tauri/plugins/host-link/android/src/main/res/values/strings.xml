@@ -17,6 +17,7 @@
     <string name="hostlink_disconnected_until">Disconnected · next try %1$s</string>
     <string name="hostlink_unreachable">Can\'t reach %1$s. %2$s</string>
     <string name="hostlink_pairing_lost">Lost the connection to %1$s before it answered. Try again.</string>
+    <string name="hostlink_wrong_certificate">This isn\'t the %1$s your phone knows, so nothing was sent to it. If AI Leash was set up anew there, remove the computer in the settings and add it again.</string>
     <string name="hostlink_update_phone">Update AI Leash on your phone to connect to %1$s.</string>
     <string name="hostlink_update_computer">Update AI Leash on %1$s to connect to it.</string>
     <string name="hostlink_demo">the demo</string>
