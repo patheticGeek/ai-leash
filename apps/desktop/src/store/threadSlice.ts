@@ -23,7 +23,7 @@ import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import type { WorkspaceTab } from "./panelSlice";
 import {
-  endTerminalTabs,
+  endTabs,
   PRIMARY_THREAD_TAB,
   withProjectThreadTab,
 } from "./panelSlice";
@@ -350,8 +350,8 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       };
     });
     localStorage.setItem(LS_KEYS.lastActiveThread, id);
-    // An unsent new thread's tabs aren't kept, so its terminals end here.
-    if (!prevThreadId) endTerminalTabs([...prevPanelTabs, ...prevThreadTabs]);
+    // An unsent new thread's tabs aren't kept, so its terminals and pages end here.
+    if (!prevThreadId) endTabs([...prevPanelTabs, ...prevThreadTabs]);
 
     const fileTabs = [
       ...(restored?.panelTabs ?? []),
@@ -481,8 +481,8 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       };
     });
     localStorage.removeItem(LS_KEYS.lastActiveThread);
-    // An unsent new thread's tabs aren't kept, so its terminals end here.
-    if (!prevThreadId) endTerminalTabs([...prevPanelTabs, ...prevThreadTabs]);
+    // An unsent new thread's tabs aren't kept, so its terminals and pages end here.
+    if (!prevThreadId) endTabs([...prevPanelTabs, ...prevThreadTabs]);
   },
 
   startNewProjectlessThread: () => get().startNewThread(null),

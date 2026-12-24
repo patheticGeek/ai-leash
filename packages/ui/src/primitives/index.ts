@@ -39,6 +39,8 @@ export {
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
 } from "./markdownContexts";
+export type { Box, OverlayWatch } from "./overlayWatch";
+export { createOverlayWatch, floatingLayer } from "./overlayWatch";
 export { default as PdfView } from "./PdfView";
 export type { ProgressRingProps, ProgressRingVariant } from "./ProgressRing";
 export { default as ProgressRing } from "./ProgressRing";

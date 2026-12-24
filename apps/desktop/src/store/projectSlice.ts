@@ -7,6 +7,7 @@ import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import {
+  endTabs,
   PRIMARY_THREAD_TAB,
   panelTabIdFor,
   type WorkspaceTab,
@@ -179,6 +180,10 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     const toDelete = getThreads().filter((c) => c.projectRoot === root);
     await Promise.all(toDelete.map((c) => get().deleteThread(c.id)));
     await api.deleteProjectBoard(root);
+    // An unsent new thread of the project goes too, with its tabs.
+    if (get().projectRoot === root) {
+      endTabs([...get().panelTabs, ...get().threadTabs]);
+    }
     set((s) => {
       const recentProjects = s.recentProjects.filter((p) => p.path !== root);
       saveRecentProjects(recentProjects);

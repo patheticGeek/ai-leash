@@ -33,6 +33,7 @@ src/types/        the shapes of the app's data
   agents.ts       backends, models, what an ACP agent offers
   workspace.ts    projects, files, git, terminals, Actions
   preferences.ts  the Rust-owned preferences
+  browser.ts      the Browser tab's page state
 src/transcript/   a thread's transcript as data: the event/message reducer
                   (threadEntries), a whole `thread://` event applied to a
                   thread's state (threadEvents: applyThreadEvent), its
@@ -42,7 +43,7 @@ src/transcript/   a thread's transcript as data: the event/message reducer
                   figures
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
-                  emoji shortcodes, fuzzy matching
+                  emoji shortcodes, web addresses, fuzzy matching
 src/board/        a board's columns, labels, order, where a moved task lands, and
                   what a task's settings start it with
 src/workspace/    what the side panel, Settings and the bars show, as data:

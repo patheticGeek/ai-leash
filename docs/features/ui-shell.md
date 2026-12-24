@@ -343,7 +343,8 @@ stays a play icon, since the tab isn't a stop control), a lightning bolt for
 **Actions**, a robot for **Sub-agents** and for a sub-agent's thread,
 a page with plus and minus for **Diff**,
 a prompt symbol for one background terminal's output (blue while it runs,
-green or red once it exited), an eye for a preview, two speech bubbles for a side thread, a speech bubble
+green or red once it exited), an eye for a preview, a globe for
+**Browser**, two speech bubbles for a side thread, a speech bubble
 for **Agent** and **Project thread**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 
@@ -358,7 +359,9 @@ opens the panel instead, with the same amber icon.
 In code, both read `useThreadAttention` (`data/threadAttention.ts`).
 
 Point at a file's tab, or a preview of a file, to see the file's path in a
-tooltip: from the project's folder, or in full if the file is outside it. Other tabs show one only when their title is too long to fit.
+tooltip: from the project's folder, or in full if the file is outside it. A
+[browser tab](./browser.md) shows its address, and other tabs show a tooltip
+only when their title is too long to fit.
 
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close
@@ -369,7 +372,7 @@ focus. Tab enters the strip once; **← →** move between its tabs. Pressing th
 except **Agent** (on a board, **Board** and **Project thread**) can be
 closed; their icons never turn into a **×**. Reopen **Files** (or any
 other tool) from the right-hand panel's **+** button. Closing a
-[side thread](./threads.md#side-threads)'s tab throws the side thread away.
+[side thread](./threads.md#side-threads)'s tab throws the side thread away, and closing a browser tab ends its page.
 
 ### Moving tabs between the thread area and the tool panel
 
@@ -734,9 +737,10 @@ keep an eye on it without losing your other terminal sessions. See
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
 the panel: a list with one row each for Files, Terminal, Sub-agents, Actions,
-Diff, Plan and Side thread, each with a short description and its shortcut. Every tool is
+Diff, Plan, Side thread and Browser, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side thread in a
-new thread that hasn't been sent yet). Each Side thread pick opens a new one.
+new thread that hasn't been sent yet). Each Side thread or Browser pick opens a new one.
+[Browser](./browser.md) is only listed on Linux.
 The Sub-agents row shows how many sub-agents are running in this
 thread. Choosing a row opens that tab; switching to another tab closes
 the chooser.
@@ -908,7 +912,8 @@ button pinned to the panel's top corner. The nav has three groups:
 - **Agents**: the agents the thread bar can pick from; see
   [Threads](./threads.md#native-agent-providers).
 - **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**,
-  **External editor**, **Files**, **Terminal** and **Debug** (below).
+  **External editor**, **Files**, **Terminal**, **Browser** (see
+  [Browser tab](./browser.md#the-list)) and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
   website).

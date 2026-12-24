@@ -5,6 +5,7 @@ import {
   FileDiff,
   FileText,
   FolderTree,
+  Globe,
   type LucideIcon,
   MessageSquare,
   MessagesSquare,
@@ -26,6 +27,7 @@ import {
 } from "../../store";
 import BoardTab from "../board/BoardTab";
 import ProjectThreadTab from "../board/ProjectThreadTab";
+import BrowserTab from "../browser/BrowserTab";
 import DiffTab from "../diff/DiffTab";
 import PlanTab from "../plan/PlanTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
@@ -229,6 +231,19 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     label: "Side thread",
     hint: "Ask a side question about this thread",
     icon: MessagesSquare,
+  },
+  // A website, drawn by a native view over the tab (`lib/browserPages.ts`),
+  // which lives on while the tab is hidden: pausing it tears down the effect
+  // that keeps the page in place, and so hides it. Each pick opens a new one.
+  browser: {
+    kind: "browser",
+    render: (tab) => createElement(BrowserTab, { tab }),
+    mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    openableFromPicker: true,
+    label: "Browser",
+    hint: "Open a website or your dev server",
+    icon: Globe,
   },
   file: {
     kind: "file",

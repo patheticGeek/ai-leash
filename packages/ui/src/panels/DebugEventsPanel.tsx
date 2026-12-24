@@ -11,6 +11,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Activity, MoveDiagonal2, Trash2, X } from "lucide-react";
 import { type MouseEvent, useState } from "react";
 import { JsonViewer } from "../primitives/json-viewer";
+import { floatingLayer } from "../primitives/overlayWatch";
 import { PanelEmptyState } from "./PanelStates";
 
 const ALL_THREADS = "__all__";
@@ -100,6 +101,7 @@ export function DebugEventsPanel({
 
   return (
     <VStack
+      {...floatingLayer}
       xstyle={[
         styles.frame,
         styles.place(frame.x, frame.y, frame.width, frame.height),

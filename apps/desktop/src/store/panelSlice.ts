@@ -1,6 +1,7 @@
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
+import { closeBrowserPage } from "../lib/browserPages";
 import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import { isHtmlFile } from "../lib/markdownLinks";
@@ -26,7 +27,8 @@ export type PanelTabKind =
   | "bgterminal"
   | "sidethread"
   | "diff"
-  | "plan";
+  | "plan"
+  | "browser";
 
 // Every tab kind, either area: the panel kinds above plus the thread kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
@@ -57,6 +59,7 @@ const KNOWN_TAB_KINDS = {
   sidethread: true,
   diff: true,
   plan: true,
+  browser: true,
   primary: true,
   subagent: true,
   preview: true,
@@ -83,6 +86,9 @@ export interface WorkspaceTab {
   /** Preview tabs of a thread's ```html block: the HTML itself (a file preview
    * has `path` instead). */
   html?: string;
+  /** Browser tabs: the page's address, or the one asked for while there's no
+   * page, to open again after a restart. */
+  url?: string;
   /** File preview tabs: the thread whose checkout `path` is read from.
    * Side thread tabs: the main thread it was opened from. */
   threadId?: string;
@@ -95,7 +101,8 @@ export interface WorkspaceTab {
   label: string;
   /** Terminal tabs: the title the shell or a program set, else what
    * `TerminalPanel` derived (running program, opening command, cwd). Kept so
-   * a restored tab shows it until the new shell sets its own. */
+   * a restored tab shows it until the new shell sets its own.
+   * Browser tabs: the page's title, else its host. */
   title?: string;
   /** Terminal tabs: the name the user gave it, over any other title. */
   userTitle?: string;
@@ -293,11 +300,12 @@ export function withoutTabs(
   };
 }
 
-// Ends the terminals among `tabs` for good: their shells and saved output.
-// For tabs that are being thrown away (a closed tab, a deleted thread,
-// an unsent new thread left behind).
-export function endTerminalTabs(tabs: WorkspaceTab[]) {
+// Ends what `tabs` keep running outside React for good: a terminal's shell and
+// saved output, a browser tab's page. For tabs that are being thrown away (a
+// closed tab, a deleted thread, an unsent new thread left behind).
+export function endTabs(tabs: WorkspaceTab[]) {
   for (const t of tabs) {
+    if (t.kind === "browser") closeBrowserPage(t.id);
     if (t.kind !== "terminal") continue;
     disposeTerminalSession(t.id);
     void api.terminalClose(t.id);
@@ -310,6 +318,7 @@ export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
   if (kind === "bgterminal") return `bgterminal:${path}`;
   if (kind === "terminal") return `terminal:${crypto.randomUUID()}`;
   if (kind === "sidethread") return `sidethread:${crypto.randomUUID()}`;
+  if (kind === "browser") return `browser:${crypto.randomUUID()}`;
   return kind;
 }
 
@@ -550,6 +559,9 @@ export interface PanelSlice {
   // bringing the automatic title back).
   setTabTitle: (id: string, title: string | undefined) => void;
   renameTab: (id: string, userTitle: string | null) => void;
+  // A browser tab's page moved on. The tab may be another thread's: a page
+  // goes on loading while it's hidden.
+  setBrowserTab: (id: string, page: { url: string; title: string }) => void;
   // Terminal tab id → a program is running in it (not idle at a prompt).
   // In memory only; `TerminalPanel` keeps it current.
   terminalRunning: Record<string, boolean>;
@@ -767,6 +779,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       sidethread: "Side thread",
       diff: "Diff",
       plan: "Plan",
+      browser: "Browser",
     };
     const tab: WorkspaceTab = {
       id,
@@ -980,9 +993,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const tab = [...get().threadTabs, ...get().panelTabs].find(
       (t) => t.id === id,
     );
-    // Closing a terminal ends its shell and forgets its saved output; only
-    // this does (a thread switch leaves it running).
-    endTerminalTabs(
+    // Closing a terminal ends its shell and forgets its saved output, and
+    // closing a browser tab ends its page; a thread switch leaves both be.
+    endTabs(
       [...get().threadTabs, ...get().panelTabs].filter((t) => t.id === id),
     );
     set((s) => withoutTabs(s, (t) => t.id === id));
@@ -1029,6 +1042,54 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const s = get();
     const tab = [...s.threadTabs, ...s.panelTabs].find((t) => t.id === id);
     if (tab?.kind === "terminal") void api.terminalSetTitle(id, tabTitle(tab));
+  },
+
+  setBrowserTab: (id, page) => {
+    const isStale = (t: WorkspaceTab) =>
+      t.id === id && (t.url !== page.url || t.title !== page.title);
+    const update = (tabs: WorkspaceTab[]) =>
+      tabs.map((t) => (isStale(t) ? { ...t, ...page } : t));
+    const s = get();
+    if ([...s.threadTabs, ...s.panelTabs].some(isStale)) {
+      set({
+        threadTabs: update(s.threadTabs),
+        panelTabs: update(s.panelTabs),
+      });
+      get().persistActiveThreadTabState();
+      return;
+    }
+    // The open thread's saved copy is written with it, above.
+    const owner = [
+      ...Object.entries(s.panelStateByThread).map(
+        ([threadId, v]) => [threadId, v.panelTabs] as const,
+      ),
+      ...Object.entries(s.threadTabsByThread).map(
+        ([threadId, v]) => [threadId, v.threadTabs] as const,
+      ),
+    ].find(
+      ([threadId, tabs]) =>
+        threadId !== s.activeThreadId && tabs?.some(isStale),
+    )?.[0];
+    if (owner === undefined) return;
+    const panel = s.panelStateByThread[owner] ?? {
+      panelTabs: [],
+      activePanelTabId: null,
+    };
+    const thread = s.threadTabsByThread[owner] ?? {
+      threadTabs: [PRIMARY_THREAD_TAB],
+      activeThreadTabId: PRIMARY_TAB_ID,
+    };
+    const next = {
+      panel: { ...panel, panelTabs: update(panel.panelTabs) },
+      thread: { ...thread, threadTabs: update(thread.threadTabs) },
+    };
+    if (getThreads().some((c) => c.id === owner)) {
+      queueTabStateWrite(owner, { ...next.panel, ...next.thread });
+    }
+    set({
+      panelStateByThread: { ...s.panelStateByThread, [owner]: next.panel },
+      threadTabsByThread: { ...s.threadTabsByThread, [owner]: next.thread },
+    });
   },
 
   terminalRunning: {},
@@ -1104,7 +1165,8 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     }),
 
   forgetThreadPanelState: (threadId) => {
-    // Its terminals end with it (the backend drops their saved output).
+    // Its terminals (the backend drops their saved output) and browser pages
+    // end with it.
     {
       const s = get();
       const tabs = [
@@ -1114,7 +1176,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
           ? [...s.panelTabs, ...s.threadTabs]
           : []),
       ];
-      endTerminalTabs(tabs);
+      endTabs(tabs);
     }
     set((s) => {
       const panelStateByThread = { ...s.panelStateByThread };

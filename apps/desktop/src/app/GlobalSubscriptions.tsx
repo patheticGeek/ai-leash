@@ -7,6 +7,7 @@ import { useSubAgentsListener } from "../data/subAgents";
 import { useThreadsListener } from "../data/threads";
 import { useUsageListener } from "../data/usage";
 import { useActionEvents } from "../features/actions/useActions";
+import { useBrowserEvents } from "../features/browser/useBrowserEvents";
 import { useConnectRequests } from "../features/notifications/useConnectRequests";
 import { useNotifications } from "../features/notifications/useNotifications";
 import { useGitStatusInvalidator } from "../features/side-panel/tabs/gitStatus";
@@ -90,5 +91,8 @@ export default function GlobalSubscriptions() {
   useNotifications();
   // Always on — a phone may ask to connect at any time.
   useConnectRequests();
+  // Always on — a browser tab's page loads on while it's hidden, and hands
+  // the app its shortcuts.
+  useBrowserEvents();
   return null;
 }
