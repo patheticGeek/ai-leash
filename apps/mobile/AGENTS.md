@@ -62,7 +62,7 @@ unless the environment has the key. Its password is only in the user's password
 manager and the repo's secrets, never in a file, so they type it in:
 
 ```bash
-read -rs ANDROID_KEYSTORE_PASSWORD && export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+read -rs ANDROID_KEYSTORE_PASSWORD && export ANDROID_KEYSTORE_PASSWORD
 export ANDROID_KEYSTORE_FILE=/path/to/the.jks ANDROID_KEY_ALIAS=ai-leash
 # Gradle's configuration cache would save the password (encrypted) in .gradle/.
 export GRADLE_OPTS=-Dorg.gradle.configuration-cache=false
