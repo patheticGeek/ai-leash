@@ -95,6 +95,12 @@ export const mentionsThread = (id: string) => (step: DemoStep) =>
   step.action.mention === id;
 export const picksChoice = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "pick_choice";
+export const picksModel =
+  (threadId: string, model: string) => (step: DemoStep, scene: DemoScene) =>
+    step.kind === "user" &&
+    step.action.type === "pick_model" &&
+    step.action.model === model &&
+    (step.thread ?? scene.thread.id) === threadId;
 export const startsTask = (id: string) => (step: DemoStep) =>
   step.kind === "user" &&
   step.action.type === "start_task" &&

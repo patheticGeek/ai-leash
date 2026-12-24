@@ -43,6 +43,7 @@ import {
   armsAutoResume,
   opensSideThread,
   picksChoice,
+  picksModel,
   sendsReview,
   turnStartedAt,
 } from "./sceneData";
@@ -90,7 +91,25 @@ export function ThreadView({
 
   const { transcriptRef, onComposerHeight } = useComposerInset(isCompact);
   const startedAt = turnStartedAt(thread);
-  const [model, setModel] = useState(thread.meta.model ?? null);
+  // The visitor's pick, else the script's; the same for the picker being open.
+  const [pickedModel, setPickedModel] = useState<string | null>(null);
+  const [isPickerOpen, setPickerOpen] = useState<boolean | null>(null);
+  const model = pickedModel ?? thread.meta.model ?? null;
+  const picker = shown.modelPicker?.thread === id ? shown.modelPicker : null;
+  const isModelsOpen = isPickerOpen ?? picker !== null;
+  // The popover also reports the script opening it, which isn't the visitor's.
+  const onModelsOpenChange = (isOpen: boolean) => {
+    if (isOpen !== isModelsOpen) setPickerOpen(isOpen);
+  };
+  const pickModel = (key: string) => {
+    const picks = picksModel(id, key);
+    // One the script goes on to pick too: go there.
+    const isNext = scene.steps.some(
+      (step) => step.at > demo.position && picks(step, scene),
+    );
+    setPickedModel(isNext ? null : key);
+    if (isNext) skipTo((step) => picks(step, scene), NOTHING_SENT);
+  };
   const [permission, setPermission] = useState("auto-review");
 
   // The script's selection, while it leads.
@@ -102,6 +121,19 @@ export function ThreadView({
   }, [selected, transcriptRef]);
 
   const dockRef = useRef<HTMLDivElement>(null);
+  // The model picker gives the focus back to its button, whose tooltip then
+  // stays up. The script goes on to type, so it leaves the button.
+  const isScriptTyping = thread.composer !== "" && !demo.isHeld;
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (
+      isScriptTyping &&
+      focused instanceof HTMLButtonElement &&
+      dockRef.current?.contains(focused)
+    ) {
+      focused.blur();
+    }
+  }, [isScriptTyping]);
   const drag = shown.drag?.thread === id ? shown.drag : null;
   const picked = shown.picked?.thread === id ? shown.picked.message : null;
   // As in the app, the choices wait for the turn to end.
@@ -190,6 +222,9 @@ export function ThreadView({
                 emptyState={sideOf && <SideThreadEmpty mainName={sideOf} />}
                 surface={surface}
                 isLastWorkOpen={demo.isHeld ? undefined : thread.isWorkOpen}
+                isLastHandoffOpen={
+                  demo.isHeld ? undefined : thread.isHandoffOpen
+                }
               />
             </UiPickedContext>
           </UiSendContext>
@@ -258,7 +293,11 @@ export function ThreadView({
               options: MODELS,
               activeKey: model,
               label: model ?? "Model",
-              onSelect: setModel,
+              onSelect: pickModel,
+              isOpen: isModelsOpen,
+              onOpenChange: onModelsOpenChange,
+              // The script types until the visitor does.
+              query: demo.isHeld ? undefined : picker?.query,
             },
             permission: {
               options: PERMISSION_LEVEL_OPTIONS,

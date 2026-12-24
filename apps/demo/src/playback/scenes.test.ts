@@ -16,12 +16,13 @@ import {
 import { createFakeClock } from "./fakeClock";
 import { EPOCH, SCENES } from "./scenes";
 
-it("plays the site's eight scenes in its order", () => {
+it("plays the site's nine scenes in its order", () => {
   expect(SCENES.map((s) => s.title)).toEqual([
     "Agent thread",
     "Code review",
     "Project board",
     "Connected threads",
+    "Switch agents",
     "Mockups",
     "Side thread",
     "Auto resume",

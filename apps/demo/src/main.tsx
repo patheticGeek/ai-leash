@@ -1,5 +1,6 @@
 // First: declares the cascade-layer order every other stylesheet lands in.
 import "@ai-leash/ui/app.css";
+import "./scrollbars.css";
 import ReactDOM from "react-dom/client";
 import { browserClock } from "./playback/clock";
 import { createDirector } from "./playback/director";
@@ -7,8 +8,10 @@ import { connectEmbed, readOptions } from "./playback/embed";
 import { leaveFocusToParent } from "./playback/focus";
 import { EPOCH, SCENES } from "./playback/scenes";
 import { Root } from "./Root";
+import { markClassicScrollbars } from "./scrollbars";
 
 leaveFocusToParent(window);
+markClassicScrollbars(document);
 
 const { scene, isEmbed } = readOptions(window.location.search);
 const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

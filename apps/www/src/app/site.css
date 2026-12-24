@@ -100,6 +100,7 @@
 #show-review:checked ~ .laptop-screen .shot-review,
 #show-board:checked ~ .laptop-screen .shot-board,
 #show-connected-threads:checked ~ .laptop-screen .shot-connected-threads,
+#show-switch-agents:checked ~ .laptop-screen .shot-switch-agents,
 #show-mockups:checked ~ .laptop-screen .shot-mockups,
 #show-side-thread:checked ~ .laptop-screen .shot-side-thread,
 #show-palette:checked ~ .laptop-screen .shot-palette,
@@ -149,6 +150,7 @@
 #show-review:checked ~ .carousel-controls label[for="show-review"],
 #show-board:checked ~ .carousel-controls label[for="show-board"],
 #show-connected-threads:checked ~ .carousel-controls label[for="show-connected-threads"],
+#show-switch-agents:checked ~ .carousel-controls label[for="show-switch-agents"],
 #show-mockups:checked ~ .carousel-controls label[for="show-mockups"],
 #show-side-thread:checked ~ .carousel-controls label[for="show-side-thread"],
 #show-palette:checked ~ .carousel-controls label[for="show-palette"],
@@ -157,6 +159,7 @@
 #show-review:focus-visible ~ .carousel-controls label[for="show-review"],
 #show-board:focus-visible ~ .carousel-controls label[for="show-board"],
 #show-connected-threads:focus-visible ~ .carousel-controls label[for="show-connected-threads"],
+#show-switch-agents:focus-visible ~ .carousel-controls label[for="show-switch-agents"],
 #show-mockups:focus-visible ~ .carousel-controls label[for="show-mockups"],
 #show-side-thread:focus-visible ~ .carousel-controls label[for="show-side-thread"],
 #show-palette:focus-visible ~ .carousel-controls label[for="show-palette"],
@@ -295,6 +298,10 @@
 @media (max-width: 800px) {
   .landing-inner { padding: 0 5%; }
   .hero { padding: 85px 0 65px; }
+  /* Two lines of two, with no dot where the second starts. */
+  .hero-meta { display: block; line-height: 2.2; }
+  .hero-meta span + span::before { margin: 0 10px; }
+  .hero-meta span:nth-child(3)::before { content: "\a"; margin: 0; white-space: pre; }
   .manifesto, .details, .included { grid-template-columns: 1fr; gap: 30px; }
   .details { padding: 72px 0; }
   .preview-section { padding-bottom: 85px; }
@@ -321,8 +328,7 @@
   .download-others { padding: 60px 0 68px; }
   .download-grid, .download-needs-list { grid-template-columns: minmax(0, 1fr); }
   .hero h1 { font-size: clamp(43px, 10.5vw, 58px); }
-  .hero-meta { gap: 10px; font-size: 9px; }
-  .hero-meta span + span::before { margin-right: 10px; }
+  .hero-meta { font-size: 9px; }
   .features { grid-template-columns: 1fr; }
   .feature, .feature + .feature { min-height: 0; border-left: 0; padding: 28px 0; }
   .feature + .feature { border-top: 1px solid var(--line); }

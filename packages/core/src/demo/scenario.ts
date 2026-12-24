@@ -103,6 +103,13 @@ export type UserAction =
   // Opens the "Worked for" row of the thread's last finished turn, or folds
   // it.
   | { type: "open_work"; open: boolean }
+  // Opens the composer's model picker, or searches it when it's open, for
+  // `query` (default: nothing typed). `pick_model` closes it.
+  | { type: "open_model_picker"; query?: string }
+  // Picks what answers the thread's next message: its `agent` and `model`.
+  | { type: "pick_model"; agent: string; model: string }
+  // Opens the handoff note on the thread's last agent switch, or folds it.
+  | { type: "open_handoff"; open: boolean }
   // Opens a changed file in the Diff tab, by its path in the checkout.
   | { type: "open_diff"; path: string }
   // Opens the comment form under a line (or lines) of that file as it is now,
@@ -285,6 +292,9 @@ const USER_ACTION_TYPES: readonly UserActionType[] = [
   "move_card",
   "start_task",
   "open_work",
+  "open_model_picker",
+  "pick_model",
+  "open_handoff",
   "open_diff",
   "write_comment",
   "save_comment",
@@ -545,7 +555,15 @@ function action(
         );
       }
       break;
+    case "open_model_picker":
+      str(v, "query", path, true);
+      break;
+    case "pick_model":
+      str(v, "agent", path);
+      str(v, "model", path);
+      break;
     case "open_work":
+    case "open_handoff":
       if (typeof v.open !== "boolean") {
         throw new ScenarioError(`${path}.open`, "expected a boolean");
       }

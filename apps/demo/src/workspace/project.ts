@@ -80,6 +80,7 @@ export const THREADS: readonly ThreadSummary[] = [
     48,
     { backend: "claude" },
   ),
+  thread("recent", "Sort projects by last opened", 55, { backend: "claude" }),
   thread("explore", "Explore the codebase", 190),
 ];
 // Threads a scene starts: listed there from their first message on.
@@ -228,4 +229,5 @@ export const MODELS: PickerOption[] = [
   model("gpt-oss:20b", "Ollama"),
   model("Claude Code", "Claude Code"),
   model("GitHub Copilot", "GitHub Copilot"),
+  model("Antigravity", "Antigravity"),
 ];

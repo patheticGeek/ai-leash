@@ -72,6 +72,8 @@ export interface DemoThreadState {
   running: boolean;
   // The last finished turn's "Worked for" row is open.
   isWorkOpen: boolean;
+  // The last agent switch's handoff note is open.
+  isHandoffOpen: boolean;
   // The file last opened in the Diff tab.
   diffPath: string | null;
   // The comment being written there, and the drafts not sent yet.
@@ -98,6 +100,8 @@ export interface SceneState {
   picked: { thread: string; message: string } | null;
   // The text selected in a thread's transcript.
   selection: { thread: string; text: string } | null;
+  // A thread's model picker, while open, with what's typed in it.
+  modelPicker: { thread: string; query: string } | null;
   // The command palette, while open, with what's typed in it.
   palette: { query: string } | null;
 }
@@ -139,6 +143,7 @@ function initialState(scene: DemoScene): Built {
       composer: "",
       running: false,
       isWorkOpen: false,
+      isHandoffOpen: false,
       diffPath: null,
       comment: null,
       comments: [],
@@ -156,6 +161,7 @@ function initialState(scene: DemoScene): Built {
       drag: null,
       picked: null,
       selection: null,
+      modelPicker: null,
       palette: null,
     },
     typing: {},
@@ -506,6 +512,27 @@ function applyStep(
       return withThread(built, id, (thread) => ({
         ...thread,
         isWorkOpen: action.open,
+      }));
+    case "open_model_picker":
+      return {
+        ...built,
+        scene: {
+          ...built.scene,
+          modelPicker: { thread: id, query: action.query ?? "" },
+        },
+      };
+    case "pick_model": {
+      const { agent, model } = action;
+      const picked = withThread(built, id, (thread) => ({
+        ...thread,
+        meta: { ...thread.meta, agent, model },
+      }));
+      return { ...picked, scene: { ...picked.scene, modelPicker: null } };
+    }
+    case "open_handoff":
+      return withThread(built, id, (thread) => ({
+        ...thread,
+        isHandoffOpen: action.open,
       }));
     case "open_diff":
       return withThread(built, id, (thread) => ({

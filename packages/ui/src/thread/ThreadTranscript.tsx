@@ -337,6 +337,8 @@ export interface ThreadTranscriptProps {
   // Opens the last finished turn's "Worked for" row, or folds it, whenever
   // this changes (the web demo's script). Left out, only the reader does.
   isLastWorkOpen?: boolean;
+  // The same for the handoff note on the last agent switch.
+  isLastHandoffOpen?: boolean;
   // The app around it: the threads and sub-agents its rows name and what
   // opening them does. Keep it stable: a new one re-renders those rows.
   surface?: ThreadSurface;
@@ -405,6 +407,7 @@ export default function ThreadTranscript({
   width: transcriptWidth = "md",
   collapseFinishedTurns = true,
   isLastWorkOpen,
+  isLastHandoffOpen,
   surface = NO_SURFACE,
   commands = NO_COMMANDS,
 }: ThreadTranscriptProps) {
@@ -479,6 +482,11 @@ export default function ThreadTranscript({
     .filter((item) => item.kind === "work" && !item.isRunning)
     .pop();
 
+  const lastSwitch =
+    isLastHandoffOpen === undefined
+      ? undefined
+      : entries.filter((e) => e.kind === "agent_switch").pop();
+
   function renderEntry(i: number) {
     const entry = entries[i];
     const showFooter =
@@ -497,6 +505,7 @@ export default function ThreadTranscript({
         report={reports.footers.get(i)}
         showFooter={showFooter}
         allowRetry={allowRetry}
+        isHandoffOpen={entry === lastSwitch ? isLastHandoffOpen : undefined}
       />
     );
   }

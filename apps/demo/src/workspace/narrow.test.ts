@@ -20,6 +20,7 @@ it.each([
   ["review", ["centre", "side", "centre"]],
   ["board", ["centre", "side", "centre"]],
   ["connected-threads", ["centre"]],
+  ["switch-agents", ["centre"]],
   ["mockups", ["centre"]],
   ["side-thread", ["centre", "side"]],
   ["auto-resume", ["centre"]],
@@ -29,5 +30,5 @@ it.each([
 });
 
 it("covers every scene", () => {
-  expect(SCENES).toHaveLength(8);
+  expect(SCENES).toHaveLength(9);
 });

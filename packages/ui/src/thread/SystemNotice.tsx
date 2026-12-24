@@ -35,6 +35,8 @@ interface SystemNoticeProps {
   variant?: ChatSystemMessageVariant;
   /** Whether the detail starts open. Defaults to closed. */
   isDefaultOpen?: boolean;
+  /** Opens or folds it whenever it changes; left out, only its reader does. */
+  isOpen?: boolean;
   /** Remembers the open state under this key for the session. */
   persistKey?: string;
   /** What Show reveals under the line; omit for a plain notice. */
@@ -52,6 +54,7 @@ export default function SystemNotice({
   labelTooltip,
   variant = "default",
   isDefaultOpen = false,
+  isOpen: wantsOpen,
   persistKey,
   children,
 }: SystemNoticeProps) {
@@ -60,6 +63,11 @@ export default function SystemNotice({
       (persistKey !== undefined ? remembered.get(persistKey) : undefined) ??
       isDefaultOpen,
   );
+  const [lastWanted, setLastWanted] = useState<boolean>();
+  if (wantsOpen !== lastWanted) {
+    setLastWanted(wantsOpen);
+    if (wantsOpen !== undefined) setIsOpen(wantsOpen);
+  }
   const toggle = () => {
     const next = !isOpen;
     if (persistKey) remembered.set(persistKey, next);

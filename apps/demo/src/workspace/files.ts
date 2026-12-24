@@ -40,6 +40,12 @@ export function suggest(projects: Project[], query: string) {
   return projects.filter((p) => p.name.includes(query));
 }
 `,
+  "src/projects/sort.ts": `import type { Project } from "../projects";
+
+export function sortProjects(projects: Project[]) {
+  return projects.toSorted((a, b) => a.name.localeCompare(b.name));
+}
+`,
   "src/projects/Projects.tsx": `export function Projects({ projects }: ProjectsProps) {
   const create = useCreateProject();
 

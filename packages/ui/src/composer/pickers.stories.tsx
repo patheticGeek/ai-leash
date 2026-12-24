@@ -10,7 +10,7 @@ import PermissionModePopover from "./PermissionModePopover";
 import { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 
 // The three pickers on their own, as settings and the task dialog show them.
-function Pickers() {
+function Pickers({ query }: { query?: string }) {
   const [model, setModel] = useState("claude:sonnet");
   const [effort, setEffort] = useState("medium");
   const [mode, setMode] = useState("ask-first");
@@ -25,6 +25,7 @@ function Pickers() {
         triggerLabel={models.find((m) => m.key === model)?.label ?? model}
         open={isModelOpen}
         onOpenChange={setIsModelOpen}
+        query={query}
       />
       <EffortPickerPopover
         options={efforts}
@@ -63,6 +64,23 @@ export const Model: Story = {
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(
       canvas.getByText("Picked: claude:opus, medium, ask-first"),
+    ).toBeInTheDocument();
+  },
+};
+
+// A script's `query` searches as typing does, and the user can pick from it.
+export const ScriptedModelQuery: Story = {
+  args: { query: "qwen" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Sonnet" }));
+    const search = await canvas.findByRole("combobox", {
+      name: "Search models",
+    });
+    await waitFor(() => expect(search).toHaveValue("qwen"));
+    await waitFor(() => expect(search).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.getByText("Picked: ollama:qwen, medium, ask-first"),
     ).toBeInTheDocument();
   },
 };

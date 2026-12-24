@@ -246,6 +246,13 @@ describe("parseScenario", () => {
       'thread: no thread "x" in the scene',
     );
     expect(bad({ type: "open_work" })).toBe("open: expected a boolean");
+    expect(bad({ type: "open_handoff" })).toBe("open: expected a boolean");
+    expect(bad({ type: "pick_model", agent: "Antigravity" })).toBe(
+      "model: expected a string, got undefined",
+    );
+    expect(bad({ type: "open_model_picker", query: 1 })).toBe(
+      "query: expected a string, got 1",
+    );
     expect(bad({ type: "open_diff" })).toBe(
       "path: expected a string, got undefined",
     );
