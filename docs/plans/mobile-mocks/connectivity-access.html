@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Paired devices: access</title>
+<style>
+:root{--bg:#0f0f10;--card:#18181b;--line:#27272a;--text:#ececef;--sec:#a1a1aa;--acc:#3b82f6;--warn:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif;padding:24px;display:flex;gap:32px;flex-wrap:wrap}
+.col{width:560px}.lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sec);margin:0 0 8px}
+h3{margin:0 0 10px;font-size:15px}.note{color:var(--sec);font-size:12.5px;margin:10px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ct{padding:10px 14px;font-weight:600;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.ic{width:28px;height:28px;border-radius:7px;background:#232326;display:grid;place-items:center;color:var(--sec);flex:none}
+.grow{flex:1;min-width:0}.t{font-weight:500}.d{color:var(--sec);font-size:12.5px}
+.btn{background:transparent;border:1px solid transparent;color:var(--text);padding:5px 10px;border-radius:7px;font:inherit;cursor:pointer}.btn:hover{background:#26262a}
+.btn.p{background:var(--acc);border-color:var(--acc)}
+select{background:#202023;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 8px;font:inherit}
+.sub{padding:8px 14px 12px 54px;display:flex;align-items:center;gap:12px;border-top:1px dashed var(--line)}
+.sw{width:34px;height:20px;border-radius:10px;background:#3f3f46;position:relative;cursor:pointer;flex:none}.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on{background:var(--acc)}.sw.on::after{left:16px}
+.badge{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--sec);margin-left:6px}
+.badge.full{color:#93c5fd;border-color:#1e3a8a}.badge.term{color:#fcd34d;border-color:#78350f}
+.dlg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+.radio{display:flex;gap:10px;padding:8px 0}.radio input{margin-top:3px}
+.warn{color:var(--warn);font-size:12.5px}
+.act{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+</style></head><body>
+
+<div class="col">
+<p class="lbl">Option A · in the row (recommended)</p>
+<div class="card"><div class="ct">Paired devices</div>
+ <div class="row"><div class="ic">📱</div><div class="grow"><div class="t">Pixel</div><div class="d">Connected · Paired 22 Dec</div></div>
+  <select id="a1" onchange="sync()"><option>Notify and answer</option><option selected>Full control</option></select>
+  <button class="btn">Remove</button></div>
+ <div class="sub" id="a1s"><div class="grow"><div class="t">Terminal access</div><div class="d">Terminals, <code>!command</code>, and adding or editing Actions from this phone</div></div><div class="sw" onclick="this.classList.toggle('on')"></div></div>
+ <div class="row"><div class="ic">📱</div><div class="grow"><div class="t">Old tablet</div><div class="d">Last seen 3 days ago · Paired 2 Dec</div></div>
+  <select><option selected>Notify and answer</option><option>Full control</option></select>
+  <button class="btn">Remove</button></div>
+</div>
+<p class="note">Terminal access shows only under Full control. Choosing Full control first asks:</p>
+<div class="dlg"><h3>Give “Old tablet” full control?</h3>
+ <div class="d">It can read your threads, send messages, start agents and tasks, and see diffs and files on this computer. Anyone holding the phone can too.</div>
+ <div class="act"><button class="btn">Cancel</button><button class="btn p">Give full control</button></div></div>
+</div>
+
+<div class="col">
+<p class="lbl">Option B · a dialog per phone</p>
+<div class="card"><div class="ct">Paired devices</div>
+ <div class="row"><div class="ic">📱</div><div class="grow"><div class="t">Pixel <span class="badge full">Full control</span><span class="badge term">Terminal</span></div><div class="d">Connected · Paired 22 Dec</div></div><button class="btn">Manage…</button></div>
+ <div class="row"><div class="ic">📱</div><div class="grow"><div class="t">Old tablet <span class="badge">Notify and answer</span></div><div class="d">Last seen 3 days ago · Paired 2 Dec</div></div><button class="btn">Manage…</button></div>
+</div>
+<div class="dlg"><h3>Pixel</h3>
+ <label class="radio"><input type="radio" name="b" ><div><div class="t">Notify and answer</div><div class="d">Notifications, the thread list, and answering permission requests and questions.</div></div></label>
+ <label class="radio"><input type="radio" name="b" checked><div><div class="t">Full control</div><div class="d">Also read threads, send messages, start agents and tasks, see diffs and files.</div></div></label>
+ <div class="sub" style="padding-left:24px"><div class="grow"><div class="t">Terminal access</div><div class="d">Terminals, <code>!command</code>, and adding or editing Actions</div></div><div class="sw on" onclick="this.classList.toggle('on')"></div></div>
+ <div class="act"><button class="btn">Remove phone</button><span style="flex:1"></span><button class="btn p">Done</button></div></div>
+<p class="note">Both: the phone hears of a change at once. New phones start on Notify and answer.</p>
+</div>
+
+<script>function sync(){document.getElementById('a1s').style.display=document.getElementById('a1').value==='Full control'?'flex':'none'}sync()</script>
+</body></html>

@@ -155,3 +155,7 @@ Agreed with the user on 2026-12-24. The mockups are in
 
 - **Attachments.** Photos and files from the phone are sent to the computer
   and staged there as attachments. Is there a size limit you want?
+
+### Desktop: a phone's access (Task 178)
+
+Mockup: `mobile-mocks/connectivity-access.html`, option A. In **Settings > Connectivity > Paired devices**, each phone's row has a **Notify and answer / Full control** picker beside **Remove**, and under it a **Terminal access** switch once it's on Full control. Choosing Full control asks first: "Give “<phone>” full control?", saying what it can then do and that anyone holding the phone can too. New phones start on Notify and answer.
