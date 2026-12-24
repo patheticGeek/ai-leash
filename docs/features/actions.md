@@ -48,7 +48,8 @@ used if you edit the Action afterwards.
 You can also select an Action's row, or **Show output** in its **⋯** menu,
 to open its terminal view. For quick
 access, the most recently used Action appears in the top bar when Actions
-are available. Use the dropdown there to choose another Action.
+are available. Use the dropdown there to choose another Action; its arrow
+turns amber while one of those is running.
 
 The top-bar button uses the same colours as the Actions tab, on its icon
 and label rather than a dot. The icon always sits in the same place. While
