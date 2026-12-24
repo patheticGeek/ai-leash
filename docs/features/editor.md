@@ -175,8 +175,10 @@ A Markdown file (`.md` or `.markdown`) opens as a rendered preview. A small
 neither view loses any room to a toolbar. Preview shows the
 document the way it reads, rendered like the agent's thread replies but with
 the file's soft-wrapped lines joined into paragraphs, and laid out as a
-document: wider margins, a readable line length in a wide pane, and more
-space before the top two heading levels, which get a rule under them.
+document: a centred column with side margins, and more space before the top
+two heading levels, which get a rule under them. Its text is at most as wide
+as the thread's, set by **Settings > Thread > Max transcript width** (see
+[Threads](./threads.md)); a narrower pane is filled.
 Source is the editor. The tab remembers which one you picked, and the last
 one you picked is how the next Markdown file opens (Preview until you
 choose), including files an agent opens for you and after a restart.
@@ -198,6 +200,16 @@ files](./threads.md#links-to-files).
 The agent can open a file here for you, too, typically a spec or plan it
 has just written for you to review; Markdown lands in Preview. See [Show you
 a file](./tools.md#show-you-a-file).
+
+## Preview HTML
+
+An `.html` or `.htm` file opens as its source, with a **Preview** button in the
+tab's top-right corner. It opens the file in a preview tab in the side
+panel, opening the panel if it's collapsed; drag either tab to the centre to
+see the two side by side. The preview shows the saved file: save, then
+press **Preview** again (or the preview's **Reload**) to see your edits. It
+runs in the same sandbox as any other [HTML
+preview](./threads.md#html-previews), with no network.
 
 ## Save your changes
 

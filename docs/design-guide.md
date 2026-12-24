@@ -260,6 +260,11 @@ Use the stock variants only, by role:
   above it.
 - Both tab areas use the same `TabStrip`; a tab's decorations follow its
   kind, not the area it's in.
+- A thread tab that waits for the user while another tab is in front swaps
+  its kind icon for the nav panel's amber attention icon (`ATTENTION_LOOK`)
+  and takes an amber title. It wins over the running shine, and the selected
+  tab never has it: its content shows the prompt. In a closed side panel, the
+  panel's toggle carries the icon instead.
 - A view the thread can't do without is a pinned tab (`isPinnedTab`), never
   a separate layout switch: the Agent tab, and on a board the Board tab
   and the Project thread tab. Pinned tabs don't close; only a thread's Agent
@@ -270,7 +275,9 @@ Use the stock variants only, by role:
 - A thread in a side-panel tab (a side thread) is the whole `ThreadView`,
   compact, never a cut-down copy; only the main thread's box takes `/`.
 - A tab's title is at most 32 characters; a longer one is cut with … and
-  shown in full in a tooltip below the tab.
+  shown in full in a tooltip below the tab. A file's tab always has one, with
+  the file's path in the project (in full when it's outside). Over the × the same tooltip says "Close …", so two
+  never show at once.
 - A tab you can rename (terminals) opens a small rename `Dialog` on
   double-click and from its right-click `ContextMenu` ("Rename terminal…",
   "Use automatic title" once named, "Close"). No inline editing in the
@@ -521,6 +528,11 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Every `ThreadToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
+- The parts of a turn (its **Earlier steps** or **Worked for** row, each reply,
+  the tool rows, **Working for**) are all one gap apart, --spacing-2, set once on the
+  turn in `ThreadTranscript`. A part has no margin of its own (`turnInset.row`).
+- **Earlier steps** has a `History` icon in secondary, not a finished tool's
+  green tick, which it only gets as **Worked for**.
 - An answered question is a tool row too: "Asked you a question" and the
   question as its target ("2 questions" for several), its detail each question
   in `sm` secondary text with the answer under it in primary
@@ -534,7 +546,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   activity summary: a finished turn always folds its work into that row,
   reply or not, so a turn that stopped at a refused or failed tool call
   shows that row (with its time), never its bare steps. The turn
-  still running shows its latest message and the steps running now, under one
+  still running shows the steps running now and under them its latest message,
+  which stays put at the end, all below one
   **Earlier steps** row for the rest (`groupRunning`), which becomes the
   **Worked for** row. Never a new row, badge or card for them. Only figures
   the agent reported, and never zero ones; amounts in different units

@@ -23,3 +23,16 @@ export function tabThreadId(
       return null;
   }
 }
+
+// The thread whose waiting approval or question marks this tab. Not a
+// sub-agent's tab: what a sub-agent asks is answered in the thread it works
+// for, so that thread's tab is marked.
+export function tabAttentionThreadId(
+  tab: WorkspaceTab,
+  activeThreadId: string | null,
+  isBoard: boolean,
+): string | null {
+  return tab.kind === "subagent"
+    ? null
+    : tabThreadId(tab, activeThreadId, isBoard);
+}

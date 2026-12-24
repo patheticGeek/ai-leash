@@ -18,9 +18,10 @@ import {
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePreference } from "../../../data/preferences";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
-import { folderOf } from "../../../lib/markdownLinks";
+import { folderOf, isHtmlFile } from "../../../lib/markdownLinks";
 import { formatShortcut } from "../../../lib/shortcuts";
 import { reviewCommentsFor, useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
@@ -71,6 +72,7 @@ export default function FileEditorTab({ path }: { path: string }) {
   const openFiles = useAppStore((s) => s.openFiles);
   const updateContent = useAppStore((s) => s.updateContent);
   const saveFile = useAppStore((s) => s.saveFile);
+  const openPreviewTab = useAppStore((s) => s.openPreviewTab);
   // Review comments (`features/review/`) belong to the thread the
   // file is open in; a new thread has none until its first message.
   const threadId = useAppStore((s) => s.activeThreadId);
@@ -111,6 +113,8 @@ export default function FileEditorTab({ path }: { path: string }) {
         : "source",
   );
   const setFileViewMode = useAppStore((s) => s.setFileViewMode);
+  // A Markdown preview is as wide as the thread's transcript.
+  const transcriptWidth = usePreference("transcriptWidth");
   const previewRef = useRef<HTMLDivElement>(null);
   // Where the view being left was scrolled to, to carry over on a switch.
   const carriedScroll = useRef<number | null>(null);
@@ -349,8 +353,13 @@ export default function FileEditorTab({ path }: { path: string }) {
       preview={isMarkdown ? "markdown" : isSvg ? "svg" : null}
       mode={mode}
       onModeChange={switchView}
+      // An HTML file's preview is a tab of its own, in the side panel.
+      onOpenPreview={
+        isHtmlFile(path) ? () => openPreviewTab({ path, threadId }) : undefined
+      }
       // Its relative links resolve against the file's own folder.
       linkBase={folderOf(activeFile.path)}
+      width={transcriptWidth}
       isDeleted={!!activeFile.deleted}
       onSave={() => void saveFile(path)}
       editorRef={containerRef}

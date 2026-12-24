@@ -3,6 +3,7 @@ import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
 import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
+import { isHtmlFile } from "../lib/markdownLinks";
 import {
   persistResizableWidth,
   readPersistedResizableWidth,
@@ -85,6 +86,9 @@ export interface WorkspaceTab {
   /** File preview tabs: the thread whose checkout `path` is read from.
    * Side thread tabs: the main thread it was opened from. */
   threadId?: string;
+  /** File preview tabs: counts the times it was opened again while open, so
+   * the tab reads the file afresh. */
+  reloads?: number;
   /** Side thread tabs only: the side thread's own thread (`SideThreadTab`). */
   sideThreadId?: string;
   /** The fallback title: "Terminal 2", a file's name, an Action's name. */
@@ -120,6 +124,15 @@ function hashText(text: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(36);
+}
+
+const previewFileTabId = (path: string) => `preview:file:${path}`;
+
+// The same tabs, with file preview `id` told to read its file again.
+function withReload(tabs: WorkspaceTab[], id: string): WorkspaceTab[] {
+  return tabs.map((t) =>
+    t.id === id && t.path ? { ...t, reloads: (t.reloads ?? 0) + 1 } : t,
+  );
 }
 
 // `panelTabs` is the side area, `threadTabs` the centre area — named for what
@@ -546,12 +559,15 @@ export interface PanelSlice {
   setRenamingTabId: (id: string | null) => void;
   // Same, for a sub-agent's transcript, opening in the centre area.
   openThreadTab: (subThreadId: string, label: string) => void;
-  // Same, for an HTML preview (a ```html block or an `.html` file), opening
-  // in the centre area.
+  // Same, for an HTML preview (a ```html block or an `.html` file), always
+  // opening in the side panel, which opens if it's collapsed. One that's
+  // already open comes forward in whichever area it's in, and a file's reads
+  // the file again.
   openPreviewTab: (source: PreviewSource) => void;
   // The agent's `open_file` tool (`agent://open_file`, see
   // `useAgentOpenFile`): opens `path` in `threadId`'s side panel — the
   // file's own tab, landing in Preview for Markdown, or in Source at
+  // `line`. An HTML file opens as its live preview instead, unless there's a
   // `line`. For a thread that isn't on screen, it's added to that
   // thread's saved tabs, so it's there when it's next opened.
   openAgentFile: (threadId: string, path: string, line?: number) => void;
@@ -777,6 +793,11 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
 
   openAgentFile: (threadId, path, line) => {
     const name = path.split(/[\\/]/).pop() ?? path;
+    const isPreview = isHtmlFile(path) && !line;
+    if (isPreview && get().activeThreadId === threadId) {
+      get().openPreviewTab({ path, threadId });
+      return;
+    }
     set((s) => ({
       fileViewModes: {
         ...s.fileViewModes,
@@ -796,7 +817,16 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       );
       return;
     }
-    const id = panelTabIdFor("file", path);
+    const tab: WorkspaceTab = isPreview
+      ? {
+          id: previewFileTabId(path),
+          kind: "preview",
+          path,
+          threadId,
+          label: name,
+        }
+      : { id: panelTabIdFor("file", path), kind: "file", path, label: name };
+    const { id } = tab;
     set((s) => {
       const panel = s.panelStateByThread[threadId] ?? {
         panelTabs: [],
@@ -812,7 +842,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             panel: {
               panelTabs: panel.panelTabs.some((t) => t.id === id)
                 ? panel.panelTabs
-                : [...panel.panelTabs, { id, kind: "file", path, label: name }],
+                : [...panel.panelTabs, tab],
               activePanelTabId: id,
             } satisfies ThreadPanelState,
             thread,
@@ -897,8 +927,12 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const id =
       "html" in source
         ? `preview:${hashText(source.html)}`
-        : `preview:file:${source.path}`;
+        : previewFileTabId(source.path);
     if (tabAreaOf(get(), id)) {
+      set((s) => ({
+        threadTabs: withReload(s.threadTabs, id),
+        panelTabs: withReload(s.panelTabs, id),
+      }));
       get().activateTab(id);
       return;
     }
@@ -918,8 +952,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             label:
               source.label ?? source.path.split(/[\\/]/).pop() ?? "Preview",
           };
-    set((s) => ({ threadTabs: [...s.threadTabs, tab], activeThreadTabId: id }));
-    get().persistActiveThreadTabState();
+    set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
+    // Opens the panel and saves the tabs, too.
+    get().activateTab(id);
   },
 
   activateTab: (id) => {

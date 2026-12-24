@@ -1,3 +1,4 @@
+import type { ThreadAttentionKind } from "@ai-leash/core/workspace";
 import { Badge } from "@astryxdesign/core/Badge";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -12,6 +13,7 @@ import {
   sizeVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import * as stylex from "@stylexjs/stylex";
 import { type LucideIcon, X } from "lucide-react";
 import {
@@ -28,6 +30,7 @@ import {
   type WheelEvent,
 } from "react";
 import { defaultThemeSlug, themes } from "../astryx-themes";
+import { ATTENTION_LOOK } from "../nav/attentionLook";
 import { type RowAction, rowMenuItems } from "../primitives/rowActions";
 import { clipTitle, isClippedTitle } from "./tabTitle";
 
@@ -58,6 +61,8 @@ const styles = stylex.create({
   // The context menu's trigger wrapper takes no box, so the tab stays a
   // direct flex child of the strip.
   menuTrigger: { display: "contents" },
+  // A tab whose thread waits for the user: its title in the icon's amber.
+  attention: { color: colorVars["--color-text-warning"] },
   // A running tab's label until it's opened: a light sweeping across it.
   shining: {
     backgroundImage: `linear-gradient(100deg, ${DIM} 40%, ${BRIGHT} 50%, ${DIM} 60%)`,
@@ -112,8 +117,15 @@ export type TabIconTone =
 export interface StripTab {
   id: string;
   title: string;
+  // What hovering the tab shows (a file's path), instead of its title
+  // when that's clipped.
+  tooltip?: string;
   icon: LucideIcon;
   iconTone?: TabIconTone;
+  // Its thread waits for the user, and isn't on screen: the amber icon of the
+  // nav panel's row in place of the kind's, and an amber title. Wins over
+  // `iconTone` and `isShining`.
+  attention?: ThreadAttentionKind | null;
   // Something runs in it that isn't on screen: its title shines.
   isShining?: boolean;
   // A running count after the title.
@@ -191,6 +203,22 @@ export function TabStrip({
     next?.focus();
   }, [tabs]);
 
+  // A page names its tab once it has loaded, which can push the selected tab
+  // past the strip's edge; `TabList` only follows a new selection or width.
+  const selectedTitle = tabs.find((tab) => tab.id === value)?.title;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the selected tab's title changes
+  useEffect(() => {
+    const all =
+      stripRef.current?.querySelectorAll<HTMLElement>("[data-tab-value]");
+    [...(all ?? [])]
+      .find((el) => el.dataset.tabValue === value)
+      ?.scrollIntoView({
+        behavior: "instant",
+        block: "nearest",
+        inline: "nearest",
+      });
+  }, [selectedTitle]);
+
   const strip = (
     <TabList
       aria-label={label}
@@ -260,11 +288,17 @@ function DrawnTab({
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [isOverClose, setIsOverClose] = useState(false);
+  // No tooltip then: it would open over the menu.
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const closeRef = useRef<HTMLElement>(null);
   const tabRef = useRef<HTMLElement | null>(null);
   const menuOpenedAt = useRef(Number.NEGATIVE_INFINITY);
   const { isDragging, ref: dragRef, ...dragProps } = drag;
   const closeLabel = `Close ${tab.title}`;
+  // A clipped title shows in full on hover.
+  const tooltip =
+    tab.tooltip ?? (isClippedTitle(tab.title) ? tab.title : undefined);
   const close = () => onClose?.(tabRef.current === document.activeElement);
 
   const actions: RowAction[] = [
@@ -314,7 +348,8 @@ function DrawnTab({
     }
   }
 
-  const icon =
+  const attention = tab.attention ? ATTENTION_LOOK[tab.attention] : null;
+  const shownIcon =
     onClose && (isHovered || isFocused) ? (
       <>
         <HStack
@@ -322,6 +357,8 @@ function DrawnTab({
           ref={closeRef}
           aria-hidden
           align="center"
+          onPointerEnter={() => setIsOverClose(true)}
+          onPointerLeave={() => setIsOverClose(false)}
           // No drag, no press feedback, no focus move off the tab.
           onPointerDown={(e: PointerEvent) => {
             if (e.button === 0) e.stopPropagation();
@@ -336,11 +373,32 @@ function DrawnTab({
         >
           <Icon icon={X} size="sm" color="secondary" />
         </HStack>
-        <Tooltip anchorRef={closeRef} content={closeLabel} />
+        {/* A tab with a tooltip of its own says it there (below). */}
+        {tooltip === undefined && (
+          <Tooltip
+            anchorRef={closeRef}
+            content={closeLabel}
+            isEnabled={!isMenuOpen}
+          />
+        )}
       </>
     ) : (
-      <Icon icon={tab.icon} size="sm" color={tab.iconTone ?? "secondary"} />
+      <Icon
+        icon={attention?.icon ?? tab.icon}
+        size="sm"
+        color={attention ? "warning" : (tab.iconTone ?? "secondary")}
+      />
     );
+  // The words stay in the tab's name while the × has the icon's place, which
+  // is when the tab is focused and read out.
+  const icon = attention ? (
+    <>
+      {shownIcon}
+      <VisuallyHidden>{attention.label}</VisuallyHidden>
+    </>
+  ) : (
+    shownIcon
+  );
 
   const drawn = (
     <Tab
@@ -352,7 +410,10 @@ function DrawnTab({
       value={tab.id}
       label={clipTitle(tab.title)}
       icon={icon}
-      xstyle={[tab.isShining && styles.shining, isDragging && styles.dragging]}
+      xstyle={[
+        attention ? styles.attention : tab.isShining && styles.shining,
+        isDragging && styles.dragging,
+      ]}
       endContent={
         tab.count ? (
           <Badge variant="info" label={tab.count} />
@@ -365,7 +426,10 @@ function DrawnTab({
       onKeyDown={onKeyDown}
       {...(onClose && {
         onPointerEnter: () => setIsHovered(true),
-        onPointerLeave: () => setIsHovered(false),
+        onPointerLeave: () => {
+          setIsHovered(false);
+          setIsOverClose(false);
+        },
         // Keyboard focus only: a click also focuses the tab, and that
         // shouldn't leave its × showing once the pointer moves off.
         onFocus: (e: FocusEvent<HTMLElement>) =>
@@ -384,11 +448,17 @@ function DrawnTab({
       })}
     />
   );
-  // A clipped title shows in full on hover.
-  const withTooltip = isClippedTitle(tab.title) ? (
+  // One tooltip for the tab and its ×, whose words follow the pointer: the
+  // × is inside the tab, so two would show at once.
+  const withTooltip = tooltip ? (
     <>
       {drawn}
-      <Tooltip anchorRef={tabRef} content={tab.title} placement="below" />
+      <Tooltip
+        anchorRef={tabRef}
+        content={isOverClose ? closeLabel : tooltip}
+        placement="below"
+        isEnabled={!isMenuOpen}
+      />
     </>
   ) : (
     drawn
@@ -401,6 +471,7 @@ function DrawnTab({
       triggerAs="span"
       triggerXstyle={styles.menuTrigger}
       items={rowMenuItems(actions)}
+      onOpenChange={setIsMenuOpen}
       onContextMenuCapture={(e: MouseEvent) => {
         // The browser's own menu event for the Shift+F10 handled above.
         if (

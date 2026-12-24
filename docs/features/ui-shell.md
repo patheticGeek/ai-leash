@@ -347,6 +347,19 @@ green or red once it exited), an eye for a preview, two speech bubbles for a sid
 for **Agent** and **Project thread**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 
+When an agent waits for you (an approval or a question) and its thread's tab
+isn't the one in front, that tab turns amber: its title, and its icon, which
+becomes the nav panel's shield for an approval or question mark for a
+question. This covers **Agent**, a board's **Project thread** and side
+threads, in either area, and a sub-agent's request marks the tab of the
+thread it works for. Opening the tab, where the prompt is, clears the mark.
+While the side panel is closed, a waiting thread in it marks the button that
+opens the panel instead, with the same amber icon.
+In code, both read `useThreadAttention` (`data/threadAttention.ts`).
+
+Point at a file's tab, or a preview of a file, to see the file's path in a
+tooltip: from the project's folder, or in full if the file is outside it. Other tabs show one only when their title is too long to fit.
+
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close
 a tab, click that **×** (hover it for a "Close …" tooltip), middle-click
@@ -996,7 +1009,7 @@ survive a restart and are not tied to the window.
   default, when **Enter** sends and **Shift+Enter** adds a new line. **Max thread
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
-  transcript and message box to SM (800 px), MD (912 px, the default), LG
+  transcript, message box and Markdown previews to SM (800 px), MD (912 px, the default), LG
   (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
   SM and MD). **Collapse the agent's steps** folds a turn's
   thinking, tool calls and earlier messages into one row: "Earlier steps"

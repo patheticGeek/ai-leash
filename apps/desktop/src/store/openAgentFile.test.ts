@@ -16,6 +16,8 @@ describe("openAgentFile", () => {
   beforeEach(() => {
     useAppStore.setState({
       activeThreadId: "on-screen",
+      panelTabs: [],
+      activePanelTabId: null,
       panelStateByThread: {},
       threadTabsByThread: {},
       fileViewModes: {},
@@ -53,6 +55,43 @@ describe("openAgentFile", () => {
     expect(s.fileViewModes[PATH]).toBe("source");
   });
 
+  it("opens an HTML file as its preview, in the side panel", () => {
+    const html = "/proj/mock.html";
+    const { openAgentFile } = useAppStore.getState();
+    openAgentFile("other", html);
+    expect(useAppStore.getState().panelStateByThread.other).toEqual({
+      panelTabs: [
+        {
+          id: `preview:file:${html}`,
+          kind: "preview",
+          path: html,
+          threadId: "other",
+          label: "mock.html",
+        },
+      ],
+      activePanelTabId: `preview:file:${html}`,
+    });
+
+    openAgentFile("on-screen", html);
+    let s = useAppStore.getState();
+    expect(s.panelTabs.map((t) => t.kind)).toEqual(["preview"]);
+    expect(s.activePanelTabId).toBe(`preview:file:${html}`);
+    expect(s.panelTabs[0].reloads).toBeUndefined();
+
+    // Opened again: the same tab, reading the file afresh.
+    openAgentFile("on-screen", html);
+    s = useAppStore.getState();
+    expect(s.panelTabs).toHaveLength(1);
+    expect(s.panelTabs[0].reloads).toBe(1);
+  });
+
+  it("opens an HTML file's source for a line", () => {
+    useAppStore.getState().openAgentFile("other", "/proj/mock.html", 3);
+    expect(
+      useAppStore.getState().panelStateByThread.other.panelTabs[0].kind,
+    ).toBe("file");
+  });
+
   it("activates the file where it already is, in the centre", () => {
     const tab = {
       id: `file:${PATH}`,
@@ -72,5 +111,56 @@ describe("openAgentFile", () => {
     const s = useAppStore.getState();
     expect(s.threadTabsByThread.other.activeThreadTabId).toBe(tab.id);
     expect(s.panelStateByThread.other.panelTabs).toEqual([]);
+  });
+});
+
+describe("openPreviewTab", () => {
+  const PRIMARY = { id: "primary", kind: "primary" as const, label: "Agent" };
+
+  beforeEach(() => {
+    useAppStore.setState({
+      activeThreadId: "on-screen",
+      threadTabs: [PRIMARY],
+      activeThreadTabId: "primary",
+      panelTabs: [],
+      activePanelTabId: null,
+      sidePanelOpen: false,
+    });
+  });
+
+  it("opens a file or a block in the side panel, opening the panel", () => {
+    const { openPreviewTab } = useAppStore.getState();
+    openPreviewTab({ path: "/proj/mock.html", threadId: "on-screen" });
+    let s = useAppStore.getState();
+    expect(s.sidePanelOpen).toBe(true);
+    expect(s.activePanelTabId).toBe("preview:file:/proj/mock.html");
+
+    s.setSidePanelOpen(false);
+    openPreviewTab({ html: "<h1>Hi</h1>" });
+    s = useAppStore.getState();
+    expect(s.sidePanelOpen).toBe(true);
+    expect(s.panelTabs.map((t) => t.kind)).toEqual(["preview", "preview"]);
+    expect(s.activePanelTabId).toBe(s.panelTabs[1].id);
+    // The centre is left as it was.
+    expect(s.threadTabs).toEqual([PRIMARY]);
+    expect(s.activeThreadTabId).toBe("primary");
+  });
+
+  it("brings one dragged to the centre forward there, read again", () => {
+    const { openPreviewTab, moveTab, activateTab } = useAppStore.getState();
+    const source = { path: "/proj/mock.html", threadId: "on-screen" };
+    const id = "preview:file:/proj/mock.html";
+    openPreviewTab(source);
+    moveTab(id, "center", 1);
+    activateTab("primary");
+    useAppStore.getState().setSidePanelOpen(false);
+
+    openPreviewTab(source);
+    const s = useAppStore.getState();
+    expect(s.threadTabs.map((t) => t.id)).toEqual(["primary", id]);
+    expect(s.activeThreadTabId).toBe(id);
+    expect(s.threadTabs[1].reloads).toBe(1);
+    expect(s.panelTabs).toEqual([]);
+    expect(s.sidePanelOpen).toBe(false);
   });
 });

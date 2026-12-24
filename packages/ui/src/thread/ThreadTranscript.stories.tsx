@@ -217,8 +217,8 @@ export const Running: Story = {
   },
 };
 
-// A turn well under way: its latest message and what's running now, with
-// everything before behind "Earlier steps".
+// A turn well under way: what's running now and under it the latest message,
+// with everything before behind "Earlier steps".
 export const RunningFolded: Story = {
   args: {
     entries: [
@@ -264,6 +264,12 @@ export const RunningFolded: Story = {
     await expect(canvas.getByText(/Lint is clean/)).toBeVisible();
     for (const command of ["pnpm test:ui", "pnpm test:core", "cargo test"]) {
       await expect(canvas.getByText(command)).toBeVisible();
+      await expect(
+        canvas
+          .getByText(command)
+          .compareDocumentPosition(canvas.getByText(/Lint is clean/)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     }
     await expect(canvas.queryByText("Two suites here.")).toBeNull();
     await userEvent.click(canvas.getByText("Earlier steps"));
@@ -271,7 +277,7 @@ export const RunningFolded: Story = {
   },
 };
 
-// The latest message has steps after it: under the fold while that's closed,
+// The latest message has steps after it: last while the fold is closed,
 // back between the tool calls it was said between while it's open.
 export const RunningMessageInPlace: Story = {
   args: {
@@ -304,7 +310,8 @@ export const RunningMessageInPlace: Story = {
           Node.DOCUMENT_POSITION_FOLLOWING,
       );
     const fold = canvas.getByRole("button", { name: /Earlier steps/ });
-    await expect(isBefore("Earlier steps", "Lint next.")).toBe(true);
+    await expect(isBefore("Earlier steps", "pnpm test")).toBe(true);
+    await expect(isBefore("pnpm test", "Lint next.")).toBe(true);
     await userEvent.click(fold);
     await expect(canvas.getAllByText("Lint next.")).toHaveLength(1);
     await expect(isBefore("Lint next.", "pnpm lint")).toBe(true);

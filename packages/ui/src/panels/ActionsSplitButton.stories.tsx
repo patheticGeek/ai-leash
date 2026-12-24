@@ -33,13 +33,13 @@ const ACTIONS: ActionSummary[] = [
   },
 ];
 
-function Demo() {
+function Demo({ actions }: { actions: ActionSummary[] }) {
   const [last, setLast] = useState("none");
   return (
     <VStack gap={2}>
       <HStack gap={1}>
         <ActionsSplitButton
-          actions={ACTIONS}
+          actions={actions}
           onToggle={async (a) => setLast(`toggle ${a.id}`)}
         />
         <OpenInEditorButton
@@ -55,6 +55,7 @@ function Demo() {
 const meta = {
   title: "Panels/ActionsSplitButton",
   component: Demo,
+  args: { actions: ACTIONS },
 } satisfies Meta<typeof Demo>;
 
 export default meta;
@@ -79,5 +80,31 @@ export const Keyboard: Story = {
       canvas.getByRole("button", { name: "Open in external editor" }),
     );
     await expect(canvas.getByText("Last: open in code")).toBeInTheDocument();
+  },
+};
+
+// An action that isn't the one on the button is running: the menu's button is
+// amber and names it.
+export const OtherRunning: Story = {
+  args: {
+    actions: [
+      {
+        ...base,
+        id: "test",
+        name: "test",
+        command: "pnpm test",
+        lastRun: true,
+      },
+      { ...ACTIONS[1], lastRun: false },
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const menu = canvas.getByRole("button", {
+      name: "Other actions: dev running",
+    });
+    await userEvent.click(menu);
+    await expect(
+      await screen.findByRole("menuitem", { name: "dev" }),
+    ).toBeInTheDocument();
   },
 };

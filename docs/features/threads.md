@@ -281,12 +281,14 @@ Worked (1 thought · 2 tools used) · Sub-agent started · Sub-agent finished
 · Worked for … (1 tool used) · reply*.
 
 While the agent is still working you see what it's up to rather than
-everything it has done: its latest message, and under it every tool call
-running right now (between steps, the one that just finished; or
-"Thinking…"). What came before sits above them in one **Earlier steps** row
-("4 tools used · 2 messages"); click it for all of it. While it's open, the
+everything it has done: every tool call running right now (between steps, the
+one that just finished; or "Thinking…"), and under them its latest message,
+right above **Working for**. The message stays put there while the steps above
+it come and go. What came before sits above them in one **Earlier steps** row
+("4 tools used · 2 messages", with a history icon rather than a finished
+tool's tick); click it for all of it. While it's open, the
 latest message sits in its place between the tool calls instead of under
-them; fold the row and it's back below. When a new message
+them; fold the row and it's back at the end. When a new message
 starts, the one before joins that row, and when the turn ends the row becomes
 **Worked for**, still open if you opened it. If the agent compacts partway
 through a turn, the steps on each side get a row of their own, but only its
@@ -301,8 +303,9 @@ time/copy line all start where the reply's text starts. The
 transcript is a centred column (it uses the whole width in a narrow panel).
 **Settings > Thread > Max transcript width** is a segmented switcher: SM
 (800 px), MD (912 px, the default), LG (1024 px), XL (1280 px), or Full (no
-maximum); the message box follows the same setting, and compact threads always
-fill their panel. A saved width from before SM and MD existed ("Default",
+maximum); the message box and a Markdown file's
+[Preview](./editor.md#preview-markdown) follow the same setting, and compact
+threads always fill their panel. A saved width from before SM and MD existed ("Default",
 800 px) becomes MD. A new thread keeps its 720 px landing width at SM and MD.
 Every message has a timestamp and a copy button, lined up with the
 message's text: under an agent reply they start where the reply's text
@@ -2575,13 +2578,16 @@ for one complete, self-contained document in a fenced block tagged `html`.
   height to the app), up to half the window; taller content gets an
   **Expand** button (up to 85% of the window) and scrolls inside the frame
   past that.
-- **Open, Save, Copy.** **Open in a tab** shows it full-size in a centre tab
-  of its own; **Save as file** writes it wherever you pick in a Save dialog;
+- **Open, Save, Copy.** **Open in a tab** shows it in a tab of its own in
+  the side panel, beside the thread; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
-- **Files.** A tool call that wrote (or read) an `.html` / `.htm` file has a
-  **Preview** button on its row, which opens that file from the
-  thread's checkout in a preview tab, with **Reload** to pick up later
-  edits. Only the file itself is loaded — relative links to its CSS, scripts
+- **Files.** The agent can open an `.html` / `.htm` file it wrote in a preview
+  tab in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
+  call that wrote (or read) one has a **Preview** button on its row, as does
+  [the file's own tab](./editor.md#preview-html), which opens that file from the
+  thread's checkout in a preview tab there too, with **Reload** to pick up
+  later edits. A preview that's already open comes forward where it is, even if
+  you dragged it to the centre. Only the file itself is loaded — relative links to its CSS, scripts
   or images aren't, so a previewed file should inline them too.
 
 ### The sandbox

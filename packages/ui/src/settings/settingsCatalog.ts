@@ -233,10 +233,11 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
   },
   {
     title: "Max transcript width",
-    description: "Choose how wide the transcript and message box can grow",
+    description:
+      "Choose how wide the transcript, message box and Markdown previews can grow",
     panel: "thread",
     icon: MoveHorizontal,
-    keywords: "thread messages layout full wide",
+    keywords: "thread messages layout full wide file document",
   },
   {
     title: "Collapse the agent's steps",

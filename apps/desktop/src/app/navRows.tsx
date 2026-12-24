@@ -14,6 +14,7 @@ import { memo } from "react";
 import { useBoard, useBoardSummaries } from "../data/board";
 import { useProjectIcon } from "../data/projects";
 import { useRunningUnder } from "../data/runningUnder";
+import { useThreadAttention } from "../data/threadAttention";
 import {
   needsHistoryPrefetch,
   PRESS_REUSE_MS,
@@ -24,11 +25,6 @@ import { useOwnerUsage } from "../data/usage";
 import { useGenerating } from "../lib/generatingQuery";
 import { threadDragSource } from "../lib/threadDrop";
 import { useCurrentGitBranch } from "../lib/useCurrentGitBranch";
-import {
-  elicitationForThread,
-  permissionForThread,
-  useAppStore,
-} from "../store";
 
 // The nav panel's rows with their live data, one subscription each, so a turn
 // starting in one thread re-renders that thread's row only.
@@ -36,23 +32,13 @@ import {
 // What a thread is doing now: its running turn, what runs under it, and
 // whether it waits for the user.
 function useThreadActivity(threadId: string | undefined): ThreadActivity {
-  const id = threadId ?? "";
-  const { active, startedAtMs } = useGenerating(id);
+  const { active, startedAtMs } = useGenerating(threadId ?? "");
   const runningUnder = useRunningUnder(threadId);
-  const awaitingApproval = useAppStore(
-    (s) => !!permissionForThread(s.pendingPermissions, id),
-  );
-  const awaitingAnswer = useAppStore(
-    (s) => !!elicitationForThread(s.pendingElicitations, id),
-  );
+  const attention = useThreadAttention(threadId);
   return {
     startedAtMs: active ? startedAtMs : null,
     runningUnder,
-    attention: awaitingApproval
-      ? "approval"
-      : awaitingAnswer
-        ? "question"
-        : null,
+    attention,
   };
 }
 

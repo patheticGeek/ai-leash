@@ -2,15 +2,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import * as stylex from "@stylexjs/stylex";
 import {
+  FileCode,
   FileDiff,
   FolderTree,
+  Globe,
   MessageSquare,
+  MessagesSquare,
   Pencil,
   SquareTerminal,
 } from "lucide-react";
 import { useState } from "react";
-import { expect, screen, waitFor } from "storybook/test";
+import { expect, screen, spyOn, waitFor } from "storybook/test";
 import { type StripTab, TabStrip } from "./TabStrip";
 
 const TABS: StripTab[] = [
@@ -26,8 +30,27 @@ const TABS: StripTab[] = [
   { id: "diff", title: "Diff", icon: FileDiff, count: 2, isClosable: true },
 ];
 
-function Demo() {
-  const [tabs, setTabs] = useState(TABS);
+// Threads that wait for the user while another tab is in front.
+const WAITING_TABS: StripTab[] = [
+  {
+    id: "agent",
+    title: "Agent",
+    icon: MessageSquare,
+    isShining: true,
+    attention: "approval",
+  },
+  { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+  {
+    id: "side",
+    title: "Side thread",
+    icon: MessagesSquare,
+    attention: "question",
+    isClosable: true,
+  },
+];
+
+function Demo({ initialTabs = TABS }: { initialTabs?: StripTab[] }) {
+  const [tabs, setTabs] = useState(initialTabs);
   const [value, setValue] = useState("files");
   const [last, setLast] = useState("none");
   return (
@@ -123,5 +146,101 @@ export const Menu: Story = {
     ).toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
     await expect(canvas.getByText("Last: rename terminal")).toBeInTheDocument();
+  },
+};
+
+// A tab whose thread waits for the user says so in its name, also while it's
+// focused or pointed at and its icon has given way to the ×.
+export const NeedsAttention: Story = {
+  args: { initialTabs: WAITING_TABS },
+  play: async ({ canvas, userEvent }) => {
+    const tab = (name: RegExp) => canvas.getByRole("button", { name });
+    const waiting = /Has a question.*Side thread/;
+    await expect(tab(/Needs approval.*Agent/)).toBeInTheDocument();
+    await expect(tab(/Files/)).not.toHaveAccessibleName(/Needs|question/);
+    const icon = () => tab(waiting).querySelector("svg");
+    await expect(icon()).toHaveClass("lucide-question-mark");
+    await userEvent.hover(tab(waiting));
+    await expect(icon()).toHaveClass("lucide-x");
+    await userEvent.unhover(tab(waiting));
+    await expect(icon()).toHaveClass("lucide-question-mark");
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(tab(waiting)).toHaveFocus();
+    await userEvent.keyboard("{Delete}");
+    await expect(canvas.getByText("Last: close side")).toBeInTheDocument();
+  },
+};
+
+const styles = stylex.create({ narrow: { width: "14rem" } });
+
+function LoadingPage() {
+  const [title, setTitle] = useState("Browser");
+  return (
+    <VStack gap={2} xstyle={styles.narrow}>
+      <TabStrip
+        label="Side panel tabs"
+        hasScrollArrows={false}
+        tabs={[
+          { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+          { id: "diff", title: "Diff", icon: FileDiff, isClosable: true },
+          { id: "page", title, icon: Globe, isClosable: true },
+        ]}
+        value="page"
+        onSelect={() => {}}
+        onClose={() => {}}
+      />
+      <Button label="Load" onClick={() => setTitle("Example Domain")} />
+    </VStack>
+  );
+}
+
+// The selected tab stays in view when its page's title makes it wider.
+export const TitleThatGrows: Story = {
+  render: () => <LoadingPage />,
+  play: async ({ canvas, userEvent }) => {
+    const reveal = spyOn(Element.prototype, "scrollIntoView");
+    await userEvent.click(canvas.getByRole("button", { name: "Load" }));
+    const tab = canvas.getByRole("button", { name: /Example Domain/ });
+    await expect(reveal.mock.contexts).toEqual([tab]);
+    reveal.mockRestore();
+  },
+};
+
+const FILE_PATH = "src/cart/total.ts";
+const FILE_TABS: StripTab[] = [
+  { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+  {
+    id: "file",
+    title: "total.ts",
+    tooltip: FILE_PATH,
+    icon: FileCode,
+    isClosable: true,
+  },
+];
+
+// Hovering a file's tab shows its path, and its × says Close instead: one
+// tooltip at a time. A tab with nothing more to say has none.
+export const FilePathTooltip: Story = {
+  args: { initialTabs: FILE_TABS },
+  play: async ({ canvas, userEvent }) => {
+    const tab = (name: RegExp) => canvas.getByRole("button", { name });
+    const shown = () =>
+      screen
+        .queryAllByRole("tooltip", { hidden: true })
+        .map((el) => el.textContent)
+        .filter(Boolean);
+    await userEvent.hover(tab(/total\.ts/));
+    await waitFor(() => expect(shown()).toEqual([FILE_PATH]));
+    const close = tab(/total\.ts/).querySelector(".lucide-x");
+    await expect(close).not.toBeNull();
+    await userEvent.hover(close as Element);
+    await waitFor(() => expect(shown()).toEqual(["Close total.ts"]));
+    await userEvent.hover(tab(/total\.ts/));
+    await waitFor(() => expect(shown()).toEqual([FILE_PATH]));
+    await userEvent.unhover(tab(/total\.ts/));
+    await userEvent.hover(tab(/Files/));
+    await expect(tab(/Files/)).not.toHaveAccessibleDescription();
   },
 };

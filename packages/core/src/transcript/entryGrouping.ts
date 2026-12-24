@@ -271,11 +271,14 @@ function isRunningStep(entry: PanelEntry, isLast: boolean): boolean {
   return entry.kind === "thinking" && isLast && !entry.done;
 }
 
-// A stretch of the running turn, cut down to what the agent is up to: its
-// latest message (`message`, the whole turn's: a compaction can split a turn,
-// and the stretch before it has nothing current to say), the steps running now (or, between steps, the latest one),
-// and what it sent elsewhere, in order. Everything else is one `work` item
-// before them, which the finished turn's fold then takes over from in place.
+// A stretch of the running turn, cut down to what the agent is up to: the
+// steps running now (or, between steps, the latest one) and what it sent
+// elsewhere, in order, then its latest message (`message`, the whole turn's: a
+// compaction can split a turn, and the stretch before it has nothing current
+// to say). The message is last, whenever it was said, so it stays put at the
+// end of the transcript while the steps over it come and go. Everything else
+// is one `work` item before them, which the finished turn's fold then takes
+// over from in place.
 function groupRunning(
   entries: PanelEntry[],
   turn: number[],
@@ -296,9 +299,9 @@ function groupRunning(
     running.push(latest);
   }
   const runningNow = new Set(running);
-  const isShown = (i: number) =>
-    i === message || runningNow.has(i) || isOutgoing(entries[i]);
-  const work = turn.filter((i) => !isShown(i));
+  const isShown = (i: number) => runningNow.has(i) || isOutgoing(entries[i]);
+  const steps = turn.filter((i) => i !== message);
+  const work = steps.filter((i) => !isShown(i));
   const hasWork = work.some(
     (i) => entries[i].kind === "thinking" || entries[i].kind === "tool",
   );
@@ -316,12 +319,13 @@ function groupRunning(
   let live = 0;
   for (const item of groupActivity(
     entries,
-    hasWork ? turn.filter(isShown) : turn,
+    hasWork ? steps.filter(isShown) : steps,
   )) {
     items.push(
       item.kind === "activitygroup" ? { ...item, live: live++ } : item,
     );
   }
+  if (turn.includes(message)) items.push({ kind: "single", index: message });
   return items;
 }
 
@@ -441,10 +445,10 @@ export function groupEntries(
 }
 
 // Puts the running turn's latest message back among its steps once its
-// "Earlier steps" are open: under the fold it's there to be read on its own,
-// but with the steps on show it reads best where it was said. `openWorks` holds
-// the `start` of each opened fold. A message with no folded step after it is
-// in its place already, below them, and stays there.
+// "Earlier steps" are open: at the end it's there to be read on its own, but
+// with the steps on show it reads best where it was said, inside the fold or,
+// with no folded step after it, between the fold and what came after.
+// `openWorks` holds the `start` of each opened fold.
 export function placeMessageInOpenWork(
   entries: PanelEntry[],
   items: RenderItem[],
@@ -454,18 +458,22 @@ export function placeMessageInOpenWork(
   if (work?.kind !== "work" || !work.isRunning) return items;
   const start = work.start ?? work.indices[0];
   if (!openWorks.has(start)) return items;
-  const lastStep = work.indices[work.indices.length - 1];
   const message = items.find((item) => {
     if (item.kind !== "single") return false;
     const entry = entries[item.index];
     return (
-      item.index >= start &&
-      item.index < lastStep &&
-      entry.kind === "text" &&
-      entry.role === "assistant"
+      item.index >= start && entry.kind === "text" && entry.role === "assistant"
     );
   });
   if (message?.kind !== "single") return items;
+  if (message.index > work.indices[work.indices.length - 1]) {
+    const rest = items.filter((item) => item !== message);
+    const next = rest.findIndex(
+      (item, i) => i > rest.indexOf(work) && firstIndex(item) > message.index,
+    );
+    rest.splice(next < 0 ? rest.length : next, 0, message);
+    return rest;
+  }
   const indices = [...work.indices, message.index].sort((a, b) => a - b);
   return items.flatMap((item) => {
     if (item === message) return [];

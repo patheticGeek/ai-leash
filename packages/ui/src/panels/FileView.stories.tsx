@@ -1,9 +1,11 @@
+import type { Preferences } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import { useRef, useState } from "react";
 import { expect } from "storybook/test";
+import { transcriptWidthStyles } from "../thread/transcriptWidth.stylex";
 import {
   BinaryFileView,
   FileEditorFrame,
@@ -13,18 +15,30 @@ import {
 
 const styles = stylex.create({
   panel: { width: "26rem", height: "20rem" },
+  // Wider than the narrowest transcript width, so its column shows.
+  widePanel: { width: "70rem", height: "20rem" },
 });
 
 const SOURCE = "# Guide\n\nRead [the plan](./plan.md) first.\n";
 
-function Demo({ isDeleted = false }: { isDeleted?: boolean }) {
-  const [mode, setMode] = useState<FileViewMode>("source");
+function Demo({
+  isDeleted = false,
+  isWide = false,
+  initialMode = "source",
+  width,
+}: {
+  isDeleted?: boolean;
+  isWide?: boolean;
+  initialMode?: FileViewMode;
+  width?: Preferences["transcriptWidth"];
+}) {
+  const [mode, setMode] = useState<FileViewMode>(initialMode);
   const [last, setLast] = useState("none");
   const editorRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   return (
     <VStack gap={2}>
-      <VStack xstyle={styles.panel}>
+      <VStack xstyle={isWide ? styles.widePanel : styles.panel}>
         <FileEditorFrame
           name="GUIDE.md"
           content={SOURCE}
@@ -32,6 +46,7 @@ function Demo({ isDeleted = false }: { isDeleted?: boolean }) {
           mode={mode}
           onModeChange={setMode}
           linkBase="/r"
+          width={width}
           isDeleted={isDeleted}
           onSave={() => setLast("saved")}
           editorRef={editorRef}
@@ -73,6 +88,63 @@ export const Deleted: Story = {
   args: { isDeleted: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Deleted from disk")).toBeInTheDocument();
+  },
+};
+
+// In a wide pane the document is a centred column, as wide as the user's
+// transcript, inside a scrolling box that fills the pane.
+export const PreviewWidth: Story = {
+  args: { isWide: true, initialMode: "preview", width: "sm" },
+  play: async ({ canvas }) => {
+    const scroller = canvas.getByRole("group", { name: "Preview" });
+    // The tests' DOM has no stylesheet, so look for the width's class.
+    const maxWidth = stylex.props(transcriptWidthStyles.sm).className ?? "";
+    await expect(scroller).not.toHaveClass(maxWidth);
+    const column = scroller.firstElementChild;
+    if (!column) throw new Error("The preview has no column");
+    await expect(column).toHaveClass(maxWidth);
+    await expect(column).toContainElement(
+      canvas.getByRole("heading", { name: "Guide" }),
+    );
+  },
+};
+
+function HtmlDemo() {
+  const [last, setLast] = useState("none");
+  const editorRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  return (
+    <VStack gap={2}>
+      <VStack xstyle={styles.panel}>
+        <FileEditorFrame
+          name="index.html"
+          content="<h1>Hi</h1>"
+          preview={null}
+          mode="source"
+          onModeChange={() => {}}
+          onOpenPreview={() => setLast("previewed")}
+          linkBase="/r"
+          isDeleted={false}
+          onSave={() => setLast("saved")}
+          editorRef={editorRef}
+          previewRef={previewRef}
+        >
+          <Text type="code">{"<h1>Hi</h1>"}</Text>
+        </FileEditorFrame>
+      </VStack>
+      <Text type="supporting">Last: {last}</Text>
+    </VStack>
+  );
+}
+
+// An HTML file's Preview button opens its preview tab.
+export const Html: Story = {
+  render: () => <HtmlDemo />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Preview" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Last: previewed")).toBeInTheDocument();
   },
 };
 

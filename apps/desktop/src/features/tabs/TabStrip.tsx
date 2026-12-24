@@ -16,8 +16,10 @@ import {
 import { AtSign, Pencil, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
+import { useThreadAttention } from "@/data/threadAttention";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
 import { useGenerating } from "../../lib/generatingQuery";
+import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import {
   planRequestFor,
   tabTitle,
@@ -28,8 +30,9 @@ import { isPinnedTab } from "../../store/panelSlice";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { useShownSubAgents } from "../thread/hooks/useShownSubAgents";
+import { tabFilePath } from "./tabFilePath";
 import { tabIcon } from "./tabKinds";
-import { tabThreadId } from "./tabThread";
+import { tabAttentionThreadId, tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";
 import { useTabTitle } from "./useTabTitle";
 
@@ -54,8 +57,8 @@ function bgTerminalTone(
 }
 
 // One tab: makes it draggable, and adds what it takes a hook per tab to know
-// (a side thread's title, its running turn, the program in its terminal) and
-// its menu.
+// (a side thread's title, its running turn, the program in its terminal,
+// whether its thread waits for the user) and its menu.
 function SortableTab({
   tab,
   isBoard,
@@ -92,6 +95,13 @@ function SortableTab({
     tab.kind === "sidethread" ? (tab.sideThreadId ?? "") : "",
   ).active;
 
+  // The selected tab's own content already shows the prompt. With the tab
+  // chooser over the content, the strip has no selected tab.
+  const waitingFor = useThreadAttention(
+    useAppStore((s) => tabAttentionThreadId(tab, s.activeThreadId, isBoard)),
+  );
+  const attention = isSelected ? null : waitingFor;
+
   const actions: RowAction[] = [];
   if (threadId) {
     // Its `@thread:` token into the message box used last (`useMentionThread`),
@@ -124,6 +134,7 @@ function SortableTab({
   return draw(drag, {
     title,
     actions,
+    attention,
     isShining: isShining || (isSideRunning && !isSelected),
     ...((isProgramRunning || isPlanWaiting) && { iconTone: "warning" }),
     ...(isTerminal && { onDoubleClick: () => setRenamingTabId(tab.id) }),
@@ -172,6 +183,7 @@ export default function TabStrip({
   // In a project's board view the primary tab is the Board, and the thread
   // that runs is its project thread tab.
   const isBoard = useIsBoardView();
+  const checkoutPath = useActiveCheckoutPath();
   const { actions } = useActions();
   const bgTerminals = useBgTerminals(activeThreadId);
   const { jobs: subAgentTasks } = useShownSubAgents();
@@ -193,6 +205,7 @@ export default function TabStrip({
   const stripTabs: StripTab[] = tabs.map((tab) => ({
     id: tab.id,
     title: tabTitle(tab, isBoard),
+    tooltip: tabFilePath(tab, checkoutPath),
     icon: tabIcon(tab, isBoard),
     iconTone:
       tab.kind === "action" && tab.path

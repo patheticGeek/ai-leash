@@ -1,10 +1,14 @@
 import { formatDuration } from "@ai-leash/core/text";
 import type { PanelEntry } from "@ai-leash/core/transcript";
 import { ChatToolCalls } from "@astryxdesign/core/Chat";
+import { Icon } from "@astryxdesign/core/Icon";
+import { defineTheme, Theme, useTheme } from "@astryxdesign/core/theme";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
+import { History } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { defaultThemeSlug, themes } from "../astryx-themes";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 import { transcriptToolRows } from "./useTranscriptKeys";
@@ -19,6 +23,16 @@ const styles = stylex.create({
     marginInlineStart: `calc(-1 * (${spacingVars["--spacing-4"]} + ${spacingVars["--spacing-3"]}))`,
     width: `calc(100% + ${spacingVars["--spacing-4"]} + ${spacingVars["--spacing-3"]})`,
   },
+});
+
+// `ChatToolCalls` has no prop for a row's icon, only the theme's own for each
+// status: a nested Theme swaps the tick for a "looking back" clock, so the
+// fold doesn't read as one more finished tool call.
+const appTheme = themes[defaultThemeSlug];
+const earlierStepsTheme = defineTheme({
+  name: "ai-leash-earlier-steps",
+  extends: appTheme,
+  icons: { success: <Icon icon={History} size="xsm" color="secondary" /> },
 });
 
 interface WorkSummaryProps {
@@ -80,6 +94,7 @@ export default function WorkSummary({
   onOpenChange,
   children,
 }: WorkSummaryProps) {
+  const { mode } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   // `ChatToolCalls` keeps a lone row's open state to itself, so this presses
   // the row.
@@ -93,34 +108,40 @@ export default function WorkSummary({
   const summary = [activitySummary(steps), ...figures]
     .filter(Boolean)
     .join(" · ");
+  // The same Theme element either way, so an open row stays open when the turn
+  // ends. The steps inside keep the app's own icons.
   return (
-    <ChatToolCalls
-      ref={ref}
-      {...transcriptToolRows}
-      xstyle={[turnInset.inset, turnInset.fullWidth]}
-      calls={[
-        {
-          key: `work-${firstIndex}`,
-          name: isRunning
-            ? "Earlier steps"
-            : turnDuration !== undefined
-              ? `Worked for ${formatDuration(turnDuration)}`
-              : "Worked",
-          target: summary || undefined,
-          status: "complete",
-          resultDetail: (
-            <VStack gap={1.5} xstyle={styles.steps}>
-              {onOpenChange && (
-                <OpenReporter
-                  firstIndex={firstIndex}
-                  onOpenChange={onOpenChange}
-                />
-              )}
-              {children}
-            </VStack>
-          ),
-        },
-      ]}
-    />
+    <Theme theme={isRunning ? earlierStepsTheme : appTheme} mode={mode}>
+      <ChatToolCalls
+        ref={ref}
+        {...transcriptToolRows}
+        xstyle={[turnInset.inset, turnInset.fullWidth, turnInset.row]}
+        calls={[
+          {
+            key: `work-${firstIndex}`,
+            name: isRunning
+              ? "Earlier steps"
+              : turnDuration !== undefined
+                ? `Worked for ${formatDuration(turnDuration)}`
+                : "Worked",
+            target: summary || undefined,
+            status: "complete",
+            resultDetail: (
+              <VStack gap={2} xstyle={styles.steps}>
+                {onOpenChange && (
+                  <OpenReporter
+                    firstIndex={firstIndex}
+                    onOpenChange={onOpenChange}
+                  />
+                )}
+                <Theme theme={appTheme} mode={mode}>
+                  {children}
+                </Theme>
+              </VStack>
+            ),
+          },
+        ]}
+      />
+    </Theme>
   );
 }

@@ -244,7 +244,7 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     if !matches!(ctx.kind, ThreadKind::SubAgent { .. }) {
         rules.push(RICH_REPLIES);
     }
-    rules.push("- **Show documents.** After writing a doc the user should review (spec, plan, README), `open_file` it: it opens in their side panel.");
+    rules.push("- **Show documents.** After writing a doc (spec, plan) or HTML page to review, `open_file` it in their side panel.");
     rules.push("- **Live facts.** `thread_info` re-checks this thread's facts and task status.");
     rules.push(wrap_up(ctx));
     rules

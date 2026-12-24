@@ -40,7 +40,8 @@ export interface ActionsSplitButtonProps {
 // The top bar's shortcut for the Actions tab (`ActionsPanel`): a split button
 // showing the last-ran action (or the first one, if none has run yet) that
 // starts/stops it on click, plus a dropdown for jumping to any other
-// action without having to open the side panel. Nothing without Actions.
+// action without having to open the side panel, amber while one of those runs.
+// Nothing without Actions.
 export function ActionsSplitButton({
   actions,
   onToggle,
@@ -50,6 +51,12 @@ export function ActionsSplitButton({
 
   const rest = actions.filter((a) => a.id !== current.id);
   const state = runState(current);
+  // Only the menu shows these, so its button goes amber and names them.
+  const running = rest.filter((a) => a.running).map((a) => a.name);
+  const restLabel =
+    running.length > 0
+      ? `Other actions: ${running.join(", ")} running`
+      : "Other actions";
 
   // Running: amber Stop + amber label. Failed: red Play + red label, exit
   // code in the tooltip. Idle/stopped/exited cleanly: plain Play.
@@ -84,9 +91,15 @@ export function ActionsSplitButton({
             <IconButton
               {...triggerProps}
               size="sm"
-              label="Other actions"
-              tooltip="Other actions"
-              icon={<Icon icon={ChevronDown} size="sm" />}
+              label={restLabel}
+              tooltip={restLabel}
+              icon={
+                <Icon
+                  icon={ChevronDown}
+                  size="sm"
+                  color={running.length > 0 ? "warning" : undefined}
+                />
+              }
             />
           )}
         >

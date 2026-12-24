@@ -123,7 +123,7 @@ export function ThreadBehaviourCards({
         <SettingsRow
           title="Max transcript width"
           icon={MoveHorizontal}
-          description={`Maximum width of the centered transcript and message box: ${TRANSCRIPT_WIDTH_SIZES}, or Full (no maximum). Default MD.`}
+          description={`Maximum width of the centered transcript, message box and Markdown file previews: ${TRANSCRIPT_WIDTH_SIZES}, or Full (no maximum). Default MD.`}
           control={
             <SegmentedControl
               label="Max transcript width"
