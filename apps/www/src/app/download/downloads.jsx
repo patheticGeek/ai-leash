@@ -65,7 +65,7 @@ const DESKTOP = [
         big: "Download for macOS (Intel)",
         install: INSTALL_DMG,
         // Until a release has it.
-        missing: <>Intel Macs: not yet. You can <a href="/docs/#building-from-source">build it from source</a>.</>,
+        missing: <>Intel Macs: not supported.</>,
       },
     ],
   },
