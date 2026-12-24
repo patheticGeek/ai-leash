@@ -506,24 +506,25 @@ const behind =
 
 it("shows a banner on the home screen two versions behind", async () => {
   const opened = await openApp(behind(2, 1), { hash: "" });
-  expect(text()).toContain("Update available: 0.2.4");
-  expect(text()).toContain("2 versions behind");
+  expect(text()).toContain("0.2.4 is available");
   await press("Update");
   expect(opened).toHaveBeenCalledWith("https://example.com/app-1.apk");
 });
 
 it("reminds after two weeks, until the app opens again", async () => {
   await openApp(behind(15), { hash: "" });
-  expect(dialog()?.textContent).toContain("In 6 days, this version stops");
+  expect(dialog()?.textContent).toContain(
+    "You're 1 version behind on updates. In 6 days, this version stops",
+  );
   await press("Later", dialog() ?? page);
   expect(dialog()).toBeNull();
   // The banner stays.
-  expect(text()).toContain("Update available: 0.2.3");
+  expect(text()).toContain("0.2.3 is available");
 });
 
 it("can't be used three weeks behind, even offline", async () => {
-  await openApp(behind(22), { hash: "" });
-  expect(text()).toContain("Update AI Leash to keep using it");
+  await openApp(behind(22, 2), { hash: "" });
+  expect(text()).toContain("You're 2 versions and 22 days behind on updates.");
   expect(text()).not.toContain("Settings");
 
   // Opened again the same day: what it found is kept, and not looked up.

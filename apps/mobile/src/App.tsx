@@ -64,8 +64,8 @@ export function App({
   if (notice?.level === "required") {
     return (
       <UpdateRequiredScreen
-        version={version}
         notice={notice}
+        now={update.now}
         onUpdate={update.download}
         onClose={
           update.isPreview
@@ -99,7 +99,6 @@ export function App({
         <UpdateReminderDialog
           isOpen={notice.level === "reminder" && !isReminderPutOff}
           notice={notice}
-          now={update.now}
           onUpdate={update.download}
           onLater={() => {
             setIsReminderPutOff(true);
@@ -365,7 +364,6 @@ function Threads({
           ? update.notice
           : undefined
       }
-      now={update.now}
       onUpdate={update.download}
       isDevBuild={isDevBuild}
     />

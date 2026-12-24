@@ -27,7 +27,7 @@ const notice = (
 const meta = {
   title: "Mobile/AppUpdate",
   component: UpdateBanner,
-  args: { notice: notice("banner", 8), now: NOW, onUpdate: fn() },
+  args: { notice: notice("banner", 8), onUpdate: fn() },
   decorators: [phone],
 } satisfies Meta<typeof UpdateBanner>;
 
@@ -36,12 +36,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Banner: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getByText("Update available: 0.2.7")).toBeVisible();
-    await expect(
-      canvas.getByText(
-        "This app is 3 versions behind, the first out for 8 days.",
-      ),
-    ).toBeVisible();
+    await expect(canvas.getByText("0.2.7 is available")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Update" }));
     await expect(args.onUpdate).toHaveBeenCalled();
   },
@@ -52,14 +47,15 @@ export const Reminder: Story = {
     <UpdateReminderDialog
       isOpen
       notice={notice("reminder", 16, 5)}
-      now={args.now}
       onUpdate={args.onUpdate}
       onLater={fn()}
     />
   ),
   play: async ({ args, userEvent }) => {
     await expect(
-      await screen.findByText(/In 5 days, this version stops working/),
+      await screen.findByText(
+        "You're 3 versions behind on updates. In 5 days, this version stops working until it's updated.",
+      ),
     ).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Update" }));
     await expect(args.onUpdate).toHaveBeenCalled();
@@ -69,14 +65,17 @@ export const Reminder: Story = {
 export const Required: Story = {
   render: (args) => (
     <UpdateRequiredScreen
-      version="0.2.4"
       notice={notice("required", 22)}
+      now={NOW}
       onUpdate={args.onUpdate}
     />
   ),
   play: async ({ args, canvas, userEvent }) => {
     await expect(
       canvas.getByText("Update AI Leash to keep using it"),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(/^You're 3 versions and 22 days behind on updates\./),
     ).toBeVisible();
     // No way past it.
     await expect(canvas.getAllByRole("button")).toHaveLength(1);

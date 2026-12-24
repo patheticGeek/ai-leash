@@ -48,8 +48,6 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   onConnect: () => void;
   // When the app is behind enough for a banner.
   update?: UpdateNotice;
-  // Milliseconds since the epoch, for how long the update's been out.
-  now?: number;
   onUpdate?: () => void;
   // A build from source: it's never asked to update.
   isDevBuild?: boolean;
@@ -82,7 +80,6 @@ export function ThreadsScreen({
   onRetry,
   onConnect,
   update,
-  now = 0,
   onUpdate,
   isDevBuild = false,
   ...listProps
@@ -127,7 +124,7 @@ export function ThreadsScreen({
       }
     >
       {update && onUpdate && (
-        <UpdateBanner notice={update} now={now} onUpdate={onUpdate} />
+        <UpdateBanner notice={update} onUpdate={onUpdate} />
       )}
       {connection.phase === "retrying" && (
         <Banner

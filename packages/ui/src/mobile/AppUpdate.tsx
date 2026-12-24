@@ -16,32 +16,27 @@ const styles = stylex.create({
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** "for 9 days", from when the first newer version came out. */
-function outFor({ outSince }: UpdateNotice, now: number): string | null {
+/** Since the first newer version came out: at least 1. */
+function daysBehind({ outSince }: UpdateNotice, now: number): number | null {
   if (outSince === null) return null;
-  const days = Math.max(1, Math.floor((now - outSince) / DAY_MS));
-  return days === 1 ? "for a day" : `for ${days} days`;
+  return Math.max(1, Math.floor((now - outSince) / DAY_MS));
 }
 
-const versions = (count: number) =>
-  count === 1 ? "1 version" : `${count} versions`;
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
 
 export interface UpdateBannerProps {
   notice: UpdateNotice;
-  // Milliseconds since the epoch.
-  now: number;
   onUpdate: () => void;
 }
 
 /** On the home screen, under its bar, once the app is behind. */
-export function UpdateBanner({ notice, now, onUpdate }: UpdateBannerProps) {
-  const time = outFor(notice, now);
+export function UpdateBanner({ notice, onUpdate }: UpdateBannerProps) {
   return (
     <Banner
       status="info"
       container="section"
-      title={`Update available: ${notice.newest.version}`}
-      description={`This app is ${versions(notice.behind)} behind${time ? `, the first out ${time}` : ""}.`}
+      title={`${notice.newest.version} is available`}
       endContent={
         <Button
           variant="secondary"
@@ -57,7 +52,6 @@ export function UpdateBanner({ notice, now, onUpdate }: UpdateBannerProps) {
 export interface UpdateReminderDialogProps {
   isOpen: boolean;
   notice: UpdateNotice;
-  now: number;
   onUpdate: () => void;
   // Closes it until the app is opened again.
   onLater: () => void;
@@ -67,11 +61,9 @@ export interface UpdateReminderDialogProps {
 export function UpdateReminderDialog({
   isOpen,
   notice,
-  now,
   onUpdate,
   onLater,
 }: UpdateReminderDialogProps) {
-  const time = outFor(notice, now);
   const days = notice.daysLeft ?? 1;
   return (
     <AlertDialog
@@ -80,7 +72,7 @@ export function UpdateReminderDialog({
         if (!open) onLater();
       }}
       title="Update AI Leash"
-      description={`${notice.newest.version} is out${time ? `, and updates have been ${time}` : ""}. In ${days === 1 ? "a day" : `${days} days`}, this version stops working until it's updated.`}
+      description={`You're ${plural(notice.behind, "version")} behind on updates. In ${days === 1 ? "a day" : `${days} days`}, this version stops working until it's updated.`}
       cancelLabel="Later"
       actionLabel="Update"
       actionVariant="primary"
@@ -90,9 +82,9 @@ export function UpdateReminderDialog({
 }
 
 export interface UpdateRequiredScreenProps {
-  // The app's own.
-  version: string;
   notice: UpdateNotice;
+  // Milliseconds since the epoch.
+  now: number;
   onUpdate: () => void;
   // Without it there's no way past it.
   onClose?: () => void;
@@ -101,12 +93,13 @@ export interface UpdateRequiredScreenProps {
 
 /** In place of the app once an update has been out for three weeks. */
 export function UpdateRequiredScreen({
-  version,
   notice,
+  now,
   onUpdate,
   onClose,
   closeLabel = "Close",
 }: UpdateRequiredScreenProps) {
+  const days = daysBehind(notice, now);
   return (
     <Center role="main" padding={6} xstyle={styles.screen}>
       <VStack gap={6} maxWidth={400} align="center">
@@ -116,7 +109,7 @@ export function UpdateRequiredScreen({
             Update AI Leash to keep using it
           </Text>
           <Text color="secondary" justify="center">
-            {`This is ${version}, ${versions(notice.behind)} behind ${notice.newest.version}. Until then, answer your agents on your computer.`}
+            {`You're ${plural(notice.behind, "version")}${days === null ? "" : ` and ${plural(days, "day")}`} behind on updates. Until then, answer your agents on your computer.`}
           </Text>
         </VStack>
         <VStack gap={2} align="stretch" width="100%">
