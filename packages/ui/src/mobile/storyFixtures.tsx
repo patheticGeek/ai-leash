@@ -133,6 +133,7 @@ export const question: AnswerablePrompt = {
   request: {
     id: "question",
     threadId: "search",
+    agentLabel: "Claude Code",
     message: "Where should search results open?",
     schema: {
       type: "object",
@@ -141,8 +142,28 @@ export const question: AnswerablePrompt = {
           type: "string",
           title: "Results",
           oneOf: [
-            { const: "page", title: "A page of their own" },
-            { const: "overlay", title: "Over the gallery" },
+            {
+              const: "page",
+              title: "A page of their own",
+              description: "Has a link you can share.",
+              _meta: {
+                "sh.pgd.ai-leash": {
+                  preview:
+                    "/search?q=red\n+--------------------------+\n| red                      |\n+--------------------------+\n [img] [img] [img] [img]",
+                },
+              },
+            },
+            {
+              const: "overlay",
+              title: "Over the gallery",
+              description: "Keeps your place while you look.",
+              _meta: {
+                "sh.pgd.ai-leash": {
+                  preview:
+                    " [img] [img] [img] [img]\n   +--------------------+\n   | red                |\n   | [img] [img] [img]  |\n   +--------------------+",
+                },
+              },
+            },
           ],
         },
       },

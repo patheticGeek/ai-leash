@@ -99,11 +99,29 @@ export type FollowNotice = "started" | "taken_over" | "handed_back";
 // `store.ts`).
 export type PermissionRequestPayload = PermissionRequest;
 
+// ACP's `_meta`, with what our adapters add to a form under their own key
+// (`QUESTION_*_FIELD`, `acp-core/src/extension.ts`). It's the agent's to fill
+// in, so read a field only after checking it.
+export interface ElicitationMeta {
+  "sh.pgd.ai-leash"?: {
+    // On an option: text to show while it's the picked one.
+    preview?: string;
+    // On a property: the question's topic, `title` being the question.
+    header?: string;
+    // On a string property: the choice this is the "Other" answer to.
+    otherFor?: string;
+    // On the schema: the request's `message` says nothing of its own.
+    isMessageFiller?: boolean;
+  };
+  [key: string]: unknown;
+}
+
 // One selectable value of an enum-like property (`oneOf`/`anyOf` entry).
 export interface ElicitationEnumOption {
   const: string;
   title: string;
   description?: string;
+  _meta?: ElicitationMeta;
 }
 
 // The subset of JSON Schema an ACP `elicitation/create` form may request —
@@ -114,6 +132,7 @@ export type ElicitationPropertySchema =
       type: "string";
       title?: string;
       description?: string;
+      _meta?: ElicitationMeta;
       minLength?: number;
       maxLength?: number;
       pattern?: string;
@@ -126,6 +145,7 @@ export type ElicitationPropertySchema =
       type: "number" | "integer";
       title?: string;
       description?: string;
+      _meta?: ElicitationMeta;
       minimum?: number;
       maximum?: number;
       default?: number;
@@ -134,12 +154,14 @@ export type ElicitationPropertySchema =
       type: "boolean";
       title?: string;
       description?: string;
+      _meta?: ElicitationMeta;
       default?: boolean;
     }
   | {
       type: "array";
       title?: string;
       description?: string;
+      _meta?: ElicitationMeta;
       minItems?: number;
       maxItems?: number;
       items:
@@ -151,6 +173,7 @@ export type ElicitationPropertySchema =
       type: string;
       title?: string;
       description?: string;
+      _meta?: ElicitationMeta;
       [key: string]: unknown;
     };
 
@@ -160,6 +183,7 @@ export interface ElicitationSchema {
   description?: string;
   properties: Record<string, ElicitationPropertySchema>;
   required?: string[];
+  _meta?: ElicitationMeta;
 }
 
 // Payload of the global `elicitation://request` event — the agent asking the

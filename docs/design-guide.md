@@ -405,27 +405,39 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - No heading. One small header line: the amber status icon (`ShieldAlert`
   for approval, `QuestionMark` for a question, `xsm`, the same marks the
   nav panel row shows), a short amber label in `sm` ("Wants to run a
-  command", "Asked you a question"), a muted detail (who asks, "question 2
-  of 3"), then at the end "1 of N" stepping, the muted `xsm` waiting time
+  command", "Claude Code asks"), a muted detail ("from a sub-agent",
+  "Question 2 of 3", the question's topic), then at the end "1 of N" stepping, the muted `xsm` waiting time
   and any dismiss button.
 - Content in `sm`: what the agent wants — the command, path or tool and its
   arguments — in monospace (`Text type="code" size="sm"`, `CodeBlock
   size="sm"`), cut to a few lines with a **Show all**, never hidden; one
-  muted line of why or context. A question itself (the agent's message)
-  is `lg`, the one big line in the card. A one-of choice is a compact
-  `List` of selectable rows led by their number `Kbd` — no radio circles;
-  the picked row takes the selected fill (several-of keeps checkboxes).
-  A choice's "Other" answer is just the input, its hint in the
-  placeholder, no label. Form inputs are `size="sm"`.
+  muted line of why or context. Form inputs are `size="sm"`.
+- **A question card has exactly one large line, and it's the question.**
+  `elicitationQuestion` (`elicitationForm.ts`) says which of a form's texts
+  that is; who asks and the topic go in the header line, anything else the
+  agent wrote is `sm` secondary under the question, and no text shows twice.
+- Its options are one list, `QuestionOptions`: `Item` rows on `useRowList`,
+  one tab stop, each led by its number `Kbd`. No radio circles: the picked
+  row takes the selected fill. Where several can be picked, each row has a
+  checkbox icon instead of the fill. A choice's "Other" answer is just the
+  input under them ("Something else…"), no label.
+- **What an option looks like** (its preview) shows beside the options where
+  the card is wide enough (a container query, 600px), under them where it
+  isn't: `OptionPreview`. It's the agent's text in the code font, never
+  rendered as Markdown or HTML; only a fenced block is highlighted. It
+  follows the pick, keeps the height of the question's longest preview (an
+  option without one says so), so nothing moves, and scrolls inside itself.
+  Text with box-drawing characters in it uses the system's monospace font:
+  ours doesn't have them, and columns only line up in one font.
 - Agent-written text in a prompt (the question, the form's title, each
   question's title and description, an option's label and description) is
   shown in full: wrapped, never truncated or line-clamped, with its `\n`
   kept as line breaks (`whiteSpace: pre-wrap`; it's plain text, not
   Markdown). An Astryx row cuts a plain-string `label`/`description` to one
-  line, so pass a `Text type="inherit"` node (`AgentText` in
-  `ElicitationPrompt.tsx`); form controls' labels take only strings, so
-  hide them (`isLabelHidden`) and show the title above. The form's title
-  goes in the body, not the one-line header. A long prompt scrolls inside
+  line, so pass a `Text type="inherit"` node (`RowText` in
+  `QuestionOptions.tsx`); form controls' labels take only strings, so
+  hide them (`isLabelHidden`) and show the question above. Only a short
+  topic goes in the one-line header. A long prompt scrolls inside
   its body (`maxHeight` 50vh) so the buttons stay in view.
 - Buttons: one row of `size="sm"`, start-aligned, primary first — one
   `primary` (allow once, or the recommended choice), `secondary` for the
@@ -439,8 +451,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Keys, one scheme for every prompt (`promptKeys.ts` in
   `packages/ui/src/thread/`): `Enter` = the
   primary option, `Esc` = refuse (deny, decline), `1`–`9` = the options or
-  choices in the order shown, `↑`/`↓` = move the pick in a one-of question,
-  `[`/`]` = step through several pending prompts. Each option shows its key. No letter keys, so a text
+  choices in the order shown, `↑`/`↓` = move the pick in a one-of question
+  (in a several-of one, the focus, and `Space` ticks), `[`/`]` = step through several pending prompts. Each option shows its key. No letter keys, so a text
   field inside a prompt types normally; there only `Enter`/`Esc`/`Tab` act.
 - The keys a prompt shows work anywhere in its own thread (a click on a
   message takes focus out of the card), except while typing in a field, with a
@@ -453,6 +465,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   it ignores `Enter` and numbers for a moment after
   appearing (an `Enter` meant for the message box mustn't approve
   anything); answering sends focus back to the message box.
+- `Enter` never makes a choice for the user: on an optional question with
+  nothing picked or typed it says so in the card. Skipping is a button.
 - Several pending: show "1 of 3" with previous/next in the header; answer
   oldest first by default.
 - Announce the prompt through `useAnnounce` (what is asked, and which keys

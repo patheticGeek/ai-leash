@@ -887,7 +887,8 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 - **Permission questions** with real titles and diffs; "always allow"
   is remembered for the thread only, never written to Claude Code's
   settings files.
-- **Questions** (`AskUserQuestion`) as one form, **plans** as
+- **Questions** (`AskUserQuestion`) as one form, their options' previews
+  too (below, "Answer an agent's questions"), **plans** as
   `plan_update` plus an approval (a rejection is a deny Claude reads, with
   your feedback, so it revises the plan), **sub-agents** as `subagent_update`,
   background shells as notices, and compaction as compaction entries with
@@ -1267,18 +1268,26 @@ feedback: …"), the Copilot adapter sends it as the SDK's
 An external agent can stop mid-turn to ask you for structured input, such as a
 choice between approaches or a value it needs. When it does, the thread input is
 replaced by a short form in the same compact card, one question at a time:
-a header line ("Asked you a question", with which question you're on and
-how long it has waited), the form's title and the agent's question in
-larger text, its options as compact rows each led by its number key (the
+a small header line (who asks, "Claude Code asks", then which question you're on, its topic and
+how long it has waited), the question in larger text, the only large line there is,
+its options as compact rows each led by its number key (the
 one you pick is highlighted; there are no radio buttons, though questions
-where you can pick several keep their checkboxes), then one row of buttons (**Submit** or **Next** first). Every piece of the agent's text (the question, titles, each option's label and description) shows in full, wrapped across as many lines as it needs, with its line breaks kept; agents send plain text, not Markdown. A long form scrolls inside the card so the buttons stay in reach. The thread's row in the nav panel highlights so you can find it
+where you can pick several have checkboxes), then one row of buttons (**Submit** or **Next** first). Every piece of the agent's text (the question, each option's label and description) shows in full and once, wrapped across as many lines as it needs, with its line breaks kept; agents send plain text, not Markdown. A long form scrolls inside the card so the buttons stay in reach. The thread's row in the nav panel highlights so you can find it
 if you're in another thread.
 
 - Pick an option, enter a value, or select several, depending on the question.
   Use **Skip** on optional questions, and **Previous**/**Next** to move around.
-- When a question comes with a free-text box (an "Other" answer, or a note on
-  your pick), it sits under that question's options rather than on a page of
-  its own, as a plain input whose placeholder says what to type.
+- **Previews.** Claude can send what an option would look like: a layout
+  drawn in text, or some code. The one for the option you've picked (the first
+  one that has a preview, until you pick) shows beside the options, or under them in a narrow
+  panel, and changes as you move the pick with `↑`/`↓`. A big one scrolls
+  inside its own box. It's shown as text, never rendered as HTML.
+- When a question comes with a free-text box, for an answer that isn't among
+  the options or a note on your pick, it sits under them. Where you can pick
+  one, what you write in **Something else…** replaces the pick, and a pick
+  replaces what you wrote; where you can pick several, it's sent along with them.
+- `Enter` with nothing picked or typed doesn't skip a question: the card says
+  what's missing, and **Skip** is its own button.
 - **Submit** sends your answers to the agent.
 - **Decline** tells the agent you don't want to answer. The close button
   dismisses the form without answering, and so does stopping the turn.
@@ -1288,6 +1297,8 @@ The form is keyboard-first, like the permission prompt:
 | Key | Does |
 |---|---|
 | `1`–`9` | pick the question's options in order (toggle them when you can pick several); with nothing to fill in, `1` accepts and `2` declines |
+| `↑` / `↓` | move the pick; where you can pick several, move between the options, and `Space` ticks one |
+| `Tab` | from the options (one stop) to the preview, the text box and the buttons |
 | `Enter` | **Next**, or **Submit** on the last question (**Accept** with nothing to fill in) |
 | `Esc` | **Decline** |
 | `[` / `]` | step through several open questions ("1 of 3") |
@@ -1299,6 +1310,25 @@ the one you left.
 
 Full access doesn't apply here — the agent is asking you, not
 requesting approval, so a form always waits for you.
+
+### How a form is read
+
+A question is a plain ACP form (`elicitation/create`), so any agent's works:
+an option's `description` is ACP's own. Which of a form's texts is the question
+is `elicitationQuestion`'s to say (`packages/ui/src/thread/elicitationForm.ts`):
+the message when there's one field, else each field's title. What ACP has no
+place for goes in `_meta["sh.pgd.ai-leash"]`, and a form reads right without it:
+
+| Field | On | Is |
+|---|---|---|
+| `preview` | an option | what it would look like: text for a monospace box |
+| `header` | a field | its topic, when its title is the question |
+| `otherFor` | a text field | the choice it's the "Something else…" of |
+| `isMessageFiller` | the schema | the message says nothing the questions don't |
+
+Our Claude adapter sends all four, and gives Claude the picked option's preview
+back with the answer. Copilot's `ask_user` has no previews. The request also
+carries the agent's name (`agentLabel`), when AI Leash knows it.
 
 To run a command yourself rather than asking the agent to use a tool, use
 shell mode from the thread input when it is available. The input is visibly
