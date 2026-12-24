@@ -208,7 +208,7 @@ export const TitleThatGrows: Story = {
   },
 };
 
-const FILE_PATH = "/home/sam/projects/shop/src/cart/total.ts";
+const FILE_PATH = "src/cart/total.ts";
 const FILE_TABS: StripTab[] = [
   { id: "files", title: "Files", icon: FolderTree, isClosable: true },
   {
@@ -220,7 +220,7 @@ const FILE_TABS: StripTab[] = [
   },
 ];
 
-// Hovering a file's tab shows its full path, and its × says Close instead: one
+// Hovering a file's tab shows its path, and its × says Close instead: one
 // tooltip at a time. A tab with nothing more to say has none.
 export const FilePathTooltip: Story = {
   args: { initialTabs: FILE_TABS },

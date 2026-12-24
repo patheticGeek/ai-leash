@@ -9,13 +9,22 @@ const tab = (t: Partial<WorkspaceTab>): WorkspaceTab => ({
   ...t,
 });
 
-it("is a file tab's or a file preview's full path", () => {
+it("is a file tab's or a file preview's path in the project", () => {
   expect(tabFilePath(tab({ path: "/repo/src/a.ts" }), "/repo")).toBe(
-    "/repo/src/a.ts",
+    "src/a.ts",
   );
   const preview = tab({ kind: "preview", path: "mockups/login.html" });
-  expect(tabFilePath(preview, "/repo")).toBe("/repo/mockups/login.html");
+  expect(tabFilePath(preview, "/repo")).toBe("mockups/login.html");
   expect(tabFilePath(preview, null)).toBe("mockups/login.html");
+});
+
+it("is the full path of a file outside the project", () => {
+  expect(tabFilePath(tab({ path: "/repo-2/a.ts" }), "/repo")).toBe(
+    "/repo-2/a.ts",
+  );
+  expect(tabFilePath(tab({ path: "../notes.md" }), "/work/repo")).toBe(
+    "/work/notes.md",
+  );
 });
 
 it("is nothing for a tab that shows no file", () => {

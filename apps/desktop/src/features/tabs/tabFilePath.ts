@@ -1,9 +1,11 @@
+import { relativePath } from "@ai-leash/core/workspace";
 import { resolvePath } from "../../lib/markdownLinks";
 import type { WorkspaceTab } from "../../store";
 
-// The full path of the file a tab shows (a file, or a preview of one), for its
-// tooltip. A tool call's Preview opens the path the agent wrote, which can be
-// relative to the checkout.
+// The path of the file a tab shows (a file, or a preview of one), for its
+// tooltip: from the project's folder (the thread's checkout), or in full for a
+// file outside it. A tool call's Preview opens the path the agent wrote, which
+// can be relative already.
 export function tabFilePath(
   tab: WorkspaceTab,
   checkoutPath: string | null,
@@ -11,5 +13,7 @@ export function tabFilePath(
   if ((tab.kind !== "file" && tab.kind !== "preview") || !tab.path) {
     return undefined;
   }
-  return checkoutPath ? resolvePath(checkoutPath, tab.path) : tab.path;
+  if (!checkoutPath) return tab.path;
+  const root = resolvePath("/", checkoutPath);
+  return relativePath(resolvePath(root, tab.path), root);
 }

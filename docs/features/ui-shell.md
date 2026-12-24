@@ -357,8 +357,8 @@ While the side panel is closed, a waiting thread in it marks the button that
 opens the panel instead, with the same amber icon.
 In code, both read `useThreadAttention` (`data/threadAttention.ts`).
 
-Point at a file's tab, or a preview of a file, to see the file's full path in
-a tooltip. Other tabs show one only when their title is too long to fit.
+Point at a file's tab, or a preview of a file, to see the file's path in a
+tooltip: from the project's folder, or in full if the file is outside it. Other tabs show one only when their title is too long to fit.
 
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close

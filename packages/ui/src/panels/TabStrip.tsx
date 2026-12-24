@@ -117,7 +117,7 @@ export type TabIconTone =
 export interface StripTab {
   id: string;
   title: string;
-  // What hovering the tab shows (a file's full path), instead of its title
+  // What hovering the tab shows (a file's path), instead of its title
   // when that's clipped.
   tooltip?: string;
   icon: LucideIcon;

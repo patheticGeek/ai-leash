@@ -276,7 +276,7 @@ Use the stock variants only, by role:
   compact, never a cut-down copy; only the main thread's box takes `/`.
 - A tab's title is at most 32 characters; a longer one is cut with … and
   shown in full in a tooltip below the tab. A file's tab always has one, with
-  the file's full path. Over the × the same tooltip says "Close …", so two
+  the file's path in the project (in full when it's outside). Over the × the same tooltip says "Close …", so two
   never show at once.
 - A tab you can rename (terminals) opens a small rename `Dialog` on
   double-click and from its right-click `ContextMenu` ("Rename terminal…",
