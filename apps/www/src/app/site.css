@@ -26,6 +26,24 @@
 .landing * { box-sizing: border-box; }
 .landing a { color: inherit; text-decoration: none; }
 .landing a:focus-visible { outline: 2px solid #eeeeec; outline-offset: 5px; }
+
+/* The download page's backdrop: a faint glow in the logo's purple, blue and
+   orange across the top, over a dot grid, both fading out down the page. */
+.download-page { position: relative; isolation: isolate; overflow-x: clip; }
+.download-page::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(900px, 100%);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 50% at 18% 0%, #a855f724, transparent 70%),
+    radial-gradient(35% 45% at 50% -5%, #3b82f61f, transparent 70%),
+    radial-gradient(40% 50% at 85% 0%, #f973161c, transparent 70%),
+    radial-gradient(#ffffff17 1px, transparent 1.2px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(#000 20%, transparent);
+}
 .landing-inner { max-width: 1440px; margin: auto; padding: 0 7%; }
 .site-header { height: 88px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .site-logo { display: inline-flex; align-items: center; }
